@@ -1,0 +1,281 @@
+# NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
+
+**Versão:** 2.0 — consolidação para aprovação e versionamento  
+**Data-base:** 28/11/2026  
+**Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
+**Responsável pelas decisões:** proprietário do Nexo Gestão  
+**Repositório:** `machado470/NexoGestao`  
+**Base técnica consultada:** main `5161945663e46eff843125067293a2a3beb9cd29`, PR #1213, consultada em 28/11/2026. Revalidar a main antes de executar.
+
+## 1. Missão, foco e regras de execução
+
+Transformar o Nexo em um SaaS de gestão confiável, sustentável e comercialmente validado, com inteligência operacional baseada em dados reais. O primeiro público recomendado é o de pequenas empresas prestadoras de serviços (manutenção, assistência técnica e serviços de campo). Validar esse recorte com entrevistas; não antecipar expansão para e-commerce ou outros segmentos sem demanda comprovada.
+
+**Ciclo central:** cliente → catálogo/orçamento versionado → aprovação → agenda → ordem de serviço → execução com evidências, materiais e checklist → aceite → cobrança → recebimento → resultado financeiro → garantia/retorno. Cada vínculo deve preservar organização, moeda, autoria e histórico.
+
+**Diretrizes permanentes**
+
+- Preservar a arquitetura React/Vite/TypeScript → BFF tRPC → NestJS/Prisma → PostgreSQL, com Redis para filas/controles e Railway para hospedagem. A API é autoridade das regras de negócio, autorização, limites e métricas; o BFF valida contratos; a interface não decide permissões nem inventa resultados.
+- Preservar funcionalidades e padrões visuais aprovados; auditar antes de substituir. Dados de demonstração devem ser explicitamente fictícios, isolados e nunca misturados aos dados de uma empresa real.
+- Não autorizar cobranças reais, contratação de APIs pagas ou alterações de produção sem decisão explícita do proprietário. Usar sandbox, simulação identificada ou gratuidade compatível durante o desenvolvimento. Não vender como disponível algo apenas simulado.
+- Segurança, isolamento de empresas, integridade financeira, acesso aos próprios dados e recuperação de falhas são requisitos comuns a todos os planos.
+- Trabalhar em branches e PRs pequenos, com evidências, testes, revisão e possibilidade de rollback; manter docs e migrações compatíveis. Não expor segredos nem dados reais em logs, PRs, testes ou IA.
+- Priorizar entrega de valor e segurança antes de novas funcionalidades. Não usar quantidade de código, PRs ou itens marcados como medida de prontidão comercial.
+
+## 2. Diagnóstico de partida
+
+| Frente | Situação conhecida | Decisão |
+|---|---|---|
+| Arquitetura e módulos | Implementações substanciais em clientes, agenda, orçamento, O.S., financeiro, estoque, equipe, auditoria e regras operacionais | Consolidar e validar ponta a ponta |
+| Vínculos operacionais | Evidências no repositório de conversão de orçamento, agenda vinculada à O.S., pagamento manual testado, reservas/consumo de materiais, kits e unidades fracionárias, recorrência e auditoria transacional | Verificar cenários completos, falhas e versão atual |
+| Segurança | Autenticação, revalidação de sessão e papéis, escopo por empresa, rate limiting, webhooks e auditoria implementados em diferentes áreas | Nova revisão transversal e testes adversariais autorizados; não declarar invulnerabilidade |
+| Backup e desempenho | Scripts e ensaios locais documentados; validação operacional de produção não confirmada | Testar restauração, alertas, retenção, carga representativa e recuperação |
+| Comercial | Catálogo padrão Free/Basic/Pro/Enterprise; preços padrão no código de R$ 0/99/199/399; estrutura de assinaturas/Stripe e alguns limites | Aproveitar mecanismos atuais; novas regras e preços ainda não implementados |
+| Integrações | Fiscal em preparação; estado real de WhatsApp, e-mail e Stripe depende de configuração/validação | Manter bloqueios; validar antes de ofertar |
+| Visual | Revisão consultiva de páginas em 28/11 | Executar melhorias dirigidas, não redesenho indiscriminado |
+| Negócio | Posicionamento, planos e piloto propostos | Validar mercado, custos, operação, formalização e suporte |
+
+O histórico de carga local registrou 8.676 respostas HTTP 200, sem erros no ensaio, até 20 clientes HTTP concorrentes, com 110,16 requisições/s e p95 de 319,18 ms na etapa de maior carga. Era leitura local, em uma organização; não representa capacidade comercial, usuários reais simultâneos ou desempenho da versão atual. Não usar esses dados para prometer SLA.
+
+## 3. Cronograma executivo e dependências
+
+Estimativa de planejamento, não compromisso de prazo. Considera um proprietário conduzindo desenvolvimento com agentes de código, aproximadamente 10–15 horas focadas por semana, acesso ao ambiente e sem descoberta de bloqueador estrutural. As janelas se sobrepõem apenas em atividades independentes; não pressupõem equipes paralelas. Feriados, limites de ferramentas, disponibilidade pessoal, correções, fornecedores e validações podem deslocar datas. Reestimar após a Fase 01.
+
+| Fase | Janela indicativa | Meta/entrega |
+|---|---|---|
+| 01. Auditoria e mercado | Semanas 1–2 · 30/11–13/12 | Inventário, riscos, lacunas, recorte e critérios de aceitação |
+| 02. Consolidação técnica | Semanas 3–5 · 14/12–03/01 | Bloqueadores críticos corrigidos, contratos e recuperação comprovados |
+| 03. Experiência visual | Semanas 4–8 · 21/12–24/01 | Páginas prioritárias revisadas com dados reais e responsividade |
+| 04. Evolução funcional | Semanas 6–10 · 04/01–07/02 | Jornada de prestadores validada e lacunas essenciais tratadas |
+| 05. Comercial sem cobrança | Semanas 8–12 · 18/01–21/02 | Planos, trial, limites, concessões e assinaturas em homologação |
+| 06. Preparação empresarial | Semanas 1–13 · 30/11–28/02 | Mercado, orçamento, jurídico, suporte e operação básica |
+| 07. Segurança e estabilidade | Semanas 11–15 · 08/02–14/03 | Testes adversariais, carga, regressão e decisão de piloto |
+| 08. Piloto e lançamento | Semanas 16–20 · 15/03–18/04 | Piloto controlado e, se aprovado, primeiro cliente pagante |
+| 09. Retenção e evolução | Semanas 21–26 · 19/04–30/05 | Acompanhamento de receita, uso, suporte e próxima evolução |
+
+**Metas temporais:** em 30 dias, diagnóstico e correções de maior risco em andamento; em 60 dias, evolução visual prioritária e fluxo essencial em consolidação; em 90 dias, estrutura comercial de testes e preparação operacional avançadas; em 4–5 meses, piloto e possível primeira assinatura real; em 6 meses, versão comercial inicial estabilizada, se os critérios forem atingidos. Não significa concluir toda a lista de expansão em seis meses. Se o ritmo real for menor ou surgirem falhas graves, prever 7–9 meses ou replanejar conforme evidências. Nenhum prazo prevalece sobre segurança ou integridade de dados.
+
+## 4. Fases: execução, metas e critérios de saída
+
+### Fase 01 — Auditoria técnica e validação de mercado
+
+1. Conferir main, branches abertas, CI, deploy ativo, documentação e histórico de PRs; registrar baseline e ambientes.
+2. Inventariar páginas, rotas, BFF, API, Prisma, filas, migrações, testes, permissões, recursos comerciais e integrações. Classificar cada capacidade: comprovada localmente, comprovada em homologação/produção, parcial, simulada, ausente ou não verificada.
+3. Auditar contratos API/BFF, autenticação, autorização por organização e função, entradas, idempotência, concorrência, dependências, segredos, logs e exposição pública. Não editar código durante o diagnóstico.
+4. Conferir custos e consumo Railway, PG, Redis, storage, observabilidade, backups; medir baseline de desempenho.
+5. Mapear 3–5 concorrentes comparáveis, preços, limites, suporte, pontos fortes/fracos. Entrevistar 5–10 prestadores (meta inicial), registrar problemas recorrentes, ferramentas atuais e disposição de pagar, sem prometer recursos futuros.
+6. Criar backlog único P0 (bloqueador), P1 (pré-piloto), P2 (pós-lançamento), com evidência, dependências, estimativa, responsável e aceite.
+
+**Saída:** inventário rastreável, relatório técnico e comercial, lista de bloqueadores, recorte de lançamento e cronograma reestimado aprovados. Nenhuma correção sem escopo definido.
+
+### Fase 02 — Consolidação técnica
+
+1. Corrigir P0/P1 de segurança, regressões e divergências de contratos; reproduzir antes e testar depois.
+2. Validar consistência de transações, concorrência, idempotência, outbox/filas, falhas e reversões entre O.S., agenda, estoque, cobrança e financeiro.
+3. Revisar deploy, health/readiness, segredos, acesso a PG/Redis, capacidade e logs com dados sensíveis redigidos. Definir ambiente de homologação isolado.
+4. Configurar/validar backup criptografado, retenção, cópia separada e alertas. Realizar restauração isolada; medir RPO (perda máxima tolerada de dados) e RTO (tempo de recuperação). Alvos iniciais a validar: RPO de até 24h, RTO de até 4h; ajustar para risco e orçamento antes de prometer.
+5. Documentar deploy/rollback, migrações, resposta a incidentes, recuperação de credenciais e continuidade caso o proprietário esteja indisponível. Definir acesso emergencial seguro e auditado, sem compartilhar senhas.
+
+**Saída:** riscos bloqueadores tratados, testes e CI verdes, restauração comprovada, runbooks e monitoramento mínimo definidos. Não considerar backup validado apenas porque um arquivo foi gerado.
+
+### Fase 03 — Experiência visual e funcional por página
+
+Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preservar a identidade Premium e componentes aprovados. Validar tema claro/escuro, teclado/foco, contraste, estados de carregamento/erro/vazio, mobile físico quando possível e breakpoints de 320/390/768/1024/1280/1440/1920 px.
+
+| Área | Direção de melhoria e aceite |
+|---|---|
+| Dashboard | Preservar Primeiros passos e atalhos cadastrar cliente, novo agendamento e nova O.S.; compactar Operação de hoje; indicadores navegáveis de faturamento, despesas, recebíveis, saldo registrado, agenda e O.S.; gráficos reais por período; alertas acionáveis. Empresa vazia exibe zeros/ausência honestos, sem números artificiais. Diferenciar caixa, competência, resultado e saldo bancário. |
+| Clientes | Simplificar Resumo Executivo e uniformizar cores; preservar Carteira operacional e Decisão e próxima ação; priorizar contato, pendências e histórico. |
+| Agendamentos e Calendário | Preservar organização aprovada; refinar recorrência, reagendamento, capacidade e vínculos, sem duplicar fluxos. |
+| Orçamentos | Explicar etapas rascunho → envio/aprovação → conversão; destacar ação atual, versão e condições. |
+| Catálogo | Preservar composição; avaliar imagens privadas/otimizadas e custo de armazenamento. |
+| Ordens de Serviço | Preservar estrutura aprovada; validar fotos, checklist, materiais, aceite e garantia sem redesenho desnecessário. |
+| Financeiro | Reorganizar espaço e métricas operacionais, filtros, recibos, cobranças, recebimentos, correções e estados de erro. |
+| Saúde Financeira | Preservar referência estratégica; revisar vínculo com Financeiro, despesas, contas a pagar, tendências, origem e semântica das métricas. |
+| Estoque | Preservar simplicidade, pai/variante e matérias-primas; revisar histórico, ajustes, reservas, consumo e alertas. |
+| Notas fiscais | Diferenciar preparação de emissão autorizada; nunca aparentar integração ativa sem evidência. |
+| WhatsApp | Preservar layout aprovado, mostrar capacidade real e indisponibilidade; não simular envio como real. |
+| Timeline | Compactar, agrupar e avaliar paginação/filtros no servidor; preservar rastreabilidade. |
+| Equipe/Pessoas | Clareza de papéis, convites, atribuições, agenda e permissões; administração sem confundir papel interno com plano comercial. |
+| Auditoria | Padronizar com Perfil, Configurações e Planos; facilitar filtros, exportação autorizada e compreensão do histórico. |
+| Perfil/Configurações/Planos | Preservar referências visuais, revisar sessões, dados da empresa, integrações e gestão de planos. |
+| Onboarding/Login/Site/Contato | Preservar opção de pular, revisar cadastro/recuperação e teclado/cookies; promessas coerentes, contato rastreável e CTA gratuito. |
+| Governança/cockpit | Linguagem de problema, impacto e ação; preservar regras do backend, falhas acionáveis e recuperação segura. |
+
+Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
+
+**Saída:** páginas prioritárias aprovadas visualmente pelo proprietário; sem regressão de fluxos, dados falsos, erros técnicos expostos ou problemas críticos de acessibilidade; evidências de desktop/mobile e temas anexadas aos PRs.
+
+### Fase 04 — Evolução funcional e migração
+
+1. Validar a jornada integral de prestador; conservar as entregas já feitas e corrigir lacunas necessárias, incluindo evidências privadas, checklist, aceite com link expirável/revogável (não assinatura digital), retorno e cobertura, orçamento versionado e conversão única.
+2. Revisar catálogo, múltiplos endereços/equipamentos, serviços, adicionais aprovados e recorrência; priorizar apenas o necessário para o público inicial.
+3. Estoque: manutenção de cadastro, compras/fornecedores, reservas versus consumo, devolução/liberação, ajustes justificados, custos e histórico; garantir que repetição não duplique baixas.
+4. Financeiro: recibos, estornos/correções, categorias e despesas, contas a pagar, histórico/exportação e margens quando dados suficientes; conciliar valores por moeda. Conciliação bancária, previsão e comissões avançadas podem ficar para depois.
+5. Importação de clientes e produtos por CSV/XLSX: modelo de arquivo, prévia, mapeamento, validação, duplicados, relatório de erros, limites, idempotência, escopo de empresa e auditoria. Não importar saldos ou estoque sem regras de abertura e conferência. Testar exportação e portabilidade.
+6. Fotos/documentos: privacidade, limite, retenção e custo; avaliar object storage privado antes de escalar (fotos pequenas em PG eram a solução inicial documentada). Não prometer offline ou sincronização antes de validar.
+
+**Saída:** empresa fictícia percorre atendimento até recebimento, incluindo cancelamento, falha, estoque e retorno, com valores e registros reconciliados; importação prioritária demonstrável. Pendências não essenciais ficam explícitas no roadmap.
+
+### Fase 05 — Estrutura comercial, sem cobrança real
+
+Aproveitar o catálogo de planos, assinaturas e controles existentes. Auditar antes de alterar schema, regras ou preços. Valores e limites abaixo são hipóteses comerciais, não configuração aprovada em produção.
+
+| Recurso | Free | Basic | Pro | Enterprise |
+|---|---:|---:|---:|---:|
+| Mensalidade proposta | R$ 0 | R$ 129,90 | R$ 249,90 | R$ 449,90 |
+| Usuários ativos incluídos | 1 | 2 | 5 | 15 |
+| Clientes ativos | 10 | A dimensionar | A dimensionar | A dimensionar |
+| Produtos ativos | 10 | A dimensionar | A dimensionar | A dimensionar |
+| O.S. criadas por mês | 5 | A dimensionar | A dimensionar | A dimensionar |
+| Agenda, catálogo e orçamentos | Limitados | Essenciais | Avançados | Avançados |
+| Financeiro e relatórios | Experimentação | Essenciais | Avançados | Gerenciais |
+| Estoque | Experimentação | Básico | Kits, variantes e materiais | Avançado, limites maiores |
+| Equipe e governança | Individual | Básica | Gestão de equipe | Governança avançada |
+| Inteligência operacional | Básica | Essencial | Avançada | Avançada |
+| Automações | Não | Conforme catálogo validado | Limitadas quando disponíveis | Avançadas quando disponíveis |
+| APIs pagas | Não | Somente oferta validada/franquia | Somente oferta validada/franquia | Somente oferta validada/franquia |
+| Suporte | Autoajuda | Padrão | Padrão | Prioritário, prazo a definir |
+| Segurança, backup e acesso aos próprios dados | Sim | Sim | Sim | Sim |
+
+**Jornada:** cadastro gratuito sem cartão → onboarding → uso Free → ativação opcional de teste Pro de 15 dias, uma vez por empresa elegível → decisão consciente de contratar ou voltar ao Free. Não há cobrança automática no fim do teste. O trial é um direito temporário, não um quinto plano. Sem APIs externas pagas no Free ou no trial.
+
+**Promoção Cliente Fundador:** proposta de até cinco empresas no Basic por R$ 79,90/mês durante seis meses a partir da contratação, implantação inicial e suporte direto com escopo definido; preço regular proposto de R$ 129,90 depois, divulgado antes da adesão. Não é plano separado nem acesso Pro ilimitado. Validar capacidade de suporte e custos antes de ofertar; prazo promocional de cada cliente não se confunde com os seis meses do cronograma de desenvolvimento.
+
+**Passos técnicos:**
+
+1. Fonte única do catálogo e direitos comerciais no backend; versionar preços/ofertas, quotas, consumo e datas; validar coerência com BFF, UI e Stripe. Preço contratado não muda retroativamente por edição de catálogo. Papéis/permissões continuam independentes do plano.
+2. Definir contagem de usuários/entidades ativas e eventos mensais, janela e timezone da quota, tratamento de arquivamento, convites, limites de arquivos e API. Aplicar atomicamente no servidor inclusive via importação, jobs e chamadas concorrentes; interface explica limite e próxima ação. Limites pagos somente após medir custos e uso; sem promessa de ilimitado.
+3. Persistir início/fim do trial no servidor, expiração independente da sessão/relógio do navegador, aviso antes do término e antiabuso (verificação de conta, rate limiting, sinais proporcionais e minimização de dados). Não impedir empresas legítimas sem recurso de revisão.
+4. Downgrade/expiração: manter leitura/exportação dos próprios registros existentes; bloquear novas operações excedentes, permitir encerramento seguro de obrigações já iniciadas segundo matriz aprovada; não apagar registros para forçar upgrade. Definir retenção, arquivamento, exclusão solicitada e obrigações legais em política transparente.
+5. Testar contratação, recusa, pagamento pendente, renovação, upgrade/downgrade, inadimplência, cancelamento, reativação, estorno, webhooks atrasados/duplicados e divergência de provedor. Estados de assinatura e concessões auditáveis; nenhuma ativação por mera resposta do frontend. Definir aviso, carência, proporcionalidade e acesso após cancelamento com revisão jurídica antes de lançar.
+6. Separar ambientes: desenvolvimento com organizações de teste; homologação com empresas fictícias de cada plano e Stripe sandbox; produção com cobrança comercial bloqueada até aprovação. Empresa do proprietário pode ter concessão gratuita de recursos internos, por organização, auditada, revogável e controlada pelo backend. Não é bypass de autorização, isolamento, quotas de segurança ou liberação de consumo externo.
+7. Testar todos os planos, inclusive tentativas de contornar limites por API, concorrência e mudança de papel; reconciliar estados comerciais e registros. Preparar comparação pública de planos sem promessas de funcionalidades ausentes.
+
+**Saída:** matriz de direitos e limites aprovada; testes de todos os estados comerciais e segurança; Free e trial demonstráveis; proprietário continua utilizando sem mensalidade; pagamentos reais e APIs pagas continuam bloqueados.
+
+### Fase 06 — Preparação empresarial e operação
+
+1. Validar posicionamento com entrevistas e demonstrações; definir proposta de valor, canal de aquisição, política de suporte e perfil do cliente ideal. Produzir landing page, demonstração guiada, FAQ e materiais de venda sem alegações falsas.
+2. Consultar contador e profissional jurídico para formalização, regime tributário, contratos, termos, privacidade/LGPD, tratamento de dados, direitos dos titulares, subprocessadores, retenção e faturamento das próprias assinaturas. Não confundir nota da mensalidade do Nexo com emissão fiscal para empresas clientes.
+3. Estabelecer teto mensal de despesas, reserva inicial, responsável e regra de autorização para qualquer novo gasto. Medir custos Railway, banco, Redis, storage, backups, e-mail, suporte, taxas, tributos e consumo por organização. Separar custo fixo, variável, Free/trial e pagantes; incluir tempo de atendimento e contingência.
+4. Consolidar, sem duplicar o cockpit existente, administração da plataforma: empresas, assinaturas, trials, consumo, disponibilidade, incidentes, suporte e indicadores comerciais. Privilégio mínimo, autenticação reforçada e trilha de auditoria. Não expor conteúdo de clientes desnecessariamente.
+5. Preparar suporte básico: canal identificado, registro de chamados, classificação, respostas, escalonamento e comunicação de incidentes. Criar ajuda contextual e guias; metas de atendimento internas, sem prometer SLA inviável.
+6. Preparar fornecedores e testar integrações conforme a tabela abaixo. Validar fluxo real de recuperação de acesso e e-mail antes de aceitar clientes, com opção gratuita segura quando viável. Qualquer custo inevitável de validação requer aprovação prévia; se não aprovado, adiar a oferta correspondente.
+
+| Integração | Agora | Antes de ofertar comercialmente | Modelo de custo |
+|---|---|---|---|
+| Stripe | Sandbox e webhooks de teste, cobrança real bloqueada | Credenciais protegidas, eventos reais controlados e reconciliação com autorização | Taxas de pagamento/assinatura conforme contrato |
+| WhatsApp | Sandbox gratuito ou simulação explícita | Envio, recebimento, retry, consentimento, limites e status reais | Franquias/pacotes; nunca ilimitado sem análise |
+| E-mail | Testes gratuitos/simulação | Entrega real, domínio autenticado, recuperação/convite e expiração | Limites, custo por volume |
+| Fiscal | Preparação e homologação quando gratuita | Provedor, requisitos tributários, autorização, XML/PDF, rejeição/cancelamento e consulta antes de retry | Franquia ou cobrança por emissão, conforme custos |
+| Storage e demais APIs | Limites internos e alternativa gratuita quando segura | Privacidade, capacidade, monitoramento e autorização de gastos | Pacotes/limites ou preço embutido conforme margem |
+
+**Saída:** orçamento e reserva aprovados, plano jurídico/fiscal revisado por profissionais, suporte e runbooks mínimos, fornecedores avaliados, catálogo comercial honesto e regras de privacidade demonstráveis.
+
+### Fase 07 — Segurança, qualidade e capacidade
+
+1. Revisar e testar autenticação, recuperação, revogação de sessão, MFA (prioridade para proprietário/admin), papéis, escopo de empresa em rotas, BFF, API, arquivos, exports, jobs, SSE e integrações. Testar empresa A tentando acessar B em ambiente isolado com dados fictícios; nenhum acesso indevido é aceitável.
+2. Auditoria de dependências e segredos, exposição de infraestrutura, logs, webhooks, entradas, rate limits, abuse e concorrência. Pentest autorizado em homologação; não atacar produção ou terceiros sem autorização e escopo. Corrigir achados e retestar.
+3. Exercitar falhas: timeout, sessão expirada, internet lenta, fila indisponível, evento duplicado, indisponibilidade PG/Redis, backup corrompido, recuperação e rollback. Preservar dados, valores e ações únicas; exibir falhas de forma clara.
+4. Testes progressivos de carga em infraestrutura representativa: baseline, 50/100/250/500 usuários virtuais, somente subir se o estágio anterior atender critérios. Misturar leituras e gravações realistas, organizações diferentes, perfis, jobs e limites; incluir carga sustentada e recuperação. Não confundir VUs, RPS e pessoas reais; interromper em saturação, erro de integridade ou orçamento excedido.
+5. Definir antes do ensaio metas internas por operação: por exemplo, p95 de leitura até 500 ms, p95 de escrita até 1 s, erros inesperados abaixo de 1%, zero duplicação/vazamento/perda de dados; observar p99, CPU, RAM, conexões, filas e custo. Esses alvos são preliminares, dependem de endpoint e ambiente e não são SLA. O teto de 500 VUs é investigação de escala, não obrigação de lançamento se a capacidade do piloto for suficiente e houver plano de expansão.
+6. CI com testes unitários, integração real PG/Redis, contratos, E2E, regressão visual e acessibilidade; testar deploy/rollback em homologação, migrações e compatibilidade. Validar navegador e dispositivos físicos relevantes. Aprovação humana de mudanças de risco.
+
+**Saída:** zero vulnerabilidades críticas/altas exploráveis sem tratamento, zero falhas de isolamento/integridade, restauração e rollback comprovados, carga suficiente para o piloto medida com margem, relatórios com evidências. Riscos residuais documentados, aceitos explicitamente quando não bloqueadores. Não declarar segurança absoluta.
+
+### Fase 08 — Piloto, vendas e lançamento
+
+1. Ensaio integral com empresa fictícia, perfis e dados sintéticos; testar ciclo de serviços, financeiro, estoque, plano, suporte e falhas. Definir capacidade inicial com evidências.
+2. Selecionar 3–5 empresas piloto alinhadas ao público; explicar limites e condições, combinar suporte e feedback, preparar migração e consentimentos. Usar dados reais somente após autorização, preparação de privacidade, backup e segurança.
+3. Conduzir piloto controlado, medir ativação (primeiro cliente, orçamento/O.S. e primeira operação concluída), erros, tempo de atendimento, custo e satisfação. Corrigir bloqueadores e repetir testes. Não confundir demonstração com operação real.
+4. Validar preços e margem de contribuição; aprovar oferta Fundador, Free/trial e planos, contratos, canais e cobranças. Ativar somente integrações necessárias, validadas e autorizadas; autorização para cobrança real é decisão separada.
+5. Após aceite dos critérios de lançamento, contratar primeiro cliente pagante, emitir comprovantes/documentos próprios pertinentes e reconciliar a assinatura. Monitorar intensivamente; expansão gradual, sem abertura irrestrita antes de comprovar capacidade.
+
+**Saída:** piloto aprovado, primeiro cliente pagante como meta (não garantia), fluxo real reconciliado, riscos controlados e suporte funcionando. Se não houver adesão, revisar público, proposta, preço e onboarding, não apenas adicionar código.
+
+### Fase 09 — Retenção, inteligência e crescimento
+
+1. Acompanhar uso, clientes inativos, satisfação, chamados e cancelamentos com respeito à privacidade. Entender motivos de abandono; melhorar onboarding e demonstração de valor.
+2. Monitorar MRR, conversão, custo de aquisição, custo por empresa, margem por plano, churn e receita líquida de expansão. Separar receita de assinatura, adicionais e pagamentos processados para clientes.
+3. Consolidar recomendações de próxima ação, alertas de estoque, agenda e recebíveis, saúde financeira e indicadores operacionais com origem verificável. Não criar heurísticas financeiras na UI; recomendações explicáveis e ações automatizadas com autorização, limites e auditoria.
+4. Priorizar expansão por demanda e retorno: integrações reais adicionais, automações configuráveis, multiunidades, conciliação, IA assistiva e e-commerce. Não pressupor que funcionalidades futuras estejam liberadas.
+5. Reinvestir receita após provisionar impostos, custos, suporte e reserva. Reavaliar preço, quotas, capacidade e roadmap mensalmente; proteger clientes existentes ao alterar ofertas.
+
+**Saída ao fim do horizonte:** relatório de operação comercial, custos, segurança, satisfação e roadmap seguinte. Meta indicativa: converter e acompanhar até cinco fundadores se houver interesse e capacidade. Crescimento e inteligência são trabalho contínuo, sem data definitiva de conclusão.
+
+## 5. Portões de aprovação e escopo mínimo de lançamento
+
+| Portão | Pré-requisito | Decisão |
+|---|---|---|
+| G1 — Diagnóstico | Baseline, inventário, riscos P0/P1, escopo e prazos revistos | Aprovar execução das correções |
+| G2 — Consolidação | Contratos, integridade, restauração e operação mínima comprovados | Aprovar evolução e homologação |
+| G3 — Produto | Jornada essencial, visual prioritário, permissões e planos em teste | Aprovar ensaios finais |
+| G4 — Piloto | Segurança, capacidade, privacidade, suporte, orçamento e recuperação aprovados | Autorizar piloto restrito |
+| G5 — Comercial | Piloto aprovado, preços e contratos validados, integrações essenciais comprovadas | Autorizar explicitamente cobranças reais |
+| G6 — Expansão | Métricas reais de retenção, margem, capacidade e satisfação | Aprovar próximo ciclo de crescimento |
+
+Checklist obrigatório antes do primeiro cliente pagante:
+
+- [ ] Cadastro, recuperação de acesso e onboarding reais validados; empresa vazia funciona corretamente.
+- [ ] Jornada cliente → orçamento → O.S. → cobrança → recebimento validada com dados consistentes, incluindo estoque quando aplicável.
+- [ ] Isolamento, permissões e segurança validados; nenhum risco crítico ou alto explorável sem tratamento.
+- [ ] Backup/restauração, deploy/rollback, monitoramento e resposta a incidentes comprovados.
+- [ ] Interface essencial responsiva e acessível, sem erros bloqueadores ou promessas enganosas.
+- [ ] Catálogo de planos, quotas no servidor, trial, mudança de plano e cancelamento testados.
+- [ ] Política de privacidade, contratos, faturamento próprio, suporte e custos revisados.
+- [ ] Somente integrações necessárias e ofertadas com funcionamento real comprovado; demais indisponíveis de forma explícita.
+- [ ] Piloto aprovado pelo proprietário, com evidências e pendências não bloqueadoras registradas.
+- [ ] Autorização explícita para pagamentos e gastos comerciais reais.
+
+**Não são bloqueadores automáticos:** e-commerce, aplicativo nativo, automações genéricas avançadas, IA, offline completo, expansão multiunidades, conciliação avançada, emissão fiscal para clientes ou WhatsApp pago quando não fizerem parte da oferta inicial. Reclassificar se forem essenciais ao público escolhido ou exigidos para cumprir obrigação legal. E-mail de acesso e a capacidade de cobrar/faturar a própria assinatura não podem ser confundidos com integrações opcionais dos clientes.
+
+## 6. Metas e indicadores do negócio
+
+| Indicador | Como medir | Meta inicial ou decisão |
+|---|---|---|
+| Descoberta | Entrevistas com empresas do público inicial | 5–10 na auditoria; confirmar necessidades recorrentes |
+| Ativação | Cadastros que concluíram primeira ação relevante / cadastros elegíveis | Medir por coorte; estabelecer baseline no piloto |
+| Trial | Empresas elegíveis que ativaram teste e chegaram a uma operação completa | Medir utilização e custo em 15 dias |
+| Conversão | Novos pagantes / empresas elegíveis da coorte observada | Validar no piloto; sem percentual inventado |
+| Receita recorrente (MRR) | Mensalidade recorrente efetiva, descontadas promoções; excluir taxas avulsas e dinheiro processado para clientes | Primeiro pagante; até cinco fundadores conforme demanda |
+| Custo por empresa | Infraestrutura atribuída + consumo variável + atendimento, distinguindo Free/trial e pagantes | Medir antes da oferta pública; definir teto sustentável |
+| Margem | Receita menos custos atribuídos, tributos, taxas e provisões; separar contribuição de resultado total | Contribuição positiva por plano pago como alvo; não confundir com lucro da empresa |
+| Retenção | Cancelamentos e renovações por coorte, motivos e utilização | Medir após lançamento; analisar mensalmente |
+| Qualidade | Erros inesperados, latência, chamados, incidentes, recuperação | Metas internas da Fase 07; ajustar por evidências |
+
+Cinco clientes Fundadores a R$ 79,90 representariam R$ 399,50/mês de receita bruta recorrente durante a promoção, caso todos contratassem. Não é previsão de venda, lucro ou garantia de cobertura de custos. A margem depende dos custos medidos, impostos, taxas e suporte. Não contratar integrações com base apenas em receita hipotética.
+
+**Regra financeira:** calcular ponto de equilíbrio considerando custo fixo mensal, custo total dos gratuitos/trials e margem de contribuição média por pagante. Se a margem de contribuição for nula ou negativa, corrigir a oferta antes de escalar. Separar caixa da empresa e despesas pessoais; não comprometer despesas essenciais para financiar crescimento.
+
+## 7. Governança de execução e atualização do plano
+
+- Usar o Plano Mestre como documento de direção e um backlog rastreável para tarefas menores. Cada tarefa registra ID, fase, prioridade, dependências, escopo, critérios de aceite, estado, evidência, PR/commit e data de revisão.
+- Estados sugeridos: não auditado, planejado, em andamento, bloqueado, em revisão, validado localmente, validado em homologação, aprovado para produção. Não marcar concluído apenas porque código foi gerado ou teste simulado passou.
+- Revisão semanal: resultados, horas disponíveis, custos, riscos, bloqueios, próximos 1–3 objetivos. Reestimar datas quando necessário; reservar tempo para correções e manutenção.
+- Em cada PR: declarar escopo, preservar comportamento aprovado, testar sucesso e falha, revisar segurança e regressões, documentar limitações e rollback. Proibir publicação automática de segredos e alterações comerciais não autorizadas.
+- Em cada mudança de fase: registrar evidências, pendências, decisão humana e nova previsão. Quando a capacidade de trabalho for limitada, reduzir escopo não essencial, nunca controles de integridade e segurança.
+
+## 8. Primeira ordem de trabalho para Codex/Claude
+
+1. Conferir o repositório local `~/projects/NexoGestao`, estado do Git, main/remoto, branches e alterações não versionadas; não descartar trabalho existente.
+2. Procurar documentos mestres vigentes e referências cruzadas; comparar este documento com o plano de evolução de 19/11 e documentos posteriores. Preservar histórico e decisões aprovadas; se houver divergência, registrar e solicitar decisão. Não sobrescrever um documento existente sem leitura e comparação.
+3. Propor a inclusão/atualização de `docs/product/PLANO_MESTRE_NEXO.md` em branch documental separada, com links para o histórico e demais documentos. O caminho é sugestão, pois não foi encontrado um arquivo pelo nome PLANO_MESTRE na busca consultada; confirmar localmente.
+4. Apresentar diff documental e solicitar aprovação antes do commit/push/PR. Não alterar código de produção, configurações, preços, assinaturas ou serviços externos nessa entrega.
+5. Depois de aprovada a documentação, iniciar Fase 01 somente leitura. Entregar diagnóstico com evidências e proposta de PRs por prioridade; aguardar aprovação do primeiro escopo de correção.
+
+## 9. Referências e limites desta versão
+
+Referências consultadas nesta conversa (base técnica fixada quando possível):
+
+- [Plano de evolução de 19/11/2026](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/product/PLANO_EVOLUCAO_NEXO_2026_11.md)
+- [Estado do projeto](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/PROJECT_STATE.md) — documento histórico, revalidar a atualidade.
+- [Auditoria de segurança](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/security-audit-remediation.md)
+- [Ensaios de capacidade](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/audits/2026/2026-11-11-capacity-corrections.md)
+- [Catálogo comercial padrão](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/apps/api/src/common/commercial/default-plan-definitions.ts)
+- [Reservas e consumo de materiais — PR #1196](https://github.com/machado470/NexoGestao/pull/1196)
+- Revisão visual e decisões comerciais da conversa de 28/11/2026.
+
+**Decisões pendentes:** aprovação formal de preços, limites pagos, prazo promocional, recorte de piloto, orçamento, metas de desempenho, privacidade/retenção, fornecedores e autorização comercial. As datas, limites e metas propostos são estimativas, não obrigações nem evidências de implementação. A busca do nome do Plano Mestre não retornou resultado; isso não prova ausência de documento equivalente. Não houve alteração de código, commit, push, deploy, novo ensaio técnico, compra de API ou cobrança real nesta elaboração.
+
+**Princípio final:** construir → consolidar → validar → comercializar → reinvestir → expandir. O lançamento depende de evidência, não do calendário.
