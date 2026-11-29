@@ -496,8 +496,8 @@ export default function FinancesPage() {
       ) : null}
 
       <AppSectionBlock
-        className="mobile-flat-section [&>div:first-child]:hidden md:[&>div:first-child]:flex"
-        title="Indicadores oficiais"
+        className="mobile-flat-section"
+        title="Resumo financeiro"
         compact
       >
         {statsQuery.isLoading ? (
@@ -515,15 +515,15 @@ export default function FinancesPage() {
             </AppAlertDescription>
           </AppAlert>
         ) : (
-          <div className="finance-summary-grid grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
+          <div className="finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
             {[
               ["Recebido", stats?.paid],
               ["A receber", stats?.pending],
               ["Vencido", stats?.overdue],
             ].map(([title, metric]) => (
-              <AppInfoCard key={String(title)}>
+              <AppInfoCard key={String(title)} className="min-w-0">
                 <p className="text-sm text-muted-foreground">{String(title)}</p>
-                <strong className="break-words tabular-nums">{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
+                <strong className="block break-words text-base font-semibold tabular-nums sm:text-lg">{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
                 <p>
                   {typeof (metric as any)?.count === "number"
                     ? `${(metric as any).count} ${(metric as any).count === 1 ? "item" : "itens"}`
@@ -536,109 +536,8 @@ export default function FinancesPage() {
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
       </AppSectionBlock>
 
-      <ResponsiveDetails title="Pendências prioritárias" controls>
       <AppSectionBlock
-        title="Fila operacional oficial"
-        compact
-      >
-        {queueQuery.isError ? (
-          <AppAlert>
-            <AppAlertDescription>
-              Fila indisponível. Nenhuma recomendação local foi criada.{" "}
-              <Button
-                variant="outline"
-                onClick={() => void queueQuery.refetch()}
-              >
-                Tentar novamente
-              </Button>
-            </AppAlertDescription>
-          </AppAlert>
-        ) : queueQuery.isLoading ? (
-          <AppPageLoadingState title="Carregando fila oficial" />
-        ) : queue.length === 0 ? (
-          <AppEmptyState
-            title="Fila sem itens"
-            description="O serviço financeiro não retornou recomendações operacionais para este recorte."
-          />
-        ) : (
-          <>
-          <div className="space-y-3 md:hidden" aria-label="Fila financeira no celular">
-            {queue.map(item => {
-              const summary = item.financialOperationalSummary ?? {};
-              return <article key={String(item.id)} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3" aria-label={`Pendência de ${factualLabel(item.customer?.name, "cliente não informado")}`}>
-                <h3 className="break-words font-semibold">{factualLabel(item.customer?.name, "Cliente não informado")}</h3>
-                <div className="flex flex-wrap gap-2"><AppStatusBadge label={priorityLabel(summary.priority)} /><AppStatusBadge label={riskLabel(summary.riskLevel)} /></div>
-                <p className="break-words text-sm text-[var(--text-secondary)]">{factualLabel(summary.priorityReason, "Motivo não informado")}</p>
-                <dl className="grid grid-cols-2 gap-3 text-sm"><div className="min-w-0"><dt>Saldo</dt><dd className="break-words font-semibold">{money(item.balanceCents, item.currency)}</dd></div><div className="min-w-0"><dt>Vencimento</dt><dd>{date(item.dueDate)}</dd></div></dl>
-                <div>{renderQueueAction(item)}</div>
-              </article>;
-            })}
-          </div>
-          <div className="hidden md:block">
-          <AppDataTable label="Pendências financeiras" className="min-w-[900px]">
-            <thead>
-              <tr>
-                <th scope="col">Cliente</th>
-                <th scope="col">Saldo e vencimento</th>
-                <th scope="col">Prioridade</th>
-                <th scope="col">Risco</th>
-                <th scope="col">Recomendação oficial</th>
-                <th scope="col">Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {queue.map(item => {
-                const summary = item.financialOperationalSummary ?? {};
-                return (
-                  <tr
-                    key={String(item.id)}
-                    data-operational-severity={officialSeverity(
-                      summary.riskLevel
-                    )}
-                  >
-                    <td>
-                      <strong>
-                        {factualLabel(
-                          item.customer?.name,
-                          "Cliente não informado"
-                        )}
-                      </strong>
-                      <span className="block text-xs text-muted-foreground">
-                        {factualLabel(
-                          summary.priorityReason,
-                          "Motivo não informado"
-                        )}
-                      </span>
-                    </td>
-                    <td>
-                      {money(item.balanceCents, item.currency)}
-                      <span className="block text-xs">
-                        Vence {date(item.dueDate)}
-                      </span>
-                    </td>
-                    <td>
-                      <AppStatusBadge label={priorityLabel(summary.priority)} />
-                    </td>
-                    <td>
-                      <AppStatusBadge label={riskLabel(summary.riskLevel)} />
-                    </td>
-                    <td>{actionLabel(summary.recommendedAction)}</td>
-                    <td>
-                      {renderQueueAction(item)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </AppDataTable>
-          </div>
-          </>
-        )}
-      </AppSectionBlock>
-
-      </ResponsiveDetails>
-      <AppSectionBlock
-        title="Carteira oficial"
+        title="Carteira de cobranças"
         className="mobile-flat-section"
         subtitle="Encontre uma cobrança e consulte seus pagamentos."
       >
@@ -783,6 +682,108 @@ export default function FinancesPage() {
           </>
         )}
       </AppSectionBlock>
+
+      <ResponsiveDetails title="Pendências prioritárias" controls>
+      <AppSectionBlock
+        title="Fila operacional oficial"
+        compact
+      >
+        {queueQuery.isError ? (
+          <AppAlert>
+            <AppAlertDescription>
+              Fila indisponível. Nenhuma recomendação local foi criada.{" "}
+              <Button
+                variant="outline"
+                onClick={() => void queueQuery.refetch()}
+              >
+                Tentar novamente
+              </Button>
+            </AppAlertDescription>
+          </AppAlert>
+        ) : queueQuery.isLoading ? (
+          <AppPageLoadingState title="Carregando fila oficial" />
+        ) : queue.length === 0 ? (
+          <AppEmptyState
+            title="Fila sem itens"
+            description="O serviço financeiro não retornou recomendações operacionais para este recorte."
+          />
+        ) : (
+          <>
+          <div className="space-y-3 md:hidden" aria-label="Fila financeira no celular">
+            {queue.map(item => {
+              const summary = item.financialOperationalSummary ?? {};
+              return <article key={String(item.id)} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3" aria-label={`Pendência de ${factualLabel(item.customer?.name, "cliente não informado")}`}>
+                <h3 className="break-words font-semibold">{factualLabel(item.customer?.name, "Cliente não informado")}</h3>
+                <div className="flex flex-wrap gap-2"><AppStatusBadge label={priorityLabel(summary.priority)} /><AppStatusBadge label={riskLabel(summary.riskLevel)} /></div>
+                <p className="break-words text-sm text-[var(--text-secondary)]">{factualLabel(summary.priorityReason, "Motivo não informado")}</p>
+                <dl className="grid grid-cols-2 gap-3 text-sm"><div className="min-w-0"><dt>Saldo</dt><dd className="break-words font-semibold">{money(item.balanceCents, item.currency)}</dd></div><div className="min-w-0"><dt>Vencimento</dt><dd>{date(item.dueDate)}</dd></div></dl>
+                <div>{renderQueueAction(item)}</div>
+              </article>;
+            })}
+          </div>
+          <div className="hidden md:block">
+          <AppDataTable label="Pendências financeiras" className="min-w-[900px]">
+            <thead>
+              <tr>
+                <th scope="col">Cliente</th>
+                <th scope="col">Saldo e vencimento</th>
+                <th scope="col">Prioridade</th>
+                <th scope="col">Risco</th>
+                <th scope="col">Recomendação oficial</th>
+                <th scope="col">Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queue.map(item => {
+                const summary = item.financialOperationalSummary ?? {};
+                return (
+                  <tr
+                    key={String(item.id)}
+                    data-operational-severity={officialSeverity(
+                      summary.riskLevel
+                    )}
+                  >
+                    <td>
+                      <strong>
+                        {factualLabel(
+                          item.customer?.name,
+                          "Cliente não informado"
+                        )}
+                      </strong>
+                      <span className="block text-xs text-muted-foreground">
+                        {factualLabel(
+                          summary.priorityReason,
+                          "Motivo não informado"
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      {money(item.balanceCents, item.currency)}
+                      <span className="block text-xs">
+                        Vence {date(item.dueDate)}
+                      </span>
+                    </td>
+                    <td>
+                      <AppStatusBadge label={priorityLabel(summary.priority)} />
+                    </td>
+                    <td>
+                      <AppStatusBadge label={riskLabel(summary.riskLevel)} />
+                    </td>
+                    <td>{actionLabel(summary.recommendedAction)}</td>
+                    <td>
+                      {renderQueueAction(item)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </AppDataTable>
+          </div>
+          </>
+        )}
+      </AppSectionBlock>
+
+      </ResponsiveDetails>
 
       {paymentDiscard.confirmation}
       {cancellationDiscard.confirmation}
