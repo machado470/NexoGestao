@@ -1381,16 +1381,16 @@ export default function CustomersPage() {
               <div className="hidden min-w-0 md:block">
                 <AppDataTable
                   label="Carteira de clientes"
-                  className="nexo-data-table min-w-[940px] overflow-visible"
+                  className="nexo-data-table min-w-[860px] table-fixed overflow-visible"
                   viewportClassName="max-h-[560px]"
                 >
                   <thead className="sticky top-0 z-10">
                     <tr>
-                      <th scope="col">Cliente</th>
-                      <th scope="col">Contexto / status</th>
-                      <th scope="col">Responsável / atraso</th>
-                      <th scope="col">Próxima ação</th>
-                      <th scope="col">Financeiro</th>
+                      <th scope="col" className="w-[21%]">Cliente</th>
+                      <th scope="col" className="w-[18%]">Contexto / status</th>
+                      <th scope="col" className="w-[15%]">Responsável / atraso</th>
+                      <th scope="col" className="w-[17%]">Próxima ação</th>
+                      <th scope="col" className="w-[13%]">Financeiro</th>
                       <th scope="col" className="text-right">Ações</th>
                     </tr>
                   </thead>
@@ -1406,7 +1406,7 @@ export default function CustomersPage() {
                         )}
                           >
                         <td>
-                          <div className="w-[220px] space-y-1">
+                          <div className="min-w-0 break-words space-y-1">
                             <p className="break-words font-semibold text-[var(--text-primary)]">
                               {String(profile.customer.name ?? "Sem nome")}
                             </p>
@@ -1420,7 +1420,7 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td>
-                          <div className="min-w-[170px] space-y-2 text-xs text-[var(--text-secondary)]">
+                          <div className="min-w-0 break-words space-y-2 text-xs text-[var(--text-secondary)]">
                             <div className="flex flex-wrap gap-2">
                               {renderAuthoritativeCustomerStatus(profile)}
                               <AppStatusBadge
@@ -1438,7 +1438,7 @@ export default function CustomersPage() {
                         </td>
                         <td>
                           {profile.activeServiceOrder ? (
-                            <div className="min-w-[170px] space-y-1 text-xs text-[var(--text-secondary)]">
+                            <div className="min-w-0 break-words space-y-1 text-xs text-[var(--text-secondary)]">
                               <p className="font-medium text-[var(--text-primary)]">
                                 {getServiceOrderResponsibleName(
                                   profile.activeServiceOrder,
@@ -1461,7 +1461,7 @@ export default function CustomersPage() {
                           )}
                         </td>
                         <td>
-                          <div className="min-w-[180px] space-y-1 text-xs text-[var(--text-secondary)]">
+                          <div className="min-w-0 break-words space-y-1 text-xs text-[var(--text-secondary)]">
                             <p className="font-medium text-[var(--text-primary)]">
                               {getAuthoritativeCustomerActionLabel(profile)}
                             </p>
@@ -1489,7 +1489,7 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td>
-                          <div className="min-w-[150px] space-y-2">
+                          <div className="min-w-0 break-words space-y-2">
                             <p className="font-medium text-[var(--text-primary)]">
                               {isChargesUnavailable ? "Consulte o financeiro do cliente" : formatCurrency(profile.pendingCents)}
                             </p>
@@ -1512,9 +1512,10 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td onClick={event => event.stopPropagation()}>
-                          <div className="flex min-w-[150px] items-center justify-end gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               size="sm"
+                              className="h-auto min-h-9 max-w-full whitespace-normal text-right"
                               onClick={() =>
                                 runAuthoritativeCustomerAction(profile)
                               }
