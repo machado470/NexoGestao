@@ -410,6 +410,20 @@ export const dashboardRouter = router({
     return dashboardAlertsSchema.parse(unwrapNexoApiResponse(raw));
   }),
 
+  history: protectedProcedure
+    .input(z.object({ days: z.enum(["30", "60", "90"]) }))
+    .query(async ({ ctx, input }) => {
+      const raw = await nexoFetch<unknown>(ctx, `/dashboard/history?days=${input.days}`, {
+        method: "GET",
+      });
+      return z.array(z.object({
+        week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        receivedCents: z.number().int().nonnegative().nullable(),
+        appointments: nonnegativeInteger,
+        completedOrders: nonnegativeInteger,
+      })).parse(unwrapNexoApiResponse(raw));
+    }),
+
   executivePipeline: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<unknown>(ctx, `/dashboard/executive-pipeline`, {
       method: "GET",

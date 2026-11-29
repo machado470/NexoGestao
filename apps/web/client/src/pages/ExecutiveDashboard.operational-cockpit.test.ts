@@ -32,8 +32,8 @@ describe("ExecutiveDashboard decision center", () => {
 
     expect(source).not.toContain("TabsTrigger");
     expect(source).not.toContain("trpc.timeline.listByOrg.useQuery");
-    expect(source.indexOf("{hasOperationalData ? dashboardCharts : null}")).toBeGreaterThan(renderedSections.at(-1)!);
-    expect(source).toContain('title="Indicadores em gráficos"');
+    expect(source.indexOf("{dashboardCharts}")).toBeGreaterThan(renderedSections.at(-1)!);
+    expect(source).toContain('<DashboardHistoryCharts');
   });
 
   it("limits the operational queue instead of rendering giant lists", () => {
@@ -111,8 +111,8 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('readNullableNumber(asRecord(alerts.todayServices), "count")');
     expect(source).toContain('label: "Agendamentos de hoje"');
     expect(source).toContain('path: "/calendar"');
-    expect(source).toContain('title="Financeiro"');
-    expect(source).toContain('title="Operação"');
+    expect(source).toContain('canSeeFinance={canSeeFinance}');
+    expect(source).toContain('canSeeOrders={canSeeOrders}');
     expect(source).not.toContain("contextChips=");
     expect(source).not.toContain('title="WhatsApp executivo"');
     expect(source).not.toContain('title="Acessos rápidos contextuais"');
