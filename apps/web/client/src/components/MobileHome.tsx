@@ -94,9 +94,120 @@ export function MobileHome({
           Olá{name ? `, ${name.split(" ")[0]}` : ""}
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-          Sua operação hoje
+          Operação de hoje
         </h1>
       </header>
+      {loading ? (
+        <p role="status" className="py-4 text-sm text-[var(--text-muted)]">
+          Carregando sua operação…
+        </p>
+      ) : null}
+      {failed || partial ? (
+        <div
+          role="status"
+          className="rounded-xl border border-[var(--border-subtle)] p-3 text-sm"
+        >
+          <p>
+            {failed
+              ? "Não foi possível atualizar a operação."
+              : "Algumas informações estão indisponíveis. Os dados disponíveis continuam abaixo."}
+          </p>
+          <Button variant="outline" className="mt-2 min-h-11" onClick={onRetry}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : null}
+      {!empty && !failed ? (
+        <>
+          <section aria-labelledby="mobile-next-action" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
+            <h2
+              id="mobile-next-action"
+              className="mb-3 text-base font-semibold"
+            >
+              Próxima melhor ação
+            </h2>
+            {actionLoading ? (
+              <p role="status" className="text-sm text-[var(--text-muted)]">
+                Consultando a próxima ação…
+              </p>
+            ) : actionError ? (
+              <p className="text-sm text-[var(--text-muted)]">
+                A próxima ação está indisponível.
+              </p>
+            ) : action ? (
+              <div className="min-w-0">
+                <p className="text-xs text-[var(--text-muted)]">
+                  {action.entity}
+                </p>
+                <h3 className="mt-1 break-words text-lg font-semibold">
+                  {action.title}
+                </h3>
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                  {action.reason}
+                </p>
+                {canVisitMobileRoute(role, action.path) ? (
+                  <Button
+                    className="mt-4 h-auto min-h-11 w-full whitespace-normal break-words text-center"
+                    onClick={() => navigate(action.path)}
+                  >
+                    {action.ctaLabel}
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                ) : (
+                  <p className="mt-3 text-sm text-[var(--text-muted)]">
+                    A ação requer outro perfil de acesso.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--text-muted)]">
+                Nenhuma ação prioritária retornada para o período.
+              </p>
+            )}
+          </section>
+          <section aria-labelledby="mobile-pending" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
+            <h2 id="mobile-pending" className="mb-2 text-base font-semibold">
+              Atenção imediata
+            </h2>
+            {attentionLoading ? (
+              <p role="status" className="text-sm text-[var(--text-muted)]">
+                Consultando pendências…
+              </p>
+            ) : attentionError ? (
+              <p className="text-sm text-[var(--text-muted)]">
+                Não foi possível consultar as pendências.
+              </p>
+            ) : attention.length ? (
+              <ul className="space-y-2">
+                {attention.slice(0, 3).map((item, index) => (
+                  <li key={`${item.path}-${index}`} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--background-base)] p-2.5">
+                    <h3 className="break-words text-sm font-medium">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-sm text-[var(--text-muted)]">
+                      {item.reason}
+                    </p>
+                    {canVisitMobileRoute(role, item.path) ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate(item.path)}
+                        className="mt-1 flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))]"
+                      >
+                        {item.ctaLabel}
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[var(--text-muted)]">
+                Nenhuma pendência retornada pela fonte de sinais.
+              </p>
+            )}
+          </section>
+        </>
+      ) : null}
       {!empty && summary.length > 0 ? (
         <section
           aria-label="Resumo da operação"
@@ -139,118 +250,7 @@ export function MobileHome({
           ))}
         </nav>
       ) : null}
-      {loading ? (
-        <p role="status" className="py-4 text-sm text-[var(--text-muted)]">
-          Carregando sua operação…
-        </p>
-      ) : null}
-      {failed || partial ? (
-        <div
-          role="status"
-          className="rounded-xl border border-[var(--border-subtle)] p-3 text-sm"
-        >
-          <p>
-            {failed
-              ? "Não foi possível atualizar a operação."
-              : "Algumas informações estão indisponíveis. Os dados disponíveis continuam abaixo."}
-          </p>
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onRetry}>
-            Tentar novamente
-          </Button>
-        </div>
-      ) : null}
-      {!empty && !failed ? (
-        <>
-          <section aria-labelledby="mobile-next-action">
-            <h2
-              id="mobile-next-action"
-              className="mb-3 text-base font-semibold"
-            >
-              Próxima ação
-            </h2>
-            {actionLoading ? (
-              <p role="status" className="text-sm text-[var(--text-muted)]">
-                Consultando a próxima ação…
-              </p>
-            ) : actionError ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                A próxima ação está indisponível.
-              </p>
-            ) : action ? (
-              <div className="rounded-2xl bg-[var(--surface-elevated)] p-4">
-                <p className="text-xs text-[var(--text-muted)]">
-                  {action.entity}
-                </p>
-                <h3 className="mt-1 break-words text-lg font-semibold">
-                  {action.title}
-                </h3>
-                <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  {action.reason}
-                </p>
-                {canVisitMobileRoute(role, action.path) ? (
-                  <Button
-                    className="mt-4 h-auto min-h-11 w-full whitespace-normal break-words text-center"
-                    onClick={() => navigate(action.path)}
-                  >
-                    {action.ctaLabel}
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                ) : (
-                  <p className="mt-3 text-sm text-[var(--text-muted)]">
-                    A ação requer outro perfil de acesso.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">
-                Nenhuma ação prioritária retornada para o período.
-              </p>
-            )}
-          </section>
-          <section aria-labelledby="mobile-pending">
-            <h2 id="mobile-pending" className="mb-2 text-base font-semibold">
-              Precisa de atenção
-            </h2>
-            {attentionLoading ? (
-              <p role="status" className="text-sm text-[var(--text-muted)]">
-                Consultando pendências…
-              </p>
-            ) : attentionError ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                Não foi possível consultar as pendências.
-              </p>
-            ) : attention.length ? (
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {attention.slice(0, 3).map((item, index) => (
-                  <li key={`${item.path}-${index}`} className="py-3">
-                    <h3 className="break-words text-sm font-medium">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-sm text-[var(--text-muted)]">
-                      {item.reason}
-                    </p>
-                    {canVisitMobileRoute(role, item.path) ? (
-                      <button
-                        type="button"
-                        onClick={() => navigate(item.path)}
-                        className="mt-1 flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))]"
-                      >
-                        {item.ctaLabel}
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">
-                Nenhuma pendência retornada pela fonte de sinais.
-              </p>
-            )}
-          </section>
-          {operationalQueue}
-        </>
-      ) : null}
+      {!empty && !failed ? operationalQueue : null}
       {isMobile ? <MobileUpcomingAppointment navigate={navigate} /> : null}
       <details className="border-t border-[var(--border-subtle)] pt-4">
         <summary className="min-h-11 text-sm font-medium">
