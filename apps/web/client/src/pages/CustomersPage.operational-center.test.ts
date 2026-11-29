@@ -17,7 +17,7 @@ describe("CustomersPage operational client center", () => {
       "Decisão e próxima ação",
       'aria-label="Filtros de apresentação"',
       "Carteira operacional",
-      "Evidências e navegação contextual",
+      "Histórico do cliente",
     ];
     markers.forEach(marker => expect(source).toContain(marker));
   });
@@ -54,7 +54,7 @@ describe("CustomersPage operational client center", () => {
 
   it("positions Clientes as the customer operational center", () => {
     expect(source).toContain("Centro Operacional do Cliente");
-    expect(source).toContain("Hero Executivo do Cliente");
+    expect(source).toContain("Resumo executivo");
     expect(source).toContain("Sinal principal:");
     expect(source).toContain("Decisão e próxima ação");
     expect(source).not.toContain("Saúde do cliente");
@@ -110,7 +110,7 @@ describe("CustomersPage operational client center", () => {
   it("keeps WhatsApp inline condensed and exposes real primary CTAs", () => {
     expect(source).not.toContain("<textarea");
 
-    const heroStart = source.indexOf("Hero Executivo do Cliente");
+    const heroStart = source.indexOf("Resumo executivo");
     const decisionStart = source.indexOf("Decisão e próxima ação", heroStart);
     const heroSource = source.slice(heroStart, decisionStart);
 
@@ -125,7 +125,7 @@ describe("CustomersPage operational client center", () => {
       "navigate(`/finances?customerId=${activeCustomerId}`)"
     );
 
-    expect(source).toContain("Ver timeline");
+    expect(source).toContain("Ver histórico");
   });
 
   it("shows service-order ownership and delay in the operational wallet", () => {
@@ -185,7 +185,7 @@ describe("CustomersPage operational client center", () => {
   });
 
   it("shows the canonical last completed service in the customer hero", () => {
-    const heroStart = source.indexOf("Hero Executivo do Cliente");
+    const heroStart = source.indexOf("Resumo executivo");
     const decisionStart = source.indexOf("Decisão e próxima ação", heroStart);
     const heroSource = source.slice(heroStart, decisionStart);
 

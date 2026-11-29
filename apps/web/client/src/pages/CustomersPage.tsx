@@ -1616,31 +1616,19 @@ export default function CustomersPage() {
               <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="nexo-overline">Hero Executivo do Cliente</p>
-                    <h2 className="mt-0.5 text-2xl font-black uppercase leading-none tracking-tight text-[var(--text-primary)]">
+                    <p className="nexo-overline">Resumo executivo</p>
+                    <h2 className="mt-0.5 break-words text-2xl font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
                       {String(selectedCustomer.name ?? "Cliente")}
                     </h2>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                      <AppStatusBadge
-                        label={`${
-                          selectedProfile.operationalSummary
-                            ?.operationalStatus ?? "Estado indisponível"
-                        } · ${
-                          selectedProfile.operationalSummary?.riskSignal ??
-                          "Sinal operacional indisponível"
-                        }`}
-                        tone={
-                          selectedProfile.operationalSummary &&
-                          ["RISCO", "CRÍTICO"].includes(
-                            selectedProfile.operationalSummary.operationalStatus
-                          )
-                            ? "warning"
-                            : "neutral"
-                        }
-                      />
-                      <span className="truncate text-[var(--text-muted)]">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {selectedOperationalSummary ? (
+                        <AppOperationalStatusBadge status={selectedOperationalSummary.operationalStatus} />
+                      ) : (
+                        <AppStatusBadge label="Estado indisponível" tone="neutral" />
+                      )}
+                      <p className="min-w-0 break-words text-sm text-[var(--text-secondary)]">
                         {selectedProfile.contact}
-                      </span>
+                      </p>
                     </div>
                     <p className="mt-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
                       Sinal principal:{" "}
@@ -1650,21 +1638,8 @@ export default function CustomersPage() {
                       </span>
                     </p>
                   </div>
-                  <div className="min-w-[190px] rounded-lg border border-[var(--warning)]/25 bg-[var(--warning)]/10 px-3 py-2 text-xs">
-                    <p className="nexo-overline">Próxima ação</p>
-                    <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
-                      {selectedRecommendedActionLabel}
-                    </p>
-                    <p className="mt-1 text-[var(--text-muted)]">
-                      Última interação:{" "}
-                      {formatDateTime(
-                        selectedProfile.lastInteractionAt,
-                        "sem registro"
-                      )}
-                    </p>
-                  </div>
                 </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <NexoExecutiveMetric
                     title="Último serviço"
                     value={
@@ -1708,7 +1683,7 @@ export default function CustomersPage() {
                     }
                   />
                   <NexoExecutiveMetric
-                    title="Saldo"
+                    title="Saldo pendente"
                     value={formatCurrency(
                       workspacePendingCents ?? selectedProfile.pendingCents
                     )}
@@ -1720,7 +1695,7 @@ export default function CustomersPage() {
                     }
                   />
                   <NexoExecutiveMetric
-                    title="O.S."
+                    title="O.S. abertas"
                     value={String(workspaceOpenServiceOrders.length)}
                     context={`Total: ${workspaceServiceOrders.length}`}
                     ctaLabel="Abrir O.S."
@@ -1744,7 +1719,7 @@ export default function CustomersPage() {
                     onClick={() => setCreateAppointmentOpen(true)}
                   />
                   <NexoExecutiveMetric
-                    title="Comunicação"
+                    title="Última interação"
                     value={formatDateTime(
                       selectedProfile.lastInteractionAt,
                       "Sem registro"
@@ -1815,7 +1790,7 @@ export default function CustomersPage() {
                       })
                     }
                   >
-                    Ver timeline
+                    Ver histórico
                   </Button>
                 </div>
               </article>
@@ -1955,7 +1930,7 @@ export default function CustomersPage() {
                 <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold md:hidden">Histórico do cliente</summary>
               <div ref={timelineAnchorRef}>
                 <p className="nexo-overline mb-2 hidden md:block">
-                  Evidências e navegação contextual
+                  Histórico do cliente
                 </p>
                 {timelineQuery.isLoading ? (
                   <AppPageLoadingState description="Carregando Timeline do cliente..." />
