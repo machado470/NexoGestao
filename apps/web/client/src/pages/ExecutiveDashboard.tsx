@@ -1078,6 +1078,43 @@ export default function ExecutiveDashboard() {
   ]
     .filter((item): item is string => item !== null)
     .join(" · ");
+  const creationActions = (
+    <div className="grid gap-2 lg:grid-cols-3">
+      <Button asChild className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+        <Link href={canCreateCustomer ? "/customers?action=create" : "/customers"}>
+          <UsersRound aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0">
+            <span className="block">{canCreateCustomer ? "Cadastrar cliente" : "Ver clientes"}</span>
+            <span className="block text-xs font-normal">
+              {canCreateCustomer ? "Inclua um cliente na carteira." : "Consulte os cadastros da carteira."}
+            </span>
+          </span>
+        </Link>
+      </Button>
+      {canCreateAppointment ? (
+        <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+          <Link href="/appointments?action=create">
+            <CalendarClock aria-hidden="true" className="size-5 shrink-0" />
+            <span className="min-w-0">
+              <span className="block">Novo agendamento</span>
+              <span className="block text-xs font-normal">Reserve um horário para o atendimento.</span>
+            </span>
+          </Link>
+        </Button>
+      ) : null}
+      {canCreateOrder ? (
+        <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+          <Link href="/service-orders?action=create">
+            <ClipboardList aria-hidden="true" className="size-5 shrink-0" />
+            <span className="min-w-0">
+              <span className="block">Nova ordem de serviço</span>
+              <span className="block text-xs font-normal">Registre um serviço para execução.</span>
+            </span>
+          </Link>
+        </Button>
+      ) : null}
+    </div>
+  );
   const overview = (
     <>
       <MobileHome
@@ -1310,8 +1347,6 @@ export default function ExecutiveDashboard() {
 
           </div>
 
-          {!isMobile ? renderOperationalQueue() : null}
-
           <AppSectionBlock
             title="Resumo empresarial"
             compact
@@ -1343,6 +1378,16 @@ export default function ExecutiveDashboard() {
               </div>
             )}
           </AppSectionBlock>
+
+          <AppSectionBlock
+            title="Ferramentas"
+            compact
+            className={`${dashboardSectionClass} hidden md:block`}
+          >
+            {creationActions}
+          </AppSectionBlock>
+
+          {!isMobile ? renderOperationalQueue() : null}
 
           <AppSectionBlock
             title="Fluxo operacional"
@@ -1490,41 +1535,7 @@ export default function ExecutiveDashboard() {
               : "Ainda não há dados operacionais. Consulte os cadastros em Clientes."
           }
         >
-          <div className="grid gap-2 lg:grid-cols-3">
-            <Button asChild className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
-              <Link href={canCreateCustomer ? "/customers?action=create" : "/customers"}>
-                <UsersRound aria-hidden="true" className="size-5 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block">{canCreateCustomer ? "Cadastrar cliente" : "Ver clientes"}</span>
-                  <span className="block text-xs font-normal">
-                    {canCreateCustomer ? "Inclua um cliente na carteira." : "Consulte os cadastros da carteira."}
-                  </span>
-                </span>
-              </Link>
-            </Button>
-            {canCreateAppointment ? (
-              <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
-                <Link href="/appointments?action=create">
-                  <CalendarClock aria-hidden="true" className="size-5 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block">Novo agendamento</span>
-                    <span className="block text-xs font-normal">Reserve um horário para o atendimento.</span>
-                  </span>
-                </Link>
-              </Button>
-            ) : null}
-            {canCreateOrder ? (
-              <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
-                <Link href="/service-orders?action=create">
-                  <ClipboardList aria-hidden="true" className="size-5 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block">Nova ordem de serviço</span>
-                    <span className="block text-xs font-normal">Registre um serviço para execução.</span>
-                  </span>
-                </Link>
-              </Button>
-            ) : null}
-          </div>
+          {creationActions}
         </AppSectionBlock>
       ) : null}
     </>
