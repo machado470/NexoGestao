@@ -811,10 +811,19 @@ export default function QuotesPage() {
           {notice}
         </p>
       )}
-      <p className={muted}>
-        Versões preservam o combinado. Aprovação por link não gera O.S. nem
-        cobrança nesta etapa.
-      </p>
+      <ol aria-label="Etapas do orçamento" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Rascunho", "Revise os itens e as condições do orçamento."],
+          ["Envio", "Gere o link de aprovação e compartilhe com o cliente."],
+          ["Aprovação", "Acompanhe a resposta do cliente pelo link."],
+          ["Ordem de serviço", "Após a aprovação, converta o orçamento em O.S. quando estiver pronto para executar."],
+        ].map(([title, description]) => (
+          <li key={title} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+            <p className="font-semibold">{title}</p>
+            <p className={muted}>{description}</p>
+          </li>
+        ))}
+      </ol>
       {query.isLoading ? (
         <AppPageLoadingState description="Consultando orçamentos..." />
       ) : query.isError ? (
