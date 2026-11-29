@@ -9,9 +9,9 @@ describe("ExecutiveDashboard decision center", () => {
 
   it("renders the operational structure in decision order", () => {
     const sections = [
-      "Operação hoje",
-      "Atenção imediata",
+      "Operação de hoje",
       "Próxima melhor ação",
+      "Atenção imediata",
       "Fila operacional",
       "KPIs operacionais",
       "Fluxo operacional",

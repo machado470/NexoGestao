@@ -1123,7 +1123,7 @@ export default function ExecutiveDashboard() {
       <AppOperationalHeader
         className="px-4 sm:px-6"
         density="compact"
-        title="Operação hoje"
+        title="Operação de hoje"
         description={
           hasOperationalData
             ? "Decida primeiro o que destrava execução e caixa."
@@ -1230,46 +1230,11 @@ export default function ExecutiveDashboard() {
       ) : null}
       {hasOperationalData ? (
         <div className="w-full min-w-0 space-y-3 sm:space-y-4">
-          <div className="grid w-full min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)] sm:gap-4">
-            <AppSectionBlock
-              title="Atenção imediata"
-              compact
-              className="min-w-0 border-[var(--danger)]/35 bg-[var(--surface-base)]"
-              subtitle="Riscos que interrompem execução, recebimento ou atendimento."
-            >
-              {operationalSignalsQuery.isLoading ? (
-                <AppPageLoadingState title="Carregando atenção imediata" />
-              ) : attention.length > 0 ? (
-                <div className="w-full min-w-0 divide-y divide-[var(--border-subtle)]/70">
-                  {attention.map(item => (
-                    <AttentionRow
-                      key={item.id}
-                      item={item}
-                      navigate={navigate}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <AppPageEmptyState
-                  title={
-                    operationalSignalsQuery.isError
-                      ? "Atenção imediata indisponível"
-                      : "Nenhum sinal operacional retornado"
-                  }
-                  description={
-                    operationalSignalsQuery.isError
-                      ? "O contrato oficial de sinais não pôde ser consultado. Nenhum risco foi inferido a partir de KPIs ou alertas auxiliares."
-                      : "A fonte oficial não retornou sinais para esta leitura; isso não é apresentado como confirmação de operação saudável."
-                  }
-                />
-              )}
-            </AppSectionBlock>
-
+          <div className="grid w-full min-w-0 items-start gap-3 xl:grid-cols-2 sm:gap-4">
             <AppSectionBlock
               title="Próxima melhor ação"
               compact
-              className="min-w-0 border-[var(--accent-primary)]/30 bg-[var(--accent-soft)]/20"
-              subtitle="Ação contextual mais importante retornada pelos sinais operacionais."
+              className="min-w-0 bg-[var(--surface-elevated)]"
             >
               {nextBestActionQuery.isLoading ? (
                 <AppPageLoadingState title="Carregando próxima melhor ação" />
@@ -1283,7 +1248,7 @@ export default function ExecutiveDashboard() {
                   primaryValue={recommendedAction.primaryValue}
                   primaryActionLabel={recommendedAction.ctaLabel}
                   onPrimaryAction={() => navigate(recommendedAction.path)}
-                  className="border-[var(--accent-primary)]/55 bg-[var(--accent-soft)]/50"
+                  className="border-transparent bg-transparent p-0 md:p-0"
                 />
               ) : (
                 <div className="space-y-2">
@@ -1313,6 +1278,39 @@ export default function ExecutiveDashboard() {
                 </div>
               )}
             </AppSectionBlock>
+            <AppSectionBlock
+              title="Atenção imediata"
+              compact
+              className="min-w-0 bg-[var(--surface-elevated)]"
+            >
+              {operationalSignalsQuery.isLoading ? (
+                <AppPageLoadingState title="Carregando atenção imediata" />
+              ) : attention.length > 0 ? (
+                <div className="w-full min-w-0 space-y-2">
+                  {attention.map(item => (
+                    <AttentionRow
+                      key={item.id}
+                      item={item}
+                      navigate={navigate}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <AppPageEmptyState
+                  title={
+                    operationalSignalsQuery.isError
+                      ? "Atenção imediata indisponível"
+                      : "Nenhum sinal operacional retornado"
+                  }
+                  description={
+                    operationalSignalsQuery.isError
+                      ? "O contrato oficial de sinais não pôde ser consultado. Nenhum risco foi inferido a partir de KPIs ou alertas auxiliares."
+                      : "A fonte oficial não retornou sinais para esta leitura; isso não é apresentado como confirmação de operação saudável."
+                  }
+                />
+              )}
+            </AppSectionBlock>
+
           </div>
 
           {!isMobile ? renderOperationalQueue() : null}

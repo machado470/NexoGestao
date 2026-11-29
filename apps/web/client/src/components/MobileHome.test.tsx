@@ -68,4 +68,20 @@ describe("mobile home presentation", () => {
     expect(html).toContain(">0</strong>");
     expect(html).toContain("Algumas informações estão indisponíveis");
   });
+  it("puts the recommended action and urgent work before indicators and shortcuts", () => {
+    const html = renderToStaticMarkup(
+      <MobileHome
+        {...base}
+        summary={[{ label: "O.S. em aberto", value: "2", path: "/service-orders" }]}
+      />
+    );
+    const action = html.indexOf("Próxima melhor ação");
+    const attention = html.indexOf("Atenção imediata");
+    const summary = html.indexOf('aria-label="Resumo da operação"');
+    const shortcuts = html.indexOf('aria-label="Ações rápidas"');
+    expect(action).toBeGreaterThanOrEqual(0);
+    expect(attention).toBeGreaterThan(action);
+    expect(summary).toBeGreaterThan(attention);
+    expect(shortcuts).toBeGreaterThan(summary);
+  });
 });
