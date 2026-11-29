@@ -4,7 +4,6 @@ import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useMemo } from "react";
 import {
-  ArrowRight,
   CalendarClock,
   CircleDollarSign,
   ClipboardList,
@@ -15,57 +14,22 @@ import {
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { OperationalInnerCard } from "@/components/operational";
 import { trpc } from "@/lib/trpc";
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
-import { presentationStatusLabel } from "@/lib/presentation-status";
 import {
   resolveExecutiveDashboardState,
 } from "@/lib/executive-dashboard-state";
 import {
   AppOperationalHeader,
-  AppPageEmptyState,
   AppPageErrorState,
   AppPageLoadingState,
   AppPageShell,
   AppSectionBlock,
-  AppStatusBadge,
 } from "@/components/internal-page-system";
 import { NexoExecutiveMetric } from "@/components/app";
+import { DashboardPendingChart } from "@/components/DashboardPendingChart";
 import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
 type DashboardRecord = Record<string, unknown>;
-type QueueItem = {
-  id: string;
-  type: string;
-  entity: string;
-  context: string;
-  status: string;
-  dueLabel: string;
-  responsible: string;
-  responsibleMissing: boolean;
-  ctaLabel: string;
-  path: string;
-};
-type QueueRecord = DashboardRecord & {
-  id?: unknown;
-  responsibleName?: unknown;
-  assigneeName?: unknown;
-  ownerName?: unknown;
-  type?: unknown;
-  title?: unknown;
-  context?: unknown;
-  amountCents?: unknown;
-  startsAt?: unknown;
-  dueAt?: unknown;
-  dueDate?: unknown;
-  deadlineAt?: unknown;
-  lastMessageAt?: unknown;
-  serviceOrderId?: unknown;
-  chargeId?: unknown;
-  appointmentId?: unknown;
-  messageId?: unknown;
-};
-
 type DashboardAlerts = {
   overdueOrders?: { count?: number; items?: DashboardRecord[] };
   overdueCharges?: {
@@ -80,7 +44,7 @@ type DashboardAlerts = {
     totalAmountCents?: number;
     items?: DashboardRecord[];
   };
-  operationalQueue?: QueueRecord[];
+  operationalQueue?: { type?: unknown }[];
 };
 
 /**
@@ -115,35 +79,11 @@ function readNullableNumber(record: DashboardRecord, key: string) {
     ? (record[key] as number)
     : null;
 }
-function readString(record: DashboardRecord, key: string) {
-  return typeof record[key] === "string" ? (record[key] as string) : "";
-}
-
-function formatShortDateTime(value: unknown) {
-  if (typeof value !== "string" && !(value instanceof Date))
-    return "Prazo não informado";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "Prazo não informado";
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
 function formatCurrencyFromCents(value: number) {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
   }).format(value / 100);
-}
-
-function formatCurrencyMentions(value: string) {
-  return value.replace(/(\d+)\s+centavos\b/gi, (_, cents: string) =>
-    formatCurrencyFromCents(Number(cents))
-  );
 }
 
 function describeMicroTrend(
@@ -159,113 +99,6 @@ function describeMicroTrend(
   if (unit === "pct")
     return `${arrow} ${improved ? "melhorou" : "piorou"} ${amount}%`;
   return `${arrow} ${value > 0 ? "+" : "-"}${amount} desde o período anterior`;
-}
-
-function readResponsible(record: DashboardRecord) {
-  const responsible =
-    readString(record, "responsibleName") ||
-    readString(record, "assigneeName") ||
-    readString(record, "ownerName");
-
-  return {
-    label: responsible || "—",
-    missing: !responsible,
-  };
-}
-
-function buildQueue(alerts: DashboardAlerts): QueueItem[] {
-  return (alerts.operationalQueue ?? []).slice(0, 10).map(item => {
-    const type = String(item.type);
-    if (type === "OVERDUE_SERVICE_ORDER")
-      return {
-        id: String(item.id),
-        type: "O.S. atrasada",
-        entity: String(item.title ?? "Ordem de serviço"),
-        context: formatCurrencyMentions(
-          String(item.context ?? "Prazo operacional vencido")
-        ),
-        status: "Prazo vencido",
-        dueLabel: "Atraso confirmado pela fonte oficial",
-        responsible: readResponsible(asRecord(item)).label,
-        responsibleMissing: readResponsible(asRecord(item)).missing,
-        ctaLabel: "Destravar",
-        path: `/service-orders?id=${String(item.serviceOrderId ?? item.id)}`,
-      };
-    if (type === "OVERDUE_CHARGE") {
-      const amountLabel =
-        typeof item.amountCents === "number"
-          ? formatCurrencyFromCents(item.amountCents)
-          : null;
-      const context = formatCurrencyMentions(
-        String(item.context ?? "Prazo financeiro vencido")
-      )
-        .replace(
-          new RegExp(
-            `${(amountLabel ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(?:-|·)?\\s*`,
-            "i"
-          ),
-          ""
-        )
-        .replace(/^\s*(?:-|·)\s*/, "");
-      return {
-        id: String(item.id),
-        type: "Cobrança vencida",
-        entity: String(item.title ?? "Cliente"),
-        context: `${amountLabel ? `${amountLabel} pendentes` : "Valor não informado pela fonte"}${context ? ` · ${context}` : ""}`,
-        status: "Vencida",
-        dueLabel: "Vencimento confirmado pela fonte oficial",
-        responsible: readResponsible(asRecord(item)).label,
-        responsibleMissing: readResponsible(asRecord(item)).missing,
-        ctaLabel: "Cobrar",
-        path: "/finances?view=charges&status=overdue",
-      };
-    }
-    if (type === "CUSTOMER_AWAITING_RESPONSE")
-      return {
-        id: String(item.id),
-        type: "Cliente aguardando resposta",
-        entity: String(item.title ?? "Conversa WhatsApp"),
-        context: formatCurrencyMentions(
-          String(item.context ?? "Conversa aguardando resposta da operação")
-        ),
-        status: "Aguardando operador",
-        dueLabel: formatShortDateTime(item.lastMessageAt),
-        responsible: readResponsible(asRecord(item)).label,
-        responsibleMissing: readResponsible(asRecord(item)).missing,
-        ctaLabel: "Responder cliente",
-        path: "/whatsapp",
-      };
-    if (type === "UNCONFIRMED_APPOINTMENT")
-      return {
-        id: String(item.id),
-        type: "Agendamento sem confirmação",
-        entity: String(item.title ?? "Agendamento futuro"),
-        context: formatCurrencyMentions(
-          String(item.context ?? "Confirmação pendente")
-        ),
-        status: "Sem confirmação",
-        dueLabel: formatShortDateTime(item.startsAt),
-        responsible: readResponsible(asRecord(item)).label,
-        responsibleMissing: readResponsible(asRecord(item)).missing,
-        ctaLabel: "Confirmar agenda",
-        path: "/appointments",
-      };
-    return {
-      id: String(item.id),
-      type: "Mensagem com falha",
-      entity: String(item.title ?? "Mensagem WhatsApp"),
-      context: formatCurrencyMentions(
-        String(item.context ?? "Falha retornada pelo backend")
-      ),
-      status: "Falha de envio",
-      dueLabel: "Falha recente",
-      responsible: readResponsible(asRecord(item)).label,
-      responsibleMissing: readResponsible(asRecord(item)).missing,
-      priority: "high",
-      ctaLabel: "Resolver mensagem",
-      path: "/whatsapp",
-    };
-  });
 }
 
 export default function ExecutiveDashboard() {
@@ -290,8 +123,6 @@ export default function ExecutiveDashboard() {
   );
   const metrics = useMemo(() => asRecord(kpisQuery.data), [kpisQuery.data]);
   const alerts = useMemo(() => asAlerts(alertsQuery.data), [alertsQuery.data]);
-  const queue = useMemo(() => buildQueue(alerts), [alerts]);
-  const hasMissingResponsible = queue.some(item => item.responsibleMissing);
   // Métricas e alertas formam a leitura mínima. Sinais auxiliares degradam
   // apenas seus próprios blocos e nunca escondem dados operacionais válidos.
   const pageLoading =
@@ -493,7 +324,6 @@ export default function ExecutiveDashboard() {
         failed={pageError}
         partial={isPartiallyUnavailable}
         empty={!hasOperationalData}
-        operationalQueue={isMobile && hasOperationalData ? renderOperationalQueue() : null}
         summary={kpiCards.map(({ label, value, path, Icon }) => ({
           label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
         }))}
@@ -603,7 +433,6 @@ export default function ExecutiveDashboard() {
             {renderCreationActions(true)}
           </AppSectionBlock>
 
-          {!isMobile ? renderOperationalQueue() : null}
         </div>
       ) : null}
         </div>
@@ -620,115 +449,17 @@ export default function ExecutiveDashboard() {
           {renderCreationActions()}
         </AppSectionBlock>
       ) : null}
+      {hasOperationalData ? (
+        <DashboardPendingChart
+          items={alerts.operationalQueue}
+          role={role}
+          loading={alertsQuery.isLoading}
+          error={alertsQuery.isError}
+          onRetry={() => void alertsQuery.refetch()}
+        />
+      ) : null}
       {dashboardCharts}
     </AppPageShell>
   );
 
-  function renderOperationalQueue() {
-    return (
-    <AppSectionBlock
-      title="Fila operacional"
-      compact
-      className={dashboardSectionClass}
-      subtitle="Itens que exigem execução, ordenados por urgência."
-    >
-      {alertsQuery.isLoading ? (
-        <AppPageLoadingState title="Carregando fila operacional" />
-      ) : alertsQuery.isError ? (
-        <AppPageErrorState
-          title="Fila operacional indisponível"
-          description="A fonte oficial da fila não pôde ser consultada. A ausência de itens não representa uma fila vazia."
-          onAction={() => void alertsQuery.refetch()}
-        />
-      ) : queue.length > 0 ? (
-        <div className="w-full min-w-0">
-          <div
-            role="region"
-            aria-label="Itens da fila operacional"
-            tabIndex={0}
-            className="max-h-[340px] w-full min-w-0 overflow-auto rounded-xl border border-[var(--border-subtle)]/70 p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
-          >
-            <div className="grid min-w-0 gap-2 text-xs">
-              {queue.slice(0, 10).map(item => (
-                <OperationalInnerCard
-                  key={`${item.type}-${item.id}`}
-                  className="grid min-w-0 gap-2 border-[var(--border-subtle)]/60 bg-[var(--surface-primary)]/35 p-2.5 text-[var(--text-secondary)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {item.type}
-                      </span>
-                      <AppStatusBadge
-                        label={presentationStatusLabel(item.status)}
-                      />
-                    </div>
-                    <strong className="mt-1 block break-words text-sm text-[var(--text-primary)]">
-                      {item.entity}
-                    </strong>
-                    <p className="mt-0.5 line-clamp-3 break-words text-xs">
-                      {item.context}
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-[var(--text-muted)]">
-                      <span>{item.dueLabel}</span>
-                      <span>
-                        Responsável:{" "}
-                        <span
-                          className={
-                            item.responsibleMissing
-                              ? "text-[var(--text-muted)]"
-                              : "text-[var(--text-secondary)]"
-                          }
-                          title={
-                            item.responsibleMissing
-                              ? "Responsável não informado"
-                              : item.responsible
-                          }
-                          aria-label={
-                            item.responsibleMissing
-                              ? "Responsável não informado"
-                              : undefined
-                          }
-                        >
-                          {item.responsible}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    className="min-h-11 justify-self-start px-3 text-xs md:min-h-8 md:justify-self-end"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => navigate(item.path)}
-                  >
-                    {item.ctaLabel}
-                  </Button>
-                </OperationalInnerCard>
-              ))}
-            </div>
-          </div>
-          {hasMissingResponsible ? (
-            <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Alguns itens não retornaram responsável pela fonte atual.
-            </p>
-          ) : null}
-          <Button
-            className="mt-2 min-h-11 px-0 py-0 md:min-h-8 text-[var(--nx-brand-text,var(--accent-primary))]"
-            variant="link"
-            size="sm"
-            onClick={() => navigate("/timeline")}
-          >
-            Abrir Timeline
-            <ArrowRight className="ml-1 h-3.5 w-3.5" />
-          </Button>
-        </div>
-      ) : (
-        <AppPageEmptyState
-          title="Fila operacional sem itens retornados"
-          description="Não há itens acionáveis na leitura atual. A operação não preenche a fila com exemplos."
-        />
-      )}
-    </AppSectionBlock>
-    );
-  }
 }
