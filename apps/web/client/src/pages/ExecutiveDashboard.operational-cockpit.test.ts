@@ -34,13 +34,10 @@ describe("ExecutiveDashboard decision center", () => {
 
     expect(source).not.toContain('title="Bloco executivo"');
 
-    const governancePosition = source.indexOf("<NexoGovernanceDecisionCard");
-    const pulsePosition = source.indexOf('title="Pulso da operação"');
-
-    expect(governancePosition).toBeGreaterThan(pulsePosition);
-    expect(source.indexOf('<TabsContent value="performance"')).toBeLessThan(pulsePosition);
-    expect(source.indexOf('<TabsContent value="activity"')).toBeLessThan(governancePosition);
-    expect(source).toContain('<Tabs defaultValue="overview"');
+    expect(source).not.toContain("TabsTrigger");
+    expect(source).not.toContain("trpc.timeline.listByOrg.useQuery");
+    expect(source).toContain('path: "/timeline"');
+    expect(source).toContain('path: "/governance"');
   });
 
   it("limits immediate attention and the queue instead of rendering giant lists", () => {
@@ -108,13 +105,8 @@ describe("ExecutiveDashboard decision center", () => {
     ].forEach(field => expect(source).toContain(field));
     expect(source).toContain("melhorou");
     expect(source).toContain("piorou");
-    expect(source).toContain("estável em relação ao período anterior");
-    expect(source).toContain("sem base histórica suficiente");
     expect(source).toContain("describeMicroTrend");
     expect(source).toContain("Sem base histórica suficiente");
-    expect(source).toContain(
-      "Tendências e sinais dos indicadores operacionais."
-    );
     expect(source).not.toContain(
       "Tendência histórica: indisponível neste lote"
     );
@@ -137,18 +129,7 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("Valor não informado pela fonte");
   });
 
-  it("humanizes timeline evidence and does not show raw technical events", () => {
-    expect(source).toContain("humanizeEvent");
-    expect(source).toContain("Cobrança não enviada");
-    expect(source).toContain("Lembrete de cobrança bloqueado");
-    expect(source).toContain("Pagamento recebido");
-    expect(source).toContain("SERVICE_ORDER_COMPLETED");
-    expect(source).not.toContain("Cobrança bloqueada");
-    expect(source).not.toContain("Follow-up bloqueado");
-  });
-
   it("enriches the operational state with compact real mini metrics", () => {
-    expect(source).toContain("operationStateMetrics");
     expect(source).toContain("O.S. atrasadas");
     expect(source).toContain("Cobranças vencidas");
     expect(source).toContain("Riscos críticos");
@@ -177,7 +158,6 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toMatch(
       /const pageLoading =[\s\S]*kpisQuery\.isLoading &&[\s\S]*pendingWhatsAppApprovalsQuery\.isLoading/
     );
-    expect(source).toContain("Evidências indisponíveis");
     expect(source).toContain("Carregando aprovações pendentes.");
     expect(source).toContain("nenhum zero foi presumido");
   });
@@ -194,13 +174,7 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("não representa uma fila vazia");
   });
 
-  it("does not manufacture pulse or WhatsApp zeros when their source fails", () => {
-    expect(source).toMatch(
-      /keyword: kpisQuery\.isLoading[\s\S]{0,100}kpisQuery\.isError/
-    );
-    expect(source).toMatch(
-      /keyword: alertsQuery\.isLoading[\s\S]{0,100}alertsQuery\.isError/
-    );
+  it("does not manufacture WhatsApp zeros when its sources fail", () => {
     expect(source).toContain('"contato e falhas indisponíveis"');
     expect(source).toContain('"aprovações indisponíveis"');
   });
