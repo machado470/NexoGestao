@@ -1,4 +1,3 @@
-import { useIsMobile } from "@/hooks/useMobile";
 import { MobileHome } from "@/components/MobileHome";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
@@ -103,7 +102,6 @@ function describeMicroTrend(
 
 export default function ExecutiveDashboard() {
   useRenderWatchdog("ExecutiveDashboard");
-  const isMobile = useIsMobile();
   const [, navigate] = useLocation();
   const { isAuthenticated, role, user } = useAuth();
   const kpisQuery = trpc.dashboard.kpis.useQuery(undefined, {
@@ -335,12 +333,7 @@ export default function ExecutiveDashboard() {
           ]);
         }}
       />
-      <details
-        open={!isMobile}
-        className={hasOperationalData ? "min-w-0 md:contents" : "hidden md:contents"}
-      >
-        <summary className="min-h-11 py-3 text-sm font-medium md:hidden">Indicadores e detalhes da operação</summary>
-        <div className="min-w-0 md:contents">
+      <div className="hidden md:contents">
       <AppOperationalHeader
         className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
         density="compact"
@@ -435,8 +428,7 @@ export default function ExecutiveDashboard() {
 
         </div>
       ) : null}
-        </div>
-      </details>
+      </div>
       {!pageLoading && !pageError && !hasOperationalData ? (
         <AppSectionBlock
           title="Primeiros passos"

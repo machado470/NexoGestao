@@ -50,6 +50,8 @@ describe("mobile home presentation", () => {
     );
     expect(html).not.toContain("Próxima melhor ação");
     expect(html).not.toContain("Atenção imediata");
+    expect(html).not.toContain("Próximo atendimento");
+    expect(html).not.toContain("Mais áreas da operação");
     const summary = html.indexOf('aria-label="Resumo da operação"');
     const shortcuts = html.indexOf('aria-label="Ações rápidas"');
     expect(summary).toBeGreaterThanOrEqual(0);

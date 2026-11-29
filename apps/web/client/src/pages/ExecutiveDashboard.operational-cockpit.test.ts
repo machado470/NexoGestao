@@ -27,6 +27,7 @@ describe("ExecutiveDashboard decision center", () => {
 
     expect(source).not.toContain("TabsTrigger");
     expect(source).not.toContain("trpc.timeline.listByOrg.useQuery");
+    expect(source).not.toContain("Indicadores e detalhes da operação");
     const pendingChartPosition = source.indexOf("<DashboardPendingChart");
     expect(pendingChartPosition).toBeGreaterThan(renderedSections.at(-1)!);
     expect(source.indexOf("{dashboardCharts}")).toBeGreaterThan(pendingChartPosition);

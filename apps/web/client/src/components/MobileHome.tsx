@@ -1,6 +1,4 @@
 import type { ReactNode } from "react";
-import { MobileUpcomingAppointment } from "@/components/MobileUpcomingAppointment";
-import { useIsMobile } from "@/hooks/useMobile";
 import {
   ArrowRight,
   CalendarDays,
@@ -9,7 +7,6 @@ import {
   UserPlus,
 } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/rbac";
-import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { Button } from "@/components/ui/button";
 
 export function MobileHome({
@@ -33,7 +30,6 @@ export function MobileHome({
   onRetry: () => void;
   navigate: (path: string) => void;
 }) {
-  const isMobile = useIsMobile();
   const shortcuts: {
     label: string;
     path: string;
@@ -142,31 +138,6 @@ export function MobileHome({
           ))}
         </nav>
       ) : null}
-      {isMobile ? <MobileUpcomingAppointment navigate={navigate} /> : null}
-      <details className="border-t border-[var(--border-subtle)] pt-4">
-        <summary className="min-h-11 text-sm font-medium">
-          Mais áreas da operação
-        </summary>
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          {[
-            { label: "Ordens de serviço", path: "/service-orders" },
-            { label: "Calendário", path: "/calendar" },
-            { label: "Timeline", path: "/timeline" },
-            { label: "Governança", path: "/governance" },
-          ]
-            .filter(item => canVisitMobileRoute(role, item.path))
-            .map(item => (
-              <Button
-                key={item.path}
-                variant="outline"
-                className="min-h-11 whitespace-normal"
-                onClick={() => navigate(item.path)}
-              >
-                {item.label}
-              </Button>
-            ))}
-        </div>
-      </details>
     </div>
   );
 }
