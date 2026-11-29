@@ -110,6 +110,25 @@ Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preser
 - Preservar as quatro etapas atuais, a opção de pular, o progresso persistido e as validações existentes; não criar registros nem avançar sem confirmação de sucesso. Separar dados de demonstração dos dados reais.
 - Aceite: validar a jornada completa e a retomada em desktop e mobile, temas claro/escuro, contraste, foco, carregamento, erro e ausência de rolagem horizontal nos breakpoints da Fase 03; anexar evidências ao PR. Nenhuma mudança de domínio ou implementação é autorizada por este registro.
 
+#### Evolução do Dashboard modular e Design System — direção aprovada em 28/11/2026
+
+**Escopo:** modernizar a rota existente `/executive-dashboard` e o componente `MobileHome`, aproveitando a organização visual do painel profissional do Instagram como referência de hierarquia, cards modulares, abas e atalhos, sem copiar identidade, cores ou navegação da plataforma. A interface permanece orientada à decisão operacional do Nexo. Esta é uma decisão de planejamento, não uma entrega implementada.
+
+**Hierarquia proposta:**
+1. Próxima melhor ação: recomendação contextual do backend, com ação navegável.
+2. Atenção imediata: riscos e pendências acionáveis, preservando severidade e estados de indisponibilidade.
+3. Resumo empresarial: cards de tamanhos proporcionais à prioridade, números legíveis, recebimentos, O.S. abertas e clientes quando houver contrato oficial e permissão.
+4. Ferramentas: atalhos contextuais para módulos existentes, filtrados conforme papéis e direitos de acesso.
+5. Abas Visão geral, Desempenho e Atividade: separar operação cotidiana, gráficos reais por período e histórico; não duplicar a sidebar, filas ou fluxos já existentes. Preservar Primeiros passos para empresas vazias.
+
+**Integração:** manter `ExecutiveDashboard.tsx`, `MobileHome`, AppLayout, rotas e contratos existentes. Reutilizar `/finances`, `/customers`, `/service-orders`, `/calendar`, `/whatsapp`, `/people`, `/timeline` e demais destinos autorizados; preservar filtros existentes e validar os destinos antes de conectar cards. Não criar novo dashboard, duplicar consultas, calcular regras financeiras no frontend ou alterar permissões. Gráficos e comparações somente com séries reais e períodos disponíveis no contrato; ausência de dados não equivale a zero.
+
+**Design System:** evoluir componentes reutilizáveis para cards de indicadores, alertas, atalhos, abas e gráficos, aproveitando tokens e padrões atuais; cantos arredondados, contraste acessível, tipografia hierárquica, cores semânticas e densidade adaptada à largura útil. Sidebar preservada no desktop; no mobile, navegação por toque, sem menus duplicados. Validar todos os temas suportados.
+
+**Sequência:** (a) revalidar achados NEXO-017 e corrigir P0 antes de reformular a apresentação; (b) inventariar componentes e contratos e produzir protótipo Figma mobile/desktop para aprovação; (c) implementar em PRs pequenos no dashboard existente, com regressão funcional e visual; (d) após aceite, reutilizar os componentes em Financeiro, Clientes e demais áreas adequadas. Vincular ao P12 do Plano Mestre do Produto, sem alterar sua prioridade nem a janela indicativa da Fase 03.
+
+**Aceite:** testar 320/390/768/1024/1280/1440/1920 px, sidebar expandida/recolhida quando aplicável, temas, teclado e foco, contraste WCAG AA, navegação e permissões, estados carregando/vazio/erro/parcial, ausência de overflow e texto truncado indevidamente, e integridade dos dados. Evidências antes/depois e aprovação visual do proprietário; não marcar concluído até validação. Protótipos com dados fictícios identificados; nenhuma alteração de API, cobrança ou produção autorizada por esta decisão.
+
 Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
 
 **Saída:** páginas prioritárias aprovadas visualmente pelo proprietário; sem regressão de fluxos, dados falsos, erros técnicos expostos ou problemas críticos de acessibilidade; evidências de desktop/mobile e temas anexadas aos PRs.
