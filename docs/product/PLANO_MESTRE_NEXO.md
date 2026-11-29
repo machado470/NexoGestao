@@ -99,8 +99,16 @@ Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preser
 | Equipe/Pessoas | Clareza de papéis, convites, atribuições, agenda e permissões; administração sem confundir papel interno com plano comercial. |
 | Auditoria | Padronizar com Perfil, Configurações e Planos; facilitar filtros, exportação autorizada e compreensão do histórico. |
 | Perfil/Configurações/Planos | Preservar referências visuais, revisar sessões, dados da empresa, integrações e gestão de planos. |
-| Onboarding/Login/Site/Contato | Preservar opção de pular, revisar cadastro/recuperação e teclado/cookies; promessas coerentes, contato rastreável e CTA gratuito. |
+| Onboarding | Atualizar a identidade visual antiga (azul legado) para os tokens Premium vigentes, respeitando os temas; simplificar o fluxo por etapas, remover redundâncias e priorizar mobile-first. Preservar a opção de pular e as regras de negócio existentes. |
+| Login/Site/Contato | Revisar cadastro/recuperação e teclado/cookies; promessas coerentes, contato rastreável e CTA gratuito. |
 | Governança/cockpit | Linguagem de problema, impacto e ação; preservar regras do backend, falhas acionáveis e recuperação segura. |
+
+**Onboarding — refinamento Premium desktop e mobile (planejado):**
+
+- No desktop, compactar blocos e melhorar a hierarquia entre progresso, instrução e ação principal; evitar informações duplicadas e cores legadas fora dos tokens oficiais.
+- No celular, adotar uma coluna, conteúdo curto, destaque da etapa atual e ação principal acessível sem sobreposição com teclado ou banner de cookies; resumir etapas concluídas sem perder a referência de progresso. Não depender de hover.
+- Preservar as quatro etapas atuais, a opção de pular, o progresso persistido e as validações existentes; não criar registros nem avançar sem confirmação de sucesso. Separar dados de demonstração dos dados reais.
+- Aceite: validar a jornada completa e a retomada em desktop e mobile, temas claro/escuro, contraste, foco, carregamento, erro e ausência de rolagem horizontal nos breakpoints da Fase 03; anexar evidências ao PR. Nenhuma mudança de domínio ou implementação é autorizada por este registro.
 
 Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
 
