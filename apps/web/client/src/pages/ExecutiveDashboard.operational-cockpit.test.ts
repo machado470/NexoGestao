@@ -15,7 +15,6 @@ describe("ExecutiveDashboard decision center", () => {
       "Fila operacional",
       "KPIs operacionais",
       "Fluxo operacional",
-      "Pulso da operação",
       "Acessos rápidos contextuais",
     ];
     sections.forEach(section => expect(source).toContain(section));
@@ -38,6 +37,9 @@ describe("ExecutiveDashboard decision center", () => {
     const pulsePosition = source.indexOf('title="Pulso da operação"');
 
     expect(governancePosition).toBeGreaterThan(pulsePosition);
+    expect(source.indexOf('<TabsContent value="performance"')).toBeLessThan(pulsePosition);
+    expect(source.indexOf('<TabsContent value="activity"')).toBeLessThan(governancePosition);
+    expect(source).toContain('<Tabs defaultValue="overview"');
   });
 
   it("limits immediate attention and the queue instead of rendering giant lists", () => {
@@ -104,7 +106,7 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("describeMicroTrend");
     expect(source).toContain("Sem base histórica suficiente");
     expect(source).toContain(
-      "Tendências e sinais qualitativos depois da fila operacional."
+      "Tendências e sinais dos indicadores operacionais."
     );
     expect(source).not.toContain(
       "Tendência histórica: indisponível neste lote"

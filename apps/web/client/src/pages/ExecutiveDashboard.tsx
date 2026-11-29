@@ -19,6 +19,7 @@ import {
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationalInnerCard } from "@/components/operational";
 import { trpc } from "@/lib/trpc";
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
@@ -1051,8 +1052,8 @@ export default function ExecutiveDashboard() {
   ]
     .filter((item): item is string => item !== null)
     .join(" · ");
-  return (
-    <AppPageShell className="gap-3 sm:gap-4">
+  const overview = (
+    <>
       <MobileHome
         role={role}
         name={user?.name}
@@ -1384,97 +1385,6 @@ export default function ExecutiveDashboard() {
           </AppSectionBlock>
 
           <AppSectionBlock
-            title="Pulso da operação"
-            compact
-            className="border-[var(--accent-primary)]/20 bg-[var(--accent-soft)]/20"
-            subtitle="Tendências e sinais qualitativos depois da fila operacional."
-          >
-            <div className="flex w-full min-w-0 flex-col divide-y divide-[var(--border-subtle)]/70 lg:flex-row lg:divide-x lg:divide-y-0">
-              {pulseInsights.map(
-                ({ label, keyword, Icon, iconClass, text, trend }) => (
-                  <article
-                    key={label}
-                    className="w-full min-w-0 px-3 py-3 text-sm leading-5 text-[var(--text-secondary)] first:pt-0 lg:flex-1 lg:first:pt-3"
-                  >
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--accent-primary)]/20 bg-[var(--surface-elevated)]/75">
-                        <Icon className={`h-4 w-4 ${iconClass}`} />
-                      </span>
-                      <strong className="text-[var(--text-primary)]">
-                        {label}
-                      </strong>
-                    </div>
-                    <p className="text-base font-semibold leading-5 text-[var(--text-primary)]">
-                      {keyword}
-                    </p>
-                    <p className="mt-1 line-clamp-1">{text}</p>
-                    <span className="mt-2 inline-flex rounded-full border border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/55 px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
-                      {trend}
-                    </span>
-                  </article>
-                )
-              )}
-            </div>
-            {availableComparisons.length > 0 || missingComparisonCount > 0 ? (
-              <div className="mt-3 border-t border-[var(--border-subtle)]/70 pt-2 text-xs leading-5 text-[var(--text-secondary)]">
-                {availableComparisons.map(item => (
-                  <p key={item}>
-                    <TrendingDown className="mr-1.5 inline h-3.5 w-3.5" />
-                    {item}
-                  </p>
-                ))}
-                {missingComparisonCount > 0 ? (
-                  <p className="mt-1">
-                    Histórico em formação: sem base histórica suficiente para{" "}
-                    {missingComparisonCount} de {pulseComparisons.length}{" "}
-                    indicador(es).
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </AppSectionBlock>
-
-          <AppSectionBlock
-            title="Governança e evidências"
-            compact
-            className={dashboardSectionClass}
-            subtitle="Explicação, confiança e eventos que sustentam a leitura operacional."
-          >
-            <div className="grid w-full min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-              <NexoGovernanceDecisionCard
-                level={operationLevel}
-                title="Estado operacional"
-                reason={operationStateReason}
-                impact={
-                  operationalStateQuery.data?.evidenceAt
-                    ? `Evidência registrada em ${formatEventDateTime(operationalStateQuery.data.evidenceAt)}.`
-                    : "Nenhuma evidência operacional confiável disponível."
-                }
-                detailsLabel="Abrir governança"
-                metrics={operationStateMetrics}
-                onDetails={() => navigate("/governance")}
-              />
-
-              {timelineQuery.isLoading ? (
-                <AppPageLoadingState title="Carregando evidências oficiais" />
-              ) : timelineQuery.isError ? (
-                <AppPageErrorState
-                  title="Evidências indisponíveis"
-                  description="A Timeline oficial não pôde ser consultada; ausência de prova não foi apresentada como histórico vazio."
-                  onAction={() => void timelineQuery.refetch()}
-                />
-              ) : (
-                <NexoEvidenceTimeline
-                  className="h-full"
-                  events={timelineEvents}
-                  fullTimelineLabel="Ver Timeline"
-                  onFullTimeline={() => navigate("/timeline")}
-                />
-              )}
-            </div>
-          </AppSectionBlock>
-
-          <AppSectionBlock
             title="WhatsApp executivo"
             compact
             className={dashboardSectionClass}
@@ -1621,6 +1531,114 @@ export default function ExecutiveDashboard() {
           </div>
         </AppSectionBlock>
       ) : null}
+    </>
+  );
+
+  return (
+    <AppPageShell className="gap-3 sm:gap-4">
+      <Tabs defaultValue="overview" className="min-w-0 gap-4">
+        <TabsList aria-label="Seções do Dashboard" className="h-auto max-w-full self-start">
+          <TabsTrigger value="overview" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Visão geral</TabsTrigger>
+          <TabsTrigger value="performance" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Desempenho</TabsTrigger>
+          <TabsTrigger value="activity" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Atividade</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="min-w-0 space-y-3 sm:space-y-4">
+          {overview}
+        </TabsContent>
+        <TabsContent value="performance" className="min-w-0">
+          <AppSectionBlock
+            title="Pulso da operação"
+            compact
+            className="border-[var(--accent-primary)]/20 bg-[var(--accent-soft)]/20"
+            subtitle="Tendências e sinais dos indicadores operacionais."
+          >
+            <div className="flex w-full min-w-0 flex-col divide-y divide-[var(--border-subtle)]/70 lg:flex-row lg:divide-x lg:divide-y-0">
+              {pulseInsights.map(
+                ({ label, keyword, Icon, iconClass, text, trend }) => (
+                  <article
+                    key={label}
+                    className="w-full min-w-0 px-3 py-3 text-sm leading-5 text-[var(--text-secondary)] first:pt-0 lg:flex-1 lg:first:pt-3"
+                  >
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--accent-primary)]/20 bg-[var(--surface-elevated)]/75">
+                        <Icon className={`h-4 w-4 ${iconClass}`} />
+                      </span>
+                      <strong className="text-[var(--text-primary)]">
+                        {label}
+                      </strong>
+                    </div>
+                    <p className="text-base font-semibold leading-5 text-[var(--text-primary)]">
+                      {keyword}
+                    </p>
+                    <p className="mt-1 line-clamp-1">{text}</p>
+                    <span className="mt-2 inline-flex rounded-full border border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/55 px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {trend}
+                    </span>
+                  </article>
+                )
+              )}
+            </div>
+            {availableComparisons.length > 0 || missingComparisonCount > 0 ? (
+              <div className="mt-3 border-t border-[var(--border-subtle)]/70 pt-2 text-xs leading-5 text-[var(--text-secondary)]">
+                {availableComparisons.map(item => (
+                  <p key={item}>
+                    <TrendingDown className="mr-1.5 inline h-3.5 w-3.5" />
+                    {item}
+                  </p>
+                ))}
+                {missingComparisonCount > 0 ? (
+                  <p className="mt-1">
+                    Histórico em formação: sem base histórica suficiente para{" "}
+                    {missingComparisonCount} de {pulseComparisons.length}{" "}
+                    indicador(es).
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </AppSectionBlock>
+        </TabsContent>
+        <TabsContent value="activity" className="min-w-0">
+          <AppSectionBlock
+            title="Governança e evidências"
+            compact
+            className={dashboardSectionClass}
+            subtitle="Explicação, confiança e eventos que sustentam a leitura operacional."
+          >
+            <div className="grid w-full min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+              <NexoGovernanceDecisionCard
+                level={operationLevel}
+                title="Estado operacional"
+                reason={operationStateReason}
+                impact={
+                  operationalStateQuery.data?.evidenceAt
+                    ? `Evidência registrada em ${formatEventDateTime(operationalStateQuery.data.evidenceAt)}.`
+                    : "Nenhuma evidência operacional confiável disponível."
+                }
+                detailsLabel="Abrir governança"
+                metrics={operationStateMetrics}
+                onDetails={() => navigate("/governance")}
+              />
+
+              {timelineQuery.isLoading ? (
+                <AppPageLoadingState title="Carregando evidências oficiais" />
+              ) : timelineQuery.isError ? (
+                <AppPageErrorState
+                  title="Evidências indisponíveis"
+                  description="A Timeline oficial não pôde ser consultada; ausência de prova não foi apresentada como histórico vazio."
+                  onAction={() => void timelineQuery.refetch()}
+                />
+              ) : (
+                <NexoEvidenceTimeline
+                  className="h-full"
+                  events={timelineEvents}
+                  fullTimelineLabel="Ver Timeline"
+                  onFullTimeline={() => navigate("/timeline")}
+                />
+              )}
+            </div>
+          </AppSectionBlock>
+        </TabsContent>
+      </Tabs>
     </AppPageShell>
   );
 
