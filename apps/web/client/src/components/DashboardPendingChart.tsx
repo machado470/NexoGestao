@@ -75,7 +75,7 @@ export function DashboardPendingChart({
           <ul aria-label="Contagens de pendências por tipo" className="space-y-2">
             {data.map(item => (
               <li key={item.type}>
-                <Link href={item.path} className="flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm hover:bg-[var(--surface-elevated)] focus-visible:outline-2">
+                <Link href={item.path} className="flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm hover:bg-[var(--surface-elevated)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2">
                   <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                   <span className="min-w-0 flex-1">{item.label}</span>
                   <strong className="tabular-nums">{item.count}</strong>
