@@ -1,3 +1,4 @@
+import { prepareEvidencePhoto } from "@/lib/evidence-photo";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -32,6 +33,20 @@ const price = (item: { priceCents: number | null; currency: string }) =>
   item.priceCents === null
     ? "Sob consulta"
     : formatRecordedMoney(item.priceCents, item.currency, "Indisponível");
+function CatalogPhoto({ id, name }: { id: string; name: string }) {
+  const photo = trpc.serviceCatalog.photo.useQuery({ id }, { ...transientReadOptions, gcTime: 0 });
+  if (photo.isLoading) return <p role="status">Carregando foto...</p>;
+  if (photo.isError) return <p role="status">Foto indisponível.</p>;
+  if (!photo.data?.photoBase64) return <p>Foto removida.</p>;
+  return (
+    <img
+      alt={`Foto de ${name}`}
+      src={`data:image/jpeg;base64,${photo.data.photoBase64}`}
+      className="mt-3 max-h-48 w-full rounded-lg object-contain"
+    />
+  );
+}
+
 function History({ id }: { id: string }) {
   const [page, setPage] = useState(1),
     { timezone } = useOrganizationLocale();
@@ -140,6 +155,9 @@ export default function ServiceCatalogPage() {
     [state, setState] = useState("active"),
     [page, setPage] = useState(1),
     [historyId, setHistoryId] = useState("");
+  const [photoId, setPhotoId] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
   const [open, setOpen] = useState(false),
     [editing, setEditing] = useState<CatalogItem | null>(null),
     [form, setForm] = useState(empty),
@@ -164,13 +182,15 @@ export default function ServiceCatalogPage() {
   };
   const guard = useFormDiscardGuard({
     open,
-    dirty: JSON.stringify(form) !== JSON.stringify(baseline.current),
+    dirty: Boolean(photoFile || removePhoto) || JSON.stringify(form) !== JSON.stringify(baseline.current),
     blocked: busy,
     onDiscard: close,
     guardNavigation: true,
   });
   function begin(item: CatalogItem | null) {
     setEditing(item);
+    setPhotoFile(null);
+    setRemovePhoto(false);
     const next = item
       ? {
           code: item.code,
@@ -221,7 +241,13 @@ export default function ServiceCatalogPage() {
         (!Number.isInteger(duration) || duration < 1 || duration > 10080)
       )
         throw new Error("Informe uma duração inteira de 1 a 10080 minutos.");
+      lock.current = true;
+      setBusy(true);
+      const photoBase64 = photoFile
+        ? await prepareEvidencePhoto(photoFile)
+        : removePhoto ? null : undefined;
       const values = {
+        photoBase64,
         code: form.code.trim(),
         name: form.name.trim(),
         description: form.description.trim(),
@@ -229,8 +255,6 @@ export default function ServiceCatalogPage() {
         durationMinutes: duration,
         expectedCurrency: draftCurrency.current,
       };
-      lock.current = true;
-      setBusy(true);
       if (editing) {
         await edit.mutateAsync({
           ...values,
@@ -373,6 +397,16 @@ export default function ServiceCatalogPage() {
                     </details>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
+                    {item.hasPhoto && (
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        aria-expanded={photoId === item.id}
+                        onClick={() => setPhotoId(current => current === item.id ? "" : item.id)}
+                      >
+                        {photoId === item.id ? "Ocultar foto" : "Ver foto"}
+                      </Button>
+                    )}
                     {manage && (
                       <Button
                         variant="outline"
@@ -395,6 +429,9 @@ export default function ServiceCatalogPage() {
                         : "Ver histórico"}
                     </Button>
                   </div>
+                  {item.hasPhoto && photoId === item.id && (
+                    <CatalogPhoto id={item.id} name={item.name} />
+                  )}
                   {historyId === item.id && (
                     <History key={item.id} id={item.id} />
                   )}
@@ -492,6 +529,27 @@ export default function ServiceCatalogPage() {
               value={form.duration}
               onChange={e => field("duration", e.target.value)}
             />
+            <label htmlFor="catalog-photo">
+              {editing?.hasPhoto ? "Substituir foto" : "Foto do serviço (opcional)"}
+            </label>
+            <Input
+              id="catalog-photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={removePhoto}
+              onChange={event => setPhotoFile(event.target.files?.[0] ?? null)}
+            />
+            {editing?.hasPhoto && (
+              <label className="flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={removePhoto}
+                  disabled={Boolean(photoFile)}
+                  onChange={event => setRemovePhoto(event.target.checked)}
+                />
+                Remover foto atual
+              </label>
+            )}
             {editing && (
               <>
                 <label className="flex min-h-11 items-center gap-3">
