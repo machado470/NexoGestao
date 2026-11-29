@@ -62,13 +62,13 @@ export function MobileHome({
     Icon: typeof UserPlus;
   }[] = [
     {
-      label: "Cliente",
+      label: "Cadastrar cliente",
       path: "/customers?action=create",
       permission: "customers:create",
       Icon: UserPlus,
     },
     {
-      label: "Agendar",
+      label: "Novo agendamento",
       path: "/appointments?action=create",
       permission: "appointments:create",
       Icon: CalendarDays,
@@ -236,18 +236,20 @@ export function MobileHome({
         </section>
       ) : null}
       {!empty && allowed.length > 0 ? (
-        <nav aria-label="Ações rápidas" className="grid grid-cols-4 gap-2">
+        <nav aria-label="Ações rápidas" className="grid gap-2">
+          <h2 className="text-base font-semibold">Ferramentas</h2>
           {allowed.map(({ label, path, Icon }) => (
             <button
               type="button"
               key={path}
               onClick={() => navigate(path)}
-              className="flex min-h-20 min-w-0 flex-col items-center justify-start gap-2 text-center text-xs font-medium"
+              className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             >
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">
+              <span className="grid size-7 shrink-0 place-items-center text-[var(--nx-brand-text,var(--accent-primary))]">
                 <Icon className="h-5 w-5" />
               </span>
-              {label}
+              <span className="min-w-0 flex-1 break-words">{label}</span>
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
             </button>
           ))}
         </nav>
