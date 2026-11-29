@@ -406,6 +406,10 @@ export default function AppointmentsPage() {
       toast.error("Confira a prévia da série antes de salvar.");
       return;
     }
+    if (reschedulingFollowing && !canRescheduleFollowing) {
+      toast.error("Não foi possível confirmar a série. Reabra o agendamento para tentar novamente.");
+      return;
+    }
     if (!localeReady) { toast.error("Aguarde a confirmação do fuso da empresa."); return; }
     const startsAt = parseLocalDateTimeInput(
       `${form.date}T${form.time}`,
@@ -1085,16 +1089,24 @@ export default function AppointmentsPage() {
               <Button
                 type="submit"
                 form="appointment-form"
+                className="h-auto min-h-9 whitespace-normal"
                 disabled={
                   !localeReady ||
                   saving || previewSeries.isPending ||
                   (recurring && !seriesReady) ||
+                  (reschedulingFollowing && !canRescheduleFollowing) ||
                   (!editing && customersQuery.isError)
                 }
               >
                 {saving
                   ? "Salvando..."
-                  : "Salvar"}
+                  : reschedulingFollowing
+                    ? "Reagendar esta e as próximas visitas"
+                    : canRescheduleFollowing
+                      ? "Salvar só esta visita"
+                      : recurring
+                        ? "Criar série de agendamentos"
+                        : "Salvar"}
               </Button>
             </>
           }
