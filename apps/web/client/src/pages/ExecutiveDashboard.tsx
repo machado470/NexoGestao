@@ -434,47 +434,34 @@ function AttentionRow({
   navigate: (path: string) => void;
 }) {
   return (
-    <OperationalInnerCard className="grid w-full min-w-0 gap-3 border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/35 p-3 sm:p-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,14rem)] md:items-center">
-      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--danger)]/25 bg-[var(--danger)]/8">
-        <ShieldAlert className="h-4 w-4 text-[var(--danger)]" />
-      </span>
+    <OperationalInnerCard className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 rounded-lg border-[var(--border-subtle)] bg-[var(--background-base)] p-2.5 md:grid-cols-[auto_minmax(0,1fr)_minmax(6rem,9rem)]">
+      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--accent-text)]" />
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <AppStatusBadge
-            label={
-              item.severity === "critical"
-                ? "Crítico"
-                : item.severity === "high"
-                  ? "Ação"
-                  : "Monitorar"
-            }
-          />
-          <p className="min-w-0 break-words text-sm font-semibold text-[var(--text-primary)]">
-            {compactIncidentTitle(item.title)}
-          </p>
-        </div>
-        <div className="mt-2 grid gap-1 text-xs leading-4 text-[var(--text-secondary)] sm:grid-cols-2">
-          <p className="break-words">
-            <strong className="text-[var(--text-primary)]">Razão:</strong>{" "}
-            {item.reason}
-          </p>
-          <p className="break-words">Impacto: {item.impact}</p>
-        </div>
+        <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+          {compactIncidentTitle(item.title)}
+        </p>
+        <p className="text-xs text-[var(--accent-text)]">
+          {item.severity === "critical"
+            ? "Crítico"
+            : item.severity === "high"
+              ? "Prioridade alta"
+              : "Monitorar"}
+          {item.primaryValue ? ` · ${item.primaryValue}` : null}
+        </p>
+        <details className="mt-1 text-xs leading-4 text-[var(--text-secondary)]">
+          <summary className="cursor-pointer">Detalhes do alerta</summary>
+          <p className="mt-1 [overflow-wrap:anywhere]">Razão: {item.reason}</p>
+          <p className="[overflow-wrap:anywhere]">Impacto: {item.impact}</p>
+        </details>
       </div>
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center md:flex-col md:items-end">
-        {item.primaryValue ? (
-          <strong className="max-w-full break-words text-2xl font-semibold leading-none text-[var(--text-primary)]">
-            {item.primaryValue}
-          </strong>
-        ) : null}
-        <Button
-          className="h-auto min-h-9 w-full whitespace-normal px-3 py-2 text-left text-xs leading-4 sm:w-auto md:w-full"
-          size="sm"
-          onClick={() => navigate(item.path)}
-        >
-          {item.ctaLabel}
-        </Button>
-      </div>
+      <Button
+        className="col-start-2 h-auto min-h-9 w-full whitespace-normal px-2 py-1.5 text-left text-xs leading-4 [overflow-wrap:anywhere] md:col-start-auto md:self-center"
+        variant="outline"
+        size="sm"
+        onClick={() => navigate(item.path)}
+      >
+        {item.ctaLabel}
+      </Button>
     </OperationalInnerCard>
   );
 }
@@ -780,9 +767,9 @@ export default function ExecutiveDashboard() {
   ]
     .filter((item): item is string => item !== null)
     .join(" · ");
-  const creationActions = (
+  const renderCreationActions = (compact = false) => (
     <div className="grid gap-2 lg:grid-cols-3">
-      <Button asChild className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+      <Button asChild variant={compact ? "outline" : "default"} className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
         <Link href={canCreateCustomer ? "/customers?action=create" : "/customers"}>
           <UsersRound aria-hidden="true" className="size-5 shrink-0" />
           <span className="min-w-0">
@@ -856,17 +843,13 @@ export default function ExecutiveDashboard() {
         <summary className="min-h-11 py-3 text-sm font-medium md:hidden">Indicadores e detalhes da operação</summary>
         <div className="min-w-0 md:contents">
       <AppOperationalHeader
-        className="px-4 sm:px-6"
+        className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
         density="compact"
         title="Operação de hoje"
-        description={
-          hasOperationalData
-            ? "Decida primeiro o que destrava execução e caixa."
-            : undefined
-        }
         contextChips={hasOperationalData ? (
           <>
-            <AppContextChip>{officialReference}</AppContextChip>
+            <AppContextChip>{statusLabel}</AppContextChip>
+            {operationalStateQuery.data?.evidenceAt ? <AppContextChip>{officialReference}</AppContextChip> : null}
             <AppContextChip
               tone={operationLevel === "NORMAL" ? "success" : "accent"}
             >
@@ -890,24 +873,7 @@ export default function ExecutiveDashboard() {
             </AppContextChip>
           </>
         ) : undefined}
-      >
-        {hasOperationalData ? (
-          <div className="grid gap-2 text-xs text-[var(--text-secondary)] sm:grid-cols-3">
-            <p>
-              <strong className="text-[var(--text-primary)]">Agora</strong> ·{" "}
-              {statusLabel}
-            </p>
-            <p>
-              <strong className="text-[var(--text-primary)]">Atenção</strong> ·
-              sinais oficiais logo abaixo
-            </p>
-            <p>
-              <strong className="text-[var(--text-primary)]">Primeiro</strong> ·
-              execute a recomendação oficial
-            </p>
-          </div>
-        ) : null}
-      </AppOperationalHeader>
+      />
 
       {pageLoading ? (
         <AppPageLoadingState
@@ -968,12 +934,13 @@ export default function ExecutiveDashboard() {
             <AppSectionBlock
               title="Próxima melhor ação"
               compact
-              className="min-w-0 bg-[var(--surface-elevated)]"
+              className="min-w-0 bg-[var(--surface-elevated)] [&>div:first-child]:mb-2 [&>div:first-child]:border-0 [&>div:first-child]:pb-0"
             >
               {nextBestActionQuery.isLoading ? (
                 <AppPageLoadingState title="Carregando próxima melhor ação" />
               ) : recommendedAction ? (
                 <NexoPriorityPanel
+                  compact
                   title={recommendedAction.title}
                   entity={recommendedAction.entity}
                   reason={recommendedAction.reason}
@@ -982,7 +949,6 @@ export default function ExecutiveDashboard() {
                   primaryValue={recommendedAction.primaryValue}
                   primaryActionLabel={recommendedAction.ctaLabel}
                   onPrimaryAction={() => navigate(recommendedAction.path)}
-                  className="border-transparent bg-transparent p-0 md:p-0"
                 />
               ) : (
                 <div className="space-y-2">
@@ -1015,7 +981,7 @@ export default function ExecutiveDashboard() {
             <AppSectionBlock
               title="Atenção imediata"
               compact
-              className="min-w-0 bg-[var(--surface-elevated)]"
+              className="min-w-0 bg-[var(--surface-elevated)] [&>div:first-child]:mb-2 [&>div:first-child]:border-0 [&>div:first-child]:pb-0"
             >
               {operationalSignalsQuery.isLoading ? (
                 <AppPageLoadingState title="Carregando atenção imediata" />
@@ -1084,7 +1050,7 @@ export default function ExecutiveDashboard() {
             compact
             className={`${dashboardSectionClass} hidden md:block`}
           >
-            {creationActions}
+            {renderCreationActions(true)}
           </AppSectionBlock>
 
           {!isMobile ? renderOperationalQueue() : null}
@@ -1235,7 +1201,7 @@ export default function ExecutiveDashboard() {
               : "Ainda não há dados operacionais. Consulte os cadastros em Clientes."
           }
         >
-          {creationActions}
+          {renderCreationActions()}
         </AppSectionBlock>
       ) : null}
     </AppPageShell>
