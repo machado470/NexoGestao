@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 // Guardrails for the NEXO-017 dashboard fixes. The project has no DOM test
 // environment, so layout and contrast are protected at source level; the
 // rendered behaviour was validated in Chromium at 390–1920px, both themes.
-const dashboard = readFileSync("client/src/pages/ExecutiveDashboard.tsx", "utf8");
 const commandLayer = readFileSync(
   "client/src/components/app/OperationalCommandLayer.tsx",
   "utf8"
@@ -46,19 +45,6 @@ function tokenIn(selector: string, token: string) {
   expect(match, `${token} in ${selector}`).not.toBeNull();
   return match![1];
 }
-
-describe("Dashboard attention row", () => {
-  it("bounds the action column so the text column never collapses", () => {
-    expect(dashboard).toContain("md:grid-cols-[auto_minmax(0,1fr)_minmax(6rem,9rem)]");
-    expect(dashboard).not.toContain("md:grid-cols-[auto_minmax(0,1fr)_auto]");
-  });
-
-  it("lets the action label wrap instead of forcing its width", () => {
-    expect(dashboard).toMatch(
-      /className="[^"]*min-h-9 w-full whitespace-normal[^"]*"\s+variant="outline"\s+size="sm"\s+onClick=\{\(\) => navigate\(item\.path\)\}/
-    );
-  });
-});
 
 describe("Next best action panel", () => {
   it("wraps long codes in the problem and consequence columns", () => {

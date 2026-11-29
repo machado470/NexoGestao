@@ -11,7 +11,6 @@ import {
   ClipboardList,
   Clock3,
   MessageSquareWarning,
-  ShieldAlert,
   ShieldCheck,
   WalletCards,
   UsersRound,
@@ -38,10 +37,7 @@ import {
   AppStatusBadge,
 } from "@/components/internal-page-system";
 import {
-  NexoPriorityPanel,
-  NexoOperationalPipeline,
   NexoExecutiveMetric,
-  type OperationalFlowStageState,
   type OperationalStateLevel,
 } from "@/components/app";
 import {
@@ -52,30 +48,6 @@ import {
 } from "@/lib/whatsappActionExecution";
 
 type DashboardRecord = Record<string, unknown>;
-type Severity = "critical" | "high" | "medium";
-type SignalSeverity = "CRITICAL" | "WARNING" | "INFO";
-type OperationalSignal = {
-  id: string;
-  severity: SignalSeverity;
-  area: string;
-  title: string;
-  summary?: string;
-  impact?: string;
-  suggestedAction?: string;
-  serviceOrderId?: string | null;
-  chargeId?: string | null;
-  messageId?: string | null;
-};
-type AttentionItem = {
-  id: string;
-  severity: Severity;
-  title: string;
-  reason: string;
-  impact: string;
-  ctaLabel: string;
-  path: string;
-  primaryValue?: string;
-};
 type QueueItem = {
   id: string;
   type: string;
@@ -87,25 +59,6 @@ type QueueItem = {
   responsibleMissing: boolean;
   ctaLabel: string;
   path: string;
-};
-type FlowStage = {
-  id: string;
-  label: string;
-  value: string;
-  context: string;
-  path: string;
-  action: string;
-  state: OperationalFlowStageState;
-};
-type RecommendedAction = {
-  title: string;
-  entity: string;
-  reason: string;
-  impact: string;
-  path: string;
-  ctaLabel: string;
-  safetyNote?: string;
-  primaryValue?: string;
 };
 type QueueRecord = DashboardRecord & {
   id?: unknown;
@@ -148,10 +101,9 @@ type DashboardAlerts = {
  * Fonte de dados do cockpit operacional:
  * - dashboard.kpis: volumes, comparação histórica, WhatsApp Signals e governança quando o BFF entregar.
  * - dashboard.alerts: alertas financeiros/O.S. e fila transversal leve.
- * - dashboard.operationalSignals: riscos e próxima ação via BFF autenticado.
- * - nexo.timeline.listByOrg: prova operacional recente; sem eventos, o dashboard declara ausência em vez de inventar tendência.
+ * - dashboard.operationalSignals: contagem de riscos críticos via BFF autenticado.
  * O cliente realiza apenas formatação, tradução visual e navegação contextual.
- * Estado, severidade, ordem dos sinais e próxima ação permanecem autoritativos.
+ * Estado e severidade permanecem autoritativos.
  */
 const fullWidthLayoutClass = "w-full min-w-0";
 const dashboardSectionClass = fullWidthLayoutClass;
@@ -208,23 +160,6 @@ function formatCurrencyMentions(value: string) {
   );
 }
 
-function sanitizeOperationalText(
-  value: unknown,
-  fallback = "Evento operacional registrado"
-) {
-  const text = String(value ?? "").trim();
-  if (!text) return fallback;
-  const cleaned = formatCurrencyMentions(text)
-    .replace(/\b(?:EXECUTION|ACTION|AUTH)_[A-Z0-9_]+\b/g, fallback)
-    .replace(/\b[A-Z]+(?:_[A-Z0-9]+){1,}\b/g, fallback)
-    .replace(/\baction-[a-z0-9-]+\b/gi, "ação operacional")
-    .replace(/\b[a-z]+(?:-[a-z0-9]+){2,}\b/g, "referência operacional")
-    .replace(/\b(?:payload|eventType|actionId|slug)\b:?/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  return cleaned || fallback;
-}
-
 function describeMicroTrend(
   value: number | null,
   lowerIsBetter = false,
@@ -252,25 +187,6 @@ function readResponsible(record: DashboardRecord) {
   };
 }
 
-function compactIncidentTitle(title: string) {
-  return title
-    .replace(/ exigem destravamento| pressionam o caixa| ativa$/gi, "")
-    .replace(
-      /^Serviços concluídos ainda não viraram cobrança$/i,
-      "O.S. sem cobrança"
-    )
-    .replace(/^Clientes com pendência financeira$/i, "Clientes com pendência")
-    .replace(
-      /^Clientes com pendência financeira ativa$/i,
-      "Clientes com pendência"
-    )
-    .replace(/^Mensagens WhatsApp com falha$/i, "WhatsApp com falha");
-}
-
-function extractFirstNumber(value: string) {
-  return value.match(/(?:R\$\s*)?[0-9][0-9.]*?(?:,[0-9]{2})?/)?.[0];
-}
-
 function formatEventDateTime(value: unknown) {
   if (typeof value !== "string" && !(value instanceof Date))
     return "Data não informada";
@@ -283,52 +199,6 @@ function formatEventDateTime(value: unknown) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
-}
-
-function buildSignalPath(
-  signal: Pick<
-    OperationalSignal,
-    "area" | "messageId" | "chargeId" | "serviceOrderId"
-  >
-) {
-  if (signal.area === "WHATSAPP" || signal.messageId) return "/whatsapp";
-  if (signal.area === "FINANCE" || signal.chargeId)
-    return "/finances?view=charges";
-  if (signal.serviceOrderId)
-    return `/service-orders?id=${signal.serviceOrderId}`;
-  if (signal.area === "GOVERNANCE" || signal.area === "RISK")
-    return "/governance";
-  return "/timeline";
-}
-
-function fromSignal(signal: OperationalSignal): AttentionItem {
-  return {
-    id: signal.id,
-    severity:
-      signal.severity === "CRITICAL"
-        ? "critical"
-        : signal.severity === "WARNING"
-          ? "high"
-          : "medium",
-    title: formatCurrencyMentions(signal.title),
-    reason: formatCurrencyMentions(
-      signal.summary ?? "Sinal operacional retornado pelo backend."
-    ),
-    impact: formatCurrencyMentions(
-      signal.impact ?? "O impacto precisa ser validado no módulo responsável."
-    ),
-    ctaLabel: signal.suggestedAction ?? "Abrir contexto",
-    path: buildSignalPath(signal),
-    primaryValue: extractFirstNumber(
-      `${signal.title} ${signal.summary ?? ""} ${signal.impact ?? ""}`
-    ),
-  };
-}
-
-function buildAttention(signals: OperationalSignal[]) {
-  // A ordem, severidade e conteúdo vêm integralmente do contrato oficial.
-  // O cliente limita a quantidade exibida e traduz apenas o tom visual.
-  return signals.slice(0, 5).map(fromSignal);
 }
 
 function buildQueue(alerts: DashboardAlerts): QueueItem[] {
@@ -426,46 +296,6 @@ function buildQueue(alerts: DashboardAlerts): QueueItem[] {
   });
 }
 
-function AttentionRow({
-  item,
-  navigate,
-}: {
-  item: AttentionItem;
-  navigate: (path: string) => void;
-}) {
-  return (
-    <OperationalInnerCard className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 rounded-lg border-[var(--border-subtle)] bg-[var(--background-base)] p-2.5 md:grid-cols-[auto_minmax(0,1fr)_minmax(6rem,9rem)]">
-      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--accent-text)]" />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-          {compactIncidentTitle(item.title)}
-        </p>
-        <p className="text-xs text-[var(--accent-text)]">
-          {item.severity === "critical"
-            ? "Crítico"
-            : item.severity === "high"
-              ? "Prioridade alta"
-              : "Monitorar"}
-          {item.primaryValue ? ` · ${item.primaryValue}` : null}
-        </p>
-        <details className="mt-1 text-xs leading-4 text-[var(--text-secondary)]">
-          <summary className="cursor-pointer">Detalhes do alerta</summary>
-          <p className="mt-1 [overflow-wrap:anywhere]">Razão: {item.reason}</p>
-          <p className="[overflow-wrap:anywhere]">Impacto: {item.impact}</p>
-        </details>
-      </div>
-      <Button
-        className="col-start-2 h-auto min-h-9 w-full whitespace-normal px-2 py-1.5 text-left text-xs leading-4 [overflow-wrap:anywhere] md:col-start-auto md:self-center"
-        variant="outline"
-        size="sm"
-        onClick={() => navigate(item.path)}
-      >
-        {item.ctaLabel}
-      </Button>
-    </OperationalInnerCard>
-  );
-}
-
 export default function ExecutiveDashboard() {
   useRenderWatchdog("ExecutiveDashboard");
   const isMobile = useIsMobile();
@@ -479,13 +309,6 @@ export default function ExecutiveDashboard() {
     enabled: isAuthenticated,
     retry: false,
   });
-  const executivePipelineQuery = trpc.dashboard.executivePipeline.useQuery(
-    undefined,
-    {
-      enabled: isAuthenticated,
-      retry: false,
-    }
-  );
   const pendingWhatsAppApprovalsQuery =
     trpc.whatsapp.listPendingApprovals.useQuery(
       { limit: 10 },
@@ -502,17 +325,9 @@ export default function ExecutiveDashboard() {
     { limit: 8 },
     { enabled: isAuthenticated, retry: false }
   );
-  const nextBestActionQuery = trpc.dashboard.nextBestAction.useQuery(
-    undefined,
-    {
-      enabled: isAuthenticated,
-      retry: false,
-    }
-  );
   const metrics = useMemo(() => asRecord(kpisQuery.data), [kpisQuery.data]);
   const alerts = useMemo(() => asAlerts(alertsQuery.data), [alertsQuery.data]);
   const signals = operationalSignalsQuery.data?.signals ?? [];
-  const attention = useMemo(() => buildAttention(signals), [signals]);
   const queue = useMemo(() => buildQueue(alerts), [alerts]);
   const hasMissingResponsible = queue.some(item => item.responsibleMissing);
   const pendingWhatsAppApprovals = Array.isArray(
@@ -525,10 +340,8 @@ export default function ExecutiveDashboard() {
   const pageLoading =
     kpisQuery.isLoading &&
     alertsQuery.isLoading &&
-    executivePipelineQuery.isLoading &&
     operationalStateQuery.isLoading &&
     operationalSignalsQuery.isLoading &&
-    nextBestActionQuery.isLoading &&
     pendingWhatsAppApprovalsQuery.isLoading;
   // Uma falha global só existe quando nenhuma fonte do cockpit pode sustentar
   // uma seção. Qualquer contrato válido permanece visível e degrada apenas os
@@ -536,18 +349,14 @@ export default function ExecutiveDashboard() {
   const pageError =
     kpisQuery.isError &&
     alertsQuery.isError &&
-    executivePipelineQuery.isError &&
     operationalStateQuery.isError &&
     operationalSignalsQuery.isError &&
-    nextBestActionQuery.isError &&
     pendingWhatsAppApprovalsQuery.isError;
   const unavailableSources = [
     kpisQuery.isError ? "KPIs" : null,
     alertsQuery.isError ? "alertas e fila" : null,
-    executivePipelineQuery.isError ? "pipeline executivo" : null,
     operationalStateQuery.isError ? "estado operacional" : null,
     operationalSignalsQuery.isError ? "sinais de risco" : null,
-    nextBestActionQuery.isError ? "próxima melhor ação" : null,
     pendingWhatsAppApprovalsQuery.isError ? "aprovações WhatsApp" : null,
   ].filter((source): source is string => Boolean(source));
   const isPartiallyUnavailable = unavailableSources.length > 0 && !pageError;
@@ -557,8 +366,8 @@ export default function ExecutiveDashboard() {
     backendState: operationalStateQuery.data?.dashboardState,
   });
   const comparison = asRecord(metrics.comparison);
-  const criticalCount = attention.filter(
-    item => item.severity === "critical"
+  const criticalCount = signals.slice(0, 5).filter(
+    item => item.severity === "CRITICAL"
   ).length;
   const overdueOrders = alerts.overdueOrders?.count ?? 0;
   const todayServicesCount = alerts.todayServices?.count ?? 0;
@@ -566,23 +375,6 @@ export default function ExecutiveDashboard() {
   const missingCharges = alerts.doneOrdersWithoutCharge?.count ?? 0;
   const operationLevel: OperationalStateLevel =
     operationalStateQuery.data?.operationalState ?? "UNKNOWN";
-  // Ordem, estado, razão, evidência e volume são apresentados diretamente do
-  // contrato autoritativo. O navegador não reconstrói decisões por contagens.
-  const flow: FlowStage[] = (executivePipelineQuery.data?.stages ?? []).map(
-    stage => ({
-      id: stage.key,
-      label: stage.label,
-      value: String(stage.volume),
-      context: `${stage.reason} Evidência: ${stage.evidence.description}${
-        stage.referenceTimestamp
-          ? ` Referência: ${formatEventDateTime(stage.referenceTimestamp)}.`
-          : " Referência temporal indisponível."
-      }`,
-      path: stage.navigationTarget,
-      action: `Abrir ${stage.label}`,
-      state: stage.state,
-    })
-  );
   const failedMessages = readNumber(
     asRecord(metrics.whatsappSignals),
     "failedMessages"
@@ -601,31 +393,8 @@ export default function ExecutiveDashboard() {
     readNullableNumber(comparison, "failedMessagesPct"),
     true
   );
-  const nextBestAction = nextBestActionQuery.data;
-  const recommendedAction: RecommendedAction | null = nextBestAction
-    ? {
-        title: formatCurrencyMentions(nextBestAction.title),
-        entity: nextBestAction.serviceOrderId
-          ? `O.S. #${nextBestAction.serviceOrderId}`
-          : nextBestAction.chargeId
-            ? `Cobrança #${nextBestAction.chargeId}`
-            : nextBestAction.messageId
-              ? `Mensagem #${nextBestAction.messageId}`
-              : nextBestAction.area || "Operação",
-        reason: formatCurrencyMentions(nextBestAction.reason),
-        impact: formatCurrencyMentions(nextBestAction.impact),
-        path: nextBestAction.routeHint,
-        ctaLabel: nextBestAction.suggestedAction,
-        safetyNote:
-          "Sinal retornado pelo motor operacional; execução permanece no módulo de origem.",
-        primaryValue: extractFirstNumber(
-          `${nextBestAction.title} ${nextBestAction.impact}`
-        ),
-      }
-    : null;
   const hasVisibleOperationalEvidence =
-    attention.length > 0 ||
-    recommendedAction !== null ||
+    signals.length > 0 ||
     (!alertsQuery.isError &&
       (overdueOrders > 0 ||
         overdueCharges > 0 ||
@@ -814,12 +583,6 @@ export default function ExecutiveDashboard() {
         failed={pageError}
         partial={isPartiallyUnavailable}
         empty={!hasOperationalData}
-        action={recommendedAction}
-        actionLoading={nextBestActionQuery.isLoading}
-        actionError={nextBestActionQuery.isError}
-        attention={attention}
-        attentionError={operationalSignalsQuery.isError}
-        attentionLoading={operationalSignalsQuery.isLoading}
         operationalQueue={isMobile && hasOperationalData ? renderOperationalQueue() : null}
         summary={kpiCards.map(({ label, value, path, Icon }) => ({
           label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
@@ -828,10 +591,8 @@ export default function ExecutiveDashboard() {
           void Promise.all([
             kpisQuery.refetch(),
             alertsQuery.refetch(),
-            executivePipelineQuery.refetch(),
             operationalStateQuery.refetch(),
             operationalSignalsQuery.refetch(),
-            nextBestActionQuery.refetch(),
             pendingWhatsAppApprovalsQuery.refetch(),
           ]);
         }}
@@ -884,13 +645,12 @@ export default function ExecutiveDashboard() {
       {pageError ? (
         <AppPageErrorState
           title="Não foi possível ler a operação"
-          description="Não foi possível consultar a próxima ação. Falhou essa ou outra fonte do Dashboard; a operação não assume que está tudo bem quando a leitura está indisponível."
+          description="As fontes do Dashboard estão indisponíveis. Tente novamente para consultar os indicadores e a fila."
           onAction={() => {
             void kpisQuery.refetch();
             void alertsQuery.refetch();
             void operationalStateQuery.refetch();
             void operationalSignalsQuery.refetch();
-            void nextBestActionQuery.refetch();
           }}
         />
       ) : null}
@@ -918,8 +678,6 @@ export default function ExecutiveDashboard() {
                 void operationalStateQuery.refetch();
               if (operationalSignalsQuery.isError)
                 void operationalSignalsQuery.refetch();
-              if (nextBestActionQuery.isError)
-                void nextBestActionQuery.refetch();
               if (pendingWhatsAppApprovalsQuery.isError)
                 void pendingWhatsAppApprovalsQuery.refetch();
             }}
@@ -930,89 +688,6 @@ export default function ExecutiveDashboard() {
       ) : null}
       {hasOperationalData ? (
         <div className="w-full min-w-0 space-y-3 sm:space-y-4">
-          <div className="grid w-full min-w-0 items-start gap-3 xl:grid-cols-2 sm:gap-4">
-            <AppSectionBlock
-              title="Próxima melhor ação"
-              compact
-              className="min-w-0 bg-[var(--surface-elevated)] [&>div:first-child]:mb-2 [&>div:first-child]:border-0 [&>div:first-child]:pb-0"
-            >
-              {nextBestActionQuery.isLoading ? (
-                <AppPageLoadingState title="Carregando próxima melhor ação" />
-              ) : recommendedAction ? (
-                <NexoPriorityPanel
-                  compact
-                  title={recommendedAction.title}
-                  entity={recommendedAction.entity}
-                  reason={recommendedAction.reason}
-                  impact={recommendedAction.impact}
-                  safetyNote={recommendedAction.safetyNote}
-                  primaryValue={recommendedAction.primaryValue}
-                  primaryActionLabel={recommendedAction.ctaLabel}
-                  onPrimaryAction={() => navigate(recommendedAction.path)}
-                />
-              ) : (
-                <div className="space-y-2">
-                  <AppPageEmptyState
-                    title={
-                      nextBestActionQuery.isError
-                        ? "Próxima ação indisponível"
-                        : "Nenhuma ação prioritária encontrada."
-                    }
-                    description={
-                      nextBestActionQuery.isError
-                        ? "A fonte desta recomendação falhou. Use a fila e os alertas disponíveis ou tente novamente; nenhuma recomendação foi inventada."
-                        : "Nenhuma ação prioritária retornada para o período."
-                    }
-                  />
-                  {nextBestActionQuery.isError ? (
-                    <div className="flex justify-center">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void nextBestActionQuery.refetch()}
-                      >
-                        Tentar próxima ação novamente
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </AppSectionBlock>
-            <AppSectionBlock
-              title="Atenção imediata"
-              compact
-              className="min-w-0 bg-[var(--surface-elevated)] [&>div:first-child]:mb-2 [&>div:first-child]:border-0 [&>div:first-child]:pb-0"
-            >
-              {operationalSignalsQuery.isLoading ? (
-                <AppPageLoadingState title="Carregando atenção imediata" />
-              ) : attention.length > 0 ? (
-                <div className="w-full min-w-0 space-y-2">
-                  {attention.map(item => (
-                    <AttentionRow
-                      key={item.id}
-                      item={item}
-                      navigate={navigate}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <AppPageEmptyState
-                  title={
-                    operationalSignalsQuery.isError
-                      ? "Atenção imediata indisponível"
-                      : "Nenhum sinal operacional retornado"
-                  }
-                  description={
-                    operationalSignalsQuery.isError
-                      ? "O contrato oficial de sinais não pôde ser consultado. Nenhum risco foi inferido a partir de KPIs ou alertas auxiliares."
-                      : "A fonte oficial não retornou sinais para esta leitura; isso não é apresentado como confirmação de operação saudável."
-                  }
-                />
-              )}
-            </AppSectionBlock>
-
-          </div>
-
           <AppSectionBlock
             title="Resumo empresarial"
             compact
@@ -1054,42 +729,6 @@ export default function ExecutiveDashboard() {
           </AppSectionBlock>
 
           {!isMobile ? renderOperationalQueue() : null}
-
-          <AppSectionBlock
-            title="Fluxo operacional"
-            compact
-            className={dashboardSectionClass}
-            subtitle="Gargalos do fluxo Cliente → Agendamento → O.S. → Cobrança → Pagamento."
-          >
-            {executivePipelineQuery.isError ? (
-              <AppPageErrorState
-                title="Fluxo operacional indisponível"
-                description="O pipeline oficial não pôde ser consultado. Nenhum estado ou gargalo foi inferido a partir dos KPIs."
-                onAction={() => void executivePipelineQuery.refetch()}
-              />
-            ) : executivePipelineQuery.isLoading ? (
-              <AppPageLoadingState title="Carregando fluxo operacional" />
-            ) : flow.length > 0 ? (
-              <NexoOperationalPipeline
-                title="Etapas operacionais"
-                subtitle="Volumes, estados e justificativas recebidos do contrato autoritativo do backend."
-                stages={flow.map(stage => ({
-                  id: stage.id,
-                  label: stage.label,
-                  summary: stage.context,
-                  state: stage.state,
-                  countOrValue: stage.value,
-                  hrefLabel: stage.action,
-                  onClick: () => navigate(stage.path),
-                }))}
-              />
-            ) : (
-              <AppPageEmptyState
-                title="Fluxo operacional sem etapas retornadas"
-                description="O contrato oficial respondeu sem etapas para esta leitura; nenhuma etapa ou sequência foi fabricada no navegador."
-              />
-            )}
-          </AppSectionBlock>
 
           <AppSectionBlock
             title="WhatsApp executivo"
@@ -1182,8 +821,7 @@ export default function ExecutiveDashboard() {
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  Nenhuma aprovação pendente retornada. Sem prova operacional
-                  recente retornada quando a Timeline não trouxer eventos.
+                  Nenhuma aprovação pendente retornada.
                 </p>
               )}
             </div>
