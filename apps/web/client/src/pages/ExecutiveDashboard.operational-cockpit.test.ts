@@ -13,7 +13,7 @@ describe("ExecutiveDashboard decision center", () => {
       "Próxima melhor ação",
       "Atenção imediata",
       "Fila operacional",
-      "KPIs operacionais",
+      "Resumo empresarial",
       "Fluxo operacional",
       "Acessos rápidos contextuais",
     ];
@@ -49,6 +49,12 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("Impacto: {item.impact}");
     expect(source).toContain("Responsável:");
     expect(source).not.toContain("Motivo:</strong>");
+  });
+
+  it("keeps overview panels visible when an empty operational assessment still has overdue charges or signals", () => {
+    expect(source).toMatch(/const hasVisibleOperationalEvidence =[\s\S]*?attention\.length > 0[\s\S]*?!alertsQuery\.isError[\s\S]*?overdueCharges > 0/);
+    expect(source).toContain('dashboardState !== "EMPTY" || hasVisibleOperationalEvidence');
+    expect(source).toContain("!pageLoading && !pageError && !hasOperationalData");
   });
 
   it("keeps zero and missing states honest without repeating noisy fallbacks", () => {
