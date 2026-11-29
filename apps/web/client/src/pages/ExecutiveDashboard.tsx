@@ -13,14 +13,12 @@ import {
   MessageSquareWarning,
   ShieldAlert,
   ShieldCheck,
-  TrendingDown,
   WalletCards,
   UsersRound,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationalInnerCard } from "@/components/operational";
 import { trpc } from "@/lib/trpc";
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
@@ -40,10 +38,8 @@ import {
   AppStatusBadge,
 } from "@/components/internal-page-system";
 import {
-  NexoEvidenceTimeline,
   NexoPriorityPanel,
   NexoOperationalPipeline,
-  NexoGovernanceDecisionCard,
   NexoExecutiveMetric,
   type OperationalFlowStageState,
   type OperationalStateLevel,
@@ -111,30 +107,6 @@ type RecommendedAction = {
   safetyNote?: string;
   primaryValue?: string;
 };
-type DashboardTimelineEvent = DashboardRecord & {
-  id?: unknown;
-  eventType?: unknown;
-  type?: unknown;
-  action?: unknown;
-  createdAt?: unknown;
-  occurredAt?: unknown;
-  entityType?: unknown;
-  entityId?: unknown;
-  chargeId?: unknown;
-  serviceOrderId?: unknown;
-  appointmentId?: unknown;
-  messageId?: unknown;
-  actorName?: unknown;
-  responsibleName?: unknown;
-  summary?: unknown;
-  description?: unknown;
-  title?: unknown;
-};
-type ComparisonKey =
-  | "revenueReceivedPct"
-  | "completedServiceOrdersPct"
-  | "overdueChargesPct"
-  | "failedMessagesPct";
 type QueueRecord = DashboardRecord & {
   id?: unknown;
   responsibleName?: unknown;
@@ -223,17 +195,6 @@ function formatShortDateTime(value: unknown) {
   }).format(date);
 }
 
-function describeComparison(
-  label: string,
-  value: number,
-  lowerIsBetter = false
-) {
-  if (value === 0) return `${label}: estável em relação ao período anterior.`;
-
-  const improved = lowerIsBetter ? value < 0 : value > 0;
-  return `${label}: ${improved ? "melhorou" : "piorou"} ${Math.abs(value).toLocaleString("pt-BR")}% em relação ao período anterior.`;
-}
-
 function formatCurrencyFromCents(value: number) {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -262,21 +223,6 @@ function sanitizeOperationalText(
     .replace(/\s{2,}/g, " ")
     .trim();
   return cleaned || fallback;
-}
-
-function resolveExecutiveEntity(event: DashboardTimelineEvent) {
-  const entityType = String(event.entityType ?? "").toUpperCase();
-  if (entityType.includes("CHARGE") || event.chargeId)
-    return "Cobrança relacionada";
-  if (entityType.includes("SERVICE") || event.serviceOrderId)
-    return "Ordem de serviço relacionada";
-  if (entityType.includes("APPOINTMENT") || event.appointmentId)
-    return "Agendamento relacionado";
-  if (entityType.includes("MESSAGE") || event.messageId)
-    return "Contato relacionado";
-  if (entityType.includes("CUSTOMER") || entityType.includes("PERSON"))
-    return "Cliente relacionado";
-  return "Operação relacionada";
 }
 
 function describeMicroTrend(
@@ -337,110 +283,6 @@ function formatEventDateTime(value: unknown) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
-}
-
-function normalizeTimelineEvents(payload: unknown) {
-  const source = Array.isArray(payload)
-    ? payload
-    : Array.isArray(asRecord(payload).items)
-      ? (asRecord(payload).items as unknown[])
-      : Array.isArray(asRecord(payload).events)
-        ? (asRecord(payload).events as unknown[])
-        : [];
-
-  return source.slice(0, 3).map((raw, index) => {
-    const event = asRecord(raw) as DashboardTimelineEvent;
-    const humanEvent = humanizeEvent(event);
-    return {
-      id: String(event.id ?? `${humanEvent.type}-${index}`),
-      type: humanEvent.type,
-      occurredAt: formatEventDateTime(event.occurredAt ?? event.createdAt),
-      entity: humanEvent.entity ?? resolveExecutiveEntity(event),
-      actor:
-        typeof event.actorName === "string"
-          ? event.actorName
-          : typeof event.responsibleName === "string"
-            ? event.responsibleName
-            : undefined,
-      summary: humanEvent.summary,
-    };
-  });
-}
-
-function toTitleCase(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/(^|\s)\S/g, letter => letter.toUpperCase());
-}
-
-function compactActionName(value: unknown) {
-  return String(value ?? "")
-    .replace(/^action-/i, "")
-    .replace(/_/g, "-")
-    .toLowerCase();
-}
-
-function humanizeEvent(event: DashboardTimelineEvent) {
-  const eventType = String(
-    event.eventType ?? event.type ?? event.action ?? "Evento oficial"
-  );
-  const normalizedType = eventType.toUpperCase();
-  const actionName = compactActionName(
-    event.action ?? readString(asRecord(event), "actionId")
-  );
-  const rawSummary = String(
-    event.summary ?? event.description ?? event.title ?? ""
-  );
-  const actionSource = `${actionName} ${rawSummary}`.toLowerCase();
-
-  if (
-    normalizedType === "EXECUTION_BLOCKED" &&
-    actionSource.includes("overdue-charge-reminder")
-  ) {
-    return {
-      type: "Cobrança não enviada",
-      summary: "Lembrete de cobrança bloqueado.",
-    };
-  }
-  if (
-    normalizedType === "EXECUTION_BLOCKED" &&
-    actionSource.includes("create-charge-followup")
-  ) {
-    return {
-      type: "Follow-up não executado",
-      summary: "Ação de cobrança não foi concluída.",
-    };
-  }
-
-  const known: Record<string, { type: string; summary: string }> = {
-    PAYMENT_RECEIVED: {
-      type: "Pagamento recebido",
-      summary: "Pagamento registrado na operação.",
-    },
-    CHARGE_CREATED: {
-      type: "Cobrança criada",
-      summary: "Nova cobrança registrada.",
-    },
-    SERVICE_ORDER_COMPLETED: {
-      type: "O.S. concluída",
-      summary: "Serviço finalizado.",
-    },
-    APPOINTMENT_CONFIRMED: {
-      type: "Agendamento confirmado",
-      summary: "Cliente confirmado na agenda.",
-    },
-  };
-
-  if (known[normalizedType]) return known[normalizedType];
-
-  return {
-    type: "Evento operacional registrado",
-    summary: sanitizeOperationalText(
-      rawSummary,
-      "Evento operacional registrado"
-    ),
-    entity: resolveExecutiveEntity(event),
-  };
 }
 
 function buildSignalPath(
@@ -680,11 +522,6 @@ export default function ExecutiveDashboard() {
       retry: false,
     }
   );
-  const timelineQuery = trpc.timeline.listByOrg.useQuery(
-    { limit: 3 },
-    { enabled: isAuthenticated, retry: false }
-  );
-
   const metrics = useMemo(() => asRecord(kpisQuery.data), [kpisQuery.data]);
   const alerts = useMemo(() => asAlerts(alertsQuery.data), [alertsQuery.data]);
   const signals = operationalSignalsQuery.data?.signals ?? [];
@@ -705,7 +542,6 @@ export default function ExecutiveDashboard() {
     operationalStateQuery.isLoading &&
     operationalSignalsQuery.isLoading &&
     nextBestActionQuery.isLoading &&
-    timelineQuery.isLoading &&
     pendingWhatsAppApprovalsQuery.isLoading;
   // Uma falha global só existe quando nenhuma fonte do cockpit pode sustentar
   // uma seção. Qualquer contrato válido permanece visível e degrada apenas os
@@ -717,7 +553,6 @@ export default function ExecutiveDashboard() {
     operationalStateQuery.isError &&
     operationalSignalsQuery.isError &&
     nextBestActionQuery.isError &&
-    timelineQuery.isError &&
     pendingWhatsAppApprovalsQuery.isError;
   const unavailableSources = [
     kpisQuery.isError ? "KPIs" : null,
@@ -726,7 +561,6 @@ export default function ExecutiveDashboard() {
     operationalStateQuery.isError ? "estado operacional" : null,
     operationalSignalsQuery.isError ? "sinais de risco" : null,
     nextBestActionQuery.isError ? "próxima melhor ação" : null,
-    timelineQuery.isError ? "prova da Timeline" : null,
     pendingWhatsAppApprovalsQuery.isError ? "aprovações WhatsApp" : null,
   ].filter((source): source is string => Boolean(source));
   const isPartiallyUnavailable = unavailableSources.length > 0 && !pageError;
@@ -736,12 +570,6 @@ export default function ExecutiveDashboard() {
     backendState: operationalStateQuery.data?.dashboardState,
   });
   const comparison = asRecord(metrics.comparison);
-  const pulseComparisons: Array<[string, ComparisonKey, boolean?]> = [
-    ["Receita recebida", "revenueReceivedPct"],
-    ["O.S. concluídas", "completedServiceOrdersPct"],
-    ["Cobranças vencidas", "overdueChargesPct", true],
-    ["Mensagens falhando", "failedMessagesPct", true],
-  ];
   const criticalCount = attention.filter(
     item => item.severity === "critical"
   ).length;
@@ -749,14 +577,8 @@ export default function ExecutiveDashboard() {
   const todayServicesCount = alerts.todayServices?.count ?? 0;
   const overdueCharges = alerts.overdueCharges?.count ?? 0;
   const missingCharges = alerts.doneOrdersWithoutCharge?.count ?? 0;
-  const timelineEvents = normalizeTimelineEvents(timelineQuery.data);
   const operationLevel: OperationalStateLevel =
     operationalStateQuery.data?.operationalState ?? "UNKNOWN";
-  const operationStateReason = operationalStateQuery.isError
-    ? "Não foi possível consultar o estado operacional."
-    : (operationalStateQuery.data?.reason ??
-      "A fonte oficial não forneceu justificativa para este estado.");
-
   // Ordem, estado, razão, evidência e volume são apresentados diretamente do
   // contrato autoritativo. O navegador não reconstrói decisões por contagens.
   const flow: FlowStage[] = (executivePipelineQuery.data?.stages ?? []).map(
@@ -774,32 +596,6 @@ export default function ExecutiveDashboard() {
       state: stage.state,
     })
   );
-  const operationStateMetrics = [
-    {
-      label: "O.S. atrasadas",
-      value: alertsQuery.isError ? "—" : String(overdueOrders),
-      tone: "neutral",
-    },
-    {
-      label: "Cobranças vencidas",
-      value: alertsQuery.isError ? "—" : String(overdueCharges),
-      tone: "neutral",
-    },
-    {
-      label: "Sinais exibidos",
-      value: operationalSignalsQuery.isError ? "—" : String(attention.length),
-      tone: "neutral",
-    },
-    {
-      label: "Fonte do estado",
-      value: operationalStateQuery.data?.source ?? "indisponível",
-      tone: "neutral",
-    },
-  ] satisfies Array<{
-    label: string;
-    value: string;
-    tone: "neutral" | "warning" | "danger";
-  }>;
   const failedMessages = readNumber(
     asRecord(metrics.whatsappSignals),
     "failedMessages"
@@ -840,16 +636,6 @@ export default function ExecutiveDashboard() {
         ),
       }
     : null;
-  const availableComparisons = pulseComparisons.flatMap(
-    ([label, key, lowerIsBetter]) => {
-      const value = readNullableNumber(comparison, key);
-      return value === null
-        ? []
-        : [describeComparison(label, value, lowerIsBetter)];
-    }
-  );
-  const missingComparisonCount =
-    pulseComparisons.length - availableComparisons.length;
   const hasVisibleOperationalEvidence =
     attention.length > 0 ||
     recommendedAction !== null ||
@@ -966,90 +752,6 @@ export default function ExecutiveDashboard() {
       Icon: ShieldCheck,
     },
   ];
-  const pulseInsights = [
-    {
-      label: "Receita",
-      keyword: kpisQuery.isLoading
-        ? "Carregando"
-        : kpisQuery.isError
-          ? "Indisponível"
-          : formatCurrencyFromCents(weeklyRevenueInCents),
-      Icon: WalletCards,
-      iconClass: "text-[var(--text-muted)]",
-      text: kpisQuery.isLoading
-        ? "Aguardando a comparação oficial."
-        : kpisQuery.isError
-          ? "O contrato oficial de KPIs não respondeu."
-          : "Recebimentos registrados na semana.",
-      trend: kpisQuery.isLoading
-        ? "Leitura em andamento"
-        : kpisQuery.isError
-          ? "Sem leitura oficial"
-          : revenueTrend,
-    },
-    {
-      label: "Execução",
-      keyword: kpisQuery.isLoading
-        ? "Carregando"
-        : kpisQuery.isError
-          ? "Indisponível"
-          : `${readNumber(metrics, "openServiceOrders")} O.S. abertas`,
-      Icon: Clock3,
-      iconClass: "text-[var(--text-muted)]",
-      text: kpisQuery.isLoading
-        ? "Aguardando a comparação oficial."
-        : kpisQuery.isError
-          ? "O contrato oficial de KPIs não respondeu."
-          : "Volume oficial de ordens em aberto.",
-      trend: kpisQuery.isLoading
-        ? "Leitura em andamento"
-        : kpisQuery.isError
-          ? "Sem leitura oficial"
-          : completedOrdersTrend,
-    },
-    {
-      label: "Contato",
-      keyword: kpisQuery.isLoading
-        ? "Carregando"
-        : kpisQuery.isError
-          ? "Indisponível"
-          : `${failedMessages} falha(s)`,
-      Icon: MessageSquareWarning,
-      iconClass: "text-[var(--text-muted)]",
-      text: kpisQuery.isLoading
-        ? "Aguardando a comparação oficial."
-        : kpisQuery.isError
-          ? "O contrato oficial de KPIs não respondeu."
-          : "Falhas registradas no canal oficial.",
-      trend: kpisQuery.isLoading
-        ? "Leitura em andamento"
-        : kpisQuery.isError
-          ? "Sem leitura oficial"
-          : failedMessagesTrend,
-    },
-    {
-      label: "Cobranças",
-      keyword: alertsQuery.isLoading
-        ? "Carregando"
-        : alertsQuery.isError
-          ? "Indisponível"
-          : formatCurrencyFromCents(
-              alerts.overdueCharges?.totalAmountCents ?? 0
-            ),
-      Icon: WalletCards,
-      iconClass: "text-[var(--text-muted)]",
-      text: alertsQuery.isLoading
-        ? "Aguardando a comparação oficial."
-        : alertsQuery.isError
-          ? "O contrato oficial de alertas não respondeu."
-          : "Valor vencido retornado pelo contrato.",
-      trend: alertsQuery.isLoading
-        ? "Leitura em andamento"
-        : alertsQuery.isError
-          ? "Sem leitura oficial"
-          : overdueChargesTrend,
-    },
-  ];
   const statusLabel = dashboardState === "EMPTY" && hasVisibleOperationalEvidence
     ? "Avaliação operacional ainda sem dados"
     : executiveDashboardStateLabel[dashboardState];
@@ -1115,8 +817,8 @@ export default function ExecutiveDashboard() {
       ) : null}
     </div>
   );
-  const overview = (
-    <>
+  return (
+    <AppPageShell className="gap-3 sm:gap-4">
       <MobileHome
         role={role}
         name={user?.name}
@@ -1143,7 +845,6 @@ export default function ExecutiveDashboard() {
             operationalStateQuery.refetch(),
             operationalSignalsQuery.refetch(),
             nextBestActionQuery.refetch(),
-            timelineQuery.refetch(),
             pendingWhatsAppApprovalsQuery.refetch(),
           ]);
         }}
@@ -1253,7 +954,6 @@ export default function ExecutiveDashboard() {
                 void operationalSignalsQuery.refetch();
               if (nextBestActionQuery.isError)
                 void nextBestActionQuery.refetch();
-              if (timelineQuery.isError) void timelineQuery.refetch();
               if (pendingWhatsAppApprovalsQuery.isError)
                 void pendingWhatsAppApprovalsQuery.refetch();
             }}
@@ -1538,114 +1238,6 @@ export default function ExecutiveDashboard() {
           {creationActions}
         </AppSectionBlock>
       ) : null}
-    </>
-  );
-
-  return (
-    <AppPageShell className="gap-3 sm:gap-4">
-      <Tabs defaultValue="overview" className="min-w-0 gap-4">
-        <TabsList aria-label="Seções do Dashboard" className="h-auto max-w-full self-start">
-          <TabsTrigger value="overview" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Visão geral</TabsTrigger>
-          <TabsTrigger value="performance" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Desempenho</TabsTrigger>
-          <TabsTrigger value="activity" className="min-h-9 px-2 text-xs sm:px-3 sm:text-sm">Atividade</TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" className="min-w-0 space-y-3 sm:space-y-4">
-          {overview}
-        </TabsContent>
-        <TabsContent value="performance" className="min-w-0">
-          <AppSectionBlock
-            title="Pulso da operação"
-            compact
-            className="border-[var(--accent-primary)]/20 bg-[var(--accent-soft)]/20"
-            subtitle="Tendências e sinais dos indicadores operacionais."
-          >
-            <div className="flex w-full min-w-0 flex-col divide-y divide-[var(--border-subtle)]/70 lg:flex-row lg:divide-x lg:divide-y-0">
-              {pulseInsights.map(
-                ({ label, keyword, Icon, iconClass, text, trend }) => (
-                  <article
-                    key={label}
-                    className="w-full min-w-0 px-3 py-3 text-sm leading-5 text-[var(--text-secondary)] first:pt-0 lg:flex-1 lg:first:pt-3"
-                  >
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--accent-primary)]/20 bg-[var(--surface-elevated)]/75">
-                        <Icon className={`h-4 w-4 ${iconClass}`} />
-                      </span>
-                      <strong className="text-[var(--text-primary)]">
-                        {label}
-                      </strong>
-                    </div>
-                    <p className="text-base font-semibold leading-5 text-[var(--text-primary)]">
-                      {keyword}
-                    </p>
-                    <p className="mt-1 line-clamp-1">{text}</p>
-                    <span className="mt-2 inline-flex rounded-full border border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/55 px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
-                      {trend}
-                    </span>
-                  </article>
-                )
-              )}
-            </div>
-            {availableComparisons.length > 0 || missingComparisonCount > 0 ? (
-              <div className="mt-3 border-t border-[var(--border-subtle)]/70 pt-2 text-xs leading-5 text-[var(--text-secondary)]">
-                {availableComparisons.map(item => (
-                  <p key={item}>
-                    <TrendingDown className="mr-1.5 inline h-3.5 w-3.5" />
-                    {item}
-                  </p>
-                ))}
-                {missingComparisonCount > 0 ? (
-                  <p className="mt-1">
-                    Histórico em formação: sem base histórica suficiente para{" "}
-                    {missingComparisonCount} de {pulseComparisons.length}{" "}
-                    indicador(es).
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </AppSectionBlock>
-        </TabsContent>
-        <TabsContent value="activity" className="min-w-0">
-          <AppSectionBlock
-            title="Governança e evidências"
-            compact
-            className={dashboardSectionClass}
-            subtitle="Explicação, confiança e eventos que sustentam a leitura operacional."
-          >
-            <div className="grid w-full min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-              <NexoGovernanceDecisionCard
-                level={operationLevel}
-                title="Estado operacional"
-                reason={operationStateReason}
-                impact={
-                  operationalStateQuery.data?.evidenceAt
-                    ? `Evidência registrada em ${formatEventDateTime(operationalStateQuery.data.evidenceAt)}.`
-                    : "Nenhuma evidência operacional confiável disponível."
-                }
-                detailsLabel="Abrir governança"
-                metrics={operationStateMetrics}
-                onDetails={() => navigate("/governance")}
-              />
-
-              {timelineQuery.isLoading ? (
-                <AppPageLoadingState title="Carregando evidências oficiais" />
-              ) : timelineQuery.isError ? (
-                <AppPageErrorState
-                  title="Evidências indisponíveis"
-                  description="A Timeline oficial não pôde ser consultada; ausência de prova não foi apresentada como histórico vazio."
-                  onAction={() => void timelineQuery.refetch()}
-                />
-              ) : (
-                <NexoEvidenceTimeline
-                  className="h-full"
-                  events={timelineEvents}
-                  fullTimelineLabel="Ver Timeline"
-                  onFullTimeline={() => navigate("/timeline")}
-                />
-              )}
-            </div>
-          </AppSectionBlock>
-        </TabsContent>
-      </Tabs>
     </AppPageShell>
   );
 
