@@ -214,7 +214,6 @@ export function NexoPriorityPanel({
   secondaryActionLabel,
   onSecondaryAction,
   className,
-  compact = false,
 }: {
   title: string;
   entity: string;
@@ -227,31 +226,7 @@ export function NexoPriorityPanel({
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
   className?: string;
-  compact?: boolean;
 }) {
-  if (compact) {
-    return (
-      <div className={cn("min-w-0 space-y-2 [overflow-wrap:anywhere]", className)}>
-        <h4 className="text-lg font-semibold leading-tight text-[var(--text-primary)]">{title}</h4>
-        <p className="text-xs text-[var(--text-secondary)]">
-          {entity}{primaryValue ? ` · ${primaryValue}` : null}
-        </p>
-        <Button
-          className="h-auto min-h-10 w-full whitespace-normal px-3 py-2 text-left"
-          onClick={onPrimaryAction}
-        >
-          <span className="min-w-0 [overflow-wrap:anywhere]">{primaryActionLabel}</span>
-          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-        </Button>
-        <details className="text-xs text-[var(--text-secondary)]">
-          <summary className="cursor-pointer">Detalhes da recomendação</summary>
-          <p className="mt-1">Problema: {reason}</p>
-          <p>Consequência: {impact}</p>
-          {safetyNote ? <p>{safetyNote}</p> : null}
-        </details>
-      </div>
-    );
-  }
   return (
     <AppSectionCard
       className={cn(

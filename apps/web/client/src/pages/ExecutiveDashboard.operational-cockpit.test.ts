@@ -10,12 +10,9 @@ describe("ExecutiveDashboard decision center", () => {
   it("renders the operational structure in decision order", () => {
     const sections = [
       "Operação de hoje",
-      "Próxima melhor ação",
-      "Atenção imediata",
       "Resumo empresarial",
       "Ferramentas",
       "Fila operacional",
-      "Fluxo operacional",
       "Acessos rápidos contextuais",
     ];
     sections.forEach(section => expect(source).toContain(section));
@@ -40,24 +37,22 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('path: "/governance"');
   });
 
-  it("limits immediate attention and the queue instead of rendering giant lists", () => {
+  it("limits the operational queue instead of rendering giant lists", () => {
     expect(source).toContain(".slice(0, 5)");
     expect(source).toContain(".slice(0, 10)");
     expect(source).not.toContain("<table");
-    expect(source).toContain("Impacto: {item.impact}");
     expect(source).toContain("Responsável:");
     expect(source).not.toContain("Motivo:</strong>");
   });
 
   it("keeps overview panels visible when an empty operational assessment still has overdue charges or signals", () => {
-    expect(source).toMatch(/const hasVisibleOperationalEvidence =[\s\S]*?attention\.length > 0[\s\S]*?!alertsQuery\.isError[\s\S]*?overdueCharges > 0/);
+    expect(source).toMatch(/const hasVisibleOperationalEvidence =[\s\S]*?signals\.length > 0[\s\S]*?!alertsQuery\.isError[\s\S]*?overdueCharges > 0/);
     expect(source).toContain('dashboardState !== "EMPTY" || hasVisibleOperationalEvidence');
     expect(source).toContain("!pageLoading && !pageError && !hasOperationalData");
   });
 
   it("keeps zero and missing states honest without repeating noisy fallbacks", () => {
     expect(source).toContain("Sem pagamentos registrados no período.");
-    expect(source).toContain("Evidência: ${stage.evidence.description}");
     expect(source).toContain(
       "Alguns itens não retornaram responsável pela fonte atual."
     );
@@ -65,14 +60,12 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("item.responsibleMissing");
   });
 
-  it("uses the real next best action endpoint and an honest empty state", () => {
-    expect(source).toContain("trpc.dashboard.nextBestAction.useQuery");
-    expect(source).toContain("Nenhuma ação prioritária encontrada.");
-    expect(source).toContain(
-      "Nenhuma ação prioritária retornada para o período."
-    );
-    expect(source).not.toContain("Monitorar operação");
-    expect(source).not.toContain('fetch("/internal');
+  it("omits the retired panels and their dedicated queries", () => {
+    for (const title of ["Próxima melhor ação", "Atenção imediata", "Fluxo operacional", "Etapas operacionais"]) {
+      expect(source).not.toContain(title);
+    }
+    expect(source).not.toContain("trpc.dashboard.nextBestAction.useQuery");
+    expect(source).not.toContain("trpc.dashboard.executivePipeline.useQuery");
   });
 
   it("gives every KPI context and CTA routes to its owning module", () => {
@@ -81,19 +74,6 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("/service-orders?status=open");
     expect(source).toContain("/finances?view=charges&status=overdue");
     expect(source).toContain("/whatsapp");
-  });
-
-  it("shows the authoritative pipeline without rebuilding stages from KPI counts", () => {
-    expect(source).toContain("executivePipelineQuery.data?.stages");
-    expect(source).toContain("label: stage.label");
-    expect(source).toContain("value: String(stage.volume)");
-    expect(source).toContain(
-      "Gargalos do fluxo Cliente → Agendamento → O.S. → Cobrança → Pagamento."
-    );
-    expect(source).toContain("state: stage.state");
-    expect(source).not.toContain(
-      'readNullableNumber(metrics, "paymentsReceivedCount") === null'
-    );
   });
 
   it("uses the real backend comparison and renders honest pulse readings", () => {
@@ -133,12 +113,10 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("O.S. atrasadas");
     expect(source).toContain("Cobranças vencidas");
     expect(source).toContain("Riscos críticos");
-    expect(source).toContain("Gargalo");
   });
 
   it("does not disguise errors as a healthy empty operation", () => {
     expect(source).toContain("Não foi possível ler a operação");
-    expect(source).toContain("não assume que está tudo bem");
     expect(source).toContain("!pageLoading && !pageError && !hasOperationalData");
   });
 
@@ -151,7 +129,6 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toMatch(
       /const pageError =[\s\S]*kpisQuery\.isError &&[\s\S]*pendingWhatsAppApprovalsQuery\.isError/
     );
-    expect(source).toContain("Tentar próxima ação novamente");
   });
 
   it("only promotes loading or error to page scope when every independent source shares that state", () => {
@@ -163,13 +140,10 @@ describe("ExecutiveDashboard decision center", () => {
   });
 
   it("degrades independent official contracts without manufacturing empty success", () => {
-    expect(source).toContain("Carregando atenção imediata");
-    expect(source).toContain("Carregando próxima melhor ação");
     expect(source).toContain("Carregando KPIs operacionais");
     expect(source).toContain("Carregando fila operacional");
     expect(source).toContain("KPIs indisponíveis");
     expect(source).toContain("Nenhum valor zero foi fabricado");
-    expect(source).toContain("Fluxo operacional indisponível");
     expect(source).toContain("Fila operacional indisponível");
     expect(source).toContain("não representa uma fila vazia");
   });
@@ -201,7 +175,7 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("executiveDashboardStateLabel[dashboardState]");
     expect(source).not.toContain("normalizeOperationLevel");
     expect(source).not.toMatch(/pageError\s*\?\s*"SUSPENDED"/);
-    expect(source).not.toMatch(/attention\.length[\s\S]{0,100}"NORMAL"/);
+    expect(source).not.toMatch(/signals\.length[\s\S]{0,100}"NORMAL"/);
   });
 
   it("renders permission-aware shortcuts in the empty dashboard", () => {
@@ -217,29 +191,10 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("contextChips={hasOperationalData ? (");
   });
 
-  it("diferencia erro de ação, vazio e ação real sem CTA fictício", () => {
-    expect(source).toContain("Não foi possível consultar a próxima ação.");
-    expect(source).toContain("nextBestAction.routeHint");
-    expect(source).toContain("nextBestAction.suggestedAction");
-    expect(source).not.toContain("Abrir ação prioritária");
-    expect(source).not.toContain("fallbackAction");
-  });
-
-  it("never reconstructs operational decisions from auxiliary counts", () => {
-    expect(source).toContain("return signals.slice(0, 5).map(fromSignal)");
-    expect(source).not.toContain("severityWeight");
-    expect(source).not.toContain(".sort((a, b)");
-    expect(source).not.toContain("const bottleneck");
-    expect(source).not.toContain('? "ATTENTION" : undefined');
+  it("keeps the official operational assessment and critical signal count", () => {
     expect(source).toContain("operationalStateQuery.data?.dashboardState");
-    expect(source).toContain("trpc.dashboard.executivePipeline.useQuery");
-    expect(source).toContain("state: stage.state");
-    expect(source).toContain("value: String(stage.volume)");
-    expect(source).toContain("stage.referenceTimestamp");
-    expect(source).not.toMatch(
-      /stage\.volume[\s\S]{0,120}\?\s*["'](?:done|active|warning|blocked|idle)["']/
-    );
-    expect(source).toContain("Nenhum risco foi inferido a partir de KPIs");
+    expect(source).toContain('item.severity === "CRITICAL"');
+    expect(source).not.toContain('? "ATTENTION" : undefined');
   });
 
   it("does not keep the previous mocked operational fixtures", () => {
