@@ -16,7 +16,6 @@ export function MobileHome({
   role,
   name,
   summary,
-  operationalQueue,
   empty,
   loading,
   failed,
@@ -27,7 +26,6 @@ export function MobileHome({
   role: Role | null;
   name?: string;
   summary: { label: string; value: string; path: string; icon?: ReactNode }[];
-  operationalQueue?: ReactNode;
   empty: boolean;
   loading: boolean;
   failed: boolean;
@@ -144,7 +142,6 @@ export function MobileHome({
           ))}
         </nav>
       ) : null}
-      {!empty && !failed ? operationalQueue : null}
       {isMobile ? <MobileUpcomingAppointment navigate={navigate} /> : null}
       <details className="border-t border-[var(--border-subtle)] pt-4">
         <summary className="min-h-11 text-sm font-medium">

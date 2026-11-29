@@ -12,16 +12,11 @@ describe("ExecutiveDashboard decision center", () => {
       "Operação de hoje",
       "Resumo empresarial",
       "Ferramentas",
-      "Fila operacional",
     ];
     sections.forEach(section => expect(source).toContain(section));
     const renderedSections = sections
       .slice(1)
-      .map(section =>
-        section === "Fila operacional"
-          ? source.indexOf("{!isMobile ? renderOperationalQueue() : null}")
-          : source.search(new RegExp(`<AppSectionBlock\\s+title="${section}"`))
-      );
+      .map(section => source.search(new RegExp(`<AppSectionBlock\\s+title="${section}"`)));
     renderedSections.forEach((position, index) => {
       expect(position).toBeGreaterThan(-1);
       if (index > 0)
@@ -32,15 +27,10 @@ describe("ExecutiveDashboard decision center", () => {
 
     expect(source).not.toContain("TabsTrigger");
     expect(source).not.toContain("trpc.timeline.listByOrg.useQuery");
-    expect(source.indexOf("{dashboardCharts}")).toBeGreaterThan(renderedSections.at(-1)!);
+    const pendingChartPosition = source.indexOf("<DashboardPendingChart");
+    expect(pendingChartPosition).toBeGreaterThan(renderedSections.at(-1)!);
+    expect(source.indexOf("{dashboardCharts}")).toBeGreaterThan(pendingChartPosition);
     expect(source).toContain('<DashboardHistoryCharts');
-  });
-
-  it("limits the operational queue instead of rendering giant lists", () => {
-    expect(source).toContain(".slice(0, 10)");
-    expect(source).not.toContain("<table");
-    expect(source).toContain("Responsável:");
-    expect(source).not.toContain("Motivo:</strong>");
   });
 
   it("keeps overview panels visible when an empty operational assessment still has overdue charges or recorded customers", () => {
@@ -49,13 +39,9 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain("!pageLoading && !pageError && !hasOperationalData");
   });
 
-  it("keeps zero and missing states honest without repeating noisy fallbacks", () => {
+  it("keeps the reported zero for receipts distinct from missing data", () => {
     expect(source).toContain("Sem pagamentos registrados no período.");
-    expect(source).toContain(
-      "Alguns itens não retornaram responsável pela fonte atual."
-    );
-    expect(source).toContain("Responsável não informado");
-    expect(source).toContain("item.responsibleMissing");
+    expect(source).toContain('value === null ? "Não informado"');
   });
 
   it("omits the retired panels and their dedicated queries", () => {
@@ -90,21 +76,9 @@ describe("ExecutiveDashboard decision center", () => {
     );
   });
 
-  it("uses the light transversal queue exposed by dashboard alerts as operational incidents", () => {
-    expect(source).toContain("alerts.operationalQueue");
-    expect(source).toContain("OVERDUE_SERVICE_ORDER");
-    expect(source).toContain("OVERDUE_CHARGE");
-    expect(source).toContain("UNCONFIRMED_APPOINTMENT");
-    expect(source).toContain("CUSTOMER_AWAITING_RESPONSE");
-    expect(source).toContain('path: "/appointments"');
-    expect(source).toContain('path: "/whatsapp"');
-    expect(source).toContain(
-      "Itens que exigem execução, ordenados por urgência."
-    );
-    expect(source).toContain("Atraso confirmado pela fonte oficial");
-    expect(source).toContain("Vencimento confirmado pela fonte oficial");
-    expect(source).not.toContain("Date.now()");
-    expect(source).toContain("Valor não informado pela fonte");
+  it("uses the returned queue only as input for the pending chart", () => {
+    expect(source).toContain("items={alerts.operationalQueue}");
+    expect(source).not.toContain("renderOperationalQueue");
   });
 
   it("uses the agenda source for the sixth card and separates the chart units", () => {
@@ -142,11 +116,8 @@ describe("ExecutiveDashboard decision center", () => {
 
   it("degrades independent official contracts without manufacturing empty success", () => {
     expect(source).toContain("Carregando KPIs operacionais");
-    expect(source).toContain("Carregando fila operacional");
     expect(source).toContain("KPIs indisponíveis");
     expect(source).toContain("Nenhum valor zero foi fabricado");
-    expect(source).toContain("Fila operacional indisponível");
-    expect(source).toContain("não representa uma fila vazia");
   });
 
   it("renders permission-aware shortcuts in the empty dashboard", () => {
