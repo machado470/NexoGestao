@@ -49,13 +49,13 @@ function tokenIn(selector: string, token: string) {
 
 describe("Dashboard attention row", () => {
   it("bounds the action column so the text column never collapses", () => {
-    expect(dashboard).toContain("md:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,14rem)]");
+    expect(dashboard).toContain("md:grid-cols-[auto_minmax(0,1fr)_minmax(6rem,9rem)]");
     expect(dashboard).not.toContain("md:grid-cols-[auto_minmax(0,1fr)_auto]");
   });
 
   it("lets the action label wrap instead of forcing its width", () => {
     expect(dashboard).toMatch(
-      /className="h-auto min-h-9 w-full whitespace-normal[^"]*"\s+size="sm"\s+onClick=\{\(\) => navigate\(item\.path\)\}/
+      /className="[^"]*min-h-9 w-full whitespace-normal[^"]*"\s+variant="outline"\s+size="sm"\s+onClick=\{\(\) => navigate\(item\.path\)\}/
     );
   });
 });
