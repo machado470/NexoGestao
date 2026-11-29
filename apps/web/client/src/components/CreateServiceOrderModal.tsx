@@ -295,7 +295,7 @@ export default function CreateServiceOrderModal({
       open={resolvedOpen}
       onOpenChange={open => (!open ? handleClose() : undefined)}
       title="Nova O.S."
-      description={`${selectedCustomerName} · ${hasAmount ? summaryAmount : "Sem valor definido"} · ${localeReady ? `Horários em ${timezone}` : "Aguardando fuso da empresa"}`}
+      description={`${selectedCustomerName} · ${hasAmount ? summaryAmount : "Sem valor definido"}${localeReady ? "" : " · Aguardando fuso da empresa"}`}
       closeBlocked={createMutation.isPending}
       size="lg"
       contentClassName="w-full max-w-[820px] border border-[var(--app-overlay-border)] bg-[var(--app-overlay-surface)] shadow-[var(--app-overlay-shadow)]"

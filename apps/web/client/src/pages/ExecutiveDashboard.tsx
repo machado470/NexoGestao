@@ -2,16 +2,13 @@ import { useIsMobile } from "@/hooks/useMobile";
 import { MobileHome } from "@/components/MobileHome";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
-import { presentationLabel } from "@/lib/presentation-labels";
 import { useMemo } from "react";
 import {
   ArrowRight,
   CalendarClock,
   CircleDollarSign,
   ClipboardList,
-  Clock3,
   MessageSquareWarning,
-  ShieldCheck,
   WalletCards,
   UsersRound,
 } from "lucide-react";
@@ -23,11 +20,9 @@ import { trpc } from "@/lib/trpc";
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
 import { presentationStatusLabel } from "@/lib/presentation-status";
 import {
-  executiveDashboardStateLabel,
   resolveExecutiveDashboardState,
 } from "@/lib/executive-dashboard-state";
 import {
-  AppContextChip,
   AppOperationalHeader,
   AppPageEmptyState,
   AppPageErrorState,
@@ -36,17 +31,8 @@ import {
   AppSectionBlock,
   AppStatusBadge,
 } from "@/components/internal-page-system";
-import {
-  NexoExecutiveMetric,
-  type OperationalStateLevel,
-} from "@/components/app";
-import {
-  buildWhatsAppExecutionPath,
-  formatWhatsAppExecutionDate,
-  whatsappActionLabel,
-  type WhatsAppActionExecution,
-} from "@/lib/whatsappActionExecution";
-
+import { NexoExecutiveMetric } from "@/components/app";
+import { DashboardSnapshotChart } from "@/components/DashboardSnapshotChart";
 type DashboardRecord = Record<string, unknown>;
 type QueueItem = {
   id: string;
@@ -101,7 +87,7 @@ type DashboardAlerts = {
  * Fonte de dados do cockpit operacional:
  * - dashboard.kpis: volumes, comparação histórica, WhatsApp Signals e governança quando o BFF entregar.
  * - dashboard.alerts: alertas financeiros/O.S. e fila transversal leve.
- * - dashboard.operationalSignals: contagem de riscos críticos via BFF autenticado.
+ * - dashboard.operationalState: estado oficial e estado vazio.
  * O cliente realiza apenas formatação, tradução visual e navegação contextual.
  * Estado e severidade permanecem autoritativos.
  */
@@ -185,20 +171,6 @@ function readResponsible(record: DashboardRecord) {
     label: responsible || "—",
     missing: !responsible,
   };
-}
-
-function formatEventDateTime(value: unknown) {
-  if (typeof value !== "string" && !(value instanceof Date))
-    return "Data não informada";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "Data não informada";
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
 }
 
 function buildQueue(alerts: DashboardAlerts): QueueItem[] {
@@ -309,11 +281,6 @@ export default function ExecutiveDashboard() {
     enabled: isAuthenticated,
     retry: false,
   });
-  const pendingWhatsAppApprovalsQuery =
-    trpc.whatsapp.listPendingApprovals.useQuery(
-      { limit: 10 },
-      { enabled: isAuthenticated, retry: false }
-    );
   const operationalStateQuery = trpc.dashboard.operationalState.useQuery(
     undefined,
     {
@@ -321,43 +288,27 @@ export default function ExecutiveDashboard() {
       retry: false,
     }
   );
-  const operationalSignalsQuery = trpc.dashboard.operationalSignals.useQuery(
-    { limit: 8 },
-    { enabled: isAuthenticated, retry: false }
-  );
   const metrics = useMemo(() => asRecord(kpisQuery.data), [kpisQuery.data]);
   const alerts = useMemo(() => asAlerts(alertsQuery.data), [alertsQuery.data]);
-  const signals = operationalSignalsQuery.data?.signals ?? [];
   const queue = useMemo(() => buildQueue(alerts), [alerts]);
   const hasMissingResponsible = queue.some(item => item.responsibleMissing);
-  const pendingWhatsAppApprovals = Array.isArray(
-    pendingWhatsAppApprovalsQuery.data
-  )
-    ? (pendingWhatsAppApprovalsQuery.data as WhatsAppActionExecution[])
-    : [];
   // Métricas e alertas formam a leitura mínima. Sinais auxiliares degradam
   // apenas seus próprios blocos e nunca escondem dados operacionais válidos.
   const pageLoading =
     kpisQuery.isLoading &&
     alertsQuery.isLoading &&
-    operationalStateQuery.isLoading &&
-    operationalSignalsQuery.isLoading &&
-    pendingWhatsAppApprovalsQuery.isLoading;
+    operationalStateQuery.isLoading;
   // Uma falha global só existe quando nenhuma fonte do cockpit pode sustentar
   // uma seção. Qualquer contrato válido permanece visível e degrada apenas os
   // blocos que dependem da fonte indisponível.
   const pageError =
     kpisQuery.isError &&
     alertsQuery.isError &&
-    operationalStateQuery.isError &&
-    operationalSignalsQuery.isError &&
-    pendingWhatsAppApprovalsQuery.isError;
+    operationalStateQuery.isError;
   const unavailableSources = [
     kpisQuery.isError ? "KPIs" : null,
     alertsQuery.isError ? "alertas e fila" : null,
     operationalStateQuery.isError ? "estado operacional" : null,
-    operationalSignalsQuery.isError ? "sinais de risco" : null,
-    pendingWhatsAppApprovalsQuery.isError ? "aprovações WhatsApp" : null,
   ].filter((source): source is string => Boolean(source));
   const isPartiallyUnavailable = unavailableSources.length > 0 && !pageError;
   const dashboardState = resolveExecutiveDashboardState({
@@ -366,15 +317,15 @@ export default function ExecutiveDashboard() {
     backendState: operationalStateQuery.data?.dashboardState,
   });
   const comparison = asRecord(metrics.comparison);
-  const criticalCount = signals.slice(0, 5).filter(
-    item => item.severity === "CRITICAL"
-  ).length;
   const overdueOrders = alerts.overdueOrders?.count ?? 0;
-  const todayServicesCount = alerts.todayServices?.count ?? 0;
+  const todayServicesCount = alertsQuery.isError || alertsQuery.isLoading
+    ? null
+    : readNullableNumber(asRecord(alerts.todayServices), "count");
+  const agendaValue = todayServicesCount === null
+    ? alertsQuery.isLoading ? "…" : "Indisponível"
+    : todayServicesCount >= 10 ? "10+" : String(todayServicesCount);
   const overdueCharges = alerts.overdueCharges?.count ?? 0;
   const missingCharges = alerts.doneOrdersWithoutCharge?.count ?? 0;
-  const operationLevel: OperationalStateLevel =
-    operationalStateQuery.data?.operationalState ?? "UNKNOWN";
   const failedMessages = readNumber(
     asRecord(metrics.whatsappSignals),
     "failedMessages"
@@ -394,21 +345,22 @@ export default function ExecutiveDashboard() {
     true
   );
   const hasVisibleOperationalEvidence =
-    signals.length > 0 ||
+    readNumber(metrics, "totalCustomers") > 0 ||
+    readNumber(metrics, "openServiceOrders") > 0 ||
     (!alertsQuery.isError &&
       (overdueOrders > 0 ||
         overdueCharges > 0 ||
-        todayServicesCount > 0 ||
+        (todayServicesCount ?? 0) > 0 ||
         missingCharges > 0));
   const hasOperationalData =
     dashboardState !== "EMPTY" || hasVisibleOperationalEvidence;
   const canCreateCustomer = role !== null && can(role, "customers:create");
   const canCreateAppointment = role !== null && can(role, "appointments:create");
   const canCreateOrder = role !== null && can(role, "orders:create");
-  const officialReference = operationalStateQuery.data?.evidenceAt
-    ? `Referência oficial: ${formatEventDateTime(operationalStateQuery.data.evidenceAt)}`
-    : "Referência temporal oficial indisponível";
-  const weeklyRevenueInCents = readNumber(metrics, metrics?.netWeeklyRevenueInCents !== undefined ? "netWeeklyRevenueInCents" : "weeklyRevenueInCents");
+  const weeklyRevenueField = metrics.netWeeklyRevenueInCents !== undefined
+    ? "netWeeklyRevenueInCents"
+    : "weeklyRevenueInCents";
+  const weeklyRevenueInCents = readNumber(metrics, weeklyRevenueField);
   const metricValue = (field: string, money = false) => {
     if (kpisQuery.isLoading) return "…";
     if (kpisQuery.isError) return "Indisponível";
@@ -418,7 +370,7 @@ export default function ExecutiveDashboard() {
   const kpiCards = [
     {
       label: "Recebido na semana",
-      value: metricValue(metrics?.netWeeklyRevenueInCents !== undefined ? "netWeeklyRevenueInCents" : "weeklyRevenueInCents", true),
+      value: metricValue(weeklyRevenueField, true),
       context:
         weeklyRevenueInCents !== 0
           ? `Recebimentos líquidos dos estornos confirmados no período. ${revenueTrend}.`
@@ -474,68 +426,54 @@ export default function ExecutiveDashboard() {
       path: "/customers",
       Icon: UsersRound,
     },
-  ].filter(({ path }) => canVisitMobileRoute(role, path));
-
-  const quickAccesses = [
     {
-      label: "Ver financeiro",
-      path: "/finances?view=charges&status=overdue",
-      Icon: CircleDollarSign,
-    },
-    {
-      label: "Ver O.S.",
-      path: "/service-orders?status=attention",
-      Icon: ClipboardList,
-    },
-    {
-      label: "Ver agendamentos",
-      path: "/appointments?status=pending-confirmation",
+      label: "Agendamentos de hoje",
+      value: agendaValue,
+      context: "Agendados ou confirmados na lista do dia.",
+      cta: "Abrir agenda",
+      path: "/calendar",
       Icon: CalendarClock,
     },
-    {
-      label: "Ver WhatsApp",
-      path: "/whatsapp",
-      Icon: MessageSquareWarning,
-    },
-    {
-      label: "Ver timeline",
-      path: "/timeline",
-      Icon: Clock3,
-    },
-    {
-      label: "Ver governança",
-      path: "/governance",
-      Icon: ShieldCheck,
-    },
-  ];
-  const statusLabel = dashboardState === "EMPTY" && hasVisibleOperationalEvidence
-    ? "Avaliação operacional ainda sem dados"
-    : executiveDashboardStateLabel[dashboardState];
-  const roleContext =
-    role === "ADMIN"
-      ? "Visão administrativa"
-      : role === "MANAGER"
-        ? "Visão de gestão"
-        : role === "STAFF"
-          ? "Visão operacional"
-          : "Visão de consulta";
-  const executiveContactSummary = [
-    kpisQuery.isLoading
-      ? "contato e falhas carregando"
-      : kpisQuery.isError
-        ? "contato e falhas indisponíveis"
-        : `${readNumber(asRecord(metrics.whatsappSignals), "customersNoResponse")} aguardando resposta`,
-    pendingWhatsAppApprovalsQuery.isLoading
-      ? "aprovações carregando"
-      : pendingWhatsAppApprovalsQuery.isError
-        ? "aprovações indisponíveis"
-        : `${pendingWhatsAppApprovals.length} aprovações pendentes`,
-    kpisQuery.isLoading || kpisQuery.isError
-      ? null
-      : `${failedMessages} falhas relevantes`,
-  ]
-    .filter((item): item is string => item !== null)
-    .join(" · ");
+  ].filter(({ path }) => canVisitMobileRoute(role, path));
+
+  const kpiSnapshot = (field: string) =>
+    kpisQuery.isLoading || kpisQuery.isError ? null : readNullableNumber(metrics, field);
+  const weeklyReceived = kpiSnapshot(weeklyRevenueField);
+  const overdueAmount = alertsQuery.isLoading || alertsQuery.isError
+    ? null
+    : readNullableNumber(asRecord(alerts.overdueCharges), "totalAmountCents");
+  const canSeeFinance = canVisitMobileRoute(role, "/finances");
+  const operationSeries = [
+    { label: "Agendamentos de hoje", value: todayServicesCount, display: agendaValue, path: "/calendar" },
+    { label: "O.S. em aberto", value: kpiSnapshot("openServiceOrders"), display: metricValue("openServiceOrders"), path: "/service-orders" },
+    { label: "Clientes ativos", value: kpiSnapshot("totalCustomers"), display: metricValue("totalCustomers"), path: "/customers" },
+  ].filter(({ path }) => canVisitMobileRoute(role, path));
+  const dashboardCharts = canSeeFinance || operationSeries.length > 0 ? (
+    <AppSectionBlock title="Indicadores em gráficos" compact>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {canSeeFinance ? (
+          <DashboardSnapshotChart
+            title="Financeiro"
+            series={[
+              {
+                label: "Recebido na semana",
+                value: weeklyReceived,
+                display: metricValue(weeklyRevenueField, true),
+              },
+              {
+                label: "Vencidas na fila (até 10)",
+                value: overdueAmount,
+                display: overdueAmount === null
+                  ? alertsQuery.isLoading ? "…" : "Indisponível"
+                  : formatCurrencyFromCents(overdueAmount),
+              },
+            ]}
+          />
+        ) : null}
+        {operationSeries.length > 0 ? <DashboardSnapshotChart title="Operação" series={operationSeries} /> : null}
+      </div>
+    </AppSectionBlock>
+  ) : null;
   const renderCreationActions = (compact = false) => (
     <div className="grid gap-2 lg:grid-cols-3">
       <Button asChild variant={compact ? "outline" : "default"} className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
@@ -592,8 +530,6 @@ export default function ExecutiveDashboard() {
             kpisQuery.refetch(),
             alertsQuery.refetch(),
             operationalStateQuery.refetch(),
-            operationalSignalsQuery.refetch(),
-            pendingWhatsAppApprovalsQuery.refetch(),
           ]);
         }}
       />
@@ -607,33 +543,6 @@ export default function ExecutiveDashboard() {
         className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
         density="compact"
         title="Operação de hoje"
-        contextChips={hasOperationalData ? (
-          <>
-            <AppContextChip>{statusLabel}</AppContextChip>
-            {operationalStateQuery.data?.evidenceAt ? <AppContextChip>{officialReference}</AppContextChip> : null}
-            <AppContextChip
-              tone={operationLevel === "NORMAL" ? "success" : "accent"}
-            >
-              Estado: {presentationLabel(operationLevel)}
-            </AppContextChip>
-            <AppContextChip>{roleContext}</AppContextChip>
-            <AppContextChip tone={criticalCount > 0 ? "danger" : "neutral"}>
-              {operationalSignalsQuery.isError
-                ? "Riscos críticos indisponíveis"
-                : `${criticalCount} ${criticalCount === 1 ? "risco crítico" : "riscos críticos"}`}
-            </AppContextChip>
-            <AppContextChip tone={overdueCharges > 0 ? "warning" : "neutral"}>
-              {alertsQuery.isError
-                ? "Cobranças vencidas indisponíveis"
-                : `${overdueCharges} cobranças vencidas`}
-            </AppContextChip>
-            <AppContextChip tone={overdueOrders > 0 ? "warning" : "neutral"}>
-              {alertsQuery.isError
-                ? "O.S. atrasadas indisponíveis"
-                : `${overdueOrders} O.S. atrasadas`}
-            </AppContextChip>
-          </>
-        ) : undefined}
       />
 
       {pageLoading ? (
@@ -650,7 +559,6 @@ export default function ExecutiveDashboard() {
             void kpisQuery.refetch();
             void alertsQuery.refetch();
             void operationalStateQuery.refetch();
-            void operationalSignalsQuery.refetch();
           }}
         />
       ) : null}
@@ -664,8 +572,7 @@ export default function ExecutiveDashboard() {
               Leitura parcial.
             </strong>{" "}
             Indisponível agora: {unavailableSources.join(", ")}. Os dados
-            visíveis permanecem válidos; ausência de sinal não indica operação
-            saudável.
+            visíveis permanecem válidos.
           </p>
           <Button
             className="shrink-0"
@@ -676,10 +583,6 @@ export default function ExecutiveDashboard() {
               if (alertsQuery.isError) void alertsQuery.refetch();
               if (operationalStateQuery.isError)
                 void operationalStateQuery.refetch();
-              if (operationalSignalsQuery.isError)
-                void operationalSignalsQuery.refetch();
-              if (pendingWhatsAppApprovalsQuery.isError)
-                void pendingWhatsAppApprovalsQuery.refetch();
             }}
           >
             Tentar fontes indisponíveis novamente
@@ -729,107 +632,11 @@ export default function ExecutiveDashboard() {
           </AppSectionBlock>
 
           {!isMobile ? renderOperationalQueue() : null}
-
-          <AppSectionBlock
-            title="WhatsApp executivo"
-            compact
-            className={dashboardSectionClass}
-            subtitle="Leitura consolidada de contato, sem inbox e sem tarefas."
-          >
-            <OperationalInnerCard className="border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/35 text-sm text-[var(--text-secondary)]">
-              <strong className="block text-[var(--text-primary)]">
-                Contato operacional
-              </strong>
-              <p className="mt-1">{executiveContactSummary}</p>
-              <p className="mt-2 text-xs text-[var(--text-muted)]">
-                Orientação: responder somente o que destrava confirmação,
-                aprovação, falha relevante ou cliente sem retorno.
-              </p>
-            </OperationalInnerCard>
-          </AppSectionBlock>
-
-          <AppSectionBlock
-            title="Acessos rápidos contextuais"
-            compact
-            className={fullWidthLayoutClass}
-            subtitle="Atalhos secundários da operação."
-          >
-            <div className="flex w-full min-w-0 flex-wrap gap-2">
-              {quickAccesses.map(({ label, path, Icon }) => (
-                <button
-                  type="button"
-                  key={path}
-                  className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-primary)]/45 px-3 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)]/30 hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
-                  onClick={() => navigate(path)}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                    <span>{label}</span>
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 w-full min-w-0 border-t border-[var(--border-subtle)]/70 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  Aprovações WhatsApp ·{" "}
-                  {pendingWhatsAppApprovalsQuery.isLoading
-                    ? "carregando"
-                    : pendingWhatsAppApprovalsQuery.isError
-                      ? "indisponíveis"
-                      : pendingWhatsAppApprovals.length}
-                </p>
-                {pendingWhatsAppApprovals.length > 0 ? (
-                  <Button
-                    className="h-auto px-0 py-0 text-[var(--nx-brand-text,var(--accent-primary))]"
-                    variant="link"
-                    size="sm"
-                    onClick={() => navigate("/whatsapp")}
-                  >
-                    Abrir aprovações
-                    <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                  </Button>
-                ) : null}
-              </div>
-              {pendingWhatsAppApprovalsQuery.isLoading ? (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  Carregando aprovações pendentes.
-                </p>
-              ) : pendingWhatsAppApprovalsQuery.isError ? (
-                <p className="mt-2 text-xs text-[var(--danger)]">
-                  Não foi possível carregar aprovações WhatsApp nesta leitura.
-                </p>
-              ) : pendingWhatsAppApprovals.length > 0 ? (
-                <div className="mt-1 divide-y divide-[var(--border-subtle)]/70">
-                  {pendingWhatsAppApprovals.slice(0, 2).map(execution => (
-                    <button
-                      type="button"
-                      key={execution.id}
-                      className="flex w-full items-center justify-between gap-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
-                      onClick={() =>
-                        navigate(buildWhatsAppExecutionPath(execution))
-                      }
-                    >
-                      <span className="min-w-0 break-words">
-                        {whatsappActionLabel(execution.suggestedAction)} ·{" "}
-                        {formatWhatsAppExecutionDate(execution.createdAt)}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  Nenhuma aprovação pendente retornada.
-                </p>
-              )}
-            </div>
-          </AppSectionBlock>
         </div>
       ) : null}
         </div>
       </details>
+      {hasOperationalData ? dashboardCharts : null}
       {!pageLoading && !pageError && !hasOperationalData ? (
         <AppSectionBlock
           title="Primeiros passos"
