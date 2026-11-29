@@ -850,7 +850,16 @@ export default function ExecutiveDashboard() {
   );
   const missingComparisonCount =
     pulseComparisons.length - availableComparisons.length;
-  const hasOperationalData = dashboardState !== "EMPTY";
+  const hasVisibleOperationalEvidence =
+    attention.length > 0 ||
+    recommendedAction !== null ||
+    (!alertsQuery.isError &&
+      (overdueOrders > 0 ||
+        overdueCharges > 0 ||
+        todayServicesCount > 0 ||
+        missingCharges > 0));
+  const hasOperationalData =
+    dashboardState !== "EMPTY" || hasVisibleOperationalEvidence;
   const canCreateCustomer = role !== null && can(role, "customers:create");
   const canCreateAppointment = role !== null && can(role, "appointments:create");
   const canCreateOrder = role !== null && can(role, "orders:create");
@@ -1041,7 +1050,9 @@ export default function ExecutiveDashboard() {
           : overdueChargesTrend,
     },
   ];
-  const statusLabel = executiveDashboardStateLabel[dashboardState];
+  const statusLabel = dashboardState === "EMPTY" && hasVisibleOperationalEvidence
+    ? "Avaliação operacional ainda sem dados"
+    : executiveDashboardStateLabel[dashboardState];
   const roleContext =
     role === "ADMIN"
       ? "Visão administrativa"
