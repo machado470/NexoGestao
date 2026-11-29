@@ -13,7 +13,7 @@ describe("ExecutiveDashboard decision center", () => {
       "Próxima melhor ação",
       "Atenção imediata",
       "Fila operacional",
-      "KPIs operacionais",
+      "Resumo empresarial",
       "Fluxo operacional",
       "Acessos rápidos contextuais",
     ];

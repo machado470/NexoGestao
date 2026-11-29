@@ -39,7 +39,7 @@ export function MobileHome({
 }: {
   role: Role | null;
   name?: string;
-  summary: { label: string; value: string; path: string }[];
+  summary: { label: string; value: string; path: string; icon?: ReactNode }[];
   action: Action | null;
   actionLoading: boolean;
   actionError: boolean;
@@ -211,19 +211,21 @@ export function MobileHome({
       {!empty && summary.length > 0 ? (
         <section
           aria-label="Resumo da operação"
-          className={`mobile-home-summary grid ${summary.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-4 rounded-2xl bg-[var(--surface-elevated)] p-4`}
+          className={`mobile-home-summary grid ${summary.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-2`}
         >
+          <h2 className="col-span-full text-base font-semibold">Resumo empresarial</h2>
           {summary.map(item => (
             <button
               key={item.label}
               type="button"
               onClick={() => navigate(item.path)}
-              className="min-h-16 min-w-0 text-left"
+              className="min-h-16 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-left [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             >
-              <span className="block text-xs text-[var(--text-muted)]">
+              <span className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                {item.icon}
                 {item.label}
               </span>
-              <strong className="mt-1 block break-words text-xl font-semibold tabular-nums">
+              <strong className="mt-1 block break-words text-base font-semibold tabular-nums">
                 {item.value}
               </strong>
               <span className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--nx-brand-text,var(--accent-primary))]">

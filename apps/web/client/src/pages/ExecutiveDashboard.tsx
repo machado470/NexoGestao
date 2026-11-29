@@ -1,6 +1,7 @@
 import { useIsMobile } from "@/hooks/useMobile";
 import { MobileHome } from "@/components/MobileHome";
 import { can } from "@/lib/rbac";
+import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { presentationLabel } from "@/lib/presentation-labels";
 import { useMemo } from "react";
 import {
@@ -857,10 +858,16 @@ export default function ExecutiveDashboard() {
     ? `Referência oficial: ${formatEventDateTime(operationalStateQuery.data.evidenceAt)}`
     : "Referência temporal oficial indisponível";
   const weeklyRevenueInCents = readNumber(metrics, metrics?.netWeeklyRevenueInCents !== undefined ? "netWeeklyRevenueInCents" : "weeklyRevenueInCents");
+  const metricValue = (field: string, money = false) => {
+    if (kpisQuery.isLoading) return "…";
+    if (kpisQuery.isError) return "Indisponível";
+    const value = readNullableNumber(metrics, field);
+    return value === null ? "Não informado" : money ? formatCurrencyFromCents(value) : String(value);
+  };
   const kpiCards = [
     {
-      label: "Receita da semana",
-      value: formatCurrencyFromCents(weeklyRevenueInCents),
+      label: "Recebido na semana",
+      value: metricValue(metrics?.netWeeklyRevenueInCents !== undefined ? "netWeeklyRevenueInCents" : "weeklyRevenueInCents", true),
       context:
         weeklyRevenueInCents !== 0
           ? `Recebimentos líquidos dos estornos confirmados no período. ${revenueTrend}.`
@@ -872,8 +879,8 @@ export default function ExecutiveDashboard() {
       Icon: WalletCards,
     },
     {
-      label: "Execução em aberto",
-      value: String(readNumber(metrics, "openServiceOrders")),
+      label: "O.S. em aberto",
+      value: metricValue("openServiceOrders"),
       context: alertsQuery.isError
         ? `Atrasos indisponíveis nesta leitura. ${completedOrdersTrend}.`
         : overdueOrders > 0
@@ -899,7 +906,7 @@ export default function ExecutiveDashboard() {
     },
     {
       label: "Falhas de comunicação",
-      value: String(failedMessages),
+      value: kpisQuery.isLoading ? "…" : kpisQuery.isError ? "Indisponível" : String(failedMessages),
       context:
         failedMessages > 0
           ? `Falhas podem bloquear confirmações. ${failedMessagesTrend}.`
@@ -908,7 +915,15 @@ export default function ExecutiveDashboard() {
       path: "/whatsapp",
       Icon: MessageSquareWarning,
     },
-  ];
+    {
+      label: "Clientes",
+      value: metricValue("totalCustomers"),
+      context: "Clientes ativos da empresa.",
+      cta: "Ver clientes",
+      path: "/customers",
+      Icon: UsersRound,
+    },
+  ].filter(({ path }) => canVisitMobileRoute(role, path));
 
   const quickAccesses = [
     {
@@ -1069,39 +1084,9 @@ export default function ExecutiveDashboard() {
         attentionError={operationalSignalsQuery.isError}
         attentionLoading={operationalSignalsQuery.isLoading}
         operationalQueue={isMobile && hasOperationalData ? renderOperationalQueue() : null}
-        summary={[
-          ...(role && can(role, "finance:read")
-            ? [
-                {
-                  label: "Recebido na semana",
-                  value: kpisQuery.isLoading
-                    ? "…"
-                    : kpisQuery.isError
-                      ? "Indisponível"
-                      : readNullableNumber(
-                            metrics,
-                            metrics?.netWeeklyRevenueInCents !== undefined
-                              ? "netWeeklyRevenueInCents"
-                              : "weeklyRevenueInCents"
-                          ) === null
-                        ? "Não informado"
-                        : formatCurrencyFromCents(weeklyRevenueInCents),
-                  path: "/finances?view=paid",
-                },
-              ]
-            : []),
-          {
-            label: "O.S. em aberto",
-            value: kpisQuery.isLoading
-              ? "…"
-              : kpisQuery.isError
-                ? "Indisponível"
-                : readNullableNumber(metrics, "openServiceOrders") === null
-                  ? "Não informado"
-                  : String(readNullableNumber(metrics, "openServiceOrders")),
-            path: "/service-orders?status=open",
-          },
-        ]}
+        summary={kpiCards.map(({ label, value, path, Icon }) => ({
+          label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
+        }))}
         onRetry={() => {
           void Promise.all([
             kpisQuery.refetch(),
@@ -1317,9 +1302,9 @@ export default function ExecutiveDashboard() {
           {!isMobile ? renderOperationalQueue() : null}
 
           <AppSectionBlock
-            title="KPIs operacionais"
+            title="Resumo empresarial"
             compact
-            className={dashboardSectionClass}
+            className={`${dashboardSectionClass} hidden md:block`}
             subtitle="Indicadores de apoio para decidir rápido."
           >
             {kpisQuery.isLoading ? (
@@ -1331,7 +1316,7 @@ export default function ExecutiveDashboard() {
                 onAction={() => void kpisQuery.refetch()}
               />
             ) : (
-              <div className="grid w-full min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--border-subtle)] md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid w-full min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {kpiCards.map(({ label, value, context, cta, path, Icon }) => (
                   <NexoExecutiveMetric
                     key={label}
@@ -1341,7 +1326,7 @@ export default function ExecutiveDashboard() {
                     icon={<Icon className="h-4 w-4" />}
                     ctaLabel={cta}
                     onClick={() => navigate(path)}
-                    className="rounded-none border-0 bg-[var(--surface-base)]"
+                    compact
                   />
                 ))}
               </div>
