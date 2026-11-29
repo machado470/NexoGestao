@@ -1070,7 +1070,7 @@ export default function AppointmentsPage() {
           }
           onOpenChange={next => { if (!next) discardGuard.requestClose(); }}
           title={editing ? "Editar agendamento" : "Novo agendamento"}
-          description={localeReady ? `Horários em ${timezone}.` : "Aguarde a confirmação do fuso da empresa para salvar."}
+          description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
           closeBlocked={saving || previewSeries.isPending}
           footer={
             <>
