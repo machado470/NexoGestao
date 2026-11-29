@@ -6,6 +6,8 @@ import { MemoryCacheService } from '../common/cache/memory-cache.service'
 import { GovernanceReadService } from '../governance/governance-read.service'
 import type { ExecutivePipelineContract, ExecutivePipelineStage } from './executive-pipeline.contract'
 
+import { readDashboardHistory, type DashboardHistoryDays } from './dashboard-history'
+
 const CACHE_TTL_METRICS = 300_000 // 5 minutos
 const CACHE_TTL_CHARTS = 900_000 // 15 minutos
 
@@ -536,6 +538,10 @@ export class DashboardService {
         }),
       },
     }
+  }
+
+  getHistory(orgId: string, days: DashboardHistoryDays, includeFinance: boolean) {
+    return readDashboardHistory(this.prisma, orgId, days, includeFinance)
   }
 
   async getRevenueData(orgId: string) {

@@ -1,10 +1,12 @@
-import { Controller, Get, UseGuards } from '@nestjs/common'
+import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { DashboardService } from './dashboard.service'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
+
+import { User } from '../auth/decorators/user.decorator'
 
 @Controller('dashboard')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -20,6 +22,16 @@ export class DashboardController {
   @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
   async getMetrics(@Org() orgId: string) {
     return this.dashboard.getMetrics(orgId)
+  }
+
+  @Get('history')
+  @UseGuards(ActiveUserGuard)
+  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
+  getHistory(@Org() orgId: string, @User() user: { role: string }, @Query('days') days = '30') {
+    const period = days === '30' ? 30 : days === '60' ? 60 : days === '90' ? 90 : null
+    if (period === null) throw new BadRequestException('Período inválido')
+    const includeFinance = ['ADMIN', 'MANAGER', 'FINANCEIRO'].includes(user.role)
+    return this.dashboard.getHistory(orgId, period, includeFinance)
   }
 
   /**

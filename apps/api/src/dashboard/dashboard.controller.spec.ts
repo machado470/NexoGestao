@@ -29,6 +29,7 @@ describe('DashboardController read authorization', () => {
   const dashboard = {
     getMetrics: jest.fn().mockResolvedValue({ ok: true }),
     getAlerts: jest.fn().mockResolvedValue({ ok: true }),
+    getHistory: jest.fn().mockResolvedValue([]),
     getExecutivePipeline: jest.fn().mockResolvedValue({ generatedAt: new Date().toISOString(), stages: [] }),
   }
   const prisma = {
@@ -55,6 +56,18 @@ describe('DashboardController read authorization', () => {
 
   afterEach(() => jest.clearAllMocks())
   afterAll(() => app.close())
+
+  it.each(roles)('limita histórico financeiro conforme o papel %s e usa a empresa da sessão', async (role) => {
+    await request(app.getHttpServer()).get('/dashboard/history?days=60&orgId=org-b').set('x-test-role', role).expect(200)
+    expect(dashboard.getHistory).toHaveBeenCalledWith('org-a', 60, ['ADMIN', 'MANAGER', 'FINANCEIRO'].includes(role))
+  })
+
+  it('rejeita histórico sem sessão, com usuário inativo ou período fora das opções', async () => {
+    await request(app.getHttpServer()).get('/dashboard/history').expect(401)
+    await request(app.getHttpServer()).get('/dashboard/history').set('x-test-role', 'ADMIN').set('x-test-active', 'false').expect(403)
+    await request(app.getHttpServer()).get('/dashboard/history?days=365').set('x-test-role', 'ADMIN').expect(400)
+    expect(dashboard.getHistory).not.toHaveBeenCalled()
+  })
 
   it.each(['/dashboard/metrics', '/dashboard/alerts', '/dashboard/executive-pipeline'])('%s rejeita visitante sem chamar o service', async (path) => {
     await request(app.getHttpServer()).get(path).expect(401)

@@ -32,7 +32,7 @@ import {
   AppStatusBadge,
 } from "@/components/internal-page-system";
 import { NexoExecutiveMetric } from "@/components/app";
-import { DashboardSnapshotChart } from "@/components/DashboardSnapshotChart";
+import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
 type DashboardRecord = Record<string, unknown>;
 type QueueItem = {
   id: string;
@@ -436,43 +436,15 @@ export default function ExecutiveDashboard() {
     },
   ].filter(({ path }) => canVisitMobileRoute(role, path));
 
-  const kpiSnapshot = (field: string) =>
-    kpisQuery.isLoading || kpisQuery.isError ? null : readNullableNumber(metrics, field);
-  const weeklyReceived = kpiSnapshot(weeklyRevenueField);
-  const overdueAmount = alertsQuery.isLoading || alertsQuery.isError
-    ? null
-    : readNullableNumber(asRecord(alerts.overdueCharges), "totalAmountCents");
   const canSeeFinance = canVisitMobileRoute(role, "/finances");
-  const operationSeries = [
-    { label: "Agendamentos de hoje", value: todayServicesCount, display: agendaValue, path: "/calendar" },
-    { label: "O.S. em aberto", value: kpiSnapshot("openServiceOrders"), display: metricValue("openServiceOrders"), path: "/service-orders" },
-    { label: "Clientes ativos", value: kpiSnapshot("totalCustomers"), display: metricValue("totalCustomers"), path: "/customers" },
-  ].filter(({ path }) => canVisitMobileRoute(role, path));
-  const dashboardCharts = canSeeFinance || operationSeries.length > 0 ? (
-    <AppSectionBlock title="Indicadores em gráficos" compact>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {canSeeFinance ? (
-          <DashboardSnapshotChart
-            title="Financeiro"
-            series={[
-              {
-                label: "Recebido na semana",
-                value: weeklyReceived,
-                display: metricValue(weeklyRevenueField, true),
-              },
-              {
-                label: "Vencidas na fila (até 10)",
-                value: overdueAmount,
-                display: overdueAmount === null
-                  ? alertsQuery.isLoading ? "…" : "Indisponível"
-                  : formatCurrencyFromCents(overdueAmount),
-              },
-            ]}
-          />
-        ) : null}
-        {operationSeries.length > 0 ? <DashboardSnapshotChart title="Operação" series={operationSeries} /> : null}
-      </div>
-    </AppSectionBlock>
+  const canSeeAppointments = canVisitMobileRoute(role, "/calendar");
+  const canSeeOrders = canVisitMobileRoute(role, "/service-orders");
+  const dashboardCharts = canSeeFinance || canSeeAppointments || canSeeOrders ? (
+    <DashboardHistoryCharts
+      canSeeFinance={canSeeFinance}
+      canSeeAppointments={canSeeAppointments}
+      canSeeOrders={canSeeOrders}
+    />
   ) : null;
   const renderCreationActions = (compact = false) => (
     <div className="grid gap-2 lg:grid-cols-3">
@@ -636,7 +608,6 @@ export default function ExecutiveDashboard() {
       ) : null}
         </div>
       </details>
-      {hasOperationalData ? dashboardCharts : null}
       {!pageLoading && !pageError && !hasOperationalData ? (
         <AppSectionBlock
           title="Primeiros passos"
@@ -649,6 +620,7 @@ export default function ExecutiveDashboard() {
           {renderCreationActions()}
         </AppSectionBlock>
       ) : null}
+      {dashboardCharts}
     </AppPageShell>
   );
 
