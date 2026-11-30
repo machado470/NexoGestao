@@ -219,8 +219,8 @@ export default function AuditPage() {
         <ResponsiveDetails title="Filtrar registros" controls>
         <form onSubmit={event => { event.preventDefault(); applyFilters(); }}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <AppField label="Período inicial" htmlFor="audit-from"><AppInput id="audit-from" type="date" value={draftFilters.from} onChange={event => setDraftFilters(current => ({ ...current, from: event.target.value }))} /></AppField>
-            <AppField label="Período final" htmlFor="audit-to"><AppInput id="audit-to" type="date" value={draftFilters.to} onChange={event => setDraftFilters(current => ({ ...current, to: event.target.value }))} /></AppField>
+            <AppField label="Data inicial" htmlFor="audit-from"><AppInput id="audit-from" type="date" value={draftFilters.from} onChange={event => setDraftFilters(current => ({ ...current, from: event.target.value }))} /></AppField>
+            <AppField label="Data final" htmlFor="audit-to"><AppInput id="audit-to" type="date" value={draftFilters.to} onChange={event => setDraftFilters(current => ({ ...current, to: event.target.value }))} /></AppField>
             <AppField label="Ator" htmlFor="audit-actor"><select id="audit-actor" className="w-full min-w-0 rounded-md border border-[var(--field-border)] bg-[var(--field-bg)] p-2 text-base text-[var(--field-text)] md:text-sm" disabled={actorsQuery.isLoading && summaryQuery.isLoading && events.length === 0} value={draftFilters.actorPersonId} onChange={event => setDraftFilters(current => ({ ...current, actorPersonId: event.target.value }))}>
               <option value="">Todos os atores</option>
               {actorOptions.map(actor => <option key={actor.id} value={actor.id}>{actor.label}</option>)}
@@ -230,6 +230,7 @@ export default function AuditPage() {
               {Array.from(new Set([...summary.byAction.map(item => item.action), ...events.map(item => item.action), ...(draftFilters.action ? [draftFilters.action] : [])])).map(action => <option key={action} value={action}>{presentationLabel(action)}</option>)}
             </select></AppField>
           </div>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">As datas incluem o dia inteiro no fuso da empresa.</p>
           {filterError ? <p role="alert" className="mt-3 text-sm text-[var(--danger)]">{filterError}</p> : null}
           <AppFormActions className="mt-3 justify-start">
             <Button type="submit"><Search />Aplicar filtros</Button>
@@ -249,13 +250,13 @@ export default function AuditPage() {
         </AppAlert>
       ) : null}
 
-      <AppSectionBlock className="mobile-flat-section" title="Registros de auditoria" subtitle="Ordem oficial da API: eventos mais recentes primeiro. Selecione um registro para examinar sua evidência.">
+      <AppSectionBlock className="mobile-flat-section" title="Registros de auditoria" subtitle="Registros mais recentes primeiro. Use Examinar para ver a evidência de cada registro.">
         {canLoadAudit && listQuery.isSuccess && pagination.total > 0 ? (
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Button type="button" variant="neutral" disabled={exportMutation.isPending} onClick={() => void exportFilteredEvents()}>
-              <Download />{exportMutation.isPending ? "Exportando…" : "Exportar recorte em CSV"}
+              <Download />{exportMutation.isPending ? "Exportando…" : "Exportar registros em CSV"}
             </Button>
-            <span className="text-sm text-[var(--text-muted)]">Inclui todas as páginas dos filtros aplicados.</span>
+            <span className="text-sm text-[var(--text-muted)]">O CSV usa os filtros aplicados e apresenta datas e horários em UTC. Para exportar mais de 5.000 registros, divida o período em recortes menores.</span>
           </div>
         ) : null}
         {exportMutation.error ? <p role="alert" className="mb-3 text-sm text-[var(--danger)]">{exportMutation.error.message}</p> : null}
