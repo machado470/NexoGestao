@@ -181,3 +181,48 @@ describe("sales orders boundary (ECOM-07/15)", () => {
     await expect(caller.salesAbc({ month: "2026-13", metric: "revenue" })).rejects.toThrow();
   });
 });
+
+describe("purchases and returns boundary (ECOM-05/12)", () => {
+  const id = "3b1f8e0a-6a1d-4c58-9f3e-0b7d2c1a9e44";
+  const lineId = "6d2a1c0b-1f4e-4a7b-8c9d-2e3f4a5b6c7d";
+  const purchase = {
+    id, status: "PARTIALLY_RECEIVED", currency: "BRL", totalCents: 1000, expectedAt: null, notes: null,
+    createdAt: "2026-12-01T12:00:00Z", receivedAt: null, canceledAt: null, cancelReason: null,
+    supplier: { id, name: "Fornecedor fictício", document: null },
+    lines: [{ id: lineId, productId: id, sku: "CABO", name: "Cabo", quantityOrdered: 10, quantityReceived: 4, unitCostCents: 100, totalCents: 1000 }],
+    receipts: [],
+  };
+  it.each(["MANAGER", "STAFF", "VIEWER"] as Role[])("blocks %s before reaching the API", async role => {
+    const caller = commerceRouter.createCaller(context(role));
+    await expect(caller.suppliers({ page: 1, q: "" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0001", lines: [{ lineId, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.returnSalesOrder({ id, entryKey: "return-0001", reason: "teste", lines: [{ orderLineId: lineId, quantity: 1, condition: "SELLABLE" }] })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(canVisitMobileRoute(role, "/purchases")).toBe(false);
+  });
+  it("forwards receipts without forged fields and validates NF-e keys and responses", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    expect(canVisitMobileRoute("ADMIN", "/purchases")).toBe(true);
+    fetch.mockResolvedValue(purchase);
+    await caller.receivePurchase({
+      id, entryKey: "receipt-0001", invoiceKey: "1".repeat(44), lines: [{ lineId, quantity: 2 }], orgId: "forged", valueCents: 1,
+    } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe(`/commerce/purchase-orders/${id}/receipts`);
+    expect(JSON.parse(init!.body as string)).toEqual({ entryKey: "receipt-0001", invoiceKey: "1".repeat(44), lines: [{ lineId, quantity: 2 }] });
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0002", invoiceKey: "123", lines: [{ lineId, quantity: 1 }] })).rejects.toThrow();
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0002", lines: [{ lineId, quantity: 0 }] })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...purchase, lines: [{ ...purchase.lines[0], quantityReceived: -1 }] });
+    await expect(caller.purchaseOrder({ id })).rejects.toThrow();
+    await expect(caller.createSupplier({ name: "X", document: "123" })).rejects.toThrow();
+  });
+  it("forwards returns with explicit conditions only", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    await expect(
+      caller.returnSalesOrder({ id, entryKey: "return-0001", reason: "ok", lines: [{ orderLineId: lineId, quantity: 1, condition: "LOST" as any }] })
+    ).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

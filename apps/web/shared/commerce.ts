@@ -223,8 +223,29 @@ export const salesOrderSchema = salesOrderBase.extend({
       quantity: z.number().int().positive(),
       unitPriceCents: cents,
       totalCents: cents,
+      returnedQuantity: z.number().int().min(0).default(0),
     })
   ),
+  returns: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        reason: z.string(),
+        creditCents: cents,
+        currency,
+        createdAt: z.string(),
+        lines: z.array(
+          z.object({
+            orderLineId: z.string().uuid(),
+            productId: z.string().uuid(),
+            quantity: z.number().int().positive(),
+            condition: z.enum(["SELLABLE", "DAMAGED"]),
+            creditCents: cents,
+          })
+        ),
+      })
+    )
+    .default([]),
   reservations: z.array(
     z.object({
       id: z.string().uuid(),
@@ -271,3 +292,140 @@ export const abcSchema = z.object({
 export type SalesOrder = z.infer<typeof salesOrderSchema>;
 export type SalesOrderListItem = z.infer<typeof salesOrdersSchema>["items"][number];
 export type AbcReport = z.infer<typeof abcSchema>;
+
+// ECOM-05 — fornecedores e compras.
+export const supplierInput = z.object({
+  name: z.string().trim().min(2).max(180),
+  document: z.string().regex(/^(\d{11}|\d{14})$/).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  phone: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export const supplierSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  document: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  active: z.boolean(),
+  products: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        supplierSku: z.string().nullable(),
+        leadTimeDays: z.number().int().nullable(),
+        lastCostCents: cents.nullable(),
+        product: z.object({ sku: z.string(), name: z.string() }),
+      })
+    )
+    .default([]),
+});
+export const suppliersSchema = z.object({
+  items: z.array(supplierSchema),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const supplierProductInput = z.object({
+  supplierId: z.string().uuid(),
+  productId: z.string().uuid(),
+  supplierSku: z.string().trim().max(64).optional(),
+  leadTimeDays: z.number().int().min(0).max(3650).optional(),
+});
+export const purchaseStatus = z.enum(["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"]);
+export const purchaseOrderInput = z.object({
+  entryKey: key,
+  expectedCurrency: currency,
+  supplierId: z.string().uuid(),
+  expectedAt: z.string().datetime().optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitCostCents: cents,
+      })
+    )
+    .min(1)
+    .max(100),
+});
+const purchaseBase = z.object({
+  id: z.string().uuid(),
+  status: purchaseStatus,
+  currency,
+  totalCents: cents,
+  expectedAt: z.string().nullable(),
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  receivedAt: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  supplier: z.object({ id: z.string().uuid(), name: z.string(), document: z.string().nullable() }),
+});
+export const purchaseOrderSchema = purchaseBase.extend({
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantityOrdered: z.number().int().positive(),
+      quantityReceived: z.number().int().min(0),
+      unitCostCents: cents,
+      totalCents: cents,
+    })
+  ),
+  receipts: z.array(
+    z.object({
+      id: z.string().uuid(),
+      invoiceKey: z.string().nullable(),
+      valueCents: cents,
+      notes: z.string().nullable(),
+      createdAt: z.string(),
+      lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
+    })
+  ),
+});
+export const purchaseOrdersSchema = z.object({
+  items: z.array(
+    purchaseBase.extend({
+      lineCount: z.number().int().min(0),
+      unitsOrdered: z.number().int().min(0),
+      unitsReceived: z.number().int().min(0),
+    })
+  ),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const purchaseReceiptInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  invoiceKey: z.string().regex(/^\d{44}$/).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }))
+    .min(1)
+    .max(100),
+});
+export type Supplier = z.infer<typeof supplierSchema>;
+export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
+export type PurchaseOrderListItem = z.infer<typeof purchaseOrdersSchema>["items"][number];
+
+// ECOM-12 — devoluções de pedidos expedidos.
+export const salesReturnInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        orderLineId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        condition: z.enum(["SELLABLE", "DAMAGED"]),
+      })
+    )
+    .min(1)
+    .max(100),
+});
