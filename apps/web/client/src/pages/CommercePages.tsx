@@ -851,19 +851,19 @@ export function FiscalPage() {
   return (
     <Workspace
       title="Notas fiscais"
-      description="Organize os dados do serviço e prepare a emissão para o cliente correto."
+      description="Organize os dados do cliente e do serviço para preparar uma NFS-e."
       action={
         <Button onClick={() => form.start()}>
           <Plus className="mr-2 h-4 w-4" />
-          Preparar nota
+          Nova preparação
         </Button>
       }
     >
       <section className="space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3">
         <h2 className="text-sm font-semibold">Emissão fiscal indisponível</h2>
         <p className={muted}>
-          Você pode salvar preparações aqui. Para emitir NFS-e, conecte um
-          provedor fiscal e configure a tributação da empresa.
+          Esta tela salva somente preparações. A emissão pode ser feita pelo
+          canal fiscal autorizado que sua empresa usa.
         </p>
         <p className={muted}>
           As faturas comerciais do Financeiro não substituem uma nota fiscal.
@@ -932,7 +932,7 @@ export function FiscalPage() {
       </ReadState>
       <Editor
         form={form}
-        title="Preparar nota fiscal"
+        title="Nova preparação de NFS-e"
         submitLabel="Salvar preparação"
       >
         <ReadState query={customers}>
