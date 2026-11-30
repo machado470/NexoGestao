@@ -1,7 +1,7 @@
 ---
 status: current
 owner: nexogestao
-last_reviewed: 2026-11-12
+last_reviewed: 2026-11-30
 source_of_truth: true
 scope: "visão estratégica e diretrizes de evolução; não substitui regras de domínio implementadas"
 ---
@@ -40,6 +40,12 @@ SaaS multiempresa, modular, inicialmente focado em prestadores de serviços e pr
 - P11 EVOLUÇÃO: integração WhatsApp, notificações e automações seguras e monitoradas.
 - P12 ALTA: dashboard executivo e relatórios consolidados usando dados reais.
 
+- P13 EVOLUÇÃO: base comercial de mercadorias integrada ao estoque existente — catálogo/SKU, atributos, variações, kits, matéria-prima, custos, fornecedores, compras, depósitos e pedidos de venda; preservar jornada de serviços e autoridade financeira.
+- P14 EVOLUÇÃO: e-commerce e logística — anúncios vinculados ao SKU, conectores por conta/empresa, sincronização idempotente, conciliação de repasses, fiscal homologado, separação/expedição e devoluções; WMS e PDV conforme demanda.
+- P15 EVOLUÇÃO: inteligência comercial para empresas clientes — Monitor de Vendas ao Vivo, Curva ABC de contribuição acumulada com padrão configurável A/B/C 80/15/5, dashboards reais por canal/SKU/anúncio/produto e análise de rentabilidade, tráfego e reposição conforme dados disponíveis.
+
+**Expansão aprovada para planejamento em 30/11/2026:** escopo detalhado ECOM-01–22, auditoria preliminar, etapas E0–E3 e critérios de QA na [seção 10 do Plano Mestre Nexo](PLANO_MESTRE_NEXO.md#10-expansão-comercial-e-commerce-e-logística--decisão-de-30112026). Reusar P09/P12 e estruturas comprovadas; não criar estoque, catálogo ou financeiro paralelos. Manter padrões visuais próprios, mobile/desktop, segurança e isolamento. E0 é inventário somente leitura e deve anteceder implementação. O escopo aprovado não amplia automaticamente o piloto de prestadores nem altera prazos, preços ou portões de lançamento; validar demanda e capacidade, aprovar cada lote e não ativar APIs pagas/cobranças/emissão fiscal real sem autorização específica.
+
 As prioridades são propostas; confrontar cada capacidade com a implementação atual e necessidades de clientes antes de abrir novas tarefas.
 
 ## Ordem de trabalho aprovada
@@ -59,4 +65,4 @@ Priorizar base segura, fluxo empresarial completo, experiência de funcionários
 Antes de propor trabalho, consultar este plano, docs/index.md, docs/PROJECT_STATE.md, docs/DEV_RULES.md e documentos normativos relevantes. Na primeira varredura trabalhar SOMENTE EM LEITURA. Não executar exclusões, mudanças de schema, migrações destrutivas nem reformatações amplas. Entregar matriz de achados com arquivo, evidência, classificação, risco, prioridade, ação recomendada e testes associados. Só executar limpeza após autorização específica e plano de rollback.
 
 ## Estado
-Registrado em 2026-11-12. Este documento preserva ideias e decisões de planejamento; não substitui auditoria integral do código.
+Registrado em 2026-11-12; expansão comercial aprovada para planejamento em 2026-11-30. Este documento preserva ideias e decisões de planejamento; não substitui auditoria integral do código.

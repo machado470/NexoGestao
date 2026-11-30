@@ -1,6 +1,6 @@
 # NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
 
-**Versão:** 2.0 — consolidação para aprovação e versionamento  
+**Versão:** 2.1 — expansão comercial planejada (30/11/2026)  
 **Data-base:** 28/11/2026  
 **Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
 **Responsável pelas decisões:** proprietário do Nexo Gestão  
@@ -306,3 +306,76 @@ Referências consultadas nesta conversa (base técnica fixada quando possível):
 **Decisões pendentes:** aprovação formal de preços, limites pagos, prazo promocional, recorte de piloto, orçamento, metas de desempenho, privacidade/retenção, fornecedores e autorização comercial. As datas, limites e metas propostos são estimativas, não obrigações nem evidências de implementação. A busca do nome do Plano Mestre não retornou resultado; isso não prova ausência de documento equivalente. Não houve alteração de código, commit, push, deploy, novo ensaio técnico, compra de API ou cobrança real nesta elaboração.
 
 **Princípio final:** construir → consolidar → validar → comercializar → reinvestir → expandir. O lançamento depende de evidência, não do calendário.
+
+
+## 10. Expansão comercial, e-commerce e logística — decisão de 30/11/2026
+
+**Estado:** escopo de planejamento aprovado pelo proprietário em 30/11/2026; implementação não autorizada por este documento. Referências funcionais: telas de ERP Olist e Central do Vendedor Shopee analisadas em conversa. Manter experiência, identidade Premium, arquitetura, isolamento e contratos próprios do Nexo; não copiar marcas ou layouts. Reutilizar módulos existentes. A expansão não altera automaticamente preços, cronograma, escopo mínimo do piloto ou portões G1–G6. Validar demanda e capacidade antes de cada incremento. Vincular a P09/P12 e aos novos P13–P15 do Plano Mestre do Produto.
+
+### 10.1 Auditoria preliminar somente leitura (E0)
+
+Baseline examinada: commit [8b20e081](https://github.com/machado470/NexoGestao/commit/8b20e081cd31c3f45309103ac296a416ae81f99d). Evidências de presença de código não equivalem a aprovação operacional; testes foram inspecionados, não executados. Inventário integral, estado do deploy, alterações locais e cobertura de API/UX ainda precisam ser revalidados antes de implementar.
+
+| Capacidade | Evidência e classificação preliminar | Ação |
+|---|---|---|
+| Produtos, SKU e famílias | Prisma InventoryProduct: SIMPLE, PARENT, VARIANT, KIT, RAW_MATERIAL; SKU único por orgId, barcode, parentId, preço/custo em centavos, moeda, mínimo e saldo. API/BFF/UI de criação e busca existentes. | Reutilizar entidade; ampliar cadastro, edição, atributos e metadados sem duplicar catálogo. |
+| Kits | InventoryKitComponent, InventoryKitWithdrawal; cálculo de disponibilidade pelo componente mais escasso descontando reservas; baixa com chave idempotente. | Preservar regras; ampliar composição/edição, custos históricos, reserva e cancelamento de vendas. |
+| Estoque | StockMovement, StockReservation; reserva, liberação e consumo vinculados à ServiceOrder; unidades fracionárias de matéria-prima em milésimos. | Generalizar origem comercial com migrações compatíveis e contratos explícitos; avaliar depósitos, inventário e rastreabilidade. Não criar estoque paralelo. |
+| Compras, pedidos, canais | Não localizados modelos específicos de Supplier, Warehouse, PurchaseOrder, SalesOrder ou Marketplace no schema inspecionado. | Auditar nomes alternativos e fluxos antes de abrir novos modelos; provável desenvolvimento novo. |
+| Financeiro | Charge, Payment, PaymentRefund, Expense; cobrança ligada opcionalmente a O.S., idempotência e Outbox existentes. | Reutilizar autoridades financeiras; definir origem de venda, parcelas, repasses, estornos e conciliação. Separar dinheiro do cliente de assinatura SaaS. |
+| Fiscal | FiscalDraft com vínculo a cliente/O.S.; preparação, não evidência de emissão autorizada. | Expandir por provedor e tipo documental, sob homologação e validação fiscal. |
+| Dashboard | Contratos API/BFF de métricas, pagamentos e comparação semanal, alertas e fluxo de serviços. | Reusar componentes e métricas verificáveis; incluir read models de venda, ABC e monitor ao vivo sem estimar no frontend. |
+| Testes | commerce.postgres.spec.ts contém casos de isolamento, idempotência, concorrência, estoque não negativo, reserva, consumo, kits, moeda e frações. | Executar em ambiente isolado e acrescentar regressões do novo ciclo de mercadorias. |
+
+Evidências fixadas: [schema Prisma](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/prisma/schema.prisma), [serviço Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/api/src/commerce/commerce.service.ts), [testes PostgreSQL](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/api/src/commerce/commerce.postgres.spec.ts), [BFF Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/server/routers/commerce.ts), [páginas Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/client/src/pages/CommercePages.tsx), [BFF Dashboard](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/server/routers/dashboard.ts).
+
+### 10.2 Backlog de capacidades (22 frentes)
+
+IDs ECOM-01–22 são referências de planejamento, não tickets implementados. Etapas e prioridades são propostas sujeitas à auditoria E0 e revisão de capacidade. Recursos opcionais devem ser configuráveis por segmento e direitos do plano, sem reduzir controles de segurança.
+
+| ID | Frente e requisitos |
+|---|---|
+| ECOM-01 | Catálogo: tipos simples, pai/filho, kit, matéria-prima; SKU, GTIN/EAN, unidade, imagem, marca/categoria, preço normal/promocional, status, peso líquido/bruto, dimensões, volumes, embalagem, localização, prazo de preparação, mínimo/máximo, sob encomenda; busca/paginação/filtros e colunas configuráveis. Abas geral, complementar, ficha técnica, anúncios, variações, custos e adicionais; modo básico/avançado. |
+| ECOM-02 | Conteúdo e variações: descrição, imagens ordenáveis, vídeo/link, tags, SEO, ficha técnica e atributos customizados; geração de combinações, edição individual em painel lateral e em massa; SKU, GTIN, preço, custo, imagem, peso e estoque por filho; herança explícita do pai. Importação/exportação CSV com prévia, validação e relatório de falhas. |
+| ECOM-03 | Kits e insumos: SKU e preço próprios, composição por SKU e quantidade/unidade, custo pela soma de componentes, atualização sugerida de peso/preço; disponibilidade virtual pelo componente limitante, reserva/consumo atômicos e reversões; kit montado somente com transformação explícita e sem duplicar saldo. Prevenir ciclos. Unidades fracionárias e conversões exatas. |
+| ECOM-04 | Estoque: físico, reservado e disponível por empresa/depósito; entradas/saídas, ajustes com motivo, transferências, inventário/contagem e divergências, mínimo/máximo, bloqueios e histórico; distinguir estoque vendável de avariado, quarentena e trânsito. |
+| ECOM-05 | Compras e fornecedores: cadastro, múltiplos fornecedores por SKU, código do fornecedor, prazos/condições, ordem de compra, aprovações, recebimento parcial/total, conferência e vínculo com XML/contas a pagar; não duplicar entrada. |
+| ECOM-06 | Custos e preços: histórico com vigência, saldo anterior/atual, impostos recuperáveis quando aplicáveis, custo de aquisição/médio, preço, margem e markup distintos, taxas/frete e promoções por canal; atualização em massa auditada, alerta de preço abaixo do custo; não reescrever margem histórica. |
+| ECOM-07 | Pedidos de venda de mercadorias: origem, cliente, linhas de SKU, descontos, frete, moeda, pagamento, status, reserva, fulfillment parcial, cancelamento e vínculo financeiro. Não confundir O.S. com pedido; compartilhar catálogo, estoque e financeiro. |
+| ECOM-08 | Anúncios e canais: vários anúncios por SKU/canal/conta, identificadores externos de anúncio e variação, mapeamento manual/assistido, publicação/edição quando API permitir, status e preços por canal, estoque central compartilhado. Distinguir anúncio de produto e campanha publicitária. |
+| ECOM-09 | Conectores: avaliar Shopee, Mercado Livre, TikTok Shop, Amazon e outros por demanda, documentação, aprovação, escopos e custo. Ingestão de pedidos, sincronização de preço/estoque, webhooks autenticados, deduplicação, limites, retry/backoff, reconciliação/polling e fila de falhas; segredos criptografados, revogação, isolamento por conta/org, histórico e reprocessamento autorizado. |
+| ECOM-10 | Fiscal: entrada XML com deduplicação, conferência e vínculo com compra; saída NF-e/NFC-e/NFS-e conforme operação, DANFE e XML, rejeição, consulta, cancelamento, devolução e contingência quando aplicável; NCM, CEST, origem, unidade tributável, conversão, IPI e demais campos exigidos, regras versionadas para IBS/CBS. Validar com contador/provedor e documentação oficial vigente; nunca exibir emissão simulada como autorizada. |
+| ECOM-11 | Logística: fila de separação, leitura de código de barras, conferência, embalagem, checkout, etiquetas, transportadora, rastreio, prazo de despacho, entregas parciais, prova de envio e tratamento de exceções. |
+| ECOM-12 | Pós-venda: troca, devolução parcial/total, motivo, inspeção, retorno ao estoque apenas se vendável, estorno/reembolso e documento fiscal pertinente; perguntas, mensagens e atendimento por canal quando suportados. |
+| ECOM-13 | Financeiro e conciliação: contas a pagar/receber, baixa manual, parcelas, descontos, taxas, comissões, frete, repasses esperados/reais, chargeback e divergência por pedido; preservar moeda, eventos de reversão, competência/caixa e trilha de auditoria. |
+| ECOM-14 | Monitor de vendas ao vivo para empresas clientes: faturamento, pedidos, unidades, compradores, ticket médio, metas, ranking top 5, comparação horária hoje/ontem, filtro período/canal/status, horário da última atualização, modo TV e alertas opcionais. Visitantes, cliques e conversão somente se autorizados e fornecidos pelo canal; mostrar indisponibilidade e defasagem. |
+| ECOM-15 | Curva ABC para empresas clientes: contribuição acumulada A até referência de 80%, B próximos 15%, C últimos 5%; ordenar por contribuição decrescente, limites configuráveis e política explícita de item de fronteira, empates, devoluções, zero e valores negativos. Dimensões produto, SKU, anúncio, categoria, serviço, cliente, marketplace; filtros e métrica selecionável (faturamento, quantidade ou margem), detalhamento e exportação. Nunca somar anúncio e SKU como vendas distintas. |
+| ECOM-16 | Dashboard comercial configurável: área de faturamento e ticket médio, rosca por canal, mapa agregado por UF, ranking de produtos, barras por horário, vendas x devoluções, funil CRM, metas, tendências, comparações equivalentes, filtros, drill-down e exportação; visão geral e detalhes. Usar dados reais, preservar identidade/tokens e mobile/desktop, acessibilidade e estados de vazio/erro. |
+| ECOM-17 | Central analítica e publicidade: impressões, visitantes, cliques, CTR, conversão, fontes de tráfego, campanhas, investimento, CPA/ROAS e atribuição quando API fornecer dados; não inventar dados ausentes nem misturar períodos/métodos de atribuição. |
+| ECOM-18 | Rentabilidade e reposição: margem de contribuição por SKU/canal, custo, taxas, frete, tributos, publicidade, devoluções e estoque parado; cobertura, giro, ruptura, lead time e sugestões de compra explicáveis; compras automáticas apenas com autorização e controles. |
+| ECOM-19 | Rastreabilidade/WMS: lotes, validade, séries, endereço físico, FEFO quando aplicável, recebimento e picking por depósito, inventário e auditoria; implementação conforme segmento. |
+| ECOM-20 | PDV e CRM comercial: venda presencial e caixa com abertura/fechamento/sangria/suprimento, formas de pagamento, comissões, oportunidade e pós-venda. Reutilizar clientes e financeiro; NFC-e somente homologada; offline como decisão futura com reconciliação. |
+| ECOM-21 | Central de automações e saúde das integrações: status por conector, último sucesso, atraso, divergências, fila, falhas acionáveis, retries e reprocessamento seguro; regras de alerta, permissões, limitação de volume e auditoria. |
+| ECOM-22 | Governança transversal: controles por plano e função, LGPD, dados/arquivos e exports autorizados, isolamento, logs redigidos, observabilidade, backup/restauração, rate limit, idempotência, concorrência, migrações não destrutivas, rollout e rollback; testes de contrato/E2E/visual/acessibilidade/carga. |
+
+### 10.3 Ordem de execução e critérios de saída
+
+- **E0 — Inventário e desenho (Fase 01):** confrontar ECOM-01–22 com main atual, código local, schema, migrations, API/BFF/UI, contratos, testes, rotas e documentação. Classificar por evidência (existente, parcial, novo provável, não verificado), dependência, prioridade, esforço e risco. Validar regras de reserva e baixa, financeiro, integrações e mercado. Entregar matriz e ADRs necessários; não editar código antes de aprovação do lote.
+- **E1 — Base comercial:** após G2 e autorização de escopo, completar catálogo/estoque/custos (01–06), pedidos internos (07) e vínculos financeiros (13) sem integrar canais pagos. Implementar indicadores internos e ABC/monitor (14–16) quando a origem de vendas for confiável. Aceite: ciclo compra → recebimento → estoque → venda → reserva/baixa → cobrança/recebimento → cancelamento/devolução com valores e saldos reconciliados; jornada de serviços preservada.
+- **E2 — E-commerce integrado:** após validar demanda e contratos, priorizar um marketplace piloto, 08–12, conciliação, métricas de canal e central de saúde (21); homologar fiscal e logística, 14–17 conforme dados disponíveis. Aceite: pedido externo entra uma vez; último SKU não é vendido duas vezes internamente; eventos duplicados/perdidos são reconciliados; falha parcial não gera nova cobrança ou baixa; despacho e devolução rastreáveis. Risco de overselling externo residual deve ser explicitado e mitigado (latência, buffer e reconciliação).
+- **E3 — Escala e inteligência:** após G6 ou aprovação específica, 18–20 e expansão de canais/automação, conforme demanda, custos e retorno. ECOM-22 é transversal a todas as etapas. Sem data de entrega prometida; reestimar depois de E0, preservando lançamento de prestadores. Não contratar APIs, emitir documentos reais ou realizar cobrança real sem aprovação específica.
+
+### 10.4 Cenários mínimos de QA e definição de pronto
+
+1. SKU repetido na mesma empresa rejeitado; outra empresa isolada em API/BFF/arquivos/filas/export.
+2. Produto pai não movimenta indevidamente saldo do filho; atributos e edição preservam identidade dos SKUs.
+3. Última unidade com duas vendas concorrentes e uma reserva de O.S.: no máximo uma alocação válida; estoque não negativo.
+4. Kit com componente insuficiente falha integralmente; cancelamento libera exatamente uma vez; estoque montado e virtual não duplicam unidades.
+5. Recebimento parcial e XML repetido não duplicam entrada/custo/contas a pagar.
+6. Pedido externo repetido, fora de ordem ou perdido: deduplicação, retry e reconciliação preservam pedido e valores.
+7. Cobrança/baixa/estorno parcial e taxas do canal reconciliam sem misturar assinatura SaaS, moedas, caixa e competência.
+8. Fiscal em homologação: rejeição/timeout/consulta/retry/cancelamento sem duplicar documento; sem emissão real não autorizada.
+9. ABC, dashboard e monitor usam a mesma origem, período/status/moeda definidos, não duplicam vendas; métricas indisponíveis e última atualização são explícitas.
+10. Expedição parcial/devolução, permissões, auditoria, falha de fila, restauração, rollback, regressão da jornada de serviços e responsividade aprovados com evidências.
+
+Nenhuma capacidade é considerada entregue por constar no planejamento. Cada PR precisa de escopo, aceite, testes executados, evidência, impacto, migração/rollback, permissões e revisão. Não incluir fotos com dados operacionais de terceiros no repositório. A atualização de 30/11 é documental; não constitui auditoria integral, execução de testes, validação das APIs, compra, cobrança, deploy ou alteração de código.
