@@ -292,7 +292,7 @@ export default function SettingsPage() {
                       <AppField
                         label="Fuso horário"
                         htmlFor="settings-timezone"
-                        hint="Usado para apresentar datas e horários da operação."
+                        hint="Define como datas e horários aparecem e como os filtros por dia são aplicados."
                       >
                         <AppInput
                           id="settings-timezone"
@@ -327,7 +327,7 @@ export default function SettingsPage() {
                       <AppField
                         label="Moeda operacional"
                         htmlFor="settings-currency"
-                        hint="Moeda de referência da organização. Cada cobrança mantém sua moeda registrada; esta alteração não converte valores existentes."
+                        hint="Define a moeda de referência para novos registros. Cobranças existentes mantêm a moeda em que foram registradas."
                       >
                         <AppSelect
                           id="settings-currency"

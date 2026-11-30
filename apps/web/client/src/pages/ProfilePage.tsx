@@ -97,7 +97,7 @@ function present(value: unknown) {
 }
 
 export default function ProfilePage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, logout, isLoggingOut } = useAuth();
   const { timezone } = useOrganizationLocale();
   const meQuery = trpc.auth.me.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -170,6 +170,17 @@ export default function ProfilePage() {
       </div>
 
       <AccountNavigation current="/profile" />
+
+      {isAuthenticated ? (
+        <AppSectionBlock
+          title="Sessão atual"
+          subtitle="Saia da sua conta ao terminar de usar o NexoGestão neste navegador."
+        >
+          <Button type="button" variant="outline" disabled={isLoggingOut} onClick={() => void logout()}>
+            {isLoggingOut ? "Saindo..." : "Sair da conta"}
+          </Button>
+        </AppSectionBlock>
+      ) : null}
 
       <AppSectionBlock
         title="Identidade"
