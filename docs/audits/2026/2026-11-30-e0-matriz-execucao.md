@@ -1,7 +1,7 @@
 ---
 status: current
 owner: nexogestao
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 scope: "E0 do Plano Mestre v2.1 §10 — baseline executada, matriz ECOM-01–22 e primeiro lote E1/E3"
 ---
 
@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (estado após este lote)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -47,19 +47,19 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-02 Conteúdo/variações | Pendente | Atributos, imagens, geração de combinações, CSV | ECOM-01 |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial | Físico/reservado/disponível, histórico, ajustes com motivo. Faltam depósitos, transferências, inventário | ADR de depósitos |
-| ECOM-05 Compras/fornecedores | Pendente | Nenhum modelo Supplier/PurchaseOrder. Próximo lote recomendado (recebimento parcial idempotente → `StockMovement IN`) | — |
-| ECOM-06 Custos/preços | Parcial | Custo registrado no momento da venda (`unitCostCents` da linha) preserva margem histórica. Falta histórico de custo com vigência e custo médio | ECOM-05 |
+| ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
+| ECOM-06 Custos/preços | Parcial | Custo registrado na venda preserva margem histórica; **custo médio ponderado no recebimento (01/12)** e último custo por fornecedor. Falta histórico de custo com vigência e atualização de preços em massa | — |
 | ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta expedição parcial | — |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
-| ECOM-12 Pós-venda | Pendente | Pedido expedido hoje recusa cancelamento e orienta devolução | ECOM-07 |
+| ECOM-12 Pós-venda | **Parcial — novo em 01/12** | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7). Faltam troca, estoque de avariados, reembolso integrado e documento fiscal de devolução | ECOM-04, ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | Pendente | Origem confiável de vendas agora existe (pedidos expedidos) | ECOM-07 |
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
 | ECOM-16 Dashboard comercial | Pendente | Reusar ABC/pedidos no `/executive-dashboard` após aprovação visual | ECOM-14 |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
-| ECOM-18 Rentabilidade/reposição | Pendente | Margem por SKU já calculável a partir das linhas | ECOM-05/06 |
+| ECOM-18 Rentabilidade/reposição | Pendente | Margem por SKU calculável; prazo de entrega por fornecedor agora registrado (base para cobertura/reposição) | ECOM-14 |
 | ECOM-19 WMS/lotes | Pendente | Conforme segmento | ECOM-04 |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
@@ -155,3 +155,68 @@ cancelar a cobrança no Financeiro; após cancelar a cobrança, uma nova pode se
 Nota de ambiente: a suíte `manual-runs-scope-postgres` falha se `NODE_ENV=development` ou
 `EXECUTION_MODE_DEFAULT=manual` estiverem exportados (reproduzido também na `main`); com o ambiente de
 teste padrão passa 7/7. Não é regressão; recomenda-se documentar essa dependência no guia de testes.
+
+## 6. Lote ECOM-05 — Fornecedores, compras e recebimento parcial (01/12/2026)
+
+Branch `claude/plano-mestre-ecom05-ecom12`, a partir da `main` `2a7f6fa` (PR #1246).
+
+**Migração aditiva `20261201090000_purchases`:** `Supplier` (CPF/CNPJ único por empresa quando informado),
+`SupplierProduct` (vários fornecedores por SKU, código do fornecedor, prazo, último custo), `PurchaseOrder`,
+`PurchaseOrderLine`, `PurchaseReceipt`, `PurchaseReceiptLine`; `StockMovement.purchaseReceiptId`.
+CHECKs: `quantityReceived <= quantityOrdered`, totais coerentes, chave NF-e com 44 dígitos, situação × datas e
+origem única da movimentação.
+
+**Regras:** a ordem de compra não altera estoque; somente o recebimento gera `StockMovement IN`. Recebimento:
+ordem bloqueada (`FOR UPDATE`), incremento condicional por linha (concorrência nunca excede o pedido), produtos
+bloqueados em ordem estável, `entryKey` idempotente com verificação de conteúdo, NF-e única por empresa (o mesmo
+XML não duplica entrada nem custo), falha em uma linha não grava nada. O custo do produto passa a ser a **média
+ponderada** (cálculo em BigInt, arredondamento meio para cima); vendas anteriores mantêm o custo registrado.
+Cancelamento apenas de ordem sem recebimento.
+
+**Decisão registrada:** o recebimento registra o valor recebido, mas **não** cria `Expense` nem cobrança: não existe
+modelo de contas a pagar e lançar compra de mercadoria como despesa misturaria ativo (estoque) com resultado.
+Contas a pagar exigem ADR e aprovação (pendência ECOM-05/13).
+
+## 7. Lote ECOM-12 — Devoluções de pedidos expedidos (01/12/2026)
+
+**Migração aditiva `20261201100000_sales_returns`:** `SalesReturn`, `SalesReturnLine` (condição `SELLABLE`/`DAMAGED`),
+`SalesOrderLine.returnedQuantity` com `CHECK <= quantity`, `StockMovement.salesReturnId` com origem única.
+
+**Regras:** somente pedidos expedidos; pedido bloqueado; incremento condicional por linha (concorrência nunca devolve
+além do vendido); `entryKey` idempotente com verificação de conteúdo. Apenas unidades **vendáveis** voltam ao
+estoque (kit devolve os componentes da composição, que é imutável); avariadas ficam registradas sem entrada até
+existir estoque de avariados (ECOM-04). **Crédito sugerido** = preço × quantidade com rateio proporcional do
+desconto, arredondado para baixo (nunca restitui mais do que o cobrado; frete não é rateado). Não há movimentação
+financeira automática: o reembolso segue o fluxo existente do Financeiro. A curva ABC passa a abater devoluções no
+mês da venda (cenário QA 9 da §10.4).
+
+### Evidências dos lotes ECOM-05/12
+
+| Teste | Resultado |
+|---|---|
+| `purchases.postgres.spec.ts` (papéis, documento único, isolamento, replay, NF-e repetida, **3 recebimentos concorrentes pelo mesmo saldo → 1**, atomicidade multi-item, média ponderada, último custo, guarda do banco) | 5/5, repetido 5× |
+| `sales-returns.postgres.spec.ts` (situação, papéis, isolamento, condição inválida, replay concorrente, vendável × avariado, kit, **corrida pela última unidade devolvível → 1**, excesso atômico, guarda do banco, ABC líquida) | 4/4, repetido 5× |
+| Commerce completo | 8 suítes, 58 testes |
+| API completa com PostgreSQL | 228 suítes, 1988 testes |
+| Web | 152 arquivos, 1478 testes (BFF commerce 18) |
+| Typecheck monorepo, build, `prisma:check`, drift (3 bancos) | OK, drift 0 |
+| Integração real (PG + Redis), banco limpo, servidores locais parados | 36 suítes, 247 testes, 0 falhas |
+| Navegador → BFF → API, empresa fictícia: recebimento com NF-e inválida (mensagem local), NF-e já usada (409, nada gravado), recebimento parcial válido; devolução 2 vendáveis + 1 avariado | Saldos e custos conferidos: TOMADA 40 → 50 com custo médio R$ 15,20; CABO +2 (avariado não volta); crédito R$ 56,70 |
+| Responsividade `/purchases` 320–1920 × claro/escuro | 0 px de rolagem horizontal nas 12 combinações ([JSON](evidencias-ecom05-12/responsividade.json)) |
+
+Capturas (dados fictícios): [compras desktop claro](evidencias-ecom05-12/purchases-light-1440.jpg),
+[desktop escuro](evidencias-ecom05-12/purchases-dark-1440.jpg), [mobile claro](evidencias-ecom05-12/purchases-light-390.jpg),
+[mobile escuro](evidencias-ecom05-12/purchases-dark-390.jpg), [NF-e duplicada](evidencias-ecom05-12/purchases-receipt-duplicate-nfe-390.jpg),
+[modal de devolução](evidencias-ecom05-12/sales-return-modal-390.jpg), [devolução registrada](evidencias-ecom05-12/sales-return-done-390.jpg).
+
+Notas de ambiente para quem repetir os testes: (1) não exportar `NODE_ENV=development` nem
+`EXECUTION_MODE_DEFAULT=manual` ao rodar a integração; (2) não manter uma API local ligada no mesmo Redis durante a
+integração — ela consome jobs da fila e a suíte `whatsapp-public-webhook-tenant` falha por concorrência (reproduzido
+e confirmado: 3/3 com os servidores parados).
+
+**Rollback:** reverter os commits; as migrações são aditivas. Para desfazer no banco, remover CHECKs e colunas
+novas e as tabelas `SalesReturn*`, `PurchaseReceipt*`, `PurchaseOrder*`, `SupplierProduct`, `Supplier` — somente
+após avaliar movimentações de estoque já originadas por recebimentos/devoluções (não apagar histórico em produção).
+
+**Pendências não declaradas como entregues:** contas a pagar, aprovação de compras, importação de XML, troca,
+estoque de avariados, reembolso integrado, documento fiscal de devolução, aprovação visual do proprietário e homologação.

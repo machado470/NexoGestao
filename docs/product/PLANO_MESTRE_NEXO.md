@@ -392,4 +392,14 @@ Primeiro lote executado na branch `claude/nexogestao-plano-mestre-v2-j88nvq` com
 | ECOM-13 Cobrança a partir do pedido de venda | Validado localmente | Via `FinanceService.createCharge`; no máximo uma cobrança ativa por pedido (índice parcial); sem processamento de pagamento |
 | Aprovação visual do proprietário e homologação | Pendente | Não implantado; sem merge |
 
-Próximo lote recomendado: ECOM-05 (fornecedores e compras com recebimento parcial idempotente) e ECOM-12 (devolução de pedido expedido com retorno ao estoque somente se vendável e estorno pelo fluxo de reembolso existente).
+PR #1246 mergeada na `main` (`2a7f6fa`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom05-ecom12`, detalhes nas §6–7 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
+| ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Próximo lote recomendado: ECOM-14/16 (monitor de vendas e indicadores comerciais sobre pedidos expedidos líquidos de devolução) e ECOM-04 (ajuste de inventário/contagem e estoque de avariados), além do ADR de contas a pagar.
