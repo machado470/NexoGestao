@@ -1,5 +1,7 @@
+import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
 import {QuotasModule} from "../quotas/quotas.module";
+import {FinanceModule} from "../finance/finance.module";
 import {ServiceQuotesController,PublicQuoteApprovalController,ServiceQuotesService} from "./service-quotes";
 import {ServiceCatalogController,ServiceCatalogService} from "./service-catalog";
 import { Module } from "@nestjs/common";
@@ -7,8 +9,8 @@ import { PrismaModule } from "../prisma/prisma.module";
 import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
-  imports: [PrismaModule,QuotasModule],
-  controllers: [QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  imports: [PrismaModule,QuotasModule,FinanceModule],
+  controllers: [SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

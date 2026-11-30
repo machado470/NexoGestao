@@ -298,11 +298,14 @@ export class CommerceService {
 
   async releaseReservation(orgId: string, actorUserId: string, id: string) {
     return this.db.$transaction(async tx => {
+      // Sales-order reservations are released only by cancelling the sales order.
       const changed = await tx.stockReservation.updateMany({
-        where: { orgId, id, releasedAt: null, consumedAt: null },
+        where: { orgId, id, serviceOrderId: { not: null }, releasedAt: null, consumedAt: null },
         data: { releasedAt: new Date(), releasedByUserId: actorUserId },
       });
-      const reservation = await tx.stockReservation.findFirst({ where: { orgId, id } });
+      const reservation = await tx.stockReservation.findFirst({
+        where: { orgId, id, serviceOrderId: { not: null } },
+      });
       if (!reservation) throw new NotFoundException("Reserva não encontrada nesta empresa.");
       if (reservation.consumedAt) throw new ConflictException("A reserva já foi consumida.");
       if (changed.count) {
@@ -317,7 +320,9 @@ export class CommerceService {
 
   async consumeReservation(orgId: string, actorUserId: string, id: string) {
     return this.db.$transaction(async tx => {
-      const reservation = await tx.stockReservation.findFirst({ where: { orgId, id } });
+      const reservation = await tx.stockReservation.findFirst({
+        where: { orgId, id, serviceOrderId: { not: null } },
+      });
       if (!reservation) throw new NotFoundException("Reserva não encontrada nesta empresa.");
 
       const [order] = await tx.$queryRaw<Array<{ status: string }>>`
@@ -335,7 +340,8 @@ export class CommerceService {
       });
       if (!changed.count) throw new ConflictException("A reserva já foi liberada.");
 
-      const { productId, serviceOrderId, quantity } = reservation;
+      const { productId, quantity } = reservation;
+      const serviceOrderId = reservation.serviceOrderId!;
       await tx.inventoryProduct.update({
         where: { id_orgId: { id: productId, orgId } },
         data: {

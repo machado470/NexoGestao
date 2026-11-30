@@ -158,3 +158,116 @@ export const healthSchema = z.object({
   ),
 });
 export type Product = z.infer<typeof productSchema>;
+
+// ECOM-07 — pedidos de venda de mercadorias.
+export const salesOrderStatus = z.enum(["OPEN", "FULFILLED", "CANCELED"]);
+export const salesOrderInput = z.object({
+  entryKey: key,
+  expectedCurrency: currency,
+  customerId: z.string().uuid().optional(),
+  discountCents: cents.optional(),
+  shippingCents: cents.optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitPriceCents: cents.optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+const salesOrderBase = z.object({
+  id: z.string().uuid(),
+  customerId: z.string().uuid().nullable(),
+  channel: z.string(),
+  status: salesOrderStatus,
+  currency,
+  subtotalCents: cents,
+  discountCents: cents,
+  shippingCents: cents,
+  totalCents: cents,
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  fulfilledAt: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+});
+export const salesOrderChargeInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  dueDate: z.string().datetime(),
+});
+export const salesOrderSchema = salesOrderBase.extend({
+  charges: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+        amountCents: cents,
+        currency,
+        dueDate: z.string(),
+        createdAt: z.string(),
+      })
+    )
+    .default([]),
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      unitPriceCents: cents,
+      totalCents: cents,
+    })
+  ),
+  reservations: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      quantity: z.number().int().positive(),
+      releasedAt: z.string().nullable(),
+      consumedAt: z.string().nullable(),
+      product: z.object({ sku: z.string(), name: z.string() }),
+    })
+  ),
+});
+export const salesOrdersSchema = z.object({
+  items: z.array(salesOrderBase.extend({ lineCount: z.number().int().min(0) })),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
+export const abcSchema = z.object({
+  month: z.string(),
+  timezone: z.string(),
+  currency,
+  metric: abcMetric,
+  thresholds: z.object({ aPct: z.number(), bPct: z.number() }),
+  total: z.number().safe(),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  generatedAt: z.string(),
+  rows: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int(),
+      revenueCents: money,
+      marginCents: money,
+      value: money,
+      rank: z.number().int().positive().nullable(),
+      sharePct: z.number().nullable(),
+      cumulativePct: z.number().nullable(),
+      abcClass: z.enum(["A", "B", "C"]).nullable(),
+    })
+  ),
+});
+export type SalesOrder = z.infer<typeof salesOrderSchema>;
+export type SalesOrderListItem = z.infer<typeof salesOrdersSchema>["items"][number];
+export type AbcReport = z.infer<typeof abcSchema>;

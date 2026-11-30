@@ -39,6 +39,7 @@ import {
   User,
   Users,
   X,
+  ShoppingCart,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -263,6 +264,9 @@ export function MainLayout({ children }: MainLayoutProps) {
         },
         {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
+        },
+        {
+          id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
         },
         {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
