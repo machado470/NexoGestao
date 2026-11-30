@@ -1,3 +1,4 @@
+import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
 import {QuotasModule} from "../quotas/quotas.module";
 import {ServiceQuotesController,PublicQuoteApprovalController,ServiceQuotesService} from "./service-quotes";
@@ -8,7 +9,7 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
   imports: [PrismaModule,QuotasModule],
-  controllers: [QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  controllers: [SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

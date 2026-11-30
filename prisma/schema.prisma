@@ -10,6 +10,8 @@ datasource db {
 model Organization {
   appointmentSeries AppointmentSeries[]
   stockReservations StockReservation[]
+  salesOrders SalesOrder[]
+  salesOrderLines SalesOrderLine[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -483,6 +485,7 @@ model Customer {
   whatsAppMessages      WhatsAppMessage[]
   timelineEvents        TimelineEvent[]
   fiscalDrafts          FiscalDraft[]
+  salesOrders           SalesOrder[]
 
   @@unique([orgId, id])
   @@unique([orgId, phone])
@@ -1458,6 +1461,7 @@ model InventoryProduct {
   usedInKits InventoryKitComponent[] @relation("KitComponent")
   kitWithdrawals InventoryKitWithdrawal[]
   reservations StockReservation[]
+  salesOrderLines SalesOrderLine[]
   reservedQuantity Int @default(0)
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
@@ -1516,7 +1520,10 @@ model StockReservation {
   id String @id @default(uuid())
   orgId String
   productId String
-  serviceOrderId String
+  /// Exactly one origin: service order or sales order (CHECK constraint in migration).
+  serviceOrderId String?
+  salesOrderId String?
+  salesOrder SalesOrder? @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   quantity Int
   entryKey String
   actorUserId String
@@ -1527,13 +1534,16 @@ model StockReservation {
   movement StockMovement?
   org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   product InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
-  serviceOrder ServiceOrder @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([orgId, entryKey])
   @@index([orgId, serviceOrderId, releasedAt])
+  @@index([orgId, salesOrderId, releasedAt])
 }
 
 model StockMovement {
+  salesOrderId String?
+  salesOrder SalesOrder? @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   kitWithdrawalId String?
   kitWithdrawal InventoryKitWithdrawal? @relation(fields: [kitWithdrawalId, orgId], references: [id, orgId], onDelete: Restrict)
   reservationId  String? @unique
@@ -1555,6 +1565,7 @@ model StockMovement {
   @@unique([orgId, entryKey])
   @@index([orgId, createdAt])
   @@index([kitWithdrawalId, orgId])
+  @@index([salesOrderId, orgId])
 }
 
 model FiscalDraft {
@@ -1705,4 +1716,63 @@ model ServiceQuoteOrder {
   @@unique([serviceOrderId, orgId])
   @@unique([approvalId, orgId, quoteId, quoteVersion])
   @@index([orgId, serviceOrderId])
+}
+
+enum SalesOrderStatus {
+  OPEN
+  FULFILLED
+  CANCELED
+}
+
+/// Pedido de venda de mercadorias (ECOM-07). Compartilha catálogo, estoque e reservas
+/// existentes; não substitui a ordem de serviço.
+model SalesOrder {
+  id               String           @id @default(uuid())
+  orgId            String
+  customerId       String?
+  entryKey         String
+  channel          String           @default("INTERNAL")
+  status           SalesOrderStatus @default(OPEN)
+  currency         String
+  subtotalCents    Int
+  discountCents    Int              @default(0)
+  shippingCents    Int              @default(0)
+  totalCents       Int
+  notes            String?
+  actorUserId      String
+  createdAt        DateTime         @default(now())
+  fulfilledAt      DateTime?
+  fulfilledByUserId String?
+  canceledAt       DateTime?
+  canceledByUserId String?
+  cancelReason     String?
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer         Customer?        @relation(fields: [customerId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines            SalesOrderLine[]
+  reservations     StockReservation[]
+  movements        StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, status, createdAt])
+  @@index([orgId, createdAt])
+}
+
+model SalesOrderLine {
+  id             String           @id @default(uuid())
+  orgId          String
+  salesOrderId   String
+  productId      String
+  sku            String
+  name           String
+  quantity       Int
+  unitPriceCents Int
+  unitCostCents  Int
+  totalCents     Int
+  org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder     SalesOrder       @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  product        InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([salesOrderId, productId])
+  @@index([orgId, productId])
 }
