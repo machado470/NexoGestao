@@ -489,17 +489,34 @@ export function InventoryPage() {
                       </div>
                     ) : (
                       <>
-                        <div className="flex flex-wrap items-end justify-between gap-2">
-                          <p>
-                            <strong className="text-3xl tabular-nums">
-                              {stockQuantity(p.onHand, p.rawMaterialUnit)}
-                            </strong>{" "}
-                            <span className={muted}>{p.rawMaterialUnit ? materialUnitLabels[p.rawMaterialUnit] : "unidades"}</span>
-                          </p>
-                          <span className="rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-xs">
-                            {p.onHand - p.reservedQuantity <= p.minQuantity ? "Repor estoque" : "Disponível"}
-                          </span>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className={muted}>Disponível para uso</p>
+                            <p>
+                              <strong className="text-3xl tabular-nums">
+                                {stockQuantity(p.onHand - p.reservedQuantity, p.rawMaterialUnit)}
+                              </strong>{" "}
+                              <span className={muted}>
+                                {p.rawMaterialUnit ? materialUnitLabels[p.rawMaterialUnit] : "unidades"}
+                              </span>
+                            </p>
+                          </div>
+                          {p.onHand - p.reservedQuantity <= p.minQuantity && (
+                            <span className="rounded-lg border border-[var(--warning)]/30 px-2 py-1 text-xs text-[var(--text-secondary)]">
+                              Repor estoque
+                            </span>
+                          )}
                         </div>
+                        <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums">
+                          <div>
+                            <dt className={muted}>Saldo físico</dt>
+                            <dd>{stockQuantity(p.onHand, p.rawMaterialUnit)}</dd>
+                          </div>
+                          <div>
+                            <dt className={muted}>Reservado</dt>
+                            <dd>{stockQuantity(p.reservedQuantity, p.rawMaterialUnit)}</dd>
+                          </div>
+                        </dl>
                         <dl className="grid grid-cols-2 gap-2 text-sm">
                           <div>
                             <dt className={muted}>{p.rawMaterialUnit ? `Custo por ${materialUnitLabels[p.rawMaterialUnit]}` : "Custo unitário"}</dt>
@@ -510,9 +527,6 @@ export function InventoryPage() {
                             <dd>{money(p.saleCents, p.currency)}</dd>
                           </div>}
                         </dl>
-                        {p.reservedQuantity > 0 && (
-                          <p className={muted}>{p.reservedQuantity} reservadas · {p.onHand - p.reservedQuantity} disponíveis</p>
-                        )}
                         <p className={muted}>Estoque mínimo: {stockQuantity(p.minQuantity, p.rawMaterialUnit)}{p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}</p>
                         <div className="flex flex-wrap gap-2">
                           <Button variant="outline" onClick={() => beginMove(p, "IN")}>
@@ -793,7 +807,7 @@ export function InventoryPage() {
           onChange={e => moveForm.edit("order", e.target.value)}
         />
         <p className={muted}>
-          Saídas não podem deixar o estoque negativo. A movimentação não gera
+          Saídas só podem usar o saldo disponível após as reservas. A movimentação não gera
           cobrança nem despesa automaticamente.
         </p>
       </Editor>
