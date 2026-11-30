@@ -150,7 +150,7 @@ export default function CreatePersonModal({
           />
         </AppField>
 
-        <AppField label="Cargo / Papel" htmlFor="person-role">
+        <AppField label="Função na equipe" htmlFor="person-role">
           <AppInput
             id="person-role"
             value={formData.role}
