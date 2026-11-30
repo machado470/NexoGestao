@@ -1050,29 +1050,50 @@ export function FinancialHealthPage() {
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
               <h2 className="text-lg font-semibold">Resumo · {r.currency}</h2>
-              <dl className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 xl:grid-cols-3">
-                {[
-                  ["Recebido no mês", r.receivedCents],
-                  ["Reembolsado no mês", r.refundedCents],
-                  ["Despesas registradas", r.expensesCents],
-                  ["Resultado dos registros", r.recordedResultCents],
-                  ["A receber · carteira atual", r.openCents],
-                  ["Em atraso · carteira atual", r.overdueCents],
-                ].map(([label, value]) => (
-                  <div
-                    key={String(label)}
-                    className="min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3"
-                  >
-                    <dt className={muted}>{label}</dt>
-                    <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
-                      {money(value as number | null, r.currency)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              {[
+                {
+                  title: "Movimentação do mês",
+                  metrics: [
+                    { label: "Recebido", value: r.receivedCents },
+                    { label: "Reembolsado", value: r.refundedCents },
+                    { label: "Despesas registradas", value: r.expensesCents },
+                    { label: "Resultado dos registros", value: r.recordedResultCents },
+                  ],
+                },
+                {
+                  title: "Carteira atual",
+                  metrics: [
+                    { label: "A receber", value: r.openCents },
+                    { label: "Em atraso", value: r.overdueCents },
+                  ],
+                },
+              ].map(group => (
+                <div key={group.title} className="space-y-2">
+                  <h3 className="text-sm font-semibold">{group.title}</h3>
+                  <dl className="grid gap-2 min-[420px]:grid-cols-2 xl:grid-cols-4">
+                    {group.metrics.map(({ label, value }) => (
+                      <div
+                        key={label}
+                        className="min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3"
+                      >
+                        <dt className={muted}>{label}</dt>
+                        <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
+                          {money(value, r.currency)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
             </section>
           ))}
         </div>
+        <Link
+          href="/finances"
+          className="inline-flex min-h-11 items-center text-sm underline"
+        >
+          Conferir cobranças e pagamentos
+        </Link>
         <section className={`${panel} mt-4 space-y-3`}>
           <h2 className="font-semibold">Despesas consideradas no período</h2>
           {report.data?.recentExpenses.length === 0 ? (
@@ -1121,12 +1142,6 @@ export function FinancialHealthPage() {
           não inclui compromissos ainda não registrados. Não há conversão entre
           moedas.
         </p>
-        <Link
-          href="/finances"
-          className="inline-flex min-h-11 items-center text-sm underline"
-        >
-          Conferir cobranças e pagamentos
-        </Link>
       </ReadState>
       <Editor
         form={currencyForm}
