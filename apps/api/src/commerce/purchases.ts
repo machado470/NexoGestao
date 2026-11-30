@@ -1,0 +1,566 @@
+import { randomUUID } from "node:crypto";
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Injectable,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UnauthorizedException,
+  UseGuards,
+} from "@nestjs/common";
+import { Type } from "class-transformer";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEmail,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from "class-validator";
+import { Prisma } from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { RolesGuard } from "../auth/guards/roles.guard";
+import { Roles } from "../auth/decorators/roles.decorator";
+import { Org } from "../auth/decorators/org.decorator";
+import { User } from "../auth/decorators/user.decorator";
+
+const INT_MAX = 2147483647;
+const PAGE_SIZE = 30;
+
+export class SupplierDto {
+  @IsString() @MinLength(2) @MaxLength(180) name!: string;
+  /** CPF (11) ou CNPJ (14), somente dígitos. Opcional; único por empresa quando informado. */
+  @IsOptional() @Matches(/^(\d{11}|\d{14})$/) document?: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
+  @IsOptional() @IsString() @MaxLength(40) phone?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+export class SupplierProductDto {
+  @IsUUID() productId!: string;
+  @IsOptional() @IsString() @MaxLength(64) supplierSku?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(3650) leadTimeDays?: number;
+}
+
+export class PurchaseLineDto {
+  @IsUUID() productId!: string;
+  @IsInt() @Min(1) @Max(1000000) quantity!: number;
+  @IsInt() @Min(0) @Max(INT_MAX) unitCostCents!: number;
+}
+
+export class CreatePurchaseOrderDto {
+  @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
+  @IsString() @Matches(/^[A-Z]{3}$/) expectedCurrency!: string;
+  @IsUUID() supplierId!: string;
+  @IsOptional() @IsDateString() expectedAt?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PurchaseLineDto)
+  lines!: PurchaseLineDto[];
+}
+
+export class ReceiptLineDto {
+  @IsUUID() lineId!: string;
+  @IsInt() @Min(1) @Max(1000000) quantity!: number;
+}
+
+export class ReceivePurchaseDto {
+  @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
+  /** Chave de acesso da NF-e (44 dígitos). Única por empresa: o mesmo XML não gera duas entradas. */
+  @IsOptional() @Matches(/^\d{44}$/) invoiceKey?: string;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptLineDto)
+  lines!: ReceiptLineDto[];
+}
+
+export class CancelPurchaseDto {
+  @IsString() @MinLength(3) @MaxLength(500) reason!: string;
+}
+
+const orderInclude = {
+  supplier: { select: { id: true, name: true, document: true } },
+  lines: { orderBy: { sku: "asc" } },
+  receipts: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      invoiceKey: true,
+      valueCents: true,
+      notes: true,
+      createdAt: true,
+      lines: { select: { lineId: true, quantity: true } },
+    },
+  },
+} satisfies Prisma.PurchaseOrderInclude;
+
+const conflict = (message: string) => new ConflictException(message);
+
+/** Weighted average cost in cents, computed with BigInt to avoid overflow. */
+export function weightedAverageCost(onHand: number, costCents: number, quantity: number, unitCostCents: number) {
+  const totalUnits = BigInt(onHand) + BigInt(quantity);
+  if (totalUnits <= 0n) return unitCostCents;
+  const value = BigInt(Math.max(0, onHand)) * BigInt(costCents) + BigInt(quantity) * BigInt(unitCostCents);
+  // Round half up.
+  return Number((value * 2n + totalUnits) / (totalUnits * 2n));
+}
+
+@Injectable()
+export class PurchasesService {
+  constructor(private readonly db: PrismaService) {}
+
+  private async orgCurrency(orgId: string) {
+    const org = await this.db.organization.findUnique({ where: { id: orgId }, select: { currency: true } });
+    if (!org) throw new NotFoundException("Empresa não encontrada");
+    return org.currency;
+  }
+
+  // ---------- Fornecedores ----------
+  async suppliers(orgId: string, page = 1, q = "") {
+    if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
+    if (q.length > 120) throw new BadRequestException("Busca muito longa");
+    const term = q.trim();
+    const where: Prisma.SupplierWhereInput = {
+      orgId,
+      ...(term
+        ? {
+            OR: [
+              { name: { contains: term, mode: "insensitive" } },
+              { document: { contains: term.replace(/\D/g, "") || term } },
+            ],
+          }
+        : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.db.supplier.findMany({
+        where,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        include: {
+          products: {
+            orderBy: { productId: "asc" },
+            select: {
+              productId: true,
+              supplierSku: true,
+              leadTimeDays: true,
+              lastCostCents: true,
+              product: { select: { sku: true, name: true } },
+            },
+          },
+        },
+      }),
+      this.db.supplier.count({ where }),
+    ]);
+    return { items, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  }
+
+  async createSupplier(orgId: string, input: SupplierDto) {
+    const data = {
+      orgId,
+      name: input.name.trim(),
+      document: input.document ?? null,
+      email: input.email?.trim().toLowerCase() || null,
+      phone: input.phone?.trim() || null,
+      notes: input.notes?.trim() || null,
+    };
+    if (data.name.length < 2) throw new BadRequestException("Informe o nome do fornecedor.");
+    try {
+      return await this.db.supplier.create({ data });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002" || !data.document) throw error;
+      const existing = await this.db.supplier.findUnique({
+        where: { orgId_document: { orgId, document: data.document } },
+      });
+      if (existing && existing.name === data.name) return existing;
+      throw conflict("Já existe um fornecedor com este CPF/CNPJ nesta empresa.");
+    }
+  }
+
+  async linkProduct(orgId: string, supplierId: string, input: SupplierProductDto) {
+    const [supplier, product] = await Promise.all([
+      this.db.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } }),
+      this.db.inventoryProduct.findFirst({
+        where: { id: input.productId, orgId, kind: { in: ["SIMPLE", "VARIANT"] } },
+        select: { id: true },
+      }),
+    ]);
+    if (!supplier) throw new NotFoundException("Fornecedor não encontrado nesta empresa.");
+    if (!product) throw new NotFoundException("Produto simples ou variação não encontrado nesta empresa.");
+    const values = {
+      supplierSku: input.supplierSku?.trim() || null,
+      leadTimeDays: input.leadTimeDays ?? null,
+    };
+    return this.db.supplierProduct.upsert({
+      where: { supplierId_productId: { supplierId, productId: input.productId } },
+      create: { orgId, supplierId, productId: input.productId, ...values },
+      update: values,
+    });
+  }
+
+  // ---------- Ordens de compra ----------
+  async list(orgId: string, page = 1, status?: string) {
+    if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
+    if (status && !["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"].includes(status)) {
+      throw new BadRequestException("Situação inválida");
+    }
+    const where: Prisma.PurchaseOrderWhereInput = { orgId, ...(status ? { status: status as any } : {}) };
+    const [items, total] = await Promise.all([
+      this.db.purchaseOrder.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        include: {
+          supplier: { select: { id: true, name: true, document: true } },
+          lines: { select: { quantityOrdered: true, quantityReceived: true } },
+        },
+      }),
+      this.db.purchaseOrder.count({ where }),
+    ]);
+    return {
+      items: items.map(({ lines, ...item }) => ({
+        ...item,
+        lineCount: lines.length,
+        unitsOrdered: lines.reduce((sum, l) => sum + l.quantityOrdered, 0),
+        unitsReceived: lines.reduce((sum, l) => sum + l.quantityReceived, 0),
+      })),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    };
+  }
+
+  async get(orgId: string, id: string) {
+    const order = await this.db.purchaseOrder.findFirst({ where: { id, orgId }, include: orderInclude });
+    if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
+    return order;
+  }
+
+  private orderFingerprint(o: {
+    supplierId: string;
+    notes: string | null;
+    expectedAt: Date | string | null;
+    lines: Array<{ productId: string; quantity?: number; quantityOrdered?: number; unitCostCents: number }>;
+  }) {
+    return JSON.stringify({
+      supplierId: o.supplierId,
+      notes: o.notes,
+      expectedAt: o.expectedAt ? new Date(o.expectedAt).toISOString() : null,
+      lines: o.lines
+        .map((l) => [l.productId, l.quantity ?? l.quantityOrdered, l.unitCostCents])
+        .sort(([a], [b]) => String(a).localeCompare(String(b))),
+    });
+  }
+
+  async create(orgId: string, actorUserId: string, input: CreatePurchaseOrderDto) {
+    const notes = input.notes?.trim() || null;
+    const expectedAt = input.expectedAt ? new Date(input.expectedAt) : null;
+    const requested = this.orderFingerprint({ supplierId: input.supplierId, notes, expectedAt, lines: input.lines });
+    const replay = async () => {
+      const existing = await this.db.purchaseOrder.findUnique({
+        where: { orgId_entryKey: { orgId, entryKey: input.entryKey } },
+        include: orderInclude,
+      });
+      if (!existing) return null;
+      if (this.orderFingerprint(existing) !== requested) {
+        throw conflict("A chave desta tentativa já foi usada com outros dados. Confira a ordem antes de tentar novamente.");
+      }
+      return existing;
+    };
+    const existing = await replay();
+    if (existing) return existing;
+
+    const currency = await this.orgCurrency(orgId);
+    if (currency !== input.expectedCurrency) {
+      throw conflict("A moeda da empresa mudou. Atualize a página antes de salvar.");
+    }
+    const ids = input.lines.map((l) => l.productId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException("Agrupe as quantidades do mesmo produto em uma única linha.");
+    }
+    if (expectedAt && Number.isNaN(expectedAt.getTime())) throw new BadRequestException("Previsão inválida.");
+    const [supplier, products] = await Promise.all([
+      this.db.supplier.findFirst({ where: { id: input.supplierId, orgId }, select: { id: true, active: true } }),
+      this.db.inventoryProduct.findMany({
+        where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT"] } },
+        select: { id: true, sku: true, name: true, currency: true },
+      }),
+    ]);
+    if (!supplier) throw new NotFoundException("Fornecedor não encontrado nesta empresa.");
+    if (!supplier.active) throw conflict("Fornecedor inativo.");
+    if (products.length !== ids.length) {
+      throw new BadRequestException("Compre apenas produtos simples ou variações cadastrados nesta empresa.");
+    }
+    if (products.some((p) => p.currency !== currency)) {
+      throw conflict("Há produtos registrados em outra moeda. Revise o cadastro.");
+    }
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const lines = input.lines.map((l) => {
+      const product = byId.get(l.productId)!;
+      const totalCents = l.quantity * l.unitCostCents;
+      if (!Number.isSafeInteger(totalCents) || totalCents > INT_MAX) {
+        throw new BadRequestException(`O total da linha ${product.sku} excede o limite permitido.`);
+      }
+      return {
+        orgId,
+        productId: product.id,
+        sku: product.sku,
+        name: product.name,
+        quantityOrdered: l.quantity,
+        unitCostCents: l.unitCostCents,
+        totalCents,
+      };
+    });
+    const totalCents = lines.reduce((sum, l) => sum + l.totalCents, 0);
+    if (totalCents > INT_MAX) throw new BadRequestException("O total da ordem excede o limite permitido.");
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const order = await tx.purchaseOrder.create({
+          data: {
+            orgId,
+            supplierId: supplier.id,
+            entryKey: input.entryKey,
+            currency,
+            totalCents,
+            expectedAt,
+            notes,
+            actorUserId,
+          },
+        });
+        await tx.purchaseOrderLine.createMany({
+          data: lines.map((l) => ({ ...l, purchaseOrderId: order.id })),
+        });
+        return tx.purchaseOrder.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        const saved = await replay();
+        if (saved) return saved;
+      }
+      throw error;
+    }
+  }
+
+  private async lock(tx: Prisma.TransactionClient, orgId: string, id: string) {
+    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string }>>`
+      SELECT status, "supplierId" FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+    `;
+    if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
+    return order;
+  }
+
+  /**
+   * Recebimento parcial ou total. Cada unidade entra no estoque uma única vez:
+   * - `entryKey` repete o mesmo recebimento (conteúdo diferente → 409);
+   * - `invoiceKey` (NF-e) já usada em outro recebimento → 409;
+   * - incremento condicional da linha impede receber além do pedido, inclusive em concorrência.
+   * O custo do produto passa a ser a média ponderada (o custo das vendas anteriores não muda).
+   */
+  async receive(orgId: string, actorUserId: string, id: string, input: ReceivePurchaseDto) {
+    const invoiceKey = input.invoiceKey ?? null;
+    const notes = input.notes?.trim() || null;
+    const ids = input.lines.map((l) => l.lineId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException("Informe cada item uma única vez.");
+    const fingerprint = (r: { purchaseOrderId: string; invoiceKey: string | null; lines: Array<{ lineId: string; quantity: number }> }) =>
+      JSON.stringify([
+        r.purchaseOrderId,
+        r.invoiceKey,
+        [...r.lines].map((l) => [l.lineId, l.quantity]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+      ]);
+    const requested = fingerprint({ purchaseOrderId: id, invoiceKey, lines: input.lines });
+    const replay = async () => {
+      const saved = await this.db.purchaseReceipt.findUnique({
+        where: { orgId_entryKey: { orgId, entryKey: input.entryKey } },
+        include: { lines: { select: { lineId: true, quantity: true } } },
+      });
+      if (!saved) return false;
+      if (fingerprint(saved) !== requested) {
+        throw conflict("A chave deste recebimento já foi usada com outros dados. Confira antes de tentar novamente.");
+      }
+      return true;
+    };
+    if (await replay()) return this.get(orgId, id);
+
+    try {
+      await this.db.$transaction(async (tx) => {
+        const order = await this.lock(tx, orgId, id);
+        if (await tx.purchaseReceipt.findUnique({ where: { orgId_entryKey: { orgId, entryKey: input.entryKey } } })) {
+          return; // committed by a concurrent identical request; verified after the transaction
+        }
+        if (order.status !== "OPEN" && order.status !== "PARTIALLY_RECEIVED") {
+          throw conflict(order.status === "CANCELED" ? "A ordem de compra foi cancelada." : "A ordem já foi totalmente recebida.");
+        }
+        if (invoiceKey) {
+          const used = await tx.purchaseReceipt.findUnique({
+            where: { orgId_invoiceKey: { orgId, invoiceKey } },
+            select: { id: true },
+          });
+          if (used) throw conflict("Esta NF-e já foi registrada em outro recebimento. Nenhuma entrada foi feita.");
+        }
+        const orderLines = await tx.purchaseOrderLine.findMany({
+          where: { orgId, purchaseOrderId: id, id: { in: ids } },
+          orderBy: { productId: "asc" },
+        });
+        if (orderLines.length !== ids.length) throw new BadRequestException("Há itens que não pertencem a esta ordem.");
+        const quantityOf = new Map(input.lines.map((l) => [l.lineId, l.quantity]));
+        let valueCents = 0;
+        for (const line of orderLines) {
+          valueCents += quantityOf.get(line.id)! * line.unitCostCents;
+        }
+        if (!Number.isSafeInteger(valueCents) || valueCents > INT_MAX) {
+          throw new BadRequestException("O valor do recebimento excede o limite permitido.");
+        }
+        const receipt = await tx.purchaseReceipt.create({
+          data: { orgId, purchaseOrderId: id, entryKey: input.entryKey, invoiceKey, valueCents, notes, actorUserId },
+        });
+        const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: order.supplierId }, select: { name: true } });
+        for (const line of orderLines) {
+          const quantity = quantityOf.get(line.id)!;
+          const changed = await tx.$executeRaw`
+            UPDATE "PurchaseOrderLine" SET "quantityReceived" = "quantityReceived" + ${quantity}::integer
+            WHERE id = ${line.id} AND "orgId" = ${orgId}
+              AND "quantityReceived" + ${quantity}::integer <= "quantityOrdered"
+          `;
+          if (!changed) throw conflict(`A quantidade de ${line.sku} excede o saldo a receber. Nenhuma entrada foi feita.`);
+          const [product] = await tx.$queryRaw<Array<{ onHand: number; costCents: number }>>`
+            SELECT "onHand", "costCents" FROM "InventoryProduct"
+            WHERE id = ${line.productId} AND "orgId" = ${orgId} FOR UPDATE
+          `;
+          if (!product) throw new NotFoundException("Produto não encontrado nesta empresa.");
+          if (product.onHand > INT_MAX - quantity) throw conflict(`Limite de estoque excedido para ${line.sku}.`);
+          await tx.inventoryProduct.update({
+            where: { id_orgId: { id: line.productId, orgId } },
+            data: {
+              onHand: { increment: quantity },
+              costCents: weightedAverageCost(product.onHand, product.costCents, quantity, line.unitCostCents),
+            },
+          });
+          await tx.purchaseReceiptLine.create({ data: { orgId, receiptId: receipt.id, lineId: line.id, quantity } });
+          await tx.stockMovement.create({
+            data: {
+              orgId,
+              productId: line.productId,
+              purchaseReceiptId: receipt.id,
+              direction: "IN",
+              quantity,
+              actorUserId,
+              entryKey: randomUUID(),
+              reason: `Recebimento de compra · ${supplier.name}`.slice(0, 500),
+            },
+          });
+          await tx.supplierProduct.upsert({
+            where: { supplierId_productId: { supplierId: order.supplierId, productId: line.productId } },
+            create: { orgId, supplierId: order.supplierId, productId: line.productId, lastCostCents: line.unitCostCents },
+            update: { lastCostCents: line.unitCostCents },
+          });
+        }
+        const pending = await tx.purchaseOrderLine.count({
+          where: { orgId, purchaseOrderId: id, quantityReceived: { lt: tx.purchaseOrderLine.fields.quantityOrdered } },
+        });
+        await tx.purchaseOrder.update({
+          where: { id_orgId: { id, orgId } },
+          data: pending ? { status: "PARTIALLY_RECEIVED" } : { status: "RECEIVED", receivedAt: new Date() },
+        });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        if (await replay()) return this.get(orgId, id);
+        throw conflict("Esta NF-e já foi registrada em outro recebimento. Nenhuma entrada foi feita.");
+      }
+      throw error;
+    }
+    if (!(await replay())) throw conflict("O recebimento não foi confirmado. Confira a ordem antes de tentar novamente.");
+    return this.get(orgId, id);
+  }
+
+  /** Cancela somente ordens sem recebimento; entradas já feitas nunca são desfeitas por cancelamento. */
+  async cancel(orgId: string, actorUserId: string, id: string, input: CancelPurchaseDto) {
+    const reason = input.reason.trim();
+    if (reason.length < 3) throw new BadRequestException("Informe o motivo do cancelamento.");
+    await this.db.$transaction(async (tx) => {
+      const order = await this.lock(tx, orgId, id);
+      if (order.status === "CANCELED") return;
+      if (order.status !== "OPEN") {
+        throw conflict("A ordem já teve recebimento e não pode ser cancelada. Ajustes de estoque exigem movimentação com motivo.");
+      }
+      await tx.purchaseOrder.update({
+        where: { id_orgId: { id, orgId } },
+        data: { status: "CANCELED", canceledAt: new Date(), canceledByUserId: actorUserId, cancelReason: reason },
+      });
+    });
+    return this.get(orgId, id);
+  }
+}
+
+@Controller("commerce")
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles("ADMIN")
+export class PurchasesController {
+  constructor(private readonly service: PurchasesService) {}
+  private actor(user: any) {
+    const id = user?.userId ?? user?.sub;
+    if (!id) throw new UnauthorizedException();
+    return String(id);
+  }
+  @Get("suppliers") suppliers(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
+    return this.service.suppliers(org, page ? Number(page) : 1, q ?? "");
+  }
+  @Post("suppliers") createSupplier(@Org() org: string, @Body() body: SupplierDto) {
+    return this.service.createSupplier(org, body);
+  }
+  @Post("suppliers/:id/products") linkProduct(
+    @Org() org: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: SupplierProductDto,
+  ) {
+    return this.service.linkProduct(org, id, body);
+  }
+  @Get("purchase-orders") list(@Org() org: string, @Query("page") page?: string, @Query("status") status?: string) {
+    return this.service.list(org, page ? Number(page) : 1, status || undefined);
+  }
+  @Get("purchase-orders/:id") get(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.get(org, id);
+  }
+  @Post("purchase-orders") create(@Org() org: string, @User() user: any, @Body() body: CreatePurchaseOrderDto) {
+    return this.service.create(org, this.actor(user), body);
+  }
+  @Post("purchase-orders/:id/receipts") receive(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: ReceivePurchaseDto,
+  ) {
+    return this.service.receive(org, this.actor(user), id, body);
+  }
+  @Post("purchase-orders/:id/cancel") cancel(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CancelPurchaseDto,
+  ) {
+    return this.service.cancel(org, this.actor(user), id, body);
+  }
+}
