@@ -19,6 +19,12 @@ import {
   expenseInput,
   expenseSchema,
   healthSchema,
+  salesOrderInput,
+  salesOrderSchema,
+  salesOrdersSchema,
+  salesOrderStatus,
+  abcMetric,
+  abcSchema,
 } from "../../shared/commerce";
 async function read(ctx: any, path: string) {
   return unwrapNexoApiResponse(
@@ -121,4 +127,56 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input }) =>
       expenseSchema.parse(await write(ctx, "expenses", input))
     ),
+  salesOrders: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        status: salesOrderStatus.optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      salesOrdersSchema.parse(
+        await read(
+          ctx,
+          `sales-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
+        )
+      )
+    ),
+  salesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await read(ctx, `sales-orders/${input.id}`))
+    ),
+  createSalesOrder: adminProcedure
+    .input(salesOrderInput)
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await write(ctx, "sales-orders", input))
+    ),
+  fulfillSalesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${input.id}/fulfill`, {}))
+    ),
+  cancelSalesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(
+        await write(ctx, `sales-orders/${input.id}/cancel`, { reason: input.reason })
+      )
+    ),
+  salesAbc: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+        metric: abcMetric.default("revenue"),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const params = new URLSearchParams({ metric: input.metric });
+      if (input.month) params.set("month", input.month);
+      return abcSchema.parse(await read(ctx, `sales-orders/abc?${params}`));
+    }),
 });

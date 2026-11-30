@@ -37,7 +37,12 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
-import { rawMaterialUnit, type Product } from "@shared/commerce";
+import {
+  rawMaterialUnit,
+  type Product,
+  type AbcReport,
+  type SalesOrderListItem,
+} from "@shared/commerce";
 
 const money = (value: number | null, currency: string) =>
   formatRecordedMoney(value ?? undefined, currency, "Indisponível");
@@ -101,11 +106,12 @@ function Workspace({
     <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
       <AppPageHeader title={title} description={description} actions={action} />
       <nav
-        aria-label="Estoque, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
         {[
           ["/inventory", "Estoque"],
+          ["/sales-orders", "Pedidos de venda"],
           ["/fiscal", "Notas fiscais"],
           ["/financial-health", "Saúde financeira"],
         ].map(([href, label]) => (
@@ -1208,6 +1214,692 @@ export function FinancialHealthPage() {
         <p className={muted}>
           Registre uma despesa operacional efetiva. Não cria pagamento bancário
           nem baixa uma cobrança.
+        </p>
+      </Editor>
+    </Workspace>
+  );
+}
+
+const orderStatusLabel: Record<SalesOrderListItem["status"], string> = {
+  OPEN: "Aberto · estoque reservado",
+  FULFILLED: "Expedido",
+  CANCELED: "Cancelado",
+};
+const orderStatusTone: Record<SalesOrderListItem["status"], string> = {
+  OPEN: "border-[var(--accent-primary)] bg-[var(--accent-soft)]",
+  FULFILLED:
+    "border-[var(--border-subtle)] bg-[var(--surface-base,transparent)]",
+  CANCELED: "border-[var(--border-subtle)] text-[var(--text-muted)]",
+};
+type OrderLineDraft = { productId: string; quantity: string; price: string };
+
+function SalesOrderDetail({
+  id,
+  onChanged,
+}: {
+  id: string;
+  onChanged: () => void;
+}) {
+  const { timezone } = useOrganizationLocale();
+  const detail = trpc.commerce.salesOrder.useQuery(
+    { id },
+    transientReadOptions
+  );
+  const fulfill = trpc.commerce.fulfillSalesOrder.useMutation();
+  const cancel = trpc.commerce.cancelSalesOrder.useMutation();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const cancelForm = useCommerceForm(
+    { reason: "" },
+    v => ({ reason: text(v.reason, 3, "Motivo") }),
+    payload => cancel.mutateAsync({ id, ...payload }),
+    () => {
+      void detail.refetch();
+      onChanged();
+    }
+  );
+  const order = detail.data;
+  const busy = fulfill.isPending || cancel.isPending;
+  const runFulfill = async () => {
+    setError("");
+    try {
+      await fulfill.mutateAsync({ id });
+      setConfirming(false);
+      void detail.refetch();
+      onChanged();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Não foi possível confirmar a expedição."
+      );
+    }
+  };
+  return (
+    <ReadState query={detail}>
+      {order ? (
+        <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+          <ul className="space-y-2" aria-label="Itens do pedido">
+            {order.lines.map(line => (
+              <li
+                key={line.id}
+                className="flex min-w-0 flex-wrap justify-between gap-2 text-sm"
+              >
+                <span className="min-w-0 break-words">
+                  {line.quantity} × {line.name}{" "}
+                  <span className="text-[var(--text-muted)]">({line.sku})</span>
+                </span>
+                <span>{money(line.totalCents, order.currency)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="grid grid-cols-2 gap-1 text-sm">
+            <dt className="text-[var(--text-muted)]">Itens</dt>
+            <dd className="text-right">
+              {money(order.subtotalCents, order.currency)}
+            </dd>
+            <dt className="text-[var(--text-muted)]">Desconto</dt>
+            <dd className="text-right">
+              − {money(order.discountCents, order.currency)}
+            </dd>
+            <dt className="text-[var(--text-muted)]">Frete</dt>
+            <dd className="text-right">
+              {money(order.shippingCents, order.currency)}
+            </dd>
+            <dt className="font-semibold">Total</dt>
+            <dd className="text-right font-semibold">
+              {money(order.totalCents, order.currency)}
+            </dd>
+          </dl>
+          <details className="text-sm">
+            <summary className="min-h-11 cursor-pointer py-2">
+              Reservas de estoque ({order.reservations.length})
+            </summary>
+            <ul className="space-y-1">
+              {order.reservations.map(r => (
+                <li key={r.id} className={muted}>
+                  {r.product.sku}: {r.quantity} un. ·{" "}
+                  {r.consumedAt
+                    ? "baixada"
+                    : r.releasedAt
+                      ? "liberada"
+                      : "reservada"}
+                </li>
+              ))}
+            </ul>
+          </details>
+          {order.notes ? (
+            <p className="whitespace-pre-wrap break-words text-sm">
+              {order.notes}
+            </p>
+          ) : null}
+          {order.status === "CANCELED" ? (
+            <p className={muted}>
+              Cancelado em{" "}
+              {formatOrganizationDate(
+                order.canceledAt,
+                timezone,
+                "data indisponível",
+                { dateStyle: "short", timeStyle: "short" }
+              )}
+              {order.cancelReason ? ` · ${order.cancelReason}` : ""}
+            </p>
+          ) : null}
+          {order.status === "FULFILLED" ? (
+            <p className={muted}>
+              Expedido em{" "}
+              {formatOrganizationDate(
+                order.fulfilledAt,
+                timezone,
+                "data indisponível",
+                { dateStyle: "short", timeStyle: "short" }
+              )}
+              . Devoluções serão tratadas no fluxo de pós-venda.
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-[var(--danger)]">
+              {error}
+            </p>
+          ) : null}
+          {order.status === "OPEN" ? (
+            confirming ? (
+              <div
+                role="group"
+                aria-label="Confirmar expedição"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <p className="w-full text-sm">
+                  A expedição baixa o estoque reservado e não pode ser desfeita
+                  por cancelamento.
+                </p>
+                <Button disabled={busy} onClick={() => void runFulfill()}>
+                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Voltar
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => setConfirming(true)}>
+                  Expedir pedido
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => cancelForm.start()}
+                >
+                  Cancelar pedido
+                </Button>
+              </div>
+            )
+          ) : null}
+          <Editor
+            form={cancelForm}
+            title="Cancelar pedido"
+            submitLabel="Cancelar e liberar estoque"
+          >
+            <p className={muted}>
+              As reservas deste pedido serão liberadas uma única vez.
+            </p>
+            <Field
+              label="Motivo do cancelamento"
+              required
+              minLength={3}
+              maxLength={500}
+              value={cancelForm.values.reason}
+              onChange={e => cancelForm.edit("reason", e.target.value)}
+            />
+          </Editor>
+        </div>
+      ) : null}
+    </ReadState>
+  );
+}
+
+function AbcSection() {
+  const [month, setMonth] = useState("");
+  const [metric, setMetric] = useState<"revenue" | "quantity" | "margin">(
+    "revenue"
+  );
+  const report = trpc.commerce.salesAbc.useQuery(
+    { month: month || undefined, metric },
+    transientReadOptions
+  );
+  const data: AbcReport | undefined = report.data;
+  const format = (value: number) =>
+    !data
+      ? ""
+      : metric === "quantity"
+        ? `${new Intl.NumberFormat("pt-BR").format(value)} un.`
+        : money(value, data.currency);
+  const classTone = {
+    A: "bg-[var(--accent-primary)] text-[var(--accent-contrast,#0b0b0b)]",
+    B: "bg-[var(--text-primary,currentColor)] text-[var(--surface-elevated)]",
+    C: "border border-[var(--border-subtle)]",
+  } as const;
+  return (
+    <section aria-labelledby="abc-title" className={`${panel} space-y-4`}>
+      <div className="space-y-1">
+        <h2 id="abc-title" className="text-lg font-semibold">
+          Curva ABC de produtos
+        </h2>
+        <p className={muted}>
+          Contribuição acumulada dos pedidos expedidos no mês: A até{" "}
+          {data?.thresholds.aPct ?? 80}%, B até {data?.thresholds.bPct ?? 95}%,
+          C no restante. O item que cruza a fronteira fica na classe anterior.
+          Receita considera os itens sem frete e sem rateio de desconto.
+        </p>
+      </div>
+      <AppFiltersBar>
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Mês (vazio = mês atual)</span>
+          <Input
+            type="month"
+            value={month}
+            onChange={e => setMonth(e.target.value)}
+          />
+        </label>
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Métrica</span>
+          <AppSelect
+            ariaLabel="Métrica da curva ABC"
+            value={metric}
+            onValueChange={v => setMetric(v as typeof metric)}
+            options={[
+              { value: "revenue", label: "Faturamento" },
+              { value: "quantity", label: "Quantidade" },
+              { value: "margin", label: "Margem" },
+            ]}
+          />
+        </label>
+      </AppFiltersBar>
+      <ReadState query={report}>
+        {data && data.rows.length === 0 ? (
+          <AppEmptyState
+            title="Sem vendas expedidas neste mês"
+            description="A curva aparece quando houver pedidos expedidos. Pedidos abertos ou cancelados não entram no cálculo."
+          />
+        ) : data ? (
+          <>
+            <p className={muted}>
+              Total {format(data.total)} · {data.month} ({data.timezone})
+              {data.excludedOtherCurrencyOrders
+                ? ` · ${data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do cálculo`
+                : ""}
+            </p>
+            <ol className="space-y-2">
+              {data.rows.map(row => (
+                <li
+                  key={row.productId}
+                  className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]"
+                >
+                  <span
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold ${row.abcClass ? classTone[row.abcClass] : "border border-dashed border-[var(--border-subtle)]"}`}
+                    aria-label={
+                      row.abcClass
+                        ? `Classe ${row.abcClass}`
+                        : "Sem contribuição positiva"
+                    }
+                  >
+                    {row.abcClass ?? "–"}
+                  </span>
+                  <span className="min-w-0">
+                    <span
+                      className="block break-words font-medium sm:truncate"
+                      title={row.name}
+                    >
+                      {row.name}
+                    </span>
+                    <span className={`${muted} block truncate`}>{row.sku}</span>
+                  </span>
+                  <span className="col-start-2 text-sm sm:col-start-auto sm:text-right">
+                    <strong className="block">{format(row.value)}</strong>
+                    <span className={muted}>
+                      {row.sharePct === null
+                        ? "fora do cálculo"
+                        : `${row.sharePct}% · acum. ${row.cumulativePct}%`}
+                    </span>
+                  </span>
+                  {row.sharePct !== null ? (
+                    <span
+                      aria-hidden="true"
+                      className="col-span-full h-1.5 overflow-hidden rounded-full bg-[var(--border-subtle)]"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-[var(--accent-primary)]"
+                        style={{
+                          width: `${Math.max(1, Math.min(100, row.sharePct))}%`,
+                        }}
+                      />
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+      </ReadState>
+    </section>
+  );
+}
+
+export function SalesOrdersPage() {
+  const { currency, timezone } = useOrganizationLocale();
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const orders = trpc.commerce.salesOrders.useQuery(
+    { page, status: status || undefined },
+    transientReadOptions
+  );
+  const products = trpc.commerce.products.useQuery(
+    { page: 1, q: productSearch.trim() },
+    transientReadOptions
+  );
+  const customers = trpc.customers.list.useQuery(
+    undefined,
+    transientReadOptions
+  );
+  const create = trpc.commerce.createSalesOrder.useMutation();
+  const utils = trpc.useUtils();
+  const refresh = () => {
+    void orders.refetch();
+    void utils.commerce.salesAbc.invalidate();
+    void utils.commerce.products.invalidate();
+  };
+  const sellable = (products.data?.items ?? []).filter(
+    p => p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT"
+  );
+  const available = (p: Product) =>
+    p.kind === "KIT" ? (p.availableKits ?? 0) : p.onHand - p.reservedQuantity;
+  const emptyLine: OrderLineDraft = { productId: "", quantity: "1", price: "" };
+  const form = useCommerceForm(
+    {
+      customer: "",
+      discount: "0,00",
+      shipping: "0,00",
+      notes: "",
+      lines: JSON.stringify([emptyLine]),
+    },
+    v => {
+      const rows: OrderLineDraft[] = JSON.parse(v.lines);
+      if (rows.some(r => !r.productId))
+        throw new Error("Selecione o produto de cada item.");
+      if (new Set(rows.map(r => r.productId)).size !== rows.length)
+        throw new Error(
+          "O mesmo produto aparece em mais de um item. Some as quantidades."
+        );
+      return {
+        expectedCurrency: requiredCurrency(currency),
+        customerId: v.customer || undefined,
+        discountCents: amount(v.discount, true),
+        shippingCents: amount(v.shipping, true),
+        notes: v.notes.trim() || undefined,
+        lines: rows.map(r => ({
+          productId: r.productId,
+          quantity: integer(r.quantity, 1),
+          unitPriceCents: amount(r.price, true),
+        })),
+      };
+    },
+    (payload, entryKey) => create.mutateAsync({ ...payload, entryKey }),
+    () => {
+      setNotice("Pedido registrado e estoque reservado.");
+      refresh();
+    }
+  );
+  const lines: OrderLineDraft[] = JSON.parse(form.values.lines);
+  const setLines = (next: OrderLineDraft[]) =>
+    form.edit("lines", JSON.stringify(next));
+  const people = normalizeArrayPayload<{ id: string; name: string }>(
+    customers.data
+  );
+  const preview = (() => {
+    try {
+      const sum = lines.reduce(
+        (total, l) => total + amount(l.price, true) * integer(l.quantity, 1),
+        0
+      );
+      return (
+        sum -
+        amount(form.values.discount, true) +
+        amount(form.values.shipping, true)
+      );
+    } catch {
+      return null;
+    }
+  })();
+  return (
+    <Workspace
+      title="Pedidos de venda"
+      description="Venda de mercadorias com reserva imediata no estoque. A expedição baixa as unidades reservadas; o cancelamento devolve a reserva."
+      action={
+        <Button onClick={() => form.start()}>
+          <Plus className="mr-2 h-4 w-4" />
+          Novo pedido
+        </Button>
+      }
+    >
+      {notice ? (
+        <p role="status" className={muted}>
+          {notice}
+        </p>
+      ) : null}
+      <AppFiltersBar>
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Situação</span>
+          <AppSelect
+            ariaLabel="Filtrar pedidos por situação"
+            value={status || "ALL"}
+            onValueChange={v => {
+              setStatus(v === "ALL" ? "" : (v as SalesOrderListItem["status"]));
+              setPage(1);
+            }}
+            options={[
+              { value: "ALL", label: "Todas" },
+              { value: "OPEN", label: "Abertos" },
+              { value: "FULFILLED", label: "Expedidos" },
+              { value: "CANCELED", label: "Cancelados" },
+            ]}
+          />
+        </label>
+      </AppFiltersBar>
+      <ReadState query={orders}>
+        {orders.data?.items.length === 0 ? (
+          <AppEmptyState
+            title="Nenhum pedido de venda"
+            description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
+          />
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {orders.data?.items.map(order => (
+              <li key={order.id} className={`${panel} space-y-2`}>
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="truncate font-semibold">
+                      {order.customer?.name ?? "Venda sem cliente identificado"}
+                    </h2>
+                    <p className={muted}>
+                      {formatOrganizationDate(
+                        order.createdAt,
+                        timezone,
+                        "Data indisponível",
+                        { dateStyle: "short", timeStyle: "short" }
+                      )}
+                      {" · "}
+                      {order.lineCount}{" "}
+                      {order.lineCount === 1 ? "item" : "itens"}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-lg border px-2 py-1 text-xs ${orderStatusTone[order.status]}`}
+                  >
+                    {orderStatusLabel[order.status]}
+                  </span>
+                </div>
+                <strong className="block text-xl">
+                  {money(order.totalCents, order.currency)}
+                </strong>
+                <Button
+                  variant="outline"
+                  aria-expanded={expanded === order.id}
+                  onClick={() =>
+                    setExpanded(expanded === order.id ? null : order.id)
+                  }
+                >
+                  {expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
+                </Button>
+                {expanded === order.id ? (
+                  <SalesOrderDetail id={order.id} onChanged={refresh} />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {orders.data && orders.data.pages > 1 ? (
+          <nav
+            aria-label="Páginas de pedidos"
+            className="mt-3 flex items-center gap-2"
+          >
+            <Button
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage(p => p - 1)}
+            >
+              Anterior
+            </Button>
+            <span className={muted}>
+              Página {orders.data.page} de {orders.data.pages}
+            </span>
+            <Button
+              variant="outline"
+              disabled={page >= orders.data.pages}
+              onClick={() => setPage(p => p + 1)}
+            >
+              Próxima
+            </Button>
+          </nav>
+        ) : null}
+      </ReadState>
+      <AbcSection />
+      <Editor
+        form={form}
+        title="Novo pedido de venda"
+        submitLabel="Registrar e reservar"
+      >
+        <ReadState query={customers}>
+          <label className="grid gap-2 text-sm">
+            Cliente (opcional)
+            <AppSelect
+              ariaLabel="Cliente do pedido"
+              value={form.values.customer || "NONE"}
+              onValueChange={v => form.edit("customer", v === "NONE" ? "" : v)}
+              options={[
+                { value: "NONE", label: "Sem cliente identificado" },
+                ...people.map(c => ({ value: c.id, label: c.name })),
+              ]}
+            />
+          </label>
+        </ReadState>
+        <Field
+          label="Buscar produto por nome, SKU ou código"
+          type="search"
+          maxLength={120}
+          value={productSearch}
+          onChange={e => setProductSearch(e.target.value)}
+        />
+        <fieldset className="grid min-w-0 gap-3">
+          <legend className="mb-2 text-sm font-medium">Itens</legend>
+          {lines.map((line, index) => {
+            const selected = sellable.find(p => p.id === line.productId);
+            return (
+              <div
+                key={index}
+                className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-[1fr_6rem_8rem]"
+              >
+                <label className="grid min-w-0 gap-1 text-xs font-medium">
+                  <span>Produto</span>
+                  <AppSelect
+                    ariaLabel={`Produto do item ${index + 1}`}
+                    placeholder="Selecione o produto"
+                    value={line.productId}
+                    onValueChange={v => {
+                      const product = sellable.find(p => p.id === v);
+                      const next = [...lines];
+                      next[index] = {
+                        ...line,
+                        productId: v,
+                        price: product
+                          ? (product.saleCents / 100)
+                              .toFixed(2)
+                              .replace(".", ",")
+                          : line.price,
+                      };
+                      setLines(next);
+                    }}
+                    options={sellable.map(p => ({
+                      value: p.id,
+                      label: `${p.sku} · ${p.name} (${available(p)} disp.)`,
+                    }))}
+                  />
+                </label>
+                <label className="grid min-w-0 gap-1 text-xs font-medium">
+                  <span>Quantidade</span>
+                  <Input
+                    aria-label={`Quantidade do item ${index + 1}`}
+                    inputMode="numeric"
+                    value={line.quantity}
+                    onChange={e => {
+                      const next = [...lines];
+                      next[index] = { ...line, quantity: e.target.value };
+                      setLines(next);
+                    }}
+                  />
+                </label>
+                <label className="grid min-w-0 gap-1 text-xs font-medium">
+                  <span>Preço unitário</span>
+                  <Input
+                    aria-label={`Preço unitário do item ${index + 1}`}
+                    inputMode="decimal"
+                    value={line.price}
+                    onChange={e => {
+                      const next = [...lines];
+                      next[index] = { ...line, price: e.target.value };
+                      setLines(next);
+                    }}
+                  />
+                </label>
+                {selected ? (
+                  <p className={`${muted} sm:col-span-3`}>
+                    Disponível agora: {available(selected)}
+                  </p>
+                ) : null}
+                {lines.length > 1 ? (
+                  <Button
+                    variant="outline"
+                    className="sm:col-span-3 sm:justify-self-start"
+                    onClick={() =>
+                      setLines(lines.filter((_, i) => i !== index))
+                    }
+                  >
+                    Remover item
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
+          {lines.length < 100 ? (
+            <Button
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => setLines([...lines, emptyLine])}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Adicionar item
+            </Button>
+          ) : null}
+        </fieldset>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label={`Desconto (${currency ?? "moeda da empresa"})`}
+            inputMode="decimal"
+            value={form.values.discount}
+            onChange={e => form.edit("discount", e.target.value)}
+          />
+          <Field
+            label={`Frete (${currency ?? "moeda da empresa"})`}
+            inputMode="decimal"
+            value={form.values.shipping}
+            onChange={e => form.edit("shipping", e.target.value)}
+          />
+        </div>
+        <label className="grid gap-2 text-sm">
+          Observações (opcional)
+          <textarea
+            className="min-h-20 w-full rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-3 text-[var(--field-text)]"
+            maxLength={1000}
+            value={form.values.notes}
+            onChange={e => form.edit("notes", e.target.value)}
+          />
+        </label>
+        <p className="text-sm">
+          Total estimado:{" "}
+          <strong>
+            {preview === null || !currency
+              ? "revise os valores"
+              : money(preview, currency)}
+          </strong>
+          <span className={`${muted} block`}>
+            O valor final é calculado e confirmado pelo servidor.
+          </span>
         </p>
       </Editor>
     </Workspace>

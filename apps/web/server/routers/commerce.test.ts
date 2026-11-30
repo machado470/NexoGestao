@@ -111,3 +111,58 @@ describe("commerce boundary and permissions", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("sales orders boundary (ECOM-07/15)", () => {
+  const orderId = "8f0b5d2e-2f6c-4f0e-9a51-0d7d1f1b6a11";
+  const productId = "0c5a8f5e-7d55-4d0b-9a9f-6a3f0b1e2c33";
+  const order = {
+    id: orderId, customerId: null, channel: "INTERNAL", status: "OPEN", currency: "BRL",
+    subtotalCents: 2000, discountCents: 0, shippingCents: 500, totalCents: 2500, notes: null,
+    createdAt: "2026-11-30T12:00:00Z", fulfilledAt: null, canceledAt: null, cancelReason: null,
+    customer: null,
+    lines: [{ id: orderId, productId, sku: "CABO", name: "Cabo", quantity: 2, unitPriceCents: 1000, totalCents: 2000 }],
+    reservations: [{ id: orderId, productId, quantity: 2, releasedAt: null, consumedAt: null, product: { sku: "CABO", name: "Cabo" } }],
+  };
+  it.each(["MANAGER", "STAFF", "VIEWER"] as Role[])("blocks %s before reaching the API", async role => {
+    const caller = commerceRouter.createCaller(context(role));
+    await expect(caller.salesOrders({ page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.salesAbc({ metric: "revenue" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.fulfillSalesOrder({ id: orderId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(can(role, "inventory:manage")).toBe(false);
+    expect(canVisitMobileRoute(role, "/sales-orders")).toBe(false);
+  });
+  it("strips forged tenant fields, forwards server-computed totals and validates responses", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    expect(canVisitMobileRoute("ADMIN", "/sales-orders")).toBe(true);
+    fetch.mockResolvedValue(order);
+    await caller.createSalesOrder({
+      entryKey: "so-key-0001", expectedCurrency: "BRL", shippingCents: 500,
+      lines: [{ productId, quantity: 2, unitPriceCents: 1000 }],
+      orgId: "forged", totalCents: 1, actorUserId: "forged",
+    } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe("/commerce/sales-orders");
+    const body = JSON.parse(init!.body as string);
+    expect(body).not.toHaveProperty("orgId");
+    expect(body).not.toHaveProperty("totalCents");
+    expect(body).not.toHaveProperty("actorUserId");
+    await expect(
+      caller.createSalesOrder({ entryKey: "so-key-0002", expectedCurrency: "BRL", lines: [{ productId, quantity: 0 }] })
+    ).rejects.toThrow();
+    await expect(caller.fulfillSalesOrder({ id: "../products" })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...order, totalCents: -5 });
+    await expect(caller.salesOrder({ id: orderId })).rejects.toThrow();
+  });
+  it("encodes ABC filters and rejects malformed months", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({
+      month: "2026-11", timezone: "America/Sao_Paulo", currency: "BRL", metric: "margin",
+      thresholds: { aPct: 80, bPct: 95 }, total: 0, excludedOtherCurrencyOrders: 0,
+      generatedAt: "2026-11-30T12:00:00Z", rows: [],
+    });
+    await caller.salesAbc({ month: "2026-11", metric: "margin" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=margin&month=2026-11");
+    await expect(caller.salesAbc({ month: "2026-13", metric: "revenue" })).rejects.toThrow();
+  });
+});
