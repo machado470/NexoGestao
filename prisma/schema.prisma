@@ -18,6 +18,8 @@ model Organization {
   purchaseOrderLines PurchaseOrderLine[]
   purchaseReceipts PurchaseReceipt[]
   purchaseReceiptLines PurchaseReceiptLine[]
+  salesReturns SalesReturn[]
+  salesReturnLines SalesReturnLine[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -1474,6 +1476,7 @@ model InventoryProduct {
   salesOrderLines SalesOrderLine[]
   supplierProducts SupplierProduct[]
   purchaseOrderLines PurchaseOrderLine[]
+  salesReturnLines SalesReturnLine[]
   reservedQuantity Int @default(0)
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
@@ -1556,6 +1559,8 @@ model StockReservation {
 model StockMovement {
   purchaseReceiptId String?
   purchaseReceipt PurchaseReceipt? @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
+  salesReturnId String?
+  salesReturn SalesReturn? @relation(fields: [salesReturnId, orgId], references: [id, orgId], onDelete: Restrict)
   salesOrderId String?
   salesOrder SalesOrder? @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   kitWithdrawalId String?
@@ -1581,6 +1586,7 @@ model StockMovement {
   @@index([kitWithdrawalId, orgId])
   @@index([salesOrderId, orgId])
   @@index([purchaseReceiptId, orgId])
+  @@index([salesReturnId, orgId])
 }
 
 model FiscalDraft {
@@ -1767,6 +1773,7 @@ model SalesOrder {
   reservations     StockReservation[]
   movements        StockMovement[]
   charges          Charge[]
+  returns          SalesReturn[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -1785,11 +1792,15 @@ model SalesOrderLine {
   unitPriceCents Int
   unitCostCents  Int
   totalCents     Int
+  /// Unidades já devolvidas (ECOM-12); CHECK returnedQuantity <= quantity.
+  returnedQuantity Int            @default(0)
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   salesOrder     SalesOrder       @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  returnLines    SalesReturnLine[]
   product        InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([salesOrderId, productId])
+  @@unique([id, orgId])
   @@index([orgId, productId])
 }
 
@@ -1921,4 +1932,50 @@ model PurchaseReceiptLine {
   line       PurchaseOrderLine @relation(fields: [lineId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([receiptId, lineId])
+}
+
+enum ReturnCondition {
+  SELLABLE
+  DAMAGED
+}
+
+/// Devolução de pedido expedido (ECOM-12). Estoque só retorna para itens vendáveis;
+/// o valor a restituir é registrado e o reembolso segue o fluxo financeiro existente.
+model SalesReturn {
+  id           String   @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  reason       String
+  creditCents  Int
+  currency     String
+  actorUserId  String
+  createdAt    DateTime @default(now())
+  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder        @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        SalesReturnLine[]
+  movements    StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, salesOrderId])
+  @@index([orgId, createdAt])
+}
+
+model SalesReturnLine {
+  id          String          @id @default(uuid())
+  orgId       String
+  returnId    String
+  orderLineId String
+  productId   String
+  quantity    Int
+  condition   ReturnCondition
+  creditCents Int
+  org         Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesReturn SalesReturn      @relation(fields: [returnId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine   SalesOrderLine   @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+  product     InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([returnId, orderLineId, condition])
+  @@index([orgId, productId])
 }

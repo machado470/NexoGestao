@@ -77,6 +77,33 @@ export class SalesOrderChargeDto {
   @IsDateString() dueDate!: string;
 }
 
+export class ReturnLineDto {
+  @IsUUID() orderLineId!: string;
+  @IsInt() @Min(1) @Max(1000000) quantity!: number;
+  @IsIn(["SELLABLE", "DAMAGED"]) condition!: "SELLABLE" | "DAMAGED";
+}
+
+export class SalesReturnDto {
+  @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
+  @IsString() @MinLength(3) @MaxLength(500) reason!: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ReturnLineDto)
+  lines!: ReturnLineDto[];
+}
+
+/**
+ * Crédito sugerido de uma devolução: preço × quantidade com rateio proporcional do desconto
+ * do pedido, arredondado para baixo (nunca restitui mais do que foi cobrado). Frete não é rateado.
+ */
+export function returnCreditCents(unitPriceCents: number, quantity: number, subtotalCents: number, discountCents: number) {
+  if (subtotalCents <= 0) return 0;
+  const gross = BigInt(unitPriceCents) * BigInt(quantity);
+  return Number((gross * BigInt(subtotalCents - discountCents)) / BigInt(subtotalCents));
+}
+
 export class AbcQueryDto {
   @IsOptional() @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/) month?: string;
   @IsOptional() @IsIn(["revenue", "quantity", "margin"]) metric?:
@@ -93,6 +120,17 @@ const orderInclude = {
   charges: {
     orderBy: [{ createdAt: "desc" }],
     select: { id: true, status: true, amountCents: true, currency: true, dueDate: true, createdAt: true },
+  },
+  returns: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      reason: true,
+      creditCents: true,
+      currency: true,
+      createdAt: true,
+      lines: { select: { orderLineId: true, productId: true, quantity: true, condition: true, creditCents: true } },
+    },
   },
   reservations: {
     orderBy: [{ productId: "asc" }],
@@ -499,8 +537,126 @@ export class SalesOrdersService {
   }
 
   /**
+   * ECOM-12: devolução parcial ou total de pedido EXPEDIDO.
+   * - Unidades devolvidas por linha nunca excedem as vendidas (incremento condicional + CHECK).
+   * - Somente itens VENDÁVEIS voltam ao estoque (kit devolve seus componentes); avariados ficam
+   *   registrados sem entrada, até existir estoque de avariados (ECOM-04).
+   * - O crédito sugerido é registrado; o reembolso segue o fluxo financeiro existente (sem
+   *   movimentação financeira automática).
+   */
+  async returnOrder(orgId: string, actorUserId: string, id: string, input: SalesReturnDto) {
+    const reason = input.reason.trim();
+    if (reason.length < 3) throw new BadRequestException("Informe o motivo da devolução.");
+    const pairs = input.lines.map((l) => `${l.orderLineId}:${l.condition}`);
+    if (new Set(pairs).size !== pairs.length) {
+      throw new BadRequestException("Agrupe a quantidade de cada item por condição.");
+    }
+    const fingerprint = (r: { salesOrderId: string; reason: string; lines: Array<{ orderLineId: string; quantity: number; condition: string }> }) =>
+      JSON.stringify([
+        r.salesOrderId,
+        r.reason,
+        r.lines.map((l) => [l.orderLineId, l.condition, l.quantity]).sort((a, b) => String(a).localeCompare(String(b))),
+      ]);
+    const requested = fingerprint({ salesOrderId: id, reason, lines: input.lines });
+    const replay = async () => {
+      const saved = await this.db.salesReturn.findUnique({
+        where: { orgId_entryKey: { orgId, entryKey: input.entryKey } },
+        include: { lines: { select: { orderLineId: true, quantity: true, condition: true } } },
+      });
+      if (!saved) return false;
+      if (fingerprint(saved) !== requested) {
+        throw new ConflictException("A chave desta devolução já foi usada com outros dados. Confira antes de tentar novamente.");
+      }
+      return true;
+    };
+    if (await replay()) return this.get(orgId, id);
+    try {
+      await this.db.$transaction(async (tx) => {
+        const status = await this.lockOrder(tx, orgId, id);
+        if (await tx.salesReturn.findUnique({ where: { orgId_entryKey: { orgId, entryKey: input.entryKey } } })) return;
+        if (status !== "FULFILLED") {
+          throw new ConflictException("Somente pedidos expedidos aceitam devolução. Pedidos abertos podem ser cancelados.");
+        }
+        const order = await tx.salesOrder.findUniqueOrThrow({
+          where: { id_orgId: { id, orgId } },
+          select: { subtotalCents: true, discountCents: true, currency: true },
+        });
+        const lineIds = [...new Set(input.lines.map((l) => l.orderLineId))];
+        const orderLines = await tx.salesOrderLine.findMany({
+          where: { orgId, salesOrderId: id, id: { in: lineIds } },
+          include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+          orderBy: { id: "asc" },
+        });
+        if (orderLines.length !== lineIds.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+        const byLine = new Map(orderLines.map((l) => [l.id, l]));
+        for (const line of orderLines) {
+          const quantity = input.lines.filter((l) => l.orderLineId === line.id).reduce((sum, l) => sum + l.quantity, 0);
+          const changed = await tx.$executeRaw`
+            UPDATE "SalesOrderLine" SET "returnedQuantity" = "returnedQuantity" + ${quantity}::integer
+            WHERE id = ${line.id} AND "orgId" = ${orgId}
+              AND "returnedQuantity" + ${quantity}::integer <= quantity
+          `;
+          if (!changed) {
+            throw new ConflictException(`A devolução de ${line.sku} excede as unidades vendidas. Nada foi registrado.`);
+          }
+        }
+        const lines = input.lines.map((l) => {
+          const line = byLine.get(l.orderLineId)!;
+          return {
+            orgId,
+            orderLineId: line.id,
+            productId: line.productId,
+            quantity: l.quantity,
+            condition: l.condition,
+            creditCents: returnCreditCents(line.unitPriceCents, l.quantity, order.subtotalCents, order.discountCents),
+          };
+        });
+        const creditCents = lines.reduce((sum, l) => sum + l.creditCents, 0);
+        const created = await tx.salesReturn.create({
+          data: { orgId, salesOrderId: id, entryKey: input.entryKey, reason, creditCents, currency: order.currency, actorUserId },
+        });
+        await tx.salesReturnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: created.id })) });
+        const restock = new Map<string, number>();
+        for (const l of lines) {
+          if (l.condition !== "SELLABLE") continue;
+          const line = byLine.get(l.orderLineId)!;
+          const parts =
+            line.product.kind === "KIT"
+              ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * l.quantity] as const)
+              : [[line.productId, l.quantity] as const];
+          for (const [productId, quantity] of parts) restock.set(productId, (restock.get(productId) ?? 0) + quantity);
+        }
+        for (const [productId, quantity] of [...restock.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+          const changed = await tx.$executeRaw`
+            UPDATE "InventoryProduct" SET "onHand" = "onHand" + ${quantity}::integer
+            WHERE id = ${productId} AND "orgId" = ${orgId} AND "onHand" <= ${INT_MAX - quantity}::integer
+          `;
+          if (!changed) throw new ConflictException("Limite de estoque excedido. Nada foi registrado.");
+          await tx.stockMovement.create({
+            data: {
+              orgId,
+              productId,
+              salesReturnId: created.id,
+              direction: "IN",
+              quantity,
+              actorUserId,
+              entryKey: randomUUID(),
+              reason: "Devolução de venda · item vendável",
+            },
+          });
+        }
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002" && (await replay())) return this.get(orgId, id);
+      throw error;
+    }
+    if (!(await replay())) throw new ConflictException("A devolução não foi confirmada. Confira o pedido antes de tentar novamente.");
+    return this.get(orgId, id);
+  }
+
+  /**
    * Curva ABC de produtos sobre pedidos EXPEDIDOS no mês civil da empresa.
-   * Receita = valor bruto das linhas (sem frete e sem rateio do desconto do pedido);
+   * Receita = valor bruto das linhas líquido de devoluções (sem frete e sem rateio do desconto do pedido);
    * margem = (preço − custo registrado na venda) × quantidade. Apenas a moeda atual da empresa.
    */
   async abc(orgId: string, query: AbcQueryDto) {
@@ -534,7 +690,8 @@ export class SalesOrdersService {
           sku: true,
           name: true,
           quantity: true,
-          totalCents: true,
+          returnedQuantity: true,
+          unitPriceCents: true,
           unitCostCents: true,
         },
       }),
@@ -550,9 +707,11 @@ export class SalesOrdersService {
       const row =
         totals.get(line.productId) ??
         { key: line.productId, sku: line.sku, name: line.name, quantity: 0, revenueCents: 0, marginCents: 0, value: 0 };
-      row.quantity += line.quantity;
-      row.revenueCents += line.totalCents;
-      row.marginCents += line.totalCents - line.unitCostCents * line.quantity;
+      // Returns are netted in the month of the sale (policy documented in the E0 matrix).
+      const net = line.quantity - line.returnedQuantity;
+      row.quantity += net;
+      row.revenueCents += line.unitPriceCents * net;
+      row.marginCents += (line.unitPriceCents - line.unitCostCents) * net;
       totals.set(line.productId, row);
     }
     for (const row of totals.values()) {
@@ -610,6 +769,14 @@ export class SalesOrdersController {
     @Body() body: SalesOrderChargeDto,
   ) {
     return this.service.createCharge(org, this.actor(user), id, body);
+  }
+  @Post(":id/returns") returnOrder(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: SalesReturnDto,
+  ) {
+    return this.service.returnOrder(org, this.actor(user), id, body);
   }
   @Post(":id/cancel") cancel(
     @Org() org: string,
