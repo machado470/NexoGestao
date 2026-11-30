@@ -8,6 +8,10 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { FinanceService } from "../finance/finance.service";
+import { TimelineService } from "../timeline/timeline.service";
+import { IdempotencyService } from "../common/idempotency/idempotency.service";
+import { OutboxService } from "../outbox/outbox.service";
 
 const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 (process.env.SALES_ORDERS_TEST_DATABASE_URL === url ? describe : describe.skip)(
@@ -75,9 +79,28 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
           },
         },
       });
+      // Real financial authority (idempotency, timeline, outbox); external channels stubbed.
+      const context = { requestId: null, correlationId: null, userId: null, orgId: null } as any;
+      const metrics = { increment: () => undefined } as any;
+      const finance = new FinanceService(
+        db as any,
+        { enqueueMessage: async () => ({ created: false, message: { id: uuid() } }) } as any,
+        new TimelineService(db as any, {} as any, { dispatchTimelineEvent: async () => undefined } as any),
+        { track: async () => undefined } as any,
+        context,
+        new IdempotencyService(db as any, context, metrics),
+        metrics,
+        {} as any,
+        new OutboxService(context),
+      );
       const module = await Test.createTestingModule({
         controllers: [SalesOrdersController, CommerceController],
-        providers: [SalesOrdersService, CommerceService, { provide: PrismaService, useValue: db }],
+        providers: [
+          SalesOrdersService,
+          CommerceService,
+          { provide: PrismaService, useValue: db },
+          { provide: FinanceService, useValue: finance },
+        ],
       })
         .overrideGuard(JwtAuthGuard)
         .useValue({
@@ -102,6 +125,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await app?.close();
       if (db) {
         const where = { orgId: { in: [org, foreign] } };
+        await db.operationalOutboxEvent.deleteMany({ where });
+        await db.timelineEvent.deleteMany({ where });
+        await db.idempotencyRecord.deleteMany({ where });
+        await db.charge.deleteMany({ where });
         await db.stockMovement.deleteMany({ where });
         await db.stockReservation.deleteMany({ where });
         await db.salesOrderLine.deleteMany({ where });
@@ -276,6 +303,47 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       const list = (await api("get", "sales-orders?status=FULFILLED").expect(200)).body;
       expect(list.items.every((i: any) => i.status === "FULFILLED")).toBe(true);
       await api("get", "sales-orders?status=BOGUS").expect(400);
+    });
+  
+    it("generates at most one active charge per sales order through the financial authority (ECOM-13)", async () => {
+      const due = "2026-12-15T12:00:00.000Z";
+      const anonymous = (await api("post", "sales-orders").send(order([{ productId: products.cable.id, quantity: 1 }])).expect(201)).body;
+      await api("post", `sales-orders/${anonymous.id}/charge`).send({ entryKey: "charge-" + uuid(), dueDate: due }).expect(400);
+      await api("post", `sales-orders/${anonymous.id}/cancel`).send({ reason: "teste" }).expect(201);
+      await api("post", `sales-orders/${anonymous.id}/charge`).send({ entryKey: "charge-" + uuid(), dueDate: due }).expect(400);
+
+      const sale = (await api("post", "sales-orders")
+        .send(order([{ productId: products.cable.id, quantity: 2, unitPriceCents: 1000 }], { customerId: customer.id, shippingCents: 700 }))
+        .expect(201)).body;
+      for (const role of ["MANAGER", "STAFF", "VIEWER"])
+        await api("post", `sales-orders/${sale.id}/charge`, role).send({ entryKey: "charge-" + uuid(), dueDate: due }).expect(403);
+      await api("post", `sales-orders/${sale.id}/charge`, "ADMIN", foreign).send({ entryKey: "charge-" + uuid(), dueDate: due }).expect(404);
+      // Same key replays; different keys race against the active-charge guard.
+      const sameKey = { entryKey: "charge-same-" + uuid(), dueDate: due };
+      const results = await Promise.all([
+        api("post", `sales-orders/${sale.id}/charge`).send(sameKey),
+        api("post", `sales-orders/${sale.id}/charge`).send(sameKey),
+        api("post", `sales-orders/${sale.id}/charge`).send({ entryKey: "charge-other-" + uuid(), dueDate: due }),
+        api("post", `sales-orders/${sale.id}/charge`).send({ entryKey: "charge-third-" + uuid(), dueDate: due }),
+      ]);
+      expect(results.filter((r) => r.status >= 500)).toHaveLength(0);
+      const charges = await db.charge.findMany({ where: { salesOrderId: sale.id } });
+      expect(charges).toHaveLength(1);
+      expect(charges[0]).toMatchObject({ orgId: org, customerId: customer.id, amountCents: 2700, currency: "BRL", status: "PENDING" });
+      const detail = (await api("get", `sales-orders/${sale.id}`).expect(200)).body;
+      expect(detail.charges).toHaveLength(1);
+      expect(await db.operationalOutboxEvent.count({ where: { orgId: org, aggregateId: charges[0].id } })).toBe(1);
+      // A charged order cannot be cancelled until the charge is cancelled; then it can be re-billed once.
+      await api("post", `sales-orders/${sale.id}/cancel`).send({ reason: "desistiu" }).expect(409);
+      await db.charge.update({ where: { id: charges[0].id }, data: { status: "CANCELED", canceledAt: new Date() } });
+      await api("post", `sales-orders/${sale.id}/charge`).send({ entryKey: "charge-new-" + uuid(), dueDate: due }).expect(201);
+      expect(await db.charge.count({ where: { salesOrderId: sale.id, status: { not: "CANCELED" } } })).toBe(1);
+      // Database guard independent of the service.
+      await expect(
+        db.charge.create({
+          data: { orgId: org, customerId: customer.id, salesOrderId: sale.id, amountCents: 1, dueDate: new Date(due) },
+        }),
+      ).rejects.toMatchObject({ code: "P2002" });
     });
   },
 );

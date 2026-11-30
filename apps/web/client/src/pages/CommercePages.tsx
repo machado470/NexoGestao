@@ -1231,6 +1231,12 @@ const orderStatusTone: Record<SalesOrderListItem["status"], string> = {
     "border-[var(--border-subtle)] bg-[var(--surface-base,transparent)]",
   CANCELED: "border-[var(--border-subtle)] text-[var(--text-muted)]",
 };
+const chargeStatusLabel = {
+  PENDING: "pendente",
+  PAID: "paga",
+  OVERDUE: "vencida",
+  CANCELED: "cancelada",
+} as const;
 type OrderLineDraft = { productId: string; quantity: string; price: string };
 
 function SalesOrderDetail({
@@ -1247,6 +1253,20 @@ function SalesOrderDetail({
   );
   const fulfill = trpc.commerce.fulfillSalesOrder.useMutation();
   const cancel = trpc.commerce.cancelSalesOrder.useMutation();
+  const charge = trpc.commerce.chargeSalesOrder.useMutation();
+  const chargeForm = useCommerceForm(
+    { due: "" },
+    v => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.due)) throw new Error("Informe a data de vencimento.");
+      // Noon UTC keeps the civil due date stable across organization timezones.
+      return { dueDate: `${v.due}T12:00:00.000Z` };
+    },
+    (payload, entryKey) => charge.mutateAsync({ id, entryKey, ...payload }),
+    () => {
+      void detail.refetch();
+      onChanged();
+    }
+  );
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const cancelForm = useCommerceForm(
@@ -1259,7 +1279,7 @@ function SalesOrderDetail({
     }
   );
   const order = detail.data;
-  const busy = fulfill.isPending || cancel.isPending;
+  const busy = fulfill.isPending || cancel.isPending || charge.isPending;
   const runFulfill = async () => {
     setError("");
     try {
@@ -1357,6 +1377,49 @@ function SalesOrderDetail({
               . Devoluções serão tratadas no fluxo de pós-venda.
             </p>
           ) : null}
+          <section aria-label="Cobrança do pedido" className="space-y-2 text-sm">
+            {order.charges.length ? (
+              <ul className="space-y-1">
+                {order.charges.map(c => (
+                  <li key={c.id} className="flex flex-wrap justify-between gap-2">
+                    <span>
+                      Cobrança {chargeStatusLabel[c.status]} · vence{" "}
+                      {formatOrganizationDate(c.dueDate, timezone, "data indisponível", { dateStyle: "short" })}
+                    </span>
+                    <span>{money(c.amountCents, c.currency)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={muted}>Nenhuma cobrança gerada para este pedido.</p>
+            )}
+            {order.charges.some(c => c.status !== "CANCELED") ? (
+              <Link href="/finances" className="inline-flex min-h-11 items-center underline">
+                Acompanhar no Financeiro
+              </Link>
+            ) : order.status !== "CANCELED" ? (
+              order.customer ? (
+                <Button variant="outline" disabled={busy} onClick={() => chargeForm.start()}>
+                  Gerar cobrança
+                </Button>
+              ) : (
+                <p className={muted}>Para cobrar, o pedido precisa de um cliente identificado.</p>
+              )
+            ) : null}
+          </section>
+          <Editor form={chargeForm} title="Gerar cobrança do pedido" submitLabel="Gerar cobrança">
+            <p className={muted}>
+              Valor do pedido: {money(order.totalCents, order.currency)}. A cobrança é registrada no Financeiro;
+              nenhum pagamento é processado automaticamente.
+            </p>
+            <Field
+              label="Vencimento"
+              type="date"
+              required
+              value={chargeForm.values.due}
+              onChange={e => chargeForm.edit("due", e.target.value)}
+            />
+          </Editor>
           {error ? (
             <p role="alert" className="text-sm text-[var(--danger)]">
               {error}

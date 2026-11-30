@@ -49,12 +49,12 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-04 Estoque | Parcial | Físico/reservado/disponível, histórico, ajustes com motivo. Faltam depósitos, transferências, inventário | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | Pendente | Nenhum modelo Supplier/PurchaseOrder. Próximo lote recomendado (recebimento parcial idempotente → `StockMovement IN`) | — |
 | ECOM-06 Custos/preços | Parcial | Custo registrado no momento da venda (`unitCostCents` da linha) preserva margem histórica. Falta histórico de custo com vigência e custo médio | ECOM-05 |
-| ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta vínculo com cobrança (Charge) e expedição parcial | ECOM-13 |
+| ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta expedição parcial | — |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
 | ECOM-12 Pós-venda | Pendente | Pedido expedido hoje recusa cancelamento e orienta devolução | ECOM-07 |
-| ECOM-13 Financeiro/conciliação | Parcial | Charge/Payment/Refund existentes para O.S.; falta origem `salesOrderId` | ECOM-07 |
+| ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | Pendente | Origem confiável de vendas agora existe (pedidos expedidos) | ECOM-07 |
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
 | ECOM-16 Dashboard comercial | Pendente | Reusar ABC/pedidos no `/executive-dashboard` após aprovação visual | ECOM-14 |
@@ -124,6 +124,34 @@ antes). Não executar em produção sem backup e autorização.
 
 ### Limitações conhecidas (não declaradas como entregues)
 
-- Pedido de venda ainda não gera cobrança; não há expedição parcial, devolução nem canal externo.
+- Não há expedição parcial, devolução nem canal externo; parcelamento e taxas de canal ainda não existem.
 - ABC apenas por produto e sem exportação; sem cache/read model (consulta direta, adequada ao volume atual).
 - Aprovação visual do proprietário pendente (Plano §Fase 03).
+
+## 5. Lote ECOM-13 — Cobrança a partir do pedido de venda
+
+Reutiliza a autoridade financeira existente (`FinanceService.createCharge`): idempotência, timeline
+`CHARGE_CREATED` e outbox na mesma transação. Nenhum pagamento é processado; Stripe permanece desativado.
+
+**Migração aditiva `20261130130000_sales_order_charge`:** `Charge.salesOrderId` opcional com FK composta
+`(salesOrderId, orgId)`, `CHECK` de origem única (O.S. **ou** pedido) e índice único parcial
+`Charge_one_active_per_sales_order` (no máximo uma cobrança não cancelada por pedido).
+
+**Regras:** cliente obrigatório; valor e moeda = total e moeda do pedido (não vêm do cliente HTTP);
+pedido cancelado não é cobrado; o pedido é bloqueado (`FOR UPDATE`) na admissão para serializar
+pedidos concorrentes; a chave de idempotência é prefixada por organização e pedido porque
+`Charge.idempotencyKey` é única globalmente; pedido com cobrança ativa só pode ser cancelado depois de
+cancelar a cobrança no Financeiro; após cancelar a cobrança, uma nova pode ser gerada.
+
+`createCharge` ganhou os parâmetros opcionais `salesOrderId` e `currency`; chamadas existentes não mudam.
+
+| Evidência | Resultado |
+|---|---|
+| PostgreSQL: papéis, isolamento, cliente obrigatório, pedido cancelado, mesma chave ×2 + duas chaves diferentes em paralelo → 1 cobrança, valor 2.700 com frete, 1 evento outbox, bloqueio de cancelamento, nova cobrança após cancelar, índice parcial recusa inserção direta | 10/10 na suíte, repetido 3× |
+| API completa / integração real (36 suítes) | 1979 testes OK / 247 testes OK |
+| Fluxo navegador (390px, tema escuro): gerar cobrança com vencimento | Cobrança pendente exibida, link para Financeiro, 0 px de rolagem horizontal, sem erros de console ([captura](evidencias-ecom07/sales-orders-charged-390.jpg), [modal](evidencias-ecom07/sales-orders-charge-modal-390.jpg)) |
+| Banco após o fluxo | `Charge` 6480 BRL PENDING com `salesOrderId`; 1 `TimelineEvent` e 1 `OperationalOutboxEvent` `CHARGE_CREATED` |
+
+Nota de ambiente: a suíte `manual-runs-scope-postgres` falha se `NODE_ENV=development` ou
+`EXECUTION_MODE_DEFAULT=manual` estiverem exportados (reproduzido também na `main`); com o ambiente de
+teste padrão passa 7/7. Não é regressão; recomenda-se documentar essa dependência no guia de testes.

@@ -499,9 +499,19 @@ export class FinanceService {
     actorUserId?: string | null
     notes?: string | null
     serviceOrderId?: string | null
+    /** Sales order origin (ECOM-13). Eligibility is enforced by the caller's commercialAdmission. */
+    salesOrderId?: string | null
+    /** Explicit charge currency for origins that record their own currency (sales orders). */
+    currency?: string | null
     idempotencyKey?: string | null
   }) {
     this.assertAmountCents(input.amountCents)
+    if (input.serviceOrderId && input.salesOrderId) {
+      throw new BadRequestException('A cobrança deve ter uma única origem: O.S. ou pedido de venda.')
+    }
+    if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) {
+      throw new BadRequestException('Moeda inválida.')
+    }
     this.logCritical({
       level: 'log',
       action: 'CREATE_CHARGE_START',
@@ -541,6 +551,7 @@ export class FinanceService {
       dueDate: input.dueDate.toISOString(),
       notes: input.notes ?? null,
       serviceOrderId: input.serviceOrderId ?? null,
+      ...(input.salesOrderId ? { salesOrderId: input.salesOrderId, currency: input.currency ?? null } : {}),
     }
     const idem = await this.idempotency.begin({
       orgId: input.orgId,
@@ -574,7 +585,8 @@ export class FinanceService {
               status: 'PENDING',
               notes: input.notes ?? null,
               serviceOrderId: input.serviceOrderId ?? null,
-              ...(quoteTerms ? {currency:quoteTerms.currency} : {}),
+              salesOrderId: input.salesOrderId ?? null,
+              ...(quoteTerms ? {currency:quoteTerms.currency} : input.currency ? { currency: input.currency } : {}),
             },
             include: { customer: true },
           })

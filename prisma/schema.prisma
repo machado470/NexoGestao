@@ -712,6 +712,8 @@ model Charge {
   customerId         String
   idempotencyKey     String?         @unique
   serviceOrderId     String?
+  /// Pedido de venda de origem (ECOM-13). No máximo uma cobrança não cancelada por pedido (índice parcial).
+  salesOrderId       String?
   amountCents        Int
   currency           String          @default("BRL")
   status             ChargeStatus    @default(PENDING)
@@ -726,6 +728,7 @@ model Charge {
   customer           Customer        @relation(fields: [customerId], references: [id])
   org                Organization    @relation(fields: [orgId], references: [id])
   serviceOrder       ServiceOrder?   @relation(fields: [serviceOrderId], references: [id])
+  salesOrder         SalesOrder?     @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   payments           Payment[]
   timelineEvents     TimelineEvent[]
 
@@ -733,6 +736,7 @@ model Charge {
   @@index([customerId, createdAt])
   @@index([serviceOrderId, createdAt])
   @@index([orgId, status, dueDate])
+  @@index([salesOrderId, orgId])
 }
 
 model Payment {
@@ -1751,6 +1755,7 @@ model SalesOrder {
   lines            SalesOrderLine[]
   reservations     StockReservation[]
   movements        StockMovement[]
+  charges          Charge[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])

@@ -196,7 +196,24 @@ const salesOrderBase = z.object({
   cancelReason: z.string().nullable(),
   customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
 });
+export const salesOrderChargeInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  dueDate: z.string().datetime(),
+});
 export const salesOrderSchema = salesOrderBase.extend({
+  charges: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+        amountCents: cents,
+        currency,
+        dueDate: z.string(),
+        createdAt: z.string(),
+      })
+    )
+    .default([]),
   lines: z.array(
     z.object({
       id: z.string().uuid(),

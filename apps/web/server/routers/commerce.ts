@@ -20,6 +20,7 @@ import {
   expenseSchema,
   healthSchema,
   salesOrderInput,
+  salesOrderChargeInput,
   salesOrderSchema,
   salesOrdersSchema,
   salesOrderStatus,
@@ -156,6 +157,11 @@ export const commerceRouter = router({
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${input.id}/fulfill`, {}))
+    ),
+  chargeSalesOrder: adminProcedure
+    .input(salesOrderChargeInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/charge`, input))
     ),
   cancelSalesOrder: adminProcedure
     .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))

@@ -19,6 +19,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -40,6 +41,7 @@ import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
+import { FinanceService } from "../finance/finance.service";
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -70,6 +72,11 @@ export class CancelSalesOrderDto {
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
 }
 
+export class SalesOrderChargeDto {
+  @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
+  @IsDateString() dueDate!: string;
+}
+
 export class AbcQueryDto {
   @IsOptional() @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/) month?: string;
   @IsOptional() @IsIn(["revenue", "quantity", "margin"]) metric?:
@@ -83,6 +90,10 @@ export class AbcQueryDto {
 const orderInclude = {
   customer: { select: { id: true, name: true } },
   lines: { orderBy: { sku: "asc" } },
+  charges: {
+    orderBy: [{ createdAt: "desc" }],
+    select: { id: true, status: true, amountCents: true, currency: true, dueDate: true, createdAt: true },
+  },
   reservations: {
     orderBy: [{ productId: "asc" }],
     select: {
@@ -100,7 +111,10 @@ type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class SalesOrdersService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(
+    private readonly db: PrismaService,
+    private readonly finance: FinanceService,
+  ) {}
 
   private fingerprint(order: {
     customerId: string | null;
@@ -399,6 +413,13 @@ export class SalesOrdersService {
       if (status === "FULFILLED") {
         throw new ConflictException("Pedido já expedido. Registre uma devolução em vez de cancelar.");
       }
+      const charged = await tx.charge.findFirst({
+        where: { orgId, salesOrderId: id, status: { not: "CANCELED" } },
+        select: { id: true },
+      });
+      if (charged) {
+        throw new ConflictException("Cancele a cobrança do pedido no Financeiro antes de cancelar o pedido.");
+      }
       const active = await tx.stockReservation.findMany({
         where: { orgId, salesOrderId: id, releasedAt: null, consumedAt: null },
         orderBy: { productId: "asc" },
@@ -425,6 +446,55 @@ export class SalesOrdersService {
         },
       });
     });
+    return this.get(orgId, id);
+  }
+
+  /**
+   * ECOM-13: gera a cobrança do pedido pela autoridade financeira existente (FinanceService),
+   * herdando idempotência, timeline e outbox. Garantias: no máximo uma cobrança não cancelada
+   * por pedido (lock do pedido + índice parcial único), valor e moeda do pedido, cliente obrigatório.
+   */
+  async createCharge(orgId: string, actorUserId: string, id: string, input: SalesOrderChargeDto) {
+    const order = await this.db.salesOrder.findFirst({
+      where: { id, orgId },
+      select: { id: true, status: true, customerId: true, totalCents: true, currency: true },
+    });
+    if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
+    if (!order.customerId) {
+      throw new BadRequestException("Identifique o cliente do pedido antes de gerar a cobrança.");
+    }
+    if (order.totalCents < 1) throw new BadRequestException("Pedido sem valor a cobrar.");
+    const dueDate = new Date(input.dueDate);
+    if (Number.isNaN(dueDate.getTime())) throw new BadRequestException("Vencimento inválido.");
+    // Charge.idempotencyKey is globally unique: namespace by organization and order.
+    const idempotencyKey = `sales-order-charge:${orgId}:${id}:${input.entryKey}`;
+    try {
+      await this.finance.createCharge({
+        orgId,
+        customerId: order.customerId,
+        amountCents: order.totalCents,
+        currency: order.currency,
+        dueDate,
+        actorUserId,
+        notes: `Pedido de venda ${id.slice(0, 8).toUpperCase()}`,
+        salesOrderId: id,
+        idempotencyKey,
+        commercialAdmission: async (tx) => {
+          const status = await this.lockOrder(tx, orgId, id);
+          if (status === "CANCELED") throw new ConflictException("Pedido cancelado não pode ser cobrado.");
+          const active = await tx.charge.findFirst({
+            where: { orgId, salesOrderId: id, status: { not: "CANCELED" } },
+            select: { id: true },
+          });
+          if (active) throw new ConflictException("Este pedido já possui uma cobrança ativa.");
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") {
+        throw new ConflictException("Este pedido já possui uma cobrança ativa.");
+      }
+      throw error;
+    }
     return this.get(orgId, id);
   }
 
@@ -532,6 +602,14 @@ export class SalesOrdersController {
   }
   @Post(":id/fulfill") fulfill(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.fulfill(org, this.actor(user), id);
+  }
+  @Post(":id/charge") charge(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: SalesOrderChargeDto,
+  ) {
+    return this.service.createCharge(org, this.actor(user), id, body);
   }
   @Post(":id/cancel") cancel(
     @Org() org: string,

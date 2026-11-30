@@ -154,6 +154,21 @@ describe("sales orders boundary (ECOM-07/15)", () => {
     fetch.mockResolvedValue({ ...order, totalCents: -5 });
     await expect(caller.salesOrder({ id: orderId })).rejects.toThrow();
   });
+  it("forwards only entry key and due date when charging an order", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...order, charges: [{ id: orderId, status: "PENDING", amountCents: 2500, currency: "BRL", dueDate: "2026-12-15T12:00:00Z", createdAt: "2026-11-30T12:00:00Z" }] });
+    const result = await caller.chargeSalesOrder({
+      id: orderId, entryKey: "charge-key-01", dueDate: "2026-12-15T12:00:00.000Z", amountCents: 1, orgId: "forged",
+    } as any);
+    expect(result.charges[0].status).toBe("PENDING");
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe(`/commerce/sales-orders/${orderId}/charge`);
+    expect(JSON.parse(init!.body as string)).toEqual({ entryKey: "charge-key-01", dueDate: "2026-12-15T12:00:00.000Z" });
+    await expect(caller.chargeSalesOrder({ id: orderId, entryKey: "charge-key-01", dueDate: "amanhã" })).rejects.toThrow();
+    await expect(
+      commerceRouter.createCaller(context("MANAGER")).chargeSalesOrder({ id: orderId, entryKey: "charge-key-01", dueDate: "2026-12-15T12:00:00.000Z" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
   it("encodes ABC filters and rejects malformed months", async () => {
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({
