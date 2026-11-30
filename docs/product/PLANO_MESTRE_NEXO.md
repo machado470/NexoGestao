@@ -379,3 +379,16 @@ IDs ECOM-01–22 são referências de planejamento, não tickets implementados. 
 10. Expedição parcial/devolução, permissões, auditoria, falha de fila, restauração, rollback, regressão da jornada de serviços e responsividade aprovados com evidências.
 
 Nenhuma capacidade é considerada entregue por constar no planejamento. Cada PR precisa de escopo, aceite, testes executados, evidência, impacto, migração/rollback, permissões e revisão. Não incluir fotos com dados operacionais de terceiros no repositório. A atualização de 30/11 é documental; não constitui auditoria integral, execução de testes, validação das APIs, compra, cobrança, deploy ou alteração de código.
+
+### 10.5 Registro de execução — 30/11/2026
+
+Primeiro lote executado na branch `claude/nexogestao-plano-mestre-v2-j88nvq` com baseline, auditoria E0 dirigida e evidências em [docs/audits/2026/2026-11-30-e0-matriz-execucao.md](../audits/2026/2026-11-30-e0-matriz-execucao.md).
+
+| Item | Estado | Observação |
+|---|---|---|
+| E0 baseline (typecheck, API, Web, PostgreSQL, isolamento real, audit de dependências) | Validado localmente | Todos verdes antes e depois do lote |
+| ECOM-07 Pedidos de venda (reserva, expedição, cancelamento) | Validado localmente | Reutiliza `StockReservation`/`StockMovement`; migração aditiva; cenário QA 3 e 4 da §10.4 cobertos por teste PostgreSQL |
+| ECOM-15 Curva ABC por produto | Validado localmente | Origem = pedidos expedidos; cenário QA 9 parcialmente coberto (sem monitor/dashboard ainda) |
+| Aprovação visual do proprietário e homologação | Pendente | Não implantado; sem merge |
+
+Próximo lote recomendado: ECOM-13 (cobrança a partir do pedido de venda, reutilizando Charge/Payment) e ECOM-05 (fornecedores e compras com recebimento parcial idempotente).
