@@ -101,7 +101,7 @@ export function OrganizationAccessSection() {
   return (
     <AppSectionBlock
       title="Equipe e acessos"
-      subtitle="Consulte os membros e convide usuários com o papel adequado."
+      subtitle="Convide pessoas e gerencie os papéis de acesso ao sistema."
     >
       <Button
         type="button"
@@ -231,6 +231,10 @@ export function OrganizationAccessSection() {
                 onValueChange={value => setRole(value as Role)}
               />
             </AppField>
+            <p className="text-sm text-muted-foreground">
+              O papel de acesso define as permissões da pessoa no sistema. O
+              plano contratado define os recursos e limites da empresa.
+            </p>
             {invite.isError ? (
               <p role="alert" className="text-sm text-destructive">
                 {invite.error.message ||
