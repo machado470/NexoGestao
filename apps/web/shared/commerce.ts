@@ -36,6 +36,7 @@ export const productSchema = productInput
     variant: z.string().nullable(),
     onHand: z.number().int().min(0),
     reservedQuantity: z.number().int().min(0).default(0),
+    damagedQuantity: z.number().int().min(0).default(0),
     createdAt: z.string(),
   });
 export const productsSchema = z.object({
@@ -90,6 +91,7 @@ export const movementSchema = z.object({
   quantity: z.number().int().positive(),
   reason: z.string(),
   serviceOrderId: id.nullable(),
+  bucket: z.enum(["SELLABLE", "DAMAGED"]).default("SELLABLE"),
   createdAt: z.string(),
   product: z.object({ name: z.string(), sku: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }).optional(),
 });
@@ -476,3 +478,45 @@ export const salesMonitorSchema = z.object({
   unavailable: z.array(z.string()),
 });
 export type SalesMonitor = z.infer<typeof salesMonitorSchema>;
+
+// ECOM-04 — contagem, avariados e ajustes.
+export const stockBucket = z.enum(["SELLABLE", "DAMAGED"]);
+export const stockCountInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        expectedSellable: z.number().int().min(0).max(2147483647),
+        countedSellable: z.number().int().min(0).max(2147483647),
+        expectedDamaged: z.number().int().min(0).max(2147483647).optional(),
+        countedDamaged: z.number().int().min(0).max(2147483647).optional(),
+      })
+    )
+    .min(1)
+    .max(200),
+});
+export const stockDamageInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  kind: z.enum(["MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  productId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(1000000000),
+});
+export const stockAdjustmentSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["COUNT", "MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  reason: z.string(),
+  createdAt: z.string(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      bucket: stockBucket,
+      previousQuantity: z.number().int().min(0),
+      newQuantity: z.number().int().min(0),
+      product: z.object({ sku: z.string(), name: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }),
+    })
+  ),
+});
+export type StockAdjustment = z.infer<typeof stockAdjustmentSchema>;

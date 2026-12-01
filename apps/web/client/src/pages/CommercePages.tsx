@@ -38,6 +38,7 @@ import {
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
+import { StockAdjustActions } from "./StockAdjustActions";
 import {
   rawMaterialUnit,
   type Product,
@@ -66,8 +67,8 @@ export function integer(value: string, min = 0) {
     throw new Error(`Informe uma quantidade inteira a partir de ${min}.`);
   return n;
 }
-const materialUnitLabels = { KG: "kg", L: "L", M: "m" } as const;
-function materialQuantity(value: string, min = 0) {
+export const materialUnitLabels = { KG: "kg", L: "L", M: "m" } as const;
+export function materialQuantity(value: string, min = 0) {
   const match = /^(\d+)(?:[,.](\d{1,3}))?$/.exec(value.trim());
   const quantity = match
     ? Number(match[1]) * 1000 + Number((match[2] ?? "").padEnd(3, "0"))
@@ -77,7 +78,7 @@ function materialQuantity(value: string, min = 0) {
   return quantity;
 }
 
-function stockQuantity(count: number, unit?: Product["rawMaterialUnit"]) {
+export function stockQuantity(count: number, unit?: Product["rawMaterialUnit"]) {
   if (!unit) return String(count);
   return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 3 }).format(count / 1000);
 }
@@ -524,6 +525,10 @@ export function InventoryPage() {
                             <dt className={muted}>Reservado</dt>
                             <dd>{stockQuantity(p.reservedQuantity, p.rawMaterialUnit)}</dd>
                           </div>
+                          <div>
+                            <dt className={muted}>Avariado (fora da venda)</dt>
+                            <dd>{stockQuantity(p.damagedQuantity, p.rawMaterialUnit)}</dd>
+                          </div>
                         </dl>
                         <dl className="grid grid-cols-2 gap-2 text-sm">
                           <div>
@@ -545,6 +550,7 @@ export function InventoryPage() {
                             <ArrowUpFromLine className="mr-2 h-4 w-4" />
                             Saída
                           </Button>
+                          <StockAdjustActions product={p} onSaved={saved} />
                         </div>
                       </>
                     )}
@@ -591,6 +597,11 @@ export function InventoryPage() {
                       {m.direction === "IN" ? "+" : "−"}
                       {stockQuantity(m.quantity, m.product?.rawMaterialUnit)}{m.product?.rawMaterialUnit ? ` ${materialUnitLabels[m.product.rawMaterialUnit]}` : ""} · {m.product?.name ?? "Produto"}
                     </strong>
+                    {m.bucket === "DAMAGED" ? (
+                      <span className="inline-block rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">
+                        Saldo avariado
+                      </span>
+                    ) : null}
                     <p className={`${muted} break-words`}>{m.reason}</p>
                     <p className={muted}>
                       {formatOrganizationDate(

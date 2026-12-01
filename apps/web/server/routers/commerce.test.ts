@@ -248,3 +248,32 @@ describe("sales monitor boundary (ECOM-14)", () => {
     await expect(caller.salesMonitor()).rejects.toThrow();
   });
 });
+
+describe("stock adjustments boundary (ECOM-04)", () => {
+  const productId = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const adjustment = {
+    id: productId, kind: "COUNT", reason: "Inventário", createdAt: "2026-12-01T12:00:00Z",
+    lines: [{ productId, bucket: "SELLABLE", previousQuantity: 10, newQuantity: 8, product: { sku: "CABO", name: "Cabo", rawMaterialUnit: null } }],
+  };
+  it("is ADMIN-only and forwards only the counted values", async () => {
+    await expect(
+      commerceRouter.createCaller(context("STAFF")).countStock({ entryKey: "count-0001", reason: "x".repeat(3), lines: [{ productId, expectedSellable: 1, countedSellable: 1 }] })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(adjustment);
+    await caller.countStock({
+      entryKey: "count-0001", reason: "Inventário", orgId: "forged",
+      lines: [{ productId, expectedSellable: 10, countedSellable: 8, onHand: 999 }],
+    } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe("/commerce/stock-counts");
+    expect(JSON.parse(init!.body as string)).toEqual({
+      entryKey: "count-0001", reason: "Inventário", lines: [{ productId, expectedSellable: 10, countedSellable: 8 }],
+    });
+    await expect(caller.countStock({ entryKey: "count-0002", reason: "Inventário", lines: [{ productId, expectedSellable: -1, countedSellable: 1 }] })).rejects.toThrow();
+    await expect(caller.adjustDamagedStock({ entryKey: "dmg-00001", reason: "Queda", kind: "DELETE" as any, productId, quantity: 1 })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...adjustment, lines: [{ ...adjustment.lines[0], bucket: "LOST" }] });
+    await expect(caller.adjustDamagedStock({ entryKey: "dmg-00001", reason: "Queda", kind: "MARK_DAMAGED", productId, quantity: 1 })).rejects.toThrow();
+  });
+});

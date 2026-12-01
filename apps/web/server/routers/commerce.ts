@@ -22,6 +22,9 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  stockCountInput,
+  stockDamageInput,
+  stockAdjustmentSchema,
   salesMonitorSchema,
   supplierInput,
   supplierSchema,
@@ -250,6 +253,19 @@ export const commerceRouter = router({
   salesMonitor: adminProcedure.query(async ({ ctx }) =>
     salesMonitorSchema.parse(await read(ctx, "sales-monitor"))
   ),
+  stockAdjustments: adminProcedure.query(async ({ ctx }) =>
+    z.array(stockAdjustmentSchema).parse(await read(ctx, "stock-adjustments"))
+  ),
+  countStock: adminProcedure
+    .input(stockCountInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-counts", input))
+    ),
+  adjustDamagedStock: adminProcedure
+    .input(stockDamageInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-damage", input))
+    ),
   salesAbc: adminProcedure
     .input(
       z.object({
