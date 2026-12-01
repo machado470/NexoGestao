@@ -45,15 +45,21 @@ export function packageEstimate(
   let weight = 0n;
   let volumeMm3 = 0n;
   let maxSideMm = 0;
+  let weighed = 0;
+  let measured = 0;
   const missingWeight = new Set<string>();
   const missingDimensions = new Set<string>();
   const add = (item: Physical, quantity: number) => {
     if (item.weightGrams === null) missingWeight.add(item.sku);
-    else weight += BigInt(item.weightGrams) * BigInt(quantity);
+    else {
+      weight += BigInt(item.weightGrams) * BigInt(quantity);
+      weighed++;
+    }
     if (item.lengthMm === null || item.widthMm === null || item.heightMm === null) missingDimensions.add(item.sku);
     else {
       volumeMm3 += BigInt(item.lengthMm) * BigInt(item.widthMm) * BigInt(item.heightMm) * BigInt(quantity);
       maxSideMm = Math.max(maxSideMm, item.lengthMm, item.widthMm, item.heightMm);
+      measured++;
     }
   };
   let units = 0;
@@ -68,9 +74,10 @@ export function packageEstimate(
   const safe = (value: bigint) => (value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null);
   return {
     units,
-    weightGrams: safe(weight),
+    // null (not 0) when no pending item has the data: nothing is invented.
+    weightGrams: weighed ? safe(weight) : null,
     /** Sum of item volumes in cm³ (rounded up); real boxes add packaging space. */
-    volumeCm3: safe((volumeMm3 + 999n) / 1000n),
+    volumeCm3: measured ? safe((volumeMm3 + 999n) / 1000n) : null,
     maxSideMm: maxSideMm || null,
     complete: units > 0 && missingWeight.size === 0 && missingDimensions.size === 0,
     missingWeight: [...missingWeight].sort(),

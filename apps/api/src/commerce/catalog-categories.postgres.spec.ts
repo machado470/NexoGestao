@@ -54,6 +54,9 @@ describe("catalog helpers (ECOM-01/11)", () => {
     });
     expect(packageEstimate([{ ...item("CABO", 200, [100, 100, 50]), pending: 1, kind: "SIMPLE", components: [] }]).complete).toBe(true);
     expect(packageEstimate([]).complete).toBe(false);
+    expect(packageEstimate([{ ...item("SEM-DADOS", null, null), pending: 2, kind: "SIMPLE", components: [] }])).toMatchObject({
+      weightGrams: null, volumeCm3: null, maxSideMm: null, complete: false, missingWeight: ["SEM-DADOS"],
+    });
   });
 });
 
