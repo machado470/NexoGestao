@@ -1,6 +1,7 @@
 import {serviceQuotesRouter} from "./routers/service-quotes";
 import {serviceCatalogRouter} from "./routers/service-catalog";
 import { commerceRouter } from "./routers/commerce";
+import { posRouter } from "./routers/pos";
 import { serviceAcceptanceRouter } from './routers/service-acceptance';
 import { getSessionCookieOptions } from "./_core/cookies";
 import { withoutSessionTokens } from "./_core/sessionTokens";
@@ -45,6 +46,7 @@ export const appRouter = router({
   nexo: nexoProxyRouter,
 
   commerce: commerceRouter,
+  pos: posRouter,
   serviceCatalog: serviceCatalogRouter,
   serviceQuotes: serviceQuotesRouter,
   finance: financeRouter,

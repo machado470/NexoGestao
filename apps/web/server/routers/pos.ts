@@ -1,0 +1,42 @@
+import { z } from "zod";
+import { rolesProcedure, router } from "../_core/trpc";
+import { nexoFetch } from "../_core/nexoClient";
+import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
+import {
+  cashMovementInput,
+  cashSessionListSchema,
+  cashSessionSchema,
+  closeCashSessionInput,
+  currentSessionSchema,
+  openCashSessionInput,
+  posProductSchema,
+  posSaleInput,
+  posSaleSchema,
+} from "../../shared/pos";
+
+/** ECOM-20 — PDV. Operators: ADMIN, MANAGER and STAFF (own session); supervisors: ADMIN and MANAGER. Never an orgId. */
+const operatorProcedure = rolesProcedure(["MANAGER", "STAFF"]);
+const supervisorProcedure = rolesProcedure(["MANAGER"]);
+
+const read = async (ctx: any, path: string) => unwrapNexoApiResponse(await nexoFetch(ctx, `/commerce/pos/${path}`, { method: "GET" }));
+const write = async (ctx: any, path: string, input: unknown) =>
+  unwrapNexoApiResponse(await nexoFetch(ctx, `/commerce/pos/${path}`, { method: "POST", body: JSON.stringify(input) }));
+
+export const posRouter = router({
+  products: operatorProcedure
+    .input(z.object({ q: z.string().trim().max(120).default("") }))
+    .query(async ({ ctx, input }) => z.array(posProductSchema).parse(await read(ctx, `products?${new URLSearchParams({ q: input.q })}`))),
+  currentSession: operatorProcedure.query(async ({ ctx }) => currentSessionSchema.parse(await read(ctx, "session"))),
+  openSession: operatorProcedure.input(openCashSessionInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session", input))),
+  recordMovement: operatorProcedure.input(cashMovementInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session/movements", input))),
+  sell: operatorProcedure.input(posSaleInput).mutation(async ({ ctx, input }) => posSaleSchema.parse(await write(ctx, "sales", input))),
+  closeSession: operatorProcedure
+    .input(closeCashSessionInput)
+    .mutation(async ({ ctx, input: { sessionId, ...input } }) => cashSessionSchema.parse(await write(ctx, `sessions/${encodeURIComponent(sessionId)}/close`, input))),
+  sessionReport: operatorProcedure
+    .input(z.object({ sessionId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => cashSessionSchema.parse(await read(ctx, `sessions/${encodeURIComponent(input.sessionId)}`))),
+  sessions: supervisorProcedure
+    .input(z.object({ status: z.enum(["OPEN", "CLOSED"]).optional() }))
+    .query(async ({ ctx, input }) => cashSessionListSchema.parse(await read(ctx, `sessions${input.status ? `?status=${input.status}` : ""}`))),
+});

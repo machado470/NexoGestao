@@ -4,6 +4,8 @@ export type Permission =
   | 'catalog:read'
   | 'catalog:manage'
   | 'inventory:manage'
+  | 'pos:operate'
+  | 'pos:supervise'
   | 'fiscal:manage'
   | 'financial-health:read'
   | 'customers:create'
@@ -31,7 +33,7 @@ export type Permission =
 const rolePermissions: Record<Role, Permission[]> = {
   ADMIN: [
     'catalog:read', 'catalog:manage',
-    'inventory:manage', 'fiscal:manage', 'financial-health:read',
+    'inventory:manage', 'fiscal:manage', 'financial-health:read', 'pos:operate', 'pos:supervise',
     'customers:create',
     'customers:read',
     'customers:update',
@@ -55,7 +57,7 @@ const rolePermissions: Record<Role, Permission[]> = {
     'settings:manage',
   ],
   MANAGER: [
-    'catalog:read', 'catalog:manage',
+    'catalog:read', 'catalog:manage', 'pos:operate', 'pos:supervise',
     'customers:create',
     'customers:read',
     'customers:update',
@@ -75,7 +77,7 @@ const rolePermissions: Record<Role, Permission[]> = {
     'reports:export',
   ],
   STAFF: [
-    'catalog:read',
+    'catalog:read', 'pos:operate',
     'customers:read',
     'customers:create',
     'customers:update',

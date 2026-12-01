@@ -3,7 +3,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import cookie from "cookie";
 import type { TrpcContext } from "./context";
-import { isAdminRole } from "./roles";
+import { isAdminRole, normalizeRole } from "./roles";
 import { upstreamErrorDetails } from "./nexoClient";
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -90,3 +90,20 @@ export const adminProcedure = t.procedure.use(
     });
   })
 );
+
+/** Procedure limited to the given roles (role from the validated session; ADMIN always allowed). */
+export const rolesProcedure = (roles: readonly string[]) =>
+  t.procedure.use(
+    t.middleware(async (opts) => {
+      const { ctx, next } = opts;
+      const token = readTokenFromCtx(ctx);
+      if (!token || ctx.user?.validated !== true) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      }
+      const role = normalizeRole(ctx.user?.role);
+      if (!role || (role !== "ADMIN" && !roles.includes(role))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Sem permissão para esta operação." });
+      }
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    })
+  );
