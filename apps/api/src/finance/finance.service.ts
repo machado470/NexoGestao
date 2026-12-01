@@ -2,6 +2,7 @@ import {isQuoteTermsError,quoteTermsMessage,quoteChargeTerms} from "../common/qu
 import { isBillableTreatment, isReturnBillingBlock, ReturnBillingBlockedException } from '../common/billing-treatment'
 import { refundedAmount } from '../common/finance/refunded-amount'
 import { posReceiptTotals, posReceiptsByMonth } from '../common/finance/pos-receipts'
+import { kpiSource, ledgerByMonth, ledgerTotals } from '../common/finance/receipt-ledger'
 import {
   BadRequestException,
   ConflictException,
@@ -236,9 +237,16 @@ export class FinanceService {
       }),
     ])
 
-    const paidAmountCents = (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId })
+    // ADR 0005 phase 2: once an ADMIN switched after a clean reconciliation, totals come from the receipts ledger.
+    const source = await kpiSource(this.prisma, orgId)
+    const legacyPaid = (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId })
     // ADR 0005 phase 1: POS receipts composed read-only, with their origin (never Charge/Payment, never double counted).
-    const pos = await posReceiptTotals(this.prisma, orgId)
+    const legacyPos = await posReceiptTotals(this.prisma, orgId)
+    const ledger = source === 'LEDGER' ? await ledgerTotals(this.prisma, orgId) : null
+    const paidAmountCents = ledger ? ledger.CHARGES.netCents : legacyPaid
+    const pos = ledger
+      ? { ...legacyPos, receivedCents: ledger.POS.receivedCents, refundedCents: ledger.POS.refundedCents, netCents: ledger.POS.netCents }
+      : legacyPos
     return {
       openCount: openAgg._count._all ?? 0,
       openAmountCents: openAgg._sum.amountCents ?? 0,
@@ -252,6 +260,7 @@ export class FinanceService {
         { origin: 'POS' as const, netCents: pos.netCents },
       ],
       totalReceivedAmountCents: paidAmountCents + pos.netCents,
+      kpiSource: source,
     }
   }
 
@@ -1499,6 +1508,18 @@ export class FinanceService {
     }
     // ADR 0005 phase 1: POS receipts per month, separate fields (existing fields stay charge-only) plus the total.
     const pos = await posReceiptsByMonth(this.prisma, orgId)
+    // ADR 0005 phase 2: ledger-sourced series once switched (identical values after a clean reconciliation).
+    if ((await kpiSource(this.prisma, orgId)) === 'LEDGER') {
+      const ledger = await ledgerByMonth(this.prisma, orgId)
+      return [...ledger.keys()].sort().map(month => {
+        const m = ledger.get(month)!
+        return {
+          month, amountCents: m.CHARGES.receivedCents, refundedAmountCents: m.CHARGES.refundedCents, netAmountCents: m.CHARGES.netCents,
+          posAmountCents: m.POS.receivedCents, posRefundedAmountCents: m.POS.refundedCents, posNetAmountCents: m.POS.netCents,
+          totalNetAmountCents: m.CHARGES.netCents + m.POS.netCents, kpiSource: 'LEDGER' as const,
+        }
+      })
+    }
     return [...new Set([...Object.keys(months), ...Object.keys(refundedMonths), ...pos.keys()])].sort().map(month => {
       const netAmountCents = (months[month] ?? 0) - (refundedMonths[month] ?? 0)
       const posMonth = pos.get(month) ?? { receivedCents: 0, refundedCents: 0 }
