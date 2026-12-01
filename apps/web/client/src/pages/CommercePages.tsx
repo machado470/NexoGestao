@@ -1654,6 +1654,23 @@ function AbcSection() {
     transientReadOptions
   );
   const data: AbcReport | undefined = report.data;
+  const utils = trpc.useUtils();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportError("");
+    try {
+      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric });
+      const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
+      Object.assign(document.createElement("a"), { href: url, download: file.filename }).click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError("Não foi possível exportar a curva ABC. Tente novamente.");
+    } finally {
+      setExporting(false);
+    }
+  };
   const format = (value: number) =>
     !data
       ? ""
@@ -1709,6 +1726,10 @@ function AbcSection() {
           />
         ) : data ? (
           <>
+            <Button variant="outline" disabled={exporting} onClick={() => void exportCsv()}>
+              {exporting ? "Exportando…" : "Exportar CSV"}
+            </Button>
+            {exportError ? <p role="alert" className="text-sm text-[var(--danger)]">{exportError}</p> : null}
             <p className={muted}>
               Total {format(data.total)} · {data.month} ({data.timezone})
               {data.excludedOtherCurrencyOrders

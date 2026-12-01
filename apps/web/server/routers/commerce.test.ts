@@ -396,3 +396,16 @@ describe("pick location boundary (ECOM-19)", () => {
     await expect(caller.pickingQueue()).rejects.toThrow();
   });
 });
+
+describe("ABC export boundary (ECOM-15)", () => {
+  it("is ADMIN-only, encodes filters and validates the file name", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).exportSalesAbc({ metric: "revenue" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ filename: "curva-abc-2026-12-margin.csv", csv: "posicao;classe\r\n" });
+    await caller.exportSalesAbc({ month: "2026-12", metric: "margin" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc/export?metric=margin&month=2026-12");
+    fetch.mockResolvedValue({ filename: "../../etc/passwd", csv: "" });
+    await expect(caller.exportSalesAbc({ metric: "revenue" })).rejects.toThrow();
+  });
+});
