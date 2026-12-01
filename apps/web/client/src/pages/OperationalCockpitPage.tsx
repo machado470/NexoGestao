@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import type { AppRouter } from "../../../server/routers";
+import { OutboxHealthSection } from "./OutboxHealthSection";
 
 export type TenantFactStatus =
   | "available"
@@ -109,6 +110,8 @@ export default function OperationalCockpitPage() {
           </div>
         </>
       ) : null}
+
+      <OutboxHealthSection />
     </AppPageShell>
   );
 }
