@@ -366,8 +366,8 @@ export class PurchasesService {
   }
 
   private async lock(tx: Prisma.TransactionClient, orgId: string, id: string) {
-    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string }>>`
-      SELECT status, "supplierId" FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string; currency: string }>>`
+      SELECT status, "supplierId", currency FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
     `;
     if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
     return order;
@@ -461,7 +461,7 @@ export class PurchasesService {
           await recordCostRevision(tx, {
             orgId, productId: line.productId, kind: product.kind, previousCostCents: product.costCents, costCents: averageCost,
             source: "RECEIPT", actorUserId, purchaseReceiptId: receipt.id,
-            reason: `${quantity} un. a ${line.unitCostCents} centavos`,
+            reason: `${quantity} un. a ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: order.currency }).format(line.unitCostCents / 100)}`,
           });
           await tx.purchaseReceiptLine.create({ data: { orgId, receiptId: receipt.id, lineId: line.id, quantity } });
           await tx.stockMovement.create({

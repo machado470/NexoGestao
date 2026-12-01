@@ -120,6 +120,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ["MANUAL_EDIT", 1500, 1400],
     ]);
     expect(chain[1].purchaseReceiptId).toBe(receipt.receipts[0].id);
+    expect(chain[1].reason).toBe("10 un. a R$\u00a020,00");
     expect(chain.at(-1)!.costCents).toBe(await cost());
     // Historical margins are untouched by later cost changes.
     const lines = await db.salesOrderLine.findMany({ where: { orgId: org, productId: product.id }, orderBy: { unitCostCents: "asc" } });
