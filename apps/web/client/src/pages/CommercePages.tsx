@@ -699,7 +699,7 @@ export function InventoryPage() {
           <Field
             label="SKU do produto pai"
             required
-            pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+            pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
             maxLength={64}
             value={productForm.values.parentSku}
             onChange={e => productForm.edit("parentSku", e.target.value)}
@@ -708,7 +708,7 @@ export function InventoryPage() {
         <Field
           label={productForm.values.kind === "PARENT" ? "SKU de referência" : "SKU"}
           required
-          pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+          pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
           maxLength={64}
           value={productForm.values.sku}
           onChange={e => productForm.edit("sku", e.target.value)}
