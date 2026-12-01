@@ -403,8 +403,9 @@ PR #1246 mergeada na `main` (`2a7f6fa`).
 | ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
 | ECOM-04 Contagem, avariados e ajustes | Validado localmente | Mesma autoridade (`onHand` vendável, `damagedQuantity` avariado); ajustes nunca descobrem reservas; contagem com concorrência otimista; devoluções avariadas entram no saldo de avariados |
 | ECOM-16 Indicadores comerciais (prévia `/commercial-insights`) | Validado localmente · **aguarda aprovação visual** | Registradas, expedidas, recebidas e devolvidas por datas próprias; série diária real; estoque vendável × avariado; ABC. Não altera o `/executive-dashboard` |
+| ECOM-18 Sugestão de reposição explicável | Validado localmente | Demanda real por saídas de venda/O.S./kit líquidas de devoluções; prazo do fornecedor ativo; compras abertas descontadas; fórmula por item; nunca compra automaticamente |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Detalhes e evidências: §9–10 da matriz. Validação completa após ECOM-04/16: typecheck, build, 103 migrações do zero sem drift, API 2002 testes, Web 1481 testes, integração real 36 suítes/247 testes.
+Detalhes e evidências: §9–11 da matriz. Validação final após o último commit de código: typecheck, build, 103 migrações do zero sem drift, API 232 suítes/2007 testes, Web 1482 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): ECOM-02 (atributos e variações com importação CSV validada) e ECOM-18 (cobertura de estoque e sugestão de reposição explicável usando prazo do fornecedor e vendas expedidas). Dependem de decisão do proprietário: integração dos indicadores ao `/executive-dashboard`, ADR de contas a pagar, marketplace piloto (ECOM-08/09) e provedor fiscal (ECOM-10).
+Próximo lote recomendado (independente de aprovações pendentes): ECOM-02 (atributos e variações com importação CSV validada) e ECOM-11 (fila de separação e expedição parcial sobre as reservas existentes). Dependem de decisão do proprietário: integração dos indicadores ao `/executive-dashboard`, ADR de contas a pagar, marketplace piloto (ECOM-08/09) e provedor fiscal (ECOM-10).

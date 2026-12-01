@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12/14/04/16)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12/14/04/16/18)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -59,7 +59,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
-| ECOM-18 Rentabilidade/reposição | Pendente | Margem por SKU calculável; prazo de entrega por fornecedor agora registrado (base para cobertura/reposição) | ECOM-14 |
+| ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
 | ECOM-19 WMS/lotes | Pendente | Conforme segmento | ECOM-04 |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
@@ -299,6 +299,8 @@ mês sem dados mostra estado vazio explícito, sem barras de zero. Paleta das s�
 | Web | 152 arquivos, 1481 testes |
 | Integração real (PG + Redis), APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 
+Números finais após ECOM-18 estão na §11.
+
 Capturas (dados fictícios): indicadores [desktop claro](evidencias-ecom04-16/insights-light-1440.jpg),
 [desktop escuro](evidencias-ecom04-16/insights-dark-1440.jpg), [mobile claro](evidencias-ecom04-16/insights-light-390.jpg),
 [mobile escuro](evidencias-ecom04-16/insights-dark-390.jpg), [mês sem dados](evidencias-ecom04-16/insights-empty-month-1920.jpg);
@@ -311,3 +313,35 @@ definição, gráfico diário e cartões de estoque/ABC) e decidir se e como os 
 
 **Rollback:** reverter os commits; a migração ECOM-04 é aditiva. Antes de remover `damagedQuantity` em um banco com
 uso, reconciliar avariados existentes (não descartar histórico de movimentações).
+
+## 11. Lote ECOM-18 — Sugestão de reposição explicável (01/12/2026)
+
+`GET /commerce/restock?windowDays=&reviewDays=` e seção "Sugestão de reposição" em `/purchases`, somente leitura e
+sem migração. **Nenhuma compra é criada automaticamente** (o contrato fixa `automaticPurchases: false`).
+
+**Definições:** demanda = saídas vendáveis por pedidos de venda, O.S. e retiradas de kit dentro da janela, menos
+devoluções vendáveis; ajustes manuais, contagens, avariados e consumo fora da janela não contam. Disponível =
+vendável − reservado. Prazo = menor prazo entre fornecedores **ativos** do SKU (ausente é declarado e considerado
+0 dia). Compras abertas (aguardando ou parcialmente recebidas) são descontadas; canceladas não.
+`sugerido = max(0, ⌈média diária × (prazo + revisão)⌉ + mínimo − disponível − em compra aberta)`. Cada item devolve
+as entradas e o cálculo em texto (separador decimal pt-BR) e uma situação: ruptura, cobertura menor que o prazo,
+abaixo do mínimo, suficiente ou sem consumo.
+
+| Evidência | Resultado |
+|---|---|
+| `restock.postgres.spec.ts`: fórmula, classificação, prazo ausente, separador decimal, origens excluídas da demanda (manual, ajuste, avariado, fora da janela), fornecedor inativo ignorado, compra cancelada ignorada, janela curta, isolamento, parâmetros inválidos | 5/5 |
+| Conferência com dados fictícios | Sem necessidade real, a seção informa "Nenhum produto precisa de reposição" (nada inventado). Após uma venda fictícia expedida: DISJUNTOR 37 un./30 dias, disponível 3, prazo 10 → sugerido 23 (conferido à mão) |
+| `/purchases` 320–1920 × claro/escuro | 0 px de rolagem horizontal; sem erros de console ([JSON](evidencias-ecom04-16/responsividade-restock.json)) |
+
+Capturas: [desktop claro](evidencias-ecom04-16/restock-light-1440.jpg), [desktop escuro](evidencias-ecom04-16/restock-dark-1440.jpg),
+[mobile claro](evidencias-ecom04-16/restock-light-390.jpg), [mobile escuro](evidencias-ecom04-16/restock-dark-390.jpg).
+
+### Validação final da branch (após o último commit de código)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| 103 migrações do zero, `migrate status` atualizado, drift 0, migrações × schema 0 | OK |
+| API (unitários + 16 suítes PostgreSQL) | 232 suítes, 2007 testes |
+| Web | 152 arquivos, 1482 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
