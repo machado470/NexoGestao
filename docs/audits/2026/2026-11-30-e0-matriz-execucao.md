@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19 e exportação ABC)
+## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente e saúde da Outbox)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -56,13 +56,13 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial | Por produto, mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções; **exportação CSV em 03/12 (§17)**. Faltam dimensões categoria, cliente, canal e anúncio | ECOM-01 (categorias), ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **dimensão cliente nova em 04/12** | Por produto e **por cliente** (§18), mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação cliente × produto, CSV por dimensão (§17–18). Faltam dimensões categoria, canal e anúncio | ECOM-01 (categorias), ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 03/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
-| ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
+| ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 04/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
 Planos comerciais (E1 "quatro planos"): estrutura **existente** — `PlanName` FREE/STARTER/PRO/BUSINESS e
@@ -524,3 +524,73 @@ primeira versão falhava em silêncio e foi corrigida antes do commit. O BFF val
 
 Validação após este último commit de código: typecheck, build, 108 migrações sem drift, API 236 suítes/2032 testes,
 Web 152 arquivos/1488 testes, integração real 36 suítes/247 testes.
+
+## 18. Curva ABC por cliente (ECOM-15, 04/12/2026)
+
+Seletor "Classificar: Produtos | Clientes" na seção Curva ABC. Reutiliza `classifyAbc` (mesma política 80/15/5
+configurável, mesmo mês civil no fuso da empresa, mesma moeda, devoluções abatidas, custo histórico gravado na linha
+do pedido). Pedidos sem cliente formam a linha **"Vendas sem cliente identificado"**, exibida e exportada à parte e
+**sem classe** — classificá-la distorceria a curva. A resposta traz `reconciliation`: total por cliente identificado
++ sem cliente = total por produto, nas três métricas; a tela mostra "Conferido" ou "Atenção". CSV por dimensão
+(`curva-abc-clientes-AAAA-MM-métrica.csv`).
+
+**Achado de desempenho corrigido antes do commit.** A primeira versão agregava em SQL com `l."orgId" = o."orgId"` no
+join; com estatísticas desatualizadas o planejador usava só o índice por empresa em cada pedido (≈2,7 s para 6.000
+linhas, crescimento quadrático). Um índice extra `(orgId, salesOrderId)` não resolveu. A correção junta as linhas
+apenas por `salesOrderId` — o isolamento continua garantido pela FK composta `SalesOrderLine_salesOrderId_orgId_fkey`
+(inserção cruzada entre empresas recusada no teste) — e busca os nomes dos clientes depois da agregação: ≈18 ms.
+Migração aditiva `20261204090000_sales_order_fulfilled_index` (`SalesOrder(orgId, status, fulfilledAt)`).
+
+| Evidência | Resultado |
+|---|---|
+| `abc-customer.postgres.spec.ts`: classificação, linha sem cliente, conciliação nas 3 métricas, limites, custo histórico após edição, CSV, papéis, isolamento, 6.000 linhas < 1,5 s | 4/4 |
+| BFF: dimensão validada, nome de arquivo `curva-abc-(clientes-)?…` | OK |
+| Navegador, mês 2026-11 com dados fictícios: clientes R$ 371,90 + sem cliente R$ 2.518,20 = produtos R$ 2.890,10 | Conferido; 0 px de rolagem em 12 combinações ([JSON](evidencias-ecom15-21/responsividade-abc-customer.json), [claro 1440](evidencias-ecom15-21/abc-customer-light-1440.jpg), [escuro 390](evidencias-ecom15-21/abc-customer-dark-390.jpg)) |
+
+**Limitações:** a FK composta do pedido impede excluir cliente com pedidos, então todo identificador agregado tem
+nome; não há agrupamento por documento (dois cadastros do mesmo CPF contam separados) nem por grupo econômico. **Rollback:** reverter os commits `82bcf5c` e `29d245b`; o
+índice é aditivo e pode permanecer.
+
+## 19. Saúde da Outbox por empresa (ECOM-21, 04/12/2026)
+
+Reutiliza `OperationalOutboxEvent` e os limites do worker existente (`OUTBOX_LOCK_TIMEOUT_MS`, `OUTBOX_MAX_ATTEMPTS`,
+mais `OUTBOX_DELAY_ALERT_MS`, padrão 5 min). A telemetria global de filas (`/internal/operations/*`) continua
+bloqueada para administradores de empresa; o painel foi acrescentado ao `TenantOperationsController` já escopado pela
+empresa do token, sem painel paralelo:
+
+- `GET v1/operations/outbox` (ADMIN, `orgId` sempre da sessão): totais por situação, **interrompidos** (PROCESSING com
+  lock vencido), **atrasados** (PENDING/RETRY disponíveis há mais que o limite), eventos com novas tentativas, maior
+  número de tentativas, maior espera, **último processamento bem-sucedido** da empresa, quebra por tipo e lista
+  paginada (30 por página).
+- Filtros validados: período (padrão 7 dias, máximo 31), tipo (`^[A-Z][A-Z0-9_]{0,79}$`) e situação (inclui as
+  derivadas Interrompido/Atrasado); entrada inválida devolve 400.
+- **Dados sensíveis:** seleção explícita de campos — payload, chave de idempotência, autor, correlação e dono do lock
+  nunca são lidos. `lastError` é sanitizado na leitura pela mesma função do worker (`sanitizeOutboxError`, extraída
+  para `outbox-sanitize.ts`), que passou a remover também o token após `Authorization: Bearer` e URLs com credenciais
+  por inteiro — antes, nesse formato, o token sobrevivia.
+- **Somente leitura:** não há reenvio; o painel informa que novas tentativas são feitas pelo processador existente.
+- BFF `operations.tenantOutbox` (adminProcedure) com contrato de saída estrito que recusa payload, idempotencyKey,
+  lockedBy, orgId ou `readOnly: false`. Seção "Fila de eventos (Outbox)" no Cockpit Operacional (`/cockpit/operations`).
+
+| Evidência | Resultado |
+|---|---|
+| `tenant-outbox-health.postgres.spec.ts`: contagens, interrompido × lock recente, atrasado × aguardando, último sucesso fora do período, quebra por tipo, ausência de payload/identificadores, erros redigidos, filtros e 400, papéis (5 recusados), isolamento por empresa | 5/5 |
+| `tenant-operations.controller.spec.ts`: `orgId` falsificado ignorado | OK |
+| BFF `operational-outbox.contract.test.ts` e `OutboxHealthSection.test.ts` | 14 + 3 testes |
+| API real + navegador com 5 eventos fictícios (removidos depois; worker desligado durante a captura para estados estáveis): sem vazamento de token, e-mail, URL ou dono do lock; filtro "Processamento interrompido" | Conferido; 0 px de rolagem em 12 combinações ([JSON](evidencias-ecom15-21/responsividade-outbox.json), [claro 1440](evidencias-ecom15-21/outbox-light-1440.jpg), [escuro 390](evidencias-ecom15-21/outbox-dark-390.jpg), [filtro](evidencias-ecom15-21/outbox-filter-stalled-390.jpg)) |
+
+**Limitações:** as consultas usam o índice `(orgId, status, availableAt)`; para volumes muito grandes de eventos por
+empresa pode valer um índice `(orgId, createdAt)` — não criado sem medição. Sem painel por conector externo (nenhum
+ativo) nem alertas ativos. Erros gravados antes da correção do sanitizador são redigidos na leitura.
+**Rollback:** reverter `5c70937` e `2256a8a`; sem migração.
+
+### Validação final do lote (04/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build API e Web | OK |
+| 109 migrações aplicadas do zero; drift em banco novo, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 242 suítes, 2065 testes |
+| Web | 154 arquivos, 1503 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |

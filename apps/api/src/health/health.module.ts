@@ -16,12 +16,13 @@ import { OutboxModule } from '../outbox/outbox.module'
 import { BillingModule } from '../billing/billing.module'
 import { DashboardModule } from '../dashboard/dashboard.module'
 import { TenantOperationsController } from './tenant-operations.controller'
+import { TenantOutboxHealthService } from './tenant-outbox-health.service'
 import { TenantOperationsService } from './tenant-operations.service'
 
 @Module({
   imports: [WhatsAppMetricsModule, PrismaModule, QueueModule, NotificationsModule, OutboxModule, BillingModule, DashboardModule],
   controllers: [HealthController, InternalStatsController, OperationsController, TenantOperationsController],
-  providers: [OperationalDiagnosticsService, OperationalSignalsService, QueueMetricsExporterService, OperationalMonitoringService, OperationalIncidentsService, TenantOperationsService, ActiveUserGuard],
+  providers: [OperationalDiagnosticsService, OperationalSignalsService, QueueMetricsExporterService, OperationalMonitoringService, OperationalIncidentsService, TenantOperationsService, TenantOutboxHealthService, ActiveUserGuard],
   exports: [WhatsAppMetricsModule],
 })
 export class HealthModule {}

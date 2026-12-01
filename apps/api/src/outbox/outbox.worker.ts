@@ -3,16 +3,9 @@ import { ConfigService } from '@nestjs/config'
 import { randomUUID } from 'crypto'
 import { OutboxRepository } from './outbox.repository'
 import { WebhookDispatcher } from '../webhooks/webhook.dispatcher'
+import { sanitizeOutboxError } from './outbox-sanitize'
 
-function sanitizeError(error: unknown): string {
-  const value = error instanceof Error ? error.message : String(error)
-  return value
-    .replace(/(authorization|token|secret|password|api[-_]?key)\s*[:=]\s*\S+/gi, '$1=<redacted>')
-    .replace(/https?:\/\/[^\s@]+@/gi, '<redacted-url>')
-    .replace(/https?:\/\/\S+/gi, '<redacted-url>')
-    .replace(/\+?\d[\d\s().-]{7,}\d/g, '<redacted-number>')
-    .slice(0, 1000)
-}
+const sanitizeError = sanitizeOutboxError
 
 function positiveInteger(value: unknown, fallback: number, maximum = Number.MAX_SAFE_INTEGER) {
   const parsed = Number(value)

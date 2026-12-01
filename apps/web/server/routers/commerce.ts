@@ -48,6 +48,7 @@ import {
   salesOrdersSchema,
   salesOrderStatus,
   abcMetric,
+  abcDimension,
   abcSchema,
 } from "../../shared/commerce";
 async function read(ctx: any, path: string) {
@@ -359,13 +360,14 @@ export const commerceRouter = router({
           .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
           .optional(),
         metric: abcMetric.default("revenue"),
+        dimension: abcDimension.default("product"),
       })
     )
     .query(async ({ ctx, input }) => {
-      const params = new URLSearchParams({ metric: input.metric });
+      const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
       if (input.month) params.set("month", input.month);
       return z
-        .object({ filename: z.string().regex(/^curva-abc-\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
+        .object({ filename: z.string().regex(/^curva-abc-(clientes-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
         .parse(await read(ctx, `sales-orders/abc/export?${params}`));
     }),
   salesAbc: adminProcedure
@@ -376,10 +378,11 @@ export const commerceRouter = router({
           .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
           .optional(),
         metric: abcMetric.default("revenue"),
+        dimension: abcDimension.default("product"),
       })
     )
     .query(async ({ ctx, input }) => {
-      const params = new URLSearchParams({ metric: input.metric });
+      const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
       if (input.month) params.set("month", input.month);
       return abcSchema.parse(await read(ctx, `sales-orders/abc?${params}`));
     }),
