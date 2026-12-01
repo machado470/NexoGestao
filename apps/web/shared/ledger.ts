@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+// ADR 0005 fase 2 — razão único de recebimentos (somente leitura no BFF; a API é a autoridade).
+const cents = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const signed = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional();
+export const ledgerMethod = z.enum(["CASH", "PIX", "CARD", "TRANSFER", "OTHER"]);
+export const ledgerOrigin = z.enum(["CHARGES", "POS"]);
+
+export const ledgerSummarySchema = z.object({
+  scope: z.object({ month: z.string().nullable() }),
+  kpiSource: z.enum(["LEGACY", "LEDGER"]),
+  rows: z.array(
+    z.object({
+      origin: ledgerOrigin,
+      currency: z.string().length(3),
+      grossSalesCents: signed,
+      receivedCents: cents,
+      refundedCents: signed,
+      netReceiptsCents: signed,
+      feesCents: cents,
+      netAfterFeesCents: signed,
+      settledNetCents: cents,
+      settlementsCount: z.number().int().min(0),
+      pendingSettlementCents: cents,
+      pendingSettlementCount: z.number().int().min(0),
+    })
+  ),
+  definitions: z.record(z.string(), z.string()),
+});
+export type LedgerSummary = z.infer<typeof ledgerSummarySchema>;
+
+const totalsPair = z.object({ receivedCents: signed, refundedCents: signed });
+export const ledgerReconciliationSchema = z.object({
+  status: z.enum(["MATCHED", "DIVERGED"]),
+  scope: z.object({ month: z.string().nullable() }),
+  generatedAt: z.string(),
+  totals: z.object({
+    CHARGES: z.object({ legacy: totalsPair, ledger: totalsPair, matches: z.boolean() }),
+    POS: z.object({ legacy: totalsPair, ledger: totalsPair, matches: z.boolean() }),
+  }),
+  checks: z.array(z.object({ check: z.string(), count: z.number().int().min(0), sample: z.array(z.string()) })),
+  byCurrency: z.array(z.object({ currency: z.string(), receivedCents: signed, refundedCents: signed })),
+  policy: z.string(),
+});
+export type LedgerReconciliation = z.infer<typeof ledgerReconciliationSchema>;
+
+export const ledgerKpiSourceSchema = z.object({
+  kpiSource: z.enum(["LEGACY", "LEDGER"]),
+  switchedAt: z.string().nullable(),
+  switchedByUserId: z.string().nullable(),
+  reconciliationSnapshot: z.unknown().nullable(),
+});
+
+const settlement = z.object({ id: z.string().uuid(), feeCents: cents, netCents: cents, settledAt: z.string(), reference: z.string().nullable() });
+export const ledgerEntriesSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      origin: ledgerOrigin,
+      sourceType: z.enum(["CHARGE_PAYMENT", "CHARGE_REFUND", "CHARGE_REFUND_REVERSAL", "POS_PAYMENT", "POS_REFUND"]),
+      sourceId: z.string(),
+      kind: z.enum(["RECEIPT", "REFUND", "REFUND_REVERSAL"]),
+      method: ledgerMethod,
+      amountCents: cents,
+      currency: z.string().length(3),
+      occurredAt: z.string(),
+      recordedVia: z.enum(["LIVE", "BACKFILL"]),
+      chargeId: z.string().nullable(),
+      salesOrderId: z.string().nullable(),
+      settlement: settlement.nullable(),
+      settleable: z.boolean(),
+    })
+  ),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export type LedgerEntries = z.infer<typeof ledgerEntriesSchema>;
+export const ledgerEntryViewSchema = z.object({
+  id: z.string().uuid(),
+  origin: ledgerOrigin,
+  sourceType: z.string(),
+  method: ledgerMethod,
+  amountCents: cents,
+  currency: z.string(),
+  occurredAt: z.string(),
+  settlements: z.array(settlement.extend({ status: z.enum(["ACTIVE", "VOIDED"]), grossCents: cents, voidedAt: z.string().nullable(), voidReason: z.string().nullable() })),
+});
+
+export const ledgerMonthInput = z.object({ month: monthInput });
+export const ledgerEntriesInput = z.object({
+  month: monthInput,
+  origin: ledgerOrigin.optional(),
+  settlement: z.enum(["PENDING", "SETTLED"]).optional(),
+  page: z.number().int().positive().max(10_000).default(1),
+});
+export const settleReceiptInput = z.object({
+  entryId: z.string().uuid(),
+  entryKey: z.string().min(8).max(100),
+  feeCents: cents.max(2_147_483_647),
+  settledAt: z.string().datetime(),
+  reference: z.string().trim().max(120).optional(),
+});
