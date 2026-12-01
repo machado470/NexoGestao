@@ -436,4 +436,17 @@ PR #1248 mergeada na `main` (`24e009c`).
 
 Validação após o último commit de código (detalhes nas §18–19 da matriz): typecheck, build, 109 migrações do zero sem drift, API 242 suítes/2065 testes, Web 1503 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): categorias de produto no ECOM-01 (habilita a dimensão categoria da curva ABC) e peso/dimensões do produto (pré-requisito do frete no ECOM-11). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.
+PR #1250 mergeada na `main` (`7bc4244`).
+
+**Lote de 05/12/2026** (branch `claude/plano-mestre-catalog-categories-dimensions`, detalhes na §20 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-01 Categorias de produto | Validado localmente | Lista plana por empresa, nome único sem acento/caixa, criação idempotente, versão e auditoria, sem exclusão; FK composta impede categoria de outra empresa; CSV pelo nome |
+| ECOM-01/11 Peso e dimensões | Validado localmente | Gramas e milímetros com CHECKs no banco (dimensões todas ou nenhuma); kg/cm na tela; estimativa de pacote na separação, sem inventar dados nem chamar transportadora |
+| ECOM-15 Curva ABC por categoria | Validado localmente | Mesmo `classifyAbc`; variação herda a categoria do pai; "Produtos sem categoria" à parte e conciliação com o total por produto |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 110 migrações do zero sem drift, API 243 suítes/2074 testes, Web 1509 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): campos de categoria e embalagem no formulário de novo produto, foto da categoria na linha do pedido (se o histórico por categoria precisar ser imutável) e marca do produto. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto e provedor fiscal.

@@ -37,12 +37,14 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { recordCostRevision } from "./cost-history";
+import { normalizeCategoryName } from "./product-categories";
+import { assertPhysical, validatePhysical } from "./product-physical";
 
 const INT_MAX = 2147483647;
 const SKU = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_MAX_BYTES = 256 * 1024;
-export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco", "endereco"] as const;
+export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco", "endereco", "categoria", "peso_g", "comprimento_mm", "largura_mm", "altura_mm"] as const;
 /** ECOM-19: physical pick location, e.g. "A-03-02" (uppercase letters, digits, ".", "/", "-" and spaces; up to 32). */
 export const BIN_LOCATION = /^[A-Z0-9][A-Z0-9./ -]{0,31}$/;
 export const normalizeBinLocation = (value: string | null | undefined) => {
@@ -113,6 +115,12 @@ type Candidate = {
   variant: string | null;
   barcode: string | null;
   binLocation: string | null;
+  categoryName: string | null;
+  categoryId: string | null;
+  weightGrams: number | null;
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
   minQuantity: number;
   costCents: number;
   saleCents: number;
@@ -153,6 +161,13 @@ export class UpdateProductDto {
   @IsOptional() @IsBoolean() active?: boolean;
   /** ECOM-19: empty string clears the location. */
   @IsOptional() @IsString() @MaxLength(48) @Matches(/^\s*$|^\s*[A-Za-z0-9][A-Za-z0-9./ -]*\s*$/) binLocation?: string;
+  /** ECOM-01: category id; empty string removes the category. */
+  @IsOptional() @IsString() @Matches(/^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) categoryId?: string;
+  /** ECOM-01/11: packaged weight (g) and package dimensions (mm); null clears. */
+  @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) widthMm?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) heightMm?: number | null;
 }
 
 const slug = (value: string) =>
@@ -206,6 +221,15 @@ export class ProductCatalogService {
       const minQuantity = /^\d{1,10}$/.test(minRaw) ? Number(minRaw) : NaN;
       const costCents = parseMoneyCell(at(r, "custo"));
       const saleCents = parseMoneyCell(at(r, "preco"));
+      const categoryName = at(r, "categoria") || null;
+      const intCell = (column: string) => {
+        const raw = at(r, column);
+        if (!raw) return null;
+        return /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
+      };
+      const physical = { weightGrams: intCell("peso_g"), lengthMm: intCell("comprimento_mm"), widthMm: intCell("largura_mm"), heightMm: intCell("altura_mm") };
+      if (Object.values(physical).some((v) => Number.isNaN(v))) errors.push("Peso e dimensões devem ser números inteiros (g e mm).");
+      else errors.push(...validatePhysical(kind ?? "SIMPLE", physical as any));
       if (!SKU.test(sku)) errors.push("SKU inválido (letras, números, ponto, hífen ou sublinhado; até 64).");
       if (name.length < 2 || name.length > 180) errors.push("Nome deve ter de 2 a 180 caracteres.");
       if (!kind) errors.push("Tipo deve ser simples, pai ou variação. Kits e matérias-primas são cadastrados na tela.");
@@ -223,7 +247,11 @@ export class ProductCatalogService {
       }
       errorsOf.set(line, errors);
       return {
-        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode, binLocation,
+        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode, binLocation, categoryName, categoryId: null,
+        weightGrams: Number.isNaN(physical.weightGrams) ? null : physical.weightGrams,
+        lengthMm: Number.isNaN(physical.lengthMm) ? null : physical.lengthMm,
+        widthMm: Number.isNaN(physical.widthMm) ? null : physical.widthMm,
+        heightMm: Number.isNaN(physical.heightMm) ? null : physical.heightMm,
         minQuantity: Number.isSafeInteger(minQuantity) ? minQuantity : 0, costCents: costCents ?? 0, saleCents: saleCents ?? 0,
       };
     });
@@ -232,10 +260,26 @@ export class ProductCatalogService {
       if (seen.has(c.sku)) errorsOf.get(c.line)!.push(`SKU repetido no arquivo (linha ${seen.get(c.sku)}).`);
       else seen.set(c.sku, c.line);
     }
+    // ECOM-01: categories are referenced by name and must already exist and be active (never created by import).
+    const categoryKeys = [...new Set(candidates.map((c) => c.categoryName && normalizeCategoryName(c.categoryName)).filter(Boolean) as string[])];
+    const categories = categoryKeys.length
+      ? await db.productCategory.findMany({ where: { orgId, normalizedName: { in: categoryKeys } }, select: { id: true, name: true, normalizedName: true, active: true } })
+      : [];
+    const categoryByKey = new Map(categories.map((c) => [c.normalizedName, c]));
+    for (const c of candidates) {
+      if (!c.categoryName) continue;
+      const category = categoryByKey.get(normalizeCategoryName(c.categoryName));
+      if (!category) errorsOf.get(c.line)!.push(`Categoria "${c.categoryName}" não cadastrada. Cadastre-a antes de importar.`);
+      else if (!category.active) errorsOf.get(c.line)!.push(`Categoria "${category.name}" está inativa.`);
+      else c.categoryId = category.id;
+    }
     const skus = [...new Set(candidates.flatMap((c) => [c.sku, c.parentSku]).filter(Boolean) as string[])];
     const existing = await db.inventoryProduct.findMany({
       where: { orgId, sku: { in: skus } },
-      select: { id: true, sku: true, name: true, kind: true, parentId: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true, parent: { select: { sku: true } } },
+      select: {
+        id: true, sku: true, name: true, kind: true, parentId: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true,
+        categoryId: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true, parent: { select: { sku: true } },
+      },
     });
     const bySku = new Map(existing.map((p) => [p.sku, p]));
     const fileParents = new Set(candidates.filter((c) => c.kind === "PARENT").map((c) => c.sku));
@@ -251,7 +295,8 @@ export class ProductCatalogService {
         const same =
           current.name === c.name && current.kind === c.kind && (current.parent?.sku ?? null) === c.parentSku &&
           current.variant === c.variant && current.barcode === c.barcode && current.binLocation === c.binLocation && current.minQuantity === c.minQuantity &&
-          current.costCents === c.costCents && current.saleCents === c.saleCents;
+          current.costCents === c.costCents && current.saleCents === c.saleCents && current.categoryId === c.categoryId &&
+          current.weightGrams === c.weightGrams && current.lengthMm === c.lengthMm && current.widthMm === c.widthMm && current.heightMm === c.heightMm;
         if (same) status = "UNCHANGED";
         else errors.push("SKU já existe com outros dados. A importação não altera produtos existentes.");
       }
@@ -316,6 +361,7 @@ export class ProductCatalogService {
             data: {
               orgId, sku: c.sku, name: c.name, kind: c.kind, parentId, variant: c.variant, barcode: c.barcode,
               minQuantity: c.minQuantity, costCents: c.costCents, saleCents: c.saleCents, currency: org.currency, binLocation: c.binLocation,
+              categoryId: c.categoryId, weightGrams: c.weightGrams, lengthMm: c.lengthMm, widthMm: c.widthMm, heightMm: c.heightMm,
             },
           });
           await recordCostRevision(tx, {
@@ -345,7 +391,11 @@ export class ProductCatalogService {
     const products = await this.db.inventoryProduct.findMany({
       where: { orgId, kind: { in: ["SIMPLE", "PARENT", "VARIANT"] } },
       orderBy: [{ kind: "asc" }, { sku: "asc" }],
-      select: { sku: true, name: true, kind: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true, onHand: true, reservedQuantity: true, damagedQuantity: true, parent: { select: { sku: true } } },
+      select: {
+        sku: true, name: true, kind: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true,
+        onHand: true, reservedQuantity: true, damagedQuantity: true, parent: { select: { sku: true } }, category: { select: { name: true } },
+        weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
+      },
     });
     const kind = { SIMPLE: "simples", PARENT: "pai", VARIANT: "variacao" } as Record<string, string>;
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -353,7 +403,7 @@ export class ProductCatalogService {
     // PARENT rows first so the file can be re-imported in order.
     for (const p of [...products.filter((p) => p.kind === "PARENT"), ...products.filter((p) => p.kind !== "PARENT")]) {
       lines.push(
-        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.binLocation ?? "", p.onHand, p.reservedQuantity, p.damagedQuantity]
+        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.binLocation ?? "", p.category?.name ?? "", p.weightGrams ?? "", p.lengthMm ?? "", p.widthMm ?? "", p.heightMm ?? "", p.onHand, p.reservedQuantity, p.damagedQuantity]
           .map((value) => csvCell(value))
           .join(";"),
       );
@@ -371,8 +421,10 @@ export class ProductCatalogService {
       const [current] = await tx.$queryRaw<Array<{
         id: string; sku: string; kind: string; name: string; barcode: string | null; minQuantity: number;
         costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number; binLocation: string | null;
+        categoryId: string | null; weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
       }>>`
-        SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity", "binLocation"
+        SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity", "binLocation",
+               "categoryId", "weightGrams", "lengthMm", "widthMm", "heightMm"
         FROM "InventoryProduct" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
       `;
       if (!current) throw new NotFoundException("Produto não encontrado nesta empresa.");
@@ -387,7 +439,19 @@ export class ProductCatalogService {
         saleCents: input.saleCents ?? current.saleCents,
         active: input.active ?? current.active,
         binLocation: input.binLocation !== undefined ? normalizeBinLocation(input.binLocation) : current.binLocation,
+        categoryId: input.categoryId !== undefined ? input.categoryId.toLowerCase() || null : current.categoryId,
+        weightGrams: input.weightGrams !== undefined ? input.weightGrams : current.weightGrams,
+        lengthMm: input.lengthMm !== undefined ? input.lengthMm : current.lengthMm,
+        widthMm: input.widthMm !== undefined ? input.widthMm : current.widthMm,
+        heightMm: input.heightMm !== undefined ? input.heightMm : current.heightMm,
       };
+      const physicalChanged = (["weightGrams", "lengthMm", "widthMm", "heightMm"] as const).some((k) => next[k] !== current[k]);
+      if (physicalChanged) assertPhysical(current.kind, next);
+      if (next.categoryId && next.categoryId !== current.categoryId) {
+        const category = await tx.productCategory.findFirst({ where: { id: next.categoryId, orgId }, select: { active: true, name: true } });
+        if (!category) throw new NotFoundException("Categoria não encontrada nesta empresa.");
+        if (!category.active) throw new ConflictException(`A categoria "${category.name}" está inativa. Reative-a ou escolha outra.`);
+      }
       if (next.name.length < 2) throw new BadRequestException("Informe o nome do produto.");
       if (next.binLocation && !BIN_LOCATION.test(next.binLocation)) {
         throw new BadRequestException("Endereço inválido (ex.: A-03-02; até 32 caracteres).");

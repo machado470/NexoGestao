@@ -40,6 +40,8 @@ import {
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
+import { ProductCategoriesManager } from "./ProductCategoriesManager";
+import { formatDimensions, formatWeight } from "./productPhysical";
 import {
   rawMaterialUnit,
   type Product,
@@ -310,6 +312,9 @@ export function InventoryPage() {
     { page, q: query },
     transientReadOptions
   );
+  // ECOM-01: category names for the product cards.
+  const categories = trpc.commerce.productCategories.useQuery(undefined, transientReadOptions);
+  const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.name]));
   const movements = trpc.commerce.movements.useQuery(
     undefined,
     transientReadOptions
@@ -418,6 +423,7 @@ export function InventoryPage() {
       description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
       action={
         <div className="flex flex-wrap gap-2">
+          <ProductCategoriesManager onChanged={() => void categories.refetch()} />
           <ProductCatalogTools onImported={saved} />
           <Button onClick={() => productForm.start()}>
             <Plus className="mr-2 h-4 w-4" />
@@ -468,6 +474,7 @@ export function InventoryPage() {
                           <span className="ml-2 rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">Inativo</span>
                         ) : null}
                         {p.barcode ? ` · ${p.barcode}` : ""}
+                        {p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
                       </p>
                     </div>
                     {p.kind === "PARENT" ? (
@@ -556,6 +563,13 @@ export function InventoryPage() {
                         </dl>
                         <p className={muted}>Estoque mínimo: {stockQuantity(p.minQuantity, p.rawMaterialUnit)}{p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}</p>
                         <p className={muted}>Endereço: {p.binLocation ?? "não informado"}</p>
+                        {p.kind !== "RAW_MATERIAL" ? (
+                          <p className={muted}>
+                            Embalagem: {p.weightGrams === null && p.lengthMm === null
+                              ? "peso e medidas não informados"
+                              : `${formatWeight(p.weightGrams)} · ${formatDimensions(p)}`}
+                          </p>
+                        ) : null}
                         <div className="flex flex-wrap gap-2">
                           <Button variant="outline" onClick={() => beginMove(p, "IN")}>
                             <ArrowDownToLine className="mr-2 h-4 w-4" />
@@ -1644,12 +1658,14 @@ function SalesOrderDetail({
   );
 }
 
+const abcDimensionTitle = { product: "produtos", customer: "clientes", category: "categorias" } as const;
+
 function AbcSection() {
   const [month, setMonth] = useState("");
   const [metric, setMetric] = useState<"revenue" | "quantity" | "margin">(
     "revenue"
   );
-  const [dimension, setDimension] = useState<"product" | "customer">("product");
+  const [dimension, setDimension] = useState<"product" | "customer" | "category">("product");
   const report = trpc.commerce.salesAbc.useQuery(
     { month: month || undefined, metric, dimension },
     transientReadOptions
@@ -1687,7 +1703,7 @@ function AbcSection() {
     <section aria-labelledby="abc-title" className={`${panel} space-y-4`}>
       <div className="space-y-1">
         <h2 id="abc-title" className="text-lg font-semibold">
-          Curva ABC de {dimension === "customer" ? "clientes" : "produtos"}
+          Curva ABC de {abcDimensionTitle[dimension]}
         </h2>
         <p className={muted}>
           Contribuição acumulada dos pedidos expedidos no mês: A até{" "}
@@ -1714,6 +1730,7 @@ function AbcSection() {
             options={[
               { value: "product", label: "Produtos" },
               { value: "customer", label: "Clientes" },
+              { value: "category", label: "Categorias" },
             ]}
           />
         </label>
@@ -1744,8 +1761,8 @@ function AbcSection() {
             </Button>
             {exportError ? <p role="alert" className="text-sm text-[var(--danger)]">{exportError}</p> : null}
             <p className={muted}>
-              {data.dimension === "customer"
-                ? `Classificado ${format(data.total)} (clientes identificados) · total geral ${format(data.grandTotal ?? data.total)}`
+              {data.dimension !== "product"
+                ? `Classificado ${format(data.total)} (${data.dimension === "category" ? "produtos com categoria" : "clientes identificados"}) · total geral ${format(data.grandTotal ?? data.total)}`
                 : `Total ${format(data.total)}`} · {data.month} ({data.timezone})
               {data.excludedOtherCurrencyOrders
                 ? ` · ${data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do cálculo`
@@ -1754,7 +1771,7 @@ function AbcSection() {
             <ol className="space-y-2">
               {data.rows.map(row => (
                 <li
-                  key={row.productId ?? row.customerId ?? row.name}
+                  key={row.productId ?? row.customerId ?? row.categoryId ?? row.name}
                   className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]"
                 >
                   <span
@@ -1775,7 +1792,7 @@ function AbcSection() {
                       {row.name}
                     </span>
                     <span className={`${muted} block truncate`}>
-                      {data.dimension === "customer" ? `${row.orders ?? 0} pedido(s)` : row.sku}
+                      {data.dimension === "product" ? row.sku : `${row.orders ?? 0} pedido(s)`}
                     </span>
                   </span>
                   <span className="col-start-2 text-sm sm:col-start-auto sm:text-right">
@@ -1820,8 +1837,10 @@ function AbcSection() {
             {data.reconciliation ? (
               <p className={muted} role="note">
                 {data.reconciliation.matches
-                  ? `Conferido: clientes + vendas sem cliente = total por produtos (${format(data.grandTotal ?? 0)}).`
-                  : "Atenção: os totais por cliente não conferem com os totais por produto."}{" "}
+                  ? data.dimension === "category"
+                    ? `Conferido: categorias + produtos sem categoria = total por produtos (${format(data.grandTotal ?? 0)}).`
+                    : `Conferido: clientes + vendas sem cliente = total por produtos (${format(data.grandTotal ?? 0)}).`
+                  : `Atenção: os totais por ${data.dimension === "category" ? "categoria" : "cliente"} não conferem com os totais por produto.`}{" "}
                 {data.reconciliation.policy}
               </p>
             ) : null}

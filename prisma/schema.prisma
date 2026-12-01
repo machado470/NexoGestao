@@ -23,6 +23,7 @@ model Organization {
   stockAdjustments StockAdjustment[]
   stockAdjustmentLines StockAdjustmentLine[]
   productImports ProductImport[]
+  productCategories ProductCategory[]
   productCostRevisions ProductCostRevision[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
@@ -1495,6 +1496,14 @@ model InventoryProduct {
   version Int @default(0)
   /// ECOM-19: endereço físico de separação (ex.: "A-03-02"); único estoque, sem depósitos antes do ADR.
   binLocation String?
+  /// ECOM-01: categoria comercial (plana, por empresa). FK composta garante a mesma empresa.
+  categoryId String?
+  category   ProductCategory? @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  /// ECOM-01/11: peso bruto embalado em gramas e dimensões da embalagem em milímetros (base para frete).
+  weightGrams Int?
+  lengthMm    Int?
+  widthMm     Int?
+  heightMm    Int?
   costRevisions ProductCostRevision[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
@@ -1521,6 +1530,27 @@ model InventoryProduct {
   @@index([orgId, parentId])
   @@index([orgId, active])
   @@index([orgId, binLocation])
+  @@index([orgId, categoryId])
+}
+
+/// ECOM-01 — categoria de produto por empresa (lista plana; sem hierarquia nesta versão).
+/// Não há exclusão: categorias inativas saem das novas atribuições e preservam o histórico.
+model ProductCategory {
+  id             String   @id @default(uuid())
+  orgId          String
+  name           String
+  /// Nome sem acentos, em maiúsculas e com espaços simples: impede duplicatas como "Elétrica" e "eletrica".
+  normalizedName String
+  active         Boolean  @default(true)
+  version        Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products       InventoryProduct[]
+
+  @@unique([orgId, normalizedName])
+  @@unique([id, orgId])
+  @@index([orgId, active])
 }
 
 model InventoryKitComponent {

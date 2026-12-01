@@ -14,6 +14,7 @@ import {
   Min,
   MinLength,
   IsDateString,
+  IsUUID,
 } from "class-validator";
 export class ProductDto {
   @IsOptional() @IsIn(["SIMPLE", "PARENT", "VARIANT", "RAW_MATERIAL"])
@@ -30,6 +31,13 @@ export class ProductDto {
   @IsInt() @Min(0) @Max(1000000000) minQuantity!: number;
   @IsInt() @Min(0) @Max(2147483647) costCents!: number;
   @IsInt() @Min(0) @Max(2147483647) saleCents!: number;
+  /** ECOM-01: optional active category of the same organization. */
+  @IsOptional() @IsUUID() categoryId?: string;
+  /** ECOM-01/11: packaged weight (g) and package dimensions (mm). */
+  @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) widthMm?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) heightMm?: number;
 }
 export class KitComponentDto {
   @IsString() @Matches(/^[a-z0-9][a-z0-9._-]{0,63}$/i) sku!: string;

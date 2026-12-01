@@ -1,3 +1,4 @@
+import { assertPhysical } from "./product-physical";
 import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -126,6 +127,15 @@ export class CommerceService {
         })
       : null;
     if (kind === "VARIANT" && !parent) throw new NotFoundException("Produto pai não encontrado nesta empresa");
+    const physical = {
+      weightGrams: input.weightGrams ?? null, lengthMm: input.lengthMm ?? null, widthMm: input.widthMm ?? null, heightMm: input.heightMm ?? null,
+    };
+    assertPhysical(kind, physical);
+    if (input.categoryId) {
+      const category = await this.db.productCategory.findFirst({ where: { id: input.categoryId, orgId }, select: { active: true } });
+      if (!category) throw new NotFoundException("Categoria não encontrada nesta empresa.");
+      if (!category.active) throw new ConflictException("A categoria escolhida está inativa.");
+    }
     const data = {
       orgId,
       sku: input.sku.trim().toUpperCase(),
@@ -139,6 +149,8 @@ export class CommerceService {
       costCents: input.costCents,
       saleCents: input.saleCents,
       currency,
+      categoryId: input.categoryId ?? null,
+      ...physical,
     };
     if (data.name.length < 2)
       throw new BadRequestException("Informe o nome do produto");

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { AppEmptyState } from "@/components/app-system";
 import type { PickingQueue } from "@shared/commerce";
 import { Field, ReadState, Workspace, muted, panel } from "./CommercePages";
+import { formatVolume, formatWeight, mmToCmInput } from "./productPhysical";
 
 type QueueOrder = PickingQueue[number];
 
@@ -86,6 +87,7 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
           <p className="text-xs text-[var(--text-muted)]">Ordem por endereço; kits aparecem pelos componentes a coletar.</p>
         </section>
       ) : null}
+      {order.packageEstimate ? <PackageEstimate estimate={order.packageEstimate} /> : null}
       <ul className="space-y-2" aria-label="Itens a separar">
         {lines.map(line => {
           const value = picked[line.id] ?? 0;
@@ -198,5 +200,39 @@ export function PickingPage() {
         )}
       </ReadState>
     </Workspace>
+  );
+}
+
+/**
+ * ECOM-11 — package estimate for the pending units, from the catalog's packaged weight and dimensions.
+ * It prepares freight quotes; no carrier is called. Missing data is listed, never guessed.
+ */
+export function PackageEstimate({ estimate }: { estimate: NonNullable<QueueOrder["packageEstimate"]> }) {
+  const missing = [...new Set([...estimate.missingWeight, ...estimate.missingDimensions])];
+  return (
+    <section aria-label="Estimativa do pacote" className="space-y-1 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+      <h3 className="font-medium">Estimativa do pacote ({estimate.units} un. pendentes)</h3>
+      <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-3">
+        <div className="min-w-0">
+          <dt className={muted}>Peso bruto{estimate.missingWeight.length ? " (parcial)" : ""}</dt>
+          <dd className="tabular-nums">{formatWeight(estimate.weightGrams)}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className={muted}>Volume dos itens{estimate.missingDimensions.length ? " (parcial)" : ""}</dt>
+          <dd className="tabular-nums">{formatVolume(estimate.volumeCm3)}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className={muted}>Maior lado</dt>
+          <dd className="tabular-nums">{estimate.maxSideMm === null ? "—" : `${mmToCmInput(estimate.maxSideMm)} cm`}</dd>
+        </div>
+      </dl>
+      {missing.length ? (
+        <p role="note" className="break-words text-[var(--text-primary)]">
+          Sem peso ou medidas no cadastro: {missing.join(", ")}. Complete o produto em Estoque → Editar para estimar o frete.
+        </p>
+      ) : (
+        <p className={muted}>Todos os itens têm peso e medidas. O volume soma os itens, sem a folga da caixa.</p>
+      )}
+    </section>
   );
 }
