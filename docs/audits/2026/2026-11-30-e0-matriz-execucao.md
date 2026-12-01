@@ -37,22 +37,22 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12/14/04/16/18)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
 | ECOM-01 Catálogo | Parcial | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa, barcode, preço/custo. Faltam edição, status, peso/dimensões, categorias, paginação/filtros avançados | — |
-| ECOM-02 Conteúdo/variações | Pendente | Atributos, imagens, geração de combinações, CSV | ECOM-01 |
+| ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | ECOM-01 (edição) |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
 | ECOM-06 Custos/preços | Parcial | Custo registrado na venda preserva margem histórica; **custo médio ponderado no recebimento (01/12)** e último custo por fornecedor. Falta histórico de custo com vigência e atualização de preços em massa | — |
-| ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta expedição parcial | — |
+| ECOM-07 Pedidos de venda | Parcial | Ver §4; **expedição parcial por envios em 02/12 (§13)**. Faltam edição de pedido aberto e canais externos | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
-| ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
+| ECOM-11 Logística | Parcial — **novo em 02/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13). Faltam etiquetas, integração com transportadoras, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
@@ -345,3 +345,73 @@ Capturas: [desktop claro](evidencias-ecom04-16/restock-light-1440.jpg), [desktop
 | API (unitários + 16 suítes PostgreSQL) | 232 suítes, 2007 testes |
 | Web | 152 arquivos, 1482 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+## 12. Lote ECOM-02 — Variações por atributos e importação/exportação CSV (02/12/2026)
+
+Branch `claude/plano-mestre-ecom02-ecom11`, a partir da `main` `a11ad4f` (PR #1247).
+
+**Migração aditiva `20261202090000_product_variants_import`:** `InventoryProduct.attributes` (objeto JSON, permitido
+somente em variações por CHECK) e `ProductImport` (entryKey + hash do arquivo, contagens com CHECK).
+
+**Importação (somente produtos novos, nunca saldos):** prévia obrigatória sem gravação, com as mesmas regras do cadastro
+manual e erro por linha (SKU inválido ou repetido, pai inexistente, kit/matéria-prima fora do escopo, dinheiro e mínimo
+inválidos, SKU existente com outros dados). Colunas desconhecidas — inclusive tentativas de importar saldo — são
+recusadas; limites de 500 linhas e 256 KB. A aplicação exige o hash da prévia (o arquivo aplicado é o revisado), é
+tudo-ou-nada, serializada por empresa (`pg_advisory_xact_lock`) e idempotente por `entryKey`. Não existe hoje limite
+de produtos por plano; quando for aprovado, a importação deve usar a mesma verificação no servidor.
+
+**Exportação:** mesmo formato da importação (pais antes das variações) com saldos apenas informativos; células que
+começam com `=`, `+`, `-` ou `@` são neutralizadas contra injeção de fórmulas em planilhas.
+
+**Variações:** combinações de até 3 eixos e 100 itens, SKUs determinísticos (`PAI-VALOR-VALOR`), idempotente pelos
+atributos (gerar de novo cria só o que falta), atômica quando um SKU gerado já existe com outro significado; estoque
+inicial zero.
+
+| Evidência | Resultado |
+|---|---|
+| `product-catalog.postgres.spec.ts`: parser (aspas, aspas escapadas, BOM, CRLF, delimitador), dinheiro, injeção, combinações, papéis, prévia sem escrita com 8 tipos de erro, coluna de saldo recusada, limite de linhas, rejeição total, arquivo diferente da prévia (409), **replay concorrente → 1 importação**, reimportação sem alteração, isolamento, exportação, **geração concorrente sem duplicar**, SKU conflitante sem criar nada, CHECK de atributos | 9/9, repetido 5× |
+| Navegador: arquivo com 3 erros (botão bloqueado), arquivo válido (4 criados), exportação baixada no mesmo formato, geração 3 × 2 = 6 variações | Conferido |
+| `/inventory` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom02-11/responsividade-catalog.json)) |
+
+## 13. Lote ECOM-11 — Fila de separação e envios parciais (02/12/2026)
+
+**Migração aditiva `20261202100000_shipments`:** `Shipment` (entryKey + hash, transportadora e rastreio opcionais),
+`ShipmentLine`, `SalesOrderLine.shippedQuantity`, `StockMovement.shipmentId`. Backfill: linhas de pedidos já expedidos
+recebem `shippedQuantity = quantity` (validado em banco com dados). CHECKs `returned ≤ shipped ≤ quantity` e origem
+da movimentação.
+
+**Mesma autoridade de estoque:** um único caminho de envio; "Expedir pedido" passa a ser "enviar o restante" pelo mesmo
+código. O envio consome exatamente a parte enviada das reservas existentes — quando parcial, a reserva é dividida (o
+pedaço consumido ganha registro próprio e o restante continua reservado), de modo que **a soma das reservas ativas é
+sempre igual ao `reservedQuantity` do produto** (verificado em todos os passos do teste). Kits consomem componentes.
+Cancelamento é recusado após qualquer envio; devoluções ficam limitadas às unidades enviadas, inclusive em pedidos
+ainda abertos.
+
+**Métricas:** "expedidas" em ECOM-16 mantém a definição documentada (pedidos concluídos por `fulfilledAt`); "envios"
+é uma métrica separada por `shippedAt`. A curva ABC continua sobre pedidos concluídos.
+
+| Evidência | Resultado |
+|---|---|
+| `shipments.postgres.spec.ts`: papéis, isolamento, linhas inválidas/duplicadas/forjadas, **replay concorrente → 1 envio**, mesma chave com outro conteúdo (409), **atomicidade multi-item**, **3 envios concorrentes pelo mesmo saldo → 1**, kit parcial, invariante reservas = reservado após cada passo, fila com código de barras, cancelamento recusado, devolução limitada ao enviado, **envio do restante concorrente**, CHECK e métrica de envios (4 envios, 7 un.) | 4 cenários, 5/5 execuções |
+| Suítes existentes (pedidos, devoluções, indicadores) após a mudança do caminho de expedição | 14 suítes, 90 testes |
+| Navegador (390px, escuro): duas leituras do código de barras, código desconhecido anunciado, envio parcial com transportadora e rastreio | INTERRUPTOR 20 → 18 vendável e 1 ainda reservado; detalhe mostra 2 de 3 enviadas, rastreio e sem botão de cancelar |
+| `/picking` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom02-11/responsividade-picking.json)) |
+
+Capturas (dados fictícios): [importação com erros](evidencias-ecom02-11/import-errors-390.jpg),
+[gerar variações](evidencias-ecom02-11/variants-modal-390.jpg), [estoque desktop claro](evidencias-ecom02-11/catalog-light-1440.jpg),
+[estoque desktop escuro](evidencias-ecom02-11/catalog-dark-1440.jpg), [separação com leitura](evidencias-ecom02-11/picking-scan-dark-390.jpg),
+[pedido parcial](evidencias-ecom02-11/order-partial-dark-390.jpg), [separação desktop claro](evidencias-ecom02-11/picking-light-1440.jpg),
+[separação desktop escuro](evidencias-ecom02-11/picking-dark-1440.jpg).
+
+### Validação completa da branch (após o último commit de código)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| 105 migrações do zero, `migrate status` atualizado, drift 0 (3 bancos), migrações × schema 0 | OK |
+| API (unitários + 18 suítes PostgreSQL) | 234 suítes, 2020 testes |
+| Web | 152 arquivos, 1484 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+**Rollback:** reverter os commits; migrações aditivas. Antes de remover `shippedQuantity`/`Shipment` em banco com uso,
+reconciliar reservas divididas e movimentações de envio (não apagar histórico).
