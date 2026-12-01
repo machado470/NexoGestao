@@ -23,6 +23,7 @@ export const productInput = z.object({
   saleCents: cents,
   // ECOM-01/11: category and packaged weight (g) / package dimensions (mm).
   categoryId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
   weightGrams: z.number().int().min(1).max(1000000).optional(),
   lengthMm: z.number().int().min(1).max(10000).optional(),
   widthMm: z.number().int().min(1).max(10000).optional(),
@@ -47,6 +48,7 @@ export const productSchema = productInput
     version: z.number().int().min(0).default(0),
     binLocation: z.string().nullable().default(null),
     categoryId: z.string().uuid().nullable().default(null),
+    brandId: z.string().uuid().nullable().default(null),
     weightGrams: z.number().int().positive().nullable().default(null),
     lengthMm: z.number().int().positive().nullable().default(null),
     widthMm: z.number().int().positive().nullable().default(null),
@@ -71,6 +73,10 @@ export const productCategoryUpdateInput = z.object({
   name: categoryName.optional(),
   active: z.boolean().optional(),
 });
+// ECOM-01 — marcas seguem exatamente o mesmo contrato das categorias.
+export const productBrandSchema = productCategorySchema;
+export const productBrandsSchema = productCategoriesSchema;
+export const productBrandUpdateInput = productCategoryUpdateInput;
 export const productsSchema = z.object({
   items: z.array(productSchema),
   total: z.number().int().min(0),
@@ -312,6 +318,16 @@ export const salesOrdersSchema = z.object({
 });
 export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
 export const abcDimension = z.enum(["product", "customer", "category"]);
+/** ECOM-15: sales recorded before the category snapshot — attributed to the current category (estimated) or kept apart. */
+export const abcLegacyPolicy = z.enum(["current", "separate"]);
+const abcBucket = z.object({
+  name: z.string(),
+  orders: z.number().int().min(0),
+  quantity: z.number().int(),
+  revenueCents: money,
+  marginCents: money,
+  value: money,
+});
 export const abcSchema = z.object({
   month: z.string(),
   timezone: z.string(),
@@ -334,6 +350,8 @@ export const abcSchema = z.object({
     })
     .nullable()
     .default(null),
+  legacyUnclassified: abcBucket.nullable().default(null),
+  legacy: abcBucket.omit({ name: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
   reconciliation: z
     .object({
       productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
@@ -348,6 +366,7 @@ export const abcSchema = z.object({
       productId: z.string().uuid().nullable(),
       customerId: z.string().uuid().nullable().default(null),
       categoryId: z.string().uuid().nullable().default(null),
+      estimated: abcBucket.omit({ name: true }).nullable().default(null),
       sku: z.string().nullable(),
       name: z.string(),
       orders: z.number().int().min(0).optional(),
@@ -819,6 +838,7 @@ export const productUpdateInput = z.object({
   binLocation: z.string().trim().max(32).regex(/^$|^[A-Za-z0-9][A-Za-z0-9./ -]*$/).optional(),
   /** Empty string removes the category. */
   categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  brandId: z.union([z.literal(""), z.string().uuid()]).optional(),
   weightGrams: z.number().int().min(1).max(1000000).nullable().optional(),
   lengthMm: z.number().int().min(1).max(10000).nullable().optional(),
   widthMm: z.number().int().min(1).max(10000).nullable().optional(),

@@ -243,8 +243,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect((await call("post", "products/import/preview").send({ csv }).expect(201)).body.summary).toMatchObject({ unchanged: 1, errors: 0 });
     const exported = (await call("get", "products/export").expect(200)).body.csv as string;
     const lines = exported.replace(/^﻿/, "").split("\r\n");
-    expect(lines[0]).toContain("endereco;categoria;peso_g;comprimento_mm;largura_mm;altura_mm;saldo_vendavel");
-    expect(lines.find((l) => l.startsWith("CABO;"))).toContain(";Material Elétrico;200;100;100;50;");
+    expect(lines[0]).toContain("endereco;categoria;marca;peso_g;comprimento_mm;largura_mm;altura_mm;saldo_vendavel");
+    expect(lines.find((l) => l.startsWith("CABO;"))).toContain(";Material Elétrico;;200;100;100;50;");
   });
 
   it("classifies categories with the ABC policy, separates uncategorized sales and reconciles with products", async () => {
@@ -275,8 +275,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const csv = (await call("get", "sales-orders/abc/export?month=2026-11&dimension=category").expect(200)).body;
     expect(csv.filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
     const rows = csv.csv.replace(/^﻿/, "").split("\r\n");
-    expect(rows[0]).toBe("posicao;classe;categoria;pedidos;quantidade_liquida;faturamento_liquido;margem;participacao_pct;acumulado_pct");
-    expect(rows).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;4,00;;`);
+    expect(rows[0]).toBe("posicao;classe;categoria;pedidos;quantidade_liquida;faturamento_liquido;margem;participacao_pct;acumulado_pct;faturamento_estimado_categoria_atual");
+    expect(rows).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;4,00;;;`);
     await call("get", "sales-orders/abc?dimension=brand").expect(400);
     // A foreign organization never sees these categories.
     const foreignAbc = (await call("get", "sales-orders/abc?month=2026-11&dimension=category", "ADMIN", foreign).expect(200)).body;

@@ -33,6 +33,7 @@ export class ProductDto {
   @IsInt() @Min(0) @Max(2147483647) saleCents!: number;
   /** ECOM-01: optional active category of the same organization. */
   @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() brandId?: string;
   /** ECOM-01/11: packaged weight (g) and package dimensions (mm). */
   @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number;

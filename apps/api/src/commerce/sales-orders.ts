@@ -164,12 +164,36 @@ export class AbcQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(2) @Max(99) bPct?: number;
   /** ECOM-15: classify products (default), customers or product categories. */
   @IsOptional() @IsIn(["product", "customer", "category"]) dimension?: AbcDimension;
+  /**
+   * ECOM-15 (by category): sales recorded before the category snapshot. "current" (default) attributes them
+   * to the product's current category, flagged as estimated; "separate" keeps them all in their own row.
+   */
+  @IsOptional() @IsIn(["current", "separate"]) legacyPolicy?: AbcLegacyPolicy;
 }
 
 export type AbcDimension = "product" | "customer" | "category";
 export const UNIDENTIFIED_CUSTOMER_LABEL = "Vendas sem cliente identificado";
-export const UNCATEGORIZED_LABEL = "Produtos sem categoria";
+/** New sales (with snapshot) of products that had no category at the time of sale. */
+export const UNCATEGORIZED_LABEL = "Vendas sem categoria na data da venda";
+/** Sales recorded before the category snapshot existed and whose product has no category today. */
+export const LEGACY_UNCATEGORIZED_LABEL = "Vendas antigas sem registro de categoria";
+export type AbcLegacyPolicy = "current" | "separate";
 
+type AbcPortion = { orders: number; quantity: number; revenueCents: number; marginCents: number; value: number };
+/** One row of the ABC report, whatever the dimension (product, customer or category). */
+export type AbcReportRow = AbcPortion & {
+  productId: string | null;
+  customerId: string | null;
+  categoryId: string | null;
+  sku: string | null;
+  name: string;
+  /** ECOM-15 (category): portion estimated from sales without a recorded category. */
+  estimated: AbcPortion | null;
+  rank: number | null;
+  sharePct: number | null;
+  cumulativePct: number | null;
+  abcClass: "A" | "B" | "C" | null;
+};
 type AbcAggregate = { key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number; marginCents: number };
 
 const safe = (value: bigint | number | null) => {
@@ -931,22 +955,29 @@ export class SalesOrdersService {
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
     const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
     const customer = report.dimension !== "product";
+    const category = report.dimension === "category";
     const header = customer
-      ? ["posicao", "classe", report.dimension === "category" ? "categoria" : "cliente", "pedidos", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"]
+      ? ["posicao", "classe", category ? "categoria" : "cliente", "pedidos", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"]
       : ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"];
+    // ECOM-15: by category, the portion of each row coming from sales without a recorded category (estimated).
+    if (category) header.push("faturamento_estimado_categoria_atual");
+    const extra = (row: { estimated?: { revenueCents: number } | null }) => (category ? [row.estimated ? money(row.estimated.revenueCents) : ""] : []);
+    const outside = (bucket: { name: string; orders: number; quantity: number; revenueCents: number; marginCents: number } | null) =>
+      bucket
+        ? [["", "sem classe", bucket.name, bucket.orders, bucket.quantity, money(bucket.revenueCents), money(bucket.marginCents), "", "", ...(category ? [""] : [])].map((v) => csvCell(v)).join(";")]
+        : [];
     const lines = [
       header.join(";"),
       ...report.rows.map((row) =>
         (customer
-          ? [row.rank ?? "", row.abcClass ?? "sem contribuição", row.name, row.orders, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+          ? [row.rank ?? "", row.abcClass ?? "sem contribuição", row.name, row.orders, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct), ...extra(row)]
           : [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
         )
           .map((value) => csvCell(value))
           .join(";"),
       ),
-      ...(customer && report.unidentified
-        ? [["", "sem classe", report.unidentified.name, report.unidentified.orders, report.unidentified.quantity, money(report.unidentified.revenueCents), money(report.unidentified.marginCents), "", ""].map((v) => csvCell(v)).join(";")]
-        : []),
+      ...(customer ? outside(report.unidentified) : []),
+      ...(category ? outside(report.legacyUnclassified) : []),
     ];
     return {
       filename: `curva-abc-${report.dimension === "customer" ? "clientes-" : report.dimension === "category" ? "categorias-" : ""}${report.month}-${report.metric}.csv`,
@@ -971,9 +1002,8 @@ export class SalesOrdersService {
     currency: string,
     start: Date,
     end: Date,
-    dimension: AbcDimension,
+    dimension: "product" | "customer",
   ): Promise<AbcAggregate[]> {
-    if (dimension === "category") return this.abcCategoryAggregates(orgId, currency, start, end);
     const rows =
       dimension === "product"
         ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
@@ -1014,15 +1044,18 @@ export class SalesOrdersService {
   }
 
   /**
-   * ECOM-15 — aggregates by the product's CURRENT category; a variant without its own category uses its
-   * parent's. Products join the line by primary key; the composite FK SalesOrderLine(productId, orgId)
-   * keeps them in the same organization, and categories are looked up after aggregation.
+   * ECOM-15 — aggregates by category, keeping the commercial history:
+   * - lines with a snapshot (categoryCaptured) use the category recorded at the time of sale (or none);
+   * - lines sold before the snapshot existed (legacy) use the product's CURRENT category (variant → parent),
+   *   returned separately so the report can flag them as estimated or isolate them.
+   * Products join the line by primary key (composite FK keeps the organization); names after aggregation.
    */
-  private async abcCategoryAggregates(orgId: string, currency: string, start: Date, end: Date): Promise<AbcAggregate[]> {
-    const rows = await this.db.$queryRaw<Array<{ key: string | null; label: string | null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
-      SELECT agg.key, c.name AS label, agg.orders, agg.quantity, agg.revenue, agg.margin
+  private async abcCategoryAggregates(orgId: string, currency: string, start: Date, end: Date) {
+    const rows = await this.db.$queryRaw<Array<{ captured: boolean; key: string | null; label: string | null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
+      SELECT agg.captured, agg.key, c.name AS label, agg.orders, agg.quantity, agg.revenue, agg.margin
       FROM (
-        SELECT COALESCE(p."categoryId", pp."categoryId") AS key,
+        SELECT l."categoryCaptured" AS captured,
+               CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END AS key,
                COUNT(DISTINCT o.id) AS orders,
                SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
                SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
@@ -1033,13 +1066,13 @@ export class SalesOrdersService {
         LEFT JOIN "InventoryProduct" pp ON pp.id = p."parentId"
         WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
           AND o.currency = ${currency}
-        GROUP BY 1
+        GROUP BY 1, 2
       ) agg
       LEFT JOIN "ProductCategory" c ON c.id = agg.key AND c."orgId" = ${orgId}`;
     return rows.map((r) => ({
+      captured: r.captured,
       key: r.key,
-      label: r.key === null ? UNCATEGORIZED_LABEL : r.label ?? "Categoria",
-      sku: null,
+      label: r.label ?? "Categoria",
       orders: safe(r.orders),
       quantity: safe(r.quantity),
       revenueCents: safe(r.revenue),
@@ -1077,7 +1110,7 @@ export class SalesOrdersService {
     const valueOf = (r: AbcAggregate) => (metric === "quantity" ? r.quantity : metric === "margin" ? r.marginCents : r.revenueCents);
     const [products, customers, otherCurrencyOrders] = await Promise.all([
       this.abcAggregates(orgId, org.currency, range.start, range.end, "product"),
-      dimension !== "product" ? this.abcAggregates(orgId, org.currency, range.start, range.end, dimension) : Promise.resolve([]),
+      dimension === "customer" ? this.abcAggregates(orgId, org.currency, range.start, range.end, "customer") : Promise.resolve([]),
       this.db.salesOrder.count({
         where: { orgId, status: "FULFILLED", fulfilledAt: { gte: range.start, lt: range.end }, currency: { not: org.currency } },
       }),
@@ -1106,14 +1139,17 @@ export class SalesOrdersService {
         total,
         unidentified: null,
         reconciliation: null,
-        rows: rows.map(({ item, ...row }) => ({
+        rows: rows.map(({ item, ...row }): AbcReportRow => ({
           productId: item.key, customerId: null, categoryId: null, sku: item.sku, name: item.label, orders: item.orders,
-          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
+          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
         })),
+        legacy: null,
+        legacyUnclassified: null,
       };
     }
-    const byCategory = dimension === "category";
-    const unclassifiedLabel = byCategory ? UNCATEGORIZED_LABEL : UNIDENTIFIED_CUSTOMER_LABEL;
+    if (dimension === "category") {
+      return this.abcByCategory(orgId, org.currency, range, query.legacyPolicy ?? "current", thresholds, valueOf, base, productTotals, sum);
+    }
     const identified = customers.filter((r) => r.key !== null);
     const anonymous = customers.find((r) => r.key === null) ?? null;
     const { total, rows } = classifyAbc(identified.map((r) => ({ ...r, key: r.key as string, value: valueOf(r) })), thresholds);
@@ -1122,7 +1158,7 @@ export class SalesOrdersService {
       ...base,
       total,
       unidentified: anonymous
-        ? { name: unclassifiedLabel, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
+        ? { name: UNIDENTIFIED_CUSTOMER_LABEL, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
         : null,
       reconciliation: {
         productTotals,
@@ -1131,14 +1167,98 @@ export class SalesOrdersService {
           productTotals.quantity === customerTotals.quantity &&
           productTotals.revenueCents === customerTotals.revenueCents &&
           productTotals.marginCents === customerTotals.marginCents,
-        policy: byCategory
-          ? "Produtos sem categoria entram no total em uma linha própria, sem classe ABC. Vale a categoria atual do produto (variação sem categoria usa a do pai)."
-          : "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
+        policy: "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
       },
-      rows: rows.map(({ item, ...row }) => ({
-        productId: null, customerId: byCategory ? null : item.key, categoryId: byCategory ? item.key : null, sku: null, name: item.label, orders: item.orders,
-        quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
+      rows: rows.map(({ item, ...row }): AbcReportRow => ({
+        productId: null, customerId: item.key, categoryId: null, sku: null, name: item.label, orders: item.orders,
+        quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
       })),
+      legacy: null,
+      legacyUnclassified: null,
+    };
+  }
+
+  /**
+   * ECOM-15 — ABC by category preserving the commercial history. Three groups never mix silently:
+   * sales with a recorded category (classified), new sales without category (own row, no class) and sales
+   * recorded before the snapshot existed (legacy). With legacyPolicy "current", legacy sales are attributed to
+   * the product's current category and each row discloses that estimated portion; legacy sales whose product
+   * has no category today go to their own row. With "separate", every legacy sale stays in that row.
+   */
+  private async abcByCategory<B extends object>(
+    orgId: string,
+    currency: string,
+    range: { start: Date; end: Date },
+    legacyPolicy: AbcLegacyPolicy,
+    thresholds: { aPct: number; bPct: number },
+    valueOf: (r: AbcAggregate) => number,
+    base: B,
+    productTotals: { quantity: number; revenueCents: number; marginCents: number },
+    sum: (rows: AbcAggregate[]) => { quantity: number; revenueCents: number; marginCents: number },
+  ) {
+    const parts = await this.abcCategoryAggregates(orgId, currency, range.start, range.end);
+    const zero = (key: string | null, label: string): AbcAggregate => ({ key, label, sku: null, orders: 0, quantity: 0, revenueCents: 0, marginCents: 0 });
+    const add = (into: AbcAggregate, part: { orders: number; quantity: number; revenueCents: number; marginCents: number }) => {
+      into.orders += part.orders;
+      into.quantity += part.quantity;
+      into.revenueCents += part.revenueCents;
+      into.marginCents += part.marginCents;
+    };
+    const categories = new Map<string, { total: AbcAggregate; estimated: AbcAggregate | null }>();
+    let uncategorized: AbcAggregate | null = null;
+    let legacyBucket: AbcAggregate | null = null;
+    const legacyAll = zero(null, "legacy");
+    for (const part of parts) {
+      if (!part.captured) add(legacyAll, part);
+      if (part.captured && part.key === null) add((uncategorized ??= zero(null, UNCATEGORIZED_LABEL)), part);
+      else if (!part.captured && (part.key === null || legacyPolicy === "separate")) add((legacyBucket ??= zero(null, LEGACY_UNCATEGORIZED_LABEL)), part);
+      else {
+        const entry = categories.get(part.key!) ?? { total: zero(part.key, part.label), estimated: null };
+        add(entry.total, part);
+        if (!part.captured) add((entry.estimated ??= zero(part.key, part.label)), part);
+        categories.set(part.key!, entry);
+      }
+    }
+    const { total, rows } = classifyAbc([...categories.values()].map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
+    const outside = (bucket: AbcAggregate | null) =>
+      bucket
+        ? { name: bucket.label, orders: bucket.orders, quantity: bucket.quantity, revenueCents: bucket.revenueCents, marginCents: bucket.marginCents, value: valueOf(bucket) }
+        : null;
+    const groupTotals = sum([...[...categories.values()].map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
+    const legacyPolicyText =
+      legacyPolicy === "current"
+        ? "Vendas antigas, registradas antes da gravação da categoria, usam a categoria atual do produto e aparecem como estimadas."
+        : "Vendas antigas, registradas antes da gravação da categoria, ficam todas em uma linha própria.";
+    return {
+      ...base,
+      total,
+      unidentified: outside(uncategorized),
+      legacyUnclassified: outside(legacyBucket),
+      legacy: legacyAll.orders
+        ? { policy: legacyPolicy, orders: legacyAll.orders, quantity: legacyAll.quantity, revenueCents: legacyAll.revenueCents, marginCents: legacyAll.marginCents, value: valueOf(legacyAll) }
+        : null,
+      reconciliation: {
+        productTotals,
+        customerTotals: groupTotals,
+        matches:
+          productTotals.quantity === groupTotals.quantity &&
+          productTotals.revenueCents === groupTotals.revenueCents &&
+          productTotals.marginCents === groupTotals.marginCents,
+        policy:
+          "Cada venda usa a categoria gravada na data da venda. Vendas sem categoria entram no total em uma linha própria, sem classe ABC. " +
+          legacyPolicyText,
+      },
+      rows: rows.map(({ item, ...row }): AbcReportRow => {
+        const estimated = categories.get(item.key)!.estimated;
+        return {
+          productId: null, customerId: null, categoryId: item.key, sku: null, name: item.label, orders: item.orders,
+          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value,
+          estimated: estimated
+            ? { orders: estimated.orders, quantity: estimated.quantity, revenueCents: estimated.revenueCents, marginCents: estimated.marginCents, value: valueOf(estimated) }
+            : null,
+          ...row,
+        };
+      }),
     };
   }
 }

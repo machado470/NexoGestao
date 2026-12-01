@@ -1,6 +1,6 @@
 import {CostHistoryController,CostHistoryService} from "./cost-history";
 import {ProductCatalogController,ProductCatalogService} from "./product-catalog";
-import {ProductCategoriesController,ProductCategoriesService} from "./product-categories";
+import {ProductBrandsController,ProductBrandsService,ProductCategoriesController,ProductCategoriesService} from "./product-categories";
 import {RestockController,RestockService} from "./restock";
 import {CommercialInsightsController,CommercialInsightsService} from "./commercial-insights";
 import {StockAdjustmentsController,StockAdjustmentsService} from "./stock-adjustments";
@@ -18,7 +18,7 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
   imports: [PrismaModule,QuotasModule,FinanceModule],
-  controllers: [ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,CommercialInsightsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,CommercialInsightsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  controllers: [ProductBrandsController,ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,CommercialInsightsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [ProductBrandsService,ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,CommercialInsightsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

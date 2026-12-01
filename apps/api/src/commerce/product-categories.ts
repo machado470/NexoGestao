@@ -39,48 +39,67 @@ export class UpdateCategoryDto {
   @IsOptional() @IsBoolean() active?: boolean;
 }
 
-function validName(raw: string) {
+type ListKind = {
+  /** Prisma delegate and table (constants, never user input). */
+  delegate: "productCategory" | "productBrand";
+  table: "ProductCategory" | "ProductBrand";
+  productField: "categoryId" | "brandId";
+  entityType: "ProductCategory" | "ProductBrand";
+  action: "PRODUCT_CATEGORY" | "PRODUCT_BRAND";
+  /** Feminine noun in Portuguese ("categoria", "marca"). */
+  noun: string;
+};
+
+function validName(raw: string, noun: string) {
   const name = cleanCategoryName(raw);
   if (name.length < CATEGORY_NAME_MIN || name.length > CATEGORY_NAME_MAX) {
-    throw new BadRequestException(`O nome da categoria deve ter de ${CATEGORY_NAME_MIN} a ${CATEGORY_NAME_MAX} caracteres.`);
+    throw new BadRequestException(`O nome da ${noun} deve ter de ${CATEGORY_NAME_MIN} a ${CATEGORY_NAME_MAX} caracteres.`);
   }
-  if (/^[=+\-@]/.test(name)) throw new BadRequestException("O nome da categoria não pode começar com =, +, - ou @.");
+  if (/^[=+\-@]/.test(name)) throw new BadRequestException(`O nome da ${noun} não pode começar com =, +, - ou @.`);
   return { name, normalizedName: normalizeCategoryName(name) };
 }
 
 /**
- * ECOM-01 — flat product categories per organization. No deletion: deactivating keeps history
- * (products keep their category, the ABC curve keeps reporting it) and blocks new assignments.
+ * ECOM-01 — flat lists of the catalog (categories and brands) per organization, sharing the same rules:
+ * name unique without accents/case, idempotent creation, optimistic version, audit in the same transaction,
+ * no deletion (deactivating keeps history and blocks new assignments).
  */
-@Injectable()
-export class ProductCategoriesService {
-  constructor(private readonly db: PrismaService) {}
+abstract class CatalogListService {
+  protected abstract readonly kind: ListKind;
+  constructor(protected readonly db: PrismaService) {}
+  private get model(): any {
+    return (this.db as any)[this.kind.delegate];
+  }
+  private cap(text: string) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
 
   async list(orgId: string) {
-    const [categories, counts] = await Promise.all([
-      this.db.productCategory.findMany({
+    const field = this.kind.productField;
+    const [items, counts] = await Promise.all([
+      this.model.findMany({
         where: { orgId },
         orderBy: [{ active: "desc" }, { normalizedName: "asc" }],
         select: { id: true, name: true, active: true, version: true, createdAt: true, updatedAt: true },
       }),
-      this.db.inventoryProduct.groupBy({ by: ["categoryId"], where: { orgId, categoryId: { not: null } }, _count: { _all: true } }),
+      (this.db.inventoryProduct.groupBy as any)({ by: [field], where: { orgId, [field]: { not: null } }, _count: { _all: true } }),
     ]);
-    const byId = new Map(counts.map((c) => [c.categoryId, c._count._all]));
-    return categories.map((c) => ({ ...c, productCount: byId.get(c.id) ?? 0 }));
+    const byId = new Map<string, number>(counts.map((c: any) => [c[field], c._count._all]));
+    return (items as Array<{ id: string }>).map((c) => ({ ...c, productCount: byId.get(c.id) ?? 0 }));
   }
 
-  /** Idempotent by normalized name: creating "Elétrica" twice returns the same category. */
+  /** Idempotent by normalized name: creating the same name twice returns the same row. */
   async create(orgId: string, actorUserId: string, input: CreateCategoryDto) {
-    const { name, normalizedName } = validName(input.name);
-    const existing = () => this.db.productCategory.findUnique({ where: { orgId_normalizedName: { orgId, normalizedName } } });
+    const { name, normalizedName } = validName(input.name, this.kind.noun);
+    const existing = () => this.model.findUnique({ where: { orgId_normalizedName: { orgId, normalizedName } } });
     const found = await existing();
     if (found) return this.sameOrConflict(found, name);
     try {
       return await this.db.$transaction(async (tx) => {
-        const created = await tx.productCategory.create({ data: { orgId, name, normalizedName } });
+        const created = await (tx as any)[this.kind.delegate].create({ data: { orgId, name, normalizedName } });
         await tx.auditEvent.create({
           data: {
-            orgId, actorUserId, action: "PRODUCT_CATEGORY_CREATED", entityType: "ProductCategory", entityId: created.id,
+            orgId, actorUserId, action: `${this.kind.action}_CREATED`, entityType: this.kind.entityType, entityId: created.id,
             context: name, metadata: { name },
           },
         });
@@ -98,39 +117,37 @@ export class ProductCategoriesService {
     if (found.name === name && found.active) return found;
     throw new ConflictException(
       found.active
-        ? `Já existe a categoria "${found.name}". Use-a em vez de criar outra.`
-        : `A categoria "${found.name}" existe e está inativa. Reative-a em vez de criar outra.`,
+        ? `Já existe a ${this.kind.noun} "${found.name}". Use-a em vez de criar outra.`
+        : `A ${this.kind.noun} "${found.name}" existe e está inativa. Reative-a em vez de criar outra.`,
     );
   }
 
   async update(orgId: string, actorUserId: string, id: string, input: UpdateCategoryDto) {
     return this.db.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<Array<{ id: string; name: string; normalizedName: string; active: boolean; version: number }>>`
-        SELECT id, name, "normalizedName", active, version FROM "ProductCategory" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+        SELECT id, name, "normalizedName", active, version FROM ${Prisma.raw(`"${this.kind.table}"`)} WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
       `;
-      if (!current) throw new NotFoundException("Categoria não encontrada nesta empresa.");
+      if (!current) throw new NotFoundException(`${this.cap(this.kind.noun)} não encontrada nesta empresa.`);
       if (current.version !== input.expectedVersion) {
-        throw new ConflictException("A categoria foi alterada por outra pessoa. Recarregue antes de salvar. Nada foi gravado.");
+        throw new ConflictException(`A ${this.kind.noun} foi alterada por outra pessoa. Recarregue antes de salvar. Nada foi gravado.`);
       }
-      const renamed = input.name !== undefined ? validName(input.name) : { name: current.name, normalizedName: current.normalizedName };
+      const renamed = input.name !== undefined ? validName(input.name, this.kind.noun) : { name: current.name, normalizedName: current.normalizedName };
       const next = { ...renamed, active: input.active ?? current.active };
       const changed = (["name", "active"] as const).filter((key) => next[key] !== current[key]);
-      if (!changed.length) return tx.productCategory.findUniqueOrThrow({ where: { id } });
+      const delegate = (tx as any)[this.kind.delegate];
+      if (!changed.length) return delegate.findUniqueOrThrow({ where: { id } });
       let updated;
       try {
-        updated = await tx.productCategory.update({
-          where: { id_orgId: { id, orgId } },
-          data: { ...next, version: { increment: 1 } },
-        });
+        updated = await delegate.update({ where: { id_orgId: { id, orgId } }, data: { ...next, version: { increment: 1 } } });
       } catch (error) {
         if ((error as Prisma.PrismaClientKnownRequestError).code === "P2002") {
-          throw new ConflictException("Já existe outra categoria com esse nome. Nada foi gravado.");
+          throw new ConflictException(`Já existe outra ${this.kind.noun} com esse nome. Nada foi gravado.`);
         }
         throw error;
       }
       await tx.auditEvent.create({
         data: {
-          orgId, actorUserId, action: "PRODUCT_CATEGORY_UPDATED", entityType: "ProductCategory", entityId: id, context: next.name,
+          orgId, actorUserId, action: `${this.kind.action}_UPDATED`, entityType: this.kind.entityType, entityId: id, context: next.name,
           metadata: {
             version: updated.version,
             changes: Object.fromEntries(changed.map((key) => [key, { before: current[key], after: next[key] }])),
@@ -142,11 +159,54 @@ export class ProductCategoriesService {
   }
 }
 
+@Injectable()
+export class ProductCategoriesService extends CatalogListService {
+  protected readonly kind: ListKind = {
+    delegate: "productCategory", table: "ProductCategory", productField: "categoryId", entityType: "ProductCategory",
+    action: "PRODUCT_CATEGORY", noun: "categoria",
+  };
+  constructor(db: PrismaService) {
+    super(db);
+  }
+}
+
+@Injectable()
+export class ProductBrandsService extends CatalogListService {
+  protected readonly kind: ListKind = {
+    delegate: "productBrand", table: "ProductBrand", productField: "brandId", entityType: "ProductBrand",
+    action: "PRODUCT_BRAND", noun: "marca",
+  };
+  constructor(db: PrismaService) {
+    super(db);
+  }
+}
+
 @Controller("commerce/product-categories")
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles("ADMIN")
 export class ProductCategoriesController {
   constructor(private readonly service: ProductCategoriesService) {}
+  private actor(user: any) {
+    const id = user?.userId ?? user?.sub;
+    if (!id) throw new UnauthorizedException();
+    return String(id);
+  }
+  @Get() list(@Org() org: string) {
+    return this.service.list(org);
+  }
+  @Post() create(@Org() org: string, @User() user: any, @Body() body: CreateCategoryDto) {
+    return this.service.create(org, this.actor(user), body);
+  }
+  @Post(":id/edit") update(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateCategoryDto) {
+    return this.service.update(org, this.actor(user), id, body);
+  }
+}
+
+@Controller("commerce/product-brands")
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles("ADMIN")
+export class ProductBrandsController {
+  constructor(private readonly service: ProductBrandsService) {}
   private actor(user: any) {
     const id = user?.userId ?? user?.sub;
     if (!id) throw new UnauthorizedException();

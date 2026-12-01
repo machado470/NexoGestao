@@ -37,13 +37,13 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 05/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente, saúde da Outbox, categorias e embalagem)
+## 3. Matriz ECOM-01–22 (atualizada em 06/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente, saúde da Outbox, categorias, embalagem, categoria histórica e marca)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
-| ECOM-01 Catálogo | Parcial — **categorias, peso e dimensões novos em 05/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa com bloqueios (§14); categorias planas por empresa e embalagem (peso/medidas) com CHECKs no banco (§20). Faltam marca, imagens, hierarquia de categorias, colunas configuráveis e modo básico/avançado | — |
+| ECOM-01 Catálogo | Parcial — **marca e formulário completo em 06/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa (§14); categorias e embalagem com CHECKs (§20); **marca** no mesmo padrão e categoria/marca/embalagem também no formulário de novo produto (§21). Faltam imagens, hierarquia de categorias, colunas configuráveis e modo básico/avançado | — |
 | ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | — |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
@@ -56,7 +56,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial — **dimensão categoria nova em 05/12** | Por produto, cliente (§18) e **categoria** (§20), mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação com o total por produto, CSV por dimensão. Faltam dimensões canal e anúncio | ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **categoria histórica em 06/12** | Por produto, cliente (§18) e categoria (§20); a categoria passa a ser **gravada na linha da venda** e as vendas antigas sem registro são separadas das vendas novas sem categoria (§21); receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação e CSV. Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
@@ -648,5 +648,71 @@ banco: remover a FK e as colunas de `InventoryProduct` e a tabela `ProductCatego
 | 110 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
 | API (PostgreSQL 55439) | 243 suítes, 2074 testes |
 | Web | 155 arquivos, 1509 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 21. Categoria histórica na venda, marca e formulário de novo produto (ECOM-15/01, 06/12/2026)
+
+Branch `claude/plano-mestre-catalog-form-brand` sobre a `main` `3b1cef1` (PR #1251). Migrações aditivas
+`20261206090000_sales_line_category_snapshot` e `20261206100000_product_brand`.
+
+**ECOM-15 — categoria gravada na venda, preservando o histórico comercial.** `SalesOrderLine` ganha `categoryId` (FK
+composta com a empresa) e `categoryCaptured`. Um trigger `BEFORE INSERT` grava a categoria vigente do produto (a
+variação sem categoria herda a do pai) em **qualquer** caminho de criação da linha e ignora o valor enviado pela
+aplicação; um trigger de `UPDATE` torna o registro imutável (envio e devolução continuam atualizando a linha).
+**Não há preenchimento retroativo:** as linhas existentes ficam com `categoryCaptured = false`, porque a categoria de
+hoje pode não ser a da época, e um CHECK impede linha sem registro com categoria. Assim, três situações nunca se
+confundem na curva:
+
+| Situação | Como aparece |
+|---|---|
+| Venda nova de produto com categoria | Na categoria gravada na data da venda, mesmo que o produto seja recategorizado depois |
+| Venda nova de produto sem categoria | Linha própria "Vendas sem categoria na data da venda", sem classe |
+| Venda antiga, sem registro (`categoryCaptured = false`) | `legacyPolicy=current` (padrão): atribuída à categoria atual e exibida como **estimada** em cada linha ("Inclui R$ X de vendas antigas estimadas"); se o produto não tem categoria hoje, vai para "Vendas antigas sem registro de categoria". `legacyPolicy=separate`: todas as vendas antigas ficam nessa linha própria |
+
+A conciliação (categorias + sem categoria + vendas antigas = total por produto) vale nas três métricas e nas duas
+políticas; o CSV ganha a coluna `faturamento_estimado_categoria_atual` e as duas linhas sem classe.
+
+**ECOM-01 — marca.** `ProductBrand` com as mesmas regras das categorias por meio de um serviço base compartilhado
+(nome único sem acento/caixa, criação idempotente inclusive concorrente, versão, auditoria
+`PRODUCT_BRAND_CREATED/UPDATED`, sem exclusão, FK composta `(brandId, orgId)`), atribuída na criação, na edição auditada
+e no CSV (coluna `marca` pelo nome; a importação nunca cria marcas). Botão "Marcas" no Estoque.
+
+**ECOM-01 — formulário "Novo produto".** Categoria e marca (somente ativas) e embalagem em kg/cm, opcionais, com as
+mesmas regras da edição.
+
+**Achados corrigidos durante a validação:**
+1. Com todas as vendas do mês em "vendas antigas" (política separada), a tela dizia "Sem vendas expedidas neste mês";
+   a regra foi extraída em `abcHasSales()` e testada.
+2. Defeito anterior ao lote: o `pattern` do SKU no formulário (`[A-Za-z0-9._-]`) é inválido com a flag `v` usada
+   pelos navegadores, que ignoravam a validação e registravam erro no console; o hífen foi escapado (`dd6d61f`).
+3. O build do Nest compila as specs e falhou ao somar linhas de relatórios com tipos inferidos diferentes; o relatório
+   passou a ter o tipo explícito `AbcReportRow` (`73cbaf9`).
+
+| Evidência | Resultado |
+|---|---|
+| `category-snapshot.postgres.spec.ts` (fluxo real: recebimento → venda → expedição): gravação com herança do pai, venda nova sem categoria ≠ venda antiga, imutabilidade, valor enviado pela aplicação ignorado, CHECK de linha antiga, recategorização sem alterar o passado, políticas `current`/`separate`, conciliação nas 3 métricas, CSV, isolamento | 4/4 |
+| `product-brands.postgres.spec.ts`: idempotência concorrente, duplicata por acento, versão, auditoria, papéis, isolamento e FK composta, criação/edição/CSV | 3/3 |
+| `catalog-categories.postgres.spec.ts` e `bin-location.postgres.spec.ts` ajustados às novas colunas | 9/9 e OK |
+| BFF (`commerce.test.ts`) e `abcHasSales.test.ts` | 3 testes novos |
+| Navegador com dados fictícios em `nexo_dev` (as 10 linhas existentes ficaram sem registro, como esperado): novembro (só vendas antigas) — Material elétrico R$ 2.840,60 estimado + vendas antigas sem categoria R$ 49,50; em linha separada, R$ 2.890,10 todo na linha de vendas antigas; dezembro (vendas novas pelo fluxo real) — Material elétrico R$ 37,80 + "Vendas sem categoria na data da venda" R$ 29,70; todos conferidos. Produto criado pelo formulário com categoria, marca e embalagem | 0 px de rolagem em 24 combinações, sem erros de console ([JSON](evidencias-historico-categoria-marca/responsividade-historico-marca.json), [novembro estimado](evidencias-historico-categoria-marca/abc-historico-2026-11-current-390.jpg), [novembro separado](evidencias-historico-categoria-marca/abc-historico-2026-11-separate-390.jpg), [dezembro](evidencias-historico-categoria-marca/abc-historico-2026-12-current-390.jpg), [escuro 1440](evidencias-historico-categoria-marca/abc-legacy-dark-1440.jpg), [novo produto](evidencias-historico-categoria-marca/novo-produto-390.jpg), [marcas](evidencias-historico-categoria-marca/marcas-modal-390.jpg)) |
+
+**Limitações:** o registro grava o **identificador** da categoria; renomear a categoria muda o nome exibido no passado
+(a categoria continua a mesma). Vendas antigas só podem ser estimadas ou isoladas — não há como recuperar a categoria
+da época. Kits continuam sem campos de categoria/marca/embalagem no formulário de criação (editáveis depois). Sem
+curva ABC por marca.
+**Rollback:** reverter os commits do lote. No banco: remover os triggers `SalesOrderLine_capture_category` e
+`SalesOrderLine_category_immutable` e suas funções, o CHECK e as colunas de `SalesOrderLine`; a coluna `brandId` e a
+tabela `ProductBrand`. Os registros gravados nas vendas novas se perdem nesse caso — avaliar antes de reverter em
+banco com uso.
+
+### Validação final do lote (06/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build (Nest compila também as specs) | OK |
+| 112 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 245 suítes, 2081 testes |
+| Web | 156 arquivos, 1512 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

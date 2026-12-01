@@ -29,6 +29,10 @@ import {
   productCategoriesSchema,
   productCategorySchema,
   productCategoryUpdateInput,
+  productBrandsSchema,
+  productBrandSchema,
+  productBrandUpdateInput,
+  abcLegacyPolicy,
   categoryName,
   productImportPreviewSchema,
   productImportResultSchema,
@@ -348,6 +352,15 @@ export const commerceRouter = router({
         .omit({ productCount: true })
         .parse(await write(ctx, `product-categories/${encodeURIComponent(id)}/edit`, input))
     ),
+  productBrands: adminProcedure.query(async ({ ctx }) => productBrandsSchema.parse(await read(ctx, "product-brands"))),
+  createProductBrand: adminProcedure
+    .input(z.object({ name: categoryName }))
+    .mutation(async ({ ctx, input }) => productBrandSchema.omit({ productCount: true }).parse(await write(ctx, "product-brands", input))),
+  updateProductBrand: adminProcedure
+    .input(productBrandUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productBrandSchema.omit({ productCount: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
+    ),
   pickingQueue: adminProcedure.query(async ({ ctx }) =>
     pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
   ),
@@ -380,10 +393,12 @@ export const commerceRouter = router({
           .optional(),
         metric: abcMetric.default("revenue"),
         dimension: abcDimension.default("product"),
+        legacyPolicy: abcLegacyPolicy.default("current"),
       })
     )
     .query(async ({ ctx, input }) => {
       const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
+      if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
       if (input.month) params.set("month", input.month);
       return z
         .object({ filename: z.string().regex(/^curva-abc-(clientes-|categorias-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
@@ -398,10 +413,12 @@ export const commerceRouter = router({
           .optional(),
         metric: abcMetric.default("revenue"),
         dimension: abcDimension.default("product"),
+        legacyPolicy: abcLegacyPolicy.default("current"),
       })
     )
     .query(async ({ ctx, input }) => {
       const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
+      if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
       if (input.month) params.set("month", input.month);
       return abcSchema.parse(await read(ctx, `sales-orders/abc?${params}`));
     }),
