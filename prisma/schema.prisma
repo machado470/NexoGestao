@@ -22,6 +22,9 @@ model Organization {
   salesReturnLines SalesReturnLine[]
   stockAdjustments StockAdjustment[]
   stockAdjustmentLines StockAdjustmentLine[]
+  productImports ProductImport[]
+  shipments Shipment[]
+  shipmentLines ShipmentLine[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -1483,6 +1486,12 @@ model InventoryProduct {
   /// Unidades avariadas (ECOM-04): fora de onHand, nunca reserváveis nem vendáveis.
   damagedQuantity Int @default(0)
   stockAdjustmentLines StockAdjustmentLine[]
+  /// Atributos da variação (ECOM-02), ex.: {"Cor":"Azul","Tensão":"220V"}.
+  attributes Json?
+  /// ECOM-01: produtos inativos não entram em novas vendas, compras, reservas ou variações; histórico preservado.
+  active Boolean @default(true)
+  /// Versão dos dados de cadastro, para concorrência otimista na edição.
+  version Int @default(0)
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1506,6 +1515,7 @@ model InventoryProduct {
   @@unique([orgId, sku])
   @@unique([id, orgId])
   @@index([orgId, parentId])
+  @@index([orgId, active])
 }
 
 model InventoryKitComponent {
@@ -1562,6 +1572,8 @@ model StockReservation {
 }
 
 model StockMovement {
+  shipmentId String?
+  shipment Shipment? @relation(fields: [shipmentId, orgId], references: [id, orgId], onDelete: Restrict)
   /// Saldo afetado: SELLABLE (onHand) ou DAMAGED (damagedQuantity).
   bucket StockBucket @default(SELLABLE)
   stockAdjustmentId String?
@@ -1597,6 +1609,7 @@ model StockMovement {
   @@index([purchaseReceiptId, orgId])
   @@index([salesReturnId, orgId])
   @@index([stockAdjustmentId, orgId])
+  @@index([shipmentId, orgId])
 }
 
 model FiscalDraft {
@@ -1784,6 +1797,7 @@ model SalesOrder {
   movements        StockMovement[]
   charges          Charge[]
   returns          SalesReturn[]
+  shipments        Shipment[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -1802,8 +1816,11 @@ model SalesOrderLine {
   unitPriceCents Int
   unitCostCents  Int
   totalCents     Int
-  /// Unidades já devolvidas (ECOM-12); CHECK returnedQuantity <= quantity.
+  /// Unidades já devolvidas (ECOM-12); CHECK returnedQuantity <= shippedQuantity.
   returnedQuantity Int            @default(0)
+  /// Unidades já enviadas (ECOM-11); CHECK shippedQuantity <= quantity.
+  shippedQuantity Int             @default(0)
+  shipmentLines  ShipmentLine[]
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   salesOrder     SalesOrder       @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
   returnLines    SalesReturnLine[]
@@ -2037,4 +2054,59 @@ model StockAdjustmentLine {
 
   @@unique([adjustmentId, productId, bucket])
   @@index([orgId, productId])
+}
+
+/// Importação de produtos por CSV (ECOM-02). Idempotente por entryKey + hash do arquivo; nunca importa saldos.
+model ProductImport {
+  id          String   @id @default(uuid())
+  orgId       String
+  entryKey    String
+  requestHash String
+  rowCount    Int
+  createdCount Int
+  unchangedCount Int
+  actorUserId String
+  createdAt   DateTime @default(now())
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, createdAt])
+}
+
+/// Envio (ECOM-11): expedição parcial ou total de um pedido de venda. Consome a parte correspondente
+/// das reservas existentes; idempotente por entryKey + hash do conteúdo.
+model Shipment {
+  id           String   @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  carrier      String?
+  trackingCode String?
+  notes        String?
+  actorUserId  String
+  shippedAt    DateTime @default(now())
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder     @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        ShipmentLine[]
+  movements    StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, shippedAt])
+  @@index([orgId, salesOrderId])
+}
+
+model ShipmentLine {
+  id          String @id @default(uuid())
+  orgId       String
+  shipmentId  String
+  orderLineId String
+  quantity    Int
+  org         Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  shipment    Shipment       @relation(fields: [shipmentId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine   SalesOrderLine @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([shipmentId, orderLineId])
+  @@index([orgId, orderLineId])
 }

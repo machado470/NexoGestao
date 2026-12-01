@@ -39,6 +39,7 @@ import {
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
+import { EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
 import {
   rawMaterialUnit,
   type Product,
@@ -108,12 +109,13 @@ export function Workspace({
     <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
       <AppPageHeader title={title} description={description} actions={action} />
       <nav
-        aria-label="Estoque, pedidos, compras, indicadores, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
         {[
           ["/inventory", "Estoque"],
           ["/sales-orders", "Pedidos de venda"],
+          ["/picking", "Separação"],
           ["/purchases", "Compras"],
           ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
@@ -415,10 +417,13 @@ export function InventoryPage() {
       title="Estoque"
       description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
       action={
-        <Button onClick={() => productForm.start()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo produto
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ProductCatalogTools onImported={saved} />
+          <Button onClick={() => productForm.start()}>
+            <Plus className="mr-2 h-4 w-4" />
+            Novo produto
+          </Button>
+        </div>
       }
     >
       {notice ? (
@@ -459,11 +464,16 @@ export function InventoryPage() {
                       </h2>
                       <p className={muted}>
                         {p.kind === "KIT" ? "Kit" : p.kind === "RAW_MATERIAL" ? "Matéria-prima" : p.kind === "PARENT" ? "Produto pai" : p.variant || "Produto simples"}
+                        {p.active === false ? (
+                          <span className="ml-2 rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">Inativo</span>
+                        ) : null}
                         {p.barcode ? ` · ${p.barcode}` : ""}
                       </p>
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
+                        <GenerateVariantsButton product={p} onSaved={saved} />
+                        <EditProductButton product={p} onSaved={saved} />
                         <Button
                           variant="outline"
                           onClick={() => productForm.start({
@@ -496,6 +506,9 @@ export function InventoryPage() {
                         >
                           Registrar saída do kit
                         </Button>
+                        <div className="justify-self-start">
+                          <EditProductButton product={p} onSaved={saved} />
+                        </div>
                       </div>
                     ) : (
                       <>
@@ -552,6 +565,7 @@ export function InventoryPage() {
                             Saída
                           </Button>
                           <StockAdjustActions product={p} onSaved={saved} />
+                          <EditProductButton product={p} onSaved={saved} />
                         </div>
                       </>
                     )}
@@ -1278,8 +1292,8 @@ function SalesOrderDetail({
         const row = rows[line.id] ?? { sellable: "", damaged: "" };
         const sellable = row.sellable.trim() ? integer(row.sellable, 0) : 0;
         const damaged = row.damaged.trim() ? integer(row.damaged, 0) : 0;
-        if (sellable + damaged > line.quantity - line.returnedQuantity)
-          throw new Error(`${line.sku}: a devolução excede as unidades ainda não devolvidas.`);
+        if (sellable + damaged > line.shippedQuantity - line.returnedQuantity)
+          throw new Error(`${line.sku}: a devolução excede as unidades enviadas e ainda não devolvidas.`);
         return [
           ...(sellable ? [{ orderLineId: line.id, quantity: sellable, condition: "SELLABLE" as const }] : []),
           ...(damaged ? [{ orderLineId: line.id, quantity: damaged, condition: "DAMAGED" as const }] : []),
@@ -1351,9 +1365,10 @@ function SalesOrderDetail({
                 <span className="min-w-0 break-words">
                   {line.quantity} × {line.name}{" "}
                   <span className="text-[var(--text-muted)]">({line.sku})</span>
-                  {line.returnedQuantity ? (
+                  {order.status !== "CANCELED" ? (
                     <span className="block text-[var(--text-muted)]">
-                      {line.returnedQuantity} devolvida(s)
+                      {line.shippedQuantity} de {line.quantity} enviada(s)
+                      {line.returnedQuantity ? ` · ${line.returnedQuantity} devolvida(s)` : ""}
                     </span>
                   ) : null}
                 </span>
@@ -1445,8 +1460,8 @@ function SalesOrderDetail({
               </p>
             </section>
           ) : null}
-          {order.status === "FULFILLED" &&
-          order.lines.some(line => line.returnedQuantity < line.quantity) ? (
+          {order.status !== "CANCELED" &&
+          order.lines.some(line => line.returnedQuantity < line.shippedQuantity) ? (
             <Button
               variant="outline"
               disabled={busy}
@@ -1461,7 +1476,7 @@ function SalesOrderDetail({
               registrados sem entrada no estoque.
             </p>
             {order.lines
-              .filter(line => line.returnedQuantity < line.quantity)
+              .filter(line => line.returnedQuantity < line.shippedQuantity)
               .map(line => {
                 const row = returnRows[line.id] ?? { sellable: "", damaged: "" };
                 const set = (patch: Partial<typeof row>) =>
@@ -1472,7 +1487,7 @@ function SalesOrderDetail({
                 return (
                   <fieldset key={line.id} className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
                     <legend className="px-1 text-sm font-medium">
-                      {line.sku} · até {line.quantity - line.returnedQuantity} un.
+                      {line.sku} · até {line.shippedQuantity - line.returnedQuantity} un.
                     </legend>
                     <Field
                       label="Vendável"
@@ -1498,6 +1513,22 @@ function SalesOrderDetail({
               onChange={e => returnForm.edit("reason", e.target.value)}
             />
           </Editor>
+          {order.shipments.length ? (
+            <section aria-label="Envios do pedido" className="space-y-1 text-sm">
+              <h3 className="font-medium">Envios</h3>
+              <ul className="space-y-1">
+                {order.shipments.map(sh => (
+                  <li key={sh.id} className={muted}>
+                    {formatOrganizationDate(sh.shippedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}
+                    {" · "}
+                    {sh.lines.reduce((n, l) => n + l.quantity, 0)} un.
+                    {sh.carrier ? ` · ${sh.carrier}` : ""}
+                    {sh.trackingCode ? ` · rastreio ${sh.trackingCode}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section aria-label="Cobrança do pedido" className="space-y-2 text-sm">
             {order.charges.length ? (
               <ul className="space-y-1">
@@ -1571,15 +1602,20 @@ function SalesOrderDetail({
             ) : (
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => setConfirming(true)}>
-                  Expedir pedido
+                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => cancelForm.start()}
-                >
-                  Cancelar pedido
-                </Button>
+                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
+                  Separar parcialmente
+                </Link>
+                {order.lines.some(line => line.shippedQuantity > 0) ? (
+                  <p className={`${muted} w-full`}>
+                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
+                  </p>
+                ) : (
+                  <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                    Cancelar pedido
+                  </Button>
+                )}
               </div>
             )
           ) : null}
@@ -1760,7 +1796,7 @@ export function SalesOrdersPage() {
     void utils.commerce.products.invalidate();
   };
   const sellable = (products.data?.items ?? []).filter(
-    p => p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT"
+    p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT")
   );
   const available = (p: Product) =>
     p.kind === "KIT" ? (p.availableKits ?? 0) : p.onHand - p.reservedQuantity;

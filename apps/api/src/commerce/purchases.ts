@@ -305,14 +305,14 @@ export class PurchasesService {
     const [supplier, products] = await Promise.all([
       this.db.supplier.findFirst({ where: { id: input.supplierId, orgId }, select: { id: true, active: true } }),
       this.db.inventoryProduct.findMany({
-        where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT"] } },
+        where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT"] }, active: true },
         select: { id: true, sku: true, name: true, currency: true },
       }),
     ]);
     if (!supplier) throw new NotFoundException("Fornecedor não encontrado nesta empresa.");
     if (!supplier.active) throw conflict("Fornecedor inativo.");
     if (products.length !== ids.length) {
-      throw new BadRequestException("Compre apenas produtos simples ou variações cadastrados nesta empresa.");
+      throw new BadRequestException("Compre apenas produtos simples ou variações ativos desta empresa.");
     }
     if (products.some((p) => p.currency !== currency)) {
       throw conflict("Há produtos registrados em outra moeda. Revise o cadastro.");

@@ -1,0 +1,185 @@
+import { useRef, useState, type FormEvent } from "react";
+import { ScanLine, Minus, Plus } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { transientReadOptions } from "@/lib/read-query-retry";
+import { formatOrganizationDate } from "@/lib/organization-locale";
+import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AppEmptyState } from "@/components/app-system";
+import type { PickingQueue } from "@shared/commerce";
+import { Field, ReadState, Workspace, muted, panel } from "./CommercePages";
+
+type QueueOrder = PickingQueue[number];
+
+/** Separação de um pedido: leitura de código de barras/SKU, quantidades parciais e registro do envio. */
+function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: string) => void }) {
+  const ship = trpc.commerce.shipSalesOrder.useMutation();
+  const lines = order.lines.filter(l => l.pending > 0);
+  const [picked, setPicked] = useState<Record<string, number>>({});
+  const [scan, setScan] = useState("");
+  const [announce, setAnnounce] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [error, setError] = useState("");
+  const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const set = (id: string, value: number) => {
+    const line = lines.find(l => l.id === id)!;
+    setPicked(prev => ({ ...prev, [id]: Math.max(0, Math.min(line.pending, value)) }));
+  };
+  const onScan = (event: FormEvent) => {
+    event.preventDefault();
+    const code = scan.trim().toUpperCase();
+    setScan("");
+    if (!code) return;
+    const line = lines.find(l => l.barcode?.toUpperCase() === code || l.sku.toUpperCase() === code);
+    if (!line) return setAnnounce(`Código ${code} não pertence a este pedido.`);
+    const current = picked[line.id] ?? 0;
+    if (current >= line.pending) return setAnnounce(`${line.sku} já está completo (${line.pending}).`);
+    set(line.id, current + 1);
+    setAnnounce(`${line.sku}: ${current + 1} de ${line.pending}.`);
+  };
+  const selected = lines.filter(l => (picked[l.id] ?? 0) > 0).map(l => ({ orderLineId: l.id, quantity: picked[l.id] }));
+  const submit = async () => {
+    setError("");
+    const payload = {
+      lines: selected,
+      carrier: carrier.trim() || undefined,
+      trackingCode: tracking.trim() || undefined,
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (keyRef.current?.fingerprint !== fingerprint) keyRef.current = { fingerprint, key: crypto.randomUUID() };
+    try {
+      const result = await ship.mutateAsync({ id: order.id, entryKey: keyRef.current.key, ...payload });
+      keyRef.current = null;
+      const units = selected.reduce((n, l) => n + l.quantity, 0);
+      onDone(result.status === "FULFILLED" ? `Envio de ${units} un. registrado. Pedido concluído.` : `Envio parcial de ${units} un. registrado.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "O envio não foi confirmado. Confira o pedido antes de tentar novamente.");
+    }
+  };
+  return (
+    <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+      <form onSubmit={onScan} className="flex min-w-0 gap-2">
+        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
+          <span className="inline-flex items-center gap-1.5">
+            <ScanLine aria-hidden="true" className="h-4 w-4" /> Ler código de barras ou SKU
+          </span>
+          <Input value={scan} onChange={e => setScan(e.target.value)} autoComplete="off" inputMode="text" maxLength={64} />
+        </label>
+        <Button type="submit" variant="outline" className="self-end">Conferir</Button>
+      </form>
+      <p role="status" aria-live="polite" className={muted}>{announce}</p>
+      <ul className="space-y-2" aria-label="Itens a separar">
+        {lines.map(line => {
+          const value = picked[line.id] ?? 0;
+          return (
+            <li key={line.id} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
+              <span className="min-w-0">
+                <strong className="block break-words">{line.name}</strong>
+                <span className={`${muted} block`}>
+                  {line.sku}
+                  {line.barcode ? ` · ${line.barcode}` : ""} · pendente {line.pending}
+                  {line.shippedQuantity ? ` (já enviado ${line.shippedQuantity})` : ""}
+                </span>
+              </span>
+              <span className="flex items-center gap-1" role="group" aria-label={`Quantidade separada de ${line.sku}`}>
+                <Button type="button" variant="outline" size="icon" aria-label={`Diminuir ${line.sku}`} disabled={!value} onClick={() => set(line.id, value - 1)}>
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <span className="w-12 text-center text-lg font-semibold tabular-nums" aria-live="polite">{value}</span>
+                <Button type="button" variant="outline" size="icon" aria-label={`Aumentar ${line.sku}`} disabled={value >= line.pending} onClick={() => set(line.id, value + 1)}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Transportadora (opcional)" maxLength={80} value={carrier} onChange={e => setCarrier(e.target.value)} />
+        <Field label="Código de rastreio (opcional)" maxLength={100} value={tracking} onChange={e => setTracking(e.target.value)} />
+      </div>
+      {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!selected.length || ship.isPending} onClick={() => void submit()}>
+          {ship.isPending ? "Registrando…" : `Registrar envio (${selected.reduce((n, l) => n + l.quantity, 0)} un.)`}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={ship.isPending}
+          onClick={() => setPicked(Object.fromEntries(lines.map(l => [l.id, l.pending])))}
+        >
+          Separar tudo
+        </Button>
+      </div>
+      <p className="text-xs text-[var(--text-muted)]">
+        O envio baixa somente as unidades reservadas para estes itens. O restante continua reservado para o pedido.
+      </p>
+    </div>
+  );
+}
+
+/** ECOM-11 — fila de separação e envio. */
+export function PickingPage() {
+  const { timezone } = useOrganizationLocale();
+  const queue = trpc.commerce.pickingQueue.useQuery(undefined, transientReadOptions);
+  const utils = trpc.useUtils();
+  const [active, setActive] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  return (
+    <Workspace
+      title="Separação e envio"
+      description="Pedidos com unidades a enviar, dos mais antigos para os mais novos. Envios parciais mantêm o restante reservado."
+    >
+      {notice ? <p role="status" className={muted}>{notice}</p> : null}
+      <ReadState query={queue}>
+        {queue.data?.length === 0 ? (
+          <AppEmptyState title="Nada a separar" description="Todos os pedidos abertos já foram enviados ou não há pedidos abertos." />
+        ) : (
+          <ol className="grid gap-3 lg:grid-cols-2">
+            {queue.data?.map(order => {
+              const pending = order.lines.reduce((n, l) => n + l.pending, 0);
+              return (
+                <li key={order.id} className={`${panel} space-y-2`}>
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="break-words font-semibold">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
+                      <p className={muted}>
+                        {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}
+                        {" · "}
+                        {pending} un. pendente(s)
+                      </p>
+                    </div>
+                    {order.partiallyShipped ? (
+                      <span className="rounded-lg border border-[var(--accent-primary)] px-2 py-1 text-xs">Envio parcial</span>
+                    ) : null}
+                  </div>
+                  <Button
+                    variant="outline"
+                    aria-expanded={active === order.id}
+                    onClick={() => setActive(active === order.id ? null : order.id)}
+                  >
+                    {active === order.id ? "Fechar separação" : "Separar"}
+                  </Button>
+                  {active === order.id ? (
+                    <PickOrder
+                      order={order}
+                      onDone={message => {
+                        setNotice(message);
+                        setActive(null);
+                        void queue.refetch();
+                        void utils.commerce.salesOrders.invalidate();
+                        void utils.commerce.products.invalidate();
+                      }}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </ReadState>
+    </Workspace>
+  );
+}

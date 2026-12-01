@@ -37,6 +37,8 @@ export const productSchema = productInput
     onHand: z.number().int().min(0),
     reservedQuantity: z.number().int().min(0).default(0),
     damagedQuantity: z.number().int().min(0).default(0),
+    active: z.boolean().default(true),
+    version: z.number().int().min(0).default(0),
     createdAt: z.string(),
   });
 export const productsSchema = z.object({
@@ -226,8 +228,21 @@ export const salesOrderSchema = salesOrderBase.extend({
       unitPriceCents: cents,
       totalCents: cents,
       returnedQuantity: z.number().int().min(0).default(0),
+      shippedQuantity: z.number().int().min(0).default(0),
     })
   ),
+  shipments: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        carrier: z.string().nullable(),
+        trackingCode: z.string().nullable(),
+        notes: z.string().nullable(),
+        shippedAt: z.string(),
+        lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().positive() })),
+      })
+    )
+    .default([]),
   returns: z
     .array(
       z.object({
@@ -531,6 +546,7 @@ export const commercialInsightsSchema = z.object({
   definitions: z.object({
     registered: z.string(),
     shipped: z.string(),
+    shipments: z.string().default("Envios pela data do envio"),
     received: z.string(),
     returned: z.string(),
     stock: z.string(),
@@ -538,6 +554,7 @@ export const commercialInsightsSchema = z.object({
   registered: z.object({ orders: z.number().int().min(0), totalCents: money }),
   canceled: z.object({ orders: z.number().int().min(0), totalCents: money }),
   shipped: z.object({ orders: z.number().int().min(0), totalCents: money, units: z.number().int().min(0) }),
+  shipments: z.object({ shipments: z.number().int().min(0), units: z.number().int().min(0) }).default({ shipments: 0, units: 0 }),
   received: z.object({
     payments: z.number().int().min(0),
     totalCents: money,
@@ -619,3 +636,90 @@ export const restockSchema = z.object({
   ),
 });
 export type Restock = z.infer<typeof restockSchema>;
+
+// ECOM-02 — importação/exportação CSV e variações.
+export const productImportPreviewSchema = z.object({
+  previewHash: z.string().regex(/^[a-f0-9]{64}$/),
+  rows: z.array(
+    z.object({
+      line: z.number().int().positive(),
+      sku: z.string(),
+      status: z.enum(["NEW", "UNCHANGED", "ERROR"]),
+      errors: z.array(z.string()),
+    })
+  ),
+  summary: z.object({
+    total: z.number().int().min(0),
+    new: z.number().int().min(0),
+    unchanged: z.number().int().min(0),
+    errors: z.number().int().min(0),
+  }),
+  limits: z.object({ maxRows: z.number().int(), maxBytes: z.number().int() }),
+  balancesImported: z.literal(false),
+});
+export const productImportResultSchema = z.object({
+  id: z.string().uuid(),
+  rowCount: z.number().int().positive(),
+  createdCount: z.number().int().min(0),
+  unchangedCount: z.number().int().min(0),
+});
+export const variantGenerationInput = z.object({
+  parentId: z.string().uuid(),
+  expectedCurrency: currency,
+  costCents: cents,
+  saleCents: cents,
+  minQuantity: z.number().int().min(0).max(1000000000).optional(),
+  axes: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(40),
+        values: z.array(z.string().trim().min(1).max(40)).min(1).max(20),
+      })
+    )
+    .min(1)
+    .max(3),
+});
+export type ProductImportPreview = z.infer<typeof productImportPreviewSchema>;
+
+// ECOM-11 — fila de separação e envios parciais.
+export const shipmentInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) })).min(1).max(100),
+  carrier: z.string().trim().max(80).optional(),
+  trackingCode: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+export const pickingQueueSchema = z.array(
+  z.object({
+    id: z.string().uuid(),
+    createdAt: z.string(),
+    customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+    partiallyShipped: z.boolean(),
+    lines: z.array(
+      z.object({
+        id: z.string().uuid(),
+        sku: z.string(),
+        name: z.string(),
+        quantity: z.number().int().positive(),
+        shippedQuantity: z.number().int().min(0),
+        pending: z.number().int().min(0),
+        barcode: z.string().nullable(),
+        kind: z.string(),
+      })
+    ),
+  })
+);
+export type PickingQueue = z.infer<typeof pickingQueueSchema>;
+
+// ECOM-01 — edição de produto (SKU, tipo e saldos não são editáveis).
+export const productUpdateInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  name: z.string().trim().min(2).max(180).optional(),
+  barcode: z.string().trim().max(64).optional(),
+  minQuantity: z.number().int().min(0).max(1000000000).optional(),
+  costCents: cents.optional(),
+  saleCents: cents.optional(),
+  active: z.boolean().optional(),
+});

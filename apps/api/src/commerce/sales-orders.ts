@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   Body,
@@ -68,6 +68,24 @@ export class CreateSalesOrderDto {
   lines!: SalesOrderLineDto[];
 }
 
+export class ShipmentLineDto {
+  @IsUUID() orderLineId!: string;
+  @IsInt() @Min(1) @Max(1000000) quantity!: number;
+}
+
+export class ShipmentDto {
+  @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ShipmentLineDto)
+  lines!: ShipmentLineDto[];
+  @IsOptional() @IsString() @MaxLength(80) carrier?: string;
+  @IsOptional() @IsString() @MaxLength(100) trackingCode?: string;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
 export class CancelSalesOrderDto {
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
 }
@@ -120,6 +138,17 @@ const orderInclude = {
   charges: {
     orderBy: [{ createdAt: "desc" }],
     select: { id: true, status: true, amountCents: true, currency: true, dueDate: true, createdAt: true },
+  },
+  shipments: {
+    orderBy: [{ shippedAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      carrier: true,
+      trackingCode: true,
+      notes: true,
+      shippedAt: true,
+      lines: { select: { orderLineId: true, quantity: true } },
+    },
   },
   returns: {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -242,7 +271,7 @@ export class SalesOrdersService {
 
     // Fast idempotent path (no locks) before validating mutable catalog data.
     const products = await this.db.inventoryProduct.findMany({
-      where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT", "KIT"] } },
+      where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT", "KIT"] }, active: true },
       include: { kitComponents: { orderBy: { componentId: "asc" } } },
     });
     const byId = new Map(products.map((product) => [product.id, product]));
@@ -269,7 +298,7 @@ export class SalesOrdersService {
     }
     if (products.length !== ids.length) {
       throw new BadRequestException(
-        "Use apenas produtos simples, variações ou kits cadastrados nesta empresa.",
+        "Use apenas produtos simples, variações ou kits ativos desta empresa.",
       );
     }
     if (products.some((product) => product.currency !== org.currency)) {
@@ -395,50 +424,200 @@ export class SalesOrdersService {
     return order.status as "OPEN" | "FULFILLED" | "CANCELED";
   }
 
-  /** Consumes every active reservation exactly once and records stock exits. */
+  /**
+   * ECOM-11 — single shipping path. Consumes exactly the shipped share of the existing reservations
+   * (splitting a reservation when only part of it is shipped), records one OUT movement per consumed
+   * piece and marks the order FULFILLED when every unit has been shipped. Order row locked first,
+   * then products in a stable order (same discipline as creation/cancellation).
+   */
+  private async shipInTx(
+    tx: Tx,
+    orgId: string,
+    actorUserId: string,
+    id: string,
+    entryKey: string,
+    requestHash: string,
+    lines: Array<{ orderLineId: string; quantity: number }>,
+    meta: { carrier: string | null; trackingCode: string | null; notes: string | null },
+  ) {
+    const status = await this.lockOrder(tx, orgId, id);
+    const committed = await tx.shipment.findUnique({ where: { orgId_entryKey: { orgId, entryKey } } });
+    if (committed) {
+      if (committed.requestHash !== requestHash || committed.salesOrderId !== id) {
+        throw new ConflictException("A chave deste envio já foi usada com outros dados. Confira os envios antes de tentar novamente.");
+      }
+      return committed;
+    }
+    if (status === "CANCELED") throw new ConflictException("O pedido foi cancelado.");
+    if (status === "FULFILLED") throw new ConflictException("O pedido já foi totalmente enviado.");
+    const ids = lines.map((l) => l.orderLineId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException("Informe cada item uma única vez.");
+    const orderLines = await tx.salesOrderLine.findMany({
+      where: { orgId, salesOrderId: id, id: { in: ids } },
+      include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+      orderBy: { id: "asc" },
+    });
+    if (orderLines.length !== ids.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+    const quantityOf = new Map(lines.map((l) => [l.orderLineId, l.quantity]));
+    const demand = new Map<string, number>();
+    for (const line of orderLines) {
+      const quantity = quantityOf.get(line.id)!;
+      const changed = await tx.$executeRaw`
+        UPDATE "SalesOrderLine" SET "shippedQuantity" = "shippedQuantity" + ${quantity}::integer
+        WHERE id = ${line.id} AND "orgId" = ${orgId} AND "shippedQuantity" + ${quantity}::integer <= quantity
+      `;
+      if (!changed) throw new ConflictException(`O envio de ${line.sku} excede o saldo a enviar. Nada foi registrado.`);
+      const parts =
+        line.product.kind === "KIT"
+          ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * quantity] as const)
+          : [[line.productId, quantity] as const];
+      for (const [productId, units] of parts) demand.set(productId, (demand.get(productId) ?? 0) + units);
+    }
+    const shipment = await tx.shipment.create({
+      data: { orgId, salesOrderId: id, entryKey, requestHash, actorUserId, ...meta },
+    });
+    await tx.shipmentLine.createMany({
+      data: lines.map((l) => ({ orgId, shipmentId: shipment.id, orderLineId: l.orderLineId, quantity: l.quantity })),
+    });
+    const now = new Date();
+    for (const [productId, units] of [...demand.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      let remaining = units;
+      const active = await tx.stockReservation.findMany({
+        where: { orgId, salesOrderId: id, productId, releasedAt: null, consumedAt: null },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      for (const reservation of active) {
+        if (!remaining) break;
+        const take = Math.min(remaining, reservation.quantity);
+        let consumedId = reservation.id;
+        if (take === reservation.quantity) {
+          const changed = await tx.stockReservation.updateMany({
+            where: { id: reservation.id, orgId, releasedAt: null, consumedAt: null },
+            data: { consumedAt: now },
+          });
+          if (!changed.count) throw new ConflictException("Uma reserva mudou durante o envio. Tente novamente.");
+        } else {
+          // Partial shipment: keep the rest reserved and consume a split piece.
+          const changed = await tx.stockReservation.updateMany({
+            where: { id: reservation.id, orgId, releasedAt: null, consumedAt: null, quantity: reservation.quantity },
+            data: { quantity: reservation.quantity - take },
+          });
+          if (!changed.count) throw new ConflictException("Uma reserva mudou durante o envio. Tente novamente.");
+          consumedId = (
+            await tx.stockReservation.create({
+              data: {
+                orgId, productId, salesOrderId: id, quantity: take, actorUserId, consumedAt: now,
+                entryKey: `shipment:${shipment.id}:${reservation.id}`,
+              },
+            })
+          ).id;
+        }
+        await tx.inventoryProduct.update({
+          where: { id_orgId: { id: productId, orgId } },
+          data: { onHand: { decrement: take }, reservedQuantity: { decrement: take } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            orgId, productId, salesOrderId: id, shipmentId: shipment.id, reservationId: consumedId, quantity: take,
+            actorUserId, entryKey: randomUUID(), direction: "OUT", reason: "Saída por envio de pedido de venda",
+          },
+        });
+        remaining -= take;
+      }
+      if (remaining) throw new ConflictException("A reserva do pedido não cobre este envio. Nada foi registrado.");
+    }
+    const pending = await tx.salesOrderLine.count({
+      where: { orgId, salesOrderId: id, shippedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
+    });
+    if (!pending) {
+      await tx.salesOrder.update({
+        where: { id_orgId: { id, orgId } },
+        data: { status: "FULFILLED", fulfilledAt: now, fulfilledByUserId: actorUserId },
+      });
+    }
+    return shipment;
+  }
+
+  private shipmentHash(id: string, input: { lines: Array<{ orderLineId: string; quantity: number }>; carrier?: string | null; trackingCode?: string | null; notes?: string | null }) {
+    return createHash("sha256")
+      .update(JSON.stringify([
+        id,
+        [...input.lines].map((l) => [l.orderLineId, l.quantity]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        input.carrier?.trim() || null,
+        input.trackingCode?.trim() || null,
+        input.notes?.trim() || null,
+      ]))
+      .digest("hex");
+  }
+
+  /** Partial or complete shipment of an OPEN order; idempotent by entryKey + content hash. */
+  async ship(orgId: string, actorUserId: string, id: string, input: ShipmentDto) {
+    const requestHash = this.shipmentHash(id, input);
+    const meta = {
+      carrier: input.carrier?.trim() || null,
+      trackingCode: input.trackingCode?.trim() || null,
+      notes: input.notes?.trim() || null,
+    };
+    try {
+      await this.db.$transaction((tx) => this.shipInTx(tx, orgId, actorUserId, id, input.entryKey, requestHash, input.lines, meta));
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002") throw error;
+      const saved = await this.db.shipment.findUnique({ where: { orgId_entryKey: { orgId, entryKey: input.entryKey } } });
+      if (!saved || saved.requestHash !== requestHash) throw new ConflictException("A chave deste envio já foi usada com outros dados.");
+    }
+    return this.get(orgId, id);
+  }
+
+  /** Ships everything still pending (legacy "expedir" action), through the same shipping path. */
   async fulfill(orgId: string, actorUserId: string, id: string) {
     await this.db.$transaction(async (tx) => {
       const status = await this.lockOrder(tx, orgId, id);
       if (status === "FULFILLED") return;
       if (status === "CANCELED") throw new ConflictException("O pedido foi cancelado.");
-      const active = await tx.stockReservation.findMany({
-        where: { orgId, salesOrderId: id, releasedAt: null, consumedAt: null },
-        orderBy: { productId: "asc" },
+      const pending = await tx.salesOrderLine.findMany({
+        where: { orgId, salesOrderId: id, shippedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
+        select: { id: true, quantity: true, shippedQuantity: true },
       });
-      const now = new Date();
-      for (const reservation of active) {
-        const changed = await tx.stockReservation.updateMany({
-          where: { id: reservation.id, orgId, releasedAt: null, consumedAt: null },
-          data: { consumedAt: now },
-        });
-        if (!changed.count) throw new ConflictException("Uma reserva mudou durante a operação. Tente novamente.");
-        await tx.inventoryProduct.update({
-          where: { id_orgId: { id: reservation.productId, orgId } },
-          data: {
-            onHand: { decrement: reservation.quantity },
-            reservedQuantity: { decrement: reservation.quantity },
-          },
-        });
-        await tx.stockMovement.create({
-          data: {
-            orgId,
-            productId: reservation.productId,
-            salesOrderId: id,
-            reservationId: reservation.id,
-            quantity: reservation.quantity,
-            actorUserId,
-            entryKey: randomUUID(),
-            direction: "OUT",
-            reason: "Saída por pedido de venda",
-          },
-        });
-      }
-      await tx.salesOrder.update({
-        where: { id_orgId: { id, orgId } },
-        data: { status: "FULFILLED", fulfilledAt: now, fulfilledByUserId: actorUserId },
+      const lines = pending.map((l) => ({ orderLineId: l.id, quantity: l.quantity - l.shippedQuantity }));
+      await this.shipInTx(tx, orgId, actorUserId, id, `fulfill:${id}`, this.shipmentHash(id, { lines }), lines, {
+        carrier: null, trackingCode: null, notes: null,
       });
     });
     return this.get(orgId, id);
+  }
+
+  /** ECOM-11 — picking queue: open orders with units still to ship, oldest first. */
+  async pickingQueue(orgId: string) {
+    const orders = await this.db.salesOrder.findMany({
+      where: { orgId, status: "OPEN" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 50,
+      select: {
+        id: true,
+        createdAt: true,
+        customer: { select: { id: true, name: true } },
+        lines: {
+          orderBy: { sku: "asc" },
+          select: {
+            id: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+            product: { select: { barcode: true, kind: true } },
+          },
+        },
+        shipments: { select: { id: true } },
+      },
+    });
+    return orders
+      .map(({ shipments, lines, ...order }) => ({
+        ...order,
+        partiallyShipped: shipments.length > 0,
+        lines: lines.map(({ product, ...line }) => ({
+          ...line,
+          barcode: product.barcode,
+          kind: product.kind,
+          pending: line.quantity - line.shippedQuantity,
+        })),
+      }))
+      .filter((order) => order.lines.some((line) => line.pending > 0));
   }
 
   /** Releases reservations exactly once. Fulfilled orders require a return flow instead. */
@@ -450,6 +629,10 @@ export class SalesOrdersService {
       if (status === "CANCELED") return;
       if (status === "FULFILLED") {
         throw new ConflictException("Pedido já expedido. Registre uma devolução em vez de cancelar.");
+      }
+      const shipped = await tx.salesOrderLine.count({ where: { orgId, salesOrderId: id, shippedQuantity: { gt: 0 } } });
+      if (shipped) {
+        throw new ConflictException("O pedido já teve envio parcial. Registre a devolução do que foi enviado em vez de cancelar.");
       }
       const charged = await tx.charge.findFirst({
         where: { orgId, salesOrderId: id, status: { not: "CANCELED" } },
@@ -574,8 +757,8 @@ export class SalesOrdersService {
       await this.db.$transaction(async (tx) => {
         const status = await this.lockOrder(tx, orgId, id);
         if (await tx.salesReturn.findUnique({ where: { orgId_entryKey: { orgId, entryKey: input.entryKey } } })) return;
-        if (status !== "FULFILLED") {
-          throw new ConflictException("Somente pedidos expedidos aceitam devolução. Pedidos abertos podem ser cancelados.");
+        if (status === "CANCELED") {
+          throw new ConflictException("Pedido cancelado não aceita devolução.");
         }
         const order = await tx.salesOrder.findUniqueOrThrow({
           where: { id_orgId: { id, orgId } },
@@ -594,10 +777,10 @@ export class SalesOrdersService {
           const changed = await tx.$executeRaw`
             UPDATE "SalesOrderLine" SET "returnedQuantity" = "returnedQuantity" + ${quantity}::integer
             WHERE id = ${line.id} AND "orgId" = ${orgId}
-              AND "returnedQuantity" + ${quantity}::integer <= quantity
+              AND "returnedQuantity" + ${quantity}::integer <= "shippedQuantity"
           `;
           if (!changed) {
-            throw new ConflictException(`A devolução de ${line.sku} excede as unidades vendidas. Nada foi registrado.`);
+            throw new ConflictException(`A devolução de ${line.sku} excede as unidades enviadas. Nada foi registrado.`);
           }
         }
         const lines = input.lines.map((l) => {
@@ -761,6 +944,9 @@ export class SalesOrdersController {
   @Get() list(@Org() org: string, @Query("page") page?: string, @Query("status") status?: string) {
     return this.service.list(org, page ? Number(page) : 1, status || undefined);
   }
+  @Get("picking-queue") pickingQueue(@Org() org: string) {
+    return this.service.pickingQueue(org);
+  }
   @Get("abc") abc(@Org() org: string, @Query() query: AbcQueryDto) {
     return this.service.abc(org, query);
   }
@@ -769,6 +955,14 @@ export class SalesOrdersController {
   }
   @Post() create(@Org() org: string, @User() user: any, @Body() body: CreateSalesOrderDto) {
     return this.service.create(org, this.actor(user), body);
+  }
+  @Post(":id/shipments") ship(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: ShipmentDto,
+  ) {
+    return this.service.ship(org, this.actor(user), id, body);
   }
   @Post(":id/fulfill") fulfill(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.fulfill(org, this.actor(user), id);

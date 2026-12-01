@@ -189,7 +189,7 @@ export function CommercialInsightsPage() {
                 <FlowTile
                   title="Expedidas"
                   value={money(data.shipped.totalCents, data.currency)}
-                  detail={`${count.format(data.shipped.orders)} pedido(s) · ${count.format(data.shipped.units)} unidade(s)`}
+                  detail={`${count.format(data.shipped.orders)} pedido(s) concluído(s) · ${count.format(data.shipped.units)} unidade(s) · ${count.format(data.shipments.shipments)} envio(s) no mês com ${count.format(data.shipments.units)} un.`}
                   definition={data.definitions.shipped}
                 />
                 <FlowTile

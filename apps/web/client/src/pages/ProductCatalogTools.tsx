@@ -1,0 +1,288 @@
+import { useRef, useState } from "react";
+import { Download, Upload } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { Button } from "@/components/ui/button";
+import { AppSelect } from "@/components/app-system";
+import { FormModal } from "@/components/app-modal-system";
+import type { Product, ProductImportPreview } from "@shared/commerce";
+import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
+
+const TEMPLATE =
+  "sku;nome;tipo;sku_pai;variacao;codigo_barras;estoque_minimo;custo;preco\r\n" +
+  "FIO-10;Fio 10mm (exemplo);simples;;;;5;12,50;25,00\r\n" +
+  "LUVA;Luva de proteção (exemplo);pai;;;;;;\r\n" +
+  "LUVA-P;Luva P (exemplo);variacao;LUVA;P;;2;3,00;9,90\r\n";
+
+function download(filename: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: filename });
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** ECOM-02 — importar/exportar produtos por CSV com prévia obrigatória. Nunca importa saldos. */
+export function ProductCatalogTools({ onImported }: { onImported: () => void }) {
+  const { currency } = useOrganizationLocale();
+  const utils = trpc.useUtils();
+  const previewMutation = trpc.commerce.previewProductImport.useMutation();
+  const apply = trpc.commerce.applyProductImport.useMutation();
+  const [open, setOpen] = useState(false);
+  const [csv, setCsv] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [preview, setPreview] = useState<ProductImportPreview | null>(null);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const keyRef = useRef<string | null>(null);
+  const reset = () => {
+    setCsv(""); setFileName(""); setPreview(null); setError(""); setResult(""); keyRef.current = null;
+  };
+  const onFile = async (file: File | undefined) => {
+    reset();
+    if (!file) return;
+    if (file.size > 256 * 1024) return setError("Arquivo maior que 256 KB.");
+    const content = await file.text();
+    setFileName(file.name);
+    setCsv(content);
+    try {
+      setPreview(await previewMutation.mutateAsync({ csv: content }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível validar o arquivo.");
+    }
+  };
+  const confirm = async () => {
+    if (!preview || preview.summary.errors) return;
+    keyRef.current ??= crypto.randomUUID();
+    setError("");
+    try {
+      const done = await apply.mutateAsync({
+        csv, entryKey: keyRef.current, expectedCurrency: requiredCurrency(currency), previewHash: preview.previewHash,
+      });
+      setResult(`${done.createdCount} produto(s) criado(s) e ${done.unchangedCount} já existente(s) sem alteração.`);
+      setPreview(null);
+      onImported();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "A importação não foi confirmada. Nada foi gravado.");
+    }
+  };
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const file = await utils.commerce.exportProducts.fetch();
+      download(file.filename, file.csv);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const busy = previewMutation.isPending || apply.isPending;
+  return (
+    <>
+      <Button variant="outline" onClick={() => { reset(); setOpen(true); }}>
+        <Upload className="mr-2 h-4 w-4" />
+        Importar CSV
+      </Button>
+      <Button variant="outline" disabled={exporting} onClick={() => void exportAll()}>
+        <Download className="mr-2 h-4 w-4" />
+        {exporting ? "Exportando…" : "Exportar CSV"}
+      </Button>
+      <FormModal
+        open={open}
+        onOpenChange={next => { if (!busy) setOpen(next); }}
+        title="Importar produtos por CSV"
+        closeBlocked={busy}
+        footer={
+          <>
+            <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+              {result ? "Fechar" : "Cancelar"}
+            </Button>
+            {!result ? (
+              <Button disabled={busy || !preview || preview.summary.errors > 0 || preview.summary.new === 0} onClick={() => void confirm()}>
+                {apply.isPending ? "Importando…" : preview ? `Importar ${preview.summary.new} produto(s)` : "Importar"}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <div className="min-w-0 space-y-3 text-sm">
+          <p className={muted}>
+            A prévia valida todas as linhas antes de gravar. A importação cria somente produtos novos, nunca altera
+            existentes e nunca importa saldos de estoque. Se houver qualquer erro, nada é gravado.
+          </p>
+          <Button variant="outline" onClick={() => download("modelo-produtos.csv", "﻿" + TEMPLATE)}>
+            Baixar modelo
+          </Button>
+          <label className="grid gap-2 font-medium">
+            Arquivo CSV (até 500 linhas, 256 KB)
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              disabled={busy}
+              onChange={e => void onFile(e.target.files?.[0])}
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-2"
+            />
+          </label>
+          {previewMutation.isPending ? <p role="status">Validando {fileName}…</p> : null}
+          {error ? <p role="alert" className="text-[var(--danger)]">{error}</p> : null}
+          {result ? <p role="status" className="font-medium">{result}</p> : null}
+          {preview ? (
+            <section aria-label="Prévia da importação" className="space-y-2">
+              <p role="status">
+                {preview.summary.total} linha(s): {preview.summary.new} nova(s), {preview.summary.unchanged} sem
+                alteração, <strong>{preview.summary.errors} com erro</strong>.
+              </p>
+              {preview.summary.errors ? (
+                <ul className="max-h-64 space-y-2 overflow-auto rounded-xl border border-[var(--border-subtle)] p-3">
+                  {preview.rows
+                    .filter(r => r.status === "ERROR")
+                    .map(r => (
+                      <li key={r.line} className="break-words">
+                        <strong>Linha {r.line}</strong> {r.sku ? `(${r.sku})` : ""}: {r.errors.join(" ")}
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className={muted}>Nenhum erro encontrado. Confirme para gravar.</p>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </FormModal>
+    </>
+  );
+}
+
+/** ECOM-02 — gera as combinações de variações de um produto pai a partir de eixos (ex.: Cor × Tamanho). */
+export function GenerateVariantsButton({ product, onSaved }: { product: Product; onSaved: () => void }) {
+  const { currency } = useOrganizationLocale();
+  const generate = trpc.commerce.generateVariants.useMutation();
+  const [summary, setSummary] = useState("");
+  const parseValues = (value: string) => value.split(",").map(v => v.trim()).filter(Boolean);
+  const form = useCommerceForm(
+    { axis1: "Cor", values1: "", axis2: "", values2: "", cost: "0,00", sale: "0,00", min: "0" },
+    v => {
+      const axes = [
+        { name: text(v.axis1, 1, "Nome do primeiro atributo"), values: parseValues(v.values1) },
+        ...(v.axis2.trim() ? [{ name: v.axis2.trim(), values: parseValues(v.values2) }] : []),
+      ];
+      if (axes.some(a => !a.values.length)) throw new Error("Informe os valores de cada atributo, separados por vírgula.");
+      const total = axes.reduce((n, a) => n * a.values.length, 1);
+      if (total > 100) throw new Error(`Seriam ${total} combinações; o limite é 100.`);
+      return {
+        parentId: product.id, expectedCurrency: requiredCurrency(currency), axes,
+        costCents: amount(v.cost, true), saleCents: amount(v.sale, true), minQuantity: integer(v.min),
+      };
+    },
+    async payload => {
+      const r = await generate.mutateAsync(payload);
+      setSummary(`${r.created.length} variação(ões) criada(s); ${r.unchanged.length} já existia(m).`);
+    },
+    onSaved
+  );
+  const preview = (() => {
+    const a = parseValues(form.values.values1).length || 0;
+    const b = form.values.axis2.trim() ? parseValues(form.values.values2).length : 1;
+    return a * b;
+  })();
+  return (
+    <>
+      <Button variant="outline" onClick={() => { setSummary(""); form.start(); }}>
+        Gerar variações
+      </Button>
+      {summary ? <p role="status" className={`${muted} w-full`}>{summary}</p> : null}
+      <Editor form={form} title={`Gerar variações · ${product.sku}`} submitLabel="Gerar variações">
+        <p className={muted}>
+          Cada combinação vira uma variação com SKU próprio ({product.sku}-VALOR…). Combinações já existentes são
+          mantidas; se um SKU gerado já existir com outro significado, nada é criado. Estoque começa em zero.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Atributo 1" required value={form.values.axis1} onChange={e => form.edit("axis1", e.target.value)} />
+          <Field label="Valores (separados por vírgula)" required value={form.values.values1} onChange={e => form.edit("values1", e.target.value)} />
+          <Field label="Atributo 2 (opcional)" value={form.values.axis2} onChange={e => form.edit("axis2", e.target.value)} />
+          <Field label="Valores do atributo 2" value={form.values.values2} onChange={e => form.edit("values2", e.target.value)} />
+          <Field label="Custo de cada variação" inputMode="decimal" value={form.values.cost} onChange={e => form.edit("cost", e.target.value)} />
+          <Field label="Preço de cada variação" inputMode="decimal" value={form.values.sale} onChange={e => form.edit("sale", e.target.value)} />
+          <Field label="Estoque mínimo" inputMode="numeric" value={form.values.min} onChange={e => form.edit("min", e.target.value)} />
+        </div>
+        <p role="status" className="text-sm">{preview} combinação(ões) serão consideradas.</p>
+      </Editor>
+    </>
+  );
+}
+
+const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+/** ECOM-01 — edita dados de cadastro (nunca SKU, tipo ou saldos); a versão aberta protege contra edição simultânea. */
+export function EditProductButton({ product, onSaved }: { product: Product; onSaved: () => void }) {
+  const update = trpc.commerce.updateProduct.useMutation();
+  const parent = product.kind === "PARENT";
+  const kit = product.kind === "KIT";
+  const raw = product.kind === "RAW_MATERIAL";
+  const form = useCommerceForm(
+    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0" },
+    v => ({
+      id: product.id,
+      expectedVersion: Number(v.version),
+      name: text(v.name, 2, "Nome"),
+      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true) }),
+      ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
+      ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
+      active: v.active === "true",
+    }),
+    payload => update.mutateAsync(payload),
+    onSaved
+  );
+  return (
+    <>
+      <Button
+        variant="outline"
+        onClick={() =>
+          form.start({
+            name: product.name,
+            barcode: product.barcode ?? "",
+            min: String(product.minQuantity),
+            cost: centsInput(product.costCents),
+            sale: centsInput(product.saleCents),
+            active: String(product.active),
+            version: String(product.version),
+          })
+        }
+      >
+        Editar
+      </Button>
+      <Editor form={form} title={`Editar · ${product.sku}`} submitLabel="Salvar alterações">
+        <p className={muted}>
+          SKU, tipo e saldos não são editados aqui. Se outra pessoa salvar antes, a alteração é recusada sem gravar.
+          Produtos inativos ficam fora de novas vendas, compras e reservas, mas continuam no histórico.
+        </p>
+        <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
+        {!parent && !kit ? (
+          <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+        ) : null}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {!parent && !kit && !raw ? (
+            <Field label="Estoque mínimo" inputMode="numeric" value={form.values.min} onChange={e => form.edit("min", e.target.value)} />
+          ) : null}
+          {!parent && !kit ? (
+            <Field label="Custo unitário" inputMode="decimal" value={form.values.cost} onChange={e => form.edit("cost", e.target.value)} />
+          ) : null}
+          {!parent && !raw ? (
+            <Field label="Preço de venda" inputMode="decimal" value={form.values.sale} onChange={e => form.edit("sale", e.target.value)} />
+          ) : null}
+        </div>
+        <label className="grid gap-2 text-sm font-medium">
+          Situação
+          <AppSelect
+            ariaLabel="Situação do produto"
+            value={form.values.active}
+            onValueChange={v => form.edit("active", v)}
+            options={[
+              { value: "true", label: "Ativo" },
+              { value: "false", label: "Inativo (fora de novas operações)" },
+            ]}
+          />
+        </label>
+      </Editor>
+    </>
+  );
+}

@@ -164,11 +164,11 @@ export class CommerceService {
       throw new BadRequestException("Informe o nome e componentes distintos do kit.");
     }
     const products = await this.db.inventoryProduct.findMany({
-      where: { orgId, sku: { in: [...quantities.keys()] }, kind: "SIMPLE" },
+      where: { orgId, sku: { in: [...quantities.keys()] }, kind: "SIMPLE", active: true },
       orderBy: { id: "asc" },
     });
     if (products.length !== quantities.size) {
-      throw new BadRequestException("Use apenas SKUs de produtos simples desta empresa.");
+      throw new BadRequestException("Use apenas SKUs de produtos simples ativos desta empresa.");
     }
     const components = products.map(product => ({ componentId: product.id, quantity: quantities.get(product.sku)! }));
     const values = { orgId, sku, name, currency, saleCents: input.saleCents, kind: "KIT" as const };
@@ -283,10 +283,10 @@ export class CommerceService {
         const changed = await tx.$executeRaw`
           UPDATE "InventoryProduct"
           SET "reservedQuantity" = "reservedQuantity" + ${quantity}::integer
-          WHERE id = ${productId} AND "orgId" = ${orgId} AND kind IN ('SIMPLE', 'VARIANT')
+          WHERE id = ${productId} AND "orgId" = ${orgId} AND kind IN ('SIMPLE', 'VARIANT') AND active
             AND "onHand" - "reservedQuantity" >= ${quantity}::integer
         `;
-        if (!changed) throw new ConflictException("Estoque disponível insuficiente para reservar.");
+        if (!changed) throw new ConflictException("Estoque disponível insuficiente para reservar ou produto inativo.");
         return tx.stockReservation.create({ data: { orgId, actorUserId, entryKey, ...values } });
       });
     } catch (error) {

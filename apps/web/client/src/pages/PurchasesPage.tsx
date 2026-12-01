@@ -264,7 +264,7 @@ export function PurchasesPage() {
     void suppliers.refetch();
     void utils.commerce.products.invalidate();
   };
-  const purchasable = (products.data?.items ?? []).filter(p => p.kind === "SIMPLE" || p.kind === "VARIANT");
+  const purchasable = (products.data?.items ?? []).filter(p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT"));
   const supplierList = suppliers.data?.items ?? [];
   const emptyLine: LineDraft = { productId: "", quantity: "1", cost: "" };
   const form = useCommerceForm(
