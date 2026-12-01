@@ -548,7 +548,7 @@ Migração aditiva `20261204090000_sales_order_fulfilled_index` (`SalesOrder(org
 | Navegador, mês 2026-11 com dados fictícios: clientes R$ 371,90 + sem cliente R$ 2.518,20 = produtos R$ 2.890,10 | Conferido; 0 px de rolagem em 12 combinações ([JSON](evidencias-ecom15-21/responsividade-abc-customer.json), [claro 1440](evidencias-ecom15-21/abc-customer-light-1440.jpg), [escuro 390](evidencias-ecom15-21/abc-customer-dark-390.jpg)) |
 
 **Limitações:** a FK composta do pedido impede excluir cliente com pedidos, então todo identificador agregado tem
-nome; não há agrupamento por documento (dois cadastros do mesmo CPF contam separados) nem por grupo econômico. **Rollback:** reverter os commits `56a438f` e `ef47e28`; o
+nome; não há agrupamento por documento (dois cadastros do mesmo CPF contam separados) nem por grupo econômico. **Rollback:** reverter os commits `82bcf5c` e `29d245b`; o
 índice é aditivo e pode permanecer.
 
 ## 19. Saúde da Outbox por empresa (ECOM-21, 04/12/2026)
@@ -582,7 +582,7 @@ empresa do token, sem painel paralelo:
 **Limitações:** as consultas usam o índice `(orgId, status, availableAt)`; para volumes muito grandes de eventos por
 empresa pode valer um índice `(orgId, createdAt)` — não criado sem medição. Sem painel por conector externo (nenhum
 ativo) nem alertas ativos. Erros gravados antes da correção do sanitizador são redigidos na leitura.
-**Rollback:** reverter `ebfe6d8` e `d18d4ed`; sem migração.
+**Rollback:** reverter `5c70937` e `2256a8a`; sem migração.
 
 ### Validação final do lote (04/12/2026)
 
