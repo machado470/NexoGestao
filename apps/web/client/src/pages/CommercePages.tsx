@@ -342,6 +342,13 @@ export function InventoryPage() {
     min: "0",
     cost: "0,00",
     sale: "0,00",
+    // ECOM-01/11: "none" is the AppSelect sentinel (Radix rejects an empty value).
+    category: "none",
+    brand: "none",
+    weight: "",
+    length: "",
+    width: "",
+    height: "",
     components: JSON.stringify([{ sku: "", quantity: "1" }]),
   };
   const productForm = useCommerceForm(
@@ -373,6 +380,20 @@ export function InventoryPage() {
         minQuantity: kind === "PARENT" ? 0 : kind === "RAW_MATERIAL" ? materialQuantity(v.min) : integer(v.min),
         costCents: kind === "PARENT" ? 0 : amount(v.cost, true),
         saleCents: kind === "PARENT" || kind === "RAW_MATERIAL" ? 0 : amount(v.sale, true),
+        categoryId: v.category === "none" ? undefined : v.category,
+        brandId: v.brand === "none" ? undefined : v.brand,
+        // Parent products are never shipped and raw materials never sold: no packaging data.
+        ...(kind === "PARENT" || kind === "RAW_MATERIAL"
+          ? {}
+          : (() => {
+              const dims = parseDimensions(v.length, v.width, v.height);
+              return {
+                weightGrams: parseKgToGrams(v.weight) ?? undefined,
+                lengthMm: dims.lengthMm ?? undefined,
+                widthMm: dims.widthMm ?? undefined,
+                heightMm: dims.heightMm ?? undefined,
+              };
+            })()),
       };
     },
     payload => "components" in payload && payload.components ? createKit.mutateAsync(payload) : create.mutateAsync(payload),
@@ -794,6 +815,35 @@ export function InventoryPage() {
               onChange={e => productForm.edit("sale", e.target.value)}
             />
             )}
+            <label className="grid min-w-0 gap-2 text-sm font-medium">
+              Categoria (opcional)
+              <AppSelect
+                ariaLabel="Categoria do novo produto"
+                value={productForm.values.category}
+                onValueChange={v => productForm.edit("category", v)}
+                options={[{ value: "none", label: "Sem categoria" }, ...(categories.data ?? []).filter(c => c.active).map(c => ({ value: c.id, label: c.name }))]}
+              />
+            </label>
+            <label className="grid min-w-0 gap-2 text-sm font-medium">
+              Marca (opcional)
+              <AppSelect
+                ariaLabel="Marca do novo produto"
+                value={productForm.values.brand}
+                onValueChange={v => productForm.edit("brand", v)}
+                options={[{ value: "none", label: "Sem marca" }, ...(brands.data ?? []).filter(b => b.active).map(b => ({ value: b.id, label: b.name }))]}
+              />
+            </label>
+            {productForm.values.kind !== "PARENT" && !materialForm ? (
+              <fieldset className="grid min-w-0 gap-3">
+                <legend className="text-sm font-medium">Embalagem para envio (opcional)</legend>
+                <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={productForm.values.weight} onChange={e => productForm.edit("weight", e.target.value)} />
+                <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+                  <Field label="Comprimento (cm)" inputMode="decimal" value={productForm.values.length} onChange={e => productForm.edit("length", e.target.value)} />
+                  <Field label="Largura (cm)" inputMode="decimal" value={productForm.values.width} onChange={e => productForm.edit("width", e.target.value)} />
+                  <Field label="Altura (cm)" inputMode="decimal" value={productForm.values.height} onChange={e => productForm.edit("height", e.target.value)} />
+                </div>
+              </fieldset>
+            ) : null}
             <p className={muted}>
               O produto inicia sem saldo. Use Entrada para registrar a quantidade
               recebida.
