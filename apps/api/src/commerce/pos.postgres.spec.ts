@@ -71,12 +71,13 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await app?.close();
     const where = { orgId: { in: [org, foreign] } };
     for (const model of [
-      "auditEvent", "posPayment", "stockMovement", "salesReturnLine", "salesReturn", "shipmentLine", "shipment", "stockReservation", "salesOrderLine", "salesOrder",
+      "auditEvent", "charge", "posPayment", "stockMovement", "salesReturnLine", "salesReturn", "shipmentLine", "shipment", "stockReservation", "salesOrderLine", "salesOrder",
       "cashMovement", "cashRegisterSession",
       "productCostRevision", "productPriceRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier",
       "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent",
     ]) await (db as any)[model].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where });
+    await db.customer.deleteMany({ where });
     await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } });
     await db.$disconnect();
   });
@@ -204,5 +205,56 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await sales.returnOrder(org, admin, order.id, { entryKey: "ret-" + uuid(), reason: "Devolução fictícia", lines: [{ orderLineId: line.id, quantity: 1, condition: "SELLABLE" }] } as any);
     const abc = await sales.abc(org, { month: new Date().toISOString().slice(0, 7) } as any);
     expect(abc.rows.some((r) => r.sku === "CABO")).toBe(true);
+  });
+
+  it("links an optional active customer of the organization, with minimal lookup data (§26)", async () => {
+    const ana = await db.customer.create({ data: { orgId: org, name: "Ana Fictícia", phone: "(11) 98888-1234", email: "ana@exemplo.test", cpfCnpj: "00000000000" } });
+    await db.customer.create({ data: { orgId: org, name: "Ana Inativa", phone: "11 97777-0000", active: false } });
+    const alien = await db.customer.create({ data: { orgId: foreign, name: "Ana Outra Empresa", phone: "11 96666-5555" } });
+    expect((await call("get", "customers?q=a").expect(200)).body).toEqual([]); // at least 2 characters
+    const found = (await call("get", "customers?q=ana").expect(200)).body;
+    expect(found).toEqual([{ id: ana.id, name: "Ana Fictícia", phoneHint: "final 1234" }]); // no e-mail, document or inactive
+    expect((await call("get", "customers?q=1234").expect(200)).body.map((c: any) => c.id)).toEqual([ana.id]);
+    await call("get", "customers?q=ana", undefined, uuid(), "VIEWER").expect(403);
+    const key = "sale-" + uuid();
+    const body = { entryKey: key, expectedCurrency: "BRL", customerId: ana.id, lines: [{ productId: p.fita.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 350 }] };
+    const r = (await call("post", "sales", body).expect(201)).body;
+    expect(r.order.customerId).toBe(ana.id);
+    s.customerSale = r.order.id;
+    await call("post", "sales", { ...body, customerId: undefined }).expect(409); // same key, other customer
+    const inactive = await db.customer.findFirstOrThrow({ where: { orgId: org, active: false } });
+    await sale({ customerId: inactive.id, lines: [{ productId: p.fita.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 350 }] }).expect(400);
+    await sale({ customerId: alien.id, lines: [{ productId: p.fita.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 350 }] }).expect(404);
+  });
+
+  it("issues a read-only non-fiscal receipt from recorded data, to the session owner or supervisors (§26)", async () => {
+    const order = await db.salesOrder.findFirstOrThrow({ where: { orgId: org, cashSessionId: s.staff }, include: { lines: true } });
+    const receipt = (await call("get", `sales/${order.id}/receipt`).expect(200)).body;
+    expect(receipt).toMatchObject({
+      receiptNumber: `PDV-${order.id.slice(0, 8).toUpperCase()}`, organizationName: org, totalCents: 4000, changeCents: 2000, customerName: null,
+      notice: expect.stringMatching(/sem valor fiscal/),
+    });
+    expect(receipt.lines.map((l: any) => [l.sku, l.quantity])).toEqual([["CABO", 2], ["KIT", 1]]);
+    expect(receipt.payments.map((x: any) => x.method).sort()).toEqual(["CASH", "PIX"]);
+    expect((await call("get", `sales/${s.customerSale}/receipt`).expect(200)).body.customerName).toBe("Ana Fictícia");
+    const before = await db.auditEvent.count({ where: { orgId: org } });
+    await call("get", `sales/${order.id}/receipt`).expect(200); // reprint never writes
+    expect(await db.auditEvent.count({ where: { orgId: org } })).toBe(before);
+    await call("get", `sales/${order.id}/receipt`, undefined, staff2).expect(404); // another operator
+    expect((await call("get", `sales/${order.id}/receipt`, undefined, manager, "MANAGER").expect(200)).body.orderId).toBe(order.id);
+    await call("get", `sales/${order.id}/receipt`, undefined, admin, "ADMIN", foreign).expect(404);
+    const internal = await db.salesOrder.findFirstOrThrow({ where: { orgId: org, channel: "INTERNAL" } });
+    await call("get", `sales/${internal.id}/receipt`, undefined, admin, "ADMIN").expect(404); // only POS sales
+  });
+
+  it("keeps a single financial authority: a POS sale never gets a charge (§26)", async () => {
+    const order = await db.salesOrder.findUniqueOrThrow({ where: { id: s.customerSale } });
+    await expect(sales.createCharge(org, admin, order.id, { entryKey: "charge-" + uuid(), dueDate: new Date().toISOString() } as any)).rejects.toThrow(/já foi recebida no caixa/);
+    await expect(db.charge.create({ data: { orgId: org, customerId: order.customerId!, salesOrderId: order.id, amountCents: order.totalCents, currency: "BRL", dueDate: new Date() } })).rejects.toThrow(/já foi recebida no caixa/);
+    expect(await db.charge.count({ where: { orgId: org } })).toBe(0);
+    // A charge for an internal order keeps working at the database level.
+    const internal = await db.salesOrder.create({ data: { orgId: org, entryKey: uuid(), customerId: order.customerId, currency: "BRL", subtotalCents: 100, totalCents: 100, actorUserId: admin } });
+    const charge = await db.charge.create({ data: { orgId: org, customerId: order.customerId!, salesOrderId: internal.id, amountCents: 100, currency: "BRL", dueDate: new Date() } });
+    await expect(db.$executeRaw`UPDATE "Charge" SET "salesOrderId" = ${order.id} WHERE id = ${charge.id}`).rejects.toThrow(/já foi recebida no caixa/);
   });
 });

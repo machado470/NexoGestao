@@ -10,6 +10,8 @@ import {
   currentSessionSchema,
   openCashSessionInput,
   posProductSchema,
+  posCustomerSchema,
+  posReceiptSchema,
   posSaleInput,
   posSaleSchema,
 } from "../../shared/pos";
@@ -26,6 +28,12 @@ export const posRouter = router({
   products: operatorProcedure
     .input(z.object({ q: z.string().trim().max(120).default("") }))
     .query(async ({ ctx, input }) => z.array(posProductSchema).parse(await read(ctx, `products?${new URLSearchParams({ q: input.q })}`))),
+  customers: operatorProcedure
+    .input(z.object({ q: z.string().trim().min(2).max(120) }))
+    .query(async ({ ctx, input }) => z.array(posCustomerSchema).max(10).parse(await read(ctx, `customers?${new URLSearchParams({ q: input.q })}`))),
+  receipt: operatorProcedure
+    .input(z.object({ orderId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => posReceiptSchema.parse(await read(ctx, `sales/${encodeURIComponent(input.orderId)}/receipt`))),
   currentSession: operatorProcedure.query(async ({ ctx }) => currentSessionSchema.parse(await read(ctx, "session"))),
   openSession: operatorProcedure.input(openCashSessionInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session", input))),
   recordMovement: operatorProcedure.input(cashMovementInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session/movements", input))),

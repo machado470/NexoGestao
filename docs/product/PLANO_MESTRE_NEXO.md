@@ -394,7 +394,7 @@ Primeiro lote executado na branch `claude/nexogestao-plano-mestre-v2-j88nvq` com
 
 PR #1246 mergeada na `main` (`2a7f6fa`).
 
-**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom05-ecom12`, detalhes nas §6–7 da matriz):
+**Lote de 30/11/2026** (branch `claude/plano-mestre-ecom05-ecom12`, detalhes nas §6–7 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -410,7 +410,7 @@ Detalhes e evidências: §9–11 da matriz. Validação final após o último co
 
 PR #1247 mergeada na `main` (`a11ad4f`). Dependem de decisão do proprietário: integração dos indicadores ao `/executive-dashboard`, ADR de contas a pagar, marketplace piloto (ECOM-08/09) e provedor fiscal (ECOM-10).
 
-**Lote de 02/12/2026** (branch `claude/plano-mestre-ecom02-ecom11`, detalhes nas §12–13 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom02-ecom11`, detalhes nas §12–13 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -423,7 +423,7 @@ Validação após o último commit de código: typecheck, build, 106 migrações
 
 PR #1248 mergeada na `main` (`24e009c`).
 
-**Lote de 03/12/2026** (branch `claude/plano-mestre-ecom06-ecom19`, detalhes nas §15–16 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom06-ecom19`, detalhes nas §15–16 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -438,7 +438,7 @@ Validação após o último commit de código (detalhes nas §18–19 da matriz)
 
 PR #1250 mergeada na `main` (`7bc4244`).
 
-**Lote de 05/12/2026** (branch `claude/plano-mestre-catalog-categories-dimensions`, detalhes na §20 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-catalog-categories-dimensions`, detalhes na §20 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -451,7 +451,7 @@ Validação após o último commit de código: typecheck, build, 110 migrações
 
 PR #1251 mergeada na `main` (`3b1cef1`).
 
-**Lote de 06/12/2026** (branch `claude/plano-mestre-catalog-form-brand`, detalhes na §21 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-catalog-form-brand`, detalhes na §21 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -464,7 +464,7 @@ Validação após o último commit de código: typecheck, build, 112 migrações
 
 PR #1252 mergeada na `main` (`030933f`).
 
-**Lote de 07/12/2026** (branch `claude/plano-mestre-kit-cost-price-history-stock-aging`, detalhes na §22 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-kit-cost-price-history-stock-aging`, detalhes na §22 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -477,7 +477,7 @@ Validação após o último commit de código: typecheck, build, 113 migrações
 
 PR #1253 mergeada na `main` (`a9a6143`).
 
-**Lote de 08/12/2026** (branch `claude/plano-mestre-order-edit-category-tree-product-content`, detalhes na §23 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-order-edit-category-tree-product-content`, detalhes na §23 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -493,7 +493,7 @@ Próximo lote recomendado (independente de aprovações pendentes): alteração 
 
 PR #1254 mergeada na `main` (`910bf75`).
 
-**Lote de 09/12/2026** (branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance`, detalhes na §24 da matriz):
+**Lote de 01/12/2026** (branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance`, detalhes na §24 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -508,7 +508,7 @@ Próximo lote recomendado (§25): início do PDV nativo (ECOM-20) sobre a autori
 
 PR #1255 mergeada na `main` (`cfe0b9b`).
 
-**Lote de 10/12/2026** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §25 da matriz):
+**Lote de 01/12/2026** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §25 da matriz):
 
 | Item | Estado | Observação |
 |---|---|---|
@@ -520,3 +520,20 @@ PR #1255 mergeada na `main` (`cfe0b9b`).
 Validação após o último commit de código: lint, typecheck, build, 119 migrações do zero sem drift, API 257 suítes/2153 testes, Web 1542 testes, integração real 36 suítes/247 testes.
 
 Próximo lote recomendado (§26): completar o PDV sem dependências externas — estorno/cancelamento de venda no caixa (devolução com reembolso lançado na sessão e estoque pela rotina de devolução existente), seleção/cadastro rápido de cliente na tela, comprovante imprimível não fiscal e relatório por operador/período; em paralelo, ADR do financeiro do PDV (recebimentos como pagamentos sem cobrança ou cobrança com cliente opcional). Continuam dependendo do proprietário: NFC-e (provedor fiscal), TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto e regras de promoção/preço por canal.
+
+PR #1256 mergeada na `main` (`197196e`).
+
+**Lote de 01/12/2026 — §26** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §26 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-20 Cliente opcional no PDV | Validado localmente | Somente clientes ativos da empresa, dados mínimos (nome e final do telefone), conferido no replay |
+| ECOM-20 Comprovante não fiscal | Validado localmente | Só dados gravados, leitura pura, posse por sessão, impressão em bobina de 80 mm |
+| Autoridade financeira única | Validado localmente | Venda do PDV nunca recebe cobrança (serviço + trigger); demais pedidos inalterados |
+| ADR 0005 — integração financeira do PDV | Proposta, aguardando aprovação | Venda anônima, múltiplas formas, conciliação, reembolsos e estornos; mudanças no financeiro bloqueadas até a decisão |
+| Correção de datas dos registros | Concluída | Datas de §6–§25 e dos lotes deste registro corrigidas pelo histórico do Git (UTC); pastas de migração mantidas (identificadores de ordem) |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 120 migrações do zero sem drift, API 257 suítes/2156 testes, Web 1545 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§27): depende da decisão sobre a ADR 0005. **Se aprovada a Fase 1:** reembolso de venda do PDV no caixa vinculado à devolução existente (uma devolução → no máximo um reembolso, dinheiro saindo de sessão aberta, Pix/cartão como pendente de confirmação), estorno de lançamento de caixa por compensação e leitura dos recebimentos do PDV nos relatórios do Financeiro. **Independente da ADR:** cadastro rápido de cliente no PDV, dados da empresa no comprovante e relatório de caixa por operador/período. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.

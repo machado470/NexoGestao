@@ -146,6 +146,70 @@ export class PosService {
     return new Map(people.map((p) => [p.userId!, p.name]));
   }
 
+  /**
+   * §26 — customer lookup for the counter: active customers of the organization only, minimal data (name and the last
+   * four digits of the phone, never e-mail or document) — enough to tell homonyms apart.
+   */
+  async customers(orgId: string, q = "") {
+    const text = q.trim().slice(0, 120);
+    if (text.length < 2) return [];
+    const digits = text.replace(/\D/g, "");
+    const customers = await this.db.customer.findMany({
+      where: {
+        orgId, active: true,
+        OR: [{ name: { contains: text, mode: "insensitive" } }, ...(digits.length >= 4 ? [{ phone: { contains: digits } }] : [])],
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 10,
+      select: { id: true, name: true, phone: true },
+    });
+    return customers.map((c) => {
+      const phoneDigits = c.phone.replace(/\D/g, "");
+      return { id: c.id, name: c.name, phoneHint: phoneDigits.length >= 4 ? `final ${phoneDigits.slice(-4)}` : null };
+    });
+  }
+
+  /**
+   * §26 — non-fiscal receipt of a POS sale, built only from recorded data (order lines, payments, session). Operators
+   * get receipts of their own sessions; supervisors of any session. Read-only: printing never changes the sale.
+   */
+  async receipt(orgId: string, orderId: string, viewer: Viewer) {
+    const order = await this.db.salesOrder.findFirst({
+      where: { id: orderId, orgId, channel: "POS" },
+      include: {
+        lines: { orderBy: [{ sku: "asc" }, { id: "asc" }] },
+        customer: { select: { name: true } },
+        cashSession: { select: { id: true, operatorUserId: true } },
+        posPayments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        org: { select: { name: true } },
+      },
+    });
+    if (!order || !order.cashSession || (!isSupervisor(viewer.role) && order.cashSession.operatorUserId !== viewer.userId)) {
+      throw new NotFoundException("Venda do PDV não encontrada.");
+    }
+    const names = await this.operatorNames(orgId, [order.cashSession.operatorUserId]);
+    return {
+      receiptNumber: `PDV-${order.id.slice(0, 8).toUpperCase()}`,
+      orderId: order.id,
+      issuedAt: order.createdAt.toISOString(),
+      organizationName: order.org.name,
+      operatorName: names.get(order.cashSession.operatorUserId) ?? null,
+      sessionId: order.cashSession.id,
+      customerName: order.customer?.name ?? null,
+      currency: order.currency,
+      lines: order.lines.map((l) => ({
+        sku: l.sku, name: l.name, quantity: l.quantity, unitPriceCents: l.unitPriceCents, totalCents: l.totalCents, returnedQuantity: l.returnedQuantity,
+      })),
+      subtotalCents: order.subtotalCents,
+      discountCents: order.discountCents,
+      totalCents: order.totalCents,
+      payments: order.posPayments.map((p) => ({ method: p.method, amountCents: p.amountCents, tenderedCents: p.tenderedCents, changeCents: p.changeCents })),
+      changeCents: order.posPayments.reduce((n, p) => n + p.changeCents, 0),
+      hasReturns: order.lines.some((l) => l.returnedQuantity > 0),
+      notice: "Documento sem valor fiscal. Não substitui nota fiscal ou cupom fiscal.",
+    };
+  }
+
   /** Full session report. Operators see their own session; supervisors see any session of the organization. */
   async report(orgId: string, sessionId: string, viewer: Viewer) {
     const session = await this.db.cashRegisterSession.findFirst({ where: { id: sessionId, orgId } });
@@ -300,6 +364,12 @@ export class PosService {
     }
     if (input.payments.filter((p) => p.method === "CASH").length > 1) throw new BadRequestException("Informe o dinheiro em um único pagamento.");
     const currency = await this.currency(orgId, input.expectedCurrency);
+    if (input.customerId) {
+      // §26: optional customer, only an ACTIVE customer of this organization (the order keeps the link; no charge).
+      const customer = await this.db.customer.findFirst({ where: { id: input.customerId, orgId }, select: { active: true } });
+      if (!customer) throw new NotFoundException("Cliente não encontrado nesta empresa.");
+      if (!customer.active) throw new BadRequestException("Cliente inativo não pode ser vinculado a uma nova venda.");
+    }
     const entryKey = `pos:${input.entryKey}`;
     const session = await this.openSession(this.db, orgId, viewer.userId);
     const existing = await this.db.salesOrder.findUnique({ where: { orgId_entryKey: { orgId, entryKey } }, select: { id: true, channel: true, cashSessionId: true } });
@@ -407,6 +477,12 @@ export class PosController {
     const userId = user?.userId ?? user?.sub;
     if (!userId) throw new ForbiddenException("Usuário não identificado.");
     return { userId: String(userId), role: String(user?.role ?? "") };
+  }
+  @Get("customers") customers(@Org() org: string, @Query("q") q?: string) {
+    return this.service.customers(org, typeof q === "string" ? q : "");
+  }
+  @Get("sales/:id/receipt") receipt(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.receipt(org, id, this.viewer(user));
   }
   @Get("products") products(@Org() org: string, @Query("q") q?: string) {
     return this.service.products(org, typeof q === "string" ? q : "");

@@ -37,32 +37,32 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 10/12/2026, após os lotes até a §25: PDV nativo com caixa por operador)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §26: consolidação do PDV)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
-| ECOM-01 Catálogo | Parcial — **hierarquia de categorias em 08/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria (§14); categorias e embalagem (§20); marca e formulário completo (§21); **categorias hierárquicas** com até 5 níveis, sem ciclos (inclusive sob concorrência), caminho completo e filtro com subcategorias (§23). Faltam imagens, colunas configuráveis e modo básico/avançado | — |
-| ECOM-02 Conteúdo/variações | Parcial — **herança da ficha técnica em 09/12** | Atributos de variação, geração de combinações, CSV com prévia (§12); conteúdo comercial em texto simples e ficha técnica ordenada (§23); **ficha efetiva da variação herdando do pai, com sobrescrita por nome canônico e restauração, sem cópia de dados** (§24). Faltam imagens, publicação em canais e conteúdo por canal | ECOM-09 |
-| ECOM-03 Kits/insumos | Parcial — **composição versionada em 09/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; custo pela composição (§22); **composição alterável com revisões imutáveis, cada venda presa à revisão que reservou (cancelamento, envio, devolução, separação e edição de pedido pela revisão vendida) e custo histórico pela revisão vigente na data** (§24). Faltam kit montado e kits aninhados (só SIMPLE como componente) | — |
+| ECOM-01 Catálogo | Parcial — **hierarquia de categorias em 01/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria (§14); categorias e embalagem (§20); marca e formulário completo (§21); **categorias hierárquicas** com até 5 níveis, sem ciclos (inclusive sob concorrência), caminho completo e filtro com subcategorias (§23). Faltam imagens, colunas configuráveis e modo básico/avançado | — |
+| ECOM-02 Conteúdo/variações | Parcial — **herança da ficha técnica em 01/12** | Atributos de variação, geração de combinações, CSV com prévia (§12); conteúdo comercial em texto simples e ficha técnica ordenada (§23); **ficha efetiva da variação herdando do pai, com sobrescrita por nome canônico e restauração, sem cópia de dados** (§24). Faltam imagens, publicação em canais e conteúdo por canal | ECOM-09 |
+| ECOM-03 Kits/insumos | Parcial — **composição versionada em 01/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; custo pela composição (§22); **composição alterável com revisões imutáveis, cada venda presa à revisão que reservou (cancelamento, envio, devolução, separação e edição de pedido pela revisão vendida) e custo histórico pela revisão vigente na data** (§24). Faltam kit montado e kits aninhados (só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
-| ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
-| ECOM-06 Custos/preços | Parcial — **histórico de preço novo em 07/12** | Custo da venda preserva a margem; custo médio ponderado; histórico de custo (§15) e **histórico de preço** com vigência, guardas no banco e consulta por data (§22). Faltam promoções/agendamento, preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
-| ECOM-07 Pedidos de venda | Parcial — **edição de pedido aberto em 08/12** | Ver §4; expedição parcial (§13); **edição segura** com prévia, versão, idempotência, reservas ajustadas atomicamente e snapshots preservados (§23). Faltam canais externos e edição após envio | ECOM-09 |
+| ECOM-05 Compras/fornecedores | **Parcial — novo em 30/11** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
+| ECOM-06 Custos/preços | Parcial — **histórico de preço novo em 01/12** | Custo da venda preserva a margem; custo médio ponderado; histórico de custo (§15) e **histórico de preço** com vigência, guardas no banco e consulta por data (§22). Faltam promoções/agendamento, preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
+| ECOM-07 Pedidos de venda | Parcial — **edição de pedido aberto em 01/12** | Ver §4; expedição parcial (§13); **edição segura** com prévia, versão, idempotência, reservas ajustadas atomicamente e snapshots preservados (§23). Faltam canais externos e edição após envio | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
-| ECOM-11 Logística | Parcial — **estimativa de pacote em 05/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
+| ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial — **visão hierárquica em 09/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
-| ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 07/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
-| ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 03/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **PDV nativo novo em 10/12** | **Caixa por operador** (abertura, suprimento, sangria e fechamento cego com diferença calculada pelo banco, sessão fechada imutável) e **venda presencial** como pedido de venda canal `POS` reservado, expedido e pago na mesma transação, com pagamentos múltiplos e troco (§25). Faltam integração do recebimento ao financeiro (cobrança exige cliente), estorno/cancelamento no caixa, comissões, CRM (oportunidade/pós-venda), NFC-e, TEF e modo offline | ECOM-10 (NFC-e), ADR financeiro do PDV |
-| ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 04/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
+| ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
+| ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
+| ECOM-20 PDV/CRM | Parcial — **cliente opcional e comprovante em 01/12** | Caixa por operador e venda presencial como pedido canal `POS` (§25); **cliente opcional (dados mínimos), comprovante não fiscal imprimível e autoridade financeira única — venda do PDV nunca recebe cobrança (serviço + trigger)** (§26). Integração financeira, reembolso e estorno de caixa definidos na **ADR 0005 (proposta, aguardando aprovação)**. Faltam comissões, CRM, NFC-e, TEF e modo offline | ADR 0005, ECOM-10 (NFC-e) |
+| ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
 Planos comerciais (E1 "quatro planos"): estrutura **existente** — `PlanName` FREE/STARTER/PRO/BUSINESS e
@@ -156,7 +156,7 @@ Nota de ambiente: a suíte `manual-runs-scope-postgres` falha se `NODE_ENV=devel
 `EXECUTION_MODE_DEFAULT=manual` estiverem exportados (reproduzido também na `main`); com o ambiente de
 teste padrão passa 7/7. Não é regressão; recomenda-se documentar essa dependência no guia de testes.
 
-## 6. Lote ECOM-05 — Fornecedores, compras e recebimento parcial (01/12/2026)
+## 6. Lote ECOM-05 — Fornecedores, compras e recebimento parcial (30/11/2026)
 
 Branch `claude/plano-mestre-ecom05-ecom12`, a partir da `main` `2a7f6fa` (PR #1246).
 
@@ -177,7 +177,7 @@ Cancelamento apenas de ordem sem recebimento.
 modelo de contas a pagar e lançar compra de mercadoria como despesa misturaria ativo (estoque) com resultado.
 Contas a pagar exigem ADR e aprovação (pendência ECOM-05/13).
 
-## 7. Lote ECOM-12 — Devoluções de pedidos expedidos (01/12/2026)
+## 7. Lote ECOM-12 — Devoluções de pedidos expedidos (30/11/2026)
 
 **Migração aditiva `20261201100000_sales_returns`:** `SalesReturn`, `SalesReturnLine` (condição `SELLABLE`/`DAMAGED`),
 `SalesOrderLine.returnedQuantity` com `CHECK <= quantity`, `StockMovement.salesReturnId` com origem única.
@@ -190,7 +190,7 @@ desconto, arredondado para baixo (nunca restitui mais do que o cobrado; frete n�
 financeira automática: o reembolso segue o fluxo existente do Financeiro. A curva ABC passa a abater devoluções no
 mês da venda (cenário QA 9 da §10.4).
 
-### Evidências dos lotes ECOM-05/12
+### Evidências dos lotes ECOM-01/12
 
 | Teste | Resultado |
 |---|---|
@@ -346,7 +346,7 @@ Capturas: [desktop claro](evidencias-ecom04-16/restock-light-1440.jpg), [desktop
 | Web | 152 arquivos, 1482 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 
-## 12. Lote ECOM-02 — Variações por atributos e importação/exportação CSV (02/12/2026)
+## 12. Lote ECOM-02 — Variações por atributos e importação/exportação CSV (01/12/2026)
 
 Branch `claude/plano-mestre-ecom02-ecom11`, a partir da `main` `a11ad4f` (PR #1247).
 
@@ -373,7 +373,7 @@ inicial zero.
 | Navegador: arquivo com 3 erros (botão bloqueado), arquivo válido (4 criados), exportação baixada no mesmo formato, geração 3 × 2 = 6 variações | Conferido |
 | `/inventory` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom02-11/responsividade-catalog.json)) |
 
-## 13. Lote ECOM-11 — Fila de separação e envios parciais (02/12/2026)
+## 13. Lote ECOM-11 — Fila de separação e envios parciais (01/12/2026)
 
 **Migração aditiva `20261202100000_shipments`:** `Shipment` (entryKey + hash, transportadora e rastreio opcionais),
 `ShipmentLine`, `SalesOrderLine.shippedQuantity`, `StockMovement.shipmentId`. Backfill: linhas de pedidos já expedidos
@@ -416,7 +416,7 @@ Capturas (dados fictícios): [importação com erros](evidencias-ecom02-11/impor
 **Rollback:** reverter os commits; migrações aditivas. Antes de remover `shippedQuantity`/`Shipment` em banco com uso,
 reconciliar reservas divididas e movimentações de envio (não apagar histórico).
 
-## 14. Lote ECOM-01 — Edição de produto e situação ativa/inativa (02/12/2026)
+## 14. Lote ECOM-01 — Edição de produto e situação ativa/inativa (01/12/2026)
 
 **Migração aditiva `20261202120000_product_status_version`:** `InventoryProduct.active` (padrão `true`) e `version`
 (CHECK ≥ 0), índice por empresa e situação. Produtos existentes permanecem ativos.
@@ -448,7 +448,7 @@ Capturas: [inativação recusada](evidencias-ecom02-11/edit-refused-390.jpg), [p
 | Web | 152 arquivos, 1485 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 
-## 15. Lote ECOM-06 — Histórico de custo com vigência (03/12/2026)
+## 15. Lote ECOM-06 — Histórico de custo com vigência (01/12/2026)
 
 Branch `claude/plano-mestre-ecom06-ecom19`, a partir da `main` `24e009c` (PR #1248).
 
@@ -472,7 +472,7 @@ gravado na linha; o teste mostra venda anterior com 1000 e posterior com 1500 ap
 | `cost-history.postgres.spec.ts`: `costAt` (vigência e desempate), cadeia criação → recebimento → edição com custo anterior encadeado, replay de cadastro sem revisão, recebimento com mesmo custo sem revisão, margens de vendas antes/depois, **3 recebimentos concorrentes com cadeia consistente**, guardas do banco (custo sem revisão, edição de revisão, recebimento sem vínculo), endpoint (papéis, isolamento, kit não rastreado, data inválida) | 5/5, repetido 5× |
 | Navegador | Histórico do CABO-PP: baseline R$ 9,00 → R$ 11,92 → R$ 12,24 com fornecedor e motivo |
 
-## 16. Lote ECOM-19 — Endereço físico por SKU e rota de separação (03/12/2026)
+## 16. Lote ECOM-19 — Endereço físico por SKU e rota de separação (01/12/2026)
 
 **Migração aditiva `20261203100000_product_bin_location`:** `InventoryProduct.binLocation` com CHECK de formato
 (`A-03-02`, maiúsculas, até 32) e de tipo (simples, variação, matéria-prima) e índice por empresa. **Não cria depósitos.**
@@ -508,7 +508,7 @@ Capturas: [histórico de custo](evidencias-ecom06-19/cost-history-dark-390.jpg),
 **Rollback:** reverter os commits; migrações aditivas. Para remover o histórico de custo é preciso apagar antes a
 constraint trigger e as funções; não descartar revisões em banco com uso.
 
-## 17. Exportação CSV da curva ABC (ECOM-15, 03/12/2026)
+## 17. Exportação CSV da curva ABC (ECOM-15, 01/12/2026)
 
 `GET /commerce/sales-orders/abc/export` (ADMIN) e botão "Exportar CSV" na seção Curva ABC, sem migração. Mesmo
 cálculo da tela (mês civil, métrica, limites, devoluções abatidas); colunas posição, classe, SKU, produto, quantidade e
@@ -525,7 +525,7 @@ primeira versão falhava em silêncio e foi corrigida antes do commit. O BFF val
 Validação após este último commit de código: typecheck, build, 108 migrações sem drift, API 236 suítes/2032 testes,
 Web 152 arquivos/1488 testes, integração real 36 suítes/247 testes.
 
-## 18. Curva ABC por cliente (ECOM-15, 04/12/2026)
+## 18. Curva ABC por cliente (ECOM-15, 01/12/2026)
 
 Seletor "Classificar: Produtos | Clientes" na seção Curva ABC. Reutiliza `classifyAbc` (mesma política 80/15/5
 configurável, mesmo mês civil no fuso da empresa, mesma moeda, devoluções abatidas, custo histórico gravado na linha
@@ -551,7 +551,7 @@ Migração aditiva `20261204090000_sales_order_fulfilled_index` (`SalesOrder(org
 nome; não há agrupamento por documento (dois cadastros do mesmo CPF contam separados) nem por grupo econômico. **Rollback:** reverter os commits `82bcf5c` e `29d245b`; o
 índice é aditivo e pode permanecer.
 
-## 19. Saúde da Outbox por empresa (ECOM-21, 04/12/2026)
+## 19. Saúde da Outbox por empresa (ECOM-21, 01/12/2026)
 
 Reutiliza `OperationalOutboxEvent` e os limites do worker existente (`OUTBOX_LOCK_TIMEOUT_MS`, `OUTBOX_MAX_ATTEMPTS`,
 mais `OUTBOX_DELAY_ALERT_MS`, padrão 5 min). A telemetria global de filas (`/internal/operations/*`) continua
@@ -584,7 +584,7 @@ empresa pode valer um índice `(orgId, createdAt)` — não criado sem medição
 ativo) nem alertas ativos. Erros gravados antes da correção do sanitizador são redigidos na leitura.
 **Rollback:** reverter `5c70937` e `2256a8a`; sem migração.
 
-### Validação final do lote (04/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -595,7 +595,7 @@ ativo) nem alertas ativos. Erros gravados antes da correção do sanitizador sã
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 20. Categorias, embalagem e ABC por categoria (ECOM-01/11/15, 05/12/2026)
+## 20. Categorias, embalagem e ABC por categoria (ECOM-01/11/15, 01/12/2026)
 
 Branch `claude/plano-mestre-catalog-categories-dimensions` sobre a `main` `7bc4244` (PR #1250). Migração aditiva
 `20261205090000_product_categories_dimensions`.
@@ -640,7 +640,7 @@ itens, sem a caixa; não há cotação de frete nem cubagem por transportadora.
 **Rollback:** reverter os commits do lote; a migração é aditiva (colunas anuláveis e tabela nova). Para desfazer no
 banco: remover a FK e as colunas de `InventoryProduct` e a tabela `ProductCategory`.
 
-### Validação final do lote (05/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -651,7 +651,7 @@ banco: remover a FK e as colunas de `InventoryProduct` e a tabela `ProductCatego
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 21. Categoria histórica na venda, marca e formulário de novo produto (ECOM-15/01, 06/12/2026)
+## 21. Categoria histórica na venda, marca e formulário de novo produto (ECOM-15/01, 01/12/2026)
 
 Branch `claude/plano-mestre-catalog-form-brand` sobre a `main` `3b1cef1` (PR #1251). Migrações aditivas
 `20261206090000_sales_line_category_snapshot` e `20261206100000_product_brand`.
@@ -706,7 +706,7 @@ curva ABC por marca.
 tabela `ProductBrand`. Os registros gravados nas vendas novas se perdem nesse caso — avaliar antes de reverter em
 banco com uso.
 
-### Validação final do lote (06/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -717,7 +717,7 @@ banco com uso.
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 22. Custo de kits, histórico de preços e estoque parado (ECOM-03/06/18, 07/12/2026)
+## 22. Custo de kits, histórico de preços e estoque parado (ECOM-03/06/18, 01/12/2026)
 
 Branch `claude/plano-mestre-kit-cost-price-history-stock-aging` sobre a `main` `030933f` (PR #1252). Migração aditiva
 `20261207090000_product_price_history`. ECOM-03 e ECOM-18 não têm migração.
@@ -801,7 +801,7 @@ primeira entrada).
 `InventoryProduct_price_history` e as funções/triggers antes de descartar `ProductPriceRevision` e o enum; não descartar
 revisões em banco com uso.
 
-### Validação final do lote (07/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -812,7 +812,7 @@ revisões em banco com uso.
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 23. Integridade de margens, edição de pedidos, hierarquia de categorias e conteúdo (08/12/2026)
+## 23. Integridade de margens, edição de pedidos, hierarquia de categorias e conteúdo (01/12/2026)
 
 Branch `claude/plano-mestre-order-edit-category-tree-product-content` sobre a `main` `a9a6143` (PR #1253). Migrações
 aditivas: `20261208090000_sales_line_cost_known`, `20261208100000_sales_order_edit`,
@@ -898,7 +898,7 @@ hierarquia mantém as categorias e os produtos); remover `SalesOrderEdit` e `Sal
 de edições; os pedidos editados permanecem como estão); remover triggers/função de custo conhecido e `unitCostKnown`
 (as margens voltam a somar todas as linhas — os custos gravados nunca foram alterados).
 
-### Validação final do lote (08/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -909,7 +909,7 @@ de edições; os pedidos editados permanecem como estão); remover triggers/fun�
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 24. Composição versionada de kits, ABC hierárquica e herança da ficha técnica (09/12/2026)
+## 24. Composição versionada de kits, ABC hierárquica e herança da ficha técnica (01/12/2026)
 
 Branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance` sobre a `main` `910bf75` (PR #1254). Migração
 aditiva: `20261209090000_kit_composition_revisions` (118 no total).
@@ -985,7 +985,7 @@ ignora as revisões. Antes disso, conferir que nenhum pedido aberto usa revisão
 `kitRevisionId` ≠ última revisão), pois o código anterior liberaria/expediria pela composição atual. Visão em árvore e
 herança da ficha não gravam dados (nada a desfazer no banco).
 
-### Validação final do lote (09/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -996,7 +996,7 @@ herança da ficha não gravam dados (nada a desfazer no banco).
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (igual) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
-## 25. PDV nativo: caixa por operador e venda presencial (ECOM-20, 10/12/2026)
+## 25. PDV nativo: caixa por operador e venda presencial (ECOM-20, 01/12/2026)
 
 Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `cfe0b9b` (PR #1255). Migração aditiva:
 `20261210090000_pos_cash_register` (119 no total).
@@ -1048,7 +1048,7 @@ são o registro do dinheiro recebido. Se indispensável no banco: remover as con
 CHECK de canal, mantendo as tabelas e `cashSessionId` como histórico somente leitura; os pedidos POS continuam pedidos
 expedidos comuns (estoque e relatórios intactos).
 
-### Validação final do lote (10/12/2026)
+### Validação final do lote (01/12/2026)
 
 | Verificação | Resultado |
 |---|---|
@@ -1057,4 +1057,78 @@ expedidos comuns (estoque e relatórios intactos).
 | API (PostgreSQL 55439) | 257 suítes, 2153 testes (antes 256/2146) |
 | Web | 163 arquivos, 1542 testes (antes 1535) |
 | Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (igual) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 26. Consolidação do PDV: cliente opcional, comprovante não fiscal e ADR financeira (ECOM-20, 01/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `197196e` (PR #1256). Migração aditiva:
+`20261211090000_pos_no_duplicate_charge` (120 no total; somente uma guarda, nenhum dado alterado).
+
+### Entregas
+
+| Tema | Regra |
+|---|---|
+| Cliente opcional | Busca no PDV (`GET pos/customers`) só de clientes **ativos da empresa**, a partir de 2 caracteres, por nome ou telefone, devolvendo **apenas nome e final do telefone** (nunca e-mail ou documento). A venda aceita `customerId` opcional: inativo → 400, de outra empresa → 404; a chave da venda continua conferindo o cliente (replay com outro cliente → 409) |
+| Comprovante não fiscal | `GET pos/sales/:id/receipt` montado **só com dados gravados** (itens e devoluções da linha, subtotal, desconto, pagamentos, valor recebido e troco, operador, cliente, data), número `PDV-XXXXXXXX` e aviso "Documento sem valor fiscal"; somente pedidos do canal POS; operador vê os da própria sessão, supervisor qualquer; leitura pura (reimpressão não grava nada) |
+| Impressão | Tela com "Imprimir comprovante" após a venda e por venda no relatório da sessão; CSS de impressão para bobina de 80 mm com a cópia impressa em portal fora do diálogo |
+| Autoridade financeira única | Venda do PDV já recebida no caixa **nunca** recebe cobrança: recusada no serviço de cobrança de pedido (ECOM-13) e por trigger em `Charge` (inserção ou troca de `salesOrderId`); a tela de pedidos não oferece "Gerar cobrança" para pedidos do PDV. Pedidos de outros canais seguem iguais |
+| ADR 0005 (proposta) | [Integração financeira do PDV](../../architecture/adr/0005-pos-financial-integration.md): venda anônima, múltiplas formas, conciliação, reembolsos e estornos de caixa, invariantes contra duplicidade de receita, pagamento e estoque; recomendação "razão de recebimentos em duas fases". **Mudanças na arquitetura financeira continuam bloqueadas até a aprovação** |
+
+### Correção de datas dos registros
+
+As seções §6 a §25 e os lotes do §10.5 do Plano Mestre traziam datas posteriores ao dia real (02/12 a 10/12/2026). As
+datas foram corrigidas pelo histórico do Git (data UTC do commit que registrou cada seção):
+
+| Seções | Commit de registro | Data registrada antes | Data corrigida |
+|---|---|---|---|
+| §6–§7 (ECOM-05/12) | `688c5c9` 30/11 23:59 UTC | 01/12 | 30/11/2026 |
+| §8–§11 (ECOM-14/04/16/18) | `80832c2`–`20f9bfa` 01/12 00:09–01:02 UTC | 01/12 | 01/12/2026 (sem mudança) |
+| §12–§14 | `ea81771`, `ad0dae6` 01/12 01:42–01:53 UTC | 02/12 | 01/12/2026 |
+| §15–§17 | `189cb65`, `f9d50f3` 01/12 04:01–04:10 UTC | 03/12 | 01/12/2026 |
+| §18–§19 | `9b29222` 01/12 04:42 UTC | 04/12 | 01/12/2026 |
+| §20 | `5381fa2` 01/12 10:30 UTC | 05/12 | 01/12/2026 |
+| §21 | `aed34ed` 01/12 11:49 UTC | 06/12 | 01/12/2026 |
+| §22 | `520823c` 01/12 14:42 UTC | 07/12 | 01/12/2026 |
+| §23 | `8525ca6` 01/12 16:22 UTC | 08/12 | 01/12/2026 |
+| §24 | `191b1df` 01/12 17:15 UTC | 09/12 | 01/12/2026 |
+| §25 | `52748a8` 01/12 20:10 UTC | 10/12 | 01/12/2026 |
+
+Mesma correção nas marcações "novo em dd/12" da matriz e nos "Lote de dd/12/2026" do Plano Mestre. As datas do
+cronograma do Plano (semanas planejadas, ex.: 30/11–13/12) são previsões e foram mantidas. **Os nomes das pastas de
+migração (`20261202…` a `20261211…`) não foram alterados**: são identificadores de ordem já registrados em
+`_prisma_migrations` dos bancos; renomeá-los quebraria o histórico aplicado. Eles não representam a data de criação.
+Novas migrações continuam numeradas após a última para preservar a ordem.
+
+### Achados da validação
+
+- Impressão (mídia `print` emulada): dentro do diálogo, transformações e overflow deslocavam e cortavam o comprovante;
+  a cópia impressa passou a ser um portal no `body` e o restante da página é ocultado (`fix(web)`).
+- Integração real: na primeira execução, a limpeza da suíte `privacy-exports-postgres` falhou por FK de
+  `TimelineEvent` (corrida com gravação assíncrona de timeline, código não alterado neste lote); a suíte passou 3 vezes
+  isolada e a execução completa seguinte passou (36/36).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `pos.postgres.spec.ts` (+3): busca com dados mínimos, mínimo de 2 caracteres, inativos e outra empresa fora, VIEWER 403; venda com cliente, replay com outro cliente 409, inativo 400, outra empresa 404; comprovante com itens, pagamentos e troco, reimpressão sem escrita, posse (outro operador 404, gerente vê), isolamento, somente canal POS; cobrança de venda do PDV recusada no serviço e no banco (inserção e troca de vínculo), cobrança de pedido interno preservada | 10/10 (3 execuções, com `sales-orders`: 20/20) |
+| BFF (`pos.test.ts`) e utilitários (`PosReceipt.test.ts`) | 3 testes novos |
+| Navegador (`nexo_dev`, operadora fictícia STAFF criada e removida após a captura): venda R$ 18,90 em dinheiro (recebido R$ 50,00, troco R$ 31,10) para "Cliente Fictício Ltda"; comprovante PDV-XXXXXXXX com operador, cliente, itens, pagamentos e aviso não fiscal; impressão emulada com o restante da página oculto e comprovante em 302 px (≈ 80 mm) a partir do topo; relatório da sessão com vendas e comprovante por venda (administrador) | 0 px de rolagem em 36 combinações (3 telas × 6 larguras × 2 temas), sem erros de console ([JSON](evidencias-pdv-cliente-comprovante/responsividade-lote26.json), [cliente](evidencias-pdv-cliente-comprovante/pos-cliente-dark-390.jpg), [comprovante](evidencias-pdv-cliente-comprovante/pos-comprovante-light-1440.jpg), [impressão](evidencias-pdv-cliente-comprovante/pos-comprovante-impressao.jpg)) |
+
+**Limitações:** sem cadastro rápido de cliente no PDV; comprovante sem dados fiscais da empresa (CNPJ/endereço) e sem
+contador sequencial próprio (número derivado do pedido); recebimentos do PDV ainda fora do Financeiro, sem reembolso e
+sem estorno de caixa (ADR 0005 pendente); sem NFC-e, TEF e modo offline.
+**Rollback (sem perda indevida):** reverter os commits; a guarda é removida com
+`DROP TRIGGER "Charge_refuses_pos_sales_order" ON "Charge"; DROP FUNCTION "charge_refuses_pos_sales_order"();` — sem
+dados a desfazer (nenhum registro foi alterado). Cliente e comprovante não criam estruturas novas.
+
+### Validação final do lote (01/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 120 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 257 suítes, 2156 testes (antes 257/2153) |
+| Web | 164 arquivos, 1545 testes (antes 1542) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (na segunda execução; ver achados) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

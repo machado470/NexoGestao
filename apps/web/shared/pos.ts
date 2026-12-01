@@ -114,3 +114,28 @@ export const posSaleSchema = z.object({
   order: z.object({ id: z.string().uuid(), channel: z.literal("POS"), status: z.literal("FULFILLED"), totalCents: cents, currency }).passthrough(),
   payments: z.array(payment),
 });
+
+// §26 — cliente opcional (dados mínimos) e comprovante não fiscal.
+export const posCustomerSchema = z.object({ id: z.string().uuid(), name: z.string(), phoneHint: z.string().nullable() });
+export type PosCustomer = z.infer<typeof posCustomerSchema>;
+export const posReceiptSchema = z.object({
+  receiptNumber: z.string().regex(/^PDV-[0-9A-F]{8}$/),
+  orderId: z.string().uuid(),
+  issuedAt: z.string(),
+  organizationName: z.string(),
+  operatorName: z.string().nullable(),
+  sessionId: z.string().uuid(),
+  customerName: z.string().nullable(),
+  currency,
+  lines: z.array(
+    z.object({ sku: z.string(), name: z.string(), quantity: z.number().int().positive(), unitPriceCents: cents, totalCents: cents, returnedQuantity: z.number().int().min(0) })
+  ),
+  subtotalCents: cents,
+  discountCents: cents,
+  totalCents: cents,
+  payments: z.array(payment),
+  changeCents: cents,
+  hasReturns: z.boolean(),
+  notice: z.string(),
+});
+export type PosReceipt = z.infer<typeof posReceiptSchema>;
