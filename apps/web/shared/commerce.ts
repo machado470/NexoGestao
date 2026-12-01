@@ -723,3 +723,26 @@ export const productUpdateInput = z.object({
   saleCents: cents.optional(),
   active: z.boolean().optional(),
 });
+
+// ECOM-06 — histórico de custo com vigência.
+export const costHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), costCents: cents, currency }),
+  tracked: z.boolean(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      costCents: cents,
+      previousCostCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "RECEIPT", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+      purchaseReceiptId: z.string().uuid().nullable(),
+      supplierName: z.string().nullable(),
+    })
+  ),
+  costAt: z.object({ at: z.string(), costCents: cents.nullable() }).nullable(),
+});
+export type CostHistory = z.infer<typeof costHistorySchema>;

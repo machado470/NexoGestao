@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  costHistorySchema,
   productUpdateInput,
   shipmentInput,
   pickingQueueSchema,
@@ -339,6 +340,16 @@ export const commerceRouter = router({
     .input(productUpdateInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, input))
+    ),
+  costHistory: adminProcedure
+    .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))
+    .query(async ({ ctx, input }) =>
+      costHistorySchema.parse(
+        await read(
+          ctx,
+          `products/${encodeURIComponent(input.productId)}/costs${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`
+        )
+      )
     ),
   salesAbc: adminProcedure
     .input(

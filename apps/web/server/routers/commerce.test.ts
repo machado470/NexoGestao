@@ -363,3 +363,22 @@ describe("product edit boundary (ECOM-01)", () => {
     expect(JSON.parse(init!.body as string)).toEqual({ expectedVersion: 0, active: false });
   });
 });
+
+describe("cost history boundary (ECOM-06)", () => {
+  const productId = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
+  it("is ADMIN-only, encodes the date and rejects unknown sources", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).costHistory({ productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const payload = {
+      product: { id: productId, sku: "CABO", name: "Cabo", kind: "SIMPLE", costCents: 1500, currency: "BRL" }, tracked: true, costAt: null,
+      revisions: [{ id: productId, sequence: 1, costCents: 1500, previousCostCents: 1000, source: "RECEIPT", sourceLabel: "Recebimento", reason: null, effectiveAt: "2026-12-03T12:00:00Z", actorUserId: null, purchaseReceiptId: productId, supplierName: "F" }],
+    };
+    fetch.mockResolvedValue(payload);
+    await caller.costHistory({ productId, at: "2026-12-01T00:00:00.000Z" });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${productId}/costs?at=2026-12-01T00%3A00%3A00.000Z`);
+    fetch.mockResolvedValue({ ...payload, revisions: [{ ...payload.revisions[0], source: "GUESS" }] });
+    await expect(caller.costHistory({ productId })).rejects.toThrow();
+    await expect(caller.costHistory({ productId, at: "ontem" })).rejects.toThrow();
+  });
+});

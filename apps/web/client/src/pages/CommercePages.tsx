@@ -39,7 +39,7 @@ import {
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
-import { EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
+import { CostHistoryButton, EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
 import {
   rawMaterialUnit,
   type Product,
@@ -566,6 +566,7 @@ export function InventoryPage() {
                           </Button>
                           <StockAdjustActions product={p} onSaved={saved} />
                           <EditProductButton product={p} onSaved={saved} />
+                          <CostHistoryButton product={p} />
                         </div>
                       </>
                     )}
