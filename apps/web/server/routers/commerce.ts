@@ -22,6 +22,8 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  shipmentInput,
+  pickingQueueSchema,
   productImportPreviewSchema,
   productImportResultSchema,
   variantGenerationInput,
@@ -323,6 +325,14 @@ export const commerceRouter = router({
       z
         .object({ parentId: z.string().uuid(), created: z.array(z.string()), unchanged: z.array(z.string()) })
         .parse(await write(ctx, `products/${encodeURIComponent(parentId)}/variants`, input))
+    ),
+  pickingQueue: adminProcedure.query(async ({ ctx }) =>
+    pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
+  ),
+  shipSalesOrder: adminProcedure
+    .input(shipmentInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
     ),
   salesAbc: adminProcedure
     .input(

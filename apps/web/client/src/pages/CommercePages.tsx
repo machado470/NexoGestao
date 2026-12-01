@@ -109,12 +109,13 @@ export function Workspace({
     <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
       <AppPageHeader title={title} description={description} actions={action} />
       <nav
-        aria-label="Estoque, pedidos, compras, indicadores, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
         {[
           ["/inventory", "Estoque"],
           ["/sales-orders", "Pedidos de venda"],
+          ["/picking", "Separação"],
           ["/purchases", "Compras"],
           ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
@@ -1283,8 +1284,8 @@ function SalesOrderDetail({
         const row = rows[line.id] ?? { sellable: "", damaged: "" };
         const sellable = row.sellable.trim() ? integer(row.sellable, 0) : 0;
         const damaged = row.damaged.trim() ? integer(row.damaged, 0) : 0;
-        if (sellable + damaged > line.quantity - line.returnedQuantity)
-          throw new Error(`${line.sku}: a devolução excede as unidades ainda não devolvidas.`);
+        if (sellable + damaged > line.shippedQuantity - line.returnedQuantity)
+          throw new Error(`${line.sku}: a devolução excede as unidades enviadas e ainda não devolvidas.`);
         return [
           ...(sellable ? [{ orderLineId: line.id, quantity: sellable, condition: "SELLABLE" as const }] : []),
           ...(damaged ? [{ orderLineId: line.id, quantity: damaged, condition: "DAMAGED" as const }] : []),
@@ -1356,9 +1357,10 @@ function SalesOrderDetail({
                 <span className="min-w-0 break-words">
                   {line.quantity} × {line.name}{" "}
                   <span className="text-[var(--text-muted)]">({line.sku})</span>
-                  {line.returnedQuantity ? (
+                  {order.status !== "CANCELED" ? (
                     <span className="block text-[var(--text-muted)]">
-                      {line.returnedQuantity} devolvida(s)
+                      {line.shippedQuantity} de {line.quantity} enviada(s)
+                      {line.returnedQuantity ? ` · ${line.returnedQuantity} devolvida(s)` : ""}
                     </span>
                   ) : null}
                 </span>
@@ -1450,8 +1452,8 @@ function SalesOrderDetail({
               </p>
             </section>
           ) : null}
-          {order.status === "FULFILLED" &&
-          order.lines.some(line => line.returnedQuantity < line.quantity) ? (
+          {order.status !== "CANCELED" &&
+          order.lines.some(line => line.returnedQuantity < line.shippedQuantity) ? (
             <Button
               variant="outline"
               disabled={busy}
@@ -1466,7 +1468,7 @@ function SalesOrderDetail({
               registrados sem entrada no estoque.
             </p>
             {order.lines
-              .filter(line => line.returnedQuantity < line.quantity)
+              .filter(line => line.returnedQuantity < line.shippedQuantity)
               .map(line => {
                 const row = returnRows[line.id] ?? { sellable: "", damaged: "" };
                 const set = (patch: Partial<typeof row>) =>
@@ -1477,7 +1479,7 @@ function SalesOrderDetail({
                 return (
                   <fieldset key={line.id} className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
                     <legend className="px-1 text-sm font-medium">
-                      {line.sku} · até {line.quantity - line.returnedQuantity} un.
+                      {line.sku} · até {line.shippedQuantity - line.returnedQuantity} un.
                     </legend>
                     <Field
                       label="Vendável"
@@ -1503,6 +1505,22 @@ function SalesOrderDetail({
               onChange={e => returnForm.edit("reason", e.target.value)}
             />
           </Editor>
+          {order.shipments.length ? (
+            <section aria-label="Envios do pedido" className="space-y-1 text-sm">
+              <h3 className="font-medium">Envios</h3>
+              <ul className="space-y-1">
+                {order.shipments.map(sh => (
+                  <li key={sh.id} className={muted}>
+                    {formatOrganizationDate(sh.shippedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}
+                    {" · "}
+                    {sh.lines.reduce((n, l) => n + l.quantity, 0)} un.
+                    {sh.carrier ? ` · ${sh.carrier}` : ""}
+                    {sh.trackingCode ? ` · rastreio ${sh.trackingCode}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section aria-label="Cobrança do pedido" className="space-y-2 text-sm">
             {order.charges.length ? (
               <ul className="space-y-1">
@@ -1576,15 +1594,20 @@ function SalesOrderDetail({
             ) : (
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => setConfirming(true)}>
-                  Expedir pedido
+                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => cancelForm.start()}
-                >
-                  Cancelar pedido
-                </Button>
+                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
+                  Separar parcialmente
+                </Link>
+                {order.lines.some(line => line.shippedQuantity > 0) ? (
+                  <p className={`${muted} w-full`}>
+                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
+                  </p>
+                ) : (
+                  <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                    Cancelar pedido
+                  </Button>
+                )}
               </div>
             )
           ) : null}

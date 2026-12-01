@@ -333,3 +333,19 @@ describe("product import and variants boundary (ECOM-02)", () => {
     await expect(caller.generateVariants({ parentId, expectedCurrency: "BRL", costCents: 0, saleCents: 0, axes: [{ name: "Cor", values: [] }] })).rejects.toThrow();
   });
 });
+
+describe("shipments boundary (ECOM-11)", () => {
+  const id = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+  it("is ADMIN-only, forwards only lines and shipping data and validates the queue", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).pickingQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue([{ id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] }]);
+    expect((await caller.pickingQueue())[0].lines[0].pending).toBe(2);
+    fetch.mockResolvedValue([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [{ id, sku: "C", name: "C", quantity: 2, shippedQuantity: 0, pending: -1, barcode: null, kind: "SIMPLE" }] }]);
+    await expect(caller.pickingQueue()).rejects.toThrow();
+    fetch.mockReset();
+    await expect(caller.shipSalesOrder({ id, entryKey: "ship-00001", lines: [{ orderLineId: id, quantity: 0 }] })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

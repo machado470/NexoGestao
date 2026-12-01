@@ -42,6 +42,7 @@ import {
   ShoppingCart,
   Truck,
   ChartNoAxesColumn,
+  PackageOpen,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -269,6 +270,9 @@ export function MainLayout({ children }: MainLayoutProps) {
         },
         {
           id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
+        },
+        {
+          id: "picking", label: "Separação e envio", route: "/picking", icon: PackageOpen, permissions: ["inventory:manage"],
         },
         {
           id: "purchases", label: "Compras", route: "/purchases", icon: Truck, permissions: ["inventory:manage"],
