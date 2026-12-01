@@ -1493,6 +1493,8 @@ model InventoryProduct {
   active Boolean @default(true)
   /// Versão dos dados de cadastro, para concorrência otimista na edição.
   version Int @default(0)
+  /// ECOM-19: endereço físico de separação (ex.: "A-03-02"); único estoque, sem depósitos antes do ADR.
+  binLocation String?
   costRevisions ProductCostRevision[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
@@ -1518,6 +1520,7 @@ model InventoryProduct {
   @@unique([id, orgId])
   @@index([orgId, parentId])
   @@index([orgId, active])
+  @@index([orgId, binLocation])
 }
 
 model InventoryKitComponent {

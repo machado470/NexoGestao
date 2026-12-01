@@ -122,6 +122,36 @@ export function returnCreditCents(unitPriceCents: number, quantity: number, subt
   return Number((gross * BigInt(subtotalCents - discountCents)) / BigInt(subtotalCents));
 }
 
+/**
+ * ECOM-19 — physical items to collect for the pending units of an order, ordered by pick location
+ * ("natural" order, so A-2 comes before A-10); kits are expanded into their components and items
+ * without a location come last.
+ */
+export function pickingRoute(
+  lines: Array<{
+    productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; pending: number; kind: string;
+    components: Array<{ productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; quantityPerKit: number }>;
+  }>,
+) {
+  const stops = new Map<string, { productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; quantity: number }>();
+  const add = (item: { productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null }, quantity: number) => {
+    const stop = stops.get(item.productId) ?? { ...item, quantity: 0 };
+    stop.quantity += quantity;
+    stops.set(item.productId, stop);
+  };
+  for (const line of lines) {
+    if (line.pending <= 0) continue;
+    if (line.kind === "KIT") for (const c of line.components) add(c, c.quantityPerKit * line.pending);
+    else add(line, line.pending);
+  }
+  const collator = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+  return [...stops.values()].sort((a, b) =>
+    a.binLocation && b.binLocation
+      ? collator.compare(a.binLocation, b.binLocation) || a.sku.localeCompare(b.sku)
+      : a.binLocation ? -1 : b.binLocation ? 1 : a.sku.localeCompare(b.sku),
+  );
+}
+
 export class AbcQueryDto {
   @IsOptional() @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/) month?: string;
   @IsOptional() @IsIn(["revenue", "quantity", "margin"]) metric?:
@@ -599,24 +629,38 @@ export class SalesOrdersService {
         lines: {
           orderBy: { sku: "asc" },
           select: {
-            id: true, sku: true, name: true, quantity: true, shippedQuantity: true,
-            product: { select: { barcode: true, kind: true } },
+            id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+            product: {
+              select: {
+                barcode: true, kind: true, binLocation: true,
+                kitComponents: {
+                  orderBy: { componentId: "asc" },
+                  select: { quantity: true, component: { select: { id: true, sku: true, name: true, barcode: true, binLocation: true } } },
+                },
+              },
+            },
           },
         },
         shipments: { select: { id: true } },
       },
     });
     return orders
-      .map(({ shipments, lines, ...order }) => ({
-        ...order,
-        partiallyShipped: shipments.length > 0,
-        lines: lines.map(({ product, ...line }) => ({
+      .map(({ shipments, lines, ...order }) => {
+        const mapped = lines.map(({ product, ...line }) => ({
           ...line,
           barcode: product.barcode,
           kind: product.kind,
+          binLocation: product.binLocation,
           pending: line.quantity - line.shippedQuantity,
-        })),
-      }))
+          components: product.kind === "KIT"
+            ? product.kitComponents.map((c) => ({
+                productId: c.component.id, sku: c.component.sku, name: c.component.name,
+                barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
+              }))
+            : [],
+        }));
+        return { ...order, partiallyShipped: shipments.length > 0, lines: mapped, pickingRoute: pickingRoute(mapped) };
+      })
       .filter((order) => order.lines.some((line) => line.pending > 0));
   }
 

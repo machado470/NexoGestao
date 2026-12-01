@@ -42,7 +42,13 @@ const INT_MAX = 2147483647;
 const SKU = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_MAX_BYTES = 256 * 1024;
-export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco"] as const;
+export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco", "endereco"] as const;
+/** ECOM-19: physical pick location, e.g. "A-03-02" (uppercase letters, digits, ".", "/", "-" and spaces; up to 32). */
+export const BIN_LOCATION = /^[A-Z0-9][A-Z0-9./ -]{0,31}$/;
+export const normalizeBinLocation = (value: string | null | undefined) => {
+  const text = (value ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+  return text || null;
+};
 /** Informational columns produced by the export; ignored on import (balances are never imported). */
 const INFO_COLUMNS = ["saldo_vendavel", "reservado", "avariado"];
 
@@ -77,7 +83,8 @@ export function parseCsv(text: string): string[][] {
 export function csvCell(value: string | number | null | undefined) {
   let text = value === null || value === undefined ? "" : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
-  return /[;"\n\r,]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // The export uses ";" as delimiter: quote only when the cell contains it, quotes or line breaks.
+  return /[;"\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** "1.234,56", "1234.56", "12" → cents; null when invalid. */
@@ -105,6 +112,7 @@ type Candidate = {
   parentSku: string | null;
   variant: string | null;
   barcode: string | null;
+  binLocation: string | null;
   minQuantity: number;
   costCents: number;
   saleCents: number;
@@ -143,6 +151,8 @@ export class UpdateProductDto {
   @IsOptional() @IsInt() @Min(0) @Max(INT_MAX) costCents?: number;
   @IsOptional() @IsInt() @Min(0) @Max(INT_MAX) saleCents?: number;
   @IsOptional() @IsBoolean() active?: boolean;
+  /** ECOM-19: empty string clears the location. */
+  @IsOptional() @IsString() @MaxLength(48) @Matches(/^\s*$|^\s*[A-Za-z0-9][A-Za-z0-9./ -]*\s*$/) binLocation?: string;
 }
 
 const slug = (value: string) =>
@@ -191,6 +201,7 @@ export class ProductCatalogService {
       const parentSku = at(r, "sku_pai").toUpperCase() || null;
       const variant = at(r, "variacao") || null;
       const barcode = at(r, "codigo_barras") || null;
+      const binLocation = normalizeBinLocation(at(r, "endereco"));
       const minRaw = at(r, "estoque_minimo") || "0";
       const minQuantity = /^\d{1,10}$/.test(minRaw) ? Number(minRaw) : NaN;
       const costCents = parseMoneyCell(at(r, "custo"));
@@ -199,6 +210,8 @@ export class ProductCatalogService {
       if (name.length < 2 || name.length > 180) errors.push("Nome deve ter de 2 a 180 caracteres.");
       if (!kind) errors.push("Tipo deve ser simples, pai ou variação. Kits e matérias-primas são cadastrados na tela.");
       if (barcode && barcode.length > 64) errors.push("Código de barras com mais de 64 caracteres.");
+      if (binLocation && !BIN_LOCATION.test(binLocation)) errors.push("Endereço inválido (ex.: A-03-02; até 32 caracteres).");
+      if (binLocation && kind === "PARENT") errors.push("Produto pai não tem endereço físico; informe-o nas variações.");
       if (variant && variant.length > 100) errors.push("Variação com mais de 100 caracteres.");
       if (!Number.isSafeInteger(minQuantity) || minQuantity > 1000000000) errors.push("Estoque mínimo deve ser inteiro de 0 a 1.000.000.000.");
       if (costCents === null) errors.push("Custo inválido (use 12,34).");
@@ -210,7 +223,7 @@ export class ProductCatalogService {
       }
       errorsOf.set(line, errors);
       return {
-        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode,
+        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode, binLocation,
         minQuantity: Number.isSafeInteger(minQuantity) ? minQuantity : 0, costCents: costCents ?? 0, saleCents: saleCents ?? 0,
       };
     });
@@ -222,7 +235,7 @@ export class ProductCatalogService {
     const skus = [...new Set(candidates.flatMap((c) => [c.sku, c.parentSku]).filter(Boolean) as string[])];
     const existing = await db.inventoryProduct.findMany({
       where: { orgId, sku: { in: skus } },
-      select: { id: true, sku: true, name: true, kind: true, parentId: true, variant: true, barcode: true, minQuantity: true, costCents: true, saleCents: true, parent: { select: { sku: true } } },
+      select: { id: true, sku: true, name: true, kind: true, parentId: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true, parent: { select: { sku: true } } },
     });
     const bySku = new Map(existing.map((p) => [p.sku, p]));
     const fileParents = new Set(candidates.filter((c) => c.kind === "PARENT").map((c) => c.sku));
@@ -237,7 +250,7 @@ export class ProductCatalogService {
       if (current && !errors.length) {
         const same =
           current.name === c.name && current.kind === c.kind && (current.parent?.sku ?? null) === c.parentSku &&
-          current.variant === c.variant && current.barcode === c.barcode && current.minQuantity === c.minQuantity &&
+          current.variant === c.variant && current.barcode === c.barcode && current.binLocation === c.binLocation && current.minQuantity === c.minQuantity &&
           current.costCents === c.costCents && current.saleCents === c.saleCents;
         if (same) status = "UNCHANGED";
         else errors.push("SKU já existe com outros dados. A importação não altera produtos existentes.");
@@ -302,7 +315,7 @@ export class ProductCatalogService {
           const product = await tx.inventoryProduct.create({
             data: {
               orgId, sku: c.sku, name: c.name, kind: c.kind, parentId, variant: c.variant, barcode: c.barcode,
-              minQuantity: c.minQuantity, costCents: c.costCents, saleCents: c.saleCents, currency: org.currency,
+              minQuantity: c.minQuantity, costCents: c.costCents, saleCents: c.saleCents, currency: org.currency, binLocation: c.binLocation,
             },
           });
           await recordCostRevision(tx, {
@@ -332,7 +345,7 @@ export class ProductCatalogService {
     const products = await this.db.inventoryProduct.findMany({
       where: { orgId, kind: { in: ["SIMPLE", "PARENT", "VARIANT"] } },
       orderBy: [{ kind: "asc" }, { sku: "asc" }],
-      select: { sku: true, name: true, kind: true, variant: true, barcode: true, minQuantity: true, costCents: true, saleCents: true, onHand: true, reservedQuantity: true, damagedQuantity: true, parent: { select: { sku: true } } },
+      select: { sku: true, name: true, kind: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true, onHand: true, reservedQuantity: true, damagedQuantity: true, parent: { select: { sku: true } } },
     });
     const kind = { SIMPLE: "simples", PARENT: "pai", VARIANT: "variacao" } as Record<string, string>;
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
@@ -340,7 +353,7 @@ export class ProductCatalogService {
     // PARENT rows first so the file can be re-imported in order.
     for (const p of [...products.filter((p) => p.kind === "PARENT"), ...products.filter((p) => p.kind !== "PARENT")]) {
       lines.push(
-        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.onHand, p.reservedQuantity, p.damagedQuantity]
+        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.binLocation ?? "", p.onHand, p.reservedQuantity, p.damagedQuantity]
           .map((value) => csvCell(value))
           .join(";"),
       );
@@ -357,9 +370,9 @@ export class ProductCatalogService {
     return this.db.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<Array<{
         id: string; sku: string; kind: string; name: string; barcode: string | null; minQuantity: number;
-        costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number;
+        costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number; binLocation: string | null;
       }>>`
-        SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity"
+        SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity", "binLocation"
         FROM "InventoryProduct" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
       `;
       if (!current) throw new NotFoundException("Produto não encontrado nesta empresa.");
@@ -373,8 +386,15 @@ export class ProductCatalogService {
         costCents: input.costCents ?? current.costCents,
         saleCents: input.saleCents ?? current.saleCents,
         active: input.active ?? current.active,
+        binLocation: input.binLocation !== undefined ? normalizeBinLocation(input.binLocation) : current.binLocation,
       };
       if (next.name.length < 2) throw new BadRequestException("Informe o nome do produto.");
+      if (next.binLocation && !BIN_LOCATION.test(next.binLocation)) {
+        throw new BadRequestException("Endereço inválido (ex.: A-03-02; até 32 caracteres).");
+      }
+      if (next.binLocation !== current.binLocation && next.binLocation && (current.kind === "PARENT" || current.kind === "KIT")) {
+        throw new BadRequestException("Pai e kit não têm endereço físico; informe-o nas variações ou componentes.");
+      }
       if (current.kind === "PARENT" && (next.barcode || next.minQuantity || next.costCents || next.saleCents)) {
         throw new BadRequestException("Produto pai não tem código de barras, mínimo, custo ou preço; edite as variações.");
       }
