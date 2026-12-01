@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 06/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente, saúde da Outbox, categorias, embalagem, categoria histórica e marca)
+## 3. Matriz ECOM-01–22 (atualizada em 07/12/2026, após os lotes até a §22: custo de kits, histórico de preços e estoque parado)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -45,10 +45,10 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 |---|---|---|---|
 | ECOM-01 Catálogo | Parcial — **marca e formulário completo em 06/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa (§14); categorias e embalagem com CHECKs (§20); **marca** no mesmo padrão e categoria/marca/embalagem também no formulário de novo produto (§21). Faltam imagens, hierarquia de categorias, colunas configuráveis e modo básico/avançado | — |
 | ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | — |
-| ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
+| ECOM-03 Kits/insumos | Parcial — **custo calculado novo em 07/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; **custo pela composição** (quantidade × custo vigente, zero ≠ desconhecido, kit incompleto sinalizado) e venda de kit gravando o custo da época (§22). Faltam kit montado e kits aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
-| ECOM-06 Custos/preços | Parcial — **histórico de custo com vigência novo em 03/12** | Custo da venda preserva a margem; custo médio ponderado no recebimento; histórico somente inserção integrado a cadastro, importação, variações, edição e recebimento, com guarda no banco (§15). Faltam preço com vigência, promoções/preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
+| ECOM-06 Custos/preços | Parcial — **histórico de preço novo em 07/12** | Custo da venda preserva a margem; custo médio ponderado; histórico de custo (§15) e **histórico de preço** com vigência, guardas no banco e consulta por data (§22). Faltam promoções/agendamento, preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
 | ECOM-07 Pedidos de venda | Parcial | Ver §4; **expedição parcial por envios em 02/12 (§13)**. Faltam edição de pedido aberto e canais externos | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
@@ -59,7 +59,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-15 Curva ABC | Parcial — **categoria histórica em 06/12** | Por produto, cliente (§18) e categoria (§20); a categoria passa a ser **gravada na linha da venda** e as vendas antigas sem registro são separadas das vendas novas sem categoria (§21); receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação e CSV. Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
-| ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
+| ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 07/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 03/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 04/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
@@ -714,5 +714,100 @@ banco com uso.
 | 112 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
 | API (PostgreSQL 55439) | 245 suítes, 2081 testes |
 | Web | 156 arquivos, 1512 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 22. Custo de kits, histórico de preços e estoque parado (ECOM-03/06/18, 07/12/2026)
+
+Branch `claude/plano-mestre-kit-cost-price-history-stock-aging` sobre a `main` `030933f` (PR #1252). Migração aditiva
+`20261207090000_product_price_history`. ECOM-03 e ECOM-18 não têm migração.
+
+### ECOM-03 — custo calculado dos kits
+
+**Decisão arquitetural: custo do kit derivado, não armazenado.** A composição é fixa após a criação (não há endpoint de
+alteração), então a única mudança possível de custo vem dos componentes — já registrada pela autoridade de custos
+(`costCents` + histórico do §15). O custo vigente é calculado em **uma única consulta** (instantâneo consistente dos
+custos dos componentes) e o custo em uma data, pelas revisões dos componentes. Armazenar exigiria recalcular kits em
+todos os caminhos que mudam custo de componente, com risco de divergência.
+
+**Fórmula:** custo do kit = Σ quantidade × custo unitário do componente (centavos inteiros × quantidades inteiras:
+exato, sem arredondamento próprio; o arredondamento é só o do custo médio do componente no recebimento).
+
+**Custo zero × desconhecido** (pela autoridade de custos): o custo é **conhecido** quando foi informado alguma vez —
+cadastro, importação, edição ou recebimento, mesmo que zero — ou quando o baseline registrou valor maior que zero. Um
+produto cujo único registro é um baseline 0 (o padrão antigo, nunca informado) ou sem registro tem custo
+**desconhecido**. Componente desconhecido aparece como "—", o kit fica **incompleto** (total só da parte conhecida) e a
+margem não é calculada.
+
+**Defeito corrigido:** a linha de venda de kit gravava `unitCostCents = 0` (o `costCents` do kit), com margem igual ao
+preço nos relatórios. Agora grava o custo da composição na data da venda; vendas antigas não são alteradas. Venda é
+recusada quando o custo do kit não cabe na coluna da linha.
+
+`GET /commerce/products/:id/kit-cost[?at=]` (ADMIN, empresa do token); resumo `kitCost` na lista de produtos. Tela:
+custo no cartão do kit e modal "Composição e custo" com composição, custo individual, total e margem.
+
+### ECOM-06 — histórico de preços com vigência
+
+`ProductPriceRevision` somente inserção, no padrão do histórico de custo: preço anterior, novo, origem
+(`BASELINE`/`CREATED`/`IMPORTED`/`VARIANTS`/`MANUAL_EDIT`), responsável e motivo. **Baseline honesto** ("preço vigente
+na ativação do histórico") para simples, variações e kits; antes dele a consulta devolve "sem registro".
+
+**Guardas no banco:** trigger impede alterar revisões; *constraint trigger* adiada recusa no commit qualquer mudança de
+`saleCents` sem revisão correspondente; a **vigência é carimbada pelo banco** no momento da gravação (`effectiveAt =
+createdAt = CURRENT_TIMESTAMP`, valor enviado pela aplicação ignorado) — sem revisões retroativas nem agendadas.
+
+**Integração nos 5 caminhos** que gravam preço: cadastro, criação de kit (que passou a registrar o responsável),
+importação, geração de variações e edição (mesma transação da auditoria e com versão otimista). Sem revisão quando o
+preço não muda; replays idempotentes não duplicam. Vendas mantêm o preço praticado (`unitPriceCents` da linha).
+
+`GET /commerce/products/:id/prices[?at=]` (ADMIN, empresa do token). Tela: seção "Histórico de preços" na edição do
+produto, com consulta do preço vigente em uma data.
+
+### ECOM-18 — estoque parado
+
+`GET /commerce/stock-aging` e `/stock-aging/export` (ADMIN). Regras, exibidas na tela em "Como calculamos":
+
+| Tema | Tratamento |
+|---|---|
+| Venda válida | Item de pedido de venda com unidades enviadas e não devolvidas (`enviado − devolvido > 0`); data = último envio do item, ou `fulfilledAt` em pedidos anteriores aos registros de envio. Venda totalmente devolvida não conta |
+| Kits | Sem estoque próprio: a venda do kit conta para os componentes; kits não aparecem na lista (sem dupla contagem) |
+| Variações | Avaliadas individualmente; categoria e marca herdadas do pai quando ausentes |
+| Disponível | Vendável − reservado; produtos sem saldo disponível ficam fora da lista e são contados no resumo |
+| Avariados | Fora da quantidade e do valor |
+| Última entrada | Entrada no saldo vendável que não seja devolução nem ajuste de contagem |
+| Valor imobilizado | Disponível × custo, só com custo conhecido (regra do ECOM-03); o resumo informa quantos ficaram fora |
+| Classes | **Parado**: vendeu, mas não no período; **sem vendas registradas**: cadastrado antes do período e nunca vendido; **recém-cadastrado**: cadastrado no período e sem venda — nunca tratado como parado, listado por último; **com venda no período**: fora da lista |
+
+Filtros: 30/60/90/180 dias, categoria, marca, situação (ativos/inativos/todos); ordenação por tempo sem venda ou
+capital imobilizado; CSV. Tela: seção "Estoque parado" em Indicadores, com os blocos e o padrão visual da página.
+Consumo em ordens de serviço e saídas avulsas de kit **não** contam como venda (análise comercial).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `kit-cost.postgres.spec.ts`: soma exata e limite; zero × desconhecido (criado com 0, baseline 0, sem histórico, baseline > 0); composição/total/margem; kit incompleto; lista; papéis, isolamento, só kits; recebimentos com média ponderada (inclusive valor ímpar); venda antiga preserva custo; custo em data passada; **vendas concorrentes com recebimentos** (cada venda corresponde a um par de custos efetivamente gravado); venda recusada por limite | 6/6, repetido 3× |
+| `price-history.postgres.spec.ts`: `priceAt`; cadastro/kit/importação/variações com replays; pai sem preço; edição encadeada com auditoria; vendas com preço histórico; **3 edições concorrentes na mesma versão** (1 vence, 2 recebem 409, cadeia consistente); guardas do banco (alteração sem revisão, edição de revisão, data retroativa ignorada); endpoint (papéis, isolamento, "sem registro" antes do início) | 6/6, repetido 3× |
+| `stock-aging.postgres.spec.ts`: classes e dias; devolução total ignorada; venda via kit; reservado; avariado; variação herdando categoria; inativo; envio parcial; entrada avariada ignorada; outra empresa vendendo o mesmo SKU; filtros, ordenação; CSV; papéis; validação | 5/5, repetido 3× |
+| BFF (`commerce.test.ts`) e `StockAgingSection.test.ts` | 4 testes novos |
+| Navegador (`nexo_dev`): kit criado pelo fluxo real — 2 × R$ 12,24 + 1 × R$ 3,00 + 3 × R$ 15,00 = R$ 72,48, margem R$ 17,42 sobre R$ 89,90; preço alterado pelo formulário (R$ 34,90 → R$ 31,90) com "sem registro" para 01/01/2020; estoque parado em 90 dias com **fixture temporária identificada** (2 produtos e 1 venda retroativos, removidos após a captura): parado 120 dias com R$ 534,00 imobilizados, sem vendas com custo desconhecido ("—", fora da soma), recém-cadastrado separado | 0 px de rolagem em 36 combinações, sem erros de console ([JSON](evidencias-kit-custo-preco-estoque-parado/responsividade-kit-preco-estoque.json), [kit](evidencias-kit-custo-preco-estoque-parado/kit-custo-390.jpg), [preço](evidencias-kit-custo-preco-estoque-parado/preco-historico-390.jpg), [estoque parado escuro](evidencias-kit-custo-preco-estoque-parado/estoque-parado-dark-1440.jpg), [claro 390](evidencias-kit-custo-preco-estoque-parado/estoque-parado-light-390.jpg)) |
+
+**Limitações:** kits aninhados e alteração de composição seguem fora do escopo; o custo desconhecido de componente entra
+como zero na linha de venda (como já ocorre com produto simples de custo desconhecido), sinalizado só na consulta do
+kit. Sem promoções, agendamento ou preço por canal. O estoque parado não considera consumo em O.S. nem saídas avulsas de
+kit como venda, não tem histórico de saldo (usa o saldo atual) e "recém-cadastrado" usa a data de cadastro (não a da
+primeira entrada).
+**Rollback:** reverter os commits. ECOM-03 e ECOM-18 não têm migração. Para o ECOM-06, remover a *constraint trigger*
+`InventoryProduct_price_history` e as funções/triggers antes de descartar `ProductPriceRevision` e o enum; não descartar
+revisões em banco com uso.
+
+### Validação final do lote (07/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build (Nest compila também as specs) | OK |
+| 113 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 248 suítes, 2098 testes |
+| Web | 157 arquivos, 1516 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

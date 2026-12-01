@@ -1,4 +1,6 @@
 import { assertPhysical } from "./product-physical";
+import { currentKitCosts } from "./kit-cost";
+import { recordPriceRevision } from "./price-history";
 import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -92,10 +94,18 @@ export class CommerceService {
       }),
       this.db.inventoryProduct.count({ where }),
     ]);
+    // ECOM-03: derived cost of the kits on this page (composition × component costs, flagged when incomplete).
+    const kitCosts = await currentKitCosts(this.db, orgId, items.filter((item) => item.kind === "KIT").map((item) => item.id));
     return {
-      items: items.map(({ kitComponents, ...item }) => item.kind === "KIT"
-        ? { ...item, ...this.kitAvailability(kitComponents) }
-        : item),
+      items: items.map(({ kitComponents, ...item }) => {
+        if (item.kind !== "KIT") return item;
+        const cost = kitCosts.get(item.id)!;
+        return {
+          ...item,
+          ...this.kitAvailability(kitComponents),
+          kitCost: { totalCents: cost.totalCents, complete: cost.complete, unknownComponents: cost.unknownComponents },
+        };
+      }),
       total, page, pages: Math.max(1, Math.ceil(total / 30)),
     };
   }
@@ -168,6 +178,10 @@ export class CommerceService {
           orgId, productId: created.id, kind: created.kind, previousCostCents: null,
           costCents: created.costCents, source: "CREATED", actorUserId,
         });
+        await recordPriceRevision(tx, {
+          orgId, productId: created.id, kind: created.kind, previousPriceCents: null,
+          priceCents: created.saleCents, source: "CREATED", actorUserId,
+        });
         return created;
       });
     } catch (error: any) {
@@ -179,7 +193,7 @@ export class CommerceService {
       return this.same(existing, data);
     }
   }
-  async createKit(orgId: string, input: KitDto) {
+  async createKit(orgId: string, input: KitDto, actorUserId: string | null = null) {
     const { currency } = await this.organization(orgId);
     if (currency !== input.expectedCurrency) {
       throw new ConflictException("A moeda da empresa mudou. Atualize a página antes de salvar.");
@@ -202,6 +216,10 @@ export class CommerceService {
     try {
       const kit = await this.db.$transaction(async tx => {
         const item = await tx.inventoryProduct.create({ data: values });
+        // ECOM-06: the kit price starts its history in the same transaction.
+        await recordPriceRevision(tx, {
+          orgId, productId: item.id, kind: "KIT", previousPriceCents: null, priceCents: item.saleCents, source: "CREATED", actorUserId,
+        });
         await tx.inventoryKitComponent.createMany({
           data: components.map(component => ({ ...component, orgId, kitId: item.id })),
         });

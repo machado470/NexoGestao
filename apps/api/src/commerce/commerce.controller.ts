@@ -48,8 +48,8 @@ export class CommerceController {
   ) {
     return this.service.createProduct(org, body, this.actor(user));
   }
-  @Post("kits") createKit(@Org() org: string, @Body() body: KitDto) {
-    return this.service.createKit(org, body);
+  @Post("kits") createKit(@Org() org: string, @User() user: any, @Body() body: KitDto) {
+    return this.service.createKit(org, body, this.actor(user));
   }
   @Post("kits/:id/withdrawals") withdrawKit(
     @Org() org: string,

@@ -36,6 +36,10 @@ export const productSchema = productInput
     kind: z.enum(["SIMPLE", "PARENT", "VARIANT", "KIT", "RAW_MATERIAL"]).default("SIMPLE"),
     rawMaterialUnit: rawMaterialUnit.nullable().optional(),
     availableKits: z.number().int().min(0).optional(),
+    // ECOM-03: derived kit cost (sum of the known part); `complete` false when a component cost is unknown.
+    kitCost: z
+      .object({ totalCents: z.number().int().min(0).nullable(), complete: z.boolean(), unknownComponents: z.array(z.string()) })
+      .optional(),
     components: z.array(z.object({ sku: z.string(), name: z.string(), quantity: z.number().int().positive() })).optional(),
     parentId: id.nullable().optional(),
     currency,
@@ -867,3 +871,100 @@ export const costHistorySchema = z.object({
   costAt: z.object({ at: z.string(), costCents: cents.nullable() }).nullable(),
 });
 export type CostHistory = z.infer<typeof costHistorySchema>;
+
+// ECOM-03 — composição e custo do kit (agora ou em uma data, pelo histórico de custo dos componentes).
+export const kitCostSchema = z.object({
+  kit: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), currency, saleCents: cents }),
+  at: z.string().nullable(),
+  totalCents: z.number().int().min(0).nullable(),
+  complete: z.boolean(),
+  unknownComponents: z.array(z.string()),
+  fitsSaleLine: z.boolean(),
+  marginCents: money.nullable(),
+  components: z.array(
+    z.object({
+      componentId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      unitCostCents: z.number().int().min(0).nullable(),
+      lineCostCents: z.number().int().min(0).nullable(),
+    })
+  ),
+});
+export type KitCost = z.infer<typeof kitCostSchema>;
+
+// ECOM-06 — histórico de preço de venda com vigência.
+export const priceHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), saleCents: cents, currency }),
+  tracked: z.boolean(),
+  historyStartsAt: z.string().nullable(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      priceCents: cents,
+      previousPriceCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "VARIANTS", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+    })
+  ),
+  priceAt: z.object({ at: z.string(), priceCents: cents.nullable() }).nullable(),
+});
+export type PriceHistory = z.infer<typeof priceHistorySchema>;
+
+// ECOM-18 — estoque parado (análise explicável; datas, custos e valores ausentes ficam nulos).
+export const stockAgingInput = z.object({
+  days: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(180)]).default(90),
+  categoryId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
+  status: z.enum(["active", "inactive", "all"]).default("active"),
+  sort: z.enum(["days", "value"]).default("days"),
+  class: z.enum(["all", "STAGNANT", "NEVER_SOLD", "NEW"]).default("all"),
+});
+export const stockAgingSchema = z.object({
+  generatedAt: z.string(),
+  currency,
+  filters: z.object({
+    days: z.number().int(), status: z.string(), sort: z.string(), class: z.string(),
+    categoryId: z.string().uuid().nullable(), brandId: z.string().uuid().nullable(),
+  }),
+  summary: z.object({
+    stagnant: z.number().int().min(0),
+    neverSold: z.number().int().min(0),
+    new: z.number().int().min(0),
+    moving: z.number().int().min(0),
+    withoutAvailable: z.number().int().min(0),
+    immobilizedCents: z.number().int().min(0),
+    unknownCostProducts: z.number().int().min(0),
+  }),
+  rules: z.array(z.string()),
+  rows: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      kind: z.enum(["SIMPLE", "VARIANT"]),
+      active: z.boolean(),
+      category: z.string().nullable(),
+      brand: z.string().nullable(),
+      class: z.enum(["STAGNANT", "NEVER_SOLD", "NEW"]),
+      classLabel: z.string(),
+      daysWithoutSale: z.number().int().min(0).nullable(),
+      daysSinceCreated: z.number().int().min(0),
+      lastSaleAt: z.string().nullable(),
+      lastEntryAt: z.string().nullable(),
+      createdAt: z.string(),
+      available: z.number().int().positive(),
+      reserved: z.number().int().min(0),
+      damaged: z.number().int().min(0),
+      unitCostCents: cents.nullable(),
+      immobilizedCents: z.number().int().min(0).nullable(),
+    })
+  ),
+});
+export type StockAging = z.infer<typeof stockAgingSchema>;
+

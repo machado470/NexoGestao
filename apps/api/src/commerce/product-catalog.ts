@@ -37,6 +37,7 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { recordCostRevision } from "./cost-history";
+import { recordPriceRevision } from "./price-history";
 import { normalizeCategoryName } from "./product-categories";
 import { assertPhysical, validatePhysical } from "./product-physical";
 
@@ -386,6 +387,10 @@ export class ProductCatalogService {
             orgId, productId: product.id, kind: product.kind, previousCostCents: null, costCents: product.costCents,
             source: "IMPORTED", actorUserId, reason: `Importação ${input.entryKey}`,
           });
+          await recordPriceRevision(tx, {
+            orgId, productId: product.id, kind: product.kind, previousPriceCents: null, priceCents: product.saleCents,
+            source: "IMPORTED", actorUserId, reason: `Importação ${input.entryKey}`,
+          });
           created.set(c.sku, product.id);
         }
         return tx.productImport.create({
@@ -520,6 +525,10 @@ export class ProductCatalogService {
           orgId, productId: id, kind: current.kind, previousCostCents: current.costCents, costCents: next.costCents,
           source: "MANUAL_EDIT", actorUserId, reason: "Edição de cadastro",
         });
+        await recordPriceRevision(tx, {
+          orgId, productId: id, kind: current.kind, previousPriceCents: current.saleCents, priceCents: next.saleCents,
+          source: "MANUAL_EDIT", actorUserId, reason: "Edição de cadastro",
+        });
         await tx.auditEvent.create({
           data: {
             orgId,
@@ -581,6 +590,10 @@ export class ProductCatalogService {
         await recordCostRevision(tx, {
           orgId, productId: variant.id, kind: "VARIANT", previousCostCents: null, costCents: variant.costCents,
           source: "CREATED", actorUserId, reason: "Geração de variações",
+        });
+        await recordPriceRevision(tx, {
+          orgId, productId: variant.id, kind: "VARIANT", previousPriceCents: null, priceCents: variant.saleCents,
+          source: "VARIANTS", actorUserId, reason: "Geração de variações",
         });
       }
       return {

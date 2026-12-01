@@ -462,4 +462,17 @@ PR #1251 mergeada na `main` (`3b1cef1`).
 
 Validação após o último commit de código: typecheck, build, 112 migrações do zero sem drift, API 245 suítes/2081 testes, Web 1512 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): curva ABC por marca (sobre o mesmo snapshot, se a marca também precisar ser histórica), campos de categoria/marca/embalagem na criação de kits e hierarquia opcional de categorias. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto e provedor fiscal.
+PR #1252 mergeada na `main` (`030933f`).
+
+**Lote de 07/12/2026** (branch `claude/plano-mestre-kit-cost-price-history-stock-aging`, detalhes na §22 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-03 Custo calculado dos kits | Validado localmente | Derivado da composição pela autoridade de custos; zero ≠ desconhecido; kit incompleto sinalizado; venda de kit passa a gravar o custo da época (antes gravava 0) |
+| ECOM-06 Histórico de preços com vigência | Validado localmente | Somente inserção com guardas no banco, vigência carimbada pelo banco (sem retroatividade), 5 caminhos integrados, consulta por data sem inventar histórico |
+| ECOM-18 Estoque parado | Validado localmente | Parado × sem vendas × recém-cadastrado; valor imobilizado só com custo conhecido; regras sem dupla contagem; filtros, ordenação e CSV |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 113 migrações do zero sem drift, API 248 suítes/2098 testes, Web 1516 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): alteração controlada da composição de kits (com histórico, pré-requisito para kits aninhados), curva ABC por marca e indicador de margem por SKU com o custo de kit corrigido. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
