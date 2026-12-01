@@ -42,6 +42,7 @@ import { User } from "../auth/decorators/user.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
 import { FinanceService } from "../finance/finance.service";
+import { csvCell } from "./product-catalog";
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -893,6 +894,28 @@ export class SalesOrdersService {
     return this.get(orgId, id);
   }
 
+  /** ECOM-15 — ABC curve as CSV (same calculation as the screen; spreadsheet formulas neutralized). */
+  async abcCsv(orgId: string, query: AbcQueryDto) {
+    const report = await this.abc(orgId, query);
+    const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+    const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+    const lines = [
+      ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"].join(";"),
+      ...report.rows.map((row) =>
+        [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+          .map((value) => csvCell(value))
+          .join(";"),
+      ),
+    ];
+    return {
+      filename: `curva-abc-${report.month}-${report.metric}.csv`,
+      csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
+      month: report.month,
+      metric: report.metric,
+      currency: report.currency,
+    };
+  }
+
   /**
    * Curva ABC de produtos sobre pedidos EXPEDIDOS no mês civil da empresa.
    * Receita = valor bruto das linhas líquido de devoluções (sem frete e sem rateio do desconto do pedido);
@@ -994,6 +1017,9 @@ export class SalesOrdersController {
   }
   @Get("abc") abc(@Org() org: string, @Query() query: AbcQueryDto) {
     return this.service.abc(org, query);
+  }
+  @Get("abc/export") abcExport(@Org() org: string, @Query() query: AbcQueryDto) {
+    return this.service.abcCsv(org, query);
   }
   @Get(":id") get(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.get(org, id);
