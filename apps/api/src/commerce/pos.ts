@@ -220,7 +220,7 @@ export class PosService {
   }
 
   private async describe(orgId: string, session: Prisma.CashRegisterSessionGetPayload<object>, full: boolean) {
-    const [movements, payments, sales, names, expected] = await Promise.all([
+    const [movements, payments, sales, names, expected, cashRefunds] = await Promise.all([
       this.db.cashMovement.findMany({ where: { orgId, sessionId: session.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
       this.db.posPayment.findMany({ where: { orgId, sessionId: session.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
       this.db.salesOrder.findMany({
@@ -230,6 +230,8 @@ export class PosService {
       }),
       this.operatorNames(orgId, [session.operatorUserId]),
       this.db.$queryRaw<Array<{ expected: bigint }>>`SELECT "nexo_cash_expected"(${session.id}) AS expected`,
+      // ADR 0005 phase 1: cash refunds leave this drawer (always confirmed at once).
+      this.db.posRefund.findMany({ where: { orgId, sessionId: session.id, method: "CASH", status: { not: "CANCELED" } }, select: { amountCents: true } }),
     ]);
     const byMethod = METHODS.map((method) => {
       const own = payments.filter((p) => p.method === method);
@@ -237,6 +239,12 @@ export class PosService {
     }).filter((m) => m.count > 0);
     const supplies = movements.filter((m) => m.kind === "SUPPLY").reduce((n, m) => n + m.amountCents, 0);
     const withdrawals = movements.filter((m) => m.kind === "WITHDRAWAL").reduce((n, m) => n + m.amountCents, 0);
+    // Reversals compensate the original entry (never edit it): reversed supplies leave, reversed withdrawals return.
+    const kindOf = new Map(movements.map((m) => [m.id, m.kind]));
+    const reversals = movements.filter((m) => m.kind === "REVERSAL");
+    const reversedSupplies = reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "SUPPLY").reduce((n, m) => n + m.amountCents, 0);
+    const reversedWithdrawals = reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "WITHDRAWAL").reduce((n, m) => n + m.amountCents, 0);
+    const reversedIds = new Set(reversals.map((m) => m.reversesMovementId));
     const base = {
       id: session.id,
       status: session.status,
@@ -255,6 +263,9 @@ export class PosService {
         openingCents: session.openingCashCents,
         suppliesCents: supplies,
         withdrawalsCents: withdrawals,
+        reversedSuppliesCents: reversedSupplies,
+        reversedWithdrawalsCents: reversedWithdrawals,
+        cashRefundsCents: cashRefunds.reduce((n, r) => n + r.amountCents, 0),
         cashSalesCents: byMethod.find((m) => m.method === "CASH")?.amountCents ?? 0,
         changeGivenCents: payments.reduce((n, p) => n + p.changeCents, 0),
         expectedCents: session.expectedCashCents ?? Number(expected[0].expected),
@@ -264,7 +275,10 @@ export class PosService {
       byMethod,
       openingNotes: session.openingNotes,
       closingNotes: session.closingNotes,
-      movements: movements.map((m) => ({ id: m.id, kind: m.kind, amountCents: m.amountCents, reason: m.reason, createdAt: m.createdAt.toISOString() })),
+      movements: movements.map((m) => ({
+        id: m.id, kind: m.kind, amountCents: m.amountCents, reason: m.reason, createdAt: m.createdAt.toISOString(),
+        reversesMovementId: m.reversesMovementId, reversed: reversedIds.has(m.id),
+      })),
       sales: sales.map((o) => ({
         id: o.id, createdAt: o.createdAt.toISOString(), totalCents: o.totalCents, discountCents: o.discountCents, lineCount: o._count.lines,
         customerName: o.customer?.name ?? null,
