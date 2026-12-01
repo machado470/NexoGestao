@@ -43,9 +43,10 @@ export class CommerceController {
   }
   @Post("products") createProduct(
     @Org() org: string,
+    @User() user: any,
     @Body() body: ProductDto,
   ) {
-    return this.service.createProduct(org, body);
+    return this.service.createProduct(org, body, this.actor(user));
   }
   @Post("kits") createKit(@Org() org: string, @Body() body: KitDto) {
     return this.service.createKit(org, body);

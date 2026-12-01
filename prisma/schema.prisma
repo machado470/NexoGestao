@@ -23,6 +23,7 @@ model Organization {
   stockAdjustments StockAdjustment[]
   stockAdjustmentLines StockAdjustmentLine[]
   productImports ProductImport[]
+  productCostRevisions ProductCostRevision[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
   id                           String                        @id @default(uuid())
@@ -1492,6 +1493,7 @@ model InventoryProduct {
   active Boolean @default(true)
   /// Versão dos dados de cadastro, para concorrência otimista na edição.
   version Int @default(0)
+  costRevisions ProductCostRevision[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1941,6 +1943,7 @@ model PurchaseReceipt {
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   lines           PurchaseReceiptLine[]
   movements       StockMovement[]
+  costRevisions   ProductCostRevision[]
 
   @@unique([orgId, entryKey])
   @@unique([orgId, invoiceKey])
@@ -2109,4 +2112,37 @@ model ShipmentLine {
 
   @@unique([shipmentId, orderLineId])
   @@index([orgId, orderLineId])
+}
+
+enum ProductCostSource {
+  BASELINE
+  CREATED
+  IMPORTED
+  RECEIPT
+  MANUAL_EDIT
+}
+
+/// ECOM-06 — histórico de custo com vigência (somente inserção). O custo vigente em uma data é o da última
+/// revisão com effectiveAt <= data. Vendas preservam a margem pelo custo gravado na linha do pedido.
+model ProductCostRevision {
+  id                String            @id @default(uuid())
+  /// Ordem monotônica de gravação (desempate dentro da mesma transação).
+  sequence          Int               @default(autoincrement())
+  orgId             String
+  productId         String
+  costCents         Int
+  previousCostCents Int?
+  source            ProductCostSource
+  purchaseReceiptId String?
+  actorUserId       String?
+  reason            String?
+  effectiveAt       DateTime          @default(now())
+  createdAt         DateTime          @default(now())
+  org               Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product           InventoryProduct  @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Cascade)
+  purchaseReceipt   PurchaseReceipt?  @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([sequence])
+  @@index([orgId, productId, effectiveAt])
+  @@index([purchaseReceiptId, orgId])
 }

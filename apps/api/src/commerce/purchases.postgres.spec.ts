@@ -83,6 +83,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       if (db) {
         const where = { orgId: { in: [org, foreign] } };
         await db.stockMovement.deleteMany({ where });
+        await db.productCostRevision.deleteMany({ where });
         await db.purchaseReceiptLine.deleteMany({ where });
         await db.purchaseReceipt.deleteMany({ where });
         await db.purchaseOrderLine.deleteMany({ where });

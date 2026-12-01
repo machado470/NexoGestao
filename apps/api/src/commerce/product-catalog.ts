@@ -36,6 +36,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
+import { recordCostRevision } from "./cost-history";
 
 const INT_MAX = 2147483647;
 const SKU = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -304,6 +305,10 @@ export class ProductCatalogService {
               minQuantity: c.minQuantity, costCents: c.costCents, saleCents: c.saleCents, currency: org.currency,
             },
           });
+          await recordCostRevision(tx, {
+            orgId, productId: product.id, kind: product.kind, previousCostCents: null, costCents: product.costCents,
+            source: "IMPORTED", actorUserId, reason: `Importação ${input.entryKey}`,
+          });
           created.set(c.sku, product.id);
         }
         return tx.productImport.create({
@@ -403,6 +408,10 @@ export class ProductCatalogService {
           where: { id_orgId: { id, orgId } },
           data: { ...next, version: { increment: 1 } },
         });
+        await recordCostRevision(tx, {
+          orgId, productId: id, kind: current.kind, previousCostCents: current.costCents, costCents: next.costCents,
+          source: "MANUAL_EDIT", actorUserId, reason: "Edição de cadastro",
+        });
         await tx.auditEvent.create({
           data: {
             orgId,
@@ -423,7 +432,7 @@ export class ProductCatalogService {
   }
 
   /** Generates every combination of the axes as VARIANT products of a PARENT; idempotent by attributes. */
-  async generateVariants(orgId: string, parentId: string, input: GenerateVariantsDto) {
+  async generateVariants(orgId: string, parentId: string, input: GenerateVariantsDto, actorUserId: string | null = null) {
     const axes = input.axes.map((a) => ({ name: a.name.trim(), values: [...new Set(a.values.map((v) => v.trim()).filter(Boolean))] }));
     if (axes.some((a) => !a.name || !a.values.length) || new Set(axes.map((a) => a.name.toLowerCase())).size !== axes.length) {
       throw new BadRequestException("Informe eixos com nomes distintos e ao menos um valor cada.");
@@ -454,12 +463,16 @@ export class ProductCatalogService {
       const taken = await tx.inventoryProduct.findMany({ where: { orgId, sku: { in: fresh.map((p) => p.sku) } }, select: { sku: true } });
       if (taken.length) throw new ConflictException(`O SKU ${taken[0].sku} já existe com outro significado. Nenhuma variação foi criada.`);
       for (const p of fresh) {
-        await tx.inventoryProduct.create({
+        const variant = await tx.inventoryProduct.create({
           data: {
             orgId, sku: p.sku, name: `${parent.name} · ${p.label}`.slice(0, 180), kind: "VARIANT", parentId: parent.id,
             variant: p.label.slice(0, 100), attributes: p.attributes, currency: org.currency,
             costCents: input.costCents, saleCents: input.saleCents, minQuantity: input.minQuantity ?? 0,
           },
+        });
+        await recordCostRevision(tx, {
+          orgId, productId: variant.id, kind: "VARIANT", previousCostCents: null, costCents: variant.costCents,
+          source: "CREATED", actorUserId, reason: "Geração de variações",
         });
       }
       return {
@@ -498,7 +511,7 @@ export class ProductCatalogController {
   ) {
     return this.service.update(org, this.actor(user), id, body);
   }
-  @Post(":id/variants") variants(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateVariantsDto) {
-    return this.service.generateVariants(org, id, body);
+  @Post(":id/variants") variants(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateVariantsDto) {
+    return this.service.generateVariants(org, id, body, this.actor(user));
   }
 }

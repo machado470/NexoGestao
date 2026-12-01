@@ -39,6 +39,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
+import { recordCostRevision } from "./cost-history";
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -445,18 +446,22 @@ export class PurchasesService {
               AND "quantityReceived" + ${quantity}::integer <= "quantityOrdered"
           `;
           if (!changed) throw conflict(`A quantidade de ${line.sku} excede o saldo a receber. Nenhuma entrada foi feita.`);
-          const [product] = await tx.$queryRaw<Array<{ onHand: number; costCents: number }>>`
-            SELECT "onHand", "costCents" FROM "InventoryProduct"
+          const [product] = await tx.$queryRaw<Array<{ onHand: number; costCents: number; kind: string }>>`
+            SELECT "onHand", "costCents", kind FROM "InventoryProduct"
             WHERE id = ${line.productId} AND "orgId" = ${orgId} FOR UPDATE
           `;
           if (!product) throw new NotFoundException("Produto não encontrado nesta empresa.");
           if (product.onHand > INT_MAX - quantity) throw conflict(`Limite de estoque excedido para ${line.sku}.`);
+          const averageCost = weightedAverageCost(product.onHand, product.costCents, quantity, line.unitCostCents);
           await tx.inventoryProduct.update({
             where: { id_orgId: { id: line.productId, orgId } },
-            data: {
-              onHand: { increment: quantity },
-              costCents: weightedAverageCost(product.onHand, product.costCents, quantity, line.unitCostCents),
-            },
+            data: { onHand: { increment: quantity }, costCents: averageCost },
+          });
+          // ECOM-06: the new average cost is effective from this receipt on; past sales keep their own cost.
+          await recordCostRevision(tx, {
+            orgId, productId: line.productId, kind: product.kind, previousCostCents: product.costCents, costCents: averageCost,
+            source: "RECEIPT", actorUserId, purchaseReceiptId: receipt.id,
+            reason: `${quantity} un. a ${line.unitCostCents} centavos`,
           });
           await tx.purchaseReceiptLine.create({ data: { orgId, receiptId: receipt.id, lineId: line.id, quantity } });
           await tx.stockMovement.create({

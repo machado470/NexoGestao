@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { zonedMonthBounds } from "../common/zoned-month";
+import { recordCostRevision } from "./cost-history";
 import {
   ProductDto,
   KitDto,
@@ -97,7 +98,7 @@ export class CommerceService {
       total, page, pages: Math.max(1, Math.ceil(total / 30)),
     };
   }
-  async createProduct(orgId: string, input: ProductDto) {
+  async createProduct(orgId: string, input: ProductDto, actorUserId: string | null = null) {
     const { currency } = await this.organization(orgId);
     if (currency !== input.expectedCurrency)
       throw new ConflictException(
@@ -142,7 +143,15 @@ export class CommerceService {
     if (data.name.length < 2)
       throw new BadRequestException("Informe o nome do produto");
     try {
-      return await this.db.inventoryProduct.create({ data });
+      // ECOM-06: creation and its initial cost revision are atomic.
+      return await this.db.$transaction(async (tx) => {
+        const created = await tx.inventoryProduct.create({ data });
+        await recordCostRevision(tx, {
+          orgId, productId: created.id, kind: created.kind, previousCostCents: null,
+          costCents: created.costCents, source: "CREATED", actorUserId,
+        });
+        return created;
+      });
     } catch (error: any) {
       if (error.code !== "P2002") throw error;
       const existing = await this.db.inventoryProduct.findUnique({
