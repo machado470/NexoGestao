@@ -161,7 +161,19 @@ export class AbcQueryDto {
     | "margin";
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(98) aPct?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(2) @Max(99) bPct?: number;
+  /** ECOM-15: classify products (default) or customers. */
+  @IsOptional() @IsIn(["product", "customer"]) dimension?: "product" | "customer";
 }
+
+export const UNIDENTIFIED_CUSTOMER_LABEL = "Vendas sem cliente identificado";
+
+type AbcAggregate = { key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number; marginCents: number };
+
+const safe = (value: bigint | number | null) => {
+  const n = Number(value ?? 0);
+  if (!Number.isSafeInteger(n)) throw new ConflictException("Totais grandes demais para o relatório.");
+  return n;
+};
 
 const orderInclude = {
   customer: { select: { id: true, name: true } },
@@ -899,16 +911,26 @@ export class SalesOrdersService {
     const report = await this.abc(orgId, query);
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
     const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+    const customer = report.dimension === "customer";
+    const header = customer
+      ? ["posicao", "classe", "cliente", "pedidos", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"]
+      : ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"];
     const lines = [
-      ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"].join(";"),
+      header.join(";"),
       ...report.rows.map((row) =>
-        [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+        (customer
+          ? [row.rank ?? "", row.abcClass ?? "sem contribuição", row.name, row.orders, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+          : [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+        )
           .map((value) => csvCell(value))
           .join(";"),
       ),
+      ...(customer && report.unidentified
+        ? [["", "sem classe", report.unidentified.name, report.unidentified.orders, report.unidentified.quantity, money(report.unidentified.revenueCents), money(report.unidentified.marginCents), "", ""].map((v) => csvCell(v)).join(";")]
+        : []),
     ];
     return {
-      filename: `curva-abc-${report.month}-${report.metric}.csv`,
+      filename: `curva-abc-${customer ? "clientes-" : ""}${report.month}-${report.metric}.csv`,
       csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
       month: report.month,
       metric: report.metric,
@@ -917,9 +939,66 @@ export class SalesOrdersService {
   }
 
   /**
-   * Curva ABC de produtos sobre pedidos EXPEDIDOS no mês civil da empresa.
+   * Aggregates shipped lines (net of returns, historical cost from the line) in SQL, grouped by product
+   * or by customer. Uses the (orgId, status, fulfilledAt) index; amounts are summed as bigint.
+   * Tenant isolation: orders are filtered by orgId and lines can only belong to an order of the same
+   * organization (composite FK SalesOrderLine(salesOrderId, orgId) → SalesOrder(id, orgId)). The join is
+   * on salesOrderId alone on purpose: repeating "l.orgId = o.orgId" let the planner, with stale statistics,
+   * scan every line of the organization for each order (quadratic, ~3 s for 6.000 lines).
+   * Customer names are looked up after aggregation (one lookup per customer, not per line).
+   */
+  private async abcAggregates(
+    orgId: string,
+    currency: string,
+    start: Date,
+    end: Date,
+    dimension: "product" | "customer",
+  ): Promise<AbcAggregate[]> {
+    const rows =
+      dimension === "product"
+        ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
+            SELECT l."productId" AS key, MAX(l.name) AS label, MIN(l.sku) AS sku,
+                   COUNT(DISTINCT o.id) AS orders,
+                   SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
+                   SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
+                   SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+            FROM "SalesOrder" o
+            JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
+            WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
+              AND o.currency = ${currency}
+            GROUP BY l."productId"`
+        : await this.db.$queryRaw<Array<{ key: string | null; label: string | null; sku: null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
+            SELECT agg.key, c.name AS label, NULL AS sku, agg.orders, agg.quantity, agg.revenue, agg.margin
+            FROM (
+              SELECT o."customerId" AS key,
+                     COUNT(DISTINCT o.id) AS orders,
+                     SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
+                     SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
+                     SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+              FROM "SalesOrder" o
+              JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
+              WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
+                AND o.currency = ${currency}
+              GROUP BY o."customerId"
+            ) agg
+            LEFT JOIN "Customer" c ON c.id = agg.key AND c."orgId" = ${orgId}`;
+    return rows.map((r) => ({
+      key: r.key,
+      label: r.key === null ? UNIDENTIFIED_CUSTOMER_LABEL : r.label ?? "Cliente",
+      sku: r.sku,
+      orders: safe(r.orders),
+      quantity: safe(r.quantity),
+      revenueCents: safe(r.revenue),
+      marginCents: safe(r.margin),
+    }));
+  }
+
+  /**
+   * Curva ABC sobre pedidos EXPEDIDOS no mês civil da empresa, por produto (padrão) ou por cliente (ECOM-15).
    * Receita = valor bruto das linhas líquido de devoluções (sem frete e sem rateio do desconto do pedido);
    * margem = (preço − custo registrado na venda) × quantidade. Apenas a moeda atual da empresa.
+   * Por cliente: pedidos sem cliente formam uma linha explícita, contada no total mas sem classe;
+   * `reconciliation` prova que clientes identificados + sem cliente = total por produto, em todas as métricas.
    */
   async abc(orgId: string, query: AbcQueryDto) {
     const org = await this.db.organization.findUnique({
@@ -940,60 +1019,67 @@ export class SalesOrdersService {
       throw new BadRequestException("Mês inválido. Use AAAA-MM.");
     }
     const metric = query.metric ?? "revenue";
-    const period = { gte: range.start, lt: range.end };
-    const [groups, otherCurrencyOrders] = await Promise.all([
-      this.db.salesOrderLine.findMany({
-        where: {
-          orgId,
-          salesOrder: { orgId, status: "FULFILLED", fulfilledAt: period, currency: org.currency },
-        },
-        select: {
-          productId: true,
-          sku: true,
-          name: true,
-          quantity: true,
-          returnedQuantity: true,
-          unitPriceCents: true,
-          unitCostCents: true,
-        },
-      }),
+    const dimension = query.dimension ?? "product";
+    const valueOf = (r: AbcAggregate) => (metric === "quantity" ? r.quantity : metric === "margin" ? r.marginCents : r.revenueCents);
+    const [products, customers, otherCurrencyOrders] = await Promise.all([
+      this.abcAggregates(orgId, org.currency, range.start, range.end, "product"),
+      dimension === "customer" ? this.abcAggregates(orgId, org.currency, range.start, range.end, "customer") : Promise.resolve([]),
       this.db.salesOrder.count({
-        where: { orgId, status: "FULFILLED", fulfilledAt: period, currency: { not: org.currency } },
+        where: { orgId, status: "FULFILLED", fulfilledAt: { gte: range.start, lt: range.end }, currency: { not: org.currency } },
       }),
     ]);
-    const totals = new Map<
-      string,
-      { key: string; sku: string; name: string; quantity: number; revenueCents: number; marginCents: number; value: number }
-    >();
-    for (const line of groups) {
-      const row =
-        totals.get(line.productId) ??
-        { key: line.productId, sku: line.sku, name: line.name, quantity: 0, revenueCents: 0, marginCents: 0, value: 0 };
-      // Returns are netted in the month of the sale (policy documented in the E0 matrix).
-      const net = line.quantity - line.returnedQuantity;
-      row.quantity += net;
-      row.revenueCents += line.unitPriceCents * net;
-      row.marginCents += (line.unitPriceCents - line.unitCostCents) * net;
-      totals.set(line.productId, row);
-    }
-    for (const row of totals.values()) {
-      row.value = metric === "quantity" ? row.quantity : metric === "margin" ? row.marginCents : row.revenueCents;
-    }
-    const { total, rows } = classifyAbc([...totals.values()], thresholds);
-    return {
+    const sum = (rows: AbcAggregate[]) => ({
+      quantity: rows.reduce((n, r) => n + r.quantity, 0),
+      revenueCents: rows.reduce((n, r) => n + r.revenueCents, 0),
+      marginCents: rows.reduce((n, r) => n + r.marginCents, 0),
+    });
+    const productTotals = sum(products);
+    const base = {
       month: range.month,
       timezone: org.timezone,
       currency: org.currency,
       metric,
+      dimension,
       thresholds,
-      total,
       excludedOtherCurrencyOrders: otherCurrencyOrders,
       generatedAt: new Date().toISOString(),
-      rows: rows.map(({ item: { value, key, ...item }, ...row }) => ({
-        productId: key,
-        ...item,
-        value,
-        ...row,
+      grandTotal: valueOf({ ...productTotals, key: null, label: "", sku: null, orders: 0 }),
+    };
+    if (dimension === "product") {
+      const { total, rows } = classifyAbc(products.map((r) => ({ ...r, key: r.key as string, value: valueOf(r) })), thresholds);
+      return {
+        ...base,
+        total,
+        unidentified: null,
+        reconciliation: null,
+        rows: rows.map(({ item, ...row }) => ({
+          productId: item.key, customerId: null, sku: item.sku, name: item.label, orders: item.orders,
+          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
+        })),
+      };
+    }
+    const identified = customers.filter((r) => r.key !== null);
+    const anonymous = customers.find((r) => r.key === null) ?? null;
+    const { total, rows } = classifyAbc(identified.map((r) => ({ ...r, key: r.key as string, value: valueOf(r) })), thresholds);
+    const customerTotals = sum(customers);
+    return {
+      ...base,
+      total,
+      unidentified: anonymous
+        ? { name: UNIDENTIFIED_CUSTOMER_LABEL, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
+        : null,
+      reconciliation: {
+        productTotals,
+        customerTotals,
+        matches:
+          productTotals.quantity === customerTotals.quantity &&
+          productTotals.revenueCents === customerTotals.revenueCents &&
+          productTotals.marginCents === customerTotals.marginCents,
+        policy: "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
+      },
+      rows: rows.map(({ item, ...row }) => ({
+        productId: null, customerId: item.key, sku: null, name: item.label, orders: item.orders,
+        quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
       })),
     };
   }
