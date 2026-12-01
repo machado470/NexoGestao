@@ -177,7 +177,7 @@ describe("sales orders boundary (ECOM-07/15)", () => {
       generatedAt: "2026-11-30T12:00:00Z", rows: [],
     });
     await caller.salesAbc({ month: "2026-11", metric: "margin" });
-    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=margin&month=2026-11");
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=margin&dimension=product&month=2026-11");
     await expect(caller.salesAbc({ month: "2026-13", metric: "revenue" })).rejects.toThrow();
   });
 });
@@ -404,8 +404,28 @@ describe("ABC export boundary (ECOM-15)", () => {
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({ filename: "curva-abc-2026-12-margin.csv", csv: "posicao;classe\r\n" });
     await caller.exportSalesAbc({ month: "2026-12", metric: "margin" });
-    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc/export?metric=margin&month=2026-12");
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc/export?metric=margin&dimension=product&month=2026-12");
     fetch.mockResolvedValue({ filename: "../../etc/passwd", csv: "" });
     await expect(caller.exportSalesAbc({ metric: "revenue" })).rejects.toThrow();
+  });
+});
+
+describe("ABC by customer boundary (ECOM-15)", () => {
+  it("forwards the dimension and accepts customer reports with an unidentified row", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const id = "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c";
+    fetch.mockResolvedValue({
+      month: "2026-11", timezone: "America/Sao_Paulo", currency: "BRL", metric: "revenue", dimension: "customer",
+      thresholds: { aPct: 80, bPct: 95 }, total: 1000, grandTotal: 1500, excludedOtherCurrencyOrders: 0, generatedAt: "x",
+      unidentified: { name: "Vendas sem cliente identificado", orders: 1, quantity: 1, revenueCents: 500, marginCents: 100, value: 500 },
+      reconciliation: { productTotals: { quantity: 2, revenueCents: 1500, marginCents: 300 }, customerTotals: { quantity: 2, revenueCents: 1500, marginCents: 300 }, matches: true, policy: "p" },
+      rows: [{ productId: null, customerId: id, sku: null, name: "Ana", orders: 1, quantity: 1, revenueCents: 1000, marginCents: 200, value: 1000, rank: 1, sharePct: 100, cumulativePct: 100, abcClass: "A" }],
+    });
+    const result = await caller.salesAbc({ month: "2026-11", metric: "revenue", dimension: "customer" });
+    expect(result.unidentified?.value).toBe(500);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=customer&month=2026-11");
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "supplier" as any })).rejects.toThrow();
+    fetch.mockResolvedValue({ filename: "curva-abc-clientes-2026-11-revenue.csv", csv: "x" });
+    expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "customer" })).filename).toBe("curva-abc-clientes-2026-11-revenue.csv");
   });
 });

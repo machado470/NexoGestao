@@ -282,6 +282,7 @@ export const salesOrdersSchema = z.object({
   pages: z.number().int().positive(),
 });
 export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
+export const abcDimension = z.enum(["product", "customer"]);
 export const abcSchema = z.object({
   month: z.string(),
   timezone: z.string(),
@@ -291,11 +292,35 @@ export const abcSchema = z.object({
   total: z.number().safe(),
   excludedOtherCurrencyOrders: z.number().int().min(0),
   generatedAt: z.string(),
+  dimension: abcDimension.default("product"),
+  grandTotal: z.number().safe().optional(),
+  unidentified: z
+    .object({
+      name: z.string(),
+      orders: z.number().int().min(0),
+      quantity: z.number().int(),
+      revenueCents: money,
+      marginCents: money,
+      value: money,
+    })
+    .nullable()
+    .default(null),
+  reconciliation: z
+    .object({
+      productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
+      customerTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
+      matches: z.boolean(),
+      policy: z.string(),
+    })
+    .nullable()
+    .default(null),
   rows: z.array(
     z.object({
-      productId: z.string().uuid(),
-      sku: z.string(),
+      productId: z.string().uuid().nullable(),
+      customerId: z.string().uuid().nullable().default(null),
+      sku: z.string().nullable(),
       name: z.string(),
+      orders: z.number().int().min(0).optional(),
       quantity: z.number().int(),
       revenueCents: money,
       marginCents: money,
