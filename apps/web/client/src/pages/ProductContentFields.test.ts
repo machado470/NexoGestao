@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentPayload, sheetPayload, sheetToRows, unsafeText } from "./ProductContentFields";
+import { contentPayload, effectiveRows, parentItemsOf, sheetKey, sheetPayload, sheetToRows, unsafeText } from "./ProductContentFields";
 
 const empty = { shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "" };
 describe("product content form helpers (ECOM-02)", () => {
@@ -21,5 +21,25 @@ describe("product content form helpers (ECOM-02)", () => {
     expect(() => sheetPayload(rows([["Nome", "", ""]]))).toThrow(/nome e valor/);
     expect(() => sheetPayload(rows([["A|B", "1", ""]]))).toThrow(/não use/);
     expect(JSON.parse(sheetToRows([{ name: "Tensão", value: "220", unit: null }]))).toEqual([{ name: "Tensão", value: "220", unit: "" }]);
+  });
+});
+
+describe("technical sheet inheritance in the form (ECOM-02)", () => {
+  const parent = [{ name: "Material", value: "Cobre", unit: null }, { name: "Tensão", value: "750", unit: "V" }];
+  it("mirrors the API: parent base, override in place by accent/case-insensitive name, own entries last", () => {
+    const rows = effectiveRows(parent, JSON.stringify([{ name: "Extra", value: "1", unit: "" }, { name: " TENSAO ", value: "1000", unit: "V" }]));
+    expect(rows.map(r => [r.name, r.value, r.origin])).toEqual([["Material", "Cobre", "INHERITED"], [" TENSAO ", "1000", "OVERRIDDEN"], ["Extra", "1", "OWN"]]);
+    expect(rows[1].inherited).toEqual({ name: "Tensão", value: "750", unit: "V" });
+    expect(sheetKey("  Tensão   nominal ")).toBe("TENSAO NOMINAL");
+  });
+  it("rebuilds the parent entries from the served sheet (inherited and overridden)", () => {
+    const served = {
+      items: [
+        { name: "Material", value: "Cobre", unit: null, origin: "INHERITED", inherited: null },
+        { name: "tensao", value: "1000", unit: "V", origin: "OVERRIDDEN", inherited: { name: "Tensão", value: "750", unit: "V" } },
+        { name: "Extra", value: "1", unit: null, origin: "OWN", inherited: null },
+      ],
+    } as any;
+    expect(parentItemsOf(served)).toEqual(parent);
   });
 });

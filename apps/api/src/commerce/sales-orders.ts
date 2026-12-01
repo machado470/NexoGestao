@@ -1,5 +1,6 @@
 import { packageEstimate } from "./product-physical";
-import { currentKitCosts } from "./kit-cost";
+import { currentKitCosts, revisionKitCosts } from "./kit-cost";
+import { latestKitRevisions, lineParts, lockKitRevisions } from "./kit-revisions";
 import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -43,6 +44,7 @@ import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
+import { buildAbcTree, treeReconciles, type AbcTreeNode, type TreeOwn } from "./abc-tree";
 import { FinanceService } from "../finance/finance.service";
 import { csvCell } from "./product-catalog";
 
@@ -170,7 +172,13 @@ export class AbcQueryDto {
    * to the product's current category, flagged as estimated; "separate" keeps them all in their own row.
    */
   @IsOptional() @IsIn(["current", "separate"]) legacyPolicy?: AbcLegacyPolicy;
+  /**
+   * ECOM-15 (by category): "analytic" (default) classifies each category with its own sales; "tree" consolidates
+   * own sales up the CURRENT hierarchy and classifies only the root categories.
+   */
+  @IsOptional() @IsIn(["analytic", "tree"]) categoryView?: AbcCategoryView;
 }
+export type AbcCategoryView = "analytic" | "tree";
 
 export type AbcDimension = "product" | "customer" | "category";
 export const UNIDENTIFIED_CUSTOMER_LABEL = "Vendas sem cliente identificado";
@@ -211,6 +219,11 @@ type AbcAggregate = {
   unknownCostLines: number;
   unknownCostRevenueCents: number;
 };
+
+const pickAmounts = (a: { orders: number; quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number }) => ({
+  orders: a.orders, quantity: a.quantity, revenueCents: a.revenueCents, marginCents: a.marginCents,
+  unknownCostLines: a.unknownCostLines, unknownCostRevenueCents: a.unknownCostRevenueCents,
+});
 
 const safe = (value: bigint | number | null) => {
   const n = Number(value ?? 0);
@@ -390,7 +403,13 @@ export class SalesOrdersService {
     if (products.some((product) => product.currency !== org.currency)) {
       throw new ConflictException("Há produtos registrados em outra moeda. Revise o cadastro.");
     }
-    if (products.some((product) => product.kind === "KIT" && !product.kitComponents.length)) {
+    // ECOM-03: demand and cost come from the CURRENT REVISION of each kit (immutable components), checked again
+    // under lock inside the transaction; the sale line records that revision.
+    const kitIds = products.filter((p) => p.kind === "KIT").map((p) => p.id);
+    const kitRevisions = await latestKitRevisions(this.db, orgId, kitIds);
+    const expectedRevisions = new Map(kitIds.filter((k) => kitRevisions.has(k)).map((k) => [k, kitRevisions.get(k)!.id]));
+    const partsOf = await lineParts(this.db, orgId, products.map((p) => ({ productId: p.id, kind: p.kind, kitRevisionId: kitRevisions.get(p.id)?.id ?? null })));
+    if (products.some((product) => product.kind === "KIT" && !partsOf({ productId: product.id, kind: "KIT", kitRevisionId: kitRevisions.get(product.id)?.id ?? null }, 1).length)) {
       throw new BadRequestException("Um dos kits não possui componentes.");
     }
     if (customerId) {
@@ -404,7 +423,9 @@ export class SalesOrdersService {
     // ECOM-03: a kit line records the cost of its composition at the time of sale (one consistent read of
     // the components' costs); later cost changes never alter it. Unknown component costs count as zero here,
     // exactly as a simple product with unknown cost — the kit-cost endpoint flags them as incomplete.
-    const kitCosts = await currentKitCosts(this.db, orgId, products.filter((p) => p.kind === "KIT").map((p) => p.id));
+    const revisionCosts = await revisionKitCosts(this.db, orgId, expectedRevisions);
+    const fallbackCosts = await currentKitCosts(this.db, orgId, kitIds.filter((k) => !expectedRevisions.has(k)));
+    const kitCosts = new Map([...fallbackCosts, ...revisionCosts]);
     for (const [kitId, cost] of kitCosts) {
       if (!cost.fitsSaleLine) {
         throw new BadRequestException(`O custo do kit ${byId.get(kitId)?.sku ?? ""} excede o limite permitido.`);
@@ -425,6 +446,7 @@ export class SalesOrdersService {
         quantity: line.quantity,
         unitPriceCents,
         unitCostCents: product.kind === "KIT" ? kitCosts.get(product.id)!.totalCents! : product.costCents,
+        kitRevisionId: product.kind === "KIT" ? (expectedRevisions.get(product.id) ?? null) : null,
         totalCents,
       };
     });
@@ -440,10 +462,7 @@ export class SalesOrdersService {
     const demand = new Map<string, number>();
     for (const line of input.lines) {
       const product = byId.get(line.productId)!;
-      const parts =
-        product.kind === "KIT"
-          ? product.kitComponents.map((c) => [c.componentId, c.quantity * line.quantity] as const)
-          : [[product.id, line.quantity] as const];
+      const parts = partsOf({ productId: product.id, kind: product.kind, kitRevisionId: kitRevisions.get(product.id)?.id ?? null }, line.quantity);
       for (const [productId, quantity] of parts) {
         const next = (demand.get(productId) ?? 0) + quantity;
         if (next > INT_MAX) throw new BadRequestException("Quantidade excede o limite do estoque.");
@@ -454,6 +473,7 @@ export class SalesOrdersService {
 
     try {
       return await this.db.$transaction(async (tx) => {
+        await lockKitRevisions(tx, orgId, expectedRevisions);
         const order = await tx.salesOrder.create({
           data: {
             orgId,
@@ -549,10 +569,12 @@ export class SalesOrdersService {
     if (new Set(ids).size !== ids.length) throw new BadRequestException("Informe cada item uma única vez.");
     const orderLines = await tx.salesOrderLine.findMany({
       where: { orgId, salesOrderId: id, id: { in: ids } },
-      include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+      include: { product: { select: { kind: true } } },
       orderBy: { id: "asc" },
     });
     if (orderLines.length !== ids.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+    // ECOM-03: a kit ships the components of the revision recorded on its line (the ones reserved at sale time).
+    const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
     const quantityOf = new Map(lines.map((l) => [l.orderLineId, l.quantity]));
     const demand = new Map<string, number>();
     for (const line of orderLines) {
@@ -562,10 +584,7 @@ export class SalesOrdersService {
         WHERE id = ${line.id} AND "orgId" = ${orgId} AND "shippedQuantity" + ${quantity}::integer <= quantity
       `;
       if (!changed) throw new ConflictException(`O envio de ${line.sku} excede o saldo a enviar. Nada foi registrado.`);
-      const parts =
-        line.product.kind === "KIT"
-          ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * quantity] as const)
-          : [[line.productId, quantity] as const];
+      const parts = partsOf({ productId: line.productId, kind: line.product.kind, kitRevisionId: line.kitRevisionId }, quantity);
       for (const [productId, units] of parts) demand.set(productId, (demand.get(productId) ?? 0) + units);
     }
     const shipment = await tx.shipment.create({
@@ -695,6 +714,20 @@ export class SalesOrdersService {
           orderBy: { sku: "asc" },
           select: {
             id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+            // ECOM-03: the composition recorded on the sale line is what must be picked.
+            kitRevision: {
+              select: {
+                components: {
+                  orderBy: { component: { sku: "asc" } },
+                  select: {
+                    quantity: true,
+                    component: {
+                      select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
+                    },
+                  },
+                },
+              },
+            },
             product: {
               select: {
                 barcode: true, kind: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
@@ -720,7 +753,7 @@ export class SalesOrdersService {
         const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
           weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
         });
-        const mapped = lines.map(({ product, ...line }) => ({
+        const mapped = lines.map(({ product, kitRevision, ...line }) => ({
           ...line,
           barcode: product.barcode,
           kind: product.kind,
@@ -728,7 +761,7 @@ export class SalesOrdersService {
           ...physical(product),
           pending: line.quantity - line.shippedQuantity,
           components: product.kind === "KIT"
-            ? product.kitComponents.map((c) => ({
+            ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
                 productId: c.component.id, sku: c.component.sku, name: c.component.name,
                 barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
                 ...physical(c.component),
@@ -893,10 +926,12 @@ export class SalesOrdersService {
         const lineIds = [...new Set(input.lines.map((l) => l.orderLineId))];
         const orderLines = await tx.salesOrderLine.findMany({
           where: { orgId, salesOrderId: id, id: { in: lineIds } },
-          include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+          include: { product: { select: { kind: true } } },
           orderBy: { id: "asc" },
         });
         if (orderLines.length !== lineIds.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+        // ECOM-03: a returned kit gives back the components of the revision actually sold and shipped.
+        const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
         const byLine = new Map(orderLines.map((l) => [l.id, l]));
         for (const line of orderLines) {
           const quantity = input.lines.filter((l) => l.orderLineId === line.id).reduce((sum, l) => sum + l.quantity, 0);
@@ -929,10 +964,7 @@ export class SalesOrdersService {
         const restock = new Map<string, number>();
         for (const l of lines) {
           const line = byLine.get(l.orderLineId)!;
-          const parts =
-            line.product.kind === "KIT"
-              ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * l.quantity] as const)
-              : [[line.productId, l.quantity] as const];
+          const parts = partsOf({ productId: line.productId, kind: line.product.kind, kitRevisionId: line.kitRevisionId }, l.quantity);
           for (const [productId, quantity] of parts) {
             const key = `${productId}|${l.condition}`;
             restock.set(key, (restock.get(key) ?? 0) + quantity);
@@ -979,6 +1011,44 @@ export class SalesOrdersService {
     const report = await this.abc(orgId, query);
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
     const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+    if (report.tree) {
+      // ECOM-15 tree view: one line per category (depth-first), own and consolidated values side by side; only the
+      // main categories carry a class. The file name and the first column identify the mode.
+      const byRoot = new Map(report.rows.map((r) => [r.categoryId, r]));
+      const names = new Map(report.tree.nodes.map((n) => [n.categoryId, n.name]));
+      const header = [
+        "visao", "posicao", "classe", "nivel", "categoria", "categoria_pai", "situacao",
+        "quantidade_propria", "faturamento_proprio", "margem_propria",
+        "pedidos_consolidados", "quantidade_consolidada", "faturamento_consolidado", "margem_consolidada",
+        "participacao_pct", "acumulado_pct", "faturamento_estimado_categoria_atual", "margem_completa", "faturamento_custo_desconhecido",
+      ];
+      const lines = [
+        header.join(";"),
+        ...report.tree.nodes.map((n) => {
+          const root = n.depth === 0 ? byRoot.get(n.categoryId) : undefined;
+          return [
+            "arvore (hierarquia atual)", root?.rank ?? "", n.depth === 0 ? root?.abcClass ?? "sem contribuição" : "", n.depth + 1, n.name,
+            n.parentId ? names.get(n.parentId) ?? "" : "", n.active ? "ativa" : "inativa",
+            n.own.quantity, money(n.own.revenueCents), money(n.own.marginCents),
+            n.consolidated.orders, n.consolidated.quantity, money(n.consolidated.revenueCents), money(n.consolidated.marginCents),
+            pct(report.total > 0 ? Math.round((n.consolidated.value / report.total) * 10000) / 100 : null), pct(root?.cumulativePct ?? null),
+            n.consolidated.estimatedRevenueCents ? money(n.consolidated.estimatedRevenueCents) : "",
+            n.consolidated.unknownCostLines === 0 ? "sim" : "nao", money(n.consolidated.unknownCostRevenueCents),
+          ].map((v) => csvCell(v)).join(";");
+        }),
+        ...[report.unidentified, report.legacyUnclassified].filter((b) => b !== null).map((b) =>
+          ["arvore (hierarquia atual)", "", "sem classe", "", b!.name, "", "", "", "", "", b!.orders, b!.quantity, money(b!.revenueCents), money(b!.marginCents), "", "", "",
+            b!.marginComplete ? "sim" : "nao", money(b!.unknownCostRevenueCents)].map((v) => csvCell(v)).join(";"),
+        ),
+      ];
+      return {
+        filename: `curva-abc-categorias-arvore-${report.month}-${report.metric}.csv`,
+        csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
+        month: report.month,
+        metric: report.metric,
+        currency: report.currency,
+      };
+    }
     const customer = report.dimension !== "product";
     const category = report.dimension === "category";
     const header = customer
@@ -1148,6 +1218,8 @@ export class SalesOrdersService {
     }
     const metric = query.metric ?? "revenue";
     const dimension = query.dimension ?? "product";
+    const categoryView = query.categoryView ?? "analytic";
+    if (categoryView === "tree" && dimension !== "category") throw new BadRequestException("A visão em árvore existe apenas para a curva por categoria.");
     const valueOf = (r: AbcAggregate) => (metric === "quantity" ? r.quantity : metric === "margin" ? r.marginCents : r.revenueCents);
     const [products, customers, otherCurrencyOrders] = await Promise.all([
       this.abcAggregates(orgId, org.currency, range.start, range.end, "product"),
@@ -1197,10 +1269,12 @@ export class SalesOrdersService {
         })),
         legacy: null,
         legacyUnclassified: null,
+        categoryView: null,
+        tree: null,
       };
     }
     if (dimension === "category") {
-      return this.abcByCategory(orgId, org.currency, range, query.legacyPolicy ?? "current", thresholds, valueOf, base, productTotals, sum);
+      return this.abcByCategory(orgId, org.currency, range, query.legacyPolicy ?? "current", thresholds, valueOf, base, productTotals, sum, categoryView);
     }
     const identified = customers.filter((r) => r.key !== null);
     const anonymous = customers.find((r) => r.key === null) ?? null;
@@ -1228,7 +1302,43 @@ export class SalesOrdersService {
       })),
       legacy: null,
       legacyUnclassified: null,
+      categoryView: null,
+      tree: null,
     };
+  }
+
+  /**
+   * ECOM-15 — tree of categories with own and consolidated values. Distinct orders per category come from the same
+   * attribution as the aggregates (recorded category; legacy sales follow legacyPolicy and are left out of the tree
+   * when they have no category or legacyPolicy is "separate").
+   */
+  private async abcCategoryTree(
+    orgId: string,
+    currency: string,
+    range: { start: Date; end: Date },
+    legacyPolicy: AbcLegacyPolicy,
+    categories: Map<string, { total: AbcAggregate; estimated: AbcAggregate | null }>,
+    valueOf: (r: AbcAggregate) => number,
+  ): Promise<{ nodes: AbcTreeNode[]; reconciles: boolean }> {
+    const [all, pairs] = await Promise.all([
+      this.db.productCategory.findMany({ where: { orgId }, select: { id: true, name: true, parentId: true, active: true } }),
+      this.db.$queryRaw<Array<{ order_id: string; key: string }>>`
+        SELECT DISTINCT o.id AS order_id,
+               CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END AS key
+        FROM "SalesOrder" o
+        JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
+        JOIN "InventoryProduct" p ON p.id = l."productId"
+        LEFT JOIN "InventoryProduct" pp ON pp.id = p."parentId"
+        WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${range.start} AND o."fulfilledAt" < ${range.end}
+          AND o.currency = ${currency}
+          AND (l."categoryCaptured" ${legacyPolicy === "separate" ? Prisma.sql`` : Prisma.sql`OR TRUE`})
+          AND CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END IS NOT NULL`,
+    ]);
+    const ordersOf = new Map<string, Set<string>>();
+    for (const pair of pairs) ordersOf.set(pair.key, (ordersOf.get(pair.key) ?? new Set()).add(pair.order_id));
+    const own = new Map<string, TreeOwn>([...categories].map(([id, e]) => [id, { total: pickAmounts(e.total), estimated: e.estimated ? pickAmounts(e.estimated) : null }]));
+    const nodes = buildAbcTree(all, own, ordersOf, (a) => valueOf({ key: null, label: "", sku: null, ...a }));
+    return { nodes, reconciles: treeReconciles(nodes) };
   }
 
   /**
@@ -1248,6 +1358,7 @@ export class SalesOrdersService {
     base: B,
     productTotals: { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
     sum: (rows: AbcAggregate[]) => { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
+    view: AbcCategoryView = "analytic",
   ) {
     const parts = await this.abcCategoryAggregates(orgId, currency, range.start, range.end);
     const zero = (key: string | null, label: string): AbcAggregate => ({
@@ -1276,12 +1387,22 @@ export class SalesOrdersService {
         categories.set(part.key!, entry);
       }
     }
-    const { total, rows } = classifyAbc([...categories.values()].map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
+    // ECOM-15 tree view: own values (by the category recorded on each sale) consolidated up the CURRENT hierarchy.
+    const tree = view === "tree" ? await this.abcCategoryTree(orgId, currency, range, legacyPolicy, categories, valueOf) : null;
+    const classified =
+      tree === null
+        ? [...categories.values()].map((e) => ({ total: e.total, estimated: e.estimated }))
+        : tree.nodes.filter((n) => n.depth === 0).map((n) => ({
+            total: { key: n.categoryId, label: n.name, sku: null, ...pickAmounts(n.consolidated) } as AbcAggregate,
+            estimated: n.consolidated.estimatedRevenueCents ? ({ key: n.categoryId, label: n.name, sku: null, orders: 0, quantity: 0, revenueCents: n.consolidated.estimatedRevenueCents, marginCents: 0, unknownCostLines: 0, unknownCostRevenueCents: 0 } as AbcAggregate) : null,
+          }));
+    const classifiedBy = new Map(classified.map((e) => [e.total.key as string, e]));
+    const { total, rows } = classifyAbc(classified.map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
     const outside = (bucket: AbcAggregate | null) =>
       bucket
         ? { name: bucket.label, orders: bucket.orders, quantity: bucket.quantity, revenueCents: bucket.revenueCents, marginCents: bucket.marginCents, value: valueOf(bucket), ...integrity(bucket) }
         : null;
-    const groupTotals = sum([...[...categories.values()].map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
+    const groupTotals = sum([...classified.map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
     const legacyPolicyText =
       legacyPolicy === "current"
         ? "Vendas antigas, registradas antes da gravação da categoria, usam a categoria atual do produto e aparecem como estimadas."
@@ -1305,9 +1426,22 @@ export class SalesOrdersService {
         policy:
           "Cada venda usa a categoria gravada na data da venda. Vendas sem categoria entram no total em uma linha própria, sem classe ABC. " +
           legacyPolicyText,
+        // Tree view: sum of the own values of every category = sum of the consolidated values of the roots.
+        hierarchyMatches: tree === null ? null : tree.reconciles,
       },
+      categoryView: view,
+      tree:
+        tree === null
+          ? null
+          : {
+              nodes: tree.nodes,
+              policy:
+                "Visão em árvore: cada venda continua na categoria gravada na data da venda (valor próprio) e é somada às categorias-pai pela hierarquia ATUAL (valor consolidado). " +
+                "A hierarquia não é histórica: se categorias foram reorganizadas, o consolidado reflete a organização de hoje. " +
+                "Apenas as categorias principais recebem classe ABC; pedidos são contados uma única vez em cada nível.",
+            },
       rows: rows.map(({ item, ...row }): AbcReportRow => {
-        const estimated = categories.get(item.key)!.estimated;
+        const estimated = classifiedBy.get(item.key)!.estimated;
         return {
           productId: null, customerId: null, categoryId: item.key, sku: null, name: item.label, orders: item.orders,
           quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...integrity(item),

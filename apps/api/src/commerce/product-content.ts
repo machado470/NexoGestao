@@ -108,3 +108,50 @@ export function sheetFromCsv(cell: string): { items: SheetItem[] | null; error: 
 export const canonicalSheet = (sheet: unknown) =>
   Array.isArray(sheet) && sheet.length ? JSON.stringify((sheet as SheetItem[]).map((i) => [i.name, i.value, i.unit ?? null])) : "null";
 export const sameSheet = (a: unknown, b: unknown) => canonicalSheet(a) === canonicalSheet(b);
+
+export type SheetOrigin = "INHERITED" | "OVERRIDDEN" | "OWN";
+export type EffectiveSheetItem = SheetItem & {
+  key: string;
+  origin: SheetOrigin;
+  /** For OVERRIDDEN items: the parent's entry the variant replaces (to show and to restore). */
+  inherited: { name: string; value: string; unit: string | null } | null;
+};
+
+/**
+ * ECOM-02 — effective technical sheet of a variant, computed on read (nothing is copied into the database):
+ * - the parent's sheet is the base, in the parent's order;
+ * - a variant entry with the same canonical name (case/accent-insensitive) replaces it IN PLACE (OVERRIDDEN);
+ * - variant-only entries follow, in the variant's order (OWN);
+ * - parent entries whose name is one of the variant's variation attributes are left out (the variation attribute
+ *   wins; the sheet never mixes with attributes) and reported in `hidden`.
+ * For products without a parent, every entry is OWN.
+ */
+export function effectiveSheet(parentSheet: unknown, ownSheet: unknown, variationAxes: string[] = []) {
+  const list = (sheet: unknown) =>
+    (Array.isArray(sheet) ? (sheet as SheetItem[]) : []).filter((i) => i && typeof i.name === "string" && typeof i.value === "string");
+  const own = list(ownSheet);
+  const ownByKey = new Map(own.map((i) => [normalizeCategoryName(i.name), i]));
+  const axes = new Set(variationAxes.map(normalizeCategoryName));
+  const used = new Set<string>();
+  const items: EffectiveSheetItem[] = [];
+  const hidden: string[] = [];
+  for (const parent of list(parentSheet)) {
+    const key = normalizeCategoryName(parent.name);
+    if (axes.has(key)) {
+      hidden.push(parent.name);
+      continue;
+    }
+    const mine = ownByKey.get(key);
+    if (mine) {
+      used.add(key);
+      items.push({ key, name: mine.name, value: mine.value, unit: mine.unit ?? null, origin: "OVERRIDDEN", inherited: { name: parent.name, value: parent.value, unit: parent.unit ?? null } });
+    } else {
+      items.push({ key, name: parent.name, value: parent.value, unit: parent.unit ?? null, origin: "INHERITED", inherited: null });
+    }
+  }
+  for (const mine of own) {
+    const key = normalizeCategoryName(mine.name);
+    if (!used.has(key)) items.push({ key, name: mine.name, value: mine.value, unit: mine.unit ?? null, origin: "OWN", inherited: null });
+  }
+  return { items, hidden };
+}

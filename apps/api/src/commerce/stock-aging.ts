@@ -96,7 +96,7 @@ export class StockAgingService {
       categoryName: string | null; brandName: string | null; lastSaleAt: Date | null; lastEntryAt: Date | null;
     }>>`
       WITH sold_lines AS (
-        SELECT l.id, l."productId", p.kind,
+        SELECT l.id, l."productId", p.kind, l."kitRevisionId",
                COALESCE((SELECT max(s."shippedAt") FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" AND s."orgId" = sl."orgId"
                          WHERE sl."orderLineId" = l.id AND sl."orgId" = l."orgId"), o."fulfilledAt") AS sold_at
         FROM "SalesOrderLine" l
@@ -108,8 +108,16 @@ export class StockAgingService {
         SELECT pid, max(sold_at) AS last_sale_at FROM (
           SELECT "productId" AS pid, sold_at FROM sold_lines WHERE kind <> 'KIT'
           UNION ALL
-          SELECT kc."componentId" AS pid, sold.sold_at
-          FROM sold_lines sold JOIN "InventoryKitComponent" kc ON kc."kitId" = sold."productId" AND kc."orgId" = ${orgId}
+          -- ECOM-03: components of the revision sold (current composition only for kits without history).
+          SELECT kc.component_id AS pid, sold.sold_at
+          FROM sold_lines sold
+          JOIN LATERAL (
+            SELECT rc."componentId" AS component_id FROM "KitCompositionRevisionComponent" rc
+            WHERE rc."revisionId" = sold."kitRevisionId" AND rc."orgId" = ${orgId}
+            UNION ALL
+            SELECT ic."componentId" FROM "InventoryKitComponent" ic
+            WHERE sold."kitRevisionId" IS NULL AND ic."kitId" = sold."productId" AND ic."orgId" = ${orgId}
+          ) kc ON true
           WHERE sold.kind = 'KIT'
         ) all_sales WHERE sold_at IS NOT NULL GROUP BY pid
       ),

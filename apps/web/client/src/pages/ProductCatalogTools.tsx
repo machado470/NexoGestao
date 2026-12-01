@@ -10,6 +10,7 @@ import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
 import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
 import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
+import { InheritedSheetPanel } from "./InheritedSheetPanel";
 
 const TEMPLATE =
   "sku;nome;tipo;sku_pai;variacao;codigo_barras;estoque_minimo;custo;preco;endereco;categoria;peso_g;comprimento_mm;largura_mm;altura_mm\r\n" +
@@ -347,10 +348,13 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
           onChange={(key, value) => form.edit(key, value)}
         />
+        {product.kind === "VARIANT" ? (
+          <InheritedSheetPanel productId={product.id} ownJson={form.values.sheet} onOwnChange={json => form.edit("sheet", json)} />
+        ) : null}
         <TechnicalSheetSection
           json={form.values.sheet}
           onChange={json => form.edit("sheet", json)}
-          variationNote={product.kind === "VARIANT" ? "Os atributos desta variação (ex.: cor, tamanho) já são exibidos à parte e não podem ser repetidos aqui." : undefined}
+          variationNote={product.kind === "VARIANT" ? "Aqui ficam só os itens próprios desta variação (sobrescritas e itens extras); os herdados do pai aparecem na ficha efetiva acima. Os atributos desta variação (ex.: cor, tamanho) já são exibidos à parte e não podem ser repetidos aqui." : undefined}
         />
         {shippable ? (
           <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">

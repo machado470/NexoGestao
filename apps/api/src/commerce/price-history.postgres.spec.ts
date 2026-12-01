@@ -67,7 +67,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const where = { orgId: { in: [org, foreign] } };
     for (const model of [
       "auditEvent", "stockMovement", "stockReservation", "salesOrderLine", "salesOrder", "productCostRevision", "purchaseReceiptLine",
-      "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "productPriceRevision", "inventoryKitComponent", "productImport",
+      "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "productPriceRevision", "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent", "productImport",
     ]) await (db as any)[model].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where: { ...where, kind: "VARIANT" } });
     await db.inventoryProduct.deleteMany({ where });

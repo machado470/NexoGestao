@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { TechnicalSheet } from "@shared/commerce";
 
 const muted = "text-sm text-[var(--text-muted)]";
 const area = "min-h-20 w-full min-w-0 rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-2";
@@ -135,3 +136,35 @@ export function TechnicalSheetSection({ json, onChange, variationNote }: { json:
 
 export const sheetToRows = (sheet: Array<{ name: string; value: string; unit?: string | null }> | null) =>
   JSON.stringify((sheet ?? []).map(i => ({ name: i.name, value: i.value, unit: i.unit ?? "" })));
+
+/** Same canonical identity as the API: no accents, uppercase, single spaces. */
+export const sheetKey = (name: string) => name.trim().replace(/\s+/g, " ").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+type ParentItem = { name: string; value: string; unit: string | null };
+export type EffectiveRow = ParentItem & { key: string; origin: "INHERITED" | "OVERRIDDEN" | "OWN"; inherited: ParentItem | null };
+
+/** Parent entries (as served, without the hidden ones) from the effective sheet returned by the API. */
+export function parentItemsOf(sheet: TechnicalSheet) {
+  return sheet.items.flatMap((i): ParentItem[] =>
+    i.origin === "INHERITED" ? [{ name: i.name, value: i.value, unit: i.unit ?? null }] : i.origin === "OVERRIDDEN" && i.inherited ? [i.inherited] : []
+  );
+}
+
+/** Effective sheet from the parent entries and the variant's own rows being edited (mirrors the API rule). */
+export function effectiveRows(parent: ParentItem[], ownJson: string): EffectiveRow[] {
+  const own = (JSON.parse(ownJson || "[]") as SheetRow[]).filter(r => r.name.trim());
+  const ownByKey = new Map(own.map(r => [sheetKey(r.name), r]));
+  const used = new Set<string>();
+  const rows: EffectiveRow[] = parent.map(p => {
+    const key = sheetKey(p.name);
+    const mine = ownByKey.get(key);
+    if (!mine) return { ...p, key, origin: "INHERITED", inherited: null };
+    used.add(key);
+    return { name: mine.name, value: mine.value, unit: mine.unit || null, key, origin: "OVERRIDDEN", inherited: p };
+  });
+  for (const r of own) {
+    const key = sheetKey(r.name);
+    if (!used.has(key)) rows.push({ name: r.name, value: r.value, unit: r.unit || null, key, origin: "OWN", inherited: null });
+  }
+  return rows;
+}
+

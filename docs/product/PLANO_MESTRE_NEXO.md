@@ -490,3 +490,18 @@ PR #1253 mergeada na `main` (`a9a6143`).
 Validação após o último commit de código: typecheck, build, 117 migrações do zero sem drift, API 252 suítes/2124 testes, Web 1526 testes, integração real 36 suítes/247 testes.
 
 Próximo lote recomendado (independente de aprovações pendentes): alteração controlada da composição de kits (com histórico de custo), consolidação hierárquica opcional e explicitamente separada na curva ABC por categoria, e herança de ficha técnica do pai para as variações na exibição. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
+
+PR #1254 mergeada na `main` (`910bf75`).
+
+**Lote de 09/12/2026** (branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance`, detalhes na §24 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-03 Composição versionada dos kits | Validado localmente | Revisões imutáveis com vigência do banco e baseline só por evidência; cada venda presa à revisão que reservou (cancelamento, expedição parcial, devolução, separação, edição de pedido, estoque parado); custo histórico pela revisão vigente; concorrência e idempotência; somente componentes simples, sem kits aninhados |
+| ECOM-15 ABC hierárquica | Validado localmente | Visão em árvore opcional pela hierarquia atual (declarada como não histórica), próprio × consolidado, classe só nas principais, conciliação nas três métricas; visão analítica e CSV analítico intactos |
+| ECOM-02 Herança da ficha técnica | Validado localmente | Ficha efetiva da variação calculada na leitura (pai como base, sobrescrita por nome canônico, restauração), sem cópia; atributos de variação, SKUs e CSV intactos |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 118 migrações do zero sem drift, API 256 suítes/2146 testes, Web 1535 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§25): início do PDV nativo (ECOM-20) sobre a autoridade existente de pedidos de venda — sessão de caixa por operador (abertura, sangria, suprimento e fechamento com conferência), venda presencial como pedido com canal `POS` reservando e baixando estoque na finalização (kits pela revisão vigente, custo e categoria registrados como hoje), pagamentos múltiplos ligados ao financeiro existente, idempotência por venda e trilha de auditoria; sem NFC-e, sem TEF/maquininha e sem modo offline (decisões futuras com homologação). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.

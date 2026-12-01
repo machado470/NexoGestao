@@ -44,8 +44,8 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
 | ECOM-01 Catálogo | Parcial — **hierarquia de categorias em 08/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria (§14); categorias e embalagem (§20); marca e formulário completo (§21); **categorias hierárquicas** com até 5 níveis, sem ciclos (inclusive sob concorrência), caminho completo e filtro com subcategorias (§23). Faltam imagens, colunas configuráveis e modo básico/avançado | — |
-| ECOM-02 Conteúdo/variações | Parcial — **conteúdo e ficha técnica em 08/12** | Atributos de variação, geração de combinações, CSV com prévia (§12); **conteúdo comercial em texto simples e ficha técnica ordenada**, separada dos atributos de variação, com CSV compatível (§23). Faltam imagens, publicação em canais e conteúdo por canal | ECOM-09 |
-| ECOM-03 Kits/insumos | Parcial — **custo calculado novo em 07/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; **custo pela composição** (quantidade × custo vigente, zero ≠ desconhecido, kit incompleto sinalizado) e venda de kit gravando o custo da época (§22). Faltam kit montado e kits aninhados (hoje só SIMPLE como componente) | — |
+| ECOM-02 Conteúdo/variações | Parcial — **herança da ficha técnica em 09/12** | Atributos de variação, geração de combinações, CSV com prévia (§12); conteúdo comercial em texto simples e ficha técnica ordenada (§23); **ficha efetiva da variação herdando do pai, com sobrescrita por nome canônico e restauração, sem cópia de dados** (§24). Faltam imagens, publicação em canais e conteúdo por canal | ECOM-09 |
+| ECOM-03 Kits/insumos | Parcial — **composição versionada em 09/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; custo pela composição (§22); **composição alterável com revisões imutáveis, cada venda presa à revisão que reservou (cancelamento, envio, devolução, separação e edição de pedido pela revisão vendida) e custo histórico pela revisão vigente na data** (§24). Faltam kit montado e kits aninhados (só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
 | ECOM-06 Custos/preços | Parcial — **histórico de preço novo em 07/12** | Custo da venda preserva a margem; custo médio ponderado; histórico de custo (§15) e **histórico de preço** com vigência, guardas no banco e consulta por data (§22). Faltam promoções/agendamento, preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
@@ -56,7 +56,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial — **integridade de margem em 08/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); **margem só com custo conhecido**, parte desconhecida informada e conciliada (§23). Faltam dimensões canal e anúncio | ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **visão hierárquica em 09/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 07/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
@@ -907,4 +907,91 @@ de edições; os pedidos editados permanecem como estão); remover triggers/fun�
 | API (PostgreSQL 55439) | 252 suítes, 2124 testes |
 | Web | 159 arquivos, 1526 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 24. Composição versionada de kits, ABC hierárquica e herança da ficha técnica (09/12/2026)
+
+Branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance` sobre a `main` `910bf75` (PR #1254). Migração
+aditiva: `20261209090000_kit_composition_revisions` (118 no total).
+
+### ECOM-03 — composição versionada dos kits
+
+| Tema | Regra |
+|---|---|
+| Histórico | `KitCompositionRevision` (versão, origem `BASELINE`/`CREATED`/`EDIT`, motivo, responsável, vigência) + `KitCompositionRevisionComponent` (componente, quantidade). Vigência e criação **carimbadas pelo banco**; UPDATE recusado por trigger nas duas tabelas; componentes só podem ser gravados na transação que criou a revisão (revisão fechada). Uma revisão vigente por kit = a de maior versão (`@@unique(kitId, version)`) |
+| Baseline | Só a partir de evidência: a composição atual de cada kit existente vira a revisão 1 (`BASELINE`). Até este lote a composição era imutável (não havia edição), então ela é a composição usada em todas as vendas anteriores — linhas antigas de kit apontam para essa revisão. Nenhuma composição inventada |
+| Composição atual | `InventoryKitComponent` continua sendo a composição materializada; uma **constraint trigger diferida** verifica, no commit, que ela é idêntica à última revisão (qualquer escrita fora do serviço é recusada) |
+| Operações | Linha de venda de kit grava `kitRevisionId` por trigger (a revisão informada pela aplicação precisa ser a vigente; linha não-kit com revisão é recusada; campo imutável). Reserva, cancelamento (libera exatamente as peças reservadas), expedição parcial, devolução, fila de separação, estimativa de pacote, edição de pedido e estoque parado usam **a revisão registrada na venda** |
+| Edição de pedido | Item de kit mantido conserva a revisão original (aviso explícito na revisão do pedido); kit incluído usa a revisão vigente; para trocar de composição, remover e incluir o kit |
+| Concorrência | Venda e edição de pedido travam o kit (`FOR SHARE`) e validam a revisão; alteração de composição trava o kit (`FOR UPDATE`) e exige a versão vista; idempotência por `entryKey` + hash da requisição; auditoria `KIT_COMPOSITION_UPDATED` na mesma transação |
+| Custo | Continua derivado (sem autoridade paralela): custo da venda pela revisão registrada; custo histórico pela revisão vigente na data + custo dos componentes na data; antes da existência do kit, `existed=false` (nada estimado); zero ≠ desconhecido e kit com componente desconhecido segue sem margem completa |
+| Restrições | Somente componentes `SIMPLE` ativos da mesma empresa (trigger + serviço), sem o próprio kit, sem kits aninhados; inativos já presentes podem permanecer |
+
+Tela "Editar composição" no card do kit: composição vigente, histórico de revisões, alteração (incluir, remover,
+quantidade, motivo) com revisão antes/depois — mudanças por componente, custo conhecido, completude, kits montáveis
+estimados, avisos de custo desconhecido — e confirmação explícita.
+
+### ECOM-15 — consolidação hierárquica da curva ABC
+
+`categoryView=tree` (somente com `dimension=category`; a visão analítica continua padrão e inalterada). Cada venda
+continua na categoria gravada na linha (`categoryId`/`categoryCaptured`; vendas antigas conforme `legacyPolicy`
+current/separate, sem confundir antigas sem registro com novas sem categoria). A árvore **apenas soma** os valores
+próprios pela **hierarquia atual** — declarado na tela, na resposta e no CSV como não histórico. Cada nó traz valor
+próprio e consolidado (quantidade, faturamento, margem conhecida, linhas e faturamento sem custo conhecido, parcela
+estimada) e **pedidos distintos** por subárvore. `classifyAbc` só nas categorias principais (conjuntos mutuamente
+exclusivos). Conciliação: principais + sem categoria + antigas = total por produtos nas três métricas, e soma dos
+próprios = consolidado das principais (`hierarchyMatches`). CSV próprio (`curva-abc-categorias-arvore-*`, coluna `visao`,
+nível, categoria-pai, situação ativa/inativa); CSV analítico sem mudança de contrato. Tela: seletor Analítica/Árvore,
+expandir/recolher, nível, próprio × consolidado, inativas sinalizadas.
+
+### ECOM-02 — herança da ficha técnica
+
+Ficha efetiva calculada na leitura (`GET products/:id/technical-sheet`): a ficha do pai é a base, na ordem do pai; item
+da variação com o mesmo nome canônico (sem acento/caixa, espaços simples) **substitui no lugar** (sobrescrito, com o valor
+herdado exibido); itens só da variação vêm ao final; itens do pai com nome de atributo da variação não aparecem
+(listados à parte). Nada do pai é copiado; o JSONB existente e a comparação canônica permanecem. Sobrescrever e restaurar
+são edições da **ficha própria** pela edição de produto existente (versão otimista, auditoria) — restaurar = remover a
+sobrescrita, e mudanças no pai valem para variações sem sobrescrita. SKUs, atributos e combinações não mudam. CSV
+inalterado (só itens próprios).
+
+### Achados da validação
+
+- Histórico do kit repetia o texto da origem no motivo da revisão de baseline ("Composição vigente na ativação do
+  histórico · Composição vigente na ativação do histórico") — corrigido na exibição (`fa3ad49`).
+- Testes antigos de custo de kit esperavam componentes desconhecidos para uma data anterior à criação do kit; com o
+  histórico, a resposta correta passou a ser "kit inexistente na data" (`existed=false`).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `kit-revisions.postgres.spec.ts`: prévia sem escrita; alteração atômica, auditada e idempotente (replay, chave com outro corpo, versão obsoleta, sem mudança); reservas anteriores intactas e novas pela revisão nova; cancelamento libera exatamente a revisão 1; expedição parcial e devolução pela revisão vendida; edição de pedido mantém a revisão e avisa; **edições concorrentes (1 vence) e vendas concorrentes com reservas sempre iguais à revisão registrada**; custo por data; guardas do banco (UPDATE, revisão fechada, divergência, revisão forjada, linha não-kit, troca de revisão); rollback com inativo/outra empresa/próprio kit; papéis e isolamento | 8/8 |
+| `abc-tree.spec.ts` + `abc-tree.postgres.spec.ts`: 5 níveis, categoria inativa, devolução, custo desconhecido, pedidos distintos, reorganização da árvore, ciclo corrompido, legado current/separate, conciliação nas 3 métricas, CSV árvore × analítico, isolamento | 3/3 + 5/5 |
+| `technical-sheet.postgres.spec.ts`: herança, sobrescrita por nome canônico, ordem e unidades, mudança no pai, restaurar, eixo da variação, CSV só próprio, papéis e isolamento | 6/6 |
+| Suítes novas repetidas | 22/22 em 3 execuções |
+| BFF e utilitários (`commerce.test.ts`, `KitCompositionEditor.test.ts`, `AbcCategoryTree.test.ts`, `ProductContentFields.test.ts`) | 9 testes novos |
+| Navegador (`nexo_dev`, dados fictícios): KIT-INSTALACAO com CABO-PP 2 → 3 (custo conhecido R$ 72,48 → R$ 84,72; kits montáveis 12 → 10) gerando a revisão 2; LAMPADA com ficha Base/Vida útil/Potência e LAMPADA-9W-BRANCA herdando Base, sobrescrevendo Vida útil (25000 → 15000 h) e ocultando Potência (atributo da variação); ABC de 11/2026 em árvore: Material elétrico próprio R$ 2.235,80 + Cabos e fios R$ 604,80 = consolidado R$ 2.840,60, conferido com o total por produtos R$ 2.890,10 | 0 px de rolagem em 48 combinações (4 telas × 6 larguras × 2 temas), sem erros de console ([JSON](evidencias-kit-revisions-abc-tree-spec-inheritance/responsividade-lote24.json), [revisão do kit](evidencias-kit-revisions-abc-tree-spec-inheritance/kit-revisao-1280.jpg), [histórico](evidencias-kit-revisions-abc-tree-spec-inheritance/kit-historico-light-390.jpg), [ABC em árvore](evidencias-kit-revisions-abc-tree-spec-inheritance/abc-arvore-dark-390.jpg), [ficha efetiva](evidencias-kit-revisions-abc-tree-spec-inheritance/ficha-efetiva-1280.jpg)) |
+
+**Limitações:** kit montado (estoque próprio de kit) e kits aninhados continuam fora; retirada avulsa de kit ("Saída do
+kit") usa a composição vigente, registrada imediatamente em movimentos; a consolidação usa a hierarquia de hoje (não
+existe histórico de hierarquia — reorganizações mudam o consolidado, nunca o valor próprio); a contagem de pedidos da
+visão analítica por categoria continua somando as partes registrada e estimada; a ficha técnica não é exibida a
+clientes (não há vitrine) e a herança não se aplica a kits; sem imagens e sem publicação em canais.
+**Rollback (sem perda indevida):** reverter os commits de código. **Não** apagar revisões em bancos em uso: elas são o
+registro de qual composição cada venda reservou, expediu e devolveu. Rollback de banco, se indispensável: remover as
+constraint triggers de consistência e os triggers de captura/imutabilidade da linha, mantendo as tabelas de revisão e a
+coluna `kitRevisionId` como histórico somente leitura — o código anterior volta a usar `InventoryKitComponent` e
+ignora as revisões. Antes disso, conferir que nenhum pedido aberto usa revisão diferente da vigente (consulta por
+`kitRevisionId` ≠ última revisão), pois o código anterior liberaria/expediria pela composição atual. Visão em árvore e
+herança da ficha não gravam dados (nada a desfazer no banco).
+
+### Validação final do lote (09/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build | OK |
+| 118 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 256 suítes, 2146 testes (antes 252/2124) |
+| Web | 161 arquivos, 1535 testes (antes 1526) |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (igual) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

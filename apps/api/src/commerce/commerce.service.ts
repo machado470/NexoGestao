@@ -247,6 +247,13 @@ export class CommerceService {
         await tx.inventoryKitComponent.createMany({
           data: components.map(component => ({ ...component, orgId, kitId: item.id })),
         });
+        // ECOM-03: revision 1 of the composition, in the same transaction (checked at commit by the database).
+        const revision = await tx.kitCompositionRevision.create({
+          data: { orgId, kitId: item.id, version: 1, source: "CREATED", actorUserId },
+        });
+        await tx.kitCompositionRevisionComponent.createMany({
+          data: components.map(component => ({ orgId, revisionId: revision.id, componentId: component.componentId, quantity: component.quantity })),
+        });
         return item;
       });
       return { ...kit, ...this.kitAvailability(products.map(product => ({

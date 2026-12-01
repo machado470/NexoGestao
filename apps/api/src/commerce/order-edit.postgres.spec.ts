@@ -82,7 +82,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     for (const model of [
       "auditEvent", "salesOrderEdit", "stockMovement", "shipmentLine", "shipment", "stockReservation", "charge", "salesOrderLine", "salesOrder",
       "productCostRevision", "productPriceRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier",
-      "inventoryKitComponent", "customer",
+      "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent", "customer",
     ]) await (db as any)[model].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where });
     await db.productCategory.deleteMany({ where });

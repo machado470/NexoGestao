@@ -528,6 +528,26 @@ describe("category snapshot and brands boundary (ECOM-15/01)", () => {
     await expect(caller.salesAbc({ metric: "revenue", dimension: "category" })).rejects.toThrow();
   });
 
+  it("forwards the tree view only for categories and validates own vs consolidated nodes (ECOM-15)", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const amounts = { orders: 1, quantity: 2, revenueCents: 2000, marginCents: 800, unknownCostLines: 0, unknownCostRevenueCents: 0, value: 2000, estimatedRevenueCents: 0 };
+    const tree = { nodes: [{ categoryId: id, parentId: null, name: "Iluminação", active: false, depth: 0, childCount: 0, own: amounts, consolidated: amounts }], policy: "hierarquia atual" };
+    fetch.mockResolvedValue({ ...report, categoryView: "tree", tree, reconciliation: { ...report.reconciliation, hierarchyMatches: true } });
+    const r = await caller.salesAbc({ month: "2026-12", metric: "margin", dimension: "category", categoryView: "tree" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=margin&dimension=category&legacyPolicy=current&categoryView=tree&month=2026-12");
+    expect(r.tree?.nodes[0].active).toBe(false);
+    expect(r.reconciliation?.hierarchyMatches).toBe(true);
+    fetch.mockClear();
+    fetch.mockResolvedValue({ ...report, dimension: "customer" });
+    await caller.salesAbc({ month: "2026-12", metric: "revenue", dimension: "customer", categoryView: "tree" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=customer&month=2026-12");
+    fetch.mockResolvedValue({ filename: "curva-abc-categorias-arvore-2026-12-revenue.csv", csv: "x" });
+    expect((await caller.exportSalesAbc({ month: "2026-12", dimension: "category", categoryView: "tree" })).filename).toMatch(/arvore/);
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category", categoryView: "flat" as any })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...report, categoryView: "tree", tree: { ...tree, nodes: [{ ...tree.nodes[0], depth: -1 }] } });
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category", categoryView: "tree" })).rejects.toThrow();
+  });
+
   it("serves brands to ADMIN only and forwards the brand on edit", async () => {
     for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
       await expect(commerceRouter.createCaller(context(role)).productBrands()).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -574,6 +594,64 @@ describe("kit cost boundary (ECOM-03)", () => {
     fetch.mockResolvedValue({ ...payload, components: [{ ...payload.components[0], unitCostCents: -1 }] });
     await expect(caller.kitCost({ kitId })).rejects.toThrow();
     await expect(caller.kitCost({ kitId: "nao-e-uuid" })).rejects.toThrow();
+  });
+});
+
+describe("technical sheet inheritance boundary (ECOM-02)", () => {
+  const productId = "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d";
+  const payload = {
+    product: { id: productId, sku: "CABO-AZUL", name: "Cabo azul", kind: "VARIANT", version: 2 },
+    parent: { id: productId, sku: "CABO", name: "Cabo" },
+    items: [
+      { name: "Material", value: "Cobre", unit: null, origin: "INHERITED", inherited: null },
+      { name: "tensao", value: "1000", unit: "V", origin: "OVERRIDDEN", inherited: { name: "Tensão", value: "750", unit: "V" } },
+    ],
+    hiddenParentItems: ["Cor"],
+    policy: "p",
+  };
+  it("is ADMIN-only and rejects unknown origins", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).technicalSheet({ productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(payload);
+    expect((await caller.technicalSheet({ productId })).items[1].inherited?.value).toBe("750");
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${productId}/technical-sheet`);
+    fetch.mockResolvedValue({ ...payload, items: [{ ...payload.items[0], origin: "COPIED" }] });
+    await expect(caller.technicalSheet({ productId })).rejects.toThrow();
+    await expect(caller.technicalSheet({ productId: "x" })).rejects.toThrow();
+  });
+});
+
+describe("kit composition boundary (ECOM-03)", () => {
+  const kitId = "2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b";
+  const compId = "3f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c";
+  const kit = { id: kitId, sku: "KIT", name: "Kit", saleCents: 2000, currency: "BRL" };
+  const history = {
+    kit, tracked: true,
+    revisions: [{ id: kitId, version: 2, source: "EDIT", sourceLabel: "Alteração de composição", reason: null, actorUserId: null, effectiveAt: "2026-12-01T00:00:00Z", current: true, components: [{ productId: compId, sku: "A", name: "A", quantity: 2 }] }],
+  };
+  const evaluation = { components: [{ productId: compId, sku: "A", name: "A", quantity: 2, kind: "SIMPLE", active: true, unitCostCents: null, available: 5 }], totalCents: 0, complete: false, unknownComponents: ["A"], availableKits: 2 };
+  const preview = { kit, currentVersion: 2, editable: true, changed: true, blockers: [], changes: [{ productId: compId, sku: "A", name: "A", quantityBefore: 1, quantityAfter: 2, change: "CHANGED" }], before: evaluation, after: evaluation, policy: "p" };
+  it("is ADMIN-only, never sends orgId, keeps unknown cost as null and rejects unknown sources", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).kitComposition({ kitId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(commerceRouter.createCaller(context("STAFF")).editKitComposition({ kitId, expectedVersion: 1, entryKey: "kc-12345678", components: [{ productId: compId, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(history);
+    expect((await caller.kitComposition({ kitId })).revisions[0].current).toBe(true);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${kitId}/composition`);
+    fetch.mockResolvedValue(preview);
+    const r = await caller.previewKitComposition({ kitId, expectedVersion: 2, components: [{ productId: compId, quantity: 2 }] });
+    expect(r.after.components[0].unitCostCents).toBeNull();
+    expect(fetch.mock.calls[1][1]).toBe(`/commerce/products/${kitId}/composition/preview`);
+    expect(Object.keys(JSON.parse(fetch.mock.calls[1][2]!.body as string)).sort()).toEqual(["components", "expectedVersion"]);
+    fetch.mockResolvedValue(history);
+    await caller.editKitComposition({ kitId, expectedVersion: 2, entryKey: "kc-12345678", reason: " Troca ", components: [{ productId: compId, quantity: 2 }] });
+    expect(fetch.mock.calls[2][1]).toBe(`/commerce/products/${kitId}/composition`);
+    fetch.mockResolvedValue({ ...history, revisions: [{ ...history.revisions[0], source: "IMPORTED" }] });
+    await expect(caller.kitComposition({ kitId })).rejects.toThrow();
+    await expect(caller.previewKitComposition({ kitId, expectedVersion: 2, components: [] })).rejects.toThrow();
+    await expect(caller.previewKitComposition({ kitId, expectedVersion: 2, components: [{ productId: compId, quantity: 0 }] })).rejects.toThrow();
   });
 });
 
