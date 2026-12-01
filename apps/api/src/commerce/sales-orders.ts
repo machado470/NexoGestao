@@ -855,9 +855,13 @@ export class SalesOrdersService {
   async createCharge(orgId: string, actorUserId: string, id: string, input: SalesOrderChargeDto) {
     const order = await this.db.salesOrder.findFirst({
       where: { id, orgId },
-      select: { id: true, status: true, customerId: true, totalCents: true, currency: true },
+      select: { id: true, status: true, customerId: true, totalCents: true, currency: true, channel: true },
     });
     if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
+    // §26: a POS sale was already received at the counter (PosPayment); a charge would count the revenue twice.
+    if (order.channel === "POS") {
+      throw new ConflictException("Venda do PDV já foi recebida no caixa; não gere cobrança para ela.");
+    }
     if (!order.customerId) {
       throw new BadRequestException("Identifique o cliente do pedido antes de gerar a cobrança.");
     }
