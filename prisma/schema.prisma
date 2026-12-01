@@ -29,6 +29,9 @@ model Organization {
   productCostRevisions ProductCostRevision[]
   productPriceRevisions ProductPriceRevision[]
   kitCompositionRevisions KitCompositionRevision[]
+  cashRegisterSessions CashRegisterSession[]
+  cashMovements CashMovement[]
+  posPayments PosPayment[]
   kitCompositionRevisionComponents KitCompositionRevisionComponent[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
@@ -1881,6 +1884,10 @@ model SalesOrder {
   charges          Charge[]
   returns          SalesReturn[]
   shipments        Shipment[]
+  /// ECOM-20: sessão de caixa da venda presencial (canal POS). Obrigatória para POS e proibida nos demais (CHECK).
+  cashSessionId    String?
+  cashSession      CashRegisterSession? @relation(fields: [cashSessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  posPayments      PosPayment[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -2337,4 +2344,81 @@ model ProductCostRevision {
   @@unique([sequence])
   @@index([orgId, productId, effectiveAt])
   @@index([purchaseReceiptId, orgId])
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementKind {
+  SUPPLY
+  WITHDRAWAL
+}
+
+/// ECOM-20 — sessão de caixa do PDV: uma aberta por operador; fechamento com contagem e diferença gravadas e imutáveis.
+model CashRegisterSession {
+  id                String            @id @default(uuid())
+  orgId             String
+  operatorUserId    String
+  status            CashSessionStatus @default(OPEN)
+  currency          String
+  openingCashCents  Int
+  openEntryKey      String
+  openingNotes      String?
+  openedAt          DateTime          @default(now())
+  closedAt          DateTime?
+  closedByUserId    String?
+  expectedCashCents Int?
+  countedCashCents  Int?
+  differenceCents   Int?
+  closingNotes      String?
+  org               Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  movements         CashMovement[]
+  payments          PosPayment[]
+  salesOrders       SalesOrder[]
+
+  @@unique([orgId, openEntryKey])
+  @@unique([id, orgId])
+  @@index([orgId, openedAt])
+  @@index([orgId, operatorUserId, status])
+}
+
+/// ECOM-20 — suprimento e sangria da sessão de caixa (imutáveis; somente com a sessão aberta).
+model CashMovement {
+  id          String              @id @default(uuid())
+  orgId       String
+  sessionId   String
+  kind        CashMovementKind
+  amountCents Int
+  reason      String
+  actorUserId String
+  entryKey    String
+  requestHash String
+  createdAt   DateTime            @default(now())
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  session     CashRegisterSession @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, sessionId])
+}
+
+/// ECOM-20 — formas de pagamento de uma venda do PDV (soma = total do pedido, verificada no banco). Imutáveis.
+model PosPayment {
+  id            String              @id @default(uuid())
+  orgId         String
+  sessionId     String
+  salesOrderId  String
+  method        PaymentMethod
+  amountCents   Int
+  /// Dinheiro entregue pelo cliente (somente CASH); troco = entregue − valor.
+  tenderedCents Int?
+  changeCents   Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  session       CashRegisterSession @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  salesOrder    SalesOrder          @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([orgId, sessionId])
+  @@index([salesOrderId, orgId])
 }
