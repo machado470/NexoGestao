@@ -430,8 +430,10 @@ PR #1248 mergeada na `main` (`24e009c`).
 | ECOM-06 Histórico de custo com vigência | Validado localmente | Somente inserção; integrado a cadastro, importação, variações, edição e recebimento; constraint trigger impede mudar custo sem histórico; margens históricas preservadas pelo custo gravado na venda |
 | ECOM-19 Endereço físico por SKU e rota de separação | Validado localmente | Sem depósitos antes do ADR; edição auditada; CSV; rota em ordem natural com kits expandidos |
 | ECOM-15 Exportação CSV da curva ABC | Validado localmente | Mesmo cálculo da tela; fórmulas neutralizadas; erro visível em falha |
+| ECOM-15 Curva ABC por cliente | Validado localmente | Linha "sem cliente identificado" separada e sem classe; conciliação cliente × produto nas 3 métricas; agregação em SQL (≈18 ms para 6.000 linhas); CSV por dimensão |
+| ECOM-21 Saúde da Outbox por empresa | Validado localmente | Somente leitura no Cockpit Operacional; interrompidos, atrasados, tentativas, último sucesso; filtros; payload nunca lido e erros sanitizados; ADMIN e isolamento |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Validação após o último commit de código: typecheck, build, 108 migrações do zero sem drift, API 236 suítes/2032 testes, Web 1488 testes, integração real 36 suítes/247 testes.
+Validação após o último commit de código (detalhes nas §18–19 da matriz): typecheck, build, 109 migrações do zero sem drift, API 242 suítes/2065 testes, Web 1503 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): ECOM-15 (dimensão cliente da curva ABC; categoria depende de cadastro de categorias no ECOM-01) e ECOM-21 (painel de saúde da fila/outbox comercial sem conectores externos). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.
+Próximo lote recomendado (independente de aprovações pendentes): categorias de produto no ECOM-01 (habilita a dimensão categoria da curva ABC) e peso/dimensões do produto (pré-requisito do frete no ECOM-11). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.
