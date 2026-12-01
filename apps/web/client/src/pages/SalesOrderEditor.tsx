@@ -20,13 +20,20 @@ const changeLabel: Record<SalesOrderEditPreview["lines"][number]["change"], stri
 
 const centsText = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
+/** Money input that accepts zero ("0", "0,00"); parseMoneyInputToCents alone treats zero as invalid. */
+export function moneyOrZero(value: string) {
+  const text = value.trim();
+  if (/^0([,.]0{1,2})?$/.test(text)) return 0;
+  return parseMoneyInputToCents(text);
+}
+
 /** Converts the drafts into the API payload; throws a Portuguese message on invalid input. */
 export function draftsToLines(drafts: Draft[]) {
   if (!drafts.length) throw new Error("O pedido precisa de pelo menos um item.");
   return drafts.map(d => {
     const quantity = /^\d+$/.test(d.quantity.trim()) ? Number(d.quantity) : NaN;
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000) throw new Error(`Quantidade inválida para ${d.sku}.`);
-    const price = d.price.trim() === "" ? null : parseMoneyInputToCents(d.price);
+    const price = d.price.trim() === "" ? null : moneyOrZero(d.price);
     if (d.price.trim() !== "" && price === null) throw new Error(`Preço inválido para ${d.sku} (use 12,34).`);
     return { productId: d.productId, quantity, ...(price === null ? {} : { unitPriceCents: price }) };
   });
@@ -52,7 +59,7 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
     cents === null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: order.currency }).format(cents / 100);
 
   function payloadOf() {
-    const discountCents = parseMoneyInputToCents(discount.trim() || "0");
+    const discountCents = moneyOrZero(discount.trim() || "0");
     if (discountCents === null) throw new Error("Desconto inválido (use 12,34).");
     return { id: order.id, expectedVersion: order.version, lines: draftsToLines(drafts), discountCents, notes };
   }
