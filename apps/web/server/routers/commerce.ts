@@ -42,6 +42,7 @@ import {
   productBrandSchema,
   productBrandUpdateInput,
   abcLegacyPolicy,
+  abcCategoryView,
   categoryName,
   productImportPreviewSchema,
   productImportResultSchema,
@@ -464,14 +465,17 @@ export const commerceRouter = router({
         metric: abcMetric.default("revenue"),
         dimension: abcDimension.default("product"),
         legacyPolicy: abcLegacyPolicy.default("current"),
+        categoryView: abcCategoryView.default("analytic"),
       })
     )
     .query(async ({ ctx, input }) => {
       const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
       if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
+      // The tree view exists only by category; never forwarded for other dimensions.
+      if (input.dimension === "category" && input.categoryView === "tree") params.set("categoryView", "tree");
       if (input.month) params.set("month", input.month);
       return z
-        .object({ filename: z.string().regex(/^curva-abc-(clientes-|categorias-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
+        .object({ filename: z.string().regex(/^curva-abc-(clientes-|categorias-|categorias-arvore-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
         .parse(await read(ctx, `sales-orders/abc/export?${params}`));
     }),
   salesAbc: adminProcedure
@@ -484,11 +488,14 @@ export const commerceRouter = router({
         metric: abcMetric.default("revenue"),
         dimension: abcDimension.default("product"),
         legacyPolicy: abcLegacyPolicy.default("current"),
+        categoryView: abcCategoryView.default("analytic"),
       })
     )
     .query(async ({ ctx, input }) => {
       const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
       if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
+      // The tree view exists only by category; never forwarded for other dimensions.
+      if (input.dimension === "category" && input.categoryView === "tree") params.set("categoryView", "tree");
       if (input.month) params.set("month", input.month);
       return abcSchema.parse(await read(ctx, `sales-orders/abc?${params}`));
     }),

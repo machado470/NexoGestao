@@ -43,6 +43,7 @@ import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostBu
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { KitCompositionButton } from "./KitCompositionEditor";
+import { AbcCategoryTree } from "./AbcCategoryTree";
 import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
@@ -1780,8 +1781,9 @@ function AbcSection() {
   );
   const [dimension, setDimension] = useState<"product" | "customer" | "category">("product");
   const [legacyPolicy, setLegacyPolicy] = useState<"current" | "separate">("current");
+  const [categoryView, setCategoryView] = useState<"analytic" | "tree">("analytic");
   const report = trpc.commerce.salesAbc.useQuery(
-    { month: month || undefined, metric, dimension, legacyPolicy },
+    { month: month || undefined, metric, dimension, legacyPolicy, categoryView },
     transientReadOptions
   );
   const data: AbcReport | undefined = report.data;
@@ -1792,7 +1794,7 @@ function AbcSection() {
     setExporting(true);
     setExportError("");
     try {
-      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric, dimension, legacyPolicy });
+      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric, dimension, legacyPolicy, categoryView });
       const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
       Object.assign(document.createElement("a"), { href: url, download: file.filename }).click();
       URL.revokeObjectURL(url);
@@ -1850,6 +1852,20 @@ function AbcSection() {
         </label>
         {dimension === "category" ? (
           <label className="grid min-w-0 gap-2 text-sm font-medium">
+            <span>Visão</span>
+            <AppSelect
+              ariaLabel="Visão da curva por categoria"
+              value={categoryView}
+              onValueChange={v => setCategoryView(v as typeof categoryView)}
+              options={[
+                { value: "analytic", label: "Analítica (cada categoria)" },
+                { value: "tree", label: "Árvore (consolidada)" },
+              ]}
+            />
+          </label>
+        ) : null}
+        {dimension === "category" ? (
+          <label className="grid min-w-0 gap-2 text-sm font-medium">
             <span>Vendas antigas</span>
             <AppSelect
               ariaLabel="Tratamento das vendas sem categoria registrada"
@@ -1896,7 +1912,8 @@ function AbcSection() {
                 ? ` · ${data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do cálculo`
                 : ""}
             </p>
-            <ol className="space-y-2">
+            {data.tree ? <AbcCategoryTree data={data} format={format} /> : null}
+            <ol className={data.tree ? "hidden" : "space-y-2"}>
               {data.rows.map(row => (
                 <li
                   key={row.productId ?? row.customerId ?? row.categoryId ?? row.name}
@@ -2009,7 +2026,7 @@ function AbcSection() {
               <p className={muted} role="note">
                 {data.reconciliation.matches
                   ? data.dimension === "category"
-                    ? `Conferido: categorias + vendas sem categoria${data.legacyUnclassified ? " + vendas antigas" : ""} = total por produtos (${format(data.grandTotal ?? 0)}).`
+                    ? `Conferido: categorias${data.tree ? " principais (consolidadas)" : ""} + vendas sem categoria${data.legacyUnclassified ? " + vendas antigas" : ""} = total por produtos (${format(data.grandTotal ?? 0)}).${data.reconciliation.hierarchyMatches === false ? " Atenção: a soma dos valores próprios não confere com o consolidado." : ""}`
                     : `Conferido: clientes + vendas sem cliente = total por produtos (${format(data.grandTotal ?? 0)}).`
                   : `Atenção: os totais por ${data.dimension === "category" ? "categoria" : "cliente"} não conferem com os totais por produto.`}{" "}
                 {data.reconciliation.policy}

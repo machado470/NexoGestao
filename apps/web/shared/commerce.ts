@@ -349,6 +349,29 @@ export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
 export const abcDimension = z.enum(["product", "customer", "category"]);
 /** ECOM-15: sales recorded before the category snapshot — attributed to the current category (estimated) or kept apart. */
 export const abcLegacyPolicy = z.enum(["current", "separate"]);
+/** ECOM-15: analytical (each category by its own sales) or tree (consolidated by the CURRENT hierarchy). */
+export const abcCategoryView = z.enum(["analytic", "tree"]);
+const abcTreeAmounts = z.object({
+  orders: z.number().int().min(0),
+  quantity: z.number().int(),
+  revenueCents: money,
+  marginCents: money,
+  unknownCostLines: z.number().int().min(0),
+  unknownCostRevenueCents: money,
+  value: money,
+  estimatedRevenueCents: money,
+});
+export const abcTreeNodeSchema = z.object({
+  categoryId: z.string().uuid(),
+  parentId: z.string().uuid().nullable(),
+  name: z.string(),
+  active: z.boolean(),
+  depth: z.number().int().min(0).max(63),
+  childCount: z.number().int().min(0),
+  own: abcTreeAmounts,
+  consolidated: abcTreeAmounts,
+});
+export type AbcTreeNode = z.infer<typeof abcTreeNodeSchema>;
 const abcBucket = z.object({
   name: z.string(),
   orders: z.number().int().min(0),
@@ -399,10 +422,14 @@ export const abcSchema = z.object({
       productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
       customerTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
       matches: z.boolean(),
+      // Tree view: own values of every category = consolidated values of the roots (no double counting).
+      hierarchyMatches: z.boolean().nullable().optional(),
       policy: z.string(),
     })
     .nullable()
     .default(null),
+  categoryView: abcCategoryView.nullable().default(null),
+  tree: z.object({ nodes: z.array(abcTreeNodeSchema), policy: z.string() }).nullable().default(null),
   rows: z.array(
     z.object({
       productId: z.string().uuid().nullable(),

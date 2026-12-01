@@ -528,6 +528,26 @@ describe("category snapshot and brands boundary (ECOM-15/01)", () => {
     await expect(caller.salesAbc({ metric: "revenue", dimension: "category" })).rejects.toThrow();
   });
 
+  it("forwards the tree view only for categories and validates own vs consolidated nodes (ECOM-15)", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const amounts = { orders: 1, quantity: 2, revenueCents: 2000, marginCents: 800, unknownCostLines: 0, unknownCostRevenueCents: 0, value: 2000, estimatedRevenueCents: 0 };
+    const tree = { nodes: [{ categoryId: id, parentId: null, name: "Iluminação", active: false, depth: 0, childCount: 0, own: amounts, consolidated: amounts }], policy: "hierarquia atual" };
+    fetch.mockResolvedValue({ ...report, categoryView: "tree", tree, reconciliation: { ...report.reconciliation, hierarchyMatches: true } });
+    const r = await caller.salesAbc({ month: "2026-12", metric: "margin", dimension: "category", categoryView: "tree" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=margin&dimension=category&legacyPolicy=current&categoryView=tree&month=2026-12");
+    expect(r.tree?.nodes[0].active).toBe(false);
+    expect(r.reconciliation?.hierarchyMatches).toBe(true);
+    fetch.mockClear();
+    fetch.mockResolvedValue({ ...report, dimension: "customer" });
+    await caller.salesAbc({ month: "2026-12", metric: "revenue", dimension: "customer", categoryView: "tree" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=customer&month=2026-12");
+    fetch.mockResolvedValue({ filename: "curva-abc-categorias-arvore-2026-12-revenue.csv", csv: "x" });
+    expect((await caller.exportSalesAbc({ month: "2026-12", dimension: "category", categoryView: "tree" })).filename).toMatch(/arvore/);
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category", categoryView: "flat" as any })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...report, categoryView: "tree", tree: { ...tree, nodes: [{ ...tree.nodes[0], depth: -1 }] } });
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category", categoryView: "tree" })).rejects.toThrow();
+  });
+
   it("serves brands to ADMIN only and forwards the brand on edit", async () => {
     for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
       await expect(commerceRouter.createCaller(context(role)).productBrands()).rejects.toMatchObject({ code: "FORBIDDEN" });

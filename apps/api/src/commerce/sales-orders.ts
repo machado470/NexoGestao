@@ -44,6 +44,7 @@ import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
+import { buildAbcTree, treeReconciles, type AbcTreeNode, type TreeOwn } from "./abc-tree";
 import { FinanceService } from "../finance/finance.service";
 import { csvCell } from "./product-catalog";
 
@@ -171,7 +172,13 @@ export class AbcQueryDto {
    * to the product's current category, flagged as estimated; "separate" keeps them all in their own row.
    */
   @IsOptional() @IsIn(["current", "separate"]) legacyPolicy?: AbcLegacyPolicy;
+  /**
+   * ECOM-15 (by category): "analytic" (default) classifies each category with its own sales; "tree" consolidates
+   * own sales up the CURRENT hierarchy and classifies only the root categories.
+   */
+  @IsOptional() @IsIn(["analytic", "tree"]) categoryView?: AbcCategoryView;
 }
+export type AbcCategoryView = "analytic" | "tree";
 
 export type AbcDimension = "product" | "customer" | "category";
 export const UNIDENTIFIED_CUSTOMER_LABEL = "Vendas sem cliente identificado";
@@ -212,6 +219,11 @@ type AbcAggregate = {
   unknownCostLines: number;
   unknownCostRevenueCents: number;
 };
+
+const pickAmounts = (a: { orders: number; quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number }) => ({
+  orders: a.orders, quantity: a.quantity, revenueCents: a.revenueCents, marginCents: a.marginCents,
+  unknownCostLines: a.unknownCostLines, unknownCostRevenueCents: a.unknownCostRevenueCents,
+});
 
 const safe = (value: bigint | number | null) => {
   const n = Number(value ?? 0);
@@ -999,6 +1011,44 @@ export class SalesOrdersService {
     const report = await this.abc(orgId, query);
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
     const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+    if (report.tree) {
+      // ECOM-15 tree view: one line per category (depth-first), own and consolidated values side by side; only the
+      // main categories carry a class. The file name and the first column identify the mode.
+      const byRoot = new Map(report.rows.map((r) => [r.categoryId, r]));
+      const names = new Map(report.tree.nodes.map((n) => [n.categoryId, n.name]));
+      const header = [
+        "visao", "posicao", "classe", "nivel", "categoria", "categoria_pai", "situacao",
+        "quantidade_propria", "faturamento_proprio", "margem_propria",
+        "pedidos_consolidados", "quantidade_consolidada", "faturamento_consolidado", "margem_consolidada",
+        "participacao_pct", "acumulado_pct", "faturamento_estimado_categoria_atual", "margem_completa", "faturamento_custo_desconhecido",
+      ];
+      const lines = [
+        header.join(";"),
+        ...report.tree.nodes.map((n) => {
+          const root = n.depth === 0 ? byRoot.get(n.categoryId) : undefined;
+          return [
+            "arvore (hierarquia atual)", root?.rank ?? "", n.depth === 0 ? root?.abcClass ?? "sem contribuição" : "", n.depth + 1, n.name,
+            n.parentId ? names.get(n.parentId) ?? "" : "", n.active ? "ativa" : "inativa",
+            n.own.quantity, money(n.own.revenueCents), money(n.own.marginCents),
+            n.consolidated.orders, n.consolidated.quantity, money(n.consolidated.revenueCents), money(n.consolidated.marginCents),
+            pct(report.total > 0 ? Math.round((n.consolidated.value / report.total) * 10000) / 100 : null), pct(root?.cumulativePct ?? null),
+            n.consolidated.estimatedRevenueCents ? money(n.consolidated.estimatedRevenueCents) : "",
+            n.consolidated.unknownCostLines === 0 ? "sim" : "nao", money(n.consolidated.unknownCostRevenueCents),
+          ].map((v) => csvCell(v)).join(";");
+        }),
+        ...[report.unidentified, report.legacyUnclassified].filter((b) => b !== null).map((b) =>
+          ["arvore (hierarquia atual)", "", "sem classe", "", b!.name, "", "", "", "", "", b!.orders, b!.quantity, money(b!.revenueCents), money(b!.marginCents), "", "", "",
+            b!.marginComplete ? "sim" : "nao", money(b!.unknownCostRevenueCents)].map((v) => csvCell(v)).join(";"),
+        ),
+      ];
+      return {
+        filename: `curva-abc-categorias-arvore-${report.month}-${report.metric}.csv`,
+        csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
+        month: report.month,
+        metric: report.metric,
+        currency: report.currency,
+      };
+    }
     const customer = report.dimension !== "product";
     const category = report.dimension === "category";
     const header = customer
@@ -1168,6 +1218,8 @@ export class SalesOrdersService {
     }
     const metric = query.metric ?? "revenue";
     const dimension = query.dimension ?? "product";
+    const categoryView = query.categoryView ?? "analytic";
+    if (categoryView === "tree" && dimension !== "category") throw new BadRequestException("A visão em árvore existe apenas para a curva por categoria.");
     const valueOf = (r: AbcAggregate) => (metric === "quantity" ? r.quantity : metric === "margin" ? r.marginCents : r.revenueCents);
     const [products, customers, otherCurrencyOrders] = await Promise.all([
       this.abcAggregates(orgId, org.currency, range.start, range.end, "product"),
@@ -1217,10 +1269,12 @@ export class SalesOrdersService {
         })),
         legacy: null,
         legacyUnclassified: null,
+        categoryView: null,
+        tree: null,
       };
     }
     if (dimension === "category") {
-      return this.abcByCategory(orgId, org.currency, range, query.legacyPolicy ?? "current", thresholds, valueOf, base, productTotals, sum);
+      return this.abcByCategory(orgId, org.currency, range, query.legacyPolicy ?? "current", thresholds, valueOf, base, productTotals, sum, categoryView);
     }
     const identified = customers.filter((r) => r.key !== null);
     const anonymous = customers.find((r) => r.key === null) ?? null;
@@ -1248,7 +1302,43 @@ export class SalesOrdersService {
       })),
       legacy: null,
       legacyUnclassified: null,
+      categoryView: null,
+      tree: null,
     };
+  }
+
+  /**
+   * ECOM-15 — tree of categories with own and consolidated values. Distinct orders per category come from the same
+   * attribution as the aggregates (recorded category; legacy sales follow legacyPolicy and are left out of the tree
+   * when they have no category or legacyPolicy is "separate").
+   */
+  private async abcCategoryTree(
+    orgId: string,
+    currency: string,
+    range: { start: Date; end: Date },
+    legacyPolicy: AbcLegacyPolicy,
+    categories: Map<string, { total: AbcAggregate; estimated: AbcAggregate | null }>,
+    valueOf: (r: AbcAggregate) => number,
+  ): Promise<{ nodes: AbcTreeNode[]; reconciles: boolean }> {
+    const [all, pairs] = await Promise.all([
+      this.db.productCategory.findMany({ where: { orgId }, select: { id: true, name: true, parentId: true, active: true } }),
+      this.db.$queryRaw<Array<{ order_id: string; key: string }>>`
+        SELECT DISTINCT o.id AS order_id,
+               CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END AS key
+        FROM "SalesOrder" o
+        JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
+        JOIN "InventoryProduct" p ON p.id = l."productId"
+        LEFT JOIN "InventoryProduct" pp ON pp.id = p."parentId"
+        WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${range.start} AND o."fulfilledAt" < ${range.end}
+          AND o.currency = ${currency}
+          AND (l."categoryCaptured" ${legacyPolicy === "separate" ? Prisma.sql`` : Prisma.sql`OR TRUE`})
+          AND CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END IS NOT NULL`,
+    ]);
+    const ordersOf = new Map<string, Set<string>>();
+    for (const pair of pairs) ordersOf.set(pair.key, (ordersOf.get(pair.key) ?? new Set()).add(pair.order_id));
+    const own = new Map<string, TreeOwn>([...categories].map(([id, e]) => [id, { total: pickAmounts(e.total), estimated: e.estimated ? pickAmounts(e.estimated) : null }]));
+    const nodes = buildAbcTree(all, own, ordersOf, (a) => valueOf({ key: null, label: "", sku: null, ...a }));
+    return { nodes, reconciles: treeReconciles(nodes) };
   }
 
   /**
@@ -1268,6 +1358,7 @@ export class SalesOrdersService {
     base: B,
     productTotals: { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
     sum: (rows: AbcAggregate[]) => { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
+    view: AbcCategoryView = "analytic",
   ) {
     const parts = await this.abcCategoryAggregates(orgId, currency, range.start, range.end);
     const zero = (key: string | null, label: string): AbcAggregate => ({
@@ -1296,12 +1387,22 @@ export class SalesOrdersService {
         categories.set(part.key!, entry);
       }
     }
-    const { total, rows } = classifyAbc([...categories.values()].map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
+    // ECOM-15 tree view: own values (by the category recorded on each sale) consolidated up the CURRENT hierarchy.
+    const tree = view === "tree" ? await this.abcCategoryTree(orgId, currency, range, legacyPolicy, categories, valueOf) : null;
+    const classified =
+      tree === null
+        ? [...categories.values()].map((e) => ({ total: e.total, estimated: e.estimated }))
+        : tree.nodes.filter((n) => n.depth === 0).map((n) => ({
+            total: { key: n.categoryId, label: n.name, sku: null, ...pickAmounts(n.consolidated) } as AbcAggregate,
+            estimated: n.consolidated.estimatedRevenueCents ? ({ key: n.categoryId, label: n.name, sku: null, orders: 0, quantity: 0, revenueCents: n.consolidated.estimatedRevenueCents, marginCents: 0, unknownCostLines: 0, unknownCostRevenueCents: 0 } as AbcAggregate) : null,
+          }));
+    const classifiedBy = new Map(classified.map((e) => [e.total.key as string, e]));
+    const { total, rows } = classifyAbc(classified.map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
     const outside = (bucket: AbcAggregate | null) =>
       bucket
         ? { name: bucket.label, orders: bucket.orders, quantity: bucket.quantity, revenueCents: bucket.revenueCents, marginCents: bucket.marginCents, value: valueOf(bucket), ...integrity(bucket) }
         : null;
-    const groupTotals = sum([...[...categories.values()].map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
+    const groupTotals = sum([...classified.map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
     const legacyPolicyText =
       legacyPolicy === "current"
         ? "Vendas antigas, registradas antes da gravação da categoria, usam a categoria atual do produto e aparecem como estimadas."
@@ -1325,9 +1426,22 @@ export class SalesOrdersService {
         policy:
           "Cada venda usa a categoria gravada na data da venda. Vendas sem categoria entram no total em uma linha própria, sem classe ABC. " +
           legacyPolicyText,
+        // Tree view: sum of the own values of every category = sum of the consolidated values of the roots.
+        hierarchyMatches: tree === null ? null : tree.reconciles,
       },
+      categoryView: view,
+      tree:
+        tree === null
+          ? null
+          : {
+              nodes: tree.nodes,
+              policy:
+                "Visão em árvore: cada venda continua na categoria gravada na data da venda (valor próprio) e é somada às categorias-pai pela hierarquia ATUAL (valor consolidado). " +
+                "A hierarquia não é histórica: se categorias foram reorganizadas, o consolidado reflete a organização de hoje. " +
+                "Apenas as categorias principais recebem classe ABC; pedidos são contados uma única vez em cada nível.",
+            },
       rows: rows.map(({ item, ...row }): AbcReportRow => {
-        const estimated = categories.get(item.key)!.estimated;
+        const estimated = classifiedBy.get(item.key)!.estimated;
         return {
           productId: null, customerId: null, categoryId: item.key, sku: null, name: item.label, orders: item.orders,
           quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...integrity(item),
