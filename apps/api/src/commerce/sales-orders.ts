@@ -634,7 +634,8 @@ export class SalesOrdersService {
               select: {
                 barcode: true, kind: true, binLocation: true,
                 kitComponents: {
-                  orderBy: { componentId: "asc" },
+                  // Stable, readable order for the picker (UUID order would be random).
+                  orderBy: { component: { sku: "asc" } },
                   select: { quantity: true, component: { select: { id: true, sku: true, name: true, barcode: true, binLocation: true } } },
                 },
               },
