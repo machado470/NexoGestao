@@ -39,7 +39,7 @@ import {
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
-import { GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
+import { EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
 import {
   rawMaterialUnit,
   type Product,
@@ -464,12 +464,16 @@ export function InventoryPage() {
                       </h2>
                       <p className={muted}>
                         {p.kind === "KIT" ? "Kit" : p.kind === "RAW_MATERIAL" ? "Matéria-prima" : p.kind === "PARENT" ? "Produto pai" : p.variant || "Produto simples"}
+                        {p.active === false ? (
+                          <span className="ml-2 rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">Inativo</span>
+                        ) : null}
                         {p.barcode ? ` · ${p.barcode}` : ""}
                       </p>
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
                         <GenerateVariantsButton product={p} onSaved={saved} />
+                        <EditProductButton product={p} onSaved={saved} />
                         <Button
                           variant="outline"
                           onClick={() => productForm.start({
@@ -502,6 +506,9 @@ export function InventoryPage() {
                         >
                           Registrar saída do kit
                         </Button>
+                        <div className="justify-self-start">
+                          <EditProductButton product={p} onSaved={saved} />
+                        </div>
                       </div>
                     ) : (
                       <>
@@ -558,6 +565,7 @@ export function InventoryPage() {
                             Saída
                           </Button>
                           <StockAdjustActions product={p} onSaved={saved} />
+                          <EditProductButton product={p} onSaved={saved} />
                         </div>
                       </>
                     )}
@@ -1788,7 +1796,7 @@ export function SalesOrdersPage() {
     void utils.commerce.products.invalidate();
   };
   const sellable = (products.data?.items ?? []).filter(
-    p => p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT"
+    p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT")
   );
   const available = (p: Product) =>
     p.kind === "KIT" ? (p.availableKits ?? 0) : p.onHand - p.reservedQuantity;

@@ -3,6 +3,7 @@ import { Download, Upload } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { Button } from "@/components/ui/button";
+import { AppSelect } from "@/components/app-system";
 import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
@@ -204,6 +205,83 @@ export function GenerateVariantsButton({ product, onSaved }: { product: Product;
           <Field label="Estoque mínimo" inputMode="numeric" value={form.values.min} onChange={e => form.edit("min", e.target.value)} />
         </div>
         <p role="status" className="text-sm">{preview} combinação(ões) serão consideradas.</p>
+      </Editor>
+    </>
+  );
+}
+
+const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+/** ECOM-01 — edita dados de cadastro (nunca SKU, tipo ou saldos); a versão aberta protege contra edição simultânea. */
+export function EditProductButton({ product, onSaved }: { product: Product; onSaved: () => void }) {
+  const update = trpc.commerce.updateProduct.useMutation();
+  const parent = product.kind === "PARENT";
+  const kit = product.kind === "KIT";
+  const raw = product.kind === "RAW_MATERIAL";
+  const form = useCommerceForm(
+    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0" },
+    v => ({
+      id: product.id,
+      expectedVersion: Number(v.version),
+      name: text(v.name, 2, "Nome"),
+      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true) }),
+      ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
+      ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
+      active: v.active === "true",
+    }),
+    payload => update.mutateAsync(payload),
+    onSaved
+  );
+  return (
+    <>
+      <Button
+        variant="outline"
+        onClick={() =>
+          form.start({
+            name: product.name,
+            barcode: product.barcode ?? "",
+            min: String(product.minQuantity),
+            cost: centsInput(product.costCents),
+            sale: centsInput(product.saleCents),
+            active: String(product.active),
+            version: String(product.version),
+          })
+        }
+      >
+        Editar
+      </Button>
+      <Editor form={form} title={`Editar · ${product.sku}`} submitLabel="Salvar alterações">
+        <p className={muted}>
+          SKU, tipo e saldos não são editados aqui. Se outra pessoa salvar antes, a alteração é recusada sem gravar.
+          Produtos inativos ficam fora de novas vendas, compras e reservas, mas continuam no histórico.
+        </p>
+        <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
+        {!parent && !kit ? (
+          <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+        ) : null}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {!parent && !kit && !raw ? (
+            <Field label="Estoque mínimo" inputMode="numeric" value={form.values.min} onChange={e => form.edit("min", e.target.value)} />
+          ) : null}
+          {!parent && !kit ? (
+            <Field label="Custo unitário" inputMode="decimal" value={form.values.cost} onChange={e => form.edit("cost", e.target.value)} />
+          ) : null}
+          {!parent && !raw ? (
+            <Field label="Preço de venda" inputMode="decimal" value={form.values.sale} onChange={e => form.edit("sale", e.target.value)} />
+          ) : null}
+        </div>
+        <label className="grid gap-2 text-sm font-medium">
+          Situação
+          <AppSelect
+            ariaLabel="Situação do produto"
+            value={form.values.active}
+            onValueChange={v => form.edit("active", v)}
+            options={[
+              { value: "true", label: "Ativo" },
+              { value: "false", label: "Inativo (fora de novas operações)" },
+            ]}
+          />
+        </label>
       </Editor>
     </>
   );

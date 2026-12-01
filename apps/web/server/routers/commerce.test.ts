@@ -349,3 +349,17 @@ describe("shipments boundary (ECOM-11)", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("product edit boundary (ECOM-01)", () => {
+  const id = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+  it("is ADMIN-only and never forwards SKU, kind or balances", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).updateProduct({ id, expectedVersion: 0, name: "Novo" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, active: false, version: 1 });
+    await caller.updateProduct({ id, expectedVersion: 0, active: false, sku: "HACK", kind: "KIT", onHand: 999, orgId: "forged" } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe(`/commerce/products/${id}/edit`);
+    expect(JSON.parse(init!.body as string)).toEqual({ expectedVersion: 0, active: false });
+  });
+});

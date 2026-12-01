@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  productUpdateInput,
   shipmentInput,
   pickingQueueSchema,
   productImportPreviewSchema,
@@ -333,6 +334,11 @@ export const commerceRouter = router({
     .input(shipmentInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
+    ),
+  updateProduct: adminProcedure
+    .input(productUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, input))
     ),
   salesAbc: adminProcedure
     .input(

@@ -37,6 +37,8 @@ export const productSchema = productInput
     onHand: z.number().int().min(0),
     reservedQuantity: z.number().int().min(0).default(0),
     damagedQuantity: z.number().int().min(0).default(0),
+    active: z.boolean().default(true),
+    version: z.number().int().min(0).default(0),
     createdAt: z.string(),
   });
 export const productsSchema = z.object({
@@ -709,3 +711,15 @@ export const pickingQueueSchema = z.array(
   })
 );
 export type PickingQueue = z.infer<typeof pickingQueueSchema>;
+
+// ECOM-01 — edição de produto (SKU, tipo e saldos não são editáveis).
+export const productUpdateInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  name: z.string().trim().min(2).max(180).optional(),
+  barcode: z.string().trim().max(64).optional(),
+  minQuantity: z.number().int().min(0).max(1000000000).optional(),
+  costCents: cents.optional(),
+  saleCents: cents.optional(),
+  active: z.boolean().optional(),
+});
