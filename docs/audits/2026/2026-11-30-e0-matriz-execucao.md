@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12/14/04/16)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -46,24 +46,24 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-01 Catálogo | Parcial | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa, barcode, preço/custo. Faltam edição, status, peso/dimensões, categorias, paginação/filtros avançados | — |
 | ECOM-02 Conteúdo/variações | Pendente | Atributos, imagens, geração de combinações, CSV | ECOM-01 |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
-| ECOM-04 Estoque | Parcial | Físico/reservado/disponível, histórico, ajustes com motivo. Faltam depósitos, transferências, inventário | ADR de depósitos |
+| ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
 | ECOM-06 Custos/preços | Parcial | Custo registrado na venda preserva margem histórica; **custo médio ponderado no recebimento (01/12)** e último custo por fornecedor. Falta histórico de custo com vigência e atualização de preços em massa | — |
 | ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta expedição parcial | — |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
-| ECOM-12 Pós-venda | **Parcial — novo em 01/12** | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7). Faltam troca, estoque de avariados, reembolso integrado e documento fiscal de devolução | ECOM-04, ECOM-10 |
+| ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
-| ECOM-16 Dashboard comercial | Pendente | Reusar ABC/pedidos no `/executive-dashboard` após aprovação visual | ECOM-14 |
+| ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Pendente | Margem por SKU calculável; prazo de entrega por fornecedor agora registrado (base para cobertura/reposição) | ECOM-14 |
 | ECOM-19 WMS/lotes | Pendente | Conforme segmento | ECOM-04 |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
-| ECOM-22 Governança | Transversal | Aplicado neste lote: isolamento, papéis, idempotência, concorrência, migração aditiva | — |
+| ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
 Planos comerciais (E1 "quatro planos"): estrutura **existente** — `PlanName` FREE/STARTER/PRO/BUSINESS e
 `default-plan-definitions.ts` (R$ 0/99/199/399). Os preços propostos no Plano §Fase 05 (R$ 129,90/249,90/449,90)
@@ -246,3 +246,68 @@ escuro `#e8772e`/`#6f9be8` sobre `#1c2432` — todos os checks aprovados (CVD Δ
 
 Capturas: [desktop claro](evidencias-ecom05-12/monitor-light-1440.jpg), [desktop escuro](evidencias-ecom05-12/monitor-dark-1440.jpg),
 [mobile claro](evidencias-ecom05-12/monitor-light-390.jpg), [mobile escuro](evidencias-ecom05-12/monitor-dark-390.jpg).
+
+## 9. Lote ECOM-04 — Contagem, avariados e ajustes (01/12/2026)
+
+**Migração aditiva `20261201120000_stock_adjustments`:** `InventoryProduct.damagedQuantity` (CHECK ≥ 0),
+`StockMovement.bucket` (`SELLABLE`/`DAMAGED`) e `stockAdjustmentId` (CHECK de origem única), `StockAdjustment`
+(com `requestHash` SHA-256 do conteúdo) e `StockAdjustmentLine` (saldo anterior e novo, CHECK de diferença).
+
+**Uma só autoridade de estoque:** `onHand` continua sendo o saldo **vendável** e todas as regras existentes
+(`disponível = onHand − reservedQuantity`, CHECK `reserved ≤ onHand`) permanecem. Avariados ficam em
+`damagedQuantity`, fora de `onHand`: nunca entram em reserva, venda ou kit. Toda alteração gera `StockMovement`
+com o saldo afetado.
+
+**Regras:** contagem informa o saldo visto (concorrência otimista) e é recusada se o estoque mudou; nenhuma contagem
+ou marcação deixa reservas sem cobertura; marcar avaria usa somente unidades livres; recuperar e baixar limitam-se ao
+saldo avariado; ajuste é tudo-ou-nada; `entryKey` + `requestHash` tornam o reenvio idempotente, inclusive quando a
+segunda tentativa esperou o lock da primeira (corrigido durante o teste de concorrência). ECOM-12 passa a lançar o
+item devolvido avariado no saldo de avariados.
+
+| Evidência | Resultado |
+|---|---|
+| `stock-adjustments.postgres.spec.ts`: papéis, 401, isolamento, kit/produto de outra empresa recusados, contagem abaixo do reservado (409), saldo desatualizado (409), **replay concorrente → 1 ajuste e 1 movimento**, mesma chave com outro conteúdo (409), **duas contagens concorrentes → 1**, contagem sem diferença sem linhas, **atomicidade multi-item**, avaria limitada às livres, **avariado não reservável**, **baixas concorrentes → 1**, recuperação, contagem de avariados, CHECKs do banco | 3 cenários, 5/5 execuções |
+| `sales-returns.postgres.spec.ts` atualizado: avariado devolvido entra em `damagedQuantity` com movimento `DAMAGED` | 4/4 |
+| Navegador (390px): contagem abaixo do reservado bloqueada com mensagem; contagem válida; marcação de 3 avariados | CABO 32 → 29 vendável e 1 → 4 avariado; par de movimentos −3 vendável / +3 avariado no histórico |
+| `/inventory` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom04-16/responsividade-inventory.json)) |
+
+## 10. Lote ECOM-16 — Indicadores comerciais (prévia para aprovação, 01/12/2026)
+
+`GET /commerce/insights?month=AAAA-MM` e página `/commercial-insights`, sem migração. **Não altera o
+`/executive-dashboard`**, cuja evolução depende de protótipo e aprovação do proprietário (Plano §Fase 03).
+
+**Cada indicador tem sua própria data e nunca é somado aos outros:** registradas (não canceladas, `createdAt`),
+canceladas (`canceledAt`), expedidas (`fulfilledAt`), recebidas (`Payment.paidAt` somente de cobranças originadas de
+pedidos de venda — cobranças de serviço e assinatura ficam fora — com estornos à parte), devolvidas (`SalesReturn.createdAt`,
+vendável × avariado, crédito sugerido) e compras recebidas. Estoque é fotografia atual ao custo, vendável e avariado
+separados (matéria-prima em milésimos). ABC reutilizada, líquida de devoluções. Dias futuros do mês vêm `null`;
+mês sem dados mostra estado vazio explícito, sem barras de zero. Paleta das séries é a mesma validada no ECOM-14.
+
+| Evidência | Resultado |
+|---|---|
+| `commercial-insights.postgres.spec.ts`: virada de mês no fuso local, pedido registrado em outubro e expedido em novembro, pagamento de cobrança de serviço excluído, estorno, devolução, outra moeda, compras, dias futuros `null`, valor de matéria-prima, ABC líquida, isolamento, mês inválido | 6/6, repetido 3× |
+| Conferência manual no navegador com empresa fictícia | Registradas R$ 567,40 (3 pedidos), canceladas R$ 37,80, expedidas R$ 497,60 (22 un.), recebidas R$ 428,60, devolvidas R$ 56,70 (2 vendáveis, 1 avariada), avariado ao custo R$ 36,00 |
+| `/commercial-insights` 320–1920 × claro/escuro | 0 px de rolagem horizontal; tooltip por hover e teclado; sem erros de console ([JSON](evidencias-ecom04-16/responsividade-insights.json)) |
+
+### Validação completa após os lotes ECOM-04/16
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| Migrações: 103 aplicadas do zero em banco limpo, `migrate status` atualizado, drift 0 (3 bancos) e migrações × schema 0 | OK |
+| API (unitários + 15 suítes PostgreSQL) | 231 suítes, 2002 testes |
+| Web | 152 arquivos, 1481 testes |
+| Integração real (PG + Redis), APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+Capturas (dados fictícios): indicadores [desktop claro](evidencias-ecom04-16/insights-light-1440.jpg),
+[desktop escuro](evidencias-ecom04-16/insights-dark-1440.jpg), [mobile claro](evidencias-ecom04-16/insights-light-390.jpg),
+[mobile escuro](evidencias-ecom04-16/insights-dark-390.jpg), [mês sem dados](evidencias-ecom04-16/insights-empty-month-1920.jpg);
+estoque [desktop claro](evidencias-ecom04-16/inventory-light-1440.jpg), [desktop escuro](evidencias-ecom04-16/inventory-dark-1440.jpg),
+[mobile claro](evidencias-ecom04-16/inventory-light-390.jpg), [mobile escuro](evidencias-ecom04-16/inventory-dark-390.jpg),
+[contagem abaixo do reservado](evidencias-ecom04-16/inventory-count-reserved-390.jpg).
+
+**Para a aprovação visual do proprietário:** conferir `/commercial-insights` (hierarquia dos quatro cartões, textos de
+definição, gráfico diário e cartões de estoque/ABC) e decidir se e como os componentes entram no `/executive-dashboard`.
+
+**Rollback:** reverter os commits; a migração ECOM-04 é aditiva. Antes de remover `damagedQuantity` em um banco com
+uso, reconciliar avariados existentes (não descartar histórico de movimentações).

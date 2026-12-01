@@ -401,6 +401,10 @@ PR #1246 mergeada na `main` (`2a7f6fa`).
 | ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
 | ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
 | ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
+| ECOM-04 Contagem, avariados e ajustes | Validado localmente | Mesma autoridade (`onHand` vendável, `damagedQuantity` avariado); ajustes nunca descobrem reservas; contagem com concorrência otimista; devoluções avariadas entram no saldo de avariados |
+| ECOM-16 Indicadores comerciais (prévia `/commercial-insights`) | Validado localmente · **aguarda aprovação visual** | Registradas, expedidas, recebidas e devolvidas por datas próprias; série diária real; estoque vendável × avariado; ABC. Não altera o `/executive-dashboard` |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Próximo lote recomendado: ECOM-16 (indicadores comerciais no dashboard reutilizando monitor e ABC, após aprovação visual) e ECOM-04 (ajuste de inventário/contagem e estoque de avariados), além do ADR de contas a pagar.
+Detalhes e evidências: §9–10 da matriz. Validação completa após ECOM-04/16: typecheck, build, 103 migrações do zero sem drift, API 2002 testes, Web 1481 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): ECOM-02 (atributos e variações com importação CSV validada) e ECOM-18 (cobertura de estoque e sugestão de reposição explicável usando prazo do fornecedor e vendas expedidas). Dependem de decisão do proprietário: integração dos indicadores ao `/executive-dashboard`, ADR de contas a pagar, marketplace piloto (ECOM-08/09) e provedor fiscal (ECOM-10).
