@@ -49,6 +49,7 @@ function RefundModal({ orderId, money, onClose }: { orderId: string; money: (c: 
   const openSessions = trpc.pos.sessions.useQuery({ status: "OPEN" }, { retry: false });
   const registerReturn = trpc.pos.registerReturn.useMutation();
   const refund = trpc.pos.refund.useMutation();
+  const utils = trpc.useUtils();
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [condition, setCondition] = useState<"SELLABLE" | "DAMAGED">("SELLABLE");
   const [returnReason, setReturnReason] = useState("");
@@ -107,6 +108,12 @@ function RefundModal({ orderId, money, onClose }: { orderId: string; money: (c: 
       setRefundKey(key("refund"));
       setNotice(method === "CASH" ? "Reembolso em dinheiro registrado e descontado do caixa." : "Reembolso registrado; aguardando confirmação manual da operação no banco/operadora.");
       void info.refetch();
+      // Other views depend on it: pending queue, cash summaries and Finance totals.
+      void utils.pos.pendingRefunds.invalidate();
+      void utils.pos.sessionReport.invalidate();
+      void utils.pos.sessions.invalidate();
+      void utils.pos.currentSession.invalidate();
+      void utils.finance.charges.receivedByOrigin.invalidate();
     } catch (err) {
       setError(errorText(err, "O reembolso não foi registrado."));
     }
@@ -203,6 +210,7 @@ function RefundModal({ orderId, money, onClose }: { orderId: string; money: (c: 
 export function PendingRefundsSection({ money }: { money: (c: number | null | undefined) => string }) {
   const { timezone } = useOrganizationLocale();
   const pending = trpc.pos.pendingRefunds.useQuery(undefined, { retry: false });
+  const utils = trpc.useUtils();
   const confirm = trpc.pos.confirmRefund.useMutation();
   const cancel = trpc.pos.cancelRefund.useMutation();
   const [detail, setDetail] = useState<Record<string, string>>({});
@@ -216,6 +224,7 @@ export function PendingRefundsSection({ money }: { money: (c: number | null | un
         await cancel.mutateAsync({ refundId: id, reason: detail[id].trim() });
       }
       void pending.refetch();
+      void utils.finance.charges.receivedByOrigin.invalidate();
     } catch (err) {
       setError(errorText(err, "Não foi possível atualizar o reembolso."));
     }
@@ -252,6 +261,7 @@ export function ReverseMovementButton({ movementId, label, onDone }: { movementI
   const [entryKey, setEntryKey] = useState(() => key("rev"));
   const [error, setError] = useState("");
   const reverse = trpc.pos.reverseMovement.useMutation();
+  const utils = trpc.useUtils();
   const submit = async () => {
     setError("");
     if (reason.trim().length < 3) return setError("Informe o motivo do estorno.");
@@ -260,6 +270,7 @@ export function ReverseMovementButton({ movementId, label, onDone }: { movementI
       setOpen(false);
       setReason("");
       setEntryKey(key("rev"));
+      void utils.pos.currentSession.invalidate();
       onDone();
     } catch (err) {
       setError(errorText(err, "O estorno não foi registrado."));
