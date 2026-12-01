@@ -1807,6 +1807,7 @@ model SalesOrder {
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
   @@index([orgId, status, createdAt])
+  @@index([orgId, status, fulfilledAt])
   @@index([orgId, createdAt])
 }
 
