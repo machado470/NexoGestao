@@ -1,3 +1,4 @@
+import {SalesMonitorController,SalesMonitorService} from "./sales-monitor";
 import {PurchasesController,PurchasesService} from "./purchases";
 import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
@@ -11,7 +12,7 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
   imports: [PrismaModule,QuotasModule,FinanceModule],
-  controllers: [PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  controllers: [SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}
