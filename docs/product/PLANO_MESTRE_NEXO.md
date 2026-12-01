@@ -449,4 +449,17 @@ PR #1250 mergeada na `main` (`7bc4244`).
 
 Validação após o último commit de código: typecheck, build, 110 migrações do zero sem drift, API 243 suítes/2074 testes, Web 1509 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): campos de categoria e embalagem no formulário de novo produto, foto da categoria na linha do pedido (se o histórico por categoria precisar ser imutável) e marca do produto. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto e provedor fiscal.
+PR #1251 mergeada na `main` (`3b1cef1`).
+
+**Lote de 06/12/2026** (branch `claude/plano-mestre-catalog-form-brand`, detalhes na §21 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-15 Categoria gravada na venda | Validado localmente | Trigger grava e imutabiliza a categoria da época; sem preenchimento retroativo; vendas antigas sem registro separadas das vendas novas sem categoria (estimadas pela categoria atual ou em linha própria); conciliação mantida |
+| ECOM-01 Marca de produto | Validado localmente | Mesmo padrão das categorias (serviço base compartilhado), FK composta, auditoria, CSV pelo nome |
+| ECOM-01 Formulário de novo produto | Validado localmente | Categoria, marca e embalagem opcionais; padrão de SKU do formulário corrigido (era ignorado pelo navegador) |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 112 migrações do zero sem drift, API 245 suítes/2081 testes, Web 1512 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): curva ABC por marca (sobre o mesmo snapshot, se a marca também precisar ser histórica), campos de categoria/marca/embalagem na criação de kits e hierarquia opcional de categorias. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto e provedor fiscal.
