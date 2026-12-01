@@ -1,17 +1,42 @@
 ---
-status: proposed
+status: accepted
 owner: nexogestao
 last_reviewed: 2026-12-01
-source_of_truth: false
+source_of_truth: true
 supersedes:
 ---
 
-# ADR 0005 — Integração financeira do PDV (proposta, aguardando aprovação)
+# ADR 0005 — Integração financeira do PDV (aceita: opção C em duas fases)
 
-> **Estado: PROPOSTA.** Nenhuma mudança de arquitetura financeira foi feita. Até a aprovação do proprietário, ficam
-> bloqueadas: alterações em `Charge`, `Payment`, `PaymentRefund`, KPIs e carteira do Finance, e qualquer escrita do PDV
-> no Finance. O único item já implementado (§26 da matriz) é uma **guarda**: o banco e o serviço recusam cobrança
-> vinculada a venda do PDV, para que a receita nunca seja contada duas vezes enquanto esta decisão não sai.
+> **Estado: ACEITA em 01/12/2026** pelo proprietário — opção **C em duas fases**.
+> **Fase 1: implementada** (matriz §27): recebimentos do PDV compostos em leitura nos relatórios do Finance e no
+> resultado mensal, com origem identificada e sem dupla contagem; reembolsos compensatórios imutáveis e estornos de
+> lançamento de caixa, autorizados por ADMIN/MANAGER; dinheiro só de caixa aberto; Pix/cartão/transferência com
+> confirmação manual explícita.
+> **Fase 2: NÃO iniciada** — razão de recebimentos no Finance, backfill e conciliação com adquirentes continuam
+> bloqueados até novo lote autorizado. `Charge`, `Payment` e `PaymentRefund` permanecem inalterados.
+>
+> Histórico: proposta no §26 (01/12/2026), com a guarda que impede cobrança de venda do PDV.
+
+## Decisões do proprietário (01/12/2026)
+
+| Pergunta | Decisão |
+|---|---|
+| Opção | C em duas fases; implementar somente a Fase 1 agora |
+| Autorização de reembolso e estorno | Somente ADMIN/MANAGER |
+| Reembolso em dinheiro | Exige sessão de caixa **aberta**; o valor sai do esperado daquele caixa |
+| Limites | Nunca acima do valor devolvido nem do pago na forma original |
+| Pix/cartão | Conciliação manual com confirmação pendente explícita |
+| Resultado mensal | Inclui os recebimentos do PDV, sem dupla contagem |
+
+## Implementação da Fase 1
+
+| Item | Como |
+|---|---|
+| Composição no Finance | `posReceiptTotals`/`posReceiptsByMonth` (somente leitura) em `/finance/overview` (`posReceipts`, `receivedByOrigin`, `totalReceivedAmountCents`), `/finance/charges/revenue-by-month` (`pos*`, `totalNetAmountCents`) e `/expenses/monthly-result` (totais combinados + `revenueByOrigin`). Campos existentes das cobranças mantêm o significado |
+| Reembolso | `PosRefund` ligado a uma `SalesReturn` (estoque pela rotina de devolução existente); limites por devolução e por forma no serviço e em trigger com lock da venda; dinheiro `CONFIRMED` na hora e descontado do caixa; demais formas `PENDING_CONFIRMATION` → `CONFIRMED`/`CANCELED` uma única vez |
+| Estorno de caixa | `CashMovement` `REVERSAL` referenciando o lançamento original (único), mesmo valor, sessão aberta, sem deixar a gaveta negativa; `nexo_cash_expected` considera estornos e reembolsos em dinheiro |
+| Reconhecimento | Recebido do PDV pela data do pagamento; reembolso pela data de confirmação; pendentes informados e não deduzidos |
 
 ## Contexto
 
@@ -103,7 +128,7 @@ com chave única por documento (impossível lançar duas vezes). KPIs passam a l
 | Dinheiro em espécie conciliado na sessão | Esperado calculado pelo banco, contagem cega, diferença registrada |
 | Isolamento | FKs compostas `(id, orgId)`; `orgId` nunca vem do cliente |
 
-## Decisões pedidas ao proprietário
+## Decisões que foram pedidas ao proprietário (respondidas acima)
 
 1. Aprovar a opção (recomendada: C em duas fases) ou escolher A/B.
 2. Política de reembolso no balcão: quem pode autorizar (gerente?), limites, e se reembolso em dinheiro exige caixa
@@ -111,9 +136,10 @@ com chave única por documento (impossível lançar duas vezes). KPIs passam a l
 3. Formas de pagamento a conciliar e se haverá cadastro de taxas/prazos por adquirente (sem integração paga).
 4. Se a receita do PDV deve aparecer no resultado mensal já na Fase 1.
 
-## Consequências enquanto proposta
+## Consequências
 
-- Recebimentos do PDV continuam apenas no caixa; o Financeiro não os mostra.
-- Devolução de venda do PDV devolve estoque e registra o crédito sugerido (ECOM-12), mas o reembolso não é lançado no
-  caixa nem no Finance.
-- Cobrança de venda do PDV é recusada (guarda), mesmo quando a venda tem cliente identificado.
+- Fase 1 (atual): o Financeiro mostra os recebimentos do PDV por origem e os inclui no resultado mensal; devoluções do
+  PDV podem ter reembolso compensatório; lançamentos de caixa errados são estornados por compensação.
+- Cobrança de venda do PDV continua recusada (guarda), mesmo com cliente identificado.
+- Fase 2 (pendente): razão único de recebimentos, conciliação com extratos/repasses e taxas; até lá, a conciliação de
+  Pix/cartão é manual (confirmação explícita).
