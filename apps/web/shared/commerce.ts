@@ -239,6 +239,8 @@ const salesOrderBase = z.object({
   canceledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+  /** ECOM-07: optimistic version for editing open orders. */
+  version: z.number().int().min(0).default(0),
 });
 export const salesOrderChargeInput = z.object({
   id: z.string().uuid(),
@@ -982,4 +984,60 @@ export const stockAgingSchema = z.object({
   ),
 });
 export type StockAging = z.infer<typeof stockAgingSchema>;
+
+// ECOM-07 — edição de pedido aberto (prévia sem gravação e confirmação idempotente com versão).
+export const salesOrderEditInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitPriceCents: cents.optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+  discountCents: cents.optional(),
+  notes: z.string().max(1000).optional(),
+});
+const editTotals = z.object({ subtotalCents: cents, discountCents: cents, shippingCents: cents, totalCents: cents });
+export const salesOrderEditPreviewSchema = z.object({
+  orderId: z.string().uuid(),
+  version: z.number().int().min(0),
+  editable: z.boolean(),
+  blockers: z.array(z.string()),
+  changed: z.boolean(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      change: z.enum(["ADDED", "REMOVED", "CHANGED", "UNCHANGED"]),
+      quantityBefore: z.number().int().nullable(),
+      quantityAfter: z.number().int().nullable(),
+      unitPriceBefore: cents.nullable(),
+      unitPriceAfter: cents.nullable(),
+      totalBefore: cents.nullable(),
+      totalAfter: cents.nullable(),
+    })
+  ),
+  stock: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      reservedBefore: z.number().int().min(0),
+      reservedAfter: z.number().int().min(0),
+      delta: z.number().int(),
+      available: z.number().int(),
+      sufficient: z.boolean(),
+    })
+  ),
+  totals: z.object({ before: editTotals, after: editTotals }),
+  notes: z.object({ before: z.string().nullable(), after: z.string().nullable() }),
+  policy: z.string(),
+});
+export type SalesOrderEditPreview = z.infer<typeof salesOrderEditPreviewSchema>;
 

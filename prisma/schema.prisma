@@ -25,6 +25,7 @@ model Organization {
   productImports ProductImport[]
   productCategories ProductCategory[]
   productBrands ProductBrand[]
+  salesOrderEdits SalesOrderEdit[]
   productCostRevisions ProductCostRevision[]
   productPriceRevisions ProductPriceRevision[]
   shipments Shipment[]
@@ -1851,6 +1852,9 @@ model SalesOrder {
   canceledAt       DateTime?
   canceledByUserId String?
   cancelReason     String?
+  /// ECOM-07: versão para concorrência otimista na edição do pedido aberto.
+  version          Int              @default(0)
+  edits            SalesOrderEdit[]
   org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   customer         Customer?        @relation(fields: [customerId, orgId], references: [id, orgId], onDelete: Restrict)
   lines            SalesOrderLine[]
@@ -1865,6 +1869,26 @@ model SalesOrder {
   @@index([orgId, status, createdAt])
   @@index([orgId, status, fulfilledAt])
   @@index([orgId, createdAt])
+}
+
+/// ECOM-07 — edição de pedido aberto: uma linha por edição confirmada (idempotência pela chave e histórico do que mudou).
+model SalesOrderEdit {
+  id           String     @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  fromVersion  Int
+  toVersion    Int
+  summary      Json
+  actorUserId  String
+  createdAt    DateTime   @default(now())
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder   @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([orgId, entryKey])
+  @@unique([salesOrderId, toVersion])
+  @@index([orgId, salesOrderId])
 }
 
 model SalesOrderLine {

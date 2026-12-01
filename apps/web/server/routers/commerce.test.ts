@@ -655,3 +655,31 @@ describe("margin integrity boundary", () => {
     expect(old.rows[0]).toMatchObject({ marginComplete: true, unknownCostRevenueCents: 0 });
   });
 });
+
+describe("sales order edit boundary (ECOM-07)", () => {
+  const id = "4b5c6d7e-8f9a-4b0c-9d1e-2f3a4b5c6d7e";
+  const plan = {
+    orderId: id, version: 0, editable: true, blockers: [], changed: true, policy: "p",
+    lines: [{ productId: id, sku: "CABO", name: "Cabo", change: "CHANGED", quantityBefore: 2, quantityAfter: 4, unitPriceBefore: 1000, unitPriceAfter: 900, totalBefore: 2000, totalAfter: 3600 }],
+    stock: [{ productId: id, sku: "CABO", name: "Cabo", reservedBefore: 2, reservedAfter: 4, delta: 2, available: 10, sufficient: true }],
+    totals: { before: { subtotalCents: 2000, discountCents: 0, shippingCents: 0, totalCents: 2000 }, after: { subtotalCents: 3600, discountCents: 0, shippingCents: 0, totalCents: 3600 } },
+    notes: { before: null, after: null },
+  };
+  it("is ADMIN-only, never forwards orgId and validates the plan", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(plan);
+    await caller.previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 4, unitPriceCents: 900 }], orgId: "forged" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/sales-orders/${id}/edit/preview`);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, lines: [{ productId: id, quantity: 4, unitPriceCents: 900 }] });
+    fetch.mockReset();
+    for (const bad of [{ lines: [] }, { lines: [{ productId: id, quantity: 0 }] }, { lines: [{ productId: "x", quantity: 1 }] }]) {
+      await expect(caller.previewSalesOrderEdit({ id, expectedVersion: 0, ...(bad as any) })).rejects.toThrow();
+    }
+    await expect(caller.editSalesOrder({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] } as any)).rejects.toThrow(); // entryKey required
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue({ ...plan, stock: [{ ...plan.stock[0], reservedAfter: -1 }] });
+    await expect(caller.previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] })).rejects.toThrow();
+  });
+});

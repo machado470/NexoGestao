@@ -41,6 +41,7 @@ import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
+import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -1689,9 +1690,15 @@ function SalesOrderDetail({
                     Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
                   </p>
                 ) : (
-                  <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
-                    Cancelar pedido
-                  </Button>
+                  <>
+                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
+                    {!order.charges.some(c => c.status !== "CANCELED") ? (
+                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
+                    ) : null}
+                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                      Cancelar pedido
+                    </Button>
+                  </>
                 )}
               </div>
             )

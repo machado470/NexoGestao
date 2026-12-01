@@ -27,6 +27,8 @@ import {
   shipmentInput,
   pickingQueueSchema,
   kitCostSchema,
+  salesOrderEditInput,
+  salesOrderEditPreviewSchema,
   stockAgingInput,
   stockAgingSchema,
   priceHistorySchema,
@@ -400,6 +402,16 @@ export const commerceRouter = router({
       .object({ filename: z.string().regex(/^estoque-parado-(30|60|90|180)d\.csv$/), csv: z.string() })
       .parse(await read(ctx, `stock-aging/export?${stockAgingParams(input)}`))
   ),
+  previewSalesOrderEdit: adminProcedure
+    .input(salesOrderEditInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderEditPreviewSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit/preview`, input))
+    ),
+  editSalesOrder: adminProcedure
+    .input(salesOrderEditInput.extend({ entryKey: z.string().min(8).max(100) }))
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit`, input))
+    ),
   kitCost: adminProcedure
     .input(z.object({ kitId: z.string().uuid(), at: z.string().datetime().optional() }))
     .query(async ({ ctx, input }) =>
