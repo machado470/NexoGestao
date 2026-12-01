@@ -55,4 +55,25 @@ describe("POS boundary (ECOM-20)", () => {
     await caller.products({ q: "Cabo & fio" });
     expect(fetch.mock.calls.at(-1)![1]).toBe("/commerce/pos/products?q=Cabo+%26+fio");
   });
+
+  it("looks up customers with minimal data and validates the non-fiscal receipt (§26)", async () => {
+    const caller = posRouter.createCaller(context("STAFF"));
+    await expect(caller.customers({ q: "a" })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue([{ id, name: "Ana", phoneHint: "final 1234" }]);
+    expect((await caller.customers({ q: "Ana & Cia" }))[0].phoneHint).toBe("final 1234");
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/pos/customers?q=Ana+%26+Cia");
+    await expect(posRouter.createCaller(context("VIEWER")).receipt({ orderId: id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const receipt = {
+      receiptNumber: "PDV-5B6C7D8E", orderId: id, issuedAt: "2026-12-01T12:00:00Z", organizationName: "Loja fictícia", operatorName: null, sessionId: id,
+      customerName: null, currency: "BRL", lines: [{ sku: "A", name: "A", quantity: 1, unitPriceCents: 100, totalCents: 100, returnedQuantity: 0 }],
+      subtotalCents: 100, discountCents: 0, totalCents: 100, payments: [{ method: "PIX", amountCents: 100, tenderedCents: null, changeCents: 0 }], changeCents: 0,
+      hasReturns: false, notice: "Documento sem valor fiscal.",
+    };
+    fetch.mockResolvedValue(receipt);
+    expect((await caller.receipt({ orderId: id })).receiptNumber).toBe("PDV-5B6C7D8E");
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/pos/sales/${id}/receipt`);
+    fetch.mockResolvedValue({ ...receipt, receiptNumber: "NFCE-123" });
+    await expect(caller.receipt({ orderId: id })).rejects.toThrow();
+  });
 });

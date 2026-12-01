@@ -1665,6 +1665,8 @@ function SalesOrderDetail({
               <Link href="/finances" className="inline-flex min-h-11 items-center underline">
                 Acompanhar no Financeiro
               </Link>
+            ) : order.channel === "POS" ? (
+              <p className={muted}>Venda do PDV: recebida no caixa. Não gera cobrança no Financeiro.</p>
             ) : order.status !== "CANCELED" ? (
               order.customer ? (
                 <Button variant="outline" disabled={busy} onClick={() => chargeForm.start()}>

@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { FormModal } from "@/components/app-modal-system";
 import { AppEmptyState, AppPageShell, AppSelect } from "@/components/app-system";
 import { AppPageHeader } from "@/components/internal-page-system";
-import type { CashSession, PosPaymentMethod, PosProduct } from "@shared/pos";
+import type { CashSession, PosCustomer, PosPaymentMethod, PosProduct } from "@shared/pos";
+import { PosReceiptButton } from "./PosReceipt";
 import { addToCart, cartTotals, centsInput, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
@@ -92,6 +93,7 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
   const [entryKey, setEntryKey] = useState(() => key("sale"));
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<{ totalCents: number; changeCents: number; orderId: string } | null>(null);
+  const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const products = trpc.pos.products.useQuery({ q: search }, { enabled: search.trim().length > 0, retry: false });
   const sell = trpc.pos.sell.useMutation();
@@ -139,11 +141,13 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
         entryKey,
         expectedCurrency: currency,
         ...(discountCents > 0 ? { discountCents } : {}),
+        ...(customer ? { customerId: customer.id } : {}),
         lines: cart.map(l => ({ productId: l.productId, quantity: l.quantity })),
         payments: settled.payload,
       });
       setReceipt({ totalCents: r.order.totalCents, changeCents: r.payments.reduce((n, p) => n + p.changeCents, 0), orderId: r.order.id });
       setCart([]);
+      setCustomer(null);
       setDiscount("0,00");
       setPayments([{ method: "CASH", amount: "", tendered: "" }]);
       setEntryKey(key("sale"));
@@ -158,7 +162,8 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
       <h2 id="pos-sale" className="text-lg font-semibold">Venda</h2>
       {receipt ? (
         <p role="status" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2">
-          Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.
+          Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.{" "}
+          <PosReceiptButton orderId={receipt.orderId} label="Imprimir comprovante" />
         </p>
       ) : null}
       <form onSubmit={e => void onSearch(e)} className="flex min-w-0 flex-wrap items-end gap-2" role="search">
@@ -205,6 +210,7 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
           ))}
         </ul>
       )}
+      <CustomerPicker value={customer} onChange={setCustomer} />
       {supervisor ? (
         <label className="grid max-w-xs gap-1 text-sm font-medium">
           Desconto da venda
@@ -256,6 +262,48 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
       </Button>
       <p className={muted}>A venda baixa o estoque na hora e fica nos pedidos de venda (canal PDV). Sem emissão de nota fiscal.</p>
     </section>
+  );
+}
+
+/** §26 — cliente opcional: busca por nome ou telefone (mín. 2 caracteres), somente clientes ativos, dados mínimos. */
+function CustomerPicker({ value, onChange }: { value: PosCustomer | null; onChange: (c: PosCustomer | null) => void }) {
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const found = trpc.pos.customers.useQuery({ q: search }, { enabled: search.length >= 2, retry: false });
+  if (value) {
+    return (
+      <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm" aria-label="Cliente da venda">
+        <span className="min-w-0 break-words">Cliente: <strong>{value.name}</strong>{value.phoneHint ? ` (${value.phoneHint})` : ""}</span>
+        <Button variant="outline" onClick={() => onChange(null)}>Remover cliente</Button>
+      </p>
+    );
+  }
+  return (
+    <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+      <summary className="cursor-pointer text-sm font-medium">Cliente (opcional)</summary>
+      <form className="mt-2 flex min-w-0 flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); setSearch(q.trim()); }}>
+        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
+          Nome ou telefone
+          <Input value={q} maxLength={120} onChange={e => setQ(e.target.value)} />
+        </label>
+        <Button type="submit" variant="outline" disabled={q.trim().length < 2}>Buscar cliente</Button>
+      </form>
+      {search.length >= 2 && found.data ? (
+        found.data.length === 0 ? (
+          <p className={`${muted} mt-2`}>Nenhum cliente ativo encontrado. A venda pode seguir sem cliente.</p>
+        ) : (
+          <ul className="mt-2 grid min-w-0 gap-2" aria-label="Clientes encontrados">
+            {found.data.map(c => (
+              <li key={c.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] p-2 text-sm">
+                <span className="min-w-0 break-words">{c.name}{c.phoneHint ? <span className={muted}> · {c.phoneHint}</span> : null}</span>
+                <Button variant="outline" aria-label={`Selecionar ${c.name}`} onClick={() => { onChange(c); setQ(""); setSearch(""); }}>Selecionar</Button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      {found.isError ? <p role="alert" className="mt-2 text-sm text-[var(--danger)]">Não foi possível buscar clientes.</p> : null}
+    </details>
   );
 }
 
@@ -411,6 +459,16 @@ function SessionsSection({ money }: { money: (c: number | null | undefined) => s
       <FormModal open={selected !== null} onOpenChange={o => { if (!o) setSelected(null); }} title="Relatório do caixa" footer={<Button variant="outline" onClick={() => setSelected(null)}>Fechar</Button>}>
         {report.isLoading ? <p role="status">Carregando…</p> : null}
         {report.data?.cash ? <CashSummary session={report.data} money={money} /> : null}
+        {report.data?.sales?.length ? (
+          <ul aria-label="Vendas da sessão" className="mt-3 space-y-2 text-sm">
+            {report.data.sales.map(v => (
+              <li key={v.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words">{when(v.createdAt)} · {money(v.totalCents)}{v.customerName ? ` · ${v.customerName}` : ""}</span>
+                <PosReceiptButton orderId={v.id} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {report.data?.movements?.length ? (
           <ul aria-label="Lançamentos" className="mt-3 space-y-1 text-sm">
             {report.data.movements.map(m => (
