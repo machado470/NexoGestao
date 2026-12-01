@@ -37,14 +37,14 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
-| ECOM-01 Catálogo | Parcial | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa, barcode, preço/custo. Faltam edição, status, peso/dimensões, categorias, paginação/filtros avançados | — |
-| ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | ECOM-01 (edição) |
+| ECOM-01 Catálogo | Parcial — **edição e situação novas em 02/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa com bloqueios (§14). Faltam peso/dimensões, categorias/marca, imagens, colunas configuráveis e modo básico/avançado | — |
+| ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | — |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
@@ -403,7 +403,7 @@ Capturas (dados fictícios): [importação com erros](evidencias-ecom02-11/impor
 [pedido parcial](evidencias-ecom02-11/order-partial-dark-390.jpg), [separação desktop claro](evidencias-ecom02-11/picking-light-1440.jpg),
 [separação desktop escuro](evidencias-ecom02-11/picking-dark-1440.jpg).
 
-### Validação completa da branch (após o último commit de código)
+### Validação após ECOM-02/11 (números finais da branch na §14)
 
 | Verificação | Resultado |
 |---|---|
@@ -415,3 +415,35 @@ Capturas (dados fictícios): [importação com erros](evidencias-ecom02-11/impor
 
 **Rollback:** reverter os commits; migrações aditivas. Antes de remover `shippedQuantity`/`Shipment` em banco com uso,
 reconciliar reservas divididas e movimentações de envio (não apagar histórico).
+
+## 14. Lote ECOM-01 — Edição de produto e situação ativa/inativa (02/12/2026)
+
+**Migração aditiva `20261202120000_product_status_version`:** `InventoryProduct.active` (padrão `true`) e `version`
+(CHECK ≥ 0), índice por empresa e situação. Produtos existentes permanecem ativos.
+
+**Regras:** `POST /commerce/products/:id/edit` altera somente nome, código de barras, mínimo, custo, preço e situação;
+SKU, tipo, produto pai e saldos são imutáveis (campos extras recusados pelo contrato) e as regras por tipo são as do
+cadastro. Concorrência otimista por `version` (o segundo editor recebe 409 sem gravar); edição sem mudança não
+altera versão. Cada alteração grava o `AuditEvent` **existente** (`INVENTORY_PRODUCT_UPDATED`, antes/depois) na mesma
+transação. Inativação é recusada com unidades reservadas, compra aberta a receber ou variações ativas. Inativos ficam
+fora de novas vendas, compras, reservas de O.S., kits e geração de variações; contagens e ajustes continuam possíveis.
+
+| Evidência | Resultado |
+|---|---|
+| `product-catalog.postgres.spec.ts` (+2 cenários): contrato recusa SKU/saldo, papéis, isolamento, **dois editores na mesma versão → 1**, auditoria antes/depois, edição sem mudança, regras do pai, bloqueios de inativação (reserva, variações ativas), **portões em venda, compra e reserva de O.S.**, reativação | 11/11, repetido 3× |
+| Suíte Commerce completa | 14 suítes, 92 testes |
+| Navegador: inativar produto com reserva (recusado com motivo), editar preço e inativar outro (selo "Inativo"), seletor de novo pedido sem o inativo | Conferido; `AuditEvent` com `saleCents 650→750` e `active true→false` |
+| `/inventory` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom02-11/responsividade-edit.json)) |
+
+Capturas: [inativação recusada](evidencias-ecom02-11/edit-refused-390.jpg), [produto inativo](evidencias-ecom02-11/edit-inactive-390.jpg),
+[estoque desktop escuro](evidencias-ecom02-11/edit-inventory-dark-1440.jpg).
+
+### Validação final da branch (após o último commit de código)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| 106 migrações do zero, `migrate status` atualizado, drift 0 (3 bancos), migrações × schema 0 | OK |
+| API (unitários + 18 suítes PostgreSQL) | 234 suítes, 2022 testes |
+| Web | 152 arquivos, 1485 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |

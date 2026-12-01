@@ -416,8 +416,9 @@ PR #1247 mergeada na `main` (`a11ad4f`). Dependem de decisão do proprietário: 
 |---|---|---|
 | ECOM-02 Variações por atributos e importação/exportação CSV | Validado localmente | Prévia obrigatória, tudo-ou-nada, só produtos novos e nunca saldos; exportação protegida contra injeção de fórmulas; combinações idempotentes |
 | ECOM-11 Fila de separação e envios parciais | Validado localmente | Caminho único de envio sobre as reservas existentes (divisão da reserva no envio parcial); soma das reservas ativas = reservado; cancelamento bloqueado após envio; devolução limitada ao enviado |
+| ECOM-01 Edição de produto e situação ativa/inativa | Validado localmente | SKU/tipo/saldos imutáveis; versão para concorrência; auditoria na mesma transação; inativação bloqueada com reservas, compras abertas ou variações ativas; inativos fora de novas operações |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Validação após o último commit de código: typecheck, build, 105 migrações do zero sem drift, API 234 suítes/2020 testes, Web 1484 testes, integração real 36 suítes/247 testes.
+Validação após o último commit de código: typecheck, build, 106 migrações do zero sem drift, API 234 suítes/2022 testes, Web 1485 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): ECOM-01 (edição de produto e status ativo/inativo com auditoria, sem alterar SKU ou histórico) e ECOM-06 (histórico de custo com vigência a partir dos recebimentos e ajustes). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights` e integração ao `/executive-dashboard`, ADR de contas a pagar, limite de produtos por plano, marketplace piloto e provedor fiscal.
+Próximo lote recomendado (independente de aprovações pendentes): ECOM-06 (histórico de custo com vigência a partir dos recebimentos e edições) e ECOM-19 (endereço físico de estoque por SKU para a separação), sem criar depósitos antes do ADR. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights` e integração ao `/executive-dashboard`, ADR de contas a pagar, limite de produtos por plano, marketplace piloto e provedor fiscal.
