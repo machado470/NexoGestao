@@ -1,0 +1,218 @@
+[
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "light",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "light",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "light",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 320,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 390,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 768,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 1024,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 1440,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-summary",
+  "theme": "dark",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-reconciliation",
+  "theme": "dark",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "ledger-settlements",
+  "theme": "dark",
+  "width": 1920,
+  "horizontalOverflowPx": 0
+ }
+]
