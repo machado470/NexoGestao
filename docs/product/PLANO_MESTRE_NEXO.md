@@ -429,8 +429,9 @@ PR #1248 mergeada na `main` (`24e009c`).
 |---|---|---|
 | ECOM-06 Histórico de custo com vigência | Validado localmente | Somente inserção; integrado a cadastro, importação, variações, edição e recebimento; constraint trigger impede mudar custo sem histórico; margens históricas preservadas pelo custo gravado na venda |
 | ECOM-19 Endereço físico por SKU e rota de separação | Validado localmente | Sem depósitos antes do ADR; edição auditada; CSV; rota em ordem natural com kits expandidos |
+| ECOM-15 Exportação CSV da curva ABC | Validado localmente | Mesmo cálculo da tela; fórmulas neutralizadas; erro visível em falha |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Validação após o último commit de código: typecheck, build, 108 migrações do zero sem drift, API 236 suítes/2032 testes, Web 1487 testes, integração real 36 suítes/247 testes.
+Validação após o último commit de código: typecheck, build, 108 migrações do zero sem drift, API 236 suítes/2032 testes, Web 1488 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): ECOM-15 (dimensões adicionais da curva ABC — categoria/cliente — e exportação CSV segura) e ECOM-21 (painel de saúde da fila/outbox comercial sem conectores externos). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.
+Próximo lote recomendado (independente de aprovações pendentes): ECOM-15 (dimensão cliente da curva ABC; categoria depende de cadastro de categorias no ECOM-01) e ECOM-21 (painel de saúde da fila/outbox comercial sem conectores externos). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.

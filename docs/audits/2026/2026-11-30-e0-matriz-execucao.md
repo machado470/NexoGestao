@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19)
+## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19 e exportação ABC)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -56,7 +56,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
+| ECOM-15 Curva ABC | Parcial | Por produto, mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções; **exportação CSV em 03/12 (§17)**. Faltam dimensões categoria, cliente, canal e anúncio | ECOM-01 (categorias), ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
@@ -507,3 +507,20 @@ Capturas: [histórico de custo](evidencias-ecom06-19/cost-history-dark-390.jpg),
 
 **Rollback:** reverter os commits; migrações aditivas. Para remover o histórico de custo é preciso apagar antes a
 constraint trigger e as funções; não descartar revisões em banco com uso.
+
+## 17. Exportação CSV da curva ABC (ECOM-15, 03/12/2026)
+
+`GET /commerce/sales-orders/abc/export` (ADMIN) e botão "Exportar CSV" na seção Curva ABC, sem migração. Mesmo
+cálculo da tela (mês civil, métrica, limites, devoluções abatidas); colunas posição, classe, SKU, produto, quantidade e
+faturamento líquidos, margem e percentuais; fórmulas neutralizadas como na exportação de produtos. O botão aparece
+somente quando há linhas (mês sem vendas expedidas mostra o estado vazio) e exibe erro se a exportação falhar — a
+primeira versão falhava em silêncio e foi corrigida antes do commit. O BFF valida o nome de arquivo devolvido.
+
+| Evidência | Resultado |
+|---|---|
+| `sales-orders.postgres.spec.ts` (cenário ABC ampliado): cabeçalho, linha conferida `1;A;ULTIMA;ULTIMA;1;50,00;20,00;50,00;50,00`, papéis, isolamento | 10/10 |
+| BFF: papel, filtros, nome de arquivo malicioso recusado | OK |
+| Navegador: mês 2026-11 exportado (`1;A;DISJUNTOR-32;…;2216,30;1032,30;76,69;76,69`) | Conferido; 0 px de rolagem em 12 combinações ([JSON](evidencias-ecom06-19/responsividade-abc-export.json)) |
+
+Validação após este último commit de código: typecheck, build, 108 migrações sem drift, API 236 suítes/2032 testes,
+Web 152 arquivos/1488 testes, integração real 36 suítes/247 testes.
