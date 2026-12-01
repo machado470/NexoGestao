@@ -421,4 +421,17 @@ PR #1247 mergeada na `main` (`a11ad4f`). Dependem de decisão do proprietário: 
 
 Validação após o último commit de código: typecheck, build, 106 migrações do zero sem drift, API 234 suítes/2022 testes, Web 1485 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): ECOM-06 (histórico de custo com vigência a partir dos recebimentos e edições) e ECOM-19 (endereço físico de estoque por SKU para a separação), sem criar depósitos antes do ADR. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights` e integração ao `/executive-dashboard`, ADR de contas a pagar, limite de produtos por plano, marketplace piloto e provedor fiscal.
+PR #1248 mergeada na `main` (`24e009c`).
+
+**Lote de 03/12/2026** (branch `claude/plano-mestre-ecom06-ecom19`, detalhes nas §15–16 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-06 Histórico de custo com vigência | Validado localmente | Somente inserção; integrado a cadastro, importação, variações, edição e recebimento; constraint trigger impede mudar custo sem histórico; margens históricas preservadas pelo custo gravado na venda |
+| ECOM-19 Endereço físico por SKU e rota de separação | Validado localmente | Sem depósitos antes do ADR; edição auditada; CSV; rota em ordem natural com kits expandidos |
+| ECOM-15 Exportação CSV da curva ABC | Validado localmente | Mesmo cálculo da tela; fórmulas neutralizadas; erro visível em falha |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 108 migrações do zero sem drift, API 236 suítes/2032 testes, Web 1488 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): ECOM-15 (dimensão cliente da curva ABC; categoria depende de cadastro de categorias no ECOM-01) e ECOM-21 (painel de saúde da fila/outbox comercial sem conectores externos). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, marketplace piloto e provedor fiscal.

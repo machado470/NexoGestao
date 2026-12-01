@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { formatOrganizationDate } from "@/lib/organization-locale";
 import { Button } from "@/components/ui/button";
 import { AppSelect } from "@/components/app-system";
 import { FormModal } from "@/components/app-modal-system";
@@ -219,12 +220,12 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const kit = product.kind === "KIT";
   const raw = product.kind === "RAW_MATERIAL";
   const form = useCommerceForm(
-    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0" },
+    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "" },
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
       name: text(v.name, 2, "Nome"),
-      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true) }),
+      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true), binLocation: v.location.trim() }),
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
       ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
       active: v.active === "true",
@@ -245,6 +246,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             sale: centsInput(product.saleCents),
             active: String(product.active),
             version: String(product.version),
+            location: product.binLocation ?? "",
           })
         }
       >
@@ -257,7 +259,16 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
         </p>
         <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
         {!parent && !kit ? (
-          <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+          <>
+            <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+            <Field
+              label="Endereço físico (ex.: A-03-02)"
+              maxLength={32}
+              autoCapitalize="characters"
+              value={form.values.location}
+              onChange={e => form.edit("location", e.target.value)}
+            />
+          </>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {!parent && !kit && !raw ? (
@@ -283,6 +294,63 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           />
         </label>
       </Editor>
+    </>
+  );
+}
+
+/** ECOM-06 — histórico de custo com vigência (somente leitura). Vendas mantêm o custo da época. */
+export function CostHistoryButton({ product }: { product: Product }) {
+  const { timezone } = useOrganizationLocale();
+  const [open, setOpen] = useState(false);
+  const history = trpc.commerce.costHistory.useQuery({ productId: product.id }, { enabled: open, retry: false });
+  const money = (cents: number | null) =>
+    cents === null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: product.currency }).format(cents / 100);
+  if (product.kind === "PARENT" || product.kind === "KIT") return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Custos
+      </Button>
+      <FormModal
+        open={open}
+        onOpenChange={setOpen}
+        title={`Histórico de custo · ${product.sku}`}
+        footer={
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Fechar
+          </Button>
+        }
+      >
+        <div className="min-w-0 space-y-3 text-sm">
+          <p className={muted}>
+            Cada revisão vale a partir da data indicada. Vendas registradas guardam o custo da época, então a margem
+            histórica não muda quando o custo é atualizado.
+          </p>
+          {history.isLoading ? <p role="status">Carregando…</p> : null}
+          {history.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível consultar o histórico.</p> : null}
+          {history.data ? (
+            <ol className="space-y-2" aria-label="Revisões de custo, da mais recente para a mais antiga">
+              {history.data.revisions.map(r => (
+                <li key={r.id} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+                  <div className="flex min-w-0 flex-wrap justify-between gap-2">
+                    <strong className="tabular-nums">
+                      {r.previousCostCents === null ? money(r.costCents) : `${money(r.previousCostCents)} → ${money(r.costCents)}`}
+                    </strong>
+                    <span className={muted}>
+                      {formatOrganizationDate(r.effectiveAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}
+                    </span>
+                  </div>
+                  <p className={muted}>
+                    {r.sourceLabel}
+                    {r.supplierName ? ` · ${r.supplierName}` : ""}
+                    {r.reason && r.source !== "BASELINE" ? ` · ${r.reason}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      </FormModal>
     </>
   );
 }

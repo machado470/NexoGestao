@@ -42,6 +42,7 @@ import { User } from "../auth/decorators/user.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
 import { FinanceService } from "../finance/finance.service";
+import { csvCell } from "./product-catalog";
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -120,6 +121,36 @@ export function returnCreditCents(unitPriceCents: number, quantity: number, subt
   if (subtotalCents <= 0) return 0;
   const gross = BigInt(unitPriceCents) * BigInt(quantity);
   return Number((gross * BigInt(subtotalCents - discountCents)) / BigInt(subtotalCents));
+}
+
+/**
+ * ECOM-19 — physical items to collect for the pending units of an order, ordered by pick location
+ * ("natural" order, so A-2 comes before A-10); kits are expanded into their components and items
+ * without a location come last.
+ */
+export function pickingRoute(
+  lines: Array<{
+    productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; pending: number; kind: string;
+    components: Array<{ productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; quantityPerKit: number }>;
+  }>,
+) {
+  const stops = new Map<string, { productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null; quantity: number }>();
+  const add = (item: { productId: string; sku: string; name: string; barcode: string | null; binLocation: string | null }, quantity: number) => {
+    const stop = stops.get(item.productId) ?? { ...item, quantity: 0 };
+    stop.quantity += quantity;
+    stops.set(item.productId, stop);
+  };
+  for (const line of lines) {
+    if (line.pending <= 0) continue;
+    if (line.kind === "KIT") for (const c of line.components) add(c, c.quantityPerKit * line.pending);
+    else add(line, line.pending);
+  }
+  const collator = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+  return [...stops.values()].sort((a, b) =>
+    a.binLocation && b.binLocation
+      ? collator.compare(a.binLocation, b.binLocation) || a.sku.localeCompare(b.sku)
+      : a.binLocation ? -1 : b.binLocation ? 1 : a.sku.localeCompare(b.sku),
+  );
 }
 
 export class AbcQueryDto {
@@ -599,24 +630,39 @@ export class SalesOrdersService {
         lines: {
           orderBy: { sku: "asc" },
           select: {
-            id: true, sku: true, name: true, quantity: true, shippedQuantity: true,
-            product: { select: { barcode: true, kind: true } },
+            id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+            product: {
+              select: {
+                barcode: true, kind: true, binLocation: true,
+                kitComponents: {
+                  // Stable, readable order for the picker (UUID order would be random).
+                  orderBy: { component: { sku: "asc" } },
+                  select: { quantity: true, component: { select: { id: true, sku: true, name: true, barcode: true, binLocation: true } } },
+                },
+              },
+            },
           },
         },
         shipments: { select: { id: true } },
       },
     });
     return orders
-      .map(({ shipments, lines, ...order }) => ({
-        ...order,
-        partiallyShipped: shipments.length > 0,
-        lines: lines.map(({ product, ...line }) => ({
+      .map(({ shipments, lines, ...order }) => {
+        const mapped = lines.map(({ product, ...line }) => ({
           ...line,
           barcode: product.barcode,
           kind: product.kind,
+          binLocation: product.binLocation,
           pending: line.quantity - line.shippedQuantity,
-        })),
-      }))
+          components: product.kind === "KIT"
+            ? product.kitComponents.map((c) => ({
+                productId: c.component.id, sku: c.component.sku, name: c.component.name,
+                barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
+              }))
+            : [],
+        }));
+        return { ...order, partiallyShipped: shipments.length > 0, lines: mapped, pickingRoute: pickingRoute(mapped) };
+      })
       .filter((order) => order.lines.some((line) => line.pending > 0));
   }
 
@@ -848,6 +894,28 @@ export class SalesOrdersService {
     return this.get(orgId, id);
   }
 
+  /** ECOM-15 — ABC curve as CSV (same calculation as the screen; spreadsheet formulas neutralized). */
+  async abcCsv(orgId: string, query: AbcQueryDto) {
+    const report = await this.abc(orgId, query);
+    const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+    const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
+    const lines = [
+      ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"].join(";"),
+      ...report.rows.map((row) =>
+        [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+          .map((value) => csvCell(value))
+          .join(";"),
+      ),
+    ];
+    return {
+      filename: `curva-abc-${report.month}-${report.metric}.csv`,
+      csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
+      month: report.month,
+      metric: report.metric,
+      currency: report.currency,
+    };
+  }
+
   /**
    * Curva ABC de produtos sobre pedidos EXPEDIDOS no mês civil da empresa.
    * Receita = valor bruto das linhas líquido de devoluções (sem frete e sem rateio do desconto do pedido);
@@ -949,6 +1017,9 @@ export class SalesOrdersController {
   }
   @Get("abc") abc(@Org() org: string, @Query() query: AbcQueryDto) {
     return this.service.abc(org, query);
+  }
+  @Get("abc/export") abcExport(@Org() org: string, @Query() query: AbcQueryDto) {
+    return this.service.abcCsv(org, query);
   }
   @Get(":id") get(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.get(org, id);

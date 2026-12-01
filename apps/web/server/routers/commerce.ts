@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  costHistorySchema,
   productUpdateInput,
   shipmentInput,
   pickingQueueSchema,
@@ -340,6 +341,33 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, input))
     ),
+  costHistory: adminProcedure
+    .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))
+    .query(async ({ ctx, input }) =>
+      costHistorySchema.parse(
+        await read(
+          ctx,
+          `products/${encodeURIComponent(input.productId)}/costs${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`
+        )
+      )
+    ),
+  exportSalesAbc: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+        metric: abcMetric.default("revenue"),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const params = new URLSearchParams({ metric: input.metric });
+      if (input.month) params.set("month", input.month);
+      return z
+        .object({ filename: z.string().regex(/^curva-abc-\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
+        .parse(await read(ctx, `sales-orders/abc/export?${params}`));
+    }),
   salesAbc: adminProcedure
     .input(
       z.object({

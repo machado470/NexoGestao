@@ -363,3 +363,49 @@ describe("product edit boundary (ECOM-01)", () => {
     expect(JSON.parse(init!.body as string)).toEqual({ expectedVersion: 0, active: false });
   });
 });
+
+describe("cost history boundary (ECOM-06)", () => {
+  const productId = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
+  it("is ADMIN-only, encodes the date and rejects unknown sources", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).costHistory({ productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const payload = {
+      product: { id: productId, sku: "CABO", name: "Cabo", kind: "SIMPLE", costCents: 1500, currency: "BRL" }, tracked: true, costAt: null,
+      revisions: [{ id: productId, sequence: 1, costCents: 1500, previousCostCents: 1000, source: "RECEIPT", sourceLabel: "Recebimento", reason: null, effectiveAt: "2026-12-03T12:00:00Z", actorUserId: null, purchaseReceiptId: productId, supplierName: "F" }],
+    };
+    fetch.mockResolvedValue(payload);
+    await caller.costHistory({ productId, at: "2026-12-01T00:00:00.000Z" });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${productId}/costs?at=2026-12-01T00%3A00%3A00.000Z`);
+    fetch.mockResolvedValue({ ...payload, revisions: [{ ...payload.revisions[0], source: "GUESS" }] });
+    await expect(caller.costHistory({ productId })).rejects.toThrow();
+    await expect(caller.costHistory({ productId, at: "ontem" })).rejects.toThrow();
+  });
+});
+
+describe("pick location boundary (ECOM-19)", () => {
+  const id = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b";
+  it("forwards the location on edit and validates the picking route", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, binLocation: "A-03-02", version: 1 });
+    await caller.updateProduct({ id, expectedVersion: 0, binLocation: "a-03-02" });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, binLocation: "a-03-02" });
+    await expect(caller.updateProduct({ id, expectedVersion: 0, binLocation: "##" })).rejects.toThrow();
+    const queue = [{ id, createdAt: "2026-12-03T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [{ productId: id, sku: "CABO", name: "Cabo", barcode: null, binLocation: "A-1", quantity: 0 }] }];
+    fetch.mockResolvedValue(queue);
+    await expect(caller.pickingQueue()).rejects.toThrow();
+  });
+});
+
+describe("ABC export boundary (ECOM-15)", () => {
+  it("is ADMIN-only, encodes filters and validates the file name", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).exportSalesAbc({ metric: "revenue" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ filename: "curva-abc-2026-12-margin.csv", csv: "posicao;classe\r\n" });
+    await caller.exportSalesAbc({ month: "2026-12", metric: "margin" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc/export?metric=margin&month=2026-12");
+    fetch.mockResolvedValue({ filename: "../../etc/passwd", csv: "" });
+    await expect(caller.exportSalesAbc({ metric: "revenue" })).rejects.toThrow();
+  });
+});

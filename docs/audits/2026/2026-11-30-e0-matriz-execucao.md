@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01)
+## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19 e exportação ABC)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -48,7 +48,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
-| ECOM-06 Custos/preços | Parcial | Custo registrado na venda preserva margem histórica; **custo médio ponderado no recebimento (01/12)** e último custo por fornecedor. Falta histórico de custo com vigência e atualização de preços em massa | — |
+| ECOM-06 Custos/preços | Parcial — **histórico de custo com vigência novo em 03/12** | Custo da venda preserva a margem; custo médio ponderado no recebimento; histórico somente inserção integrado a cadastro, importação, variações, edição e recebimento, com guarda no banco (§15). Faltam preço com vigência, promoções/preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
 | ECOM-07 Pedidos de venda | Parcial | Ver §4; **expedição parcial por envios em 02/12 (§13)**. Faltam edição de pedido aberto e canais externos | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
@@ -56,11 +56,11 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
+| ECOM-15 Curva ABC | Parcial | Por produto, mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções; **exportação CSV em 03/12 (§17)**. Faltam dimensões categoria, cliente, canal e anúncio | ECOM-01 (categorias), ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
-| ECOM-19 WMS/lotes | Pendente | Conforme segmento | ECOM-04 |
+| ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 03/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
@@ -447,3 +447,80 @@ Capturas: [inativação recusada](evidencias-ecom02-11/edit-refused-390.jpg), [p
 | API (unitários + 18 suítes PostgreSQL) | 234 suítes, 2022 testes |
 | Web | 152 arquivos, 1485 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+## 15. Lote ECOM-06 — Histórico de custo com vigência (03/12/2026)
+
+Branch `claude/plano-mestre-ecom06-ecom19`, a partir da `main` `24e009c` (PR #1248).
+
+**Migração aditiva `20261203090000_product_cost_history`:** `ProductCostRevision` (sequência monotônica, origem
+`BASELINE`/`CREATED`/`IMPORTED`/`RECEIPT`/`MANUAL_EDIT`, custo anterior, recebimento vinculado, autor, motivo e vigência).
+Baseline honesto para os produtos existentes — "custo vigente na ativação do histórico" — sem inventar valores
+passados (14 revisões no banco local com dados).
+
+**Guardas no banco:** revisões não podem ser alteradas (trigger); uma *constraint trigger* adiada recusa no commit
+qualquer mudança de `costCents` cuja última revisão não corresponda ao custo atual — nenhum caminho de código, atual ou
+futuro, consegue mudar custo sem histórico (comprovado com `UPDATE` direto recusado).
+
+**Integração nos cinco pontos que gravam custo:** cadastro (mesma transação da revisão), importação CSV, geração de
+variações, edição manual (ECOM-01) e recebimento (custo médio ponderado com o recebimento vinculado e motivo na moeda da
+compra). Sem revisão quando o custo não muda. `GET /commerce/products/:id/costs?at=` devolve o histórico com rótulos e o
+custo vigente em uma data (`null` antes do início do histórico). **Margens históricas preservadas:** as vendas usam o custo
+gravado na linha; o teste mostra venda anterior com 1000 e posterior com 1500 após o recebimento.
+
+| Evidência | Resultado |
+|---|---|
+| `cost-history.postgres.spec.ts`: `costAt` (vigência e desempate), cadeia criação → recebimento → edição com custo anterior encadeado, replay de cadastro sem revisão, recebimento com mesmo custo sem revisão, margens de vendas antes/depois, **3 recebimentos concorrentes com cadeia consistente**, guardas do banco (custo sem revisão, edição de revisão, recebimento sem vínculo), endpoint (papéis, isolamento, kit não rastreado, data inválida) | 5/5, repetido 5× |
+| Navegador | Histórico do CABO-PP: baseline R$ 9,00 → R$ 11,92 → R$ 12,24 com fornecedor e motivo |
+
+## 16. Lote ECOM-19 — Endereço físico por SKU e rota de separação (03/12/2026)
+
+**Migração aditiva `20261203100000_product_bin_location`:** `InventoryProduct.binLocation` com CHECK de formato
+(`A-03-02`, maiúsculas, até 32) e de tipo (simples, variação, matéria-prima) e índice por empresa. **Não cria depósitos.**
+Durante a geração, uma primeira versão da migração foi criada sem a coluna (erro na edição do schema) e falhou nos bancos
+locais sem aplicar nada; foi marcada como revertida com `prisma migrate resolve --rolled-back`, corrigida e reaplicada —
+nenhuma migração pendente ou falha ficou registrada.
+
+**Regras:** endereço editado pelo fluxo do ECOM-01 (versão e auditoria), normalizado e limpo por valor vazio; coluna
+`endereco` na importação (validada, recusada em pai) e na exportação (que deixou de colocar aspas desnecessárias em
+valores com vírgula). A fila de separação ganha `pickingRoute`: itens físicos a coletar por endereço em ordem natural
+(A-2 antes de A-10), kits expandidos em componentes, quantidades agregadas, itens sem endereço ao final.
+
+| Evidência | Resultado |
+|---|---|
+| `bin-location.postgres.spec.ts`: normalização, ordem natural, expansão/agregação, edição com auditoria, formato/tipo inválidos, limpeza, isolamento, CHECK do banco, importação/exportação e rota | 5/5, repetido 8× |
+| Teste intermitente encontrado e corrigido | componentes do kit vinham na ordem do UUID; agora pelo SKU do componente (correção no produto, não no teste) |
+| Navegador | Rota "A-2-03 FITA-ISOL → B-01-01 INTERRUPTOR"; endereço no cartão do Estoque |
+| `/inventory` e `/picking` 320–1920 × claro/escuro | 0 px de rolagem horizontal nas 24 combinações ([JSON](evidencias-ecom06-19/responsividade.json)) |
+
+Capturas: [histórico de custo](evidencias-ecom06-19/cost-history-dark-390.jpg), [rota mobile](evidencias-ecom06-19/picking-route-dark-390.jpg),
+[rota desktop claro](evidencias-ecom06-19/picking-route-light-1440.jpg), [rota desktop escuro](evidencias-ecom06-19/picking-route-dark-1440.jpg).
+
+### Validação final da branch (após o último commit de código)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| 108 migrações do zero, `migrate status` atualizado, drift 0 (3 bancos), migrações × schema 0, nenhuma migração pendente | OK |
+| API (unitários + 20 suítes PostgreSQL) | 236 suítes, 2032 testes |
+| Web | 152 arquivos, 1487 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+**Rollback:** reverter os commits; migrações aditivas. Para remover o histórico de custo é preciso apagar antes a
+constraint trigger e as funções; não descartar revisões em banco com uso.
+
+## 17. Exportação CSV da curva ABC (ECOM-15, 03/12/2026)
+
+`GET /commerce/sales-orders/abc/export` (ADMIN) e botão "Exportar CSV" na seção Curva ABC, sem migração. Mesmo
+cálculo da tela (mês civil, métrica, limites, devoluções abatidas); colunas posição, classe, SKU, produto, quantidade e
+faturamento líquidos, margem e percentuais; fórmulas neutralizadas como na exportação de produtos. O botão aparece
+somente quando há linhas (mês sem vendas expedidas mostra o estado vazio) e exibe erro se a exportação falhar — a
+primeira versão falhava em silêncio e foi corrigida antes do commit. O BFF valida o nome de arquivo devolvido.
+
+| Evidência | Resultado |
+|---|---|
+| `sales-orders.postgres.spec.ts` (cenário ABC ampliado): cabeçalho, linha conferida `1;A;ULTIMA;ULTIMA;1;50,00;20,00;50,00;50,00`, papéis, isolamento | 10/10 |
+| BFF: papel, filtros, nome de arquivo malicioso recusado | OK |
+| Navegador: mês 2026-11 exportado (`1;A;DISJUNTOR-32;…;2216,30;1032,30;76,69;76,69`) | Conferido; 0 px de rolagem em 12 combinações ([JSON](evidencias-ecom06-19/responsividade-abc-export.json)) |
+
+Validação após este último commit de código: typecheck, build, 108 migrações sem drift, API 236 suítes/2032 testes,
+Web 152 arquivos/1488 testes, integração real 36 suítes/247 testes.

@@ -39,6 +39,7 @@ export const productSchema = productInput
     damagedQuantity: z.number().int().min(0).default(0),
     active: z.boolean().default(true),
     version: z.number().int().min(0).default(0),
+    binLocation: z.string().nullable().default(null),
     createdAt: z.string(),
   });
 export const productsSchema = z.object({
@@ -706,8 +707,33 @@ export const pickingQueueSchema = z.array(
         pending: z.number().int().min(0),
         barcode: z.string().nullable(),
         kind: z.string(),
+        binLocation: z.string().nullable().default(null),
+        components: z
+          .array(
+            z.object({
+              productId: z.string().uuid(),
+              sku: z.string(),
+              name: z.string(),
+              barcode: z.string().nullable(),
+              binLocation: z.string().nullable(),
+              quantityPerKit: z.number().int().positive(),
+            })
+          )
+          .default([]),
       })
     ),
+    pickingRoute: z
+      .array(
+        z.object({
+          productId: z.string().uuid(),
+          sku: z.string(),
+          name: z.string(),
+          barcode: z.string().nullable(),
+          binLocation: z.string().nullable(),
+          quantity: z.number().int().positive(),
+        })
+      )
+      .default([]),
   })
 );
 export type PickingQueue = z.infer<typeof pickingQueueSchema>;
@@ -722,4 +748,28 @@ export const productUpdateInput = z.object({
   costCents: cents.optional(),
   saleCents: cents.optional(),
   active: z.boolean().optional(),
+  binLocation: z.string().trim().max(32).regex(/^$|^[A-Za-z0-9][A-Za-z0-9./ -]*$/).optional(),
 });
+
+// ECOM-06 — histórico de custo com vigência.
+export const costHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), costCents: cents, currency }),
+  tracked: z.boolean(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      costCents: cents,
+      previousCostCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "RECEIPT", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+      purchaseReceiptId: z.string().uuid().nullable(),
+      supplierName: z.string().nullable(),
+    })
+  ),
+  costAt: z.object({ at: z.string(), costCents: cents.nullable() }).nullable(),
+});
+export type CostHistory = z.infer<typeof costHistorySchema>;

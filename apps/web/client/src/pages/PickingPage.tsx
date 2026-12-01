@@ -70,6 +70,22 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
         <Button type="submit" variant="outline" className="self-end">Conferir</Button>
       </form>
       <p role="status" aria-live="polite" className={muted}>{announce}</p>
+      {order.pickingRoute.length ? (
+        <section aria-labelledby={`route-${order.id}`} className="space-y-1 rounded-xl border border-[var(--border-subtle)] p-3">
+          <h3 id={`route-${order.id}`} className="text-sm font-medium">Rota de separação</h3>
+          <ol className="space-y-1 text-sm">
+            {order.pickingRoute.map((stop, index) => (
+              <li key={stop.productId} className="grid min-w-0 grid-cols-[auto_6rem_1fr_auto] items-baseline gap-2">
+                <span className={muted}>{index + 1}.</span>
+                <strong className="truncate tabular-nums">{stop.binLocation ?? "Sem endereço"}</strong>
+                <span className="min-w-0 truncate" title={stop.name}>{stop.sku} · {stop.name}</span>
+                <span className="tabular-nums">{stop.quantity} un.</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-xs text-[var(--text-muted)]">Ordem por endereço; kits aparecem pelos componentes a coletar.</p>
+        </section>
+      ) : null}
       <ul className="space-y-2" aria-label="Itens a separar">
         {lines.map(line => {
           const value = picked[line.id] ?? 0;
@@ -79,6 +95,7 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
                 <strong className="block break-words">{line.name}</strong>
                 <span className={`${muted} block`}>
                   {line.sku}
+                  {line.binLocation ? ` · ${line.binLocation}` : ""}
                   {line.barcode ? ` · ${line.barcode}` : ""} · pendente {line.pending}
                   {line.shippedQuantity ? ` (já enviado ${line.shippedQuantity})` : ""}
                 </span>
