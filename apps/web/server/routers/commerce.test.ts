@@ -226,3 +226,25 @@ describe("purchases and returns boundary (ECOM-05/12)", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("sales monitor boundary (ECOM-14)", () => {
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, todayRevenueCents: 0, todayOrders: 0, yesterdayRevenueCents: 0, yesterdayOrders: 0 }));
+  const summary = { revenueCents: 0, orders: 0, units: 0, identifiedBuyers: 0, anonymousOrders: 0, averageTicketCents: null };
+  const monitor = {
+    currency: "BRL", timezone: "America/Sao_Paulo", generatedAt: "2026-12-01T12:00:00Z",
+    day: { start: "2026-12-01T03:00:00Z", end: "2026-12-02T03:00:00Z" }, source: "Pedidos",
+    today: summary, yesterdayUntilSameTime: summary, yesterdayFullDay: summary,
+    comparison: { revenuePct: null, ordersPct: null }, hourly, currentHour: 9, topProducts: [],
+    returnsToday: { count: 0, creditCents: 0 }, excludedOtherCurrencyOrders: 0, unavailable: ["visitantes"],
+  };
+  it("is ADMIN-only and validates the 24-hour series", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).salesMonitor()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(monitor);
+    expect((await caller.salesMonitor()).today.averageTicketCents).toBeNull();
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-monitor");
+    fetch.mockResolvedValue({ ...monitor, hourly: hourly.slice(0, 23) });
+    await expect(caller.salesMonitor()).rejects.toThrow();
+  });
+});

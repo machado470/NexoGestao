@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  salesMonitorSchema,
   supplierInput,
   supplierSchema,
   suppliersSchema,
@@ -246,6 +247,9 @@ export const commerceRouter = router({
         await write(ctx, `sales-orders/${input.id}/cancel`, { reason: input.reason })
       )
     ),
+  salesMonitor: adminProcedure.query(async ({ ctx }) =>
+    salesMonitorSchema.parse(await read(ctx, "sales-monitor"))
+  ),
   salesAbc: adminProcedure
     .input(
       z.object({

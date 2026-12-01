@@ -429,3 +429,50 @@ export const salesReturnInput = z.object({
     .min(1)
     .max(100),
 });
+
+// ECOM-14 — monitor de vendas do dia.
+const monitorSummary = z.object({
+  revenueCents: money,
+  orders: z.number().int().min(0),
+  units: z.number().int().min(0),
+  identifiedBuyers: z.number().int().min(0),
+  anonymousOrders: z.number().int().min(0),
+  averageTicketCents: money.nullable(),
+});
+export const salesMonitorSchema = z.object({
+  currency,
+  timezone: z.string(),
+  generatedAt: z.string(),
+  day: z.object({ start: z.string(), end: z.string() }),
+  source: z.string(),
+  today: monitorSummary,
+  yesterdayUntilSameTime: monitorSummary,
+  yesterdayFullDay: monitorSummary,
+  comparison: z.object({ revenuePct: z.number().nullable(), ordersPct: z.number().nullable() }),
+  hourly: z
+    .array(
+      z.object({
+        hour: z.number().int().min(0).max(23),
+        todayRevenueCents: money,
+        todayOrders: z.number().int().min(0),
+        yesterdayRevenueCents: money,
+        yesterdayOrders: z.number().int().min(0),
+      })
+    )
+    .length(24),
+  currentHour: z.number().int().min(0).max(23),
+  topProducts: z.array(
+    z.object({
+      rank: z.number().int().positive(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      revenueCents: money,
+      units: z.number().int(),
+    })
+  ),
+  returnsToday: z.object({ count: z.number().int().min(0), creditCents: money }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type SalesMonitor = z.infer<typeof salesMonitorSchema>;

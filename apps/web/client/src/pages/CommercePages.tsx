@@ -37,6 +37,7 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
+import { SalesMonitorSection } from "./SalesMonitorSection";
 import {
   rawMaterialUnit,
   type Product,
@@ -1824,6 +1825,7 @@ export function SalesOrdersPage() {
           {notice}
         </p>
       ) : null}
+      <SalesMonitorSection />
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>
