@@ -243,8 +243,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect((await call("post", "products/import/preview").send({ csv }).expect(201)).body.summary).toMatchObject({ unchanged: 1, errors: 0 });
     const exported = (await call("get", "products/export").expect(200)).body.csv as string;
     const lines = exported.replace(/^﻿/, "").split("\r\n");
-    expect(lines[0]).toContain("endereco;categoria;peso_g;comprimento_mm;largura_mm;altura_mm;saldo_vendavel");
-    expect(lines.find((l) => l.startsWith("CABO;"))).toContain(";Material Elétrico;200;100;100;50;");
+    expect(lines[0]).toContain("endereco;categoria;marca;peso_g;comprimento_mm;largura_mm;altura_mm;saldo_vendavel");
+    expect(lines.find((l) => l.startsWith("CABO;"))).toContain(";Material Elétrico;;200;100;100;50;");
   });
 
   it("classifies categories with the ABC policy, separates uncategorized sales and reconciles with products", async () => {

@@ -136,6 +136,11 @@ export class CommerceService {
       if (!category) throw new NotFoundException("Categoria não encontrada nesta empresa.");
       if (!category.active) throw new ConflictException("A categoria escolhida está inativa.");
     }
+    if (input.brandId) {
+      const brand = await this.db.productBrand.findFirst({ where: { id: input.brandId, orgId }, select: { active: true } });
+      if (!brand) throw new NotFoundException("Marca não encontrada nesta empresa.");
+      if (!brand.active) throw new ConflictException("A marca escolhida está inativa.");
+    }
     const data = {
       orgId,
       sku: input.sku.trim().toUpperCase(),
@@ -150,6 +155,7 @@ export class CommerceService {
       saleCents: input.saleCents,
       currency,
       categoryId: input.categoryId ?? null,
+      brandId: input.brandId ?? null,
       ...physical,
     };
     if (data.name.length < 2)
