@@ -133,25 +133,23 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
           <p role="status" className={`rounded-xl border px-3 py-2 text-sm font-medium ${r.status === "MATCHED" ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
             {r.status === "MATCHED" ? "Conciliado: documentos e razão conferem." : "Divergência encontrada: a troca dos KPIs para o razão fica bloqueada."}
           </p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[320px] text-sm tabular-nums">
-              <caption className="sr-only">Totais pelos documentos e pelo razão</caption>
-              <thead><tr className="text-left text-xs text-[var(--text-secondary)]"><th className="py-1 pr-2">Origem</th><th className="py-1 pr-2 text-right">Documentos</th><th className="py-1 pr-2 text-right">Razão</th><th className="py-1 text-right">Situação</th></tr></thead>
-              <tbody>
-                {(["CHARGES", "POS"] as const).map(o => (
-                  <tr key={o} className="border-t border-[var(--border-subtle)]">
-                    <td className="py-1.5 pr-2">{originLabel[o]}</td>
-                    <td className="py-1.5 pr-2 text-right">{money(r.totals[o].legacy.receivedCents)} / −{money(r.totals[o].legacy.refundedCents)}</td>
-                    <td className="py-1.5 pr-2 text-right">{money(r.totals[o].ledger.receivedCents)} / −{money(r.totals[o].ledger.refundedCents)}</td>
-                    <td className={`py-1.5 text-right ${r.totals[o].matches ? "" : "font-medium text-[var(--danger)]"}`}>{r.totals[o].matches ? "Confere" : "Diverge"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul aria-label="Totais pelos documentos e pelo razão" className="grid min-w-0 gap-2 sm:grid-cols-2">
+            {(["CHARGES", "POS"] as const).map(o => (
+              <li key={o} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm tabular-nums">
+                <span className="flex flex-wrap justify-between gap-2">
+                  <strong>{originLabel[o]}</strong>
+                  <span className={r.totals[o].matches ? "" : "font-medium text-[var(--danger)]"}>{r.totals[o].matches ? "Confere" : "Diverge"}</span>
+                </span>
+                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt className={muted}>Documentos</dt><dd className="text-right">{money(r.totals[o].legacy.receivedCents)} · −{money(r.totals[o].legacy.refundedCents)}</dd>
+                  <dt className={muted}>Razão</dt><dd className="text-right">{money(r.totals[o].ledger.receivedCents)} · −{money(r.totals[o].ledger.refundedCents)}</dd>
+                </dl>
+              </li>
+            ))}
+          </ul>
           <ul aria-label="Verificações por documento" className="space-y-1 text-sm">
             {r.checks.map(c => (
-              <li key={c.check} className="flex min-w-0 flex-wrap justify-between gap-2">
+              <li key={c.check} className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-2">
                 <span className="min-w-0 break-words">{checkLabel[c.check] ?? c.check}</span>
                 <span className={c.count ? "font-medium text-[var(--danger)]" : muted}>{c.count ? `${c.count} (ex.: ${c.sample.slice(0, 3).map(id => id.slice(0, 8)).join(", ")})` : "0"}</span>
               </li>
