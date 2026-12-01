@@ -1,5 +1,7 @@
+import { Prisma } from "@prisma/client";
 import { assertPhysical } from "./product-physical";
 import { currentKitCosts } from "./kit-cost";
+import { CONTENT_FIELDS, contentValue, normalizeSheet, sameSheet } from "./product-content";
 import { recordPriceRevision } from "./price-history";
 import { randomUUID } from "node:crypto";
 import {
@@ -37,7 +39,9 @@ export class CommerceService {
       Object.entries(values).some(([key, value]) =>
         existing[key] instanceof Date
           ? existing[key].toISOString() !== value
-          : existing[key] !== value,
+          : key === "technicalSheet"
+            ? !sameSheet(existing[key], value) // ECOM-02: jsonb reorders keys; compare canonically
+            : existing[key] !== value,
       )
     ) {
       throw new ConflictException(
@@ -60,12 +64,29 @@ export class CommerceService {
     };
   }
 
-  async products(orgId: string, page = 1, q = "") {
+  async products(orgId: string, page = 1, q = "", categoryId?: string) {
     if (!Number.isInteger(page) || page < 1)
       throw new BadRequestException("Página inválida");
     if (q.length > 120) throw new BadRequestException("Busca muito longa");
+    // ECOM-01: category filter includes its subcategories; a variant without its own category follows the parent's.
+    let categoryIds: string[] | null = null;
+    if (categoryId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)) throw new BadRequestException("Categoria inválida");
+      const rows = await this.db.$queryRaw<Array<{ id: string }>>`
+        WITH RECURSIVE tree(id, level) AS (
+          SELECT id, 1 FROM "ProductCategory" WHERE id = ${categoryId} AND "orgId" = ${orgId}
+          UNION ALL
+          SELECT c.id, tree.level + 1 FROM "ProductCategory" c JOIN tree ON c."parentId" = tree.id AND c."orgId" = ${orgId}
+          WHERE tree.level < 10
+        )
+        SELECT id FROM tree`;
+      categoryIds = rows.map((r) => r.id);
+    }
     const where = {
       orgId,
+      ...(categoryIds
+        ? { AND: [{ OR: [{ categoryId: { in: categoryIds } }, { categoryId: null, parent: { categoryId: { in: categoryIds } } }] }] }
+        : {}),
       ...(q.trim()
         ? {
             OR: [
@@ -167,13 +188,16 @@ export class CommerceService {
       categoryId: input.categoryId ?? null,
       brandId: input.brandId ?? null,
       ...physical,
+      // ECOM-02: plain-text content and technical sheet.
+      ...Object.fromEntries(CONTENT_FIELDS.map((f) => [f, contentValue(f, input[f]) ?? null])),
+      technicalSheet: normalizeSheet(input.technicalSheet) ?? null,
     };
     if (data.name.length < 2)
       throw new BadRequestException("Informe o nome do produto");
     try {
       // ECOM-06: creation and its initial cost revision are atomic.
       return await this.db.$transaction(async (tx) => {
-        const created = await tx.inventoryProduct.create({ data });
+        const created = await tx.inventoryProduct.create({ data: { ...data, technicalSheet: data.technicalSheet ?? Prisma.DbNull } });
         await recordCostRevision(tx, {
           orgId, productId: created.id, kind: created.kind, previousCostCents: null,
           costCents: created.costCents, source: "CREATED", actorUserId,

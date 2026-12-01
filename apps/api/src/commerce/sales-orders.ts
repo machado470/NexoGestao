@@ -180,6 +180,11 @@ export const UNCATEGORIZED_LABEL = "Vendas sem categoria na data da venda";
 export const LEGACY_UNCATEGORIZED_LABEL = "Vendas antigas sem registro de categoria";
 export type AbcLegacyPolicy = "current" | "separate";
 
+/** Margin integrity of an ABC row: complete only when every line had a known cost at the time of sale. */
+const integrity = (r: { unknownCostLines: number; unknownCostRevenueCents: number }) => ({
+  marginComplete: r.unknownCostLines === 0,
+  unknownCostRevenueCents: r.unknownCostRevenueCents,
+});
 type AbcPortion = { orders: number; quantity: number; revenueCents: number; marginCents: number; value: number };
 /** One row of the ABC report, whatever the dimension (product, customer or category). */
 export type AbcReportRow = AbcPortion & {
@@ -190,12 +195,22 @@ export type AbcReportRow = AbcPortion & {
   name: string;
   /** ECOM-15 (category): portion estimated from sales without a recorded category. */
   estimated: AbcPortion | null;
+  /** Margin integrity: false when some line of this row has unknown cost (its margin is left out, never zero). */
+  marginComplete: boolean;
+  /** Revenue of the lines whose cost was unknown at the time of sale. */
+  unknownCostRevenueCents: number;
   rank: number | null;
   sharePct: number | null;
   cumulativePct: number | null;
   abcClass: "A" | "B" | "C" | null;
 };
-type AbcAggregate = { key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number; marginCents: number };
+type AbcAggregate = {
+  key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number;
+  /** Margin of the lines with KNOWN cost only (unknown cost is never treated as zero). */
+  marginCents: number;
+  unknownCostLines: number;
+  unknownCostRevenueCents: number;
+};
 
 const safe = (value: bigint | number | null) => {
   const n = Number(value ?? 0);
@@ -971,17 +986,23 @@ export class SalesOrdersService {
       : ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"];
     // ECOM-15: by category, the portion of each row coming from sales without a recorded category (estimated).
     if (category) header.push("faturamento_estimado_categoria_atual");
-    const extra = (row: { estimated?: { revenueCents: number } | null }) => (category ? [row.estimated ? money(row.estimated.revenueCents) : ""] : []);
-    const outside = (bucket: { name: string; orders: number; quantity: number; revenueCents: number; marginCents: number } | null) =>
+    // Margin integrity (appended at the end to keep older files' columns in place).
+    header.push("margem_completa", "faturamento_custo_desconhecido");
+    const integrityCells = (row: { marginComplete: boolean; unknownCostRevenueCents: number }) => [
+      row.marginComplete ? "sim" : "nao",
+      money(row.unknownCostRevenueCents),
+    ];
+    const extra = (row: AbcReportRow) => [...(category ? [row.estimated ? money(row.estimated.revenueCents) : ""] : []), ...integrityCells(row)];
+    const outside = (bucket: { name: string; orders: number; quantity: number; revenueCents: number; marginCents: number; marginComplete: boolean; unknownCostRevenueCents: number } | null) =>
       bucket
-        ? [["", "sem classe", bucket.name, bucket.orders, bucket.quantity, money(bucket.revenueCents), money(bucket.marginCents), "", "", ...(category ? [""] : [])].map((v) => csvCell(v)).join(";")]
+        ? [["", "sem classe", bucket.name, bucket.orders, bucket.quantity, money(bucket.revenueCents), money(bucket.marginCents), "", "", ...(category ? [""] : []), ...integrityCells(bucket)].map((v) => csvCell(v)).join(";")]
         : [];
     const lines = [
       header.join(";"),
       ...report.rows.map((row) =>
         (customer
           ? [row.rank ?? "", row.abcClass ?? "sem contribuição", row.name, row.orders, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct), ...extra(row)]
-          : [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct)]
+          : [row.rank ?? "", row.abcClass ?? "sem contribuição", row.sku, row.name, row.quantity, money(row.revenueCents), money(row.marginCents), pct(row.sharePct), pct(row.cumulativePct), ...integrityCells(row)]
         )
           .map((value) => csvCell(value))
           .join(";"),
@@ -1016,25 +1037,29 @@ export class SalesOrdersService {
   ): Promise<AbcAggregate[]> {
     const rows =
       dimension === "product"
-        ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
+        ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint; unknown_lines: bigint; unknown_revenue: bigint }>>`
             SELECT l."productId" AS key, MAX(l.name) AS label, MIN(l.sku) AS sku,
                    COUNT(DISTINCT o.id) AS orders,
                    SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
                    SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-                   SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+                   SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
             FROM "SalesOrder" o
             JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
             WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
               AND o.currency = ${currency}
             GROUP BY l."productId"`
-        : await this.db.$queryRaw<Array<{ key: string | null; label: string | null; sku: null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
-            SELECT agg.key, c.name AS label, NULL AS sku, agg.orders, agg.quantity, agg.revenue, agg.margin
+        : await this.db.$queryRaw<Array<{ key: string | null; label: string | null; sku: null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint; unknown_lines: bigint; unknown_revenue: bigint }>>`
+            SELECT agg.key, c.name AS label, NULL AS sku, agg.orders, agg.quantity, agg.revenue, agg.margin, agg.unknown_lines, agg.unknown_revenue
             FROM (
               SELECT o."customerId" AS key,
                      COUNT(DISTINCT o.id) AS orders,
                      SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
                      SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-                     SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+                     SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
               FROM "SalesOrder" o
               JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
               WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
@@ -1050,6 +1075,8 @@ export class SalesOrdersService {
       quantity: safe(r.quantity),
       revenueCents: safe(r.revenue),
       marginCents: safe(r.margin),
+      unknownCostLines: safe(r.unknown_lines),
+      unknownCostRevenueCents: safe(r.unknown_revenue),
     }));
   }
 
@@ -1061,15 +1088,17 @@ export class SalesOrdersService {
    * Products join the line by primary key (composite FK keeps the organization); names after aggregation.
    */
   private async abcCategoryAggregates(orgId: string, currency: string, start: Date, end: Date) {
-    const rows = await this.db.$queryRaw<Array<{ captured: boolean; key: string | null; label: string | null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
-      SELECT agg.captured, agg.key, c.name AS label, agg.orders, agg.quantity, agg.revenue, agg.margin
+    const rows = await this.db.$queryRaw<Array<{ captured: boolean; key: string | null; label: string | null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint; unknown_lines: bigint; unknown_revenue: bigint }>>`
+      SELECT agg.captured, agg.key, c.name AS label, agg.orders, agg.quantity, agg.revenue, agg.margin, agg.unknown_lines, agg.unknown_revenue
       FROM (
         SELECT l."categoryCaptured" AS captured,
                CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END AS key,
                COUNT(DISTINCT o.id) AS orders,
                SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
                SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-               SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+               SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
         FROM "SalesOrder" o
         JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
         JOIN "InventoryProduct" p ON p.id = l."productId"
@@ -1087,6 +1116,8 @@ export class SalesOrdersService {
       quantity: safe(r.quantity),
       revenueCents: safe(r.revenue),
       marginCents: safe(r.margin),
+      unknownCostLines: safe(r.unknown_lines),
+      unknownCostRevenueCents: safe(r.unknown_revenue),
     }));
   }
 
@@ -1129,6 +1160,8 @@ export class SalesOrdersService {
       quantity: rows.reduce((n, r) => n + r.quantity, 0),
       revenueCents: rows.reduce((n, r) => n + r.revenueCents, 0),
       marginCents: rows.reduce((n, r) => n + r.marginCents, 0),
+      unknownCostLines: rows.reduce((n, r) => n + r.unknownCostLines, 0),
+      unknownCostRevenueCents: rows.reduce((n, r) => n + r.unknownCostRevenueCents, 0),
     });
     const productTotals = sum(products);
     const base = {
@@ -1141,6 +1174,15 @@ export class SalesOrdersService {
       excludedOtherCurrencyOrders: otherCurrencyOrders,
       generatedAt: new Date().toISOString(),
       grandTotal: valueOf({ ...productTotals, key: null, label: "", sku: null, orders: 0 }),
+      // Margin integrity: margins add only lines with known cost; the unknown part is reported, never treated as zero.
+      margin: {
+        knownCents: productTotals.marginCents,
+        complete: productTotals.unknownCostLines === 0,
+        unknownCostLines: productTotals.unknownCostLines,
+        unknownCostRevenueCents: productTotals.unknownCostRevenueCents,
+        policy:
+          "A margem considera apenas itens com custo conhecido na data da venda. Itens com custo desconhecido entram no faturamento e na quantidade, mas ficam fora da margem.",
+      },
     };
     if (dimension === "product") {
       const { total, rows } = classifyAbc(products.map((r) => ({ ...r, key: r.key as string, value: valueOf(r) })), thresholds);
@@ -1151,7 +1193,7 @@ export class SalesOrdersService {
         reconciliation: null,
         rows: rows.map(({ item, ...row }): AbcReportRow => ({
           productId: item.key, customerId: null, categoryId: null, sku: item.sku, name: item.label, orders: item.orders,
-          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
+          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...integrity(item), ...row,
         })),
         legacy: null,
         legacyUnclassified: null,
@@ -1168,7 +1210,7 @@ export class SalesOrdersService {
       ...base,
       total,
       unidentified: anonymous
-        ? { name: UNIDENTIFIED_CUSTOMER_LABEL, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
+        ? { name: UNIDENTIFIED_CUSTOMER_LABEL, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous), ...integrity(anonymous) }
         : null,
       reconciliation: {
         productTotals,
@@ -1176,12 +1218,13 @@ export class SalesOrdersService {
         matches:
           productTotals.quantity === customerTotals.quantity &&
           productTotals.revenueCents === customerTotals.revenueCents &&
-          productTotals.marginCents === customerTotals.marginCents,
+          productTotals.marginCents === customerTotals.marginCents &&
+          productTotals.unknownCostRevenueCents === customerTotals.unknownCostRevenueCents,
         policy: "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
       },
       rows: rows.map(({ item, ...row }): AbcReportRow => ({
         productId: null, customerId: item.key, categoryId: null, sku: null, name: item.label, orders: item.orders,
-        quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
+        quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...integrity(item), ...row,
       })),
       legacy: null,
       legacyUnclassified: null,
@@ -1203,12 +1246,16 @@ export class SalesOrdersService {
     thresholds: { aPct: number; bPct: number },
     valueOf: (r: AbcAggregate) => number,
     base: B,
-    productTotals: { quantity: number; revenueCents: number; marginCents: number },
-    sum: (rows: AbcAggregate[]) => { quantity: number; revenueCents: number; marginCents: number },
+    productTotals: { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
+    sum: (rows: AbcAggregate[]) => { quantity: number; revenueCents: number; marginCents: number; unknownCostLines: number; unknownCostRevenueCents: number },
   ) {
     const parts = await this.abcCategoryAggregates(orgId, currency, range.start, range.end);
-    const zero = (key: string | null, label: string): AbcAggregate => ({ key, label, sku: null, orders: 0, quantity: 0, revenueCents: 0, marginCents: 0 });
-    const add = (into: AbcAggregate, part: { orders: number; quantity: number; revenueCents: number; marginCents: number }) => {
+    const zero = (key: string | null, label: string): AbcAggregate => ({
+      key, label, sku: null, orders: 0, quantity: 0, revenueCents: 0, marginCents: 0, unknownCostLines: 0, unknownCostRevenueCents: 0,
+    });
+    const add = (into: AbcAggregate, part: Omit<AbcAggregate, "key" | "label" | "sku">) => {
+      into.unknownCostLines += part.unknownCostLines;
+      into.unknownCostRevenueCents += part.unknownCostRevenueCents;
       into.orders += part.orders;
       into.quantity += part.quantity;
       into.revenueCents += part.revenueCents;
@@ -1232,7 +1279,7 @@ export class SalesOrdersService {
     const { total, rows } = classifyAbc([...categories.values()].map((e) => ({ ...e.total, key: e.total.key as string, value: valueOf(e.total) })), thresholds);
     const outside = (bucket: AbcAggregate | null) =>
       bucket
-        ? { name: bucket.label, orders: bucket.orders, quantity: bucket.quantity, revenueCents: bucket.revenueCents, marginCents: bucket.marginCents, value: valueOf(bucket) }
+        ? { name: bucket.label, orders: bucket.orders, quantity: bucket.quantity, revenueCents: bucket.revenueCents, marginCents: bucket.marginCents, value: valueOf(bucket), ...integrity(bucket) }
         : null;
     const groupTotals = sum([...[...categories.values()].map((e) => e.total), ...[uncategorized, legacyBucket].filter((b): b is AbcAggregate => b !== null)]);
     const legacyPolicyText =
@@ -1253,7 +1300,8 @@ export class SalesOrdersService {
         matches:
           productTotals.quantity === groupTotals.quantity &&
           productTotals.revenueCents === groupTotals.revenueCents &&
-          productTotals.marginCents === groupTotals.marginCents,
+          productTotals.marginCents === groupTotals.marginCents &&
+          productTotals.unknownCostRevenueCents === groupTotals.unknownCostRevenueCents,
         policy:
           "Cada venda usa a categoria gravada na data da venda. Vendas sem categoria entram no total em uma linha própria, sem classe ABC. " +
           legacyPolicyText,
@@ -1262,7 +1310,7 @@ export class SalesOrdersService {
         const estimated = categories.get(item.key)!.estimated;
         return {
           productId: null, customerId: null, categoryId: item.key, sku: null, name: item.label, orders: item.orders,
-          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value,
+          quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...integrity(item),
           estimated: estimated
             ? { orders: estimated.orders, quantity: estimated.quantity, revenueCents: estimated.revenueCents, marginCents: estimated.marginCents, value: valueOf(estimated) }
             : null,

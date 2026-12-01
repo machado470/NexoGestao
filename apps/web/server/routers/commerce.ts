@@ -27,6 +27,8 @@ import {
   shipmentInput,
   pickingQueueSchema,
   kitCostSchema,
+  salesOrderEditInput,
+  salesOrderEditPreviewSchema,
   stockAgingInput,
   stockAgingSchema,
   priceHistorySchema,
@@ -89,13 +91,15 @@ export const commerceRouter = router({
       z.object({
         page: z.number().int().positive().default(1),
         q: z.string().trim().max(120).default(""),
+        // ECOM-01: includes subcategories (and variants that inherit the parent's category).
+        categoryId: z.string().uuid().optional(),
       })
     )
     .query(async ({ ctx, input }) =>
       productsSchema.parse(
         await read(
           ctx,
-          `products?page=${input.page}&q=${encodeURIComponent(input.q)}`
+          `products?page=${input.page}&q=${encodeURIComponent(input.q)}${input.categoryId ? `&categoryId=${input.categoryId}` : ""}`
         )
       )
     ),
@@ -352,25 +356,25 @@ export const commerceRouter = router({
     productCategoriesSchema.parse(await read(ctx, "product-categories"))
   ),
   createProductCategory: adminProcedure
-    .input(z.object({ name: categoryName }))
+    .input(z.object({ name: categoryName, parentId: z.string().uuid().optional() }))
     .mutation(async ({ ctx, input }) =>
-      productCategorySchema.omit({ productCount: true }).parse(await write(ctx, "product-categories", input))
+      productCategorySchema.omit({ productCount: true, path: true, depth: true }).parse(await write(ctx, "product-categories", input))
     ),
   updateProductCategory: adminProcedure
     .input(productCategoryUpdateInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       productCategorySchema
-        .omit({ productCount: true })
+        .omit({ productCount: true, path: true, depth: true })
         .parse(await write(ctx, `product-categories/${encodeURIComponent(id)}/edit`, input))
     ),
   productBrands: adminProcedure.query(async ({ ctx }) => productBrandsSchema.parse(await read(ctx, "product-brands"))),
   createProductBrand: adminProcedure
     .input(z.object({ name: categoryName }))
-    .mutation(async ({ ctx, input }) => productBrandSchema.omit({ productCount: true }).parse(await write(ctx, "product-brands", input))),
+    .mutation(async ({ ctx, input }) => productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, "product-brands", input))),
   updateProductBrand: adminProcedure
     .input(productBrandUpdateInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
-      productBrandSchema.omit({ productCount: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
+      productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
     ),
   pickingQueue: adminProcedure.query(async ({ ctx }) =>
     pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
@@ -400,6 +404,16 @@ export const commerceRouter = router({
       .object({ filename: z.string().regex(/^estoque-parado-(30|60|90|180)d\.csv$/), csv: z.string() })
       .parse(await read(ctx, `stock-aging/export?${stockAgingParams(input)}`))
   ),
+  previewSalesOrderEdit: adminProcedure
+    .input(salesOrderEditInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderEditPreviewSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit/preview`, input))
+    ),
+  editSalesOrder: adminProcedure
+    .input(salesOrderEditInput.extend({ entryKey: z.string().min(8).max(100) }))
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit`, input))
+    ),
   kitCost: adminProcedure
     .input(z.object({ kitId: z.string().uuid(), at: z.string().datetime().optional() }))
     .query(async ({ ctx, input }) =>

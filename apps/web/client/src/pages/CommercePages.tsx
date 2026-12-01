@@ -41,6 +41,8 @@ import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
+import { SalesOrderEditButton } from "./SalesOrderEditor";
+import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -303,18 +305,19 @@ export function InventoryPage() {
   const [page, setPage] = useState(1),
     [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
+    [categoryFilter, setCategoryFilter] = useState("all"),
     [notice, setNotice] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
   }, [search]);
   const products = trpc.commerce.products.useQuery(
-    { page, q: query },
+    { page, q: query, ...(categoryFilter === "all" ? {} : { categoryId: categoryFilter }) },
     transientReadOptions
   );
   // ECOM-01: category names for the product cards.
   const categories = trpc.commerce.productCategories.useQuery(undefined, transientReadOptions);
-  const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.name]));
+  const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.path ?? c.name]));
   const brands = trpc.commerce.productBrands.useQuery(undefined, transientReadOptions);
   const brandNames = new Map((brands.data ?? []).map(b => [b.id, b.name]));
   const movements = trpc.commerce.movements.useQuery(
@@ -349,6 +352,13 @@ export function InventoryPage() {
     length: "",
     width: "",
     height: "",
+    // ECOM-02: optional content and technical sheet.
+    shortDescription: "",
+    description: "",
+    additionalInfo: "",
+    seoTitle: "",
+    seoDescription: "",
+    sheet: "[]",
     components: JSON.stringify([{ sku: "", quantity: "1" }]),
   };
   const productForm = useCommerceForm(
@@ -382,6 +392,14 @@ export function InventoryPage() {
         saleCents: kind === "PARENT" || kind === "RAW_MATERIAL" ? 0 : amount(v.sale, true),
         categoryId: v.category === "none" ? undefined : v.category,
         brandId: v.brand === "none" ? undefined : v.brand,
+        ...(() => {
+          const content = contentPayload({ shortDescription: v.shortDescription, description: v.description, additionalInfo: v.additionalInfo, seoTitle: v.seoTitle, seoDescription: v.seoDescription });
+          const sheet = sheetPayload(v.sheet);
+          return {
+            ...Object.fromEntries(Object.entries(content).filter(([, value]) => value)),
+            ...(sheet ? { technicalSheet: sheet } : {}),
+          };
+        })(),
         // Parent products are never shipped and raw materials never sold: no packaging data.
         ...(kind === "PARENT" || kind === "RAW_MATERIAL"
           ? {}
@@ -472,6 +490,18 @@ export function InventoryPage() {
             setPage(1);
           }}
         />
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Categoria (inclui subcategorias)</span>
+          <AppSelect
+            ariaLabel="Filtrar produtos por categoria"
+            value={categoryFilter}
+            onValueChange={v => { setCategoryFilter(v); setPage(1); }}
+            options={[
+              { value: "all", label: "Todas as categorias" },
+              ...(categories.data ?? []).map(c => ({ value: c.id, label: `${"  ".repeat(Math.max(0, (c.depth ?? 1) - 1))}${c.path ?? c.name}${c.active ? "" : " (inativa)"}` })),
+            ]}
+          />
+        </label>
       </AppFiltersBar>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
         <section aria-label="Produtos em estoque" className="@container min-w-0">
@@ -501,6 +531,7 @@ export function InventoryPage() {
                         {p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
                         {p.brandId && brandNames.get(p.brandId) ? ` · ${brandNames.get(p.brandId)}` : ""}
                       </p>
+                      {p.shortDescription ? <p className={`${muted} break-words`}>{p.shortDescription}</p> : null}
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
@@ -828,7 +859,7 @@ export function InventoryPage() {
                 ariaLabel="Categoria do novo produto"
                 value={productForm.values.category}
                 onValueChange={v => productForm.edit("category", v)}
-                options={[{ value: "none", label: "Sem categoria" }, ...(categories.data ?? []).filter(c => c.active).map(c => ({ value: c.id, label: c.name }))]}
+                options={[{ value: "none", label: "Sem categoria" }, ...(categories.data ?? []).filter(c => c.active).map(c => ({ value: c.id, label: c.path ?? c.name }))]}
               />
             </label>
             <label className="grid min-w-0 gap-2 text-sm font-medium">
@@ -851,6 +882,11 @@ export function InventoryPage() {
                 </div>
               </fieldset>
             ) : null}
+            <ContentSection
+              values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
+              onChange={(key, value) => productForm.edit(key, value)}
+            />
+            <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
             <p className={muted}>
               O produto inicia sem saldo. Use Entrada para registrar a quantidade
               recebida.
@@ -1689,9 +1725,15 @@ function SalesOrderDetail({
                     Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
                   </p>
                 ) : (
-                  <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
-                    Cancelar pedido
-                  </Button>
+                  <>
+                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
+                    {!order.charges.some(c => c.status !== "CANCELED") ? (
+                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
+                    ) : null}
+                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                      Cancelar pedido
+                    </Button>
+                  </>
                 )}
               </div>
             )
@@ -1878,6 +1920,11 @@ function AbcSection() {
                     <span className={`${muted} block truncate`}>
                       {data.dimension === "product" ? row.sku : `${row.orders ?? 0} pedido(s)`}
                     </span>
+                    {!row.marginComplete ? (
+                      <span className="block break-words text-xs font-medium text-[var(--text-primary)]">
+                        Margem incompleta: {format(row.unknownCostRevenueCents)} vendidos sem custo conhecido
+                      </span>
+                    ) : null}
                     {row.estimated ? (
                       <span className={`${muted} block break-words`}>
                         Inclui {format(row.estimated.value)} de vendas antigas estimadas pela categoria atual
@@ -1922,6 +1969,13 @@ function AbcSection() {
                 </span>
                 <strong className="col-start-2 text-sm sm:col-start-auto sm:text-right">{format(data.unidentified.value)}</strong>
               </div>
+            ) : null}
+            {data.margin && !data.margin.complete ? (
+              <p role="note" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
+                <strong>Margem incompleta.</strong> {data.margin.unknownCostLines} item(ns) vendido(s) sem custo conhecido
+                ({money(data.margin.unknownCostRevenueCents, data.currency)} de faturamento) ficam fora da margem — não
+                são tratados como custo zero. Margem conhecida: {money(data.margin.knownCents, data.currency)}.
+              </p>
             ) : null}
             {data.legacyUnclassified ? (
               <div className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]">

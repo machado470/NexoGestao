@@ -24,6 +24,13 @@ export const productInput = z.object({
   // ECOM-01/11: category and packaged weight (g) / package dimensions (mm).
   categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
+  // ECOM-02: plain-text content and technical sheet (validated again by the API).
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).optional(),
   weightGrams: z.number().int().min(1).max(1000000).optional(),
   lengthMm: z.number().int().min(1).max(10000).optional(),
   widthMm: z.number().int().min(1).max(10000).optional(),
@@ -53,6 +60,15 @@ export const productSchema = productInput
     binLocation: z.string().nullable().default(null),
     categoryId: z.string().uuid().nullable().default(null),
     brandId: z.string().uuid().nullable().default(null),
+    shortDescription: z.string().nullable().default(null),
+    description: z.string().nullable().default(null),
+    additionalInfo: z.string().nullable().default(null),
+    seoTitle: z.string().nullable().default(null),
+    seoDescription: z.string().nullable().default(null),
+    technicalSheet: z
+      .array(z.object({ name: z.string(), value: z.string(), unit: z.string().nullable().optional() }))
+      .nullable()
+      .default(null),
     weightGrams: z.number().int().positive().nullable().default(null),
     lengthMm: z.number().int().positive().nullable().default(null),
     widthMm: z.number().int().positive().nullable().default(null),
@@ -68,6 +84,10 @@ export const productCategorySchema = z.object({
   active: z.boolean(),
   version: z.number().int().min(0),
   productCount: z.number().int().min(0).default(0),
+  // ECOM-01 hierarchy (categories only; brands stay flat).
+  parentId: z.string().uuid().nullable().default(null),
+  path: z.string().optional(),
+  depth: z.number().int().min(1).max(10).default(1),
 });
 export const productCategoriesSchema = z.array(productCategorySchema);
 export type ProductCategory = z.infer<typeof productCategorySchema>;
@@ -76,11 +96,14 @@ export const productCategoryUpdateInput = z.object({
   expectedVersion: z.number().int().min(0),
   name: categoryName.optional(),
   active: z.boolean().optional(),
+  /** Empty string moves the category to the top level. */
+  parentId: z.union([z.literal(""), z.string().uuid()]).optional(),
 });
 // ECOM-01 — marcas seguem exatamente o mesmo contrato das categorias.
 export const productBrandSchema = productCategorySchema;
+/** Brands are flat: the listing keeps the default hierarchy fields (no parent, level 1) so the shared manager stays typed. */
 export const productBrandsSchema = productCategoriesSchema;
-export const productBrandUpdateInput = productCategoryUpdateInput;
+export const productBrandUpdateInput = productCategoryUpdateInput.omit({ parentId: true });
 export const productsSchema = z.object({
   items: z.array(productSchema),
   total: z.number().int().min(0),
@@ -239,6 +262,8 @@ const salesOrderBase = z.object({
   canceledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+  /** ECOM-07: optimistic version for editing open orders. */
+  version: z.number().int().min(0).default(0),
 });
 export const salesOrderChargeInput = z.object({
   id: z.string().uuid(),
@@ -331,6 +356,9 @@ const abcBucket = z.object({
   revenueCents: money,
   marginCents: money,
   value: money,
+  // Margin integrity: false when some line had unknown cost (left out of the margin, never counted as zero).
+  marginComplete: z.boolean().default(true),
+  unknownCostRevenueCents: money.default(0),
 });
 export const abcSchema = z.object({
   month: z.string(),
@@ -355,7 +383,17 @@ export const abcSchema = z.object({
     .nullable()
     .default(null),
   legacyUnclassified: abcBucket.nullable().default(null),
-  legacy: abcBucket.omit({ name: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
+  margin: z
+    .object({
+      knownCents: money,
+      complete: z.boolean(),
+      unknownCostLines: z.number().int().min(0),
+      unknownCostRevenueCents: money,
+      policy: z.string(),
+    })
+    .nullable()
+    .default(null),
+  legacy: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
   reconciliation: z
     .object({
       productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
@@ -370,7 +408,9 @@ export const abcSchema = z.object({
       productId: z.string().uuid().nullable(),
       customerId: z.string().uuid().nullable().default(null),
       categoryId: z.string().uuid().nullable().default(null),
-      estimated: abcBucket.omit({ name: true }).nullable().default(null),
+      estimated: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).nullable().default(null),
+      marginComplete: z.boolean().default(true),
+      unknownCostRevenueCents: money.default(0),
       sku: z.string().nullable(),
       name: z.string(),
       orders: z.number().int().min(0).optional(),
@@ -843,6 +883,13 @@ export const productUpdateInput = z.object({
   /** Empty string removes the category. */
   categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
   brandId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  /** null clears the sheet. */
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).nullable().optional(),
   weightGrams: z.number().int().min(1).max(1000000).nullable().optional(),
   lengthMm: z.number().int().min(1).max(10000).nullable().optional(),
   widthMm: z.number().int().min(1).max(10000).nullable().optional(),
@@ -967,4 +1014,60 @@ export const stockAgingSchema = z.object({
   ),
 });
 export type StockAging = z.infer<typeof stockAgingSchema>;
+
+// ECOM-07 — edição de pedido aberto (prévia sem gravação e confirmação idempotente com versão).
+export const salesOrderEditInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitPriceCents: cents.optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+  discountCents: cents.optional(),
+  notes: z.string().max(1000).optional(),
+});
+const editTotals = z.object({ subtotalCents: cents, discountCents: cents, shippingCents: cents, totalCents: cents });
+export const salesOrderEditPreviewSchema = z.object({
+  orderId: z.string().uuid(),
+  version: z.number().int().min(0),
+  editable: z.boolean(),
+  blockers: z.array(z.string()),
+  changed: z.boolean(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      change: z.enum(["ADDED", "REMOVED", "CHANGED", "UNCHANGED"]),
+      quantityBefore: z.number().int().nullable(),
+      quantityAfter: z.number().int().nullable(),
+      unitPriceBefore: cents.nullable(),
+      unitPriceAfter: cents.nullable(),
+      totalBefore: cents.nullable(),
+      totalAfter: cents.nullable(),
+    })
+  ),
+  stock: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      reservedBefore: z.number().int().min(0),
+      reservedAfter: z.number().int().min(0),
+      delta: z.number().int(),
+      available: z.number().int(),
+      sufficient: z.boolean(),
+    })
+  ),
+  totals: z.object({ before: editTotals, after: editTotals }),
+  notes: z.object({ before: z.string().nullable(), after: z.string().nullable() }),
+  policy: z.string(),
+});
+export type SalesOrderEditPreview = z.infer<typeof salesOrderEditPreviewSchema>;
 

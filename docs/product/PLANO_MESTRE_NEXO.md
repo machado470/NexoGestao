@@ -475,4 +475,18 @@ PR #1252 mergeada na `main` (`030933f`).
 
 Validação após o último commit de código: typecheck, build, 113 migrações do zero sem drift, API 248 suítes/2098 testes, Web 1516 testes, integração real 36 suítes/247 testes.
 
-Próximo lote recomendado (independente de aprovações pendentes): alteração controlada da composição de kits (com histórico, pré-requisito para kits aninhados), curva ABC por marca e indicador de margem por SKU com o custo de kit corrigido. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
+PR #1253 mergeada na `main` (`a9a6143`).
+
+**Lote de 08/12/2026** (branch `claude/plano-mestre-order-edit-category-tree-product-content`, detalhes na §23 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Integridade das margens (correção) | Validado localmente | Custo desconhecido nunca vira zero: indicador gravado na venda por trigger, imutável; kits só conhecidos com todos os componentes; registros antigos marcados só com evidência; margem conhecida + parte desconhecida informada e conciliada |
+| ECOM-07 Edição de pedidos abertos | Validado localmente | Prévia, versão, idempotência, reservas ajustadas atomicamente (kits por componente), snapshots preservados; bloqueada após envio ou com cobrança ativa |
+| ECOM-01 Hierarquia de categorias | Validado localmente | Até 5 níveis, sem ciclos (inclusive sob concorrência), inativação definida, caminho completo, filtro com subcategorias, ABC sem dupla contagem |
+| ECOM-02 Conteúdo e ficha técnica | Validado localmente | Texto simples com limites no banco, ficha técnica ordenada separada dos atributos de variação, CSV compatível, formulário progressivo |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 117 migrações do zero sem drift, API 252 suítes/2124 testes, Web 1526 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): alteração controlada da composição de kits (com histórico de custo), consolidação hierárquica opcional e explicitamente separada na curva ABC por categoria, e herança de ficha técnica do pai para as variações na exibição. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.

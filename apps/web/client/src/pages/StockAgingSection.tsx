@@ -96,7 +96,7 @@ export function StockAgingSection() {
             ariaLabel="Filtrar por categoria"
             value={categoryId}
             onValueChange={setCategoryId}
-            options={[{ value: ALL, label: "Todas" }, ...(categories.data ?? []).map(c => ({ value: c.id, label: c.active ? c.name : `${c.name} (inativa)` }))]}
+            options={[{ value: ALL, label: "Todas" }, ...(categories.data ?? []).map(c => ({ value: c.id, label: c.active ? c.path ?? c.name : `${c.path ?? c.name} (inativa)` }))]}
           />
         </label>
         <label className="grid min-w-0 gap-1 text-sm font-medium">

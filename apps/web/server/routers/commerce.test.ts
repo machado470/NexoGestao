@@ -441,7 +441,7 @@ describe("product categories boundary (ECOM-01)", () => {
     expect(fetch).not.toHaveBeenCalled();
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({ id, name: "Elétrica", active: true, version: 0, orgId: "x", normalizedName: "ELETRICA" });
-    expect(await caller.createProductCategory({ name: " Elétrica ", orgId: "forged" } as any)).toEqual({ id, name: "Elétrica", active: true, version: 0 });
+    expect(await caller.createProductCategory({ name: " Elétrica ", orgId: "forged" } as any)).toEqual({ id, name: "Elétrica", active: true, version: 0, parentId: null });
     expect(fetch.mock.calls[0][1]).toBe("/commerce/product-categories");
     expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Elétrica" });
     fetch.mockClear();
@@ -629,5 +629,101 @@ describe("stock aging boundary (ECOM-18)", () => {
     expect((await caller.exportStockAging({ days: 90 })).filename).toBe("estoque-parado-90d.csv");
     fetch.mockResolvedValue({ filename: "../x.csv", csv: "x" });
     await expect(caller.exportStockAging({ days: 90 })).rejects.toThrow();
+  });
+});
+
+describe("margin integrity boundary", () => {
+  it("keeps incomplete margins explicit and accepts reports from APIs without the new fields", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const id = "3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6d";
+    const base = {
+      month: "2026-12", timezone: "UTC", currency: "BRL", metric: "margin", dimension: "product",
+      thresholds: { aPct: 80, bPct: 95 }, total: 1200, grandTotal: 1200, excludedOtherCurrencyOrders: 0, generatedAt: "x",
+      rows: [{ productId: id, customerId: null, sku: "LEGADO", name: "Legado", orders: 1, quantity: 1, revenueCents: 900, marginCents: 0, value: 0, rank: null, sharePct: null, cumulativePct: null, abcClass: null }],
+    };
+    fetch.mockResolvedValue({
+      ...base,
+      margin: { knownCents: 1200, complete: false, unknownCostLines: 1, unknownCostRevenueCents: 900, policy: "p" },
+      rows: [{ ...base.rows[0], marginComplete: false, unknownCostRevenueCents: 900 }],
+    });
+    const r = await caller.salesAbc({ metric: "margin" });
+    expect(r.margin).toMatchObject({ complete: false, unknownCostRevenueCents: 900 });
+    expect(r.rows[0].marginComplete).toBe(false);
+    fetch.mockResolvedValue(base);
+    const old = await caller.salesAbc({ metric: "margin" });
+    expect(old.margin).toBeNull();
+    expect(old.rows[0]).toMatchObject({ marginComplete: true, unknownCostRevenueCents: 0 });
+  });
+});
+
+describe("sales order edit boundary (ECOM-07)", () => {
+  const id = "4b5c6d7e-8f9a-4b0c-9d1e-2f3a4b5c6d7e";
+  const plan = {
+    orderId: id, version: 0, editable: true, blockers: [], changed: true, policy: "p",
+    lines: [{ productId: id, sku: "CABO", name: "Cabo", change: "CHANGED", quantityBefore: 2, quantityAfter: 4, unitPriceBefore: 1000, unitPriceAfter: 900, totalBefore: 2000, totalAfter: 3600 }],
+    stock: [{ productId: id, sku: "CABO", name: "Cabo", reservedBefore: 2, reservedAfter: 4, delta: 2, available: 10, sufficient: true }],
+    totals: { before: { subtotalCents: 2000, discountCents: 0, shippingCents: 0, totalCents: 2000 }, after: { subtotalCents: 3600, discountCents: 0, shippingCents: 0, totalCents: 3600 } },
+    notes: { before: null, after: null },
+  };
+  it("is ADMIN-only, never forwards orgId and validates the plan", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(plan);
+    await caller.previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 4, unitPriceCents: 900 }], orgId: "forged" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/sales-orders/${id}/edit/preview`);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, lines: [{ productId: id, quantity: 4, unitPriceCents: 900 }] });
+    fetch.mockReset();
+    for (const bad of [{ lines: [] }, { lines: [{ productId: id, quantity: 0 }] }, { lines: [{ productId: "x", quantity: 1 }] }]) {
+      await expect(caller.previewSalesOrderEdit({ id, expectedVersion: 0, ...(bad as any) })).rejects.toThrow();
+    }
+    await expect(caller.editSalesOrder({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] } as any)).rejects.toThrow(); // entryKey required
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue({ ...plan, stock: [{ ...plan.stock[0], reservedAfter: -1 }] });
+    await expect(caller.previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] })).rejects.toThrow();
+  });
+});
+
+describe("category hierarchy boundary (ECOM-01)", () => {
+  const id = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
+  it("forwards parent, move and catalog filter, keeps brands flat and accepts flat legacy responses", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ id, name: "Cabos", active: true, version: 0, parentId: id });
+    await caller.createProductCategory({ name: "Cabos", parentId: id });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Cabos", parentId: id });
+    fetch.mockClear();
+    await caller.updateProductCategory({ id, expectedVersion: 1, parentId: "" });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 1, parentId: "" });
+    fetch.mockClear();
+    fetch.mockResolvedValue({ id, name: "Marca", active: true, version: 0 });
+    await caller.updateProductBrand({ id, expectedVersion: 0, parentId: id } as any);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0 }); // brands have no parent
+    fetch.mockClear();
+    fetch.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 });
+    await caller.products({ page: 1, q: "", categoryId: id });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products?page=1&q=&categoryId=${id}`);
+    fetch.mockResolvedValue([{ id, name: "Plana", active: true, version: 0 }]);
+    expect((await caller.productCategories())[0]).toMatchObject({ parentId: null, depth: 1 });
+    await expect(caller.updateProductCategory({ id, expectedVersion: 0, parentId: "raiz" } as any)).rejects.toThrow();
+  });
+});
+
+describe("product content boundary (ECOM-02)", () => {
+  const id = "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a";
+  it("forwards content and sheet on edit, allows clearing and validates sizes", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, version: 1, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    const saved = await caller.updateProduct({ id, expectedVersion: 0, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    expect(saved.technicalSheet).toEqual([{ name: "Tensão", value: "220", unit: "V" }]);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    fetch.mockClear();
+    await caller.updateProduct({ id, expectedVersion: 1, description: "", technicalSheet: null });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 1, description: "", technicalSheet: null });
+    fetch.mockReset();
+    await expect(caller.updateProduct({ id, expectedVersion: 1, seoTitle: "x".repeat(71) })).rejects.toThrow();
+    await expect(caller.updateProduct({ id, expectedVersion: 1, technicalSheet: Array.from({ length: 51 }, () => ({ name: "a", value: "b" })) })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue({ ...product, id });
+    expect((await caller.updateProduct({ id, expectedVersion: 1, name: "Filtro" })).technicalSheet).toBeNull(); // older API without the fields
   });
 });

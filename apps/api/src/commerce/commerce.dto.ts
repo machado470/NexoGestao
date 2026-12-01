@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { SheetItemDto } from "./product-catalog";
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -34,6 +35,13 @@ export class ProductDto {
   /** ECOM-01: optional active category of the same organization. */
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() brandId?: string;
+  /** ECOM-02: plain-text content and technical sheet (validated by the service). */
+  @IsOptional() @IsString() @MaxLength(6000) shortDescription?: string;
+  @IsOptional() @IsString() @MaxLength(6000) description?: string;
+  @IsOptional() @IsString() @MaxLength(6000) additionalInfo?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoTitle?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoDescription?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SheetItemDto) technicalSheet?: SheetItemDto[];
   /** ECOM-01/11: packaged weight (g) and package dimensions (mm). */
   @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number;

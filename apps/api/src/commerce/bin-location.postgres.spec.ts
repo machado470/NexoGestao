@@ -129,7 +129,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await api("post", "products/import").send({ csv: ok, entryKey: "imp-" + uuid(), expectedCurrency: "BRL", previewHash: reviewed.previewHash }).expect(201);
     expect((await db.inventoryProduct.findFirstOrThrow({ where: { orgId: org, sku: "PARAFUSO" } })).binLocation).toBe("B-07-03");
     const exported = (await api("get", "products/export").expect(200)).body.csv as string;
-    expect(exported.split("\r\n")[0]).toContain(";preco;endereco;categoria;marca;peso_g;comprimento_mm;largura_mm;altura_mm;saldo_vendavel");
+    expect(exported.split("\r\n")[0]).toContain(";preco;endereco;categoria;marca;peso_g;comprimento_mm;largura_mm;altura_mm;descricao_curta;descricao;informacoes_complementares;seo_titulo;seo_descricao;ficha_tecnica;saldo_vendavel");
     expect(exported).toContain("CABO;Cabo;simples;;;;0;0,00;1,00;A-10;");
   });
 

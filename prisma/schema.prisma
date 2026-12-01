@@ -25,6 +25,7 @@ model Organization {
   productImports ProductImport[]
   productCategories ProductCategory[]
   productBrands ProductBrand[]
+  salesOrderEdits SalesOrderEdit[]
   productCostRevisions ProductCostRevision[]
   productPriceRevisions ProductPriceRevision[]
   shipments Shipment[]
@@ -1504,6 +1505,14 @@ model InventoryProduct {
   /// ECOM-01: marca (lista plana por empresa), mesma regra de isolamento da categoria.
   brandId    String?
   brand      ProductBrand? @relation(fields: [brandId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  /// ECOM-02: conteúdo comercial em texto simples (sem HTML) e SEO opcional.
+  shortDescription String?
+  description      String?
+  additionalInfo   String?
+  seoTitle         String?
+  seoDescription   String?
+  /// ECOM-02: ficha técnica ordenada [{ name, value, unit? }], separada dos atributos de variação (`attributes`).
+  technicalSheet   Json?
   /// ECOM-01/11: peso bruto embalado em gramas e dimensões da embalagem em milímetros (base para frete).
   weightGrams Int?
   lengthMm    Int?
@@ -1550,6 +1559,10 @@ model ProductCategory {
   normalizedName String
   active         Boolean  @default(true)
   version        Int      @default(0)
+  /// ECOM-01: categoria-pai opcional (hierarquia). FK composta garante a mesma empresa; ciclos barrados por trigger.
+  parentId       String?
+  parent         ProductCategory?  @relation("CategoryTree", fields: [parentId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  children       ProductCategory[] @relation("CategoryTree")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1559,6 +1572,7 @@ model ProductCategory {
   @@unique([orgId, normalizedName])
   @@unique([id, orgId])
   @@index([orgId, active])
+  @@index([orgId, parentId])
 }
 
 /// ECOM-01 — marca de produto por empresa, no mesmo padrão de ProductCategory (sem exclusão; nome normalizado único).
@@ -1851,6 +1865,9 @@ model SalesOrder {
   canceledAt       DateTime?
   canceledByUserId String?
   cancelReason     String?
+  /// ECOM-07: versão para concorrência otimista na edição do pedido aberto.
+  version          Int              @default(0)
+  edits            SalesOrderEdit[]
   org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   customer         Customer?        @relation(fields: [customerId, orgId], references: [id, orgId], onDelete: Restrict)
   lines            SalesOrderLine[]
@@ -1865,6 +1882,26 @@ model SalesOrder {
   @@index([orgId, status, createdAt])
   @@index([orgId, status, fulfilledAt])
   @@index([orgId, createdAt])
+}
+
+/// ECOM-07 — edição de pedido aberto: uma linha por edição confirmada (idempotência pela chave e histórico do que mudou).
+model SalesOrderEdit {
+  id           String     @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  fromVersion  Int
+  toVersion    Int
+  summary      Json
+  actorUserId  String
+  createdAt    DateTime   @default(now())
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder   @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([orgId, entryKey])
+  @@unique([salesOrderId, toVersion])
+  @@index([orgId, salesOrderId])
 }
 
 model SalesOrderLine {
@@ -1887,6 +1924,9 @@ model SalesOrderLine {
   /// categoryCaptured=true com categoryId nulo é uma venda nova de produto sem categoria.
   categoryId       String?
   categoryCaptured Boolean        @default(false)
+  /// Integridade de margem: o custo da linha era conhecido na venda (gravado por trigger no INSERT, imutável).
+  /// false = custo desconhecido; a margem dessa linha não é calculada como se o custo fosse zero.
+  unitCostKnown    Boolean        @default(false)
   category         ProductCategory? @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   shipmentLines  ShipmentLine[]
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)

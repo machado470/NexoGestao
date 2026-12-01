@@ -40,12 +40,13 @@ import { recordCostRevision } from "./cost-history";
 import { recordPriceRevision } from "./price-history";
 import { normalizeCategoryName } from "./product-categories";
 import { assertPhysical, validatePhysical } from "./product-physical";
+import { CONTENT_FIELDS, ContentField, contentValue, normalizeSheet, sameSheet, sheetFromCsv, sheetToCsv } from "./product-content";
 
 const INT_MAX = 2147483647;
 const SKU = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_MAX_BYTES = 256 * 1024;
-export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco", "endereco", "categoria", "marca", "peso_g", "comprimento_mm", "largura_mm", "altura_mm"] as const;
+export const IMPORT_COLUMNS = ["sku", "nome", "tipo", "sku_pai", "variacao", "codigo_barras", "estoque_minimo", "custo", "preco", "endereco", "categoria", "marca", "peso_g", "comprimento_mm", "largura_mm", "altura_mm", "descricao_curta", "descricao", "informacoes_complementares", "seo_titulo", "seo_descricao", "ficha_tecnica"] as const;
 /** ECOM-19: physical pick location, e.g. "A-03-02" (uppercase letters, digits, ".", "/", "-" and spaces; up to 32). */
 export const BIN_LOCATION = /^[A-Z0-9][A-Z0-9./ -]{0,31}$/;
 export const normalizeBinLocation = (value: string | null | undefined) => {
@@ -118,6 +119,8 @@ type Candidate = {
   binLocation: string | null;
   categoryName: string | null;
   categoryId: string | null;
+  content: Partial<Record<ContentField, string | null>>;
+  technicalSheet: Array<{ name: string; value: string; unit?: string | null }> | null;
   brandName: string | null;
   brandId: string | null;
   weightGrams: number | null;
@@ -153,6 +156,12 @@ export class GenerateVariantsDto {
   @IsOptional() @IsInt() @Min(0) @Max(1000000000) minQuantity?: number;
 }
 
+export class SheetItemDto {
+  @IsString() @MaxLength(200) name!: string;
+  @IsString() @MaxLength(400) value!: string;
+  @IsOptional() @IsString() @MaxLength(40) unit?: string | null;
+}
+
 export class UpdateProductDto {
   /** Version seen when the form was opened; a newer version means someone else edited the product. */
   @IsInt() @Min(0) @Max(INT_MAX) expectedVersion!: number;
@@ -168,6 +177,14 @@ export class UpdateProductDto {
   @IsOptional() @IsString() @Matches(/^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) categoryId?: string;
   /** ECOM-01: brand id; empty string removes the brand. */
   @IsOptional() @IsString() @Matches(/^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) brandId?: string;
+  /** ECOM-02: plain-text content; empty string clears. Size and safety validated by the service. */
+  @IsOptional() @IsString() @MaxLength(6000) shortDescription?: string;
+  @IsOptional() @IsString() @MaxLength(6000) description?: string;
+  @IsOptional() @IsString() @MaxLength(6000) additionalInfo?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoTitle?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoDescription?: string;
+  /** ECOM-02: ordered technical sheet; null or [] clears. */
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SheetItemDto) technicalSheet?: SheetItemDto[] | null;
   /** ECOM-01/11: packaged weight (g) and package dimensions (mm); null clears. */
   @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number | null;
   @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number | null;
@@ -227,6 +244,30 @@ export class ProductCatalogService {
       const costCents = parseMoneyCell(at(r, "custo"));
       const saleCents = parseMoneyCell(at(r, "preco"));
       const categoryName = at(r, "categoria") || null;
+      // ECOM-02: optional content columns (older files without them keep working).
+      const content: Partial<Record<ContentField, string | null>> = {};
+      const csvContent: Record<string, ContentField> = {
+        descricao_curta: "shortDescription", descricao: "description", informacoes_complementares: "additionalInfo",
+        seo_titulo: "seoTitle", seo_descricao: "seoDescription",
+      };
+      for (const [column, field] of Object.entries(csvContent)) {
+        try {
+          content[field] = contentValue(field, at(r, column)) ?? null;
+        } catch (e) {
+          errors.push((e as Error).message);
+          content[field] = null;
+        }
+      }
+      const sheetCell = sheetFromCsv(at(r, "ficha_tecnica"));
+      let technicalSheet: Candidate["technicalSheet"] = null;
+      if (sheetCell.error) errors.push(sheetCell.error);
+      else {
+        try {
+          technicalSheet = normalizeSheet(sheetCell.items) ?? null;
+        } catch (e) {
+          errors.push((e as Error).message);
+        }
+      }
       const brandName = at(r, "marca") || null;
       const intCell = (column: string) => {
         const raw = at(r, column);
@@ -253,7 +294,7 @@ export class ProductCatalogService {
       }
       errorsOf.set(line, errors);
       return {
-        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode, binLocation, categoryName, categoryId: null, brandName, brandId: null,
+        line, sku, name, kind: kind ?? "SIMPLE", parentSku, variant, barcode, binLocation, categoryName, categoryId: null, brandName, brandId: null, content, technicalSheet,
         weightGrams: Number.isNaN(physical.weightGrams) ? null : physical.weightGrams,
         lengthMm: Number.isNaN(physical.lengthMm) ? null : physical.lengthMm,
         widthMm: Number.isNaN(physical.widthMm) ? null : physical.widthMm,
@@ -298,6 +339,7 @@ export class ProductCatalogService {
       select: {
         id: true, sku: true, name: true, kind: true, parentId: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true,
         categoryId: true, brandId: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true, parent: { select: { sku: true } },
+        shortDescription: true, description: true, additionalInfo: true, seoTitle: true, seoDescription: true, technicalSheet: true,
       },
     });
     const bySku = new Map(existing.map((p) => [p.sku, p]));
@@ -315,7 +357,8 @@ export class ProductCatalogService {
           current.name === c.name && current.kind === c.kind && (current.parent?.sku ?? null) === c.parentSku &&
           current.variant === c.variant && current.barcode === c.barcode && current.binLocation === c.binLocation && current.minQuantity === c.minQuantity &&
           current.costCents === c.costCents && current.saleCents === c.saleCents && current.categoryId === c.categoryId && current.brandId === c.brandId &&
-          current.weightGrams === c.weightGrams && current.lengthMm === c.lengthMm && current.widthMm === c.widthMm && current.heightMm === c.heightMm;
+          current.weightGrams === c.weightGrams && current.lengthMm === c.lengthMm && current.widthMm === c.widthMm && current.heightMm === c.heightMm &&
+          CONTENT_FIELDS.every((f) => (current as any)[f] === (c.content[f] ?? null)) && sameSheet(current.technicalSheet, c.technicalSheet);
         if (same) status = "UNCHANGED";
         else errors.push("SKU já existe com outros dados. A importação não altera produtos existentes.");
       }
@@ -380,6 +423,7 @@ export class ProductCatalogService {
             data: {
               orgId, sku: c.sku, name: c.name, kind: c.kind, parentId, variant: c.variant, barcode: c.barcode,
               minQuantity: c.minQuantity, costCents: c.costCents, saleCents: c.saleCents, currency: org.currency, binLocation: c.binLocation,
+              ...c.content, technicalSheet: c.technicalSheet ?? Prisma.DbNull,
               categoryId: c.categoryId, brandId: c.brandId, weightGrams: c.weightGrams, lengthMm: c.lengthMm, widthMm: c.widthMm, heightMm: c.heightMm,
             },
           });
@@ -418,6 +462,7 @@ export class ProductCatalogService {
         sku: true, name: true, kind: true, variant: true, barcode: true, binLocation: true, minQuantity: true, costCents: true, saleCents: true,
         onHand: true, reservedQuantity: true, damagedQuantity: true, parent: { select: { sku: true } }, category: { select: { name: true } }, brand: { select: { name: true } },
         weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
+        shortDescription: true, description: true, additionalInfo: true, seoTitle: true, seoDescription: true, technicalSheet: true,
       },
     });
     const kind = { SIMPLE: "simples", PARENT: "pai", VARIANT: "variacao" } as Record<string, string>;
@@ -426,7 +471,8 @@ export class ProductCatalogService {
     // PARENT rows first so the file can be re-imported in order.
     for (const p of [...products.filter((p) => p.kind === "PARENT"), ...products.filter((p) => p.kind !== "PARENT")]) {
       lines.push(
-        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.binLocation ?? "", p.category?.name ?? "", p.brand?.name ?? "", p.weightGrams ?? "", p.lengthMm ?? "", p.widthMm ?? "", p.heightMm ?? "", p.onHand, p.reservedQuantity, p.damagedQuantity]
+        [p.sku, p.name, kind[p.kind], p.parent?.sku ?? "", p.variant ?? "", p.barcode ?? "", p.minQuantity, money(p.costCents), money(p.saleCents), p.binLocation ?? "", p.category?.name ?? "", p.brand?.name ?? "", p.weightGrams ?? "", p.lengthMm ?? "", p.widthMm ?? "", p.heightMm ?? "",
+          p.shortDescription ?? "", p.description ?? "", p.additionalInfo ?? "", p.seoTitle ?? "", p.seoDescription ?? "", sheetToCsv(p.technicalSheet), p.onHand, p.reservedQuantity, p.damagedQuantity]
           .map((value) => csvCell(value))
           .join(";"),
       );
@@ -444,10 +490,11 @@ export class ProductCatalogService {
       const [current] = await tx.$queryRaw<Array<{
         id: string; sku: string; kind: string; name: string; barcode: string | null; minQuantity: number;
         costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number; binLocation: string | null;
-        categoryId: string | null; brandId: string | null; weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
+        categoryId: string | null; brandId: string | null; weightGrams: number | null; attributes: unknown; technicalSheet: unknown;
+        shortDescription: string | null; description: string | null; additionalInfo: string | null; seoTitle: string | null; seoDescription: string | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
       }>>`
         SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity", "binLocation",
-               "categoryId", "brandId", "weightGrams", "lengthMm", "widthMm", "heightMm"
+               "categoryId", "brandId", attributes, "technicalSheet", "shortDescription", description, "additionalInfo", "seoTitle", "seoDescription", "weightGrams", "lengthMm", "widthMm", "heightMm"
         FROM "InventoryProduct" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
       `;
       if (!current) throw new NotFoundException("Produto não encontrado nesta empresa.");
@@ -468,7 +515,15 @@ export class ProductCatalogService {
         lengthMm: input.lengthMm !== undefined ? input.lengthMm : current.lengthMm,
         widthMm: input.widthMm !== undefined ? input.widthMm : current.widthMm,
         heightMm: input.heightMm !== undefined ? input.heightMm : current.heightMm,
-      };
+        // ECOM-02: plain-text content and technical sheet (variation attributes stay separate in `attributes`).
+        ...Object.fromEntries(CONTENT_FIELDS.map((f) => {
+          const value = contentValue(f, input[f]); // undefined = not sent: keep
+          return [f, value === undefined ? (current as Record<string, unknown>)[f] : value];
+        })),
+        technicalSheet: input.technicalSheet !== undefined
+          ? normalizeSheet(input.technicalSheet, current.attributes && typeof current.attributes === "object" ? Object.keys(current.attributes as object) : []) ?? null
+          : (current.technicalSheet ?? null),
+      } as any;
       const physicalChanged = (["weightGrams", "lengthMm", "widthMm", "heightMm"] as const).some((k) => next[k] !== current[k]);
       if (physicalChanged) assertPhysical(current.kind, next);
       if (next.categoryId && next.categoryId !== current.categoryId) {
@@ -497,7 +552,9 @@ export class ProductCatalogService {
       if (current.kind === "RAW_MATERIAL" && next.saleCents) {
         throw new BadRequestException("Matéria-prima usa custo por unidade de medida e não tem preço de venda.");
       }
-      const changed = (Object.keys(next) as Array<keyof typeof next>).filter((key) => next[key] !== (current as any)[key]);
+      const changed = (Object.keys(next) as Array<keyof typeof next>).filter((key) =>
+        key === "technicalSheet" ? !sameSheet(next[key], current.technicalSheet) : next[key] !== (current as any)[key],
+      );
       if (!changed.length) return tx.inventoryProduct.findUniqueOrThrow({ where: { id } });
       if (current.active && !next.active) {
         const [pendingPurchase, activeVariants] = await Promise.all([
@@ -519,7 +576,7 @@ export class ProductCatalogService {
       {
         const updated = await tx.inventoryProduct.update({
           where: { id_orgId: { id, orgId } },
-          data: { ...next, version: { increment: 1 } },
+          data: { ...next, technicalSheet: next.technicalSheet ?? Prisma.DbNull, version: { increment: 1 } },
         });
         await recordCostRevision(tx, {
           orgId, productId: id, kind: current.kind, previousCostCents: current.costCents, costCents: next.costCents,
