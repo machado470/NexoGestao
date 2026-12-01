@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §26: consolidação do PDV)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §27: ADR 0005 fase 1)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,14 +54,14 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
+| ECOM-13 Financeiro/conciliação | Parcial — **recebidos do PDV por origem em 01/12** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5); **recebimentos do PDV compostos em leitura na visão geral, receita por mês e resultado mensal, com origem e sem dupla contagem** (§27). Faltam parcelas, taxas/repasses de canal, conciliação automática e razão único (ADR 0005 fase 2) | ECOM-09, ADR 0005 fase 2 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **cliente opcional e comprovante em 01/12** | Caixa por operador e venda presencial como pedido canal `POS` (§25); **cliente opcional (dados mínimos), comprovante não fiscal imprimível e autoridade financeira única — venda do PDV nunca recebe cobrança (serviço + trigger)** (§26). Integração financeira, reembolso e estorno de caixa definidos na **ADR 0005 (proposta, aguardando aprovação)**. Faltam comissões, CRM, NFC-e, TEF e modo offline | ADR 0005, ECOM-10 (NFC-e) |
+| ECOM-20 PDV/CRM | Parcial — **reembolsos e estornos em 01/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). Faltam fase 2 da ADR (razão de recebimentos, conciliação com adquirente), comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e), ADR 0005 fase 2 |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -1131,4 +1131,74 @@ dados a desfazer (nenhum registro foi alterado). Cliente e comprovante não cria
 | API (PostgreSQL 55439) | 257 suítes, 2156 testes (antes 257/2153) |
 | Web | 164 arquivos, 1545 testes (antes 1542) |
 | Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (na segunda execução; ver achados) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 27. ADR 0005 fase 1: reembolsos compensatórios, estornos de caixa e recebidos do PDV no Financeiro (01/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `bd437ee` (PR #1257). ADR 0005 **aceita** pelo
+proprietário (opção C em duas fases); somente a **fase 1** foi implementada. Migração aditiva:
+`20261212090000_pos_refunds_cash_reversals` (121 no total).
+
+### Entregas
+
+| Tema | Regra |
+|---|---|
+| Composição no Finance (somente leitura) | Recebidos do PDV = pagamentos (dinheiro já líquido de troco) − reembolsos **confirmados** (pela data de confirmação); pendentes informados e **não** deduzidos. `/finance/overview` ganha `posReceipts`, `receivedByOrigin` e `totalReceivedAmountCents`; `/finance/charges/revenue-by-month` ganha `pos*` e `totalNetAmountCents` (campos existentes continuam só de cobranças); `/expenses/monthly-result` passa a somar cobranças + PDV com `revenueByOrigin`. Nada é escrito em `Charge`/`Payment`/`PaymentRefund`; venda do PDV nunca tem cobrança (guarda do §26), logo sem dupla contagem |
+| Reembolso compensatório | `PosRefund` sempre ligado a uma devolução registrada (rotina existente de devoluções — estoque inalterado; supervisores registram devolução de venda do PDV pela tela do caixa). Limites: soma por devolução ≤ valor devolvido; soma por forma ≤ pago naquela forma; serviço + trigger com lock da venda (concorrência: 1 vence). Idempotente por chave + conteúdo; auditado |
+| Dinheiro | Exige sessão de caixa **aberta** da empresa; confirmado na hora; reduz o esperado (nunca negativo); fechamento com o esperado recalculado pelo banco |
+| Pix/cartão/transferência/outro | `PENDING_CONFIRMATION` até **confirmação manual** (com referência) ou cancelamento (com motivo), uma única vez; corrida confirmar × cancelar: um vence |
+| Estorno de lançamento de caixa | `CashMovement` `REVERSAL` que referencia suprimento/sangria da mesma sessão aberta, mesmo valor, uma única vez (único no banco), sem deixar a gaveta negativa; estorno de estorno recusado; nada editado/apagado |
+| Papéis | Reembolsos, confirmações, cancelamentos, estornos e registro de devolução pelo PDV: **somente ADMIN/MANAGER** (API e BFF); STAFF e VIEWER 403; outra empresa 404 |
+| Tela | Relatório da sessão: "Devolução e reembolso" por venda (devolução → reembolso com máximo calculado e caixa aberto para dinheiro) e "Estornar" por lançamento; seção "Reembolsos aguardando confirmação"; resumo do caixa com estornos e reembolsos; Financeiro: "Recebidos por origem" (total e mês) |
+
+### Investigação separada — falha intermitente em `privacy-exports-postgres`
+
+O `DELETE` da `Organization` na limpeza falhava por `TimelineEvent_orgId_fkey` (o Prisma apontava a linha do
+`deleteMany` de `TimelineEvent`, mas o log do PostgreSQL mostrou o `DELETE FROM "Organization"`). Um evento
+`EXECUTION_EVENT` era gravado ~20 ms antes, depois da limpeza da timeline: o `ExecutionScheduler` (cron a cada 10 s, ciclo
+global sobre todas as empresas) continuava um ciclo já iniciado após `app.close()`. **Correção** (commit próprio
+`fix(execution)`): o agendador registra o ciclo em andamento, não inicia novos durante o desligamento e o aguarda em
+`onModuleDestroy` (limite de 30 s com aviso) — comportamento normal inalterado. Duas organizações órfãs deixadas em
+`integ_clean` pela falha anterior foram removidas. Depois: integração completa 2 vezes (36/36) e a suíte isolada 5 vezes
+(16/16).
+
+### Achados da validação
+
+- Carteira do Financeiro respondia 500 no BFF para qualquer empresa com cobrança gerada de pedido de venda (ECOM-13):
+  o contrato estrito não conhecia `salesOrderId` (defeito anterior a este lote, exposto pela validação visual) —
+  campo aceito, com teste de contrato (`fix(web)`).
+- Após registrar reembolso, a fila de pendentes e os totais não se atualizavam — consultas dependentes invalidadas
+  (`fix(web)`).
+- O gatilho do banco roda antes dos CHECKs: um reembolso em dinheiro sem sessão é recusado pelo gatilho (limite) ou
+  pelo CHECK — em ambos os casos nada é gravado (teste ajustado para não depender da ordem).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `pos-refunds.postgres.spec.ts`: papéis (STAFF/VIEWER 403, outra empresa 404); devolução pela rotina existente (estoque +2); limites por forma e por devolução, dinheiro sem sessão, sessão em forma não dinheiro, forma inválida; **reembolsos em dinheiro concorrentes (1 vence)** e esperado do caixa reduzido; idempotência e chave com outros dados; devolução de outra venda; fila de pendentes; confirmação idempotente; **confirmar × cancelar concorrentes (1 vence)**; imutabilidade no banco; estornos de suprimento e sangria (esperado), replay, único, estorno de estorno, valor divergente recusado no banco; fechamento com esperado = 10.000 e diferença 0 após venda, reembolso e estornos; reembolso/estorno após fechamento 409; composição no Finance e no resultado mensal por origem, pendente informado e não deduzido, nada escrito em `Charge`/`Payment`, isolamento | 6/6 (3 execuções; com `pos.postgres`: 16/16) |
+| `execution.scheduler.spec.ts` (desligamento gracioso) | 3/3 |
+| BFF (`pos.test.ts`, `finance.received-by-origin.test.ts`, contrato da carteira) e utilitários (`PosRefunds.test.ts`) | 6 testes novos |
+| Conciliação no `nexo_dev` (dados fictícios): recebido PDV R$ 236,70 − reembolsos confirmados R$ 151,20 = R$ 85,50 (igual à tela); 0 cobranças em pedidos do PDV; 0 reembolsos acima da devolução ou do pago na forma; 0 sessões fechadas com esperado divergente do recalculado | OK |
+| Navegador (`nexo_dev`, operadora fictícia STAFF criada e removida): venda R$ 37,80 (dinheiro + Pix), devolução de 2 unidades, reembolso em dinheiro do caixa aberto (confirmado) e Pix pendente, confirmação manual com referência, estorno de suprimento, "Recebidos por origem" com cobranças R$ 428,60 + PDV R$ 85,50 = R$ 514,10 | 0 px de rolagem em 36 combinações (3 telas × 6 larguras × 2 temas), sem erros de console ([JSON](evidencias-pdv-reembolsos-estornos/responsividade-lote27.json), [reembolso](evidencias-pdv-reembolsos-estornos/reembolso-1280.jpg), [caixa com estorno](evidencias-pdv-reembolsos-estornos/caixa-estorno-1280.jpg), [pendentes](evidencias-pdv-reembolsos-estornos/pendentes-1280.jpg), [Financeiro](evidencias-pdv-reembolsos-estornos/financeiro-origem-light-1440.jpg)) |
+
+**Limitações:** conciliação de Pix/cartão manual (sem extrato/adquirente — fase 2); recebidos por mês usam o mês UTC,
+como o relatório existente; reembolso em dinheiro sai de qualquer caixa aberto escolhido pelo supervisor (o operador vê
+no fechamento); sem estorno de pagamento de venda (correção é devolução + reembolso); sem razão único de recebimentos,
+taxas e repasses (fase 2); sem NFC-e, TEF e modo offline.
+**Rollback (sem perda indevida):** reverter os commits de código. **Não** apagar reembolsos e estornos em bancos em uso —
+são o registro do dinheiro devolvido. Se indispensável no banco: remover o trigger `PosRefund_guard`, restaurar
+`cash_movement_guard` e `nexo_cash_expected` da migração `20261210090000` (o esperado de sessões futuras deixaria de
+considerar reembolsos e estornos — só faça sem sessões abertas), mantendo `PosRefund` e a coluna `reversesMovementId`
+como histórico somente leitura. A composição no Finance é só leitura: reverter o código basta.
+
+### Validação final do lote (01/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 121 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 259 suítes, 2165 testes (antes 257/2156) |
+| Web | 166 arquivos, 1551 testes (antes 1545) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas — 2 execuções completas; `privacy-exports` 5/5 isolada |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

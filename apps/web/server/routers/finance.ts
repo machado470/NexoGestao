@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { receivedByOriginSchema } from "../../shared/pos";
 import { protectedProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
@@ -138,6 +139,8 @@ const chargeSchema = z
     customerId: z.string(),
     idempotencyKey: z.string().nullable(),
     serviceOrderId: z.string().nullable(),
+    // ECOM-13: cobrança gerada a partir de pedido de venda (ausente em respostas anteriores).
+    salesOrderId: z.string().nullable().optional(),
     amountCents: moneyCentsSchema,
     currency: z.string(),
     status: chargeStatusSchema,
@@ -514,6 +517,23 @@ export const financeRouter = router({
 
         return cancelChargeOutputSchema.strip().parse(unwrapNexoApiResponse(raw));
       }),
+
+    /**
+     * ADR 0005 fase 1 — recebidos por origem (cobranças × PDV), composição somente leitura feita pela API.
+     * A API restringe a ADMIN/MANAGER; o BFF só valida e repassa.
+     */
+    receivedByOrigin: protectedProcedure.query(async ({ ctx }) => {
+      const [overview, months] = await Promise.all([
+        nexoFetch<unknown>(ctx, `/finance/overview`, { method: "GET" }),
+        nexoFetch<unknown>(ctx, `/finance/charges/revenue-by-month`, { method: "GET" }),
+      ]);
+      const month = new Date().toISOString().slice(0, 7);
+      const list = unwrapNexoApiResponse(months) as Array<{ month: string }>;
+      return receivedByOriginSchema.parse({
+        total: unwrapNexoApiResponse(overview),
+        currentMonth: Array.isArray(list) ? list.find((m) => m.month === month) ?? null : null,
+      });
+    }),
 
     stats: protectedProcedure
       .input(z.object({}).optional())

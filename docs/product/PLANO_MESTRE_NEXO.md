@@ -537,3 +537,21 @@ PR #1256 mergeada na `main` (`197196e`).
 Validação após o último commit de código: lint, typecheck, build, 120 migrações do zero sem drift, API 257 suítes/2156 testes, Web 1545 testes, integração real 36 suítes/247 testes.
 
 Próximo lote recomendado (§27): depende da decisão sobre a ADR 0005. **Se aprovada a Fase 1:** reembolso de venda do PDV no caixa vinculado à devolução existente (uma devolução → no máximo um reembolso, dinheiro saindo de sessão aberta, Pix/cartão como pendente de confirmação), estorno de lançamento de caixa por compensação e leitura dos recebimentos do PDV nos relatórios do Financeiro. **Independente da ADR:** cadastro rápido de cliente no PDV, dados da empresa no comprovante e relatório de caixa por operador/período. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+PR #1257 mergeada na `main` (`bd437ee`). **ADR 0005 aceita pelo proprietário: opção C em duas fases; autorizada somente a fase 1.**
+
+**Lote de 01/12/2026 — §27** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §27 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Recebidos do PDV no Financeiro e no resultado mensal | Validado localmente | Composição somente leitura por origem (cobranças × PDV); reembolsos pendentes informados e não deduzidos; sem dupla contagem; `Charge`/`Payment` intactos |
+| Reembolsos compensatórios | Validado localmente | ADMIN/MANAGER; ligados à devolução; ≤ valor devolvido e ≤ pago na forma; dinheiro só de caixa aberto; Pix/cartão com confirmação manual |
+| Estornos de lançamento de caixa | Validado localmente | Compensação única de suprimento/sangria em caixa aberto, mesmo valor, nunca negativo |
+| Falha intermitente `privacy-exports` | Corrigida | Ciclo do agendador de execução aguardado no desligamento; investigação na §27 |
+| Carteira do Financeiro com cobrança de pedido | Corrigida | Contrato do BFF aceita `salesOrderId` (defeito anterior, exposto na validação) |
+| ADR 0005 fase 2 | Não iniciada | Razão de recebimentos, backfill e conciliação com adquirentes aguardam novo lote |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 121 migrações do zero sem drift, API 259 suítes/2165 testes, Web 1551 testes, integração real 36 suítes/247 testes (2 execuções).
+
+Próximo lote recomendado (§28), sem iniciar a fase 2 da ADR 0005: relatório de caixa por operador/período com reembolsos e estornos, dados da empresa no comprovante (e comprovante de reembolso), cadastro rápido de cliente no PDV e alertas de reembolsos pendentes antigos. A fase 2 (razão de recebimentos e conciliação) depende de autorização explícita. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.

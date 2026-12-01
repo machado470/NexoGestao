@@ -32,6 +32,7 @@ model Organization {
   cashRegisterSessions CashRegisterSession[]
   cashMovements CashMovement[]
   posPayments PosPayment[]
+  posRefunds PosRefund[]
   kitCompositionRevisionComponents KitCompositionRevisionComponent[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
@@ -1888,6 +1889,7 @@ model SalesOrder {
   cashSessionId    String?
   cashSession      CashRegisterSession? @relation(fields: [cashSessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   posPayments      PosPayment[]
+  posRefunds       PosRefund[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -2107,6 +2109,7 @@ model SalesReturn {
   salesOrder   SalesOrder        @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   lines        SalesReturnLine[]
   movements    StockMovement[]
+  posRefunds   PosRefund[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -2354,6 +2357,15 @@ enum CashSessionStatus {
 enum CashMovementKind {
   SUPPLY
   WITHDRAWAL
+  /// ADR 0005 fase 1: estorno compensatório de um suprimento ou sangria (nunca edição/exclusão).
+  REVERSAL
+}
+
+enum PosRefundStatus {
+  /// Pix, cartão, transferência e outros: aguardando confirmação manual (conciliação manual).
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CANCELED
 }
 
 /// ECOM-20 — sessão de caixa do PDV: uma aberta por operador; fechamento com contagem e diferença gravadas e imutáveis.
@@ -2377,6 +2389,7 @@ model CashRegisterSession {
   movements         CashMovement[]
   payments          PosPayment[]
   salesOrders       SalesOrder[]
+  refunds           PosRefund[]
 
   @@unique([orgId, openEntryKey])
   @@unique([id, orgId])
@@ -2396,10 +2409,16 @@ model CashMovement {
   entryKey    String
   requestHash String
   createdAt   DateTime            @default(now())
+  /// ADR 0005 fase 1: lançamento estornado por este (kind = REVERSAL); no máximo um estorno por lançamento.
+  reversesMovementId String?
+  reverses    CashMovement?       @relation("CashMovementReversal", fields: [reversesMovementId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  reversedBy  CashMovement?       @relation("CashMovementReversal")
   org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   session     CashRegisterSession @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@unique([reversesMovementId, orgId])
   @@index([orgId, sessionId])
 }
 
@@ -2421,4 +2440,38 @@ model PosPayment {
 
   @@index([orgId, sessionId])
   @@index([salesOrderId, orgId])
+}
+
+/// ADR 0005 fase 1 — reembolso compensatório de venda do PDV, sempre ligado a uma devolução registrada. Imutável; o
+/// único passo permitido é PENDING_CONFIRMATION → CONFIRMED | CANCELED (Pix/cartão: conciliação manual).
+model PosRefund {
+  id                 String              @id @default(uuid())
+  orgId              String
+  salesOrderId       String
+  salesReturnId      String
+  /// Somente dinheiro: sessão de caixa aberta de onde o dinheiro sai.
+  sessionId          String?
+  method             PaymentMethod
+  amountCents        Int
+  status             PosRefundStatus
+  reason             String
+  entryKey           String
+  requestHash        String
+  authorizedByUserId String
+  createdAt          DateTime            @default(now())
+  confirmedAt        DateTime?
+  confirmedByUserId  String?
+  confirmationRef    String?
+  canceledAt         DateTime?
+  canceledByUserId   String?
+  cancelReason       String?
+  org                Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder         SalesOrder           @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  salesReturn        SalesReturn          @relation(fields: [salesReturnId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  session            CashRegisterSession? @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, salesOrderId])
+  @@index([orgId, status, createdAt])
+  @@index([orgId, sessionId])
 }

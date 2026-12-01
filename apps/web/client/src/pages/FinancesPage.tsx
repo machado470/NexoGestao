@@ -43,6 +43,7 @@ import {
 } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { trpc } from "@/lib/trpc";
+import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 
 type Charge = Record<string, any>;
 type PaymentMethod = "PIX" | "CASH" | "CARD" | "TRANSFER" | "OTHER";
@@ -534,6 +535,7 @@ export default function FinancesPage() {
           </div>
         )}
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
+              <ReceivedByOriginSection money={cents => new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100)} />
       </AppSectionBlock>
 
       <AppSectionBlock

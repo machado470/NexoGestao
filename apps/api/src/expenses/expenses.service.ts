@@ -1,4 +1,5 @@
 import { refundedAmount } from '../common/finance/refunded-amount'
+import { posReceiptTotals } from '../common/finance/pos-receipts'
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { ExpenseRecurrence, ExpenseType } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
@@ -138,8 +139,13 @@ export class ExpensesService {
       _sum: { amountCents: true },
     })
 
-    const revenue = paymentsAgg._sum.amountCents ?? 0
-    const refunded = await refundedAmount(this.prisma, { orgId, paidAt: { gte: start, lt: end } })
+    const chargeRevenue = paymentsAgg._sum.amountCents ?? 0
+    const chargeRefunded = await refundedAmount(this.prisma, { orgId, paidAt: { gte: start, lt: end } })
+    // ADR 0005 phase 1: POS receipts of the month (read-only, own origin). A POS sale never has a Charge, so each
+    // receipt is counted once; pending non-cash refunds are reported but only deducted once confirmed.
+    const pos = await posReceiptTotals(this.prisma, orgId, { gte: start, lt: end })
+    const revenue = chargeRevenue + pos.receivedCents
+    const refunded = chargeRefunded + pos.refundedCents
     const netRevenue = revenue - refunded
     const net = netRevenue - expenses.totalExpenses
     const committedPercentage = netRevenue > 0 ? (expenses.totalExpenses / netRevenue) * 100 : 0
@@ -157,6 +163,10 @@ export class ExpensesService {
       expensesByCategory: expenses.byCategory,
       valueInRisk: riskAgg._sum.amountCents ?? 0,
       valueOpen: openAgg._sum.amountCents ?? 0,
+      revenueByOrigin: {
+        charges: { receivedCents: chargeRevenue, refundedCents: chargeRefunded, netCents: chargeRevenue - chargeRefunded },
+        pos: { receivedCents: pos.receivedCents, refundedCents: pos.refundedCents, netCents: pos.netCents, pendingRefundCents: pos.pendingRefundCents, pendingRefundCount: pos.pendingRefundCount },
+      },
     }
   }
 

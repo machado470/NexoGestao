@@ -37,6 +37,10 @@ export const cashSessionSchema = z.object({
       openingCents: cents,
       suppliesCents: cents,
       withdrawalsCents: cents,
+      // ADR 0005 fase 1: estornos compensatórios e reembolsos em dinheiro desta sessão.
+      reversedSuppliesCents: cents.default(0),
+      reversedWithdrawalsCents: cents.default(0),
+      cashRefundsCents: cents.default(0),
       cashSalesCents: cents,
       changeGivenCents: cents,
       expectedCents: signedCents,
@@ -48,7 +52,17 @@ export const cashSessionSchema = z.object({
   openingNotes: z.string().nullable().optional(),
   closingNotes: z.string().nullable().optional(),
   movements: z
-    .array(z.object({ id: z.string().uuid(), kind: z.enum(["SUPPLY", "WITHDRAWAL"]), amountCents: cents, reason: z.string(), createdAt: z.string() }))
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        kind: z.enum(["SUPPLY", "WITHDRAWAL", "REVERSAL"]),
+        amountCents: cents,
+        reason: z.string(),
+        createdAt: z.string(),
+        reversesMovementId: z.string().uuid().nullable().default(null),
+        reversed: z.boolean().default(false),
+      })
+    )
     .nullable(),
   sales: z
     .array(
@@ -139,3 +153,80 @@ export const posReceiptSchema = z.object({
   notice: z.string(),
 });
 export type PosReceipt = z.infer<typeof posReceiptSchema>;
+
+// ADR 0005 fase 1 — reembolsos compensatórios (ADMIN/MANAGER), conciliação manual e estornos de caixa.
+export const posRefundStatus = z.enum(["PENDING_CONFIRMATION", "CONFIRMED", "CANCELED"]);
+export const posRefundSchema = z.object({
+  id: z.string().uuid(),
+  salesOrderId: z.string().uuid(),
+  salesReturnId: z.string().uuid(),
+  sessionId: z.string().uuid().nullable(),
+  method: posPaymentMethod,
+  amountCents: cents,
+  status: posRefundStatus,
+  reason: z.string(),
+  createdAt: z.string(),
+  authorizedByUserId: z.string(),
+  confirmedAt: z.string().nullable(),
+  confirmationRef: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+});
+export type PosRefund = z.infer<typeof posRefundSchema>;
+export const posRefundableSchema = z.object({
+  orderId: z.string().uuid(),
+  receiptNumber: z.string(),
+  currency,
+  totalCents: cents,
+  byMethod: z.array(z.object({ method: posPaymentMethod, paidCents: cents, refundedCents: cents })),
+  returns: z.array(z.object({ id: z.string().uuid(), createdAt: z.string(), reason: z.string(), creditCents: cents, refundedCents: cents, remainingCents: cents })),
+  refunds: z.array(posRefundSchema),
+  lines: z.array(z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive(), returnedQuantity: z.number().int().min(0), unitPriceCents: cents })),
+});
+export type PosRefundable = z.infer<typeof posRefundableSchema>;
+export const posPendingRefundsSchema = z.object({ items: z.array(posRefundSchema.extend({ receiptNumber: z.string() })) });
+export const posRefundInput = z.object({
+  entryKey: z.string().min(8).max(100),
+  salesOrderId: z.string().uuid(),
+  salesReturnId: z.string().uuid(),
+  method: posPaymentMethod,
+  amountCents: cents.min(1),
+  sessionId: z.string().uuid().optional(),
+  reason: z.string().trim().min(3).max(200),
+});
+export const posReturnInput = z.object({
+  orderId: z.string().uuid(),
+  entryKey: z.string().min(8).max(100),
+  reason: z.string().trim().min(3).max(500),
+  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000), condition: z.enum(["SELLABLE", "DAMAGED"]) })).min(1).max(100),
+});
+
+// ADR 0005 fase 1 — recebimentos por origem no Financeiro (composição somente leitura).
+const posReceipts = z.object({
+  origin: z.literal("POS"),
+  receivedCents: cents,
+  paymentsCount: z.number().int().min(0),
+  refundedCents: cents,
+  pendingRefundCents: cents,
+  pendingRefundCount: z.number().int().min(0),
+  netCents: signedCents,
+});
+export const receivedByOriginSchema = z.object({
+  total: z.object({
+    paidAmountCents: signedCents,
+    posReceipts,
+    receivedByOrigin: z.array(z.object({ origin: z.enum(["CHARGES", "POS"]), netCents: signedCents })),
+    totalReceivedAmountCents: signedCents,
+  }),
+  currentMonth: z
+    .object({
+      month: z.string().regex(/^\d{4}-\d{2}$/),
+      netAmountCents: signedCents,
+      posAmountCents: cents,
+      posRefundedAmountCents: cents,
+      posNetAmountCents: signedCents,
+      totalNetAmountCents: signedCents,
+    })
+    .nullable(),
+});
+export type ReceivedByOrigin = z.infer<typeof receivedByOriginSchema>;

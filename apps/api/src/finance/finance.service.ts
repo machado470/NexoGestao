@@ -1,6 +1,7 @@
 import {isQuoteTermsError,quoteTermsMessage,quoteChargeTerms} from "../common/quote-commercial-terms";
 import { isBillableTreatment, isReturnBillingBlock, ReturnBillingBlockedException } from '../common/billing-treatment'
 import { refundedAmount } from '../common/finance/refunded-amount'
+import { posReceiptTotals, posReceiptsByMonth } from '../common/finance/pos-receipts'
 import {
   BadRequestException,
   ConflictException,
@@ -235,13 +236,22 @@ export class FinanceService {
       }),
     ])
 
+    const paidAmountCents = (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId })
+    // ADR 0005 phase 1: POS receipts composed read-only, with their origin (never Charge/Payment, never double counted).
+    const pos = await posReceiptTotals(this.prisma, orgId)
     return {
       openCount: openAgg._count._all ?? 0,
       openAmountCents: openAgg._sum.amountCents ?? 0,
       overdueCount: overdueAgg._count._all ?? 0,
       overdueAmountCents: overdueAgg._sum.amountCents ?? 0,
       paidCount: paidAgg._count._all ?? 0,
-      paidAmountCents: (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId }),
+      paidAmountCents,
+      posReceipts: pos,
+      receivedByOrigin: [
+        { origin: 'CHARGES' as const, netCents: paidAmountCents },
+        { origin: 'POS' as const, netCents: pos.netCents },
+      ],
+      totalReceivedAmountCents: paidAmountCents + pos.netCents,
     }
   }
 
@@ -1487,10 +1497,18 @@ export class FinanceService {
         refundedMonths[reversedMonth] = (refundedMonths[reversedMonth] ?? 0) - refund.amountCents
       }
     }
-    return [...new Set([...Object.keys(months), ...Object.keys(refundedMonths)])].sort().map(month => ({
-      month, amountCents: months[month] ?? 0, refundedAmountCents: refundedMonths[month] ?? 0,
-      netAmountCents: (months[month] ?? 0) - (refundedMonths[month] ?? 0),
-    }))
+    // ADR 0005 phase 1: POS receipts per month, separate fields (existing fields stay charge-only) plus the total.
+    const pos = await posReceiptsByMonth(this.prisma, orgId)
+    return [...new Set([...Object.keys(months), ...Object.keys(refundedMonths), ...pos.keys()])].sort().map(month => {
+      const netAmountCents = (months[month] ?? 0) - (refundedMonths[month] ?? 0)
+      const posMonth = pos.get(month) ?? { receivedCents: 0, refundedCents: 0 }
+      return {
+        month, amountCents: months[month] ?? 0, refundedAmountCents: refundedMonths[month] ?? 0, netAmountCents,
+        posAmountCents: posMonth.receivedCents, posRefundedAmountCents: posMonth.refundedCents,
+        posNetAmountCents: posMonth.receivedCents - posMonth.refundedCents,
+        totalNetAmountCents: netAmountCents + posMonth.receivedCents - posMonth.refundedCents,
+      }
+    })
   }
 
   async createAutomationCharge(_data: Record<string, string | number | boolean | null>) {
