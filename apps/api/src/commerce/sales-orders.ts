@@ -353,7 +353,16 @@ export class SalesOrdersService {
     return order;
   }
 
-  async create(orgId: string, actorUserId: string, input: CreateSalesOrderDto) {
+  /**
+   * `pos` (ECOM-20): presential sale in a cash session — the order is created with channel POS, shipped in full and
+   * settled by `settle` inside the SAME transaction (reservation, stock OUT and payments are atomic).
+   */
+  async create(
+    orgId: string,
+    actorUserId: string,
+    input: CreateSalesOrderDto,
+    pos?: { cashSessionId: string; settle: (tx: Tx, order: { id: string; totalCents: number }) => Promise<void> },
+  ) {
     const org = await this.db.organization.findUnique({
       where: { id: orgId },
       select: { currency: true },
@@ -486,6 +495,7 @@ export class SalesOrdersService {
             totalCents,
             notes,
             actorUserId,
+            ...(pos ? { channel: "POS", cashSessionId: pos.cashSessionId } : {}),
           },
         });
         await tx.salesOrderLine.createMany({
@@ -518,6 +528,10 @@ export class SalesOrdersService {
               entryKey: `sales-order:${order.id}:${productId}`,
             },
           });
+        }
+        if (pos) {
+          await this.fulfillInTx(tx, orgId, actorUserId, order.id);
+          await pos.settle(tx, { id: order.id, totalCents });
         }
         return tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
       });
@@ -684,7 +698,12 @@ export class SalesOrdersService {
 
   /** Ships everything still pending (legacy "expedir" action), through the same shipping path. */
   async fulfill(orgId: string, actorUserId: string, id: string) {
-    await this.db.$transaction(async (tx) => {
+    await this.db.$transaction((tx) => this.fulfillInTx(tx, orgId, actorUserId, id));
+    return this.get(orgId, id);
+  }
+
+  private async fulfillInTx(tx: Tx, orgId: string, actorUserId: string, id: string) {
+    {
       const status = await this.lockOrder(tx, orgId, id);
       if (status === "FULFILLED") return;
       if (status === "CANCELED") throw new ConflictException("O pedido foi cancelado.");
@@ -696,8 +715,7 @@ export class SalesOrdersService {
       await this.shipInTx(tx, orgId, actorUserId, id, `fulfill:${id}`, this.shipmentHash(id, { lines }), lines, {
         carrier: null, trackingCode: null, notes: null,
       });
-    });
-    return this.get(orgId, id);
+    }
   }
 
   /** ECOM-11 — picking queue: open orders with units still to ship, oldest first. */

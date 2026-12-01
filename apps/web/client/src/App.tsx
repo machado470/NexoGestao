@@ -60,6 +60,7 @@ const FiscalPage = lazy(() => import("./pages/CommercePages").then(m => ({ defau
 const CommercialInsightsPage = lazy(() => import("./pages/CommercialInsightsPage").then(m => ({ default: m.CommercialInsightsPage })));
 const PickingPage = lazy(() => import("./pages/PickingPage").then(m => ({ default: m.PickingPage })));
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
+const PosPage = lazy(() => import("./pages/PosPage").then(m => ({ default: m.PosPage })));
 const SalesOrdersPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.SalesOrdersPage })));
 const FinancialHealthPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FinancialHealthPage })));
 const ServiceAcceptancePage = lazy(() => import('./pages/ServiceAcceptancePage'));
@@ -584,6 +585,7 @@ const InventoryRoute = lazyProtectedPage(InventoryPage, { permissions: ["invento
 const CommercialInsightsRoute = lazyProtectedPage(CommercialInsightsPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PickingRoute = lazyProtectedPage(PickingPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PurchasesRoute = lazyProtectedPage(PurchasesPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const PosRoute = lazyProtectedPage(PosPage, { permissions: ["pos:operate"], requireCompletedOnboarding: true });
 const SalesOrdersRoute = lazyProtectedPage(SalesOrdersPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const FiscalRoute = lazyProtectedPage(FiscalPage, { permissions: ["fiscal:manage"], requireCompletedOnboarding: true });
 const FinancialHealthRoute = lazyProtectedPage(FinancialHealthPage, { permissions: ["financial-health:read"], requireCompletedOnboarding: true });
@@ -686,7 +688,7 @@ function Router() {
       "/customers",
       "/appointments",
       "/service-orders",
-      "/quotes", "/service-catalog", "/inventory", "/sales-orders", "/picking", "/purchases", "/commercial-insights", "/fiscal", "/financial-health",
+      "/quotes", "/service-catalog", "/inventory", "/pos", "/sales-orders", "/picking", "/purchases", "/commercial-insights", "/fiscal", "/financial-health",
       "/finances",
       "/people",
       "/governance",
@@ -770,6 +772,7 @@ function Router() {
       <Route path="/quotes" component={QuotesRoute} />
       <Route path="/service-catalog" component={ServiceCatalogRoute} />
       <Route path="/inventory" component={InventoryRoute} />
+      <Route path="/pos" component={PosRoute} />
       <Route path="/sales-orders" component={SalesOrdersRoute} />
       <Route path="/picking" component={PickingRoute} />
       <Route path="/purchases" component={PurchasesRoute} />

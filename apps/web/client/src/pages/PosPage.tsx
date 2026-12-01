@@ -1,0 +1,424 @@
+import { useRef, useState, type FormEvent } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/contexts/AuthContext";
+import { can } from "@/lib/rbac";
+import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { formatOrganizationDate } from "@/lib/organization-locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FormModal } from "@/components/app-modal-system";
+import { AppEmptyState, AppPageShell, AppSelect } from "@/components/app-system";
+import { AppPageHeader } from "@/components/internal-page-system";
+import type { CashSession, PosPaymentMethod, PosProduct } from "@shared/pos";
+import { addToCart, cartTotals, centsInput, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
+
+const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
+const muted = "text-sm text-[var(--text-muted)]";
+const methodLabel: Record<PosPaymentMethod, string> = { CASH: "Dinheiro", PIX: "Pix", CARD: "Cartão", TRANSFER: "Transferência", OTHER: "Outro" };
+const key = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+/** ECOM-20 — PDV: sessão de caixa por operador, venda presencial com vários pagamentos e fechamento cego. */
+export function PosPage() {
+  const { role } = useAuth();
+  const { currency } = useOrganizationLocale();
+  const supervisor = Boolean(role && can(role, "pos:supervise"));
+  const current = trpc.pos.currentSession.useQuery(undefined, { retry: false });
+  const money = (cents: number | null | undefined) =>
+    cents === null || cents === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100);
+  const session = current.data?.session ?? null;
+  return (
+    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
+      <AppPageHeader title="PDV" description="Venda presencial com baixa imediata do estoque e caixa por operador." />
+      {current.isLoading ? <p role="status">Carregando caixa…</p> : null}
+      {current.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o caixa.</p> : null}
+      {current.data && !session ? <OpenCashForm currency={currency} onOpened={() => void current.refetch()} money={money} /> : null}
+      {session ? (
+        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} />
+          <CashSection session={session} money={money} onChanged={() => void current.refetch()} />
+        </div>
+      ) : null}
+      {supervisor ? <SessionsSection money={money} /> : null}
+    </AppPageShell>
+  );
+}
+
+function OpenCashForm({ currency, onOpened, money }: { currency?: string; onOpened: () => void; money: (c: number) => string }) {
+  const [amount, setAmount] = useState("0,00");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const [entryKey] = useState(() => key("open"));
+  const open = trpc.pos.openSession.useMutation();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const cents = moneyInput(amount);
+    if (cents === null) return setError("Informe o fundo de troco (use 12,34).");
+    if (!currency) return setError("Aguarde a confirmação da moeda da empresa.");
+    try {
+      await open.mutateAsync({ entryKey, expectedCurrency: currency, openingCashCents: cents, ...(notes.trim() ? { notes: notes.trim() } : {}) });
+      onOpened();
+    } catch (err) {
+      setError(errorText(err, "Não foi possível abrir o caixa."));
+    }
+  };
+  return (
+    <form onSubmit={e => void submit(e)} className={`${panel} grid max-w-xl gap-3`} aria-label="Abrir caixa">
+      <h2 className="text-lg font-semibold">Abrir caixa</h2>
+      <p className={muted}>Informe o dinheiro que fica na gaveta para troco. Cada operador tem o seu caixa.</p>
+      <label className="grid gap-1 text-sm font-medium">
+        Fundo de troco
+        <Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+      </label>
+      <label className="grid gap-1 text-sm font-medium">
+        Observação (opcional)
+        <Input value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} />
+      </label>
+      {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+      <Button type="submit" disabled={open.isPending} className="justify-self-start">
+        {open.isPending ? "Abrindo…" : `Abrir caixa com ${money(moneyInput(amount) ?? 0)}`}
+      </Button>
+    </form>
+  );
+}
+
+function SaleSection({ supervisor, currency, money, onSold }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void }) {
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [discount, setDiscount] = useState("0,00");
+  const [payments, setPayments] = useState<PaymentDraft[]>([{ method: "CASH", amount: "", tendered: "" }]);
+  const [entryKey, setEntryKey] = useState(() => key("sale"));
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<{ totalCents: number; changeCents: number; orderId: string } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const products = trpc.pos.products.useQuery({ q: search }, { enabled: search.trim().length > 0, retry: false });
+  const sell = trpc.pos.sell.useMutation();
+  const discountCents = supervisor ? moneyInput(discount) ?? 0 : 0;
+  const totals = cartTotals(cart, discountCents);
+  const settled = settlePayments(payments, totals.totalCents);
+  const add = (p: PosProduct) => {
+    setCart(c => addToCart(c, { productId: p.id, sku: p.sku, name: p.name, priceCents: p.saleCents, available: p.available }));
+    setReceipt(null);
+  };
+  const utils = trpc.useUtils();
+  const onSearch = async (e: FormEvent) => {
+    e.preventDefault();
+    const text = q.trim();
+    if (!text) return;
+    setError("");
+    try {
+      // A scanned barcode or an exact SKU adds the product directly; otherwise the results are listed.
+      const found = await utils.pos.products.fetch({ q: text });
+      const exact = found.filter(p => p.barcode === text || p.sku.toUpperCase() === text.toUpperCase());
+      if (exact.length === 1) {
+        add(exact[0]);
+        setQ("");
+        setSearch("");
+        return;
+      }
+      setSearch(text);
+    } catch (err) {
+      setError(errorText(err, "Não foi possível buscar produtos."));
+    }
+  };
+  const fillRemaining = (index: number) =>
+    setPayments(list => {
+      const others = list.reduce((n, p, i) => (i === index ? n : n + (moneyInput(p.amount) ?? 0)), 0);
+      return list.map((p, i) => (i === index ? { ...p, amount: centsInput(Math.max(0, totals.totalCents - others)) } : p));
+    });
+  const finish = async () => {
+    setError("");
+    if (!cart.length) return setError("Adicione ao menos um produto.");
+    if (supervisor && moneyInput(discount) === null) return setError("Desconto inválido (use 12,34).");
+    if (settled.error || !settled.payload) return setError(settled.error ?? "Revise os pagamentos.");
+    if (!currency) return setError("Aguarde a confirmação da moeda da empresa.");
+    try {
+      const r = await sell.mutateAsync({
+        entryKey,
+        expectedCurrency: currency,
+        ...(discountCents > 0 ? { discountCents } : {}),
+        lines: cart.map(l => ({ productId: l.productId, quantity: l.quantity })),
+        payments: settled.payload,
+      });
+      setReceipt({ totalCents: r.order.totalCents, changeCents: r.payments.reduce((n, p) => n + p.changeCents, 0), orderId: r.order.id });
+      setCart([]);
+      setDiscount("0,00");
+      setPayments([{ method: "CASH", amount: "", tendered: "" }]);
+      setEntryKey(key("sale"));
+      onSold();
+      searchRef.current?.focus();
+    } catch (err) {
+      setError(errorText(err, "A venda não foi concluída. Nada foi registrado."));
+    }
+  };
+  return (
+    <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
+      <h2 id="pos-sale" className="text-lg font-semibold">Venda</h2>
+      {receipt ? (
+        <p role="status" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2">
+          Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.
+        </p>
+      ) : null}
+      <form onSubmit={e => void onSearch(e)} className="flex min-w-0 flex-wrap items-end gap-2" role="search">
+        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
+          Produto (código de barras, SKU ou nome)
+          <Input ref={searchRef} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
+        </label>
+        <Button type="submit" variant="outline">Buscar produto</Button>
+      </form>
+      {search && products.data ? (
+        products.data.length === 0 ? (
+          <p className={muted}>Nenhum produto ativo encontrado.</p>
+        ) : (
+          <ul className="grid min-w-0 gap-2 sm:grid-cols-2" aria-label="Produtos encontrados">
+            {products.data.map(p => (
+              <li key={p.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] p-2">
+                <span className="min-w-0 break-words">
+                  <span className="font-mono text-xs">{p.sku}</span> · {p.name}
+                  <span className={`${muted} block`}>{money(p.saleCents)} · {p.available} disponível(is)</span>
+                </span>
+                <Button variant="outline" disabled={p.available < 1} aria-label={`Adicionar ${p.sku}`} onClick={() => add(p)}>Adicionar</Button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      {cart.length === 0 ? (
+        <AppEmptyState title="Carrinho vazio" description="Busque ou leia o código de barras para adicionar produtos." />
+      ) : (
+        <ul className="space-y-2" aria-label="Itens da venda">
+          {cart.map(l => (
+            <li key={l.productId} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
+              <span className="min-w-0 break-words">
+                <span className="font-mono text-xs">{l.sku}</span> · {l.name}
+                <span className={`${muted} block tabular-nums`}>{l.quantity} × {money(l.priceCents)} = {money(l.priceCents * l.quantity)}</span>
+                {l.quantity > l.available ? <span className="block text-xs font-medium text-[var(--danger)]">Acima do disponível ({l.available})</span> : null}
+              </span>
+              <span className="flex items-center gap-1">
+                <Button variant="outline" aria-label={`Diminuir ${l.sku}`} onClick={() => setCart(c => c.flatMap(x => (x.productId !== l.productId ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>−</Button>
+                <span className="min-w-8 text-center tabular-nums" aria-label={`Quantidade de ${l.sku}`}>{l.quantity}</span>
+                <Button variant="outline" aria-label={`Aumentar ${l.sku}`} onClick={() => setCart(c => c.map(x => (x.productId === l.productId ? { ...x, quantity: x.quantity + 1 } : x)))}>+</Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {supervisor ? (
+        <label className="grid max-w-xs gap-1 text-sm font-medium">
+          Desconto da venda
+          <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+        </label>
+      ) : null}
+      <p className="text-lg font-semibold tabular-nums">
+        Total {money(totals.totalCents)}
+        {totals.discountCents ? <span className={`${muted} ml-2`}>(itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)})</span> : null}
+      </p>
+      <fieldset className="space-y-2">
+        <legend className="font-medium">Pagamento</legend>
+        {payments.map((p, i) => (
+          <div key={i} className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-2 sm:grid-cols-[10rem_1fr_1fr_auto] sm:items-end">
+            <label className="grid gap-1 text-sm font-medium">
+              Forma
+              <AppSelect
+                ariaLabel={`Forma de pagamento ${i + 1}`}
+                value={p.method}
+                onValueChange={v => setPayments(list => list.map((x, j) => (j === i ? { ...x, method: v as PosPaymentMethod, tendered: "" } : x)))}
+                options={(Object.keys(methodLabel) as PosPaymentMethod[]).map(m => ({ value: m, label: methodLabel[m] }))}
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">
+              Valor
+              <span className="flex gap-1">
+                <Input inputMode="decimal" value={p.amount} aria-label={`Valor do pagamento ${i + 1}`} onChange={e => setPayments(list => list.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                <Button type="button" variant="outline" onClick={() => fillRemaining(i)}>Restante</Button>
+              </span>
+            </label>
+            {p.method === "CASH" ? (
+              <label className="grid gap-1 text-sm font-medium">
+                Recebido (opcional)
+                <Input inputMode="decimal" value={p.tendered} aria-label="Dinheiro recebido" onChange={e => setPayments(list => list.map((x, j) => (j === i ? { ...x, tendered: e.target.value } : x)))} />
+              </label>
+            ) : <span />}
+            <Button type="button" variant="outline" aria-label={`Remover pagamento ${i + 1}`} disabled={payments.length === 1} onClick={() => setPayments(list => list.filter((_, j) => j !== i))}>Remover</Button>
+          </div>
+        ))}
+        <Button type="button" variant="outline" disabled={payments.length >= 10} onClick={() => setPayments(list => [...list, { method: "PIX", amount: "", tendered: "" }])}>Adicionar forma de pagamento</Button>
+        <p className="tabular-nums" role="status">
+          {settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : "Pagamento completo"}
+          {settled.changeCents ? ` · troco ${money(settled.changeCents)}` : ""}
+        </p>
+      </fieldset>
+      {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+      <Button disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
+        {sell.isPending ? "Finalizando…" : "Finalizar venda"}
+      </Button>
+      <p className={muted}>A venda baixa o estoque na hora e fica nos pedidos de venda (canal PDV). Sem emissão de nota fiscal.</p>
+    </section>
+  );
+}
+
+function CashSection({ session, money, onChanged }: { session: CashSession; money: (c: number | null | undefined) => string; onChanged: () => void }) {
+  const { timezone } = useOrganizationLocale();
+  const [kind, setKind] = useState<"SUPPLY" | "WITHDRAWAL">("WITHDRAWAL");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [movementKey, setMovementKey] = useState(() => key("mv"));
+  const [counted, setCounted] = useState("");
+  const [notes, setNotes] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [report, setReport] = useState<CashSession | null>(null);
+  const [error, setError] = useState("");
+  const movement = trpc.pos.recordMovement.useMutation();
+  const close = trpc.pos.closeSession.useMutation();
+  const record = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const cents = moneyInput(amount);
+    if (!cents) return setError("Informe um valor maior que zero (use 12,34).");
+    if (reason.trim().length < 3) return setError("Informe o motivo.");
+    try {
+      await movement.mutateAsync({ entryKey: movementKey, kind, amountCents: cents, reason: reason.trim() });
+      setAmount("");
+      setReason("");
+      setMovementKey(key("mv"));
+      onChanged();
+    } catch (err) {
+      setError(errorText(err, "O lançamento não foi registrado."));
+    }
+  };
+  const doClose = async () => {
+    setError("");
+    const cents = moneyInput(counted);
+    if (cents === null) return setError("Informe o dinheiro contado na gaveta (use 12,34).");
+    try {
+      const r = await close.mutateAsync({ sessionId: session.id, countedCashCents: cents, ...(notes.trim() ? { notes: notes.trim() } : {}) });
+      setConfirming(false);
+      setReport(r);
+    } catch (err) {
+      setError(errorText(err, "O caixa não foi fechado."));
+    }
+  };
+  return (
+    <section aria-labelledby="pos-cash" className={`${panel} space-y-4`}>
+      <h2 id="pos-cash" className="text-lg font-semibold">Caixa</h2>
+      <p className={muted}>
+        Aberto em {formatOrganizationDate(session.openedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })} · {session.salesCount} venda(s) · {money(session.totalSoldCents)}
+      </p>
+      {session.cash ? <CashSummary session={session} money={money} /> : null}
+      <form onSubmit={e => void record(e)} className="grid min-w-0 gap-2" aria-label="Suprimento ou sangria">
+        <h3 className="font-medium">Suprimento ou sangria</h3>
+        <AppSelect
+          ariaLabel="Tipo de lançamento"
+          value={kind}
+          onValueChange={v => setKind(v as typeof kind)}
+          options={[{ value: "WITHDRAWAL", label: "Sangria (retirada)" }, { value: "SUPPLY", label: "Suprimento (entrada)" }]}
+        />
+        <label className="grid gap-1 text-sm font-medium">Valor<Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">Motivo<Input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
+        <Button type="submit" variant="outline" disabled={movement.isPending} className="justify-self-start">Registrar</Button>
+      </form>
+      <div className="grid min-w-0 gap-2">
+        <h3 className="font-medium">Fechar caixa</h3>
+        <p className={muted}>Conte o dinheiro da gaveta antes de ver o esperado. A diferença fica registrada.</p>
+        <label className="grid gap-1 text-sm font-medium">Dinheiro contado<Input inputMode="decimal" value={counted} onChange={e => setCounted(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">Observação (opcional)<Input value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} /></label>
+        <Button variant="outline" className="justify-self-start" onClick={() => setConfirming(true)} disabled={!counted.trim()}>Fechar caixa</Button>
+      </div>
+      {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+      <FormModal
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Confirmar fechamento"
+        closeBlocked={close.isPending}
+        footer={
+          <>
+            <Button variant="outline" disabled={close.isPending} onClick={() => setConfirming(false)}>Voltar</Button>
+            <Button disabled={close.isPending} onClick={() => void doClose()}>{close.isPending ? "Fechando…" : "Confirmar fechamento"}</Button>
+          </>
+        }
+      >
+        <p className="text-sm">Dinheiro contado: <strong>{money(moneyInput(counted))}</strong>. Depois de fechado, o caixa não pode ser reaberto nem alterado.</p>
+      </FormModal>
+      <FormModal
+        open={report !== null}
+        onOpenChange={o => { if (!o) { setReport(null); onChanged(); } }}
+        title="Caixa fechado"
+        footer={<Button onClick={() => { setReport(null); onChanged(); }}>Concluir</Button>}
+      >
+        {report ? <CashSummary session={report} money={money} /> : null}
+      </FormModal>
+    </section>
+  );
+}
+
+function CashSummary({ session, money }: { session: CashSession; money: (c: number | null | undefined) => string }) {
+  const cash = session.cash!;
+  const diff = cash.differenceCents;
+  return (
+    <div className="min-w-0 space-y-2 text-sm tabular-nums" aria-label="Resumo do caixa">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+        <dt>Fundo de troco</dt><dd>{money(cash.openingCents)}</dd>
+        <dt>Vendas em dinheiro (líquidas de troco)</dt><dd>{money(cash.cashSalesCents)}</dd>
+        <dt>Suprimentos</dt><dd>{money(cash.suppliesCents)}</dd>
+        <dt>Sangrias</dt><dd>− {money(cash.withdrawalsCents)}</dd>
+        <dt className="font-medium">Esperado na gaveta</dt><dd className="font-medium">{money(cash.expectedCents)}</dd>
+        {cash.countedCents !== null ? <><dt>Contado</dt><dd>{money(cash.countedCents)}</dd></> : null}
+        {diff !== null ? (
+          <><dt className="font-medium">Diferença</dt><dd className={`font-medium ${diff === 0 ? "" : "text-[var(--danger)]"}`}>{diff > 0 ? "sobra " : diff < 0 ? "falta " : ""}{money(Math.abs(diff))}</dd></>
+        ) : null}
+      </dl>
+      {session.byMethod?.length ? (
+        <ul aria-label="Recebido por forma" className="space-y-1">
+          {session.byMethod.map(m => (
+            <li key={m.method} className="flex justify-between gap-2"><span>{methodLabel[m.method]} ({m.count})</span><span>{money(m.amountCents)}</span></li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function SessionsSection({ money }: { money: (c: number | null | undefined) => string }) {
+  const { timezone } = useOrganizationLocale();
+  const sessions = trpc.pos.sessions.useQuery({}, { retry: false });
+  const [selected, setSelected] = useState<string | null>(null);
+  const report = trpc.pos.sessionReport.useQuery({ sessionId: selected ?? "00000000-0000-4000-8000-000000000000" }, { enabled: selected !== null, retry: false });
+  const when = (iso: string | null) => (iso ? formatOrganizationDate(iso, timezone, "—", { dateStyle: "short", timeStyle: "short" }) : "—");
+  return (
+    <section aria-labelledby="pos-sessions" className={`${panel} space-y-3`}>
+      <h2 id="pos-sessions" className="text-lg font-semibold">Sessões de caixa</h2>
+      {sessions.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar as sessões.</p> : null}
+      {sessions.data?.items.length === 0 ? <p className={muted}>Nenhuma sessão registrada.</p> : null}
+      <ul className="grid min-w-0 gap-2 lg:grid-cols-2">
+        {sessions.data?.items.map(s => (
+          <li key={s.id} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+            <div className="flex min-w-0 flex-wrap justify-between gap-2">
+              <span className="min-w-0 break-words font-medium">{s.operatorName ?? "Operador"}</span>
+              <span className="rounded-lg border border-[var(--border-subtle)] px-2 text-xs">{s.status === "OPEN" ? "Aberto" : "Fechado"}</span>
+            </div>
+            <p className={muted}>{when(s.openedAt)} → {when(s.closedAt)} · {s.salesCount} venda(s) · {money(s.totalSoldCents)}</p>
+            {s.differenceCents !== null ? (
+              <p className={s.differenceCents === 0 ? "" : "font-medium text-[var(--danger)]"}>
+                Diferença {s.differenceCents > 0 ? "sobra " : s.differenceCents < 0 ? "falta " : ""}{money(Math.abs(s.differenceCents))}
+              </p>
+            ) : null}
+            <Button variant="outline" className="mt-2" onClick={() => setSelected(s.id)}>Ver relatório</Button>
+          </li>
+        ))}
+      </ul>
+      <FormModal open={selected !== null} onOpenChange={o => { if (!o) setSelected(null); }} title="Relatório do caixa" footer={<Button variant="outline" onClick={() => setSelected(null)}>Fechar</Button>}>
+        {report.isLoading ? <p role="status">Carregando…</p> : null}
+        {report.data?.cash ? <CashSummary session={report.data} money={money} /> : null}
+        {report.data?.movements?.length ? (
+          <ul aria-label="Lançamentos" className="mt-3 space-y-1 text-sm">
+            {report.data.movements.map(m => (
+              <li key={m.id} className="break-words">{m.kind === "SUPPLY" ? "Suprimento" : "Sangria"} {money(m.amountCents)} · {m.reason} · {when(m.createdAt)}</li>
+            ))}
+          </ul>
+        ) : null}
+      </FormModal>
+    </section>
+  );
+}

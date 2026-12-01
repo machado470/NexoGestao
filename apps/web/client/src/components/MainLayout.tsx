@@ -269,6 +269,9 @@ export function MainLayout({ children }: MainLayoutProps) {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
         },
         {
+          id: "pos", label: "PDV (caixa)", route: "/pos", icon: ShoppingCart, permissions: ["pos:operate"],
+        },
+        {
           id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
         },
         {

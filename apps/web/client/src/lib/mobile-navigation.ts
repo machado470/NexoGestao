@@ -12,6 +12,7 @@ export function canVisitMobileRoute(role: Role | null, target: string) {
     "/service-catalog": "catalog:read",
     "/inventory": "inventory:manage",
     "/sales-orders": "inventory:manage",
+    "/pos": "pos:operate",
     "/picking": "inventory:manage",
     "/purchases": "inventory:manage",
     "/commercial-insights": "inventory:manage",

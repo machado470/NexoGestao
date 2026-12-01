@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 08/12/2026, após os lotes até a §23: integridade de margens, edição de pedidos, hierarquia de categorias e conteúdo de produto)
+## 3. Matriz ECOM-01–22 (atualizada em 10/12/2026, após os lotes até a §25: PDV nativo com caixa por operador)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -61,7 +61,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 07/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 03/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
+| ECOM-20 PDV/CRM | Parcial — **PDV nativo novo em 10/12** | **Caixa por operador** (abertura, suprimento, sangria e fechamento cego com diferença calculada pelo banco, sessão fechada imutável) e **venda presencial** como pedido de venda canal `POS` reservado, expedido e pago na mesma transação, com pagamentos múltiplos e troco (§25). Faltam integração do recebimento ao financeiro (cobrança exige cliente), estorno/cancelamento no caixa, comissões, CRM (oportunidade/pós-venda), NFC-e, TEF e modo offline | ECOM-10 (NFC-e), ADR financeiro do PDV |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 04/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -994,4 +994,67 @@ herança da ficha não gravam dados (nada a desfazer no banco).
 | API (PostgreSQL 55439) | 256 suítes, 2146 testes (antes 252/2124) |
 | Web | 161 arquivos, 1535 testes (antes 1526) |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (igual) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 25. PDV nativo: caixa por operador e venda presencial (ECOM-20, 10/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `cfe0b9b` (PR #1255). Migração aditiva:
+`20261210090000_pos_cash_register` (119 no total).
+
+### Decisões
+
+| Tema | Regra |
+|---|---|
+| Autoridade | A venda presencial **é um pedido de venda** (`channel = 'POS'`, `cashSessionId`) criado pela mesma rotina dos demais pedidos — reserva, baixa por envio, kits pela revisão vigente, custo/indicador de custo conhecido/categoria gravados na linha. Nenhum estoque paralelo |
+| Atomicidade | Pedido, reservas, envio (saída de estoque) e pagamentos na **mesma transação**; constraint trigger diferida exige no commit pedido `FULFILLED` e soma dos pagamentos = total. CHECK: canal POS ⇔ sessão informada |
+| Caixa | `CashRegisterSession` com uma sessão aberta por operador (índice parcial), fundo de troco, `openedAt`/`closedAt` carimbados pelo banco, fechamento com esperado, contado e diferença (CHECK `diferença = contado − esperado`); o banco recalcula o esperado (`nexo_cash_expected`) e recusa valor divergente; sessão fechada é imutável |
+| Lançamentos | `CashMovement` (suprimento/sangria) e `PosPayment` imutáveis e aceitos só com a sessão aberta (trigger com `FOR SHARE` na sessão); sangria nunca torna a gaveta negativa (lock da sessão no serviço + verificação no banco) |
+| Pagamentos | Dinheiro (com valor recebido e troco calculado), Pix, cartão, transferência, outro; uma linha de dinheiro por venda; troco só em dinheiro (CHECK) |
+| Concorrência | Venda trava a sessão em modo compartilhado; fechamento trava exclusivo — venda concorrente com o fechamento entra no esperado ou é recusada com 409, nunca fica fora da conta (teste) |
+| Idempotência | Abertura, lançamento e venda por chave + conteúdo (a venda confere itens e pagamentos no replay); fechamento repetido com a mesma contagem devolve o relatório |
+| Fechamento cego | Operador vê quantidade e total vendido, mas não o esperado na gaveta antes de contar; após fechar, recebe o relatório completo |
+| Papéis | ADMIN, MANAGER e STAFF operam o próprio caixa; preço manual e desconto só ADMIN/MANAGER; lista de sessões, relatório de qualquer sessão e fechamento de caixa de outro operador só ADMIN/MANAGER; VIEWER sem acesso. BFF com `rolesProcedure` e permissões `pos:operate`/`pos:supervise` |
+| Financeiro | Os recebimentos ficam registrados no caixa (`PosPayment`) e o pedido aparece em pedidos, indicadores e curva ABC. **Não** geram `Charge`/`Payment`: a cobrança exige cliente e um pagamento único igual ao valor — integrar venda anônima e multiforma ao financeiro exige ADR (documentado como bloqueio) |
+
+Tela `/pos` (menu "PDV (caixa)"): abertura com fundo de troco; busca por código de barras/SKU/nome com inclusão direta
+quando há correspondência exata; carrinho com quantidades e alerta de disponibilidade; desconto apenas para supervisor;
+pagamentos múltiplos com "Restante", valor recebido e troco; finalização com chave de idempotência; suprimento/sangria;
+fechamento com confirmação e relatório; lista de sessões com diferença e relatório (supervisor).
+
+### Achados da validação
+
+- Triggers PL/pgSQL compartilhados entre tabelas referenciavam campos inexistentes na outra tabela (o PL/pgSQL avalia a
+  expressão inteira) e a comparação do enum de situação falhava — separados por tabela e comparação por texto, antes do
+  commit (pego pelos testes).
+- Erros das guardas do banco chegavam como 500; passaram a 409 com mensagem própria (teste de corrida venda × fechamento).
+- Botão "Buscar" do PDV tinha o mesmo nome acessível da busca global — renomeado para "Buscar produto" (`fix(web)`).
+- Na primeira execução completa da API uma suíte falhou ao iniciar enquanto o build da Nest rodava em paralelo; a
+  execução seguinte, isolada, passou integralmente (257 suítes).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `pos.postgres.spec.ts`: abertura única e idempotente, moeda, visão cega × supervisor; venda atômica com kit, dinheiro + Pix e troco; replay; replay com outros pagamentos; soma ≠ total, falta de estoque, troco em Pix, recebido menor, preço/desconto por STAFF — nada gravado; desconto por gerente; suprimento/sangria com **sangrias concorrentes (1 vence)** e idempotência; guardas do banco (imutabilidade, pedido POS sem pagamento, canal sem sessão, pagamento de outra venda, CHECK de troco); fechamento com esperado/diferença, replay, recusa de venda e lançamento após o fechamento, fechamento forjado; **fechamento concorrente com vendas**; papéis, posse, isolamento por empresa, busca por código de barras, devolução e curva ABC sobre a venda do PDV | 7/7 (3 execuções) |
+| BFF (`pos.test.ts`) e utilitários (`posCart.test.ts`) | 7 testes novos |
+| Navegador (`nexo_dev`, operadora fictícia STAFF criada e removida após a captura): abertura com R$ 100,00; venda CABO-PP + FITA-ISOL = R$ 28,80 em dinheiro com R$ 100,00 recebidos (troco R$ 71,20); sangria R$ 20,00; fechamento cego com R$ 150,00 contados → esperado R$ 108,80, sobra R$ 41,20; administrador vê a sessão e o relatório | 0 px de rolagem em 36 combinações (3 telas × 6 larguras × 2 temas), sem erros de console ([JSON](evidencias-pdv-caixa/responsividade-lote25.json), [venda](evidencias-pdv-caixa/pos-venda-1280.jpg), [fechamento](evidencias-pdv-caixa/pos-fechamento-1280.jpg), [sessões](evidencias-pdv-caixa/pos-sessoes-1280.jpg), [PDV 390 escuro](evidencias-pdv-caixa/pos-dark-390.jpg)) |
+
+**Limitações:** sem NFC-e, TEF/maquininha e modo offline; recebimentos do PDV fora de `Charge`/`Payment` (sem conciliação
+financeira, contas a receber ou relatório financeiro); sem estorno/cancelamento de venda no caixa (a devolução
+existente devolve o estoque, mas o reembolso não é lançado no caixa); sem seleção de cliente na tela (a API aceita);
+sem comissões, metas por operador, impressão de comprovante e CRM; uma sessão por operador, sem conceito de terminal.
+**Rollback (sem perda indevida):** reverter os commits. **Não** apagar sessões, lançamentos e pagamentos em bancos em uso —
+são o registro do dinheiro recebido. Se indispensável no banco: remover as constraint triggers e triggers do PDV e o
+CHECK de canal, mantendo as tabelas e `cashSessionId` como histórico somente leitura; os pedidos POS continuam pedidos
+expedidos comuns (estoque e relatórios intactos).
+
+### Validação final do lote (10/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, Web `check`, `prisma:check`, `pnpm build` | OK |
+| 119 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 257 suítes, 2153 testes (antes 256/2146) |
+| Web | 163 arquivos, 1542 testes (antes 1535) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas (igual) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../_core/nexoClient", () => ({ nexoFetch: vi.fn() }));
+import { nexoFetch } from "../_core/nexoClient";
+import { posRouter } from "./pos";
+import { can, type Role } from "../../client/src/lib/rbac";
+import { canVisitMobileRoute } from "../../client/src/lib/mobile-navigation";
+
+const fetch = vi.mocked(nexoFetch);
+const context = (role: string) => ({ user: { token: "local-audit-token", validated: true, role }, req: { headers: {}, cookies: {} }, res: {} }) as any;
+const id = "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e";
+const session = {
+  id, status: "OPEN", currency: "BRL", operatorUserId: "u1", operatorName: null, openedAt: "2026-12-10T12:00:00Z", closedAt: null,
+  salesCount: 0, totalSoldCents: 0, cash: null, byMethod: null, movements: null, sales: null,
+};
+beforeEach(() => fetch.mockReset());
+
+describe("POS boundary (ECOM-20)", () => {
+  it.each([["ADMIN", true, true], ["MANAGER", true, true], ["STAFF", true, false], ["VIEWER", false, false]] as const)(
+    "aligns permissions with the API for %s",
+    async (role, operate, supervise) => {
+      expect(can(role as Role, "pos:operate")).toBe(operate);
+      expect(can(role as Role, "pos:supervise")).toBe(supervise);
+      expect(canVisitMobileRoute(role as Role, "/pos")).toBe(operate);
+      const caller = posRouter.createCaller(context(role));
+      fetch.mockResolvedValue({ session: null });
+      if (operate) await expect(caller.currentSession()).resolves.toEqual({ session: null });
+      else await expect(caller.currentSession()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      fetch.mockResolvedValue({ items: [] });
+      if (supervise) await expect(caller.sessions({})).resolves.toEqual({ items: [] });
+      else await expect(caller.sessions({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  );
+
+  it("forwards only validated input (never an orgId) and validates responses", async () => {
+    const caller = posRouter.createCaller(context("STAFF"));
+    fetch.mockResolvedValue({ session });
+    await caller.openSession({ entryKey: "open-12345678", expectedCurrency: "BRL", openingCashCents: 5000 });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/pos/session");
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ entryKey: "open-12345678", expectedCurrency: "BRL", openingCashCents: 5000 });
+    await expect(caller.openSession({ entryKey: "open-12345678", expectedCurrency: "BRL", openingCashCents: -1 })).rejects.toThrow();
+    await expect(caller.recordMovement({ entryKey: "mv-12345678", kind: "WITHDRAWAL", amountCents: 0, reason: "Sangria" })).rejects.toThrow();
+    await expect(caller.sell({ entryKey: "sale-12345678", expectedCurrency: "BRL", lines: [], payments: [{ method: "PIX", amountCents: 1 }] })).rejects.toThrow();
+    await expect(caller.sell({ entryKey: "sale-12345678", expectedCurrency: "BRL", lines: [{ productId: id, quantity: 1 }], payments: [{ method: "BOLETO" as any, amountCents: 1 }] })).rejects.toThrow();
+    fetch.mockResolvedValue({ order: { id, channel: "POS", status: "FULFILLED", totalCents: 1000, currency: "BRL", lines: [] }, payments: [{ method: "CASH", amountCents: 1000, tenderedCents: 2000, changeCents: 1000 }] });
+    const sold = await caller.sell({ entryKey: "sale-12345678", expectedCurrency: "BRL", lines: [{ productId: id, quantity: 1 }], payments: [{ method: "CASH", amountCents: 1000, tenderedCents: 2000 }] });
+    expect(sold.payments[0].changeCents).toBe(1000);
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/pos/sales");
+    fetch.mockResolvedValue({ order: { id, channel: "INTERNAL", status: "OPEN", totalCents: 1000, currency: "BRL" }, payments: [] });
+    await expect(caller.sell({ entryKey: "sale-12345678", expectedCurrency: "BRL", lines: [{ productId: id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 1000 }] })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...session, status: "CLOSED", closedAt: "2026-12-10T18:00:00Z", cash: { openingCents: 0, suppliesCents: 0, withdrawalsCents: 0, cashSalesCents: 0, changeGivenCents: 0, expectedCents: 0, countedCents: 10, differenceCents: 10 }, byMethod: [], movements: [], sales: [] });
+    expect((await caller.closeSession({ sessionId: id, countedCashCents: 10 })).cash?.differenceCents).toBe(10);
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/pos/sessions/${id}/close`);
+    expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string)).toEqual({ countedCashCents: 10 });
+    fetch.mockResolvedValue([{ id, sku: "A", name: "A", barcode: null, kind: "SIMPLE", saleCents: 100, currency: "BRL", available: 1 }]);
+    await caller.products({ q: "Cabo & fio" });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/commerce/pos/products?q=Cabo+%26+fio");
+  });
+});

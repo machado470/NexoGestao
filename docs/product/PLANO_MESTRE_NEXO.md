@@ -505,3 +505,18 @@ PR #1254 mergeada na `main` (`910bf75`).
 Validação após o último commit de código: typecheck, build, 118 migrações do zero sem drift, API 256 suítes/2146 testes, Web 1535 testes, integração real 36 suítes/247 testes.
 
 Próximo lote recomendado (§25): início do PDV nativo (ECOM-20) sobre a autoridade existente de pedidos de venda — sessão de caixa por operador (abertura, sangria, suprimento e fechamento com conferência), venda presencial como pedido com canal `POS` reservando e baixando estoque na finalização (kits pela revisão vigente, custo e categoria registrados como hoje), pagamentos múltiplos ligados ao financeiro existente, idempotência por venda e trilha de auditoria; sem NFC-e, sem TEF/maquininha e sem modo offline (decisões futuras com homologação). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
+
+PR #1255 mergeada na `main` (`cfe0b9b`).
+
+**Lote de 10/12/2026** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §25 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-20 PDV nativo — caixa por operador | Validado localmente | Abertura com fundo de troco, suprimento, sangria (nunca negativa, inclusive em corrida) e fechamento cego; esperado e diferença calculados e conferidos pelo banco; sessão fechada imutável; papéis operador × supervisor |
+| ECOM-20 PDV nativo — venda presencial | Validado localmente | Pedido de venda canal POS reservado, expedido e pago na mesma transação (verificado no commit), pagamentos múltiplos com troco, idempotência, preço/desconto só para supervisor; aparece em pedidos, indicadores e curva ABC |
+| Integração do PDV ao financeiro | Bloqueado (ADR) | `Charge` exige cliente e pagamento único igual ao valor; recebimentos ficam no caixa até a decisão |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 119 migrações do zero sem drift, API 257 suítes/2153 testes, Web 1542 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§26): completar o PDV sem dependências externas — estorno/cancelamento de venda no caixa (devolução com reembolso lançado na sessão e estoque pela rotina de devolução existente), seleção/cadastro rápido de cliente na tela, comprovante imprimível não fiscal e relatório por operador/período; em paralelo, ADR do financeiro do PDV (recebimentos como pagamentos sem cobrança ou cobrança com cliente opcional). Continuam dependendo do proprietário: NFC-e (provedor fiscal), TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto e regras de promoção/preço por canal.
