@@ -12,6 +12,16 @@ model Organization {
   stockReservations StockReservation[]
   salesOrders SalesOrder[]
   salesOrderLines SalesOrderLine[]
+  suppliers Supplier[]
+  supplierProducts SupplierProduct[]
+  purchaseOrders PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
+  purchaseReceipts PurchaseReceipt[]
+  purchaseReceiptLines PurchaseReceiptLine[]
+  salesReturns SalesReturn[]
+  salesReturnLines SalesReturnLine[]
+  stockAdjustments StockAdjustment[]
+  stockAdjustmentLines StockAdjustmentLine[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -1466,7 +1476,13 @@ model InventoryProduct {
   kitWithdrawals InventoryKitWithdrawal[]
   reservations StockReservation[]
   salesOrderLines SalesOrderLine[]
+  supplierProducts SupplierProduct[]
+  purchaseOrderLines PurchaseOrderLine[]
+  salesReturnLines SalesReturnLine[]
   reservedQuantity Int @default(0)
+  /// Unidades avariadas (ECOM-04): fora de onHand, nunca reserváveis nem vendáveis.
+  damagedQuantity Int @default(0)
+  stockAdjustmentLines StockAdjustmentLine[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1546,6 +1562,14 @@ model StockReservation {
 }
 
 model StockMovement {
+  /// Saldo afetado: SELLABLE (onHand) ou DAMAGED (damagedQuantity).
+  bucket StockBucket @default(SELLABLE)
+  stockAdjustmentId String?
+  stockAdjustment StockAdjustment? @relation(fields: [stockAdjustmentId, orgId], references: [id, orgId], onDelete: Restrict)
+  purchaseReceiptId String?
+  purchaseReceipt PurchaseReceipt? @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
+  salesReturnId String?
+  salesReturn SalesReturn? @relation(fields: [salesReturnId, orgId], references: [id, orgId], onDelete: Restrict)
   salesOrderId String?
   salesOrder SalesOrder? @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   kitWithdrawalId String?
@@ -1570,6 +1594,9 @@ model StockMovement {
   @@index([orgId, createdAt])
   @@index([kitWithdrawalId, orgId])
   @@index([salesOrderId, orgId])
+  @@index([purchaseReceiptId, orgId])
+  @@index([salesReturnId, orgId])
+  @@index([stockAdjustmentId, orgId])
 }
 
 model FiscalDraft {
@@ -1756,6 +1783,7 @@ model SalesOrder {
   reservations     StockReservation[]
   movements        StockMovement[]
   charges          Charge[]
+  returns          SalesReturn[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -1774,10 +1802,239 @@ model SalesOrderLine {
   unitPriceCents Int
   unitCostCents  Int
   totalCents     Int
+  /// Unidades já devolvidas (ECOM-12); CHECK returnedQuantity <= quantity.
+  returnedQuantity Int            @default(0)
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   salesOrder     SalesOrder       @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  returnLines    SalesReturnLine[]
   product        InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([salesOrderId, productId])
+  @@unique([id, orgId])
+  @@index([orgId, productId])
+}
+
+/// Fornecedor (ECOM-05).
+model Supplier {
+  id         String   @id @default(uuid())
+  orgId      String
+  name       String
+  document   String?
+  email      String?
+  phone      String?
+  notes      String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products   SupplierProduct[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([orgId, document])
+  @@unique([id, orgId])
+  @@index([orgId, active, name])
+}
+
+/// Vínculo fornecedor × SKU: vários fornecedores por produto, com código e prazo próprios.
+model SupplierProduct {
+  id            String   @id @default(uuid())
+  orgId         String
+  supplierId    String
+  productId     String
+  supplierSku   String?
+  leadTimeDays  Int?
+  lastCostCents Int?
+  updatedAt     DateTime @updatedAt
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier      Supplier         @relation(fields: [supplierId, orgId], references: [id, orgId], onDelete: Cascade)
+  product       InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([supplierId, productId])
+  @@index([orgId, productId])
+}
+
+enum PurchaseOrderStatus {
+  OPEN
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELED
+}
+
+/// Ordem de compra (ECOM-05). Entradas no estoque só acontecem por recebimento.
+model PurchaseOrder {
+  id            String              @id @default(uuid())
+  orgId         String
+  supplierId    String
+  entryKey      String
+  status        PurchaseOrderStatus @default(OPEN)
+  currency      String
+  totalCents    Int
+  expectedAt    DateTime?
+  notes         String?
+  actorUserId   String
+  createdAt     DateTime            @default(now())
+  receivedAt    DateTime?
+  canceledAt    DateTime?
+  canceledByUserId String?
+  cancelReason  String?
+  org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier      Supplier            @relation(fields: [supplierId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines         PurchaseOrderLine[]
+  receipts      PurchaseReceipt[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, status, createdAt])
+}
+
+model PurchaseOrderLine {
+  id               String   @id @default(uuid())
+  orgId            String
+  purchaseOrderId  String
+  productId        String
+  sku              String
+  name             String
+  quantityOrdered  Int
+  quantityReceived Int      @default(0)
+  unitCostCents    Int
+  totalCents       Int
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  purchaseOrder    PurchaseOrder    @relation(fields: [purchaseOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  product          InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+  receiptLines     PurchaseReceiptLine[]
+
+  @@unique([purchaseOrderId, productId])
+  @@unique([id, orgId])
+  @@index([orgId, productId])
+}
+
+/// Recebimento (parcial ou total) de uma ordem de compra. Idempotente por entryKey;
+/// a chave de acesso da NF-e, quando informada, é única por empresa (XML repetido não duplica entrada).
+model PurchaseReceipt {
+  id              String   @id @default(uuid())
+  orgId           String
+  purchaseOrderId String
+  entryKey        String
+  invoiceKey      String?
+  valueCents      Int
+  notes           String?
+  actorUserId     String
+  createdAt       DateTime @default(now())
+  org             Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines           PurchaseReceiptLine[]
+  movements       StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([orgId, invoiceKey])
+  @@unique([id, orgId])
+  @@index([orgId, purchaseOrderId])
+}
+
+model PurchaseReceiptLine {
+  id         String @id @default(uuid())
+  orgId      String
+  receiptId  String
+  lineId     String
+  quantity   Int
+  org        Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  receipt    PurchaseReceipt   @relation(fields: [receiptId, orgId], references: [id, orgId], onDelete: Cascade)
+  line       PurchaseOrderLine @relation(fields: [lineId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([receiptId, lineId])
+}
+
+enum ReturnCondition {
+  SELLABLE
+  DAMAGED
+}
+
+/// Devolução de pedido expedido (ECOM-12). Estoque só retorna para itens vendáveis;
+/// o valor a restituir é registrado e o reembolso segue o fluxo financeiro existente.
+model SalesReturn {
+  id           String   @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  reason       String
+  creditCents  Int
+  currency     String
+  actorUserId  String
+  createdAt    DateTime @default(now())
+  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder        @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        SalesReturnLine[]
+  movements    StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, salesOrderId])
+  @@index([orgId, createdAt])
+}
+
+model SalesReturnLine {
+  id          String          @id @default(uuid())
+  orgId       String
+  returnId    String
+  orderLineId String
+  productId   String
+  quantity    Int
+  condition   ReturnCondition
+  creditCents Int
+  org         Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesReturn SalesReturn      @relation(fields: [returnId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine   SalesOrderLine   @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+  product     InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([returnId, orderLineId, condition])
+  @@index([orgId, productId])
+}
+
+enum StockBucket {
+  SELLABLE
+  DAMAGED
+}
+
+enum StockAdjustmentKind {
+  COUNT
+  MARK_DAMAGED
+  RESTORE
+  WRITE_OFF
+}
+
+/// Ajuste de estoque (ECOM-04): contagem/inventário, marcação de avaria, recuperação e baixa de avariados.
+/// Cada linha registra saldo anterior e novo; as movimentações correspondentes ficam em StockMovement.
+model StockAdjustment {
+  id          String              @id @default(uuid())
+  orgId       String
+  entryKey    String
+  kind        StockAdjustmentKind
+  reason      String
+  /// SHA-256 do conteúdo da requisição: reenvio com a mesma chave e outro conteúdo é recusado.
+  requestHash String
+  actorUserId String
+  createdAt   DateTime            @default(now())
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lines       StockAdjustmentLine[]
+  movements   StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, createdAt])
+}
+
+model StockAdjustmentLine {
+  id               String          @id @default(uuid())
+  orgId            String
+  adjustmentId     String
+  productId        String
+  bucket           StockBucket
+  previousQuantity Int
+  newQuantity      Int
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  adjustment       StockAdjustment  @relation(fields: [adjustmentId, orgId], references: [id, orgId], onDelete: Cascade)
+  product          InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([adjustmentId, productId, bucket])
   @@index([orgId, productId])
 }

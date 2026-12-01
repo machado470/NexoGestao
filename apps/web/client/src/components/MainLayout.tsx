@@ -40,6 +40,8 @@ import {
   Users,
   X,
   ShoppingCart,
+  Truck,
+  ChartNoAxesColumn,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -267,6 +269,12 @@ export function MainLayout({ children }: MainLayoutProps) {
         },
         {
           id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
+        },
+        {
+          id: "purchases", label: "Compras", route: "/purchases", icon: Truck, permissions: ["inventory:manage"],
+        },
+        {
+          id: "commercial-insights", label: "Indicadores comerciais", route: "/commercial-insights", icon: ChartNoAxesColumn, permissions: ["inventory:manage"],
         },
         {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],

@@ -1,7 +1,7 @@
 ---
 status: current
 owner: nexogestao
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 scope: "E0 do Plano Mestre v2.1 §10 — baseline executada, matriz ECOM-01–22 e primeiro lote E1/E3"
 ---
 
@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (estado após este lote)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes ECOM-05/12/14/04/16/18)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -46,24 +46,24 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-01 Catálogo | Parcial | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa, barcode, preço/custo. Faltam edição, status, peso/dimensões, categorias, paginação/filtros avançados | — |
 | ECOM-02 Conteúdo/variações | Pendente | Atributos, imagens, geração de combinações, CSV | ECOM-01 |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
-| ECOM-04 Estoque | Parcial | Físico/reservado/disponível, histórico, ajustes com motivo. Faltam depósitos, transferências, inventário | ADR de depósitos |
-| ECOM-05 Compras/fornecedores | Pendente | Nenhum modelo Supplier/PurchaseOrder. Próximo lote recomendado (recebimento parcial idempotente → `StockMovement IN`) | — |
-| ECOM-06 Custos/preços | Parcial | Custo registrado no momento da venda (`unitCostCents` da linha) preserva margem histórica. Falta histórico de custo com vigência e custo médio | ECOM-05 |
+| ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
+| ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
+| ECOM-06 Custos/preços | Parcial | Custo registrado na venda preserva margem histórica; **custo médio ponderado no recebimento (01/12)** e último custo por fornecedor. Falta histórico de custo com vigência e atualização de preços em massa | — |
 | ECOM-07 Pedidos de venda | **Novo neste lote** | Ver §4. Falta expedição parcial | — |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
-| ECOM-12 Pós-venda | Pendente | Pedido expedido hoje recusa cancelamento e orienta devolução | ECOM-07 |
+| ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
-| ECOM-14 Monitor ao vivo | Pendente | Origem confiável de vendas agora existe (pedidos expedidos) | ECOM-07 |
+| ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
-| ECOM-16 Dashboard comercial | Pendente | Reusar ABC/pedidos no `/executive-dashboard` após aprovação visual | ECOM-14 |
+| ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
-| ECOM-18 Rentabilidade/reposição | Pendente | Margem por SKU já calculável a partir das linhas | ECOM-05/06 |
+| ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
 | ECOM-19 WMS/lotes | Pendente | Conforme segmento | ECOM-04 |
 | ECOM-20 PDV/CRM | Pendente | Reutilizar pedidos de venda com canal `POS` | ECOM-07/13 |
 | ECOM-21 Saúde das integrações | Parcial | Outbox/webhooks/DLQ existentes; falta painel por conector | ECOM-09 |
-| ECOM-22 Governança | Transversal | Aplicado neste lote: isolamento, papéis, idempotência, concorrência, migração aditiva | — |
+| ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
 Planos comerciais (E1 "quatro planos"): estrutura **existente** — `PlanName` FREE/STARTER/PRO/BUSINESS e
 `default-plan-definitions.ts` (R$ 0/99/199/399). Os preços propostos no Plano §Fase 05 (R$ 129,90/249,90/449,90)
@@ -155,3 +155,193 @@ cancelar a cobrança no Financeiro; após cancelar a cobrança, uma nova pode se
 Nota de ambiente: a suíte `manual-runs-scope-postgres` falha se `NODE_ENV=development` ou
 `EXECUTION_MODE_DEFAULT=manual` estiverem exportados (reproduzido também na `main`); com o ambiente de
 teste padrão passa 7/7. Não é regressão; recomenda-se documentar essa dependência no guia de testes.
+
+## 6. Lote ECOM-05 — Fornecedores, compras e recebimento parcial (01/12/2026)
+
+Branch `claude/plano-mestre-ecom05-ecom12`, a partir da `main` `2a7f6fa` (PR #1246).
+
+**Migração aditiva `20261201090000_purchases`:** `Supplier` (CPF/CNPJ único por empresa quando informado),
+`SupplierProduct` (vários fornecedores por SKU, código do fornecedor, prazo, último custo), `PurchaseOrder`,
+`PurchaseOrderLine`, `PurchaseReceipt`, `PurchaseReceiptLine`; `StockMovement.purchaseReceiptId`.
+CHECKs: `quantityReceived <= quantityOrdered`, totais coerentes, chave NF-e com 44 dígitos, situação × datas e
+origem única da movimentação.
+
+**Regras:** a ordem de compra não altera estoque; somente o recebimento gera `StockMovement IN`. Recebimento:
+ordem bloqueada (`FOR UPDATE`), incremento condicional por linha (concorrência nunca excede o pedido), produtos
+bloqueados em ordem estável, `entryKey` idempotente com verificação de conteúdo, NF-e única por empresa (o mesmo
+XML não duplica entrada nem custo), falha em uma linha não grava nada. O custo do produto passa a ser a **média
+ponderada** (cálculo em BigInt, arredondamento meio para cima); vendas anteriores mantêm o custo registrado.
+Cancelamento apenas de ordem sem recebimento.
+
+**Decisão registrada:** o recebimento registra o valor recebido, mas **não** cria `Expense` nem cobrança: não existe
+modelo de contas a pagar e lançar compra de mercadoria como despesa misturaria ativo (estoque) com resultado.
+Contas a pagar exigem ADR e aprovação (pendência ECOM-05/13).
+
+## 7. Lote ECOM-12 — Devoluções de pedidos expedidos (01/12/2026)
+
+**Migração aditiva `20261201100000_sales_returns`:** `SalesReturn`, `SalesReturnLine` (condição `SELLABLE`/`DAMAGED`),
+`SalesOrderLine.returnedQuantity` com `CHECK <= quantity`, `StockMovement.salesReturnId` com origem única.
+
+**Regras:** somente pedidos expedidos; pedido bloqueado; incremento condicional por linha (concorrência nunca devolve
+além do vendido); `entryKey` idempotente com verificação de conteúdo. Apenas unidades **vendáveis** voltam ao
+estoque (kit devolve os componentes da composição, que é imutável); avariadas ficam registradas sem entrada até
+existir estoque de avariados (ECOM-04). **Crédito sugerido** = preço × quantidade com rateio proporcional do
+desconto, arredondado para baixo (nunca restitui mais do que o cobrado; frete não é rateado). Não há movimentação
+financeira automática: o reembolso segue o fluxo existente do Financeiro. A curva ABC passa a abater devoluções no
+mês da venda (cenário QA 9 da §10.4).
+
+### Evidências dos lotes ECOM-05/12
+
+| Teste | Resultado |
+|---|---|
+| `purchases.postgres.spec.ts` (papéis, documento único, isolamento, replay, NF-e repetida, **3 recebimentos concorrentes pelo mesmo saldo → 1**, atomicidade multi-item, média ponderada, último custo, guarda do banco) | 5/5, repetido 5× |
+| `sales-returns.postgres.spec.ts` (situação, papéis, isolamento, condição inválida, replay concorrente, vendável × avariado, kit, **corrida pela última unidade devolvível → 1**, excesso atômico, guarda do banco, ABC líquida) | 4/4, repetido 5× |
+| Commerce completo | 8 suítes, 58 testes |
+| API completa com PostgreSQL | 228 suítes, 1988 testes |
+| Web | 152 arquivos, 1478 testes (BFF commerce 18) |
+| Typecheck monorepo, build, `prisma:check`, drift (3 bancos) | OK, drift 0 |
+| Integração real (PG + Redis), banco limpo, servidores locais parados | 36 suítes, 247 testes, 0 falhas |
+| Navegador → BFF → API, empresa fictícia: recebimento com NF-e inválida (mensagem local), NF-e já usada (409, nada gravado), recebimento parcial válido; devolução 2 vendáveis + 1 avariado | Saldos e custos conferidos: TOMADA 40 → 50 com custo médio R$ 15,20; CABO +2 (avariado não volta); crédito R$ 56,70 |
+| Responsividade `/purchases` 320–1920 × claro/escuro | 0 px de rolagem horizontal nas 12 combinações ([JSON](evidencias-ecom05-12/responsividade.json)) |
+
+Capturas (dados fictícios): [compras desktop claro](evidencias-ecom05-12/purchases-light-1440.jpg),
+[desktop escuro](evidencias-ecom05-12/purchases-dark-1440.jpg), [mobile claro](evidencias-ecom05-12/purchases-light-390.jpg),
+[mobile escuro](evidencias-ecom05-12/purchases-dark-390.jpg), [NF-e duplicada](evidencias-ecom05-12/purchases-receipt-duplicate-nfe-390.jpg),
+[modal de devolução](evidencias-ecom05-12/sales-return-modal-390.jpg), [devolução registrada](evidencias-ecom05-12/sales-return-done-390.jpg).
+
+Notas de ambiente para quem repetir os testes: (1) não exportar `NODE_ENV=development` nem
+`EXECUTION_MODE_DEFAULT=manual` ao rodar a integração; (2) não manter uma API local ligada no mesmo Redis durante a
+integração — ela consome jobs da fila e a suíte `whatsapp-public-webhook-tenant` falha por concorrência (reproduzido
+e confirmado: 3/3 com os servidores parados).
+
+**Rollback:** reverter os commits; as migrações são aditivas. Para desfazer no banco, remover CHECKs e colunas
+novas e as tabelas `SalesReturn*`, `PurchaseReceipt*`, `PurchaseOrder*`, `SupplierProduct`, `Supplier` — somente
+após avaliar movimentações de estoque já originadas por recebimentos/devoluções (não apagar histórico em produção).
+
+**Pendências não declaradas como entregues:** contas a pagar, aprovação de compras, importação de XML, troca,
+estoque de avariados, reembolso integrado, documento fiscal de devolução, aprovação visual do proprietário e homologação.
+
+## 8. Lote ECOM-14 — Monitor de vendas do dia (01/12/2026)
+
+`GET /commerce/sales-monitor` (ADMIN) e seção "Vendas de hoje" em `/sales-orders`, sem migração.
+
+**Definição explícita das métricas:** origem = pedidos de venda internos **não cancelados**, pela data de
+registro, no dia civil da empresa (`zonedDayBounds`, com horário de verão) até o instante da consulta, somente na
+moeda atual (pedidos em outra moeda são contados à parte). Faturamento = total do pedido (itens − desconto + frete).
+Ticket médio = faturamento ÷ pedidos, `null` sem pedidos. Comparação = ontem **até o mesmo horário**; variação
+calculada na API e `null` sem base. Devoluções do dia aparecem separadas, sem abatimento (o abatimento líquido
+fica na curva ABC). Visitantes, cliques e conversão são declarados indisponíveis nesta origem.
+
+**Visual:** barras hoje × ontem por hora com eixo único, legenda, tooltip no hover e no foco do teclado, rótulo
+acessível por hora e tabela. Cores validadas pelo validador de paleta: claro `#d0621a`/`#3f6fc4` sobre `#f8fbff`,
+escuro `#e8772e`/`#6f9be8` sobre `#1c2432` — todos os checks aprovados (CVD ΔE ≥ 24, contraste ≥ 3:1).
+
+| Evidência | Resultado |
+|---|---|
+| `sales-monitor.postgres.spec.ts` (hora local em dia de mudança de horário, resumo vazio sem ticket inventado, variação sem base, agregação até agora, cancelado/outra moeda/pedido futuro excluídos, ontem até o mesmo horário, top 5, devoluções, isolamento, dia vazio) | 5/5 |
+| BFF (papel, série de 24 horas obrigatória) | 19 testes no arquivo commerce |
+| API completa / Web completo / typecheck / build | 229 suítes, 1993 testes / 152 arquivos, 1479 testes / OK / OK |
+| Integração real (PG + Redis), banco limpo | 36 suítes, 247 testes, 0 falhas |
+| Navegador, 320–1920 × claro/escuro | 0 px de rolagem horizontal nas 12 combinações; tooltip visível por teclado; sem erros de console ([JSON](evidencias-ecom05-12/responsividade-monitor.json)) |
+
+Capturas: [desktop claro](evidencias-ecom05-12/monitor-light-1440.jpg), [desktop escuro](evidencias-ecom05-12/monitor-dark-1440.jpg),
+[mobile claro](evidencias-ecom05-12/monitor-light-390.jpg), [mobile escuro](evidencias-ecom05-12/monitor-dark-390.jpg).
+
+## 9. Lote ECOM-04 — Contagem, avariados e ajustes (01/12/2026)
+
+**Migração aditiva `20261201120000_stock_adjustments`:** `InventoryProduct.damagedQuantity` (CHECK ≥ 0),
+`StockMovement.bucket` (`SELLABLE`/`DAMAGED`) e `stockAdjustmentId` (CHECK de origem única), `StockAdjustment`
+(com `requestHash` SHA-256 do conteúdo) e `StockAdjustmentLine` (saldo anterior e novo, CHECK de diferença).
+
+**Uma só autoridade de estoque:** `onHand` continua sendo o saldo **vendável** e todas as regras existentes
+(`disponível = onHand − reservedQuantity`, CHECK `reserved ≤ onHand`) permanecem. Avariados ficam em
+`damagedQuantity`, fora de `onHand`: nunca entram em reserva, venda ou kit. Toda alteração gera `StockMovement`
+com o saldo afetado.
+
+**Regras:** contagem informa o saldo visto (concorrência otimista) e é recusada se o estoque mudou; nenhuma contagem
+ou marcação deixa reservas sem cobertura; marcar avaria usa somente unidades livres; recuperar e baixar limitam-se ao
+saldo avariado; ajuste é tudo-ou-nada; `entryKey` + `requestHash` tornam o reenvio idempotente, inclusive quando a
+segunda tentativa esperou o lock da primeira (corrigido durante o teste de concorrência). ECOM-12 passa a lançar o
+item devolvido avariado no saldo de avariados.
+
+| Evidência | Resultado |
+|---|---|
+| `stock-adjustments.postgres.spec.ts`: papéis, 401, isolamento, kit/produto de outra empresa recusados, contagem abaixo do reservado (409), saldo desatualizado (409), **replay concorrente → 1 ajuste e 1 movimento**, mesma chave com outro conteúdo (409), **duas contagens concorrentes → 1**, contagem sem diferença sem linhas, **atomicidade multi-item**, avaria limitada às livres, **avariado não reservável**, **baixas concorrentes → 1**, recuperação, contagem de avariados, CHECKs do banco | 3 cenários, 5/5 execuções |
+| `sales-returns.postgres.spec.ts` atualizado: avariado devolvido entra em `damagedQuantity` com movimento `DAMAGED` | 4/4 |
+| Navegador (390px): contagem abaixo do reservado bloqueada com mensagem; contagem válida; marcação de 3 avariados | CABO 32 → 29 vendável e 1 → 4 avariado; par de movimentos −3 vendável / +3 avariado no histórico |
+| `/inventory` 320–1920 × claro/escuro | 0 px de rolagem horizontal ([JSON](evidencias-ecom04-16/responsividade-inventory.json)) |
+
+## 10. Lote ECOM-16 — Indicadores comerciais (prévia para aprovação, 01/12/2026)
+
+`GET /commerce/insights?month=AAAA-MM` e página `/commercial-insights`, sem migração. **Não altera o
+`/executive-dashboard`**, cuja evolução depende de protótipo e aprovação do proprietário (Plano §Fase 03).
+
+**Cada indicador tem sua própria data e nunca é somado aos outros:** registradas (não canceladas, `createdAt`),
+canceladas (`canceledAt`), expedidas (`fulfilledAt`), recebidas (`Payment.paidAt` somente de cobranças originadas de
+pedidos de venda — cobranças de serviço e assinatura ficam fora — com estornos à parte), devolvidas (`SalesReturn.createdAt`,
+vendável × avariado, crédito sugerido) e compras recebidas. Estoque é fotografia atual ao custo, vendável e avariado
+separados (matéria-prima em milésimos). ABC reutilizada, líquida de devoluções. Dias futuros do mês vêm `null`;
+mês sem dados mostra estado vazio explícito, sem barras de zero. Paleta das séries é a mesma validada no ECOM-14.
+
+| Evidência | Resultado |
+|---|---|
+| `commercial-insights.postgres.spec.ts`: virada de mês no fuso local, pedido registrado em outubro e expedido em novembro, pagamento de cobrança de serviço excluído, estorno, devolução, outra moeda, compras, dias futuros `null`, valor de matéria-prima, ABC líquida, isolamento, mês inválido | 6/6, repetido 3× |
+| Conferência manual no navegador com empresa fictícia | Registradas R$ 567,40 (3 pedidos), canceladas R$ 37,80, expedidas R$ 497,60 (22 un.), recebidas R$ 428,60, devolvidas R$ 56,70 (2 vendáveis, 1 avariada), avariado ao custo R$ 36,00 |
+| `/commercial-insights` 320–1920 × claro/escuro | 0 px de rolagem horizontal; tooltip por hover e teclado; sem erros de console ([JSON](evidencias-ecom04-16/responsividade-insights.json)) |
+
+### Validação completa após os lotes ECOM-04/16
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| Migrações: 103 aplicadas do zero em banco limpo, `migrate status` atualizado, drift 0 (3 bancos) e migrações × schema 0 | OK |
+| API (unitários + 15 suítes PostgreSQL) | 231 suítes, 2002 testes |
+| Web | 152 arquivos, 1481 testes |
+| Integração real (PG + Redis), APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+
+Números finais após ECOM-18 estão na §11.
+
+Capturas (dados fictícios): indicadores [desktop claro](evidencias-ecom04-16/insights-light-1440.jpg),
+[desktop escuro](evidencias-ecom04-16/insights-dark-1440.jpg), [mobile claro](evidencias-ecom04-16/insights-light-390.jpg),
+[mobile escuro](evidencias-ecom04-16/insights-dark-390.jpg), [mês sem dados](evidencias-ecom04-16/insights-empty-month-1920.jpg);
+estoque [desktop claro](evidencias-ecom04-16/inventory-light-1440.jpg), [desktop escuro](evidencias-ecom04-16/inventory-dark-1440.jpg),
+[mobile claro](evidencias-ecom04-16/inventory-light-390.jpg), [mobile escuro](evidencias-ecom04-16/inventory-dark-390.jpg),
+[contagem abaixo do reservado](evidencias-ecom04-16/inventory-count-reserved-390.jpg).
+
+**Para a aprovação visual do proprietário:** conferir `/commercial-insights` (hierarquia dos quatro cartões, textos de
+definição, gráfico diário e cartões de estoque/ABC) e decidir se e como os componentes entram no `/executive-dashboard`.
+
+**Rollback:** reverter os commits; a migração ECOM-04 é aditiva. Antes de remover `damagedQuantity` em um banco com
+uso, reconciliar avariados existentes (não descartar histórico de movimentações).
+
+## 11. Lote ECOM-18 — Sugestão de reposição explicável (01/12/2026)
+
+`GET /commerce/restock?windowDays=&reviewDays=` e seção "Sugestão de reposição" em `/purchases`, somente leitura e
+sem migração. **Nenhuma compra é criada automaticamente** (o contrato fixa `automaticPurchases: false`).
+
+**Definições:** demanda = saídas vendáveis por pedidos de venda, O.S. e retiradas de kit dentro da janela, menos
+devoluções vendáveis; ajustes manuais, contagens, avariados e consumo fora da janela não contam. Disponível =
+vendável − reservado. Prazo = menor prazo entre fornecedores **ativos** do SKU (ausente é declarado e considerado
+0 dia). Compras abertas (aguardando ou parcialmente recebidas) são descontadas; canceladas não.
+`sugerido = max(0, ⌈média diária × (prazo + revisão)⌉ + mínimo − disponível − em compra aberta)`. Cada item devolve
+as entradas e o cálculo em texto (separador decimal pt-BR) e uma situação: ruptura, cobertura menor que o prazo,
+abaixo do mínimo, suficiente ou sem consumo.
+
+| Evidência | Resultado |
+|---|---|
+| `restock.postgres.spec.ts`: fórmula, classificação, prazo ausente, separador decimal, origens excluídas da demanda (manual, ajuste, avariado, fora da janela), fornecedor inativo ignorado, compra cancelada ignorada, janela curta, isolamento, parâmetros inválidos | 5/5 |
+| Conferência com dados fictícios | Sem necessidade real, a seção informa "Nenhum produto precisa de reposição" (nada inventado). Após uma venda fictícia expedida: DISJUNTOR 37 un./30 dias, disponível 3, prazo 10 → sugerido 23 (conferido à mão) |
+| `/purchases` 320–1920 × claro/escuro | 0 px de rolagem horizontal; sem erros de console ([JSON](evidencias-ecom04-16/responsividade-restock.json)) |
+
+Capturas: [desktop claro](evidencias-ecom04-16/restock-light-1440.jpg), [desktop escuro](evidencias-ecom04-16/restock-dark-1440.jpg),
+[mobile claro](evidencias-ecom04-16/restock-light-390.jpg), [mobile escuro](evidencias-ecom04-16/restock-dark-390.jpg).
+
+### Validação final da branch (após o último commit de código)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm -r typecheck`, `pnpm build`, `prisma:check` | OK |
+| 103 migrações do zero, `migrate status` atualizado, drift 0, migrações × schema 0 | OK |
+| API (unitários + 16 suítes PostgreSQL) | 232 suítes, 2007 testes |
+| Web | 152 arquivos, 1482 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |

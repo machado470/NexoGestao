@@ -181,3 +181,139 @@ describe("sales orders boundary (ECOM-07/15)", () => {
     await expect(caller.salesAbc({ month: "2026-13", metric: "revenue" })).rejects.toThrow();
   });
 });
+
+describe("purchases and returns boundary (ECOM-05/12)", () => {
+  const id = "3b1f8e0a-6a1d-4c58-9f3e-0b7d2c1a9e44";
+  const lineId = "6d2a1c0b-1f4e-4a7b-8c9d-2e3f4a5b6c7d";
+  const purchase = {
+    id, status: "PARTIALLY_RECEIVED", currency: "BRL", totalCents: 1000, expectedAt: null, notes: null,
+    createdAt: "2026-12-01T12:00:00Z", receivedAt: null, canceledAt: null, cancelReason: null,
+    supplier: { id, name: "Fornecedor fictício", document: null },
+    lines: [{ id: lineId, productId: id, sku: "CABO", name: "Cabo", quantityOrdered: 10, quantityReceived: 4, unitCostCents: 100, totalCents: 1000 }],
+    receipts: [],
+  };
+  it.each(["MANAGER", "STAFF", "VIEWER"] as Role[])("blocks %s before reaching the API", async role => {
+    const caller = commerceRouter.createCaller(context(role));
+    await expect(caller.suppliers({ page: 1, q: "" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0001", lines: [{ lineId, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.returnSalesOrder({ id, entryKey: "return-0001", reason: "teste", lines: [{ orderLineId: lineId, quantity: 1, condition: "SELLABLE" }] })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(canVisitMobileRoute(role, "/purchases")).toBe(false);
+  });
+  it("forwards receipts without forged fields and validates NF-e keys and responses", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    expect(canVisitMobileRoute("ADMIN", "/purchases")).toBe(true);
+    fetch.mockResolvedValue(purchase);
+    await caller.receivePurchase({
+      id, entryKey: "receipt-0001", invoiceKey: "1".repeat(44), lines: [{ lineId, quantity: 2 }], orgId: "forged", valueCents: 1,
+    } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe(`/commerce/purchase-orders/${id}/receipts`);
+    expect(JSON.parse(init!.body as string)).toEqual({ entryKey: "receipt-0001", invoiceKey: "1".repeat(44), lines: [{ lineId, quantity: 2 }] });
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0002", invoiceKey: "123", lines: [{ lineId, quantity: 1 }] })).rejects.toThrow();
+    await expect(caller.receivePurchase({ id, entryKey: "receipt-0002", lines: [{ lineId, quantity: 0 }] })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...purchase, lines: [{ ...purchase.lines[0], quantityReceived: -1 }] });
+    await expect(caller.purchaseOrder({ id })).rejects.toThrow();
+    await expect(caller.createSupplier({ name: "X", document: "123" })).rejects.toThrow();
+  });
+  it("forwards returns with explicit conditions only", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    await expect(
+      caller.returnSalesOrder({ id, entryKey: "return-0001", reason: "ok", lines: [{ orderLineId: lineId, quantity: 1, condition: "LOST" as any }] })
+    ).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("sales monitor boundary (ECOM-14)", () => {
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, todayRevenueCents: 0, todayOrders: 0, yesterdayRevenueCents: 0, yesterdayOrders: 0 }));
+  const summary = { revenueCents: 0, orders: 0, units: 0, identifiedBuyers: 0, anonymousOrders: 0, averageTicketCents: null };
+  const monitor = {
+    currency: "BRL", timezone: "America/Sao_Paulo", generatedAt: "2026-12-01T12:00:00Z",
+    day: { start: "2026-12-01T03:00:00Z", end: "2026-12-02T03:00:00Z" }, source: "Pedidos",
+    today: summary, yesterdayUntilSameTime: summary, yesterdayFullDay: summary,
+    comparison: { revenuePct: null, ordersPct: null }, hourly, currentHour: 9, topProducts: [],
+    returnsToday: { count: 0, creditCents: 0 }, excludedOtherCurrencyOrders: 0, unavailable: ["visitantes"],
+  };
+  it("is ADMIN-only and validates the 24-hour series", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).salesMonitor()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(monitor);
+    expect((await caller.salesMonitor()).today.averageTicketCents).toBeNull();
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-monitor");
+    fetch.mockResolvedValue({ ...monitor, hourly: hourly.slice(0, 23) });
+    await expect(caller.salesMonitor()).rejects.toThrow();
+  });
+});
+
+describe("stock adjustments boundary (ECOM-04)", () => {
+  const productId = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const adjustment = {
+    id: productId, kind: "COUNT", reason: "Inventário", createdAt: "2026-12-01T12:00:00Z",
+    lines: [{ productId, bucket: "SELLABLE", previousQuantity: 10, newQuantity: 8, product: { sku: "CABO", name: "Cabo", rawMaterialUnit: null } }],
+  };
+  it("is ADMIN-only and forwards only the counted values", async () => {
+    await expect(
+      commerceRouter.createCaller(context("STAFF")).countStock({ entryKey: "count-0001", reason: "x".repeat(3), lines: [{ productId, expectedSellable: 1, countedSellable: 1 }] })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(adjustment);
+    await caller.countStock({
+      entryKey: "count-0001", reason: "Inventário", orgId: "forged",
+      lines: [{ productId, expectedSellable: 10, countedSellable: 8, onHand: 999 }],
+    } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect(path).toBe("/commerce/stock-counts");
+    expect(JSON.parse(init!.body as string)).toEqual({
+      entryKey: "count-0001", reason: "Inventário", lines: [{ productId, expectedSellable: 10, countedSellable: 8 }],
+    });
+    await expect(caller.countStock({ entryKey: "count-0002", reason: "Inventário", lines: [{ productId, expectedSellable: -1, countedSellable: 1 }] })).rejects.toThrow();
+    await expect(caller.adjustDamagedStock({ entryKey: "dmg-00001", reason: "Queda", kind: "DELETE" as any, productId, quantity: 1 })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...adjustment, lines: [{ ...adjustment.lines[0], bucket: "LOST" }] });
+    await expect(caller.adjustDamagedStock({ entryKey: "dmg-00001", reason: "Queda", kind: "MARK_DAMAGED", productId, quantity: 1 })).rejects.toThrow();
+  });
+});
+
+describe("commercial insights boundary (ECOM-16)", () => {
+  it("is ADMIN-only, encodes the month and keeps null days as null", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).insights({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const zero = { orders: 0, totalCents: 0 };
+    fetch.mockResolvedValue({
+      month: "2026-11", timezone: "America/Sao_Paulo", currency: "BRL", generatedAt: "2026-11-30T12:00:00Z",
+      definitions: { registered: "r", shipped: "s", received: "p", returned: "d", stock: "e" },
+      registered: zero, canceled: zero, shipped: { ...zero, units: 0 },
+      received: { payments: 0, totalCents: 0, refunds: 0, refundedCents: 0 },
+      returned: { returns: 0, creditCents: 0, sellableUnits: 0, damagedUnits: 0 },
+      purchasesReceived: { receipts: 0, valueCents: 0 },
+      daily: [{ date: "2026-11-30", registeredCents: null, registeredOrders: null, shippedCents: null, shippedOrders: null }],
+      stock: { sellableValueCents: 0, damagedValueCents: 0, reservedUnits: 0, damagedUnits: 0, belowMinimum: 0, products: 0 },
+      abc: { metric: "revenue", totalCents: 0, classes: { A: 0, B: 0, C: 0 }, top: [] },
+      excludedOtherCurrencyOrders: 0, unavailable: ["metas"],
+    });
+    const result = await caller.insights({ month: "2026-11" });
+    expect(result.daily[0].registeredCents).toBeNull();
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/insights?month=2026-11");
+    await expect(caller.insights({ month: "2026-1" })).rejects.toThrow();
+  });
+});
+
+describe("restock boundary (ECOM-18)", () => {
+  it("is ADMIN-only, bounds parameters and rejects automatic purchases", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).restock({ windowDays: 30, reviewDays: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    await expect(caller.restock({ windowDays: 365, reviewDays: 7 })).rejects.toThrow();
+    const payload = { generatedAt: "2026-11-30T12:00:00Z", windowDays: 30, reviewDays: 7, formula: "f", demandDefinition: "d", automaticPurchases: false, items: [] };
+    fetch.mockResolvedValue(payload);
+    await caller.restock({ windowDays: 14, reviewDays: 3 });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/restock?windowDays=14&reviewDays=3");
+    fetch.mockResolvedValue({ ...payload, automaticPurchases: true });
+    await expect(caller.restock({ windowDays: 30, reviewDays: 7 })).rejects.toThrow();
+  });
+});

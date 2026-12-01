@@ -36,6 +36,7 @@ export const productSchema = productInput
     variant: z.string().nullable(),
     onHand: z.number().int().min(0),
     reservedQuantity: z.number().int().min(0).default(0),
+    damagedQuantity: z.number().int().min(0).default(0),
     createdAt: z.string(),
   });
 export const productsSchema = z.object({
@@ -90,6 +91,7 @@ export const movementSchema = z.object({
   quantity: z.number().int().positive(),
   reason: z.string(),
   serviceOrderId: id.nullable(),
+  bucket: z.enum(["SELLABLE", "DAMAGED"]).default("SELLABLE"),
   createdAt: z.string(),
   product: z.object({ name: z.string(), sku: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }).optional(),
 });
@@ -223,8 +225,29 @@ export const salesOrderSchema = salesOrderBase.extend({
       quantity: z.number().int().positive(),
       unitPriceCents: cents,
       totalCents: cents,
+      returnedQuantity: z.number().int().min(0).default(0),
     })
   ),
+  returns: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        reason: z.string(),
+        creditCents: cents,
+        currency,
+        createdAt: z.string(),
+        lines: z.array(
+          z.object({
+            orderLineId: z.string().uuid(),
+            productId: z.string().uuid(),
+            quantity: z.number().int().positive(),
+            condition: z.enum(["SELLABLE", "DAMAGED"]),
+            creditCents: cents,
+          })
+        ),
+      })
+    )
+    .default([]),
   reservations: z.array(
     z.object({
       id: z.string().uuid(),
@@ -271,3 +294,328 @@ export const abcSchema = z.object({
 export type SalesOrder = z.infer<typeof salesOrderSchema>;
 export type SalesOrderListItem = z.infer<typeof salesOrdersSchema>["items"][number];
 export type AbcReport = z.infer<typeof abcSchema>;
+
+// ECOM-05 — fornecedores e compras.
+export const supplierInput = z.object({
+  name: z.string().trim().min(2).max(180),
+  document: z.string().regex(/^(\d{11}|\d{14})$/).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  phone: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export const supplierSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  document: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  active: z.boolean(),
+  products: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        supplierSku: z.string().nullable(),
+        leadTimeDays: z.number().int().nullable(),
+        lastCostCents: cents.nullable(),
+        product: z.object({ sku: z.string(), name: z.string() }),
+      })
+    )
+    .default([]),
+});
+export const suppliersSchema = z.object({
+  items: z.array(supplierSchema),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const supplierProductInput = z.object({
+  supplierId: z.string().uuid(),
+  productId: z.string().uuid(),
+  supplierSku: z.string().trim().max(64).optional(),
+  leadTimeDays: z.number().int().min(0).max(3650).optional(),
+});
+export const purchaseStatus = z.enum(["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"]);
+export const purchaseOrderInput = z.object({
+  entryKey: key,
+  expectedCurrency: currency,
+  supplierId: z.string().uuid(),
+  expectedAt: z.string().datetime().optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitCostCents: cents,
+      })
+    )
+    .min(1)
+    .max(100),
+});
+const purchaseBase = z.object({
+  id: z.string().uuid(),
+  status: purchaseStatus,
+  currency,
+  totalCents: cents,
+  expectedAt: z.string().nullable(),
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  receivedAt: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  supplier: z.object({ id: z.string().uuid(), name: z.string(), document: z.string().nullable() }),
+});
+export const purchaseOrderSchema = purchaseBase.extend({
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantityOrdered: z.number().int().positive(),
+      quantityReceived: z.number().int().min(0),
+      unitCostCents: cents,
+      totalCents: cents,
+    })
+  ),
+  receipts: z.array(
+    z.object({
+      id: z.string().uuid(),
+      invoiceKey: z.string().nullable(),
+      valueCents: cents,
+      notes: z.string().nullable(),
+      createdAt: z.string(),
+      lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
+    })
+  ),
+});
+export const purchaseOrdersSchema = z.object({
+  items: z.array(
+    purchaseBase.extend({
+      lineCount: z.number().int().min(0),
+      unitsOrdered: z.number().int().min(0),
+      unitsReceived: z.number().int().min(0),
+    })
+  ),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const purchaseReceiptInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  invoiceKey: z.string().regex(/^\d{44}$/).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }))
+    .min(1)
+    .max(100),
+});
+export type Supplier = z.infer<typeof supplierSchema>;
+export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
+export type PurchaseOrderListItem = z.infer<typeof purchaseOrdersSchema>["items"][number];
+
+// ECOM-12 — devoluções de pedidos expedidos.
+export const salesReturnInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        orderLineId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        condition: z.enum(["SELLABLE", "DAMAGED"]),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+
+// ECOM-14 — monitor de vendas do dia.
+const monitorSummary = z.object({
+  revenueCents: money,
+  orders: z.number().int().min(0),
+  units: z.number().int().min(0),
+  identifiedBuyers: z.number().int().min(0),
+  anonymousOrders: z.number().int().min(0),
+  averageTicketCents: money.nullable(),
+});
+export const salesMonitorSchema = z.object({
+  currency,
+  timezone: z.string(),
+  generatedAt: z.string(),
+  day: z.object({ start: z.string(), end: z.string() }),
+  source: z.string(),
+  today: monitorSummary,
+  yesterdayUntilSameTime: monitorSummary,
+  yesterdayFullDay: monitorSummary,
+  comparison: z.object({ revenuePct: z.number().nullable(), ordersPct: z.number().nullable() }),
+  hourly: z
+    .array(
+      z.object({
+        hour: z.number().int().min(0).max(23),
+        todayRevenueCents: money,
+        todayOrders: z.number().int().min(0),
+        yesterdayRevenueCents: money,
+        yesterdayOrders: z.number().int().min(0),
+      })
+    )
+    .length(24),
+  currentHour: z.number().int().min(0).max(23),
+  topProducts: z.array(
+    z.object({
+      rank: z.number().int().positive(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      revenueCents: money,
+      units: z.number().int(),
+    })
+  ),
+  returnsToday: z.object({ count: z.number().int().min(0), creditCents: money }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type SalesMonitor = z.infer<typeof salesMonitorSchema>;
+
+// ECOM-04 — contagem, avariados e ajustes.
+export const stockBucket = z.enum(["SELLABLE", "DAMAGED"]);
+export const stockCountInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        expectedSellable: z.number().int().min(0).max(2147483647),
+        countedSellable: z.number().int().min(0).max(2147483647),
+        expectedDamaged: z.number().int().min(0).max(2147483647).optional(),
+        countedDamaged: z.number().int().min(0).max(2147483647).optional(),
+      })
+    )
+    .min(1)
+    .max(200),
+});
+export const stockDamageInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  kind: z.enum(["MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  productId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(1000000000),
+});
+export const stockAdjustmentSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["COUNT", "MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  reason: z.string(),
+  createdAt: z.string(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      bucket: stockBucket,
+      previousQuantity: z.number().int().min(0),
+      newQuantity: z.number().int().min(0),
+      product: z.object({ sku: z.string(), name: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }),
+    })
+  ),
+});
+export type StockAdjustment = z.infer<typeof stockAdjustmentSchema>;
+
+// ECOM-16 — indicadores comerciais do mês.
+const nullableCents = money.nullable();
+export const commercialInsightsSchema = z.object({
+  month: z.string(),
+  timezone: z.string(),
+  currency,
+  generatedAt: z.string(),
+  definitions: z.object({
+    registered: z.string(),
+    shipped: z.string(),
+    received: z.string(),
+    returned: z.string(),
+    stock: z.string(),
+  }),
+  registered: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  canceled: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  shipped: z.object({ orders: z.number().int().min(0), totalCents: money, units: z.number().int().min(0) }),
+  received: z.object({
+    payments: z.number().int().min(0),
+    totalCents: money,
+    refunds: z.number().int().min(0),
+    refundedCents: money,
+  }),
+  returned: z.object({
+    returns: z.number().int().min(0),
+    creditCents: money,
+    sellableUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+  }),
+  purchasesReceived: z.object({ receipts: z.number().int().min(0), valueCents: money }),
+  daily: z.array(
+    z.object({
+      date: z.string(),
+      registeredCents: nullableCents,
+      registeredOrders: z.number().int().min(0).nullable(),
+      shippedCents: nullableCents,
+      shippedOrders: z.number().int().min(0).nullable(),
+    })
+  ),
+  stock: z.object({
+    sellableValueCents: money,
+    damagedValueCents: money,
+    reservedUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+    belowMinimum: z.number().int().min(0),
+    products: z.number().int().min(0),
+  }),
+  abc: z.object({
+    metric: z.string(),
+    totalCents: money,
+    classes: z.object({ A: z.number().int(), B: z.number().int(), C: z.number().int() }),
+    top: z.array(
+      z.object({
+        productId: z.string().uuid(),
+        sku: z.string(),
+        name: z.string(),
+        value: money,
+        sharePct: z.number().nullable(),
+        abcClass: z.enum(["A", "B", "C"]).nullable(),
+      })
+    ),
+  }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type CommercialInsights = z.infer<typeof commercialInsightsSchema>;
+
+// ECOM-18 — sugestão de reposição explicável.
+export const restockSchema = z.object({
+  generatedAt: z.string(),
+  windowDays: z.number().int(),
+  reviewDays: z.number().int(),
+  formula: z.string(),
+  demandDefinition: z.string(),
+  automaticPurchases: z.literal(false),
+  items: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      onHand: z.number().int(),
+      reservedQuantity: z.number().int(),
+      damagedQuantity: z.number().int(),
+      minQuantity: z.number().int(),
+      openPurchaseUnits: z.number().int(),
+      leadTimeDays: z.number().int().nullable(),
+      supplierName: z.string().nullable(),
+      available: z.number().int(),
+      dailyAverage: z.number(),
+      coverageDays: z.number().nullable(),
+      target: z.number().int(),
+      suggestedQuantity: z.number().int().min(0),
+      status: z.enum(["RUPTURE", "BELOW_LEAD_TIME", "BELOW_MINIMUM", "OK", "NO_DEMAND"]),
+      reasons: z.array(z.string()),
+    })
+  ),
+});
+export type Restock = z.infer<typeof restockSchema>;

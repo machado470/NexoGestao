@@ -1,3 +1,8 @@
+import {RestockController,RestockService} from "./restock";
+import {CommercialInsightsController,CommercialInsightsService} from "./commercial-insights";
+import {StockAdjustmentsController,StockAdjustmentsService} from "./stock-adjustments";
+import {SalesMonitorController,SalesMonitorService} from "./sales-monitor";
+import {PurchasesController,PurchasesService} from "./purchases";
 import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
 import {QuotasModule} from "../quotas/quotas.module";
@@ -10,7 +15,7 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
   imports: [PrismaModule,QuotasModule,FinanceModule],
-  controllers: [SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  controllers: [RestockController,CommercialInsightsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [RestockService,CommercialInsightsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

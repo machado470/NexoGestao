@@ -37,6 +37,8 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
+import { SalesMonitorSection } from "./SalesMonitorSection";
+import { StockAdjustActions } from "./StockAdjustActions";
 import {
   rawMaterialUnit,
   type Product,
@@ -44,29 +46,29 @@ import {
   type SalesOrderListItem,
 } from "@shared/commerce";
 
-const money = (value: number | null, currency: string) =>
+export const money = (value: number | null, currency: string) =>
   formatRecordedMoney(value ?? undefined, currency, "Indisponível");
-const panel =
+export const panel =
   "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
-function requiredCurrency(value: string | undefined) {
+export function requiredCurrency(value: string | undefined) {
   if (!value) throw new Error("Aguarde a confirmação da moeda da empresa.");
   return value;
 }
-const muted = "text-sm text-[var(--text-muted)]";
-function text(value: string, min: number, label: string) {
+export const muted = "text-sm text-[var(--text-muted)]";
+export function text(value: string, min: number, label: string) {
   const result = value.trim();
   if (result.length < min)
     throw new Error(`${label}: informe pelo menos ${min} caracteres.`);
   return result;
 }
-function integer(value: string, min = 0) {
+export function integer(value: string, min = 0) {
   const n = /^\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isSafeInteger(n) || n < min || n > 1000000000)
     throw new Error(`Informe uma quantidade inteira a partir de ${min}.`);
   return n;
 }
-const materialUnitLabels = { KG: "kg", L: "L", M: "m" } as const;
-function materialQuantity(value: string, min = 0) {
+export const materialUnitLabels = { KG: "kg", L: "L", M: "m" } as const;
+export function materialQuantity(value: string, min = 0) {
   const match = /^(\d+)(?:[,.](\d{1,3}))?$/.exec(value.trim());
   const quantity = match
     ? Number(match[1]) * 1000 + Number((match[2] ?? "").padEnd(3, "0"))
@@ -76,12 +78,12 @@ function materialQuantity(value: string, min = 0) {
   return quantity;
 }
 
-function stockQuantity(count: number, unit?: Product["rawMaterialUnit"]) {
+export function stockQuantity(count: number, unit?: Product["rawMaterialUnit"]) {
   if (!unit) return String(count);
   return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 3 }).format(count / 1000);
 }
 
-function amount(value: string, allowZero = false) {
+export function amount(value: string, allowZero = false) {
   if (allowZero && /^0([,.]0{1,2})?$/.test(value.trim())) return 0;
   const n = parseMoneyInputToCents(value);
   if (n === null)
@@ -89,7 +91,7 @@ function amount(value: string, allowZero = false) {
   return n;
 }
 
-function Workspace({
+export function Workspace({
   title,
   description,
   action,
@@ -106,12 +108,14 @@ function Workspace({
     <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
       <AppPageHeader title={title} description={description} actions={action} />
       <nav
-        aria-label="Estoque, pedidos, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
         {[
           ["/inventory", "Estoque"],
           ["/sales-orders", "Pedidos de venda"],
+          ["/purchases", "Compras"],
+          ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
           ["/financial-health", "Saúde financeira"],
         ].map(([href, label]) => (
@@ -129,7 +133,7 @@ function Workspace({
     </AppPageShell>
   );
 }
-function ReadState({
+export function ReadState({
   query,
   children,
 }: {
@@ -153,7 +157,7 @@ function ReadState({
     );
   return <>{children}</>;
 }
-function Field({
+export function Field({
   label,
   ...props
 }: React.ComponentProps<typeof Input> & { label: string }) {
@@ -164,7 +168,7 @@ function Field({
     </label>
   );
 }
-function useCommerceForm<V extends Record<string, string>, P>(
+export function useCommerceForm<V extends Record<string, string>, P>(
   initial: V,
   prepare: (values: V) => P,
   persist: (payload: P, key: string) => Promise<unknown>,
@@ -232,7 +236,7 @@ function useCommerceForm<V extends Record<string, string>, P>(
   };
   return { values, open, busy, error, start, edit, submit, guard };
 }
-function Editor({
+export function Editor({
   form,
   title,
   submitLabel,
@@ -522,6 +526,10 @@ export function InventoryPage() {
                             <dt className={muted}>Reservado</dt>
                             <dd>{stockQuantity(p.reservedQuantity, p.rawMaterialUnit)}</dd>
                           </div>
+                          <div>
+                            <dt className={muted}>Avariado (fora da venda)</dt>
+                            <dd>{stockQuantity(p.damagedQuantity, p.rawMaterialUnit)}</dd>
+                          </div>
                         </dl>
                         <dl className="grid grid-cols-2 gap-2 text-sm">
                           <div>
@@ -543,6 +551,7 @@ export function InventoryPage() {
                             <ArrowUpFromLine className="mr-2 h-4 w-4" />
                             Saída
                           </Button>
+                          <StockAdjustActions product={p} onSaved={saved} />
                         </div>
                       </>
                     )}
@@ -589,6 +598,11 @@ export function InventoryPage() {
                       {m.direction === "IN" ? "+" : "−"}
                       {stockQuantity(m.quantity, m.product?.rawMaterialUnit)}{m.product?.rawMaterialUnit ? ` ${materialUnitLabels[m.product.rawMaterialUnit]}` : ""} · {m.product?.name ?? "Produto"}
                     </strong>
+                    {m.bucket === "DAMAGED" ? (
+                      <span className="inline-block rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">
+                        Saldo avariado
+                      </span>
+                    ) : null}
                     <p className={`${muted} break-words`}>{m.reason}</p>
                     <p className={muted}>
                       {formatOrganizationDate(
@@ -1254,6 +1268,35 @@ function SalesOrderDetail({
   const fulfill = trpc.commerce.fulfillSalesOrder.useMutation();
   const cancel = trpc.commerce.cancelSalesOrder.useMutation();
   const charge = trpc.commerce.chargeSalesOrder.useMutation();
+  const giveBack = trpc.commerce.returnSalesOrder.useMutation();
+  const returnForm = useCommerceForm(
+    { reason: "", quantities: "{}" },
+    v => {
+      const rows: Record<string, { sellable: string; damaged: string }> = JSON.parse(v.quantities);
+      const current = detail.data;
+      const lines = (current?.lines ?? []).flatMap(line => {
+        const row = rows[line.id] ?? { sellable: "", damaged: "" };
+        const sellable = row.sellable.trim() ? integer(row.sellable, 0) : 0;
+        const damaged = row.damaged.trim() ? integer(row.damaged, 0) : 0;
+        if (sellable + damaged > line.quantity - line.returnedQuantity)
+          throw new Error(`${line.sku}: a devolução excede as unidades ainda não devolvidas.`);
+        return [
+          ...(sellable ? [{ orderLineId: line.id, quantity: sellable, condition: "SELLABLE" as const }] : []),
+          ...(damaged ? [{ orderLineId: line.id, quantity: damaged, condition: "DAMAGED" as const }] : []),
+        ];
+      });
+      if (!lines.length) throw new Error("Informe a quantidade devolvida de pelo menos um item.");
+      return { reason: text(v.reason, 3, "Motivo"), lines };
+    },
+    (payload, entryKey) => giveBack.mutateAsync({ id, entryKey, ...payload }),
+    () => {
+      void detail.refetch();
+      onChanged();
+    }
+  );
+  const returnRows: Record<string, { sellable: string; damaged: string }> = JSON.parse(
+    returnForm.values.quantities
+  );
   const chargeForm = useCommerceForm(
     { due: "" },
     v => {
@@ -1279,7 +1322,7 @@ function SalesOrderDetail({
     }
   );
   const order = detail.data;
-  const busy = fulfill.isPending || cancel.isPending || charge.isPending;
+  const busy = fulfill.isPending || cancel.isPending || charge.isPending || giveBack.isPending;
   const runFulfill = async () => {
     setError("");
     try {
@@ -1308,6 +1351,11 @@ function SalesOrderDetail({
                 <span className="min-w-0 break-words">
                   {line.quantity} × {line.name}{" "}
                   <span className="text-[var(--text-muted)]">({line.sku})</span>
+                  {line.returnedQuantity ? (
+                    <span className="block text-[var(--text-muted)]">
+                      {line.returnedQuantity} devolvida(s)
+                    </span>
+                  ) : null}
                 </span>
                 <span>{money(line.totalCents, order.currency)}</span>
               </li>
@@ -1374,9 +1422,82 @@ function SalesOrderDetail({
                 "data indisponível",
                 { dateStyle: "short", timeStyle: "short" }
               )}
-              . Devoluções serão tratadas no fluxo de pós-venda.
+              .
             </p>
           ) : null}
+          {order.returns.length ? (
+            <section aria-label="Devoluções do pedido" className="space-y-1 text-sm">
+              <h3 className="font-medium">Devoluções</h3>
+              <ul className="space-y-1">
+                {order.returns.map(r => (
+                  <li key={r.id} className={muted}>
+                    {formatOrganizationDate(r.createdAt, timezone, "data indisponível", { dateStyle: "short" })}
+                    {" · "}
+                    {r.lines.reduce((sum, l) => sum + l.quantity, 0)} un. ({r.lines
+                      .filter(l => l.condition === "SELLABLE")
+                      .reduce((sum, l) => sum + l.quantity, 0)} de volta ao estoque) · crédito sugerido{" "}
+                    {money(r.creditCents, r.currency)} · {r.reason}
+                  </li>
+                ))}
+              </ul>
+              <p className={muted}>
+                O reembolso, quando houver, é feito no Financeiro. Nenhum valor foi movimentado automaticamente.
+              </p>
+            </section>
+          ) : null}
+          {order.status === "FULFILLED" &&
+          order.lines.some(line => line.returnedQuantity < line.quantity) ? (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => returnForm.start({ reason: "", quantities: "{}" })}
+            >
+              Registrar devolução
+            </Button>
+          ) : null}
+          <Editor form={returnForm} title="Registrar devolução" submitLabel="Registrar devolução">
+            <p className={muted}>
+              Itens vendáveis voltam ao estoque (kits devolvem seus componentes). Itens avariados ficam
+              registrados sem entrada no estoque.
+            </p>
+            {order.lines
+              .filter(line => line.returnedQuantity < line.quantity)
+              .map(line => {
+                const row = returnRows[line.id] ?? { sellable: "", damaged: "" };
+                const set = (patch: Partial<typeof row>) =>
+                  returnForm.edit(
+                    "quantities",
+                    JSON.stringify({ ...returnRows, [line.id]: { ...row, ...patch } })
+                  );
+                return (
+                  <fieldset key={line.id} className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
+                    <legend className="px-1 text-sm font-medium">
+                      {line.sku} · até {line.quantity - line.returnedQuantity} un.
+                    </legend>
+                    <Field
+                      label="Vendável"
+                      inputMode="numeric"
+                      value={row.sellable}
+                      onChange={e => set({ sellable: e.target.value })}
+                    />
+                    <Field
+                      label="Avariado"
+                      inputMode="numeric"
+                      value={row.damaged}
+                      onChange={e => set({ damaged: e.target.value })}
+                    />
+                  </fieldset>
+                );
+              })}
+            <Field
+              label="Motivo da devolução"
+              required
+              minLength={3}
+              maxLength={500}
+              value={returnForm.values.reason}
+              onChange={e => returnForm.edit("reason", e.target.value)}
+            />
+          </Editor>
           <section aria-label="Cobrança do pedido" className="space-y-2 text-sm">
             {order.charges.length ? (
               <ul className="space-y-1">
@@ -1716,6 +1837,7 @@ export function SalesOrdersPage() {
           {notice}
         </p>
       ) : null}
+      <SalesMonitorSection />
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>

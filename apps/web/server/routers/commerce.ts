@@ -21,6 +21,22 @@ import {
   healthSchema,
   salesOrderInput,
   salesOrderChargeInput,
+  salesReturnInput,
+  restockSchema,
+  commercialInsightsSchema,
+  stockCountInput,
+  stockDamageInput,
+  stockAdjustmentSchema,
+  salesMonitorSchema,
+  supplierInput,
+  supplierSchema,
+  suppliersSchema,
+  supplierProductInput,
+  purchaseStatus,
+  purchaseOrderInput,
+  purchaseOrderSchema,
+  purchaseOrdersSchema,
+  purchaseReceiptInput,
   salesOrderSchema,
   salesOrdersSchema,
   salesOrderStatus,
@@ -163,11 +179,119 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/charge`, input))
     ),
+  returnSalesOrder: adminProcedure
+    .input(salesReturnInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/returns`, input))
+    ),
+  suppliers: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        q: z.string().trim().max(120).default(""),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      suppliersSchema.parse(
+        await read(ctx, `suppliers?page=${input.page}&q=${encodeURIComponent(input.q)}`)
+      )
+    ),
+  createSupplier: adminProcedure
+    .input(supplierInput)
+    .mutation(async ({ ctx, input }) =>
+      supplierSchema.parse(await write(ctx, "suppliers", input))
+    ),
+  linkSupplierProduct: adminProcedure
+    .input(supplierProductInput)
+    .mutation(async ({ ctx, input: { supplierId, ...input } }) =>
+      z
+        .object({ id: z.string().uuid() })
+        .parse(await write(ctx, `suppliers/${supplierId}/products`, input))
+    ),
+  purchaseOrders: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        status: purchaseStatus.optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      purchaseOrdersSchema.parse(
+        await read(
+          ctx,
+          `purchase-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
+        )
+      )
+    ),
+  purchaseOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(await read(ctx, `purchase-orders/${input.id}`))
+    ),
+  createPurchaseOrder: adminProcedure
+    .input(purchaseOrderInput)
+    .mutation(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(await write(ctx, "purchase-orders", input))
+    ),
+  receivePurchase: adminProcedure
+    .input(purchaseReceiptInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      purchaseOrderSchema.parse(await write(ctx, `purchase-orders/${id}/receipts`, input))
+    ),
+  cancelPurchase: adminProcedure
+    .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(
+        await write(ctx, `purchase-orders/${input.id}/cancel`, { reason: input.reason })
+      )
+    ),
   cancelSalesOrder: adminProcedure
     .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))
     .mutation(async ({ ctx, input }) =>
       salesOrderSchema.parse(
         await write(ctx, `sales-orders/${input.id}/cancel`, { reason: input.reason })
+      )
+    ),
+  salesMonitor: adminProcedure.query(async ({ ctx }) =>
+    salesMonitorSchema.parse(await read(ctx, "sales-monitor"))
+  ),
+  stockAdjustments: adminProcedure.query(async ({ ctx }) =>
+    z.array(stockAdjustmentSchema).parse(await read(ctx, "stock-adjustments"))
+  ),
+  countStock: adminProcedure
+    .input(stockCountInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-counts", input))
+    ),
+  adjustDamagedStock: adminProcedure
+    .input(stockDamageInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-damage", input))
+    ),
+  insights: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      commercialInsightsSchema.parse(
+        await read(ctx, `insights${input.month ? `?month=${input.month}` : ""}`)
+      )
+    ),
+  restock: adminProcedure
+    .input(
+      z.object({
+        windowDays: z.number().int().min(7).max(180).default(30),
+        reviewDays: z.number().int().min(0).max(90).default(7),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      restockSchema.parse(
+        await read(ctx, `restock?windowDays=${input.windowDays}&reviewDays=${input.reviewDays}`)
       )
     ),
   salesAbc: adminProcedure
