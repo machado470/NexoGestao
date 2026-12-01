@@ -1547,6 +1547,7 @@ model ProductCategory {
   updatedAt      DateTime @updatedAt
   org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   products       InventoryProduct[]
+  salesOrderLines SalesOrderLine[]
 
   @@unique([orgId, normalizedName])
   @@unique([id, orgId])
@@ -1856,6 +1857,12 @@ model SalesOrderLine {
   returnedQuantity Int            @default(0)
   /// Unidades já enviadas (ECOM-11); CHECK shippedQuantity <= quantity.
   shippedQuantity Int             @default(0)
+  /// ECOM-15: categoria vigente do produto no momento da venda (variação herda a do pai), gravada por trigger
+  /// no INSERT e imutável. categoryCaptured=false identifica vendas anteriores ao registro (sem snapshot);
+  /// categoryCaptured=true com categoryId nulo é uma venda nova de produto sem categoria.
+  categoryId       String?
+  categoryCaptured Boolean        @default(false)
+  category         ProductCategory? @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   shipmentLines  ShipmentLine[]
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
   salesOrder     SalesOrder       @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
