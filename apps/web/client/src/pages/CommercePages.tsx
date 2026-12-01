@@ -1649,8 +1649,9 @@ function AbcSection() {
   const [metric, setMetric] = useState<"revenue" | "quantity" | "margin">(
     "revenue"
   );
+  const [dimension, setDimension] = useState<"product" | "customer">("product");
   const report = trpc.commerce.salesAbc.useQuery(
-    { month: month || undefined, metric },
+    { month: month || undefined, metric, dimension },
     transientReadOptions
   );
   const data: AbcReport | undefined = report.data;
@@ -1661,7 +1662,7 @@ function AbcSection() {
     setExporting(true);
     setExportError("");
     try {
-      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric });
+      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric, dimension });
       const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
       Object.assign(document.createElement("a"), { href: url, download: file.filename }).click();
       URL.revokeObjectURL(url);
@@ -1686,7 +1687,7 @@ function AbcSection() {
     <section aria-labelledby="abc-title" className={`${panel} space-y-4`}>
       <div className="space-y-1">
         <h2 id="abc-title" className="text-lg font-semibold">
-          Curva ABC de produtos
+          Curva ABC de {dimension === "customer" ? "clientes" : "produtos"}
         </h2>
         <p className={muted}>
           Contribuição acumulada dos pedidos expedidos no mês: A até{" "}
@@ -1705,6 +1706,18 @@ function AbcSection() {
           />
         </label>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Classificar</span>
+          <AppSelect
+            ariaLabel="Dimensão da curva ABC"
+            value={dimension}
+            onValueChange={v => setDimension(v as typeof dimension)}
+            options={[
+              { value: "product", label: "Produtos" },
+              { value: "customer", label: "Clientes" },
+            ]}
+          />
+        </label>
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Métrica</span>
           <AppSelect
             ariaLabel="Métrica da curva ABC"
@@ -1719,7 +1732,7 @@ function AbcSection() {
         </label>
       </AppFiltersBar>
       <ReadState query={report}>
-        {data && data.rows.length === 0 ? (
+        {data && data.rows.length === 0 && !data.unidentified ? (
           <AppEmptyState
             title="Sem vendas expedidas neste mês"
             description="A curva aparece quando houver pedidos expedidos. Pedidos abertos ou cancelados não entram no cálculo."
@@ -1731,7 +1744,9 @@ function AbcSection() {
             </Button>
             {exportError ? <p role="alert" className="text-sm text-[var(--danger)]">{exportError}</p> : null}
             <p className={muted}>
-              Total {format(data.total)} · {data.month} ({data.timezone})
+              {data.dimension === "customer"
+                ? `Classificado ${format(data.total)} (clientes identificados) · total geral ${format(data.grandTotal ?? data.total)}`
+                : `Total ${format(data.total)}`} · {data.month} ({data.timezone})
               {data.excludedOtherCurrencyOrders
                 ? ` · ${data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do cálculo`
                 : ""}
@@ -1739,7 +1754,7 @@ function AbcSection() {
             <ol className="space-y-2">
               {data.rows.map(row => (
                 <li
-                  key={row.productId}
+                  key={row.productId ?? row.customerId ?? row.name}
                   className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]"
                 >
                   <span
@@ -1759,7 +1774,9 @@ function AbcSection() {
                     >
                       {row.name}
                     </span>
-                    <span className={`${muted} block truncate`}>{row.sku}</span>
+                    <span className={`${muted} block truncate`}>
+                      {data.dimension === "customer" ? `${row.orders ?? 0} pedido(s)` : row.sku}
+                    </span>
                   </span>
                   <span className="col-start-2 text-sm sm:col-start-auto sm:text-right">
                     <strong className="block">{format(row.value)}</strong>
@@ -1785,6 +1802,29 @@ function AbcSection() {
                 </li>
               ))}
             </ol>
+            {data.unidentified ? (
+              <div className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]">
+                <span
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] text-sm font-bold"
+                  aria-label="Sem classe ABC"
+                >
+                  –
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium">{data.unidentified.name}</span>
+                  <span className={`${muted} block`}>{data.unidentified.orders} pedido(s) · entra no total, sem classe</span>
+                </span>
+                <strong className="col-start-2 text-sm sm:col-start-auto sm:text-right">{format(data.unidentified.value)}</strong>
+              </div>
+            ) : null}
+            {data.reconciliation ? (
+              <p className={muted} role="note">
+                {data.reconciliation.matches
+                  ? `Conferido: clientes + vendas sem cliente = total por produtos (${format(data.grandTotal ?? 0)}).`
+                  : "Atenção: os totais por cliente não conferem com os totais por produto."}{" "}
+                {data.reconciliation.policy}
+              </p>
+            ) : null}
           </>
         ) : null}
       </ReadState>
