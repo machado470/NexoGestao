@@ -302,3 +302,18 @@ describe("commercial insights boundary (ECOM-16)", () => {
     await expect(caller.insights({ month: "2026-1" })).rejects.toThrow();
   });
 });
+
+describe("restock boundary (ECOM-18)", () => {
+  it("is ADMIN-only, bounds parameters and rejects automatic purchases", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).restock({ windowDays: 30, reviewDays: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    await expect(caller.restock({ windowDays: 365, reviewDays: 7 })).rejects.toThrow();
+    const payload = { generatedAt: "2026-11-30T12:00:00Z", windowDays: 30, reviewDays: 7, formula: "f", demandDefinition: "d", automaticPurchases: false, items: [] };
+    fetch.mockResolvedValue(payload);
+    await caller.restock({ windowDays: 14, reviewDays: 3 });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/restock?windowDays=14&reviewDays=3");
+    fetch.mockResolvedValue({ ...payload, automaticPurchases: true });
+    await expect(caller.restock({ windowDays: 30, reviewDays: 7 })).rejects.toThrow();
+  });
+});

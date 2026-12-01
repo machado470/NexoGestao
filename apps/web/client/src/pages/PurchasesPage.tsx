@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { AppSelect, AppEmptyState } from "@/components/app-system";
 import { AppFiltersBar } from "@/components/internal-page-system";
 import type { PurchaseOrderListItem, Supplier } from "@shared/commerce";
+import { RestockSection } from "./RestockSection";
 import {
   Editor,
   Field,
@@ -312,6 +313,7 @@ export function PurchasesPage() {
           {notice}
         </p>
       ) : null}
+      <RestockSection />
       <ReadState query={suppliers}>
         <SuppliersSection suppliers={supplierList} onSaved={refresh} />
       </ReadState>

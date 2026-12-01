@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  restockSchema,
   commercialInsightsSchema,
   stockCountInput,
   stockDamageInput,
@@ -279,6 +280,18 @@ export const commerceRouter = router({
     .query(async ({ ctx, input }) =>
       commercialInsightsSchema.parse(
         await read(ctx, `insights${input.month ? `?month=${input.month}` : ""}`)
+      )
+    ),
+  restock: adminProcedure
+    .input(
+      z.object({
+        windowDays: z.number().int().min(7).max(180).default(30),
+        reviewDays: z.number().int().min(0).max(90).default(7),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      restockSchema.parse(
+        await read(ctx, `restock?windowDays=${input.windowDays}&reviewDays=${input.reviewDays}`)
       )
     ),
   salesAbc: adminProcedure

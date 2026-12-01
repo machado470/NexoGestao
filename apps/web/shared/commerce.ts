@@ -587,3 +587,35 @@ export const commercialInsightsSchema = z.object({
   unavailable: z.array(z.string()),
 });
 export type CommercialInsights = z.infer<typeof commercialInsightsSchema>;
+
+// ECOM-18 — sugestão de reposição explicável.
+export const restockSchema = z.object({
+  generatedAt: z.string(),
+  windowDays: z.number().int(),
+  reviewDays: z.number().int(),
+  formula: z.string(),
+  demandDefinition: z.string(),
+  automaticPurchases: z.literal(false),
+  items: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      onHand: z.number().int(),
+      reservedQuantity: z.number().int(),
+      damagedQuantity: z.number().int(),
+      minQuantity: z.number().int(),
+      openPurchaseUnits: z.number().int(),
+      leadTimeDays: z.number().int().nullable(),
+      supplierName: z.string().nullable(),
+      available: z.number().int(),
+      dailyAverage: z.number(),
+      coverageDays: z.number().nullable(),
+      target: z.number().int(),
+      suggestedQuantity: z.number().int().min(0),
+      status: z.enum(["RUPTURE", "BELOW_LEAD_TIME", "BELOW_MINIMUM", "OK", "NO_DEMAND"]),
+      reasons: z.array(z.string()),
+    })
+  ),
+});
+export type Restock = z.infer<typeof restockSchema>;
