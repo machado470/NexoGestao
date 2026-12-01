@@ -22,6 +22,7 @@ model Organization {
   salesReturnLines SalesReturnLine[]
   stockAdjustments StockAdjustment[]
   stockAdjustmentLines StockAdjustmentLine[]
+  productImports ProductImport[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -1483,6 +1484,8 @@ model InventoryProduct {
   /// Unidades avariadas (ECOM-04): fora de onHand, nunca reserváveis nem vendáveis.
   damagedQuantity Int @default(0)
   stockAdjustmentLines StockAdjustmentLine[]
+  /// Atributos da variação (ECOM-02), ex.: {"Cor":"Azul","Tensão":"220V"}.
+  attributes Json?
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -2037,4 +2040,21 @@ model StockAdjustmentLine {
 
   @@unique([adjustmentId, productId, bucket])
   @@index([orgId, productId])
+}
+
+/// Importação de produtos por CSV (ECOM-02). Idempotente por entryKey + hash do arquivo; nunca importa saldos.
+model ProductImport {
+  id          String   @id @default(uuid())
+  orgId       String
+  entryKey    String
+  requestHash String
+  rowCount    Int
+  createdCount Int
+  unchangedCount Int
+  actorUserId String
+  createdAt   DateTime @default(now())
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, createdAt])
 }
