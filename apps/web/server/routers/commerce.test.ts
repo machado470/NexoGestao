@@ -631,3 +631,27 @@ describe("stock aging boundary (ECOM-18)", () => {
     await expect(caller.exportStockAging({ days: 90 })).rejects.toThrow();
   });
 });
+
+describe("margin integrity boundary", () => {
+  it("keeps incomplete margins explicit and accepts reports from APIs without the new fields", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const id = "3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6d";
+    const base = {
+      month: "2026-12", timezone: "UTC", currency: "BRL", metric: "margin", dimension: "product",
+      thresholds: { aPct: 80, bPct: 95 }, total: 1200, grandTotal: 1200, excludedOtherCurrencyOrders: 0, generatedAt: "x",
+      rows: [{ productId: id, customerId: null, sku: "LEGADO", name: "Legado", orders: 1, quantity: 1, revenueCents: 900, marginCents: 0, value: 0, rank: null, sharePct: null, cumulativePct: null, abcClass: null }],
+    };
+    fetch.mockResolvedValue({
+      ...base,
+      margin: { knownCents: 1200, complete: false, unknownCostLines: 1, unknownCostRevenueCents: 900, policy: "p" },
+      rows: [{ ...base.rows[0], marginComplete: false, unknownCostRevenueCents: 900 }],
+    });
+    const r = await caller.salesAbc({ metric: "margin" });
+    expect(r.margin).toMatchObject({ complete: false, unknownCostRevenueCents: 900 });
+    expect(r.rows[0].marginComplete).toBe(false);
+    fetch.mockResolvedValue(base);
+    const old = await caller.salesAbc({ metric: "margin" });
+    expect(old.margin).toBeNull();
+    expect(old.rows[0]).toMatchObject({ marginComplete: true, unknownCostRevenueCents: 0 });
+  });
+});

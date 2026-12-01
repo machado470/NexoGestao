@@ -11,18 +11,17 @@ const INT_MAX = 2147483647;
 type Db = PrismaService | Prisma.TransactionClient;
 
 /**
- * ECOM-03 — "known" cost, distinguishing zero from unknown with the cost authority (ECOM-06 history):
- * a cost is known when it was informed at some point (creation, import, edit or receipt — even if zero),
- * or when the baseline recorded a non-zero value. A product whose only record is a zero baseline (the old
- * default, never informed) or that has no record at all has an UNKNOWN cost.
+ * ECOM-03 — "known" cost, distinguishing zero from unknown with the cost authority (ECOM-06 history). Same rule as
+ * the database function nexo_product_cost_known (used to flag sale lines): the current cost is positive, or a cost
+ * was informed at some point (creation, import, edit or receipt — even if zero). A product whose cost is zero and
+ * whose only record is the baseline (the old default, never informed), or that has no record, is UNKNOWN.
  */
 export async function knownCostProductIds(db: Db, orgId: string, productIds: string[]): Promise<Set<string>> {
   if (!productIds.length) return new Set();
-  const rows = await db.$queryRaw<Array<{ productId: string }>>`
-    SELECT DISTINCT "productId" FROM "ProductCostRevision"
-    WHERE "orgId" = ${orgId} AND "productId" IN (${Prisma.join(productIds)})
-      AND ("source" <> 'BASELINE' OR "costCents" > 0)`;
-  return new Set(rows.map((r) => r.productId));
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT p.id FROM "InventoryProduct" p
+    WHERE p."orgId" = ${orgId} AND p.id IN (${Prisma.join(productIds)}) AND "nexo_product_cost_known"(p."orgId", p.id)`;
+  return new Set(rows.map((r) => r.id));
 }
 
 export type KitComponentCost = {
@@ -66,10 +65,7 @@ export async function currentKitCosts(db: Db, orgId: string, kitIds: string[]) {
   if (!kitIds.length) return result;
   const rows = await db.$queryRaw<Array<{ kitId: string; componentId: string; quantity: number; sku: string; name: string; costCents: number; known: boolean }>>`
     SELECT kc."kitId", kc."componentId", kc.quantity, c.sku, c.name, c."costCents",
-           EXISTS (
-             SELECT 1 FROM "ProductCostRevision" r
-             WHERE r."orgId" = c."orgId" AND r."productId" = c.id AND (r."source" <> 'BASELINE' OR r."costCents" > 0)
-           ) AS known
+           "nexo_product_cost_known"(c."orgId", c.id) AS known
     FROM "InventoryKitComponent" kc
     JOIN "InventoryProduct" c ON c.id = kc."componentId" AND c."orgId" = kc."orgId"
     WHERE kc."orgId" = ${orgId} AND kc."kitId" IN (${Prisma.join(kitIds)})

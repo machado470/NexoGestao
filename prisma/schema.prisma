@@ -1887,6 +1887,9 @@ model SalesOrderLine {
   /// categoryCaptured=true com categoryId nulo é uma venda nova de produto sem categoria.
   categoryId       String?
   categoryCaptured Boolean        @default(false)
+  /// Integridade de margem: o custo da linha era conhecido na venda (gravado por trigger no INSERT, imutável).
+  /// false = custo desconhecido; a margem dessa linha não é calculada como se o custo fosse zero.
+  unitCostKnown    Boolean        @default(false)
   category         ProductCategory? @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   shipmentLines  ShipmentLine[]
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)

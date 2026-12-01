@@ -275,8 +275,9 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const csv = (await call("get", "sales-orders/abc/export?month=2026-11&dimension=category").expect(200)).body;
     expect(csv.filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
     const rows = csv.csv.replace(/^﻿/, "").split("\r\n");
-    expect(rows[0]).toBe("posicao;classe;categoria;pedidos;quantidade_liquida;faturamento_liquido;margem;participacao_pct;acumulado_pct;faturamento_estimado_categoria_atual");
-    expect(rows).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;4,00;;;`);
+    expect(rows[0]).toBe("posicao;classe;categoria;pedidos;quantidade_liquida;faturamento_liquido;margem;participacao_pct;acumulado_pct;faturamento_estimado_categoria_atual;margem_completa;faturamento_custo_desconhecido");
+    // AVULSO was created with cost 0 and no cost record: unknown cost, so its margin is not counted as R$ 4,00.
+    expect(rows).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;0,00;;;;nao;5,00`);
     await call("get", "sales-orders/abc?dimension=brand").expect(400);
     // A foreign organization never sees these categories.
     const foreignAbc = (await call("get", "sales-orders/abc?month=2026-11&dimension=category", "ADMIN", foreign).expect(200)).body;

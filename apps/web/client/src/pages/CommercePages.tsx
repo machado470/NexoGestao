@@ -1878,6 +1878,11 @@ function AbcSection() {
                     <span className={`${muted} block truncate`}>
                       {data.dimension === "product" ? row.sku : `${row.orders ?? 0} pedido(s)`}
                     </span>
+                    {!row.marginComplete ? (
+                      <span className="block break-words text-xs font-medium text-[var(--text-primary)]">
+                        Margem incompleta: {format(row.unknownCostRevenueCents)} vendidos sem custo conhecido
+                      </span>
+                    ) : null}
                     {row.estimated ? (
                       <span className={`${muted} block break-words`}>
                         Inclui {format(row.estimated.value)} de vendas antigas estimadas pela categoria atual
@@ -1922,6 +1927,13 @@ function AbcSection() {
                 </span>
                 <strong className="col-start-2 text-sm sm:col-start-auto sm:text-right">{format(data.unidentified.value)}</strong>
               </div>
+            ) : null}
+            {data.margin && !data.margin.complete ? (
+              <p role="note" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
+                <strong>Margem incompleta.</strong> {data.margin.unknownCostLines} item(ns) vendido(s) sem custo conhecido
+                ({money(data.margin.unknownCostRevenueCents, data.currency)} de faturamento) ficam fora da margem — não
+                são tratados como custo zero. Margem conhecida: {money(data.margin.knownCents, data.currency)}.
+              </p>
             ) : null}
             {data.legacyUnclassified ? (
               <div className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]">

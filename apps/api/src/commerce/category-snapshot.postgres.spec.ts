@@ -205,10 +205,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       .get(`/commerce/sales-orders/abc/export?month=${month}&dimension=category`)
       .set("x-test-actor", actor).set("x-test-org", org).set("x-test-role", "ADMIN")
       .expect(200)).body.csv.replace(/^﻿/, "").split("\r\n");
-    expect(csv[0]).toMatch(/;faturamento_estimado_categoria_atual$/);
-    expect(csv.find((l: string) => l.includes(";Iluminação;"))).toMatch(/;20,00$/);
-    expect(csv).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;1,00;;;`);
-    expect(csv).toContain(`;sem classe;${LEGACY_UNCATEGORIZED_LABEL};1;4;10,00;'-6,00;;;`);
+    expect(csv[0]).toMatch(/;faturamento_estimado_categoria_atual;margem_completa;faturamento_custo_desconhecido$/);
+    expect(csv.find((l: string) => l.includes(";Iluminação;"))).toMatch(/;20,00;sim;0,00$/);
+    expect(csv).toContain(`;sem classe;${UNCATEGORIZED_LABEL};1;1;5,00;1,00;;;;sim;0,00`);
+    expect(csv).toContain(`;sem classe;${LEGACY_UNCATEGORIZED_LABEL};1;4;10,00;'-6,00;;;;sim;0,00`);
     // Another organization sees nothing of this history.
     const other = (await abc("", foreign).expect(200)).body;
     expect([other.rows, other.unidentified, other.legacy, other.legacyUnclassified]).toEqual([[], null, null, null]);

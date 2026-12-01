@@ -331,6 +331,9 @@ const abcBucket = z.object({
   revenueCents: money,
   marginCents: money,
   value: money,
+  // Margin integrity: false when some line had unknown cost (left out of the margin, never counted as zero).
+  marginComplete: z.boolean().default(true),
+  unknownCostRevenueCents: money.default(0),
 });
 export const abcSchema = z.object({
   month: z.string(),
@@ -355,7 +358,17 @@ export const abcSchema = z.object({
     .nullable()
     .default(null),
   legacyUnclassified: abcBucket.nullable().default(null),
-  legacy: abcBucket.omit({ name: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
+  margin: z
+    .object({
+      knownCents: money,
+      complete: z.boolean(),
+      unknownCostLines: z.number().int().min(0),
+      unknownCostRevenueCents: money,
+      policy: z.string(),
+    })
+    .nullable()
+    .default(null),
+  legacy: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
   reconciliation: z
     .object({
       productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
@@ -370,7 +383,9 @@ export const abcSchema = z.object({
       productId: z.string().uuid().nullable(),
       customerId: z.string().uuid().nullable().default(null),
       categoryId: z.string().uuid().nullable().default(null),
-      estimated: abcBucket.omit({ name: true }).nullable().default(null),
+      estimated: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).nullable().default(null),
+      marginComplete: z.boolean().default(true),
+      unknownCostRevenueCents: money.default(0),
       sku: z.string().nullable(),
       name: z.string(),
       orders: z.number().int().min(0).optional(),
