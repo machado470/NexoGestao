@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Tags } from "lucide-react";
+import { BadgeCheck, Tags } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,24 +8,53 @@ import { categoryName, type ProductCategory } from "@shared/commerce";
 
 const muted = "text-sm text-[var(--text-muted)]";
 
+const copy = {
+  category: { button: "Categorias", title: "Categorias de produto", noun: "categoria", placeholder: "Ex.: Material elétrico", Icon: Tags },
+  brand: { button: "Marcas", title: "Marcas de produto", noun: "marca", placeholder: "Ex.: Marca Fictícia", Icon: BadgeCheck },
+} as const;
+
 /**
- * ECOM-01 — flat list of product categories. No deletion: deactivating keeps history (products keep
- * the category and reports keep showing it) and removes it from new assignments.
+ * ECOM-01 — flat lists of the catalog (categories and brands), same rules for both. No deletion:
+ * deactivating keeps history and removes the item from new assignments.
  */
 export function ProductCategoriesManager({ onChanged }: { onChanged: () => void }) {
+  return <CatalogListManager kind="category" onChanged={onChanged} />;
+}
+export function ProductBrandsManager({ onChanged }: { onChanged: () => void }) {
+  return <CatalogListManager kind="brand" onChanged={onChanged} />;
+}
+
+function useCatalogList(kind: "category" | "brand", enabled: boolean) {
+  // `kind` is fixed per component instance, so the hook order never changes.
+  const utils = trpc.useUtils();
+  if (kind === "category") {
+    return {
+      list: trpc.commerce.productCategories.useQuery(undefined, { enabled }),
+      create: trpc.commerce.createProductCategory.useMutation(),
+      update: trpc.commerce.updateProductCategory.useMutation(),
+      invalidate: () => utils.commerce.productCategories.invalidate(),
+    };
+  }
+  return {
+    list: trpc.commerce.productBrands.useQuery(undefined, { enabled }),
+    create: trpc.commerce.createProductBrand.useMutation(),
+    update: trpc.commerce.updateProductBrand.useMutation(),
+    invalidate: () => utils.commerce.productBrands.invalidate(),
+  };
+}
+
+function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; onChanged: () => void }) {
+  const text = copy[kind];
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "status"; text: string } | null>(null);
-  const utils = trpc.useUtils();
-  const categories = trpc.commerce.productCategories.useQuery(undefined, { enabled: open });
-  const create = trpc.commerce.createProductCategory.useMutation();
-  const update = trpc.commerce.updateProductCategory.useMutation();
+  const { list: categories, create, update, invalidate } = useCatalogList(kind, open);
   const busy = create.isPending || update.isPending;
 
   const done = async (text: string) => {
     setMessage({ tone: "status", text });
-    await utils.commerce.productCategories.invalidate();
+    await invalidate();
     onChanged();
   };
   const fail = (error: unknown) =>
@@ -45,7 +74,7 @@ export function ProductCategoriesManager({ onChanged }: { onChanged: () => void 
     try {
       const created = await create.mutateAsync({ name: value });
       setName("");
-      await done(`Categoria "${created.name}" disponível.`);
+      await done(`${text.noun === "marca" ? "Marca" : "Categoria"} "${created.name}" disponível.`);
     } catch (error) {
       fail(error);
     }
@@ -54,7 +83,7 @@ export function ProductCategoriesManager({ onChanged }: { onChanged: () => void 
     try {
       await update.mutateAsync({ id: category.id, expectedVersion: category.version, ...patch });
       setEditing(null);
-      await done(patch.active === false ? `"${category.name}" inativada.` : patch.active ? `"${category.name}" reativada.` : "Categoria renomeada.");
+      await done(patch.active === false ? `"${category.name}" inativada.` : patch.active ? `"${category.name}" reativada.` : `${text.noun === "marca" ? "Marca" : "Categoria"} renomeada.`);
     } catch (error) {
       fail(error);
     }
@@ -63,13 +92,13 @@ export function ProductCategoriesManager({ onChanged }: { onChanged: () => void 
   return (
     <>
       <Button variant="outline" onClick={() => { setMessage(null); setOpen(true); }}>
-        <Tags className="mr-2 h-4 w-4" />
-        Categorias
+        <text.Icon className="mr-2 h-4 w-4" />
+        {text.button}
       </Button>
       <FormModal
         open={open}
         onOpenChange={next => { if (!busy) setOpen(next); }}
-        title="Categorias de produto"
+        title={text.title}
         closeBlocked={busy}
         footer={
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
@@ -80,15 +109,15 @@ export function ProductCategoriesManager({ onChanged }: { onChanged: () => void 
         <div className="min-w-0 space-y-4 text-sm">
           <p className={muted}>
             Lista única da empresa. Nomes iguais sem acento ou maiúsculas são tratados como a mesma categoria.
-            Categorias não são excluídas: inativar mantém o histórico e impede novas atribuições.
+            Nada é excluído: inativar mantém o histórico e impede novas atribuições.
           </p>
           <form
             className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end"
             onSubmit={e => { e.preventDefault(); void add(); }}
           >
             <label className="grid min-w-0 flex-1 gap-2 font-medium">
-              Nova categoria
-              <Input value={name} maxLength={60} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Ex.: Material elétrico" />
+              Nova {text.noun}
+              <Input value={name} maxLength={60} disabled={busy} onChange={e => setName(e.target.value)} placeholder={text.placeholder} />
             </label>
             <Button type="submit" disabled={busy || name.trim().length < 2}>
               {create.isPending ? "Salvando…" : "Adicionar"}
@@ -99,10 +128,10 @@ export function ProductCategoriesManager({ onChanged }: { onChanged: () => void 
               {message.text}
             </p>
           ) : null}
-          {categories.isLoading ? <p role="status">Carregando categorias…</p> : null}
-          {categories.error ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar as categorias.</p> : null}
-          {categories.data && !categories.data.length ? <p className={muted}>Nenhuma categoria cadastrada.</p> : null}
-          <ul className="space-y-2" aria-label="Categorias cadastradas">
+          {categories.isLoading ? <p role="status">Carregando…</p> : null}
+          {categories.error ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar a lista.</p> : null}
+          {categories.data && !categories.data.length ? <p className={muted}>Nenhuma {text.noun} cadastrada.</p> : null}
+          <ul className="space-y-2" aria-label={`${text.button} cadastradas`}>
             {(categories.data ?? []).map(category => (
               <li key={category.id} className="rounded-xl border border-[var(--border-subtle)] p-3">
                 {editing?.id === category.id ? (

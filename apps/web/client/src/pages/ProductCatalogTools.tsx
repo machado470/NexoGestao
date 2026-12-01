@@ -227,6 +227,13 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   // ECOM-01/11: parent products are never shipped and raw materials never sold — no shipping data.
   const shippable = !parent && !raw;
   const categories = trpc.commerce.productCategories.useQuery(undefined, { staleTime: 30_000 });
+  const brands = trpc.commerce.productBrands.useQuery(undefined, { staleTime: 30_000 });
+  const brandOptions = [
+    { value: NO_CATEGORY, label: "Sem marca" },
+    ...(brands.data ?? [])
+      .filter(b => b.active || b.id === product.brandId)
+      .map(b => ({ value: b.id, label: b.active ? b.name : `${b.name} (inativa)` })),
+  ];
   const categoryOptions = [
     { value: NO_CATEGORY, label: "Sem categoria" },
     ...(categories.data ?? [])
@@ -236,7 +243,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const form = useCommerceForm(
     {
       name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "",
-      category: NO_CATEGORY, weight: "", length: "", width: "", height: "",
+      category: NO_CATEGORY, brand: NO_CATEGORY, weight: "", length: "", width: "", height: "",
     },
     v => ({
       id: product.id,
@@ -247,6 +254,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
       ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
       active: v.active === "true",
       categoryId: v.category === NO_CATEGORY ? "" : v.category,
+      brandId: v.brand === NO_CATEGORY ? "" : v.brand,
       ...(shippable ? { weightGrams: parseKgToGrams(v.weight), ...parseDimensions(v.length, v.width, v.height) } : {}),
     }),
     payload => update.mutateAsync(payload),
@@ -267,6 +275,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             version: String(product.version),
             location: product.binLocation ?? "",
             category: product.categoryId ?? NO_CATEGORY,
+            brand: product.brandId ?? NO_CATEGORY,
             weight: gramsToKgInput(product.weightGrams),
             length: mmToCmInput(product.lengthMm),
             width: mmToCmInput(product.widthMm),
@@ -316,6 +325,10 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           {product.kind === "VARIANT" ? (
             <span className={muted}>Sem categoria própria, a variação usa a categoria do produto pai nos relatórios.</span>
           ) : null}
+        </label>
+        <label className="grid gap-2 text-sm font-medium">
+          Marca
+          <AppSelect ariaLabel="Marca do produto" value={form.values.brand} onValueChange={v => form.edit("brand", v)} options={brandOptions} />
         </label>
         {shippable ? (
           <fieldset className="grid min-w-0 gap-3">

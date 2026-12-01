@@ -40,8 +40,8 @@ import {
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
-import { ProductCategoriesManager } from "./ProductCategoriesManager";
-import { formatDimensions, formatWeight } from "./productPhysical";
+import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
+import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
   type Product,
@@ -315,6 +315,8 @@ export function InventoryPage() {
   // ECOM-01: category names for the product cards.
   const categories = trpc.commerce.productCategories.useQuery(undefined, transientReadOptions);
   const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.name]));
+  const brands = trpc.commerce.productBrands.useQuery(undefined, transientReadOptions);
+  const brandNames = new Map((brands.data ?? []).map(b => [b.id, b.name]));
   const movements = trpc.commerce.movements.useQuery(
     undefined,
     transientReadOptions
@@ -424,6 +426,7 @@ export function InventoryPage() {
       action={
         <div className="flex flex-wrap gap-2">
           <ProductCategoriesManager onChanged={() => void categories.refetch()} />
+          <ProductBrandsManager onChanged={() => void brands.refetch()} />
           <ProductCatalogTools onImported={saved} />
           <Button onClick={() => productForm.start()}>
             <Plus className="mr-2 h-4 w-4" />
@@ -475,6 +478,7 @@ export function InventoryPage() {
                         ) : null}
                         {p.barcode ? ` · ${p.barcode}` : ""}
                         {p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
+                        {p.brandId && brandNames.get(p.brandId) ? ` · ${brandNames.get(p.brandId)}` : ""}
                       </p>
                     </div>
                     {p.kind === "PARENT" ? (
