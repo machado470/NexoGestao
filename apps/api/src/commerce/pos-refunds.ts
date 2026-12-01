@@ -83,10 +83,11 @@ export class PosRefundsService {
   /** What can still be refunded: payments and refunds per method, and each return with its remaining value. */
   async refundable(orgId: string, orderId: string) {
     const order = await this.posOrder(this.db, orgId, orderId);
-    const [payments, refunds, returns] = await Promise.all([
+    const [payments, refunds, returns, lines] = await Promise.all([
       this.db.posPayment.findMany({ where: { orgId, salesOrderId: orderId } }),
       this.db.posRefund.findMany({ where: { orgId, salesOrderId: orderId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
       this.db.salesReturn.findMany({ where: { orgId, salesOrderId: orderId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, createdAt: true, creditCents: true, reason: true } }),
+      this.db.salesOrderLine.findMany({ where: { orgId, salesOrderId: orderId }, orderBy: [{ sku: "asc" }, { id: "asc" }], select: { id: true, sku: true, name: true, quantity: true, returnedQuantity: true, unitPriceCents: true } }),
     ]);
     const active = refunds.filter((r) => r.status !== "CANCELED");
     return {
@@ -104,6 +105,7 @@ export class PosRefundsService {
         return { id: r.id, createdAt: r.createdAt.toISOString(), reason: r.reason, creditCents: r.creditCents, refundedCents: refunded, remainingCents: Math.max(0, r.creditCents - refunded) };
       }),
       refunds: refunds.map((r) => this.present(r)),
+      lines,
     };
   }
 

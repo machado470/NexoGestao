@@ -11,6 +11,7 @@ import { AppEmptyState, AppPageShell, AppSelect } from "@/components/app-system"
 import { AppPageHeader } from "@/components/internal-page-system";
 import type { CashSession, PosCustomer, PosPaymentMethod, PosProduct } from "@shared/pos";
 import { PosReceiptButton } from "./PosReceipt";
+import { PendingRefundsSection, PosRefundButton, ReverseMovementButton } from "./PosRefunds";
 import { addToCart, cartTotals, centsInput, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
@@ -41,6 +42,7 @@ export function PosPage() {
         </div>
       ) : null}
       {supervisor ? <SessionsSection money={money} /> : null}
+      {supervisor ? <PendingRefundsSection money={money} /> : null}
     </AppPageShell>
   );
 }
@@ -411,6 +413,9 @@ function CashSummary({ session, money }: { session: CashSession; money: (c: numb
         <dt>Vendas em dinheiro (líquidas de troco)</dt><dd>{money(cash.cashSalesCents)}</dd>
         <dt>Suprimentos</dt><dd>{money(cash.suppliesCents)}</dd>
         <dt>Sangrias</dt><dd>− {money(cash.withdrawalsCents)}</dd>
+        {cash.reversedSuppliesCents ? <><dt>Suprimentos estornados</dt><dd>− {money(cash.reversedSuppliesCents)}</dd></> : null}
+        {cash.reversedWithdrawalsCents ? <><dt>Sangrias estornadas</dt><dd>{money(cash.reversedWithdrawalsCents)}</dd></> : null}
+        {cash.cashRefundsCents ? <><dt>Reembolsos em dinheiro</dt><dd>− {money(cash.cashRefundsCents)}</dd></> : null}
         <dt className="font-medium">Esperado na gaveta</dt><dd className="font-medium">{money(cash.expectedCents)}</dd>
         {cash.countedCents !== null ? <><dt>Contado</dt><dd>{money(cash.countedCents)}</dd></> : null}
         {diff !== null ? (
@@ -464,7 +469,10 @@ function SessionsSection({ money }: { money: (c: number | null | undefined) => s
             {report.data.sales.map(v => (
               <li key={v.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words">{when(v.createdAt)} · {money(v.totalCents)}{v.customerName ? ` · ${v.customerName}` : ""}</span>
-                <PosReceiptButton orderId={v.id} />
+                <span className="flex flex-wrap gap-2">
+                  <PosReceiptButton orderId={v.id} />
+                  <PosRefundButton orderId={v.id} money={money} />
+                </span>
               </li>
             ))}
           </ul>
@@ -472,7 +480,15 @@ function SessionsSection({ money }: { money: (c: number | null | undefined) => s
         {report.data?.movements?.length ? (
           <ul aria-label="Lançamentos" className="mt-3 space-y-1 text-sm">
             {report.data.movements.map(m => (
-              <li key={m.id} className="break-words">{m.kind === "SUPPLY" ? "Suprimento" : "Sangria"} {money(m.amountCents)} · {m.reason} · {when(m.createdAt)}</li>
+              <li key={m.id} className="grid min-w-0 gap-1 break-words">
+                <span>
+                  {m.kind === "SUPPLY" ? "Suprimento" : m.kind === "WITHDRAWAL" ? "Sangria" : "Estorno"} {money(m.amountCents)} · {m.reason} · {when(m.createdAt)}
+                  {m.reversed ? <span className={muted}> · estornado</span> : null}
+                </span>
+                {report.data?.status === "OPEN" && m.kind !== "REVERSAL" && !m.reversed ? (
+                  <ReverseMovementButton movementId={m.id} label={`${m.kind === "SUPPLY" ? "suprimento" : "sangria"} de ${money(m.amountCents)}`} onDone={() => void report.refetch()} />
+                ) : null}
+              </li>
             ))}
           </ul>
         ) : null}

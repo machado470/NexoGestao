@@ -12,6 +12,11 @@ import {
   posProductSchema,
   posCustomerSchema,
   posReceiptSchema,
+  posRefundableSchema,
+  posPendingRefundsSchema,
+  posRefundInput,
+  posReturnInput,
+  posRefundSchema,
   posSaleInput,
   posSaleSchema,
 } from "../../shared/pos";
@@ -44,6 +49,26 @@ export const posRouter = router({
   sessionReport: operatorProcedure
     .input(z.object({ sessionId: z.string().uuid() }))
     .query(async ({ ctx, input }) => cashSessionSchema.parse(await read(ctx, `sessions/${encodeURIComponent(input.sessionId)}`))),
+  // ADR 0005 fase 1 — supervisores (ADMIN/MANAGER).
+  refundable: supervisorProcedure
+    .input(z.object({ orderId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => posRefundableSchema.parse(await read(ctx, `sales/${encodeURIComponent(input.orderId)}/refunds`))),
+  registerReturn: supervisorProcedure
+    .input(posReturnInput)
+    .mutation(async ({ ctx, input: { orderId, ...input } }) => posRefundableSchema.parse(await write(ctx, `sales/${encodeURIComponent(orderId)}/returns`, input))),
+  refund: supervisorProcedure.input(posRefundInput).mutation(async ({ ctx, input }) => posRefundableSchema.parse(await write(ctx, "refunds", input))),
+  pendingRefunds: supervisorProcedure.query(async ({ ctx }) => posPendingRefundsSchema.parse(await read(ctx, "refunds/pending"))),
+  confirmRefund: supervisorProcedure
+    .input(z.object({ refundId: z.string().uuid(), confirmationRef: z.string().trim().max(120).optional() }))
+    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/confirm`, input))),
+  cancelRefund: supervisorProcedure
+    .input(z.object({ refundId: z.string().uuid(), reason: z.string().trim().min(3).max(200) }))
+    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/cancel`, input))),
+  reverseMovement: supervisorProcedure
+    .input(z.object({ movementId: z.string().uuid(), entryKey: z.string().min(8).max(100), reason: z.string().trim().min(3).max(200) }))
+    .mutation(async ({ ctx, input: { movementId, ...input } }) =>
+      z.object({ reversed: z.literal(true) }).parse(await write(ctx, `movements/${encodeURIComponent(movementId)}/reverse`, input))
+    ),
   sessions: supervisorProcedure
     .input(z.object({ status: z.enum(["OPEN", "CLOSED"]).optional() }))
     .query(async ({ ctx, input }) => cashSessionListSchema.parse(await read(ctx, `sessions${input.status ? `?status=${input.status}` : ""}`))),

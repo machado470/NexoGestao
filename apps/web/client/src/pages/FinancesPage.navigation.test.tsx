@@ -24,6 +24,7 @@ vi.mock("@/lib/trpc", () => ({
         },
         list: { useQuery: () => state.list },
         stats: { useQuery: () => ({ data: {} }) },
+        receivedByOrigin: { useQuery: () => ({ isLoading: false, isError: false, data: undefined }) },
         pay: { useMutation: () => ({}) },
         cancel: { useMutation: () => ({}) },
       },

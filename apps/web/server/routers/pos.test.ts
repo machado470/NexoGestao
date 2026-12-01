@@ -76,4 +76,30 @@ describe("POS boundary (ECOM-20)", () => {
     fetch.mockResolvedValue({ ...receipt, receiptNumber: "NFCE-123" });
     await expect(caller.receipt({ orderId: id })).rejects.toThrow();
   });
+
+  it("restricts refunds and reversals to supervisors and validates their contracts (ADR 0005 phase 1)", async () => {
+    const staffCaller = posRouter.createCaller(context("STAFF"));
+    await expect(staffCaller.refundable({ orderId: id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staffCaller.refund({ entryKey: "rf-12345678", salesOrderId: id, salesReturnId: id, method: "CASH", amountCents: 1, sessionId: id, reason: "Teste" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staffCaller.reverseMovement({ movementId: id, entryKey: "rv-12345678", reason: "Erro" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staffCaller.pendingRefunds()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = posRouter.createCaller(context("MANAGER"));
+    const refundRow = { id, salesOrderId: id, salesReturnId: id, sessionId: null, method: "PIX", amountCents: 600, status: "PENDING_CONFIRMATION", reason: "Devolução", createdAt: "2026-12-01T12:00:00Z", authorizedByUserId: "u1", confirmedAt: null, confirmationRef: null, canceledAt: null, cancelReason: null };
+    const refundable = { orderId: id, receiptNumber: "PDV-5B6C7D8E", currency: "BRL", totalCents: 2350, byMethod: [{ method: "PIX", paidCents: 1000, refundedCents: 600 }], returns: [{ id, createdAt: "2026-12-01T12:00:00Z", reason: "x", creditCents: 2000, refundedCents: 600, remainingCents: 1400 }], refunds: [refundRow], lines: [{ id, sku: "A", name: "A", quantity: 2, returnedQuantity: 2, unitPriceCents: 1000 }] };
+    fetch.mockResolvedValue(refundable);
+    await caller.refund({ entryKey: "rf-12345678", salesOrderId: id, salesReturnId: id, method: "PIX", amountCents: 600, reason: " Devolução " });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/pos/refunds");
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ entryKey: "rf-12345678", salesOrderId: id, salesReturnId: id, method: "PIX", amountCents: 600, reason: "Devolução" });
+    await expect(caller.refund({ entryKey: "rf-12345678", salesOrderId: id, salesReturnId: id, method: "PIX", amountCents: 0, reason: "Teste" })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...refundRow, status: "CONFIRMED", confirmedAt: "2026-12-01T13:00:00Z", confirmationRef: "E2E" });
+    expect((await caller.confirmRefund({ refundId: id, confirmationRef: "E2E" })).status).toBe("CONFIRMED");
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/pos/refunds/${id}/confirm`);
+    await expect(caller.cancelRefund({ refundId: id, reason: "x" })).rejects.toThrow();
+    fetch.mockResolvedValue({ reversed: true });
+    await caller.reverseMovement({ movementId: id, entryKey: "rv-12345678", reason: "Lançado em duplicidade" });
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/pos/movements/${id}/reverse`);
+    fetch.mockResolvedValue({ ...refundable, refunds: [{ ...refundRow, status: "REVERTED" }] });
+    await expect(caller.refundable({ orderId: id })).rejects.toThrow();
+  });
 });
