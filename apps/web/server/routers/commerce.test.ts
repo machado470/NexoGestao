@@ -277,3 +277,28 @@ describe("stock adjustments boundary (ECOM-04)", () => {
     await expect(caller.adjustDamagedStock({ entryKey: "dmg-00001", reason: "Queda", kind: "MARK_DAMAGED", productId, quantity: 1 })).rejects.toThrow();
   });
 });
+
+describe("commercial insights boundary (ECOM-16)", () => {
+  it("is ADMIN-only, encodes the month and keeps null days as null", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).insights({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const zero = { orders: 0, totalCents: 0 };
+    fetch.mockResolvedValue({
+      month: "2026-11", timezone: "America/Sao_Paulo", currency: "BRL", generatedAt: "2026-11-30T12:00:00Z",
+      definitions: { registered: "r", shipped: "s", received: "p", returned: "d", stock: "e" },
+      registered: zero, canceled: zero, shipped: { ...zero, units: 0 },
+      received: { payments: 0, totalCents: 0, refunds: 0, refundedCents: 0 },
+      returned: { returns: 0, creditCents: 0, sellableUnits: 0, damagedUnits: 0 },
+      purchasesReceived: { receipts: 0, valueCents: 0 },
+      daily: [{ date: "2026-11-30", registeredCents: null, registeredOrders: null, shippedCents: null, shippedOrders: null }],
+      stock: { sellableValueCents: 0, damagedValueCents: 0, reservedUnits: 0, damagedUnits: 0, belowMinimum: 0, products: 0 },
+      abc: { metric: "revenue", totalCents: 0, classes: { A: 0, B: 0, C: 0 }, top: [] },
+      excludedOtherCurrencyOrders: 0, unavailable: ["metas"],
+    });
+    const result = await caller.insights({ month: "2026-11" });
+    expect(result.daily[0].registeredCents).toBeNull();
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/insights?month=2026-11");
+    await expect(caller.insights({ month: "2026-1" })).rejects.toThrow();
+  });
+});

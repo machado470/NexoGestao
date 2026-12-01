@@ -22,6 +22,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  commercialInsightsSchema,
   stockCountInput,
   stockDamageInput,
   stockAdjustmentSchema,
@@ -265,6 +266,20 @@ export const commerceRouter = router({
     .input(stockDamageInput)
     .mutation(async ({ ctx, input }) =>
       stockAdjustmentSchema.parse(await write(ctx, "stock-damage", input))
+    ),
+  insights: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      commercialInsightsSchema.parse(
+        await read(ctx, `insights${input.month ? `?month=${input.month}` : ""}`)
+      )
     ),
   salesAbc: adminProcedure
     .input(

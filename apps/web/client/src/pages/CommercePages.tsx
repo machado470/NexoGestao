@@ -108,13 +108,14 @@ export function Workspace({
     <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
       <AppPageHeader title={title} description={description} actions={action} />
       <nav
-        aria-label="Estoque, pedidos, compras, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
         {[
           ["/inventory", "Estoque"],
           ["/sales-orders", "Pedidos de venda"],
           ["/purchases", "Compras"],
+          ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
           ["/financial-health", "Saúde financeira"],
         ].map(([href, label]) => (

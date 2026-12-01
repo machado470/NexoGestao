@@ -520,3 +520,70 @@ export const stockAdjustmentSchema = z.object({
   ),
 });
 export type StockAdjustment = z.infer<typeof stockAdjustmentSchema>;
+
+// ECOM-16 — indicadores comerciais do mês.
+const nullableCents = money.nullable();
+export const commercialInsightsSchema = z.object({
+  month: z.string(),
+  timezone: z.string(),
+  currency,
+  generatedAt: z.string(),
+  definitions: z.object({
+    registered: z.string(),
+    shipped: z.string(),
+    received: z.string(),
+    returned: z.string(),
+    stock: z.string(),
+  }),
+  registered: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  canceled: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  shipped: z.object({ orders: z.number().int().min(0), totalCents: money, units: z.number().int().min(0) }),
+  received: z.object({
+    payments: z.number().int().min(0),
+    totalCents: money,
+    refunds: z.number().int().min(0),
+    refundedCents: money,
+  }),
+  returned: z.object({
+    returns: z.number().int().min(0),
+    creditCents: money,
+    sellableUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+  }),
+  purchasesReceived: z.object({ receipts: z.number().int().min(0), valueCents: money }),
+  daily: z.array(
+    z.object({
+      date: z.string(),
+      registeredCents: nullableCents,
+      registeredOrders: z.number().int().min(0).nullable(),
+      shippedCents: nullableCents,
+      shippedOrders: z.number().int().min(0).nullable(),
+    })
+  ),
+  stock: z.object({
+    sellableValueCents: money,
+    damagedValueCents: money,
+    reservedUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+    belowMinimum: z.number().int().min(0),
+    products: z.number().int().min(0),
+  }),
+  abc: z.object({
+    metric: z.string(),
+    totalCents: money,
+    classes: z.object({ A: z.number().int(), B: z.number().int(), C: z.number().int() }),
+    top: z.array(
+      z.object({
+        productId: z.string().uuid(),
+        sku: z.string(),
+        name: z.string(),
+        value: money,
+        sharePct: z.number().nullable(),
+        abcClass: z.enum(["A", "B", "C"]).nullable(),
+      })
+    ),
+  }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type CommercialInsights = z.infer<typeof commercialInsightsSchema>;
