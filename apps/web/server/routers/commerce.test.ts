@@ -317,3 +317,19 @@ describe("restock boundary (ECOM-18)", () => {
     await expect(caller.restock({ windowDays: 30, reviewDays: 7 })).rejects.toThrow();
   });
 });
+
+describe("product import and variants boundary (ECOM-02)", () => {
+  const parentId = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+  it("is ADMIN-only, forwards only the file, key and reviewed hash and validates results", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).previewProductImport({ csv: "sku;nome" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ id: parentId, rowCount: 1, createdCount: 1, unchangedCount: 0 });
+    await caller.applyProductImport({ csv: "sku;nome\nA;B", entryKey: "import-0001", expectedCurrency: "BRL", previewHash: "a".repeat(64), orgId: "forged" } as any);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ csv: "sku;nome\nA;B", entryKey: "import-0001", expectedCurrency: "BRL", previewHash: "a".repeat(64) });
+    await expect(caller.applyProductImport({ csv: "x", entryKey: "import-0001", expectedCurrency: "BRL", previewHash: "nothex" })).rejects.toThrow();
+    fetch.mockResolvedValue({ previewHash: "a".repeat(64), rows: [], summary: { total: 0, new: 0, unchanged: 0, errors: 0 }, limits: { maxRows: 500, maxBytes: 1 }, balancesImported: true });
+    await expect(caller.previewProductImport({ csv: "sku;nome" })).rejects.toThrow();
+    await expect(caller.generateVariants({ parentId, expectedCurrency: "BRL", costCents: 0, saleCents: 0, axes: [{ name: "Cor", values: [] }] })).rejects.toThrow();
+  });
+});

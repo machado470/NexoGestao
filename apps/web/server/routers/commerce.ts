@@ -22,6 +22,9 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesReturnInput,
+  productImportPreviewSchema,
+  productImportResultSchema,
+  variantGenerationInput,
   restockSchema,
   commercialInsightsSchema,
   stockCountInput,
@@ -293,6 +296,33 @@ export const commerceRouter = router({
       restockSchema.parse(
         await read(ctx, `restock?windowDays=${input.windowDays}&reviewDays=${input.reviewDays}`)
       )
+    ),
+  previewProductImport: adminProcedure
+    .input(z.object({ csv: z.string().min(1).max(256 * 1024) }))
+    .mutation(async ({ ctx, input }) =>
+      productImportPreviewSchema.parse(await write(ctx, "products/import/preview", input))
+    ),
+  applyProductImport: adminProcedure
+    .input(
+      z.object({
+        csv: z.string().min(1).max(256 * 1024),
+        entryKey: z.string().min(8).max(100),
+        expectedCurrency: z.string().regex(/^[A-Z]{3}$/),
+        previewHash: z.string().regex(/^[a-f0-9]{64}$/),
+      })
+    )
+    .mutation(async ({ ctx, input }) =>
+      productImportResultSchema.parse(await write(ctx, "products/import", input))
+    ),
+  exportProducts: adminProcedure.query(async ({ ctx }) =>
+    z.object({ filename: z.literal("produtos.csv"), csv: z.string() }).parse(await read(ctx, "products/export"))
+  ),
+  generateVariants: adminProcedure
+    .input(variantGenerationInput)
+    .mutation(async ({ ctx, input: { parentId, ...input } }) =>
+      z
+        .object({ parentId: z.string().uuid(), created: z.array(z.string()), unchanged: z.array(z.string()) })
+        .parse(await write(ctx, `products/${encodeURIComponent(parentId)}/variants`, input))
     ),
   salesAbc: adminProcedure
     .input(

@@ -39,6 +39,7 @@ import {
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
+import { GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
 import {
   rawMaterialUnit,
   type Product,
@@ -415,10 +416,13 @@ export function InventoryPage() {
       title="Estoque"
       description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
       action={
-        <Button onClick={() => productForm.start()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo produto
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ProductCatalogTools onImported={saved} />
+          <Button onClick={() => productForm.start()}>
+            <Plus className="mr-2 h-4 w-4" />
+            Novo produto
+          </Button>
+        </div>
       }
     >
       {notice ? (
@@ -464,6 +468,7 @@ export function InventoryPage() {
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
+                        <GenerateVariantsButton product={p} onSaved={saved} />
                         <Button
                           variant="outline"
                           onClick={() => productForm.start({
