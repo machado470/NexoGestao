@@ -555,6 +555,7 @@ export function InventoryPage() {
                           </div>}
                         </dl>
                         <p className={muted}>Estoque mínimo: {stockQuantity(p.minQuantity, p.rawMaterialUnit)}{p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}</p>
+                        <p className={muted}>Endereço: {p.binLocation ?? "não informado"}</p>
                         <div className="flex flex-wrap gap-2">
                           <Button variant="outline" onClick={() => beginMove(p, "IN")}>
                             <ArrowDownToLine className="mr-2 h-4 w-4" />

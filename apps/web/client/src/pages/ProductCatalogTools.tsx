@@ -220,12 +220,12 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const kit = product.kind === "KIT";
   const raw = product.kind === "RAW_MATERIAL";
   const form = useCommerceForm(
-    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0" },
+    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "" },
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
       name: text(v.name, 2, "Nome"),
-      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true) }),
+      ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true), binLocation: v.location.trim() }),
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
       ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
       active: v.active === "true",
@@ -246,6 +246,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             sale: centsInput(product.saleCents),
             active: String(product.active),
             version: String(product.version),
+            location: product.binLocation ?? "",
           })
         }
       >
@@ -258,7 +259,16 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
         </p>
         <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
         {!parent && !kit ? (
-          <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+          <>
+            <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+            <Field
+              label="Endereço físico (ex.: A-03-02)"
+              maxLength={32}
+              autoCapitalize="characters"
+              value={form.values.location}
+              onChange={e => form.edit("location", e.target.value)}
+            />
+          </>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {!parent && !kit && !raw ? (

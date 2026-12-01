@@ -382,3 +382,17 @@ describe("cost history boundary (ECOM-06)", () => {
     await expect(caller.costHistory({ productId, at: "ontem" })).rejects.toThrow();
   });
 });
+
+describe("pick location boundary (ECOM-19)", () => {
+  const id = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b";
+  it("forwards the location on edit and validates the picking route", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, binLocation: "A-03-02", version: 1 });
+    await caller.updateProduct({ id, expectedVersion: 0, binLocation: "a-03-02" });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, binLocation: "a-03-02" });
+    await expect(caller.updateProduct({ id, expectedVersion: 0, binLocation: "##" })).rejects.toThrow();
+    const queue = [{ id, createdAt: "2026-12-03T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [{ productId: id, sku: "CABO", name: "Cabo", barcode: null, binLocation: "A-1", quantity: 0 }] }];
+    fetch.mockResolvedValue(queue);
+    await expect(caller.pickingQueue()).rejects.toThrow();
+  });
+});
