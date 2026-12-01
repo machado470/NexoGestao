@@ -5,6 +5,9 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { ProductCatalogController, ProductCatalogService, combinations, csvCell, parseCsv, parseMoneyCell } from "./product-catalog";
 import { PrismaService } from "../prisma/prisma.service";
+import { SalesOrdersService } from "./sales-orders";
+import { PurchasesService } from "./purchases";
+import { CommerceService } from "./commerce.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 
 describe("CSV helpers", () => {
@@ -83,6 +86,11 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   afterAll(async () => {
     await app?.close();
     const where = { orgId: { in: [org, foreign] } };
+    await db.auditEvent.deleteMany({ where });
+    await db.stockReservation.deleteMany({ where });
+    await db.serviceOrder.deleteMany({ where });
+    await db.customer.deleteMany({ where });
+    await db.supplier.deleteMany({ where });
     await db.productImport.deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where: { ...where, kind: "VARIANT" } });
     await db.inventoryProduct.deleteMany({ where });
@@ -189,5 +197,63 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const simple = await db.inventoryProduct.findFirstOrThrow({ where: { orgId: org, sku: "FIO-10" } });
     await api("post", `${simple.id}/variants`).send(body).expect(404);
     await expect(db.inventoryProduct.update({ where: { id: simple.id }, data: { attributes: { Cor: "Azul" } } })).rejects.toThrow();
+  });
+
+  it("edits catalog data with optimistic concurrency and audit, never SKU or type (ECOM-01)", async () => {
+    const product = await db.inventoryProduct.create({ data: { orgId: org, sku: "EDITAVEL", name: "Editável", currency: "BRL", costCents: 100, saleCents: 300, onHand: 5 } });
+    // Immutable fields are rejected by the contract.
+    await api("post", `${product.id}/edit`).send({ expectedVersion: 0, sku: "OUTRO" }).expect(400);
+    await api("post", `${product.id}/edit`).send({ expectedVersion: 0, onHand: 999 }).expect(400);
+    for (const role of ["MANAGER", "STAFF", "VIEWER"]) await api("post", `${product.id}/edit`, role).send({ expectedVersion: 0, name: "X" }).expect(403);
+    await api("post", `${product.id}/edit`, "ADMIN", foreign).send({ expectedVersion: 0, name: "Invasor" }).expect(404);
+    // Two editors starting from the same version: exactly one wins.
+    const race = await Promise.all(
+      ["Nome A", "Nome B"].map((name) => api("post", `${product.id}/edit`).send({ expectedVersion: 0, name, saleCents: 350 })),
+    );
+    expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+    const saved = await db.inventoryProduct.findUniqueOrThrow({ where: { id: product.id } });
+    expect(saved).toMatchObject({ sku: "EDITAVEL", kind: "SIMPLE", version: 1, saleCents: 350, onHand: 5 });
+    const audit = await db.auditEvent.findMany({ where: { orgId: org, entityId: product.id } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ action: "INVENTORY_PRODUCT_UPDATED", actorUserId: actor, context: "EDITAVEL" });
+    expect((audit[0].metadata as any).changes.saleCents).toEqual({ before: 300, after: 350 });
+    // No-op edit does not bump the version nor write audit.
+    await api("post", `${product.id}/edit`).send({ expectedVersion: 1, saleCents: 350 }).expect(201);
+    expect((await db.inventoryProduct.findUniqueOrThrow({ where: { id: product.id } })).version).toBe(1);
+    // Parent rules.
+    const parent = await db.inventoryProduct.findFirstOrThrow({ where: { orgId: org, sku: "LUVA" } });
+    await api("post", `${parent.id}/edit`).send({ expectedVersion: parent.version, saleCents: 100 }).expect(400);
+  });
+
+  it("refuses to deactivate products with commitments and blocks inactive products in new operations (ECOM-01)", async () => {
+    const reserved = await db.inventoryProduct.create({ data: { orgId: org, sku: "RESERVADO", name: "Reservado", currency: "BRL", onHand: 5, saleCents: 100 } });
+    const customer = await db.customer.create({ data: { orgId: org, name: "Cliente", phone: "11900000006" } });
+    const os = await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: "O.S." } });
+    const commerce = new CommerceService(db as any);
+    await commerce.reserve(org, actor, { entryKey: "res-" + uuid(), productId: reserved.id, serviceOrderId: os.id, quantity: 2 } as any);
+    const blocked = await api("post", `${reserved.id}/edit`).send({ expectedVersion: 0, active: false }).expect(409);
+    expect(blocked.body.message).toContain("2 unidade(s) reservada(s)");
+    // Parent with active variants cannot be deactivated before them.
+    const parent = await db.inventoryProduct.findFirstOrThrow({ where: { orgId: org, sku: "LUVA" } });
+    await api("post", `${parent.id}/edit`).send({ expectedVersion: parent.version, active: false }).expect(409);
+    // A free product is deactivated and then refused by every new operation, but stays visible.
+    const free = await db.inventoryProduct.create({ data: { orgId: org, sku: "LIVRE", name: "Livre", currency: "BRL", onHand: 5, saleCents: 100 } });
+    await api("post", `${free.id}/edit`).send({ expectedVersion: 0, active: false }).expect(201);
+    const sales = new SalesOrdersService(db as any, {} as any);
+    await expect(
+      sales.create(org, actor, { entryKey: "so-" + uuid(), expectedCurrency: "BRL", lines: [{ productId: free.id, quantity: 1 }] } as any),
+    ).rejects.toThrow("ativos");
+    const supplier = await db.supplier.create({ data: { orgId: org, name: "Fornecedor" } });
+    await expect(
+      new PurchasesService(db as any).create(org, actor, {
+        entryKey: "po-" + uuid(), expectedCurrency: "BRL", supplierId: supplier.id, lines: [{ productId: free.id, quantity: 1, unitCostCents: 1 }],
+      } as any),
+    ).rejects.toThrow("ativos");
+    await expect(
+      commerce.reserve(org, actor, { entryKey: "res-" + uuid(), productId: free.id, serviceOrderId: os.id, quantity: 1 } as any),
+    ).rejects.toThrow("inativo");
+    expect(await db.inventoryProduct.findUniqueOrThrow({ where: { id: free.id } })).toMatchObject({ active: false, onHand: 5, version: 1 });
+    // Reactivation works.
+    await api("post", `${free.id}/edit`).send({ expectedVersion: 1, active: true }).expect(201);
   });
 });

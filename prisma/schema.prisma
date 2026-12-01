@@ -1488,6 +1488,10 @@ model InventoryProduct {
   stockAdjustmentLines StockAdjustmentLine[]
   /// Atributos da variação (ECOM-02), ex.: {"Cor":"Azul","Tensão":"220V"}.
   attributes Json?
+  /// ECOM-01: produtos inativos não entram em novas vendas, compras, reservas ou variações; histórico preservado.
+  active Boolean @default(true)
+  /// Versão dos dados de cadastro, para concorrência otimista na edição.
+  version Int @default(0)
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1511,6 +1515,7 @@ model InventoryProduct {
   @@unique([orgId, sku])
   @@unique([id, orgId])
   @@index([orgId, parentId])
+  @@index([orgId, active])
 }
 
 model InventoryKitComponent {

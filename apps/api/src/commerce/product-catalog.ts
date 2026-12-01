@@ -18,6 +18,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -130,6 +131,17 @@ export class GenerateVariantsDto {
   @IsInt() @Min(0) @Max(INT_MAX) costCents!: number;
   @IsInt() @Min(0) @Max(INT_MAX) saleCents!: number;
   @IsOptional() @IsInt() @Min(0) @Max(1000000000) minQuantity?: number;
+}
+
+export class UpdateProductDto {
+  /** Version seen when the form was opened; a newer version means someone else edited the product. */
+  @IsInt() @Min(0) @Max(INT_MAX) expectedVersion!: number;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(180) name?: string;
+  @IsOptional() @IsString() @MaxLength(64) barcode?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(1000000000) minQuantity?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(INT_MAX) costCents?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(INT_MAX) saleCents?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
 }
 
 const slug = (value: string) =>
@@ -331,6 +343,85 @@ export class ProductCatalogService {
     return "﻿" + lines.join("\r\n") + "\r\n";
   }
 
+  /**
+   * ECOM-01 — edits catalog data (never SKU, type, parent or balances) with optimistic concurrency and an
+   * audit event (before/after) written in the same transaction. Deactivation is refused while the product
+   * still has reserved units, units pending in open purchases or active variants.
+   */
+  async update(orgId: string, actorUserId: string, id: string, input: UpdateProductDto) {
+    return this.db.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{
+        id: string; sku: string; kind: string; name: string; barcode: string | null; minQuantity: number;
+        costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number;
+      }>>`
+        SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity"
+        FROM "InventoryProduct" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+      `;
+      if (!current) throw new NotFoundException("Produto não encontrado nesta empresa.");
+      if (current.version !== input.expectedVersion) {
+        throw new ConflictException("O produto foi alterado por outra pessoa. Recarregue antes de salvar. Nada foi gravado.");
+      }
+      const next = {
+        name: input.name !== undefined ? input.name.trim() : current.name,
+        barcode: input.barcode !== undefined ? input.barcode.trim() || null : current.barcode,
+        minQuantity: input.minQuantity ?? current.minQuantity,
+        costCents: input.costCents ?? current.costCents,
+        saleCents: input.saleCents ?? current.saleCents,
+        active: input.active ?? current.active,
+      };
+      if (next.name.length < 2) throw new BadRequestException("Informe o nome do produto.");
+      if (current.kind === "PARENT" && (next.barcode || next.minQuantity || next.costCents || next.saleCents)) {
+        throw new BadRequestException("Produto pai não tem código de barras, mínimo, custo ou preço; edite as variações.");
+      }
+      if (current.kind === "KIT" && (next.barcode !== current.barcode || next.minQuantity || next.costCents)) {
+        throw new BadRequestException("Em kits, edite somente nome, preço e situação; o custo vem dos componentes.");
+      }
+      if (current.kind === "RAW_MATERIAL" && next.saleCents) {
+        throw new BadRequestException("Matéria-prima usa custo por unidade de medida e não tem preço de venda.");
+      }
+      const changed = (Object.keys(next) as Array<keyof typeof next>).filter((key) => next[key] !== (current as any)[key]);
+      if (!changed.length) return tx.inventoryProduct.findUniqueOrThrow({ where: { id } });
+      if (current.active && !next.active) {
+        const [pendingPurchase, activeVariants] = await Promise.all([
+          tx.purchaseOrderLine.findMany({
+            where: { orgId, productId: id, purchaseOrder: { orgId, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } },
+            select: { quantityOrdered: true, quantityReceived: true },
+          }),
+          tx.inventoryProduct.count({ where: { orgId, parentId: id, active: true } }),
+        ]);
+        const blockers = [
+          current.reservedQuantity > 0 ? `${current.reservedQuantity} unidade(s) reservada(s)` : null,
+          pendingPurchase.some((l) => l.quantityReceived < l.quantityOrdered) ? "compra aberta a receber" : null,
+          activeVariants ? `${activeVariants} variação(ões) ativa(s)` : null,
+        ].filter(Boolean);
+        if (blockers.length) {
+          throw new ConflictException(`Não é possível inativar ${current.sku}: ${blockers.join(", ")}. Nada foi gravado.`);
+        }
+      }
+      {
+        const updated = await tx.inventoryProduct.update({
+          where: { id_orgId: { id, orgId } },
+          data: { ...next, version: { increment: 1 } },
+        });
+        await tx.auditEvent.create({
+          data: {
+            orgId,
+            actorUserId,
+            action: "INVENTORY_PRODUCT_UPDATED",
+            entityType: "InventoryProduct",
+            entityId: id,
+            context: current.sku,
+            metadata: {
+              version: updated.version,
+              changes: Object.fromEntries(changed.map((key) => [key, { before: (current as any)[key], after: next[key] }])),
+            },
+          },
+        });
+        return updated;
+      }
+    });
+  }
+
   /** Generates every combination of the axes as VARIANT products of a PARENT; idempotent by attributes. */
   async generateVariants(orgId: string, parentId: string, input: GenerateVariantsDto) {
     const axes = input.axes.map((a) => ({ name: a.name.trim(), values: [...new Set(a.values.map((v) => v.trim()).filter(Boolean))] }));
@@ -344,9 +435,9 @@ export class ProductCatalogService {
     if (org.currency !== input.expectedCurrency) throw new ConflictException("A moeda da empresa mudou. Atualize a página antes de salvar.");
     return this.db.$transaction(async (tx) => {
       const [parent] = await tx.$queryRaw<Array<{ id: string; sku: string; name: string }>>`
-        SELECT id, sku, name FROM "InventoryProduct" WHERE id = ${parentId} AND "orgId" = ${orgId} AND kind = 'PARENT' FOR UPDATE
+        SELECT id, sku, name FROM "InventoryProduct" WHERE id = ${parentId} AND "orgId" = ${orgId} AND kind = 'PARENT' AND active FOR UPDATE
       `;
-      if (!parent) throw new NotFoundException("Produto pai não encontrado nesta empresa.");
+      if (!parent) throw new NotFoundException("Produto pai ativo não encontrado nesta empresa.");
       const variants = await tx.inventoryProduct.findMany({ where: { orgId, parentId }, select: { sku: true, attributes: true } });
       const key = (attrs: unknown) => JSON.stringify(Object.entries((attrs ?? {}) as Record<string, string>).sort());
       const existingKeys = new Set(variants.map((v) => key(v.attributes)));
@@ -398,6 +489,14 @@ export class ProductCatalogController {
   }
   @Get("export") async exportCsv(@Org() org: string) {
     return { filename: "produtos.csv", csv: await this.service.exportCsv(org) };
+  }
+  @Post(":id/edit") update(
+    @Org() org: string,
+    @User() user: any,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: UpdateProductDto,
+  ) {
+    return this.service.update(org, this.actor(user), id, body);
   }
   @Post(":id/variants") variants(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: GenerateVariantsDto) {
     return this.service.generateVariants(org, id, body);

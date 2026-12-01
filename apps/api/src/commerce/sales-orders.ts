@@ -271,7 +271,7 @@ export class SalesOrdersService {
 
     // Fast idempotent path (no locks) before validating mutable catalog data.
     const products = await this.db.inventoryProduct.findMany({
-      where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT", "KIT"] } },
+      where: { orgId, id: { in: ids }, kind: { in: ["SIMPLE", "VARIANT", "KIT"] }, active: true },
       include: { kitComponents: { orderBy: { componentId: "asc" } } },
     });
     const byId = new Map(products.map((product) => [product.id, product]));
@@ -298,7 +298,7 @@ export class SalesOrdersService {
     }
     if (products.length !== ids.length) {
       throw new BadRequestException(
-        "Use apenas produtos simples, variações ou kits cadastrados nesta empresa.",
+        "Use apenas produtos simples, variações ou kits ativos desta empresa.",
       );
     }
     if (products.some((product) => product.currency !== org.currency)) {
