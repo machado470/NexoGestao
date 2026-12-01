@@ -28,6 +28,7 @@ import {
   pickingQueueSchema,
   kitCostSchema,
   kitCompositionSchema,
+  technicalSheetSchema,
   kitCompositionPreviewSchema,
   kitCompositionInput,
   salesOrderEditInput,
@@ -424,6 +425,11 @@ export const commerceRouter = router({
       kitCostSchema.parse(
         await read(ctx, `products/${encodeURIComponent(input.kitId)}/kit-cost${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`)
       )
+    ),
+  technicalSheet: adminProcedure
+    .input(z.object({ productId: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      technicalSheetSchema.parse(await read(ctx, `products/${encodeURIComponent(input.productId)}/technical-sheet`))
     ),
   kitComposition: adminProcedure
     .input(z.object({ kitId: z.string().uuid() }))

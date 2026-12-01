@@ -597,6 +597,31 @@ describe("kit cost boundary (ECOM-03)", () => {
   });
 });
 
+describe("technical sheet inheritance boundary (ECOM-02)", () => {
+  const productId = "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d";
+  const payload = {
+    product: { id: productId, sku: "CABO-AZUL", name: "Cabo azul", kind: "VARIANT", version: 2 },
+    parent: { id: productId, sku: "CABO", name: "Cabo" },
+    items: [
+      { name: "Material", value: "Cobre", unit: null, origin: "INHERITED", inherited: null },
+      { name: "tensao", value: "1000", unit: "V", origin: "OVERRIDDEN", inherited: { name: "Tensão", value: "750", unit: "V" } },
+    ],
+    hiddenParentItems: ["Cor"],
+    policy: "p",
+  };
+  it("is ADMIN-only and rejects unknown origins", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).technicalSheet({ productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(payload);
+    expect((await caller.technicalSheet({ productId })).items[1].inherited?.value).toBe("750");
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${productId}/technical-sheet`);
+    fetch.mockResolvedValue({ ...payload, items: [{ ...payload.items[0], origin: "COPIED" }] });
+    await expect(caller.technicalSheet({ productId })).rejects.toThrow();
+    await expect(caller.technicalSheet({ productId: "x" })).rejects.toThrow();
+  });
+});
+
 describe("kit composition boundary (ECOM-03)", () => {
   const kitId = "2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b";
   const compId = "3f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c";

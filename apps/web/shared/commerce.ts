@@ -971,6 +971,24 @@ export const kitCostSchema = z.object({
 });
 export type KitCost = z.infer<typeof kitCostSchema>;
 
+// ECOM-02 — ficha técnica efetiva (herança do produto-pai calculada na leitura, sem cópia).
+export const technicalSheetSchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), version: z.number().int().min(0) }),
+  parent: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string() }).nullable(),
+  items: z.array(
+    z.object({
+      name: z.string(),
+      value: z.string(),
+      unit: z.string().nullable().optional(),
+      origin: z.enum(["INHERITED", "OVERRIDDEN", "OWN"]),
+      inherited: z.object({ name: z.string(), value: z.string(), unit: z.string().nullable() }).nullable(),
+    })
+  ),
+  hiddenParentItems: z.array(z.string()),
+  policy: z.string(),
+});
+export type TechnicalSheet = z.infer<typeof technicalSheetSchema>;
+
 // ECOM-03 — composição versionada do kit (revisões imutáveis; somente componentes simples).
 const kitRevisionSource = z.enum(["BASELINE", "CREATED", "EDIT"]);
 const kitInfo = z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), saleCents: cents, currency });
