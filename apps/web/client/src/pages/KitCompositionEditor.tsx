@@ -30,6 +30,12 @@ export function compositionPayload(drafts: ComponentDraft[]) {
   });
 }
 
+/** Origin of a revision plus its reason, without repeating the same text (the baseline reason states its origin). */
+export function revisionCaption(r: { sourceLabel: string; reason: string | null }) {
+  const reason = r.reason?.trim();
+  return reason && reason.toLowerCase() !== r.sourceLabel.trim().toLowerCase() ? `${r.sourceLabel} · ${reason}` : r.sourceLabel;
+}
+
 /** Only simple, active products of the catalog can become components (no nested kits); the kit itself never. */
 export function componentCandidates(products: Product[], kitId: string, drafts: ComponentDraft[]) {
   return products.filter(p => p.kind === "SIMPLE" && p.active !== false && p.id !== kitId && !drafts.some(d => d.productId === p.id));
@@ -182,7 +188,7 @@ export function KitCompositionButton({ product, onSaved }: { product: Product; o
                         <span className="font-medium">Revisão {r.version}{r.current ? " · vigente" : ""}</span>
                         <span className={muted}>{formatOrganizationDate(r.effectiveAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}</span>
                       </div>
-                      <p className={muted}>{r.sourceLabel}{r.reason ? ` · ${r.reason}` : ""}</p>
+                      <p className={muted}>{revisionCaption(r)}</p>
                       <p className="break-words">{r.components.map(c => `${c.sku} × ${c.quantity}`).join(", ")}</p>
                     </li>
                   ))}
