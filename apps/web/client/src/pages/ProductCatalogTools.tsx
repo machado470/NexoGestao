@@ -8,12 +8,13 @@ import { AppSelect } from "@/components/app-system";
 import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
+import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
 
 const TEMPLATE =
-  "sku;nome;tipo;sku_pai;variacao;codigo_barras;estoque_minimo;custo;preco\r\n" +
-  "FIO-10;Fio 10mm (exemplo);simples;;;;5;12,50;25,00\r\n" +
-  "LUVA;Luva de proteção (exemplo);pai;;;;;;\r\n" +
-  "LUVA-P;Luva P (exemplo);variacao;LUVA;P;;2;3,00;9,90\r\n";
+  "sku;nome;tipo;sku_pai;variacao;codigo_barras;estoque_minimo;custo;preco;endereco;categoria;peso_g;comprimento_mm;largura_mm;altura_mm\r\n" +
+  "FIO-10;Fio 10mm (exemplo);simples;;;;5;12,50;25,00;A-01-01;;1200;300;300;80\r\n" +
+  "LUVA;Luva de proteção (exemplo);pai;;;;;;;;;;;;\r\n" +
+  "LUVA-P;Luva P (exemplo);variacao;LUVA;P;;2;3,00;9,90;A-02-01;;80;200;100;20\r\n";
 
 function download(filename: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
@@ -108,7 +109,8 @@ export function ProductCatalogTools({ onImported }: { onImported: () => void }) 
         <div className="min-w-0 space-y-3 text-sm">
           <p className={muted}>
             A prévia valida todas as linhas antes de gravar. A importação cria somente produtos novos, nunca altera
-            existentes e nunca importa saldos de estoque. Se houver qualquer erro, nada é gravado.
+            existentes e nunca importa saldos de estoque. Se houver qualquer erro, nada é gravado. A coluna categoria
+            usa o nome de uma categoria já cadastrada; peso em gramas e medidas em milímetros.
           </p>
           <Button variant="outline" onClick={() => download("modelo-produtos.csv", "﻿" + TEMPLATE)}>
             Baixar modelo
@@ -211,6 +213,9 @@ export function GenerateVariantsButton({ product, onSaved }: { product: Product;
   );
 }
 
+/** Radix Select rejects an empty value; this sentinel means "no category". */
+const NO_CATEGORY = "none";
+
 const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** ECOM-01 — edita dados de cadastro (nunca SKU, tipo ou saldos); a versão aberta protege contra edição simultânea. */
@@ -219,8 +224,20 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const parent = product.kind === "PARENT";
   const kit = product.kind === "KIT";
   const raw = product.kind === "RAW_MATERIAL";
+  // ECOM-01/11: parent products are never shipped and raw materials never sold — no shipping data.
+  const shippable = !parent && !raw;
+  const categories = trpc.commerce.productCategories.useQuery(undefined, { staleTime: 30_000 });
+  const categoryOptions = [
+    { value: NO_CATEGORY, label: "Sem categoria" },
+    ...(categories.data ?? [])
+      .filter(c => c.active || c.id === product.categoryId)
+      .map(c => ({ value: c.id, label: c.active ? c.name : `${c.name} (inativa)` })),
+  ];
   const form = useCommerceForm(
-    { name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "" },
+    {
+      name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "",
+      category: NO_CATEGORY, weight: "", length: "", width: "", height: "",
+    },
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
@@ -229,6 +246,8 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
       ...(parent || raw ? {} : { saleCents: amount(v.sale, true) }),
       active: v.active === "true",
+      categoryId: v.category === NO_CATEGORY ? "" : v.category,
+      ...(shippable ? { weightGrams: parseKgToGrams(v.weight), ...parseDimensions(v.length, v.width, v.height) } : {}),
     }),
     payload => update.mutateAsync(payload),
     onSaved
@@ -247,6 +266,11 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             active: String(product.active),
             version: String(product.version),
             location: product.binLocation ?? "",
+            category: product.categoryId ?? NO_CATEGORY,
+            weight: gramsToKgInput(product.weightGrams),
+            length: mmToCmInput(product.lengthMm),
+            width: mmToCmInput(product.widthMm),
+            height: mmToCmInput(product.heightMm),
           })
         }
       >
@@ -281,6 +305,33 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             <Field label="Preço de venda" inputMode="decimal" value={form.values.sale} onChange={e => form.edit("sale", e.target.value)} />
           ) : null}
         </div>
+        <label className="grid gap-2 text-sm font-medium">
+          Categoria
+          <AppSelect
+            ariaLabel="Categoria do produto"
+            value={form.values.category}
+            onValueChange={v => form.edit("category", v)}
+            options={categoryOptions}
+          />
+          {product.kind === "VARIANT" ? (
+            <span className={muted}>Sem categoria própria, a variação usa a categoria do produto pai nos relatórios.</span>
+          ) : null}
+        </label>
+        {shippable ? (
+          <fieldset className="grid min-w-0 gap-3">
+            <legend className="text-sm font-medium">Embalagem para envio</legend>
+            <p className={muted}>
+              Peso bruto e medidas da embalagem pronta, usados na estimativa de pacote da separação.
+              {kit ? " Em branco, o kit usa os dados dos componentes." : ""}
+            </p>
+            <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={form.values.weight} onChange={e => form.edit("weight", e.target.value)} />
+            <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+              <Field label="Comprimento (cm)" inputMode="decimal" value={form.values.length} onChange={e => form.edit("length", e.target.value)} />
+              <Field label="Largura (cm)" inputMode="decimal" value={form.values.width} onChange={e => form.edit("width", e.target.value)} />
+              <Field label="Altura (cm)" inputMode="decimal" value={form.values.height} onChange={e => form.edit("height", e.target.value)} />
+            </div>
+          </fieldset>
+        ) : null}
         <label className="grid gap-2 text-sm font-medium">
           Situação
           <AppSelect

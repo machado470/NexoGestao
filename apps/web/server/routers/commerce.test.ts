@@ -429,3 +429,71 @@ describe("ABC by customer boundary (ECOM-15)", () => {
     expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "customer" })).filename).toBe("curva-abc-clientes-2026-11-revenue.csv");
   });
 });
+
+describe("product categories boundary (ECOM-01)", () => {
+  const id = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
+  it("is ADMIN-only, forwards only name/version/active and never an orgId", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      const caller = commerceRouter.createCaller(context(role));
+      await expect(caller.productCategories()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.createProductCategory({ name: "Elétrica" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ id, name: "Elétrica", active: true, version: 0, orgId: "x", normalizedName: "ELETRICA" });
+    expect(await caller.createProductCategory({ name: " Elétrica ", orgId: "forged" } as any)).toEqual({ id, name: "Elétrica", active: true, version: 0 });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/product-categories");
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Elétrica" });
+    fetch.mockClear();
+    await caller.updateProductCategory({ id, expectedVersion: 0, active: false });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/product-categories/${id}/edit`);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, active: false });
+    fetch.mockReset();
+    for (const name of ["x", "=HYPERLINK(1)", "a".repeat(61)]) await expect(caller.createProductCategory({ name })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue([{ id, name: "Elétrica", active: true, version: 0, productCount: 3 }]);
+    expect((await caller.productCategories())[0].productCount).toBe(3);
+    fetch.mockResolvedValue([{ id: "not-a-uuid", name: "X", active: true, version: 0 }]);
+    await expect(caller.productCategories()).rejects.toThrow();
+  });
+
+  it("forwards category, weight and dimensions on edit with validated bounds", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, categoryId: id, weightGrams: 1250, lengthMm: 300, widthMm: 200, heightMm: 100, version: 1 });
+    const saved = await caller.updateProduct({ id, expectedVersion: 0, categoryId: id, weightGrams: 1250, lengthMm: 300, widthMm: 200, heightMm: 100 });
+    expect(saved).toMatchObject({ categoryId: id, weightGrams: 1250 });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, categoryId: id, weightGrams: 1250, lengthMm: 300, widthMm: 200, heightMm: 100 });
+    fetch.mockClear();
+    await caller.updateProduct({ id, expectedVersion: 1, categoryId: "", weightGrams: null });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 1, categoryId: "", weightGrams: null });
+    fetch.mockReset();
+    for (const bad of [{ weightGrams: 0 }, { weightGrams: 1_000_001 }, { lengthMm: 10_001 }, { categoryId: "eletrica" }]) {
+      await expect(caller.updateProduct({ id, expectedVersion: 0, ...bad } as any)).rejects.toThrow();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("ABC by category and package estimate boundary (ECOM-15/11)", () => {
+  const id = "8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e";
+  it("accepts category reports, the category file name and package estimates", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({
+      month: "2026-11", timezone: "America/Sao_Paulo", currency: "BRL", metric: "revenue", dimension: "category",
+      thresholds: { aPct: 80, bPct: 95 }, total: 9500, grandTotal: 10000, excludedOtherCurrencyOrders: 0, generatedAt: "x",
+      unidentified: { name: "Produtos sem categoria", orders: 1, quantity: 1, revenueCents: 500, marginCents: 400, value: 500 },
+      reconciliation: { productTotals: { quantity: 1, revenueCents: 10000, marginCents: 1 }, customerTotals: { quantity: 1, revenueCents: 10000, marginCents: 1 }, matches: true, policy: "p" },
+      rows: [{ productId: null, customerId: null, categoryId: id, sku: null, name: "Elétrica", orders: 3, quantity: 7, revenueCents: 9500, marginCents: 1, value: 9500, rank: 1, sharePct: 100, cumulativePct: 100, abcClass: "A" }],
+    });
+    const report = await caller.salesAbc({ month: "2026-11", metric: "revenue", dimension: "category" });
+    expect(report.rows[0].categoryId).toBe(id);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=category&month=2026-11");
+    fetch.mockResolvedValue({ filename: "curva-abc-categorias-2026-11-revenue.csv", csv: "x" });
+    expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "category" })).filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
+    const estimate = { units: 2, weightGrams: 400, volumeCm3: 1000, maxSideMm: 100, complete: false, missingWeight: ["X"], missingDimensions: [] };
+    fetch.mockResolvedValue([{ id, createdAt: "2026-12-05T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [], packageEstimate: estimate }]);
+    expect((await caller.pickingQueue())[0].packageEstimate).toEqual(estimate);
+    fetch.mockResolvedValue([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [], packageEstimate: { ...estimate, weightGrams: -1 } }]);
+    await expect(caller.pickingQueue()).rejects.toThrow();
+  });
+});

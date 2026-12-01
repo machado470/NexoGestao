@@ -26,6 +26,10 @@ import {
   productUpdateInput,
   shipmentInput,
   pickingQueueSchema,
+  productCategoriesSchema,
+  productCategorySchema,
+  productCategoryUpdateInput,
+  categoryName,
   productImportPreviewSchema,
   productImportResultSchema,
   variantGenerationInput,
@@ -329,6 +333,21 @@ export const commerceRouter = router({
         .object({ parentId: z.string().uuid(), created: z.array(z.string()), unchanged: z.array(z.string()) })
         .parse(await write(ctx, `products/${encodeURIComponent(parentId)}/variants`, input))
     ),
+  productCategories: adminProcedure.query(async ({ ctx }) =>
+    productCategoriesSchema.parse(await read(ctx, "product-categories"))
+  ),
+  createProductCategory: adminProcedure
+    .input(z.object({ name: categoryName }))
+    .mutation(async ({ ctx, input }) =>
+      productCategorySchema.omit({ productCount: true }).parse(await write(ctx, "product-categories", input))
+    ),
+  updateProductCategory: adminProcedure
+    .input(productCategoryUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productCategorySchema
+        .omit({ productCount: true })
+        .parse(await write(ctx, `product-categories/${encodeURIComponent(id)}/edit`, input))
+    ),
   pickingQueue: adminProcedure.query(async ({ ctx }) =>
     pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
   ),
@@ -367,7 +386,7 @@ export const commerceRouter = router({
       const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
       if (input.month) params.set("month", input.month);
       return z
-        .object({ filename: z.string().regex(/^curva-abc-(clientes-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
+        .object({ filename: z.string().regex(/^curva-abc-(clientes-|categorias-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
         .parse(await read(ctx, `sales-orders/abc/export?${params}`));
     }),
   salesAbc: adminProcedure

@@ -21,6 +21,12 @@ export const productInput = z.object({
   minQuantity: z.number().int().min(0).max(1000000000),
   costCents: cents,
   saleCents: cents,
+  // ECOM-01/11: category and packaged weight (g) / package dimensions (mm).
+  categoryId: z.string().uuid().optional(),
+  weightGrams: z.number().int().min(1).max(1000000).optional(),
+  lengthMm: z.number().int().min(1).max(10000).optional(),
+  widthMm: z.number().int().min(1).max(10000).optional(),
+  heightMm: z.number().int().min(1).max(10000).optional(),
 });
 export const productSchema = productInput
   .omit({ expectedCurrency: true, parentSku: true })
@@ -40,8 +46,31 @@ export const productSchema = productInput
     active: z.boolean().default(true),
     version: z.number().int().min(0).default(0),
     binLocation: z.string().nullable().default(null),
+    categoryId: z.string().uuid().nullable().default(null),
+    weightGrams: z.number().int().positive().nullable().default(null),
+    lengthMm: z.number().int().positive().nullable().default(null),
+    widthMm: z.number().int().positive().nullable().default(null),
+    heightMm: z.number().int().positive().nullable().default(null),
     createdAt: z.string(),
   });
+
+// ECOM-01 — categorias de produto (lista plana por empresa).
+export const categoryName = z.string().trim().min(2).max(60).refine((v) => !/^[=+\-@]/.test(v), "Nome inválido");
+export const productCategorySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  active: z.boolean(),
+  version: z.number().int().min(0),
+  productCount: z.number().int().min(0).default(0),
+});
+export const productCategoriesSchema = z.array(productCategorySchema);
+export type ProductCategory = z.infer<typeof productCategorySchema>;
+export const productCategoryUpdateInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  name: categoryName.optional(),
+  active: z.boolean().optional(),
+});
 export const productsSchema = z.object({
   items: z.array(productSchema),
   total: z.number().int().min(0),
@@ -282,7 +311,7 @@ export const salesOrdersSchema = z.object({
   pages: z.number().int().positive(),
 });
 export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
-export const abcDimension = z.enum(["product", "customer"]);
+export const abcDimension = z.enum(["product", "customer", "category"]);
 export const abcSchema = z.object({
   month: z.string(),
   timezone: z.string(),
@@ -318,6 +347,7 @@ export const abcSchema = z.object({
     z.object({
       productId: z.string().uuid().nullable(),
       customerId: z.string().uuid().nullable().default(null),
+      categoryId: z.string().uuid().nullable().default(null),
       sku: z.string().nullable(),
       name: z.string(),
       orders: z.number().int().min(0).optional(),
@@ -759,6 +789,19 @@ export const pickingQueueSchema = z.array(
         })
       )
       .default([]),
+    // ECOM-11: estimate from catalog data (no carrier is called); null when the API predates it.
+    packageEstimate: z
+      .object({
+        units: z.number().int().min(0),
+        weightGrams: z.number().int().min(0).nullable(),
+        volumeCm3: z.number().int().min(0).nullable(),
+        maxSideMm: z.number().int().positive().nullable(),
+        complete: z.boolean(),
+        missingWeight: z.array(z.string()),
+        missingDimensions: z.array(z.string()),
+      })
+      .nullable()
+      .default(null),
   })
 );
 export type PickingQueue = z.infer<typeof pickingQueueSchema>;
@@ -774,6 +817,12 @@ export const productUpdateInput = z.object({
   saleCents: cents.optional(),
   active: z.boolean().optional(),
   binLocation: z.string().trim().max(32).regex(/^$|^[A-Za-z0-9][A-Za-z0-9./ -]*$/).optional(),
+  /** Empty string removes the category. */
+  categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  weightGrams: z.number().int().min(1).max(1000000).nullable().optional(),
+  lengthMm: z.number().int().min(1).max(10000).nullable().optional(),
+  widthMm: z.number().int().min(1).max(10000).nullable().optional(),
+  heightMm: z.number().int().min(1).max(10000).nullable().optional(),
 });
 
 // ECOM-06 — histórico de custo com vigência.
