@@ -37,6 +37,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
         data: {
           orgId, salesOrderId: o.id, productId: product.id, sku: "CABO", name: "Cabo", quantity,
           unitPriceCents: data.totalCents / quantity, unitCostCents: 100, totalCents: data.totalCents,
+          // Shipped orders shipped every unit (ECOM-11 CHECK returned <= shipped <= quantity).
+          shippedQuantity: data.status === "FULFILLED" ? quantity : 0,
         },
       });
       return o;
@@ -134,6 +136,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       expect(r.received).toEqual({ payments: 1, totalCents: 3000, refunds: 1, refundedCents: 400 });
       expect(r.returned).toEqual({ returns: 1, creditCents: 2000, sellableUnits: 1, damagedUnits: 1 });
       expect(r.purchasesReceived).toEqual({ receipts: 1, valueCents: 800 });
+      // Fixtures bypass the shipping path, so there are no Shipment rows: the metric reports zero, not an estimate.
+      expect(r.shipments).toEqual({ shipments: 0, units: 0 });
       expect(r.excludedOtherCurrencyOrders).toBe(1);
       const october = await service.insights(org, "2026-10", now);
       expect(october.registered).toEqual({ orders: 2, totalCents: 1111 });

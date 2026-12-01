@@ -37,7 +37,7 @@ export function stockValueCents(quantity: number, costCents: number, rawMaterial
  * ECOM-16 — Indicadores comerciais do mês civil da empresa, cada um com sua própria data de referência:
  * - registradas: pedidos não cancelados por `createdAt`;
  * - canceladas: por `canceledAt`;
- * - expedidas: por `fulfilledAt`;
+ * - expedidas: pedidos concluídos por `fulfilledAt`; envios (parciais ou totais) à parte por `shippedAt`;
  * - recebidas: pagamentos (`Payment.paidAt`) de cobranças originadas de pedidos de venda, e estornos à parte;
  * - devolvidas: devoluções por `createdAt`, com unidades vendáveis × avariadas;
  * - compras recebidas: recebimentos (`PurchaseReceipt.createdAt`).
@@ -62,7 +62,7 @@ export class CommercialInsightsService {
     }
     const { currency, timezone } = org;
     const period = { gte: range.start, lt: range.end };
-    const [registered, canceled, shipped, payments, refunds, returns, receipts, products, otherCurrency, abc] = await Promise.all([
+    const [registered, canceled, shipped, payments, refunds, returns, receipts, products, otherCurrency, abc, shipmentUnits, shipmentCount] = await Promise.all([
       this.db.salesOrder.findMany({
         where: { orgId, currency, status: { not: "CANCELED" }, createdAt: period },
         select: { createdAt: true, totalCents: true },
@@ -97,6 +97,11 @@ export class CommercialInsightsService {
       }),
       this.db.salesOrder.count({ where: { orgId, currency: { not: currency }, createdAt: period } }),
       this.salesOrders.abc(orgId, { month: range.month, metric: "revenue" }),
+      this.db.shipmentLine.aggregate({
+        where: { orgId, shipment: { orgId, shippedAt: period, salesOrder: { orgId, currency } } },
+        _sum: { quantity: true },
+      }),
+      this.db.shipment.count({ where: { orgId, shippedAt: period, salesOrder: { orgId, currency } } }),
     ]);
 
     const today = localDate(now, timezone);
@@ -132,6 +137,7 @@ export class CommercialInsightsService {
       definitions: {
         registered: "Pedidos não cancelados pela data de registro",
         shipped: "Pedidos expedidos pela data de expedição",
+        shipments: "Envios (parciais ou totais) pela data do envio; um pedido pode ter vários envios",
         received: "Pagamentos de cobranças de pedidos de venda pela data do pagamento",
         returned: "Devoluções pela data de registro; crédito sugerido, sem movimentação financeira automática",
         stock: "Fotografia atual do estoque ao custo registrado, fora do recorte do mês",
@@ -143,6 +149,7 @@ export class CommercialInsightsService {
         totalCents: shipped.reduce((s, o) => s + o.totalCents, 0),
         units: shipped.reduce((s, o) => s + o.lines.reduce((u, l) => u + l.quantity, 0), 0),
       },
+      shipments: { shipments: shipmentCount, units: shipmentUnits._sum.quantity ?? 0 },
       received: {
         payments: payments._count._all,
         totalCents: payments._sum.amountCents ?? 0,
