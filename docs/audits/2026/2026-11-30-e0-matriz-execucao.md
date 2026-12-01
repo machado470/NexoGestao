@@ -37,13 +37,13 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 03/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente e saúde da Outbox)
+## 3. Matriz ECOM-01–22 (atualizada em 05/12/2026, após os lotes ECOM-05/12/14/04/16/18/02/11/01/06/19, exportação ABC, ABC por cliente, saúde da Outbox, categorias e embalagem)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
-| ECOM-01 Catálogo | Parcial — **edição e situação novas em 02/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa com bloqueios (§14). Faltam peso/dimensões, categorias/marca, imagens, colunas configuráveis e modo básico/avançado | — |
+| ECOM-01 Catálogo | Parcial — **categorias, peso e dimensões novos em 05/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa com bloqueios (§14); categorias planas por empresa e embalagem (peso/medidas) com CHECKs no banco (§20). Faltam marca, imagens, hierarquia de categorias, colunas configuráveis e modo básico/avançado | — |
 | ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | — |
 | ECOM-03 Kits/insumos | Parcial | Kits com disponibilidade virtual e baixa idempotente; **neste lote kits reservam componentes em pedidos de venda de forma atômica**. Faltam custo pela soma, kit montado e prevenção de ciclos aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
@@ -52,11 +52,11 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-07 Pedidos de venda | Parcial | Ver §4; **expedição parcial por envios em 02/12 (§13)**. Faltam edição de pedido aberto e canais externos | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
-| ECOM-11 Logística | Parcial — **novo em 02/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13). Faltam etiquetas, integração com transportadoras, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
+| ECOM-11 Logística | Parcial — **estimativa de pacote em 05/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial — **dimensão cliente nova em 04/12** | Por produto e **por cliente** (§18), mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação cliente × produto, CSV por dimensão (§17–18). Faltam dimensões categoria, canal e anúncio | ECOM-01 (categorias), ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **dimensão categoria nova em 05/12** | Por produto, cliente (§18) e **categoria** (§20), mês civil, receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação com o total por produto, CSV por dimensão. Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **reposição explicável nova em 01/12** | Cobertura, prazo do fornecedor e quantidade sugerida com fórmula e entradas por item, sem compra automática (§11). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade, e estoque parado | ECOM-09 |
@@ -592,5 +592,61 @@ ativo) nem alertas ativos. Erros gravados antes da correção do sanitizador sã
 | 109 migrações aplicadas do zero; drift em banco novo, `integ_clean` e `nexo_dev` | Sem drift |
 | API (PostgreSQL 55439) | 242 suítes, 2065 testes |
 | Web | 154 arquivos, 1503 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 20. Categorias, embalagem e ABC por categoria (ECOM-01/11/15, 05/12/2026)
+
+Branch `claude/plano-mestre-catalog-categories-dimensions` sobre a `main` `7bc4244` (PR #1250). Migração aditiva
+`20261205090000_product_categories_dimensions`.
+
+**ECOM-01 — categorias.** `ProductCategory` plana por empresa (sem hierarquia nesta versão), reutilizando os padrões
+do catálogo: `@Roles("ADMIN")`, versão para concorrência otimista, auditoria `PRODUCT_CATEGORY_CREATED/UPDATED` na
+mesma transação. O nome normalizado (sem acento, maiúsculas, espaços simples) é único por empresa, então "Material
+Elétrico" e "material eletrico" não coexistem; a criação repetida com o mesmo nome devolve a mesma categoria
+(idempotente, inclusive sob concorrência). Sem exclusão: inativar preserva o histórico e bloqueia novas atribuições.
+`InventoryProduct.categoryId` usa FK composta `(categoryId, orgId)` — atribuir categoria de outra empresa é recusado
+pela API (404) e pelo banco. Atribuição na edição (auditada, com versão), na criação e na importação CSV (coluna
+`categoria` pelo nome; a importação nunca cria categorias). Variação sem categoria própria herda a do pai nos
+relatórios.
+
+**ECOM-01/11 — embalagem.** Peso bruto embalado em gramas e medidas da embalagem em milímetros, inteiros, com CHECKs
+no banco: 1 g a 1 t, 1 mm a 10 m e **dimensões todas ou nenhuma**. Pai (não é expedido) e matéria-prima (não é
+vendida) não têm dados de envio. A tela usa kg e cm e converte; o CSV usa `peso_g`, `comprimento_mm`, `largura_mm`,
+`altura_mm`. **Achado corrigido antes do commit:** a primeira versão do CHECK de dimensões aceitava medidas parciais,
+porque `NULL BETWEEN …` resulta em NULL e um CHECK com NULL é aceito; o teste que grava direto no banco expôs o erro e
+a condição passou a exigir `IS NOT NULL` explícito (migração ainda não publicada, corrigida no próprio arquivo).
+
+**ECOM-11 — estimativa de pacote.** A fila de separação devolve `packageEstimate` das unidades pendentes: peso,
+volume somado dos itens, maior lado, itens sem dados e `complete`. Kit sem embalagem própria usa os componentes.
+Nada é inventado: sem dados, peso e volume ficam nulos ("—") e os SKUs faltantes são listados. Nenhuma transportadora
+é chamada; é a base para cotação futura.
+
+**ECOM-15 — ABC por categoria.** `dimension=category` no mesmo `classifyAbc` (limites, mês, moeda, devoluções e custo
+histórico preservados). Agregação em SQL com o mesmo cuidado do §18 (join por chave primária, nomes após a
+agregação). "Produtos sem categoria" é uma linha à parte, sem classe; a conciliação prova categorias + sem categoria =
+total por produto nas três métricas. CSV `curva-abc-categorias-AAAA-MM-métrica.csv`.
+
+| Evidência | Resultado |
+|---|---|
+| `catalog-categories.postgres.spec.ts`: normalização, validação de embalagem, estimativa (kits, faltantes, sem dados); criação idempotente e concorrente, duplicata por acento, renomear/inativar com versão, auditoria, papéis (3 recusados), isolamento e FK composta; edição/criação com categoria e embalagem, CHECKs gravando direto no banco; CSV de importação/exportação; ABC por categoria com herança do pai, linha sem categoria, limites configuráveis e conciliação nas 3 métricas; estimativa na fila de separação | 9/9 |
+| BFF (`commerce.test.ts`): papéis, campos encaminhados sem `orgId`, limites, nome de arquivo e contrato da estimativa; `productPhysical.test.ts` (kg/cm ↔ g/mm) | 6 testes novos |
+| Navegador com dados fictícios: duplicata "material eletrico" recusada; dimensões parciais bloqueadas no formulário; cartão "Material elétrico · 120 g · 9 × 1,8 × 7,5 cm"; ABC de novembro: Material elétrico R$ 2.840,60 + sem categoria R$ 49,50 = R$ 2.890,10 (mesmo total por produto do §18); pedido com itens sem dados lista FITA-ISOL e INTERRUPTOR | Conferido; 0 px de rolagem em 36 combinações (ABC, separação e edição × 6 larguras × 2 temas) ([JSON](evidencias-categorias-dimensoes/responsividade-catalogo-categorias.json), [categorias](evidencias-categorias-dimensoes/categorias-modal-390.jpg), [embalagem](evidencias-categorias-dimensoes/product-edit-embalagem-390.jpg), [ABC escuro](evidencias-categorias-dimensoes/abc-category-dark-1440.jpg), [separação](evidencias-categorias-dimensoes/picking-estimate-light-1440.jpg), [dados faltantes](evidencias-categorias-dimensoes/picking-estimate-incompleto-390.jpg)) |
+
+**Limitações:** a curva usa a categoria **atual** do produto (não há foto da categoria na linha do pedido); recategorizar
+muda meses passados — documentado na própria tela. Categorias sem hierarquia e sem marca. O formulário de "Novo
+produto" ainda não tem os campos (a API e a importação aceitam; na tela, use Editar após criar). O volume é a soma dos
+itens, sem a caixa; não há cotação de frete nem cubagem por transportadora.
+**Rollback:** reverter os commits do lote; a migração é aditiva (colunas anuláveis e tabela nova). Para desfazer no
+banco: remover a FK e as colunas de `InventoryProduct` e a tabela `ProductCategory`.
+
+### Validação final do lote (05/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build | OK |
+| 110 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 243 suítes, 2074 testes |
+| Web | 155 arquivos, 1509 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
