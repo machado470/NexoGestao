@@ -916,3 +916,55 @@ export const priceHistorySchema = z.object({
 });
 export type PriceHistory = z.infer<typeof priceHistorySchema>;
 
+// ECOM-18 — estoque parado (análise explicável; datas, custos e valores ausentes ficam nulos).
+export const stockAgingInput = z.object({
+  days: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(180)]).default(90),
+  categoryId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
+  status: z.enum(["active", "inactive", "all"]).default("active"),
+  sort: z.enum(["days", "value"]).default("days"),
+  class: z.enum(["all", "STAGNANT", "NEVER_SOLD", "NEW"]).default("all"),
+});
+export const stockAgingSchema = z.object({
+  generatedAt: z.string(),
+  currency,
+  filters: z.object({
+    days: z.number().int(), status: z.string(), sort: z.string(), class: z.string(),
+    categoryId: z.string().uuid().nullable(), brandId: z.string().uuid().nullable(),
+  }),
+  summary: z.object({
+    stagnant: z.number().int().min(0),
+    neverSold: z.number().int().min(0),
+    new: z.number().int().min(0),
+    moving: z.number().int().min(0),
+    withoutAvailable: z.number().int().min(0),
+    immobilizedCents: z.number().int().min(0),
+    unknownCostProducts: z.number().int().min(0),
+  }),
+  rules: z.array(z.string()),
+  rows: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      kind: z.enum(["SIMPLE", "VARIANT"]),
+      active: z.boolean(),
+      category: z.string().nullable(),
+      brand: z.string().nullable(),
+      class: z.enum(["STAGNANT", "NEVER_SOLD", "NEW"]),
+      classLabel: z.string(),
+      daysWithoutSale: z.number().int().min(0).nullable(),
+      daysSinceCreated: z.number().int().min(0),
+      lastSaleAt: z.string().nullable(),
+      lastEntryAt: z.string().nullable(),
+      createdAt: z.string(),
+      available: z.number().int().positive(),
+      reserved: z.number().int().min(0),
+      damaged: z.number().int().min(0),
+      unitCostCents: cents.nullable(),
+      immobilizedCents: z.number().int().min(0).nullable(),
+    })
+  ),
+});
+export type StockAging = z.infer<typeof stockAgingSchema>;
+

@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { AppFiltersBar } from "@/components/internal-page-system";
 import type { CommercialInsights } from "@shared/commerce";
 import { ReadState, Workspace, money, muted, panel } from "./CommercePages";
+import { StockAgingSection } from "./StockAgingSection";
 
 const count = new Intl.NumberFormat("pt-BR");
 const linkClass =
   "inline-flex min-h-11 items-center text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]";
 
-function FlowTile({
+export function FlowTile({
   title,
   value,
   detail,
@@ -284,6 +285,7 @@ export function CommercialInsightsPage() {
           </>
         ) : null}
       </ReadState>
+      <StockAgingSection />
     </Workspace>
   );
 }

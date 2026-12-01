@@ -27,6 +27,8 @@ import {
   shipmentInput,
   pickingQueueSchema,
   kitCostSchema,
+  stockAgingInput,
+  stockAgingSchema,
   priceHistorySchema,
   productCategoriesSchema,
   productCategorySchema,
@@ -73,6 +75,13 @@ async function write(ctx: any, path: string, input: unknown) {
       body: JSON.stringify(input),
     })
   );
+}
+/** ECOM-18: only validated filters are forwarded (never an orgId). */
+function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
+  const params = new URLSearchParams({ days: String(input.days), status: input.status, sort: input.sort, class: input.class });
+  if (input.categoryId) params.set("categoryId", input.categoryId);
+  if (input.brandId) params.set("brandId", input.brandId);
+  return params.toString();
 }
 export const commerceRouter = router({
   products: adminProcedure
@@ -383,6 +392,14 @@ export const commerceRouter = router({
         await read(ctx, `products/${encodeURIComponent(input.productId)}/prices${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`)
       )
     ),
+  stockAging: adminProcedure.input(stockAgingInput).query(async ({ ctx, input }) =>
+    stockAgingSchema.parse(await read(ctx, `stock-aging?${stockAgingParams(input)}`))
+  ),
+  exportStockAging: adminProcedure.input(stockAgingInput).query(async ({ ctx, input }) =>
+    z
+      .object({ filename: z.string().regex(/^estoque-parado-(30|60|90|180)d\.csv$/), csv: z.string() })
+      .parse(await read(ctx, `stock-aging/export?${stockAgingParams(input)}`))
+  ),
   kitCost: adminProcedure
     .input(z.object({ kitId: z.string().uuid(), at: z.string().datetime().optional() }))
     .query(async ({ ctx, input }) =>

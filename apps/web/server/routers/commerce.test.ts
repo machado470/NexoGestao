@@ -597,3 +597,37 @@ describe("price history boundary (ECOM-06)", () => {
     await expect(caller.priceHistory({ productId, at: "ontem" })).rejects.toThrow();
   });
 });
+
+describe("stock aging boundary (ECOM-18)", () => {
+  const id = "2f3a4b5c-6d7e-4f8a-9b0c-1d2e3f4a5b6c";
+  const payload = {
+    generatedAt: "x", currency: "BRL",
+    filters: { days: 90, status: "active", sort: "value", class: "all", categoryId: id, brandId: null },
+    summary: { stagnant: 1, neverSold: 1, new: 0, moving: 2, withoutAvailable: 0, immobilizedCents: 5000, unknownCostProducts: 1 },
+    rules: ["r"],
+    rows: [
+      { productId: id, sku: "PARADO", name: "Parado", kind: "SIMPLE", active: true, category: null, brand: null, class: "STAGNANT", classLabel: "Parado", daysWithoutSale: 120, daysSinceCreated: 400, lastSaleAt: "2026-08-09T00:00:00Z", lastEntryAt: null, createdAt: "x", available: 10, reserved: 0, damaged: 0, unitCostCents: 500, immobilizedCents: 5000 },
+      { productId: id, sku: "NUNCA", name: "Nunca", kind: "SIMPLE", active: true, category: null, brand: null, class: "NEVER_SOLD", classLabel: "Sem vendas", daysWithoutSale: null, daysSinceCreated: 200, lastSaleAt: null, lastEntryAt: null, createdAt: "x", available: 5, reserved: 0, damaged: 0, unitCostCents: null, immobilizedCents: null },
+    ],
+  };
+  it("is ADMIN-only, forwards only validated filters and keeps missing values as null", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).stockAging({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(payload);
+    const r = await caller.stockAging({ days: 90, sort: "value", categoryId: id, orgId: "forged" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/stock-aging?days=90&status=active&sort=value&class=all&categoryId=${id}`);
+    expect(r.rows[1].immobilizedCents).toBeNull();
+    fetch.mockReset();
+    for (const bad of [{ days: 45 }, { status: "deleted" }, { sort: "name" }, { categoryId: "x" }, { class: "MOVING" }]) {
+      await expect(caller.stockAging(bad as any)).rejects.toThrow();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue({ ...payload, rows: [{ ...payload.rows[0], class: "MOVING" }] });
+    await expect(caller.stockAging({})).rejects.toThrow();
+    fetch.mockResolvedValue({ filename: "estoque-parado-90d.csv", csv: "x" });
+    expect((await caller.exportStockAging({ days: 90 })).filename).toBe("estoque-parado-90d.csv");
+    fetch.mockResolvedValue({ filename: "../x.csv", csv: "x" });
+    await expect(caller.exportStockAging({ days: 90 })).rejects.toThrow();
+  });
+});
