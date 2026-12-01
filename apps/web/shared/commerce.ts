@@ -938,8 +938,80 @@ export const kitCostSchema = z.object({
       lineCostCents: z.number().int().min(0).nullable(),
     })
   ),
+  // Revisão da composição vigente na data; existed=false quando o kit ainda não existia.
+  revision: z.object({ id: z.string().uuid(), version: z.number().int().positive() }).nullable().optional(),
+  existed: z.boolean().optional(),
 });
 export type KitCost = z.infer<typeof kitCostSchema>;
+
+// ECOM-03 — composição versionada do kit (revisões imutáveis; somente componentes simples).
+const kitRevisionSource = z.enum(["BASELINE", "CREATED", "EDIT"]);
+const kitInfo = z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), saleCents: cents, currency });
+export const kitCompositionSchema = z.object({
+  kit: kitInfo,
+  tracked: z.boolean(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      version: z.number().int().positive(),
+      source: kitRevisionSource,
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      actorUserId: z.string().nullable(),
+      effectiveAt: z.string(),
+      current: z.boolean(),
+      components: z.array(z.object({ productId: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive() })),
+    })
+  ),
+});
+export type KitComposition = z.infer<typeof kitCompositionSchema>;
+const kitEvaluation = z.object({
+  components: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      kind: z.string().nullable(),
+      active: z.boolean(),
+      unitCostCents: z.number().int().min(0).nullable(),
+      available: z.number().int(),
+    })
+  ),
+  totalCents: z.number().int().min(0).nullable(),
+  complete: z.boolean(),
+  unknownComponents: z.array(z.string()),
+  availableKits: z.number().int().min(0),
+});
+export const kitCompositionPreviewSchema = z.object({
+  kit: kitInfo,
+  currentVersion: z.number().int().positive(),
+  editable: z.boolean(),
+  changed: z.boolean(),
+  blockers: z.array(z.string()),
+  changes: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantityBefore: z.number().int().positive().nullable(),
+      quantityAfter: z.number().int().positive().nullable(),
+      change: z.enum(["ADDED", "REMOVED", "CHANGED", "UNCHANGED"]),
+    })
+  ),
+  before: kitEvaluation,
+  after: kitEvaluation,
+  policy: z.string(),
+});
+export type KitCompositionPreview = z.infer<typeof kitCompositionPreviewSchema>;
+export const kitCompositionInput = z.object({
+  kitId: z.string().uuid(),
+  expectedVersion: z.number().int().positive(),
+  components: z
+    .array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000_000) }))
+    .min(1)
+    .max(30),
+});
 
 // ECOM-06 — histórico de preço de venda com vigência.
 export const priceHistorySchema = z.object({
@@ -1067,6 +1139,8 @@ export const salesOrderEditPreviewSchema = z.object({
   ),
   totals: z.object({ before: editTotals, after: editTotals }),
   notes: z.object({ before: z.string().nullable(), after: z.string().nullable() }),
+  // Avisos não bloqueantes (ex.: kit mantido na composição registrada na venda).
+  notices: z.array(z.string()).default([]),
   policy: z.string(),
 });
 export type SalesOrderEditPreview = z.infer<typeof salesOrderEditPreviewSchema>;

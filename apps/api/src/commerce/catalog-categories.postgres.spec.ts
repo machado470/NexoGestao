@@ -126,6 +126,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await db.salesOrderLine.deleteMany({ where });
     await db.salesOrder.deleteMany({ where });
     await db.productImport.deleteMany({ where });
+    await db.kitCompositionRevisionComponent.deleteMany({ where });
+    await db.kitCompositionRevision.deleteMany({ where });
     await db.inventoryKitComponent.deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where: { ...where, kind: "VARIANT" } });
     await db.inventoryProduct.deleteMany({ where });

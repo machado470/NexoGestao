@@ -72,7 +72,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const where = { orgId: { in: [org, foreign] } };
     for (const model of [
       "auditEvent", "stockMovement", "stockReservation", "salesOrderLine", "salesOrder", "productCostRevision", "purchaseReceiptLine", "purchaseReceipt",
-      "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "inventoryKitComponent",
+      "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent",
     ]) await (db as any)[model].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where });
     await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } });
@@ -133,9 +133,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     // History: the first sale keeps 1500; the breakdown at the earlier instant also reports 1500.
     expect((await db.salesOrderLine.findFirstOrThrow({ where: { salesOrderId: before.id } })).unitCostCents).toBe(1500);
     expect((await api(`${p.kit.id}/kit-cost?at=${encodeURIComponent(instantBefore.toISOString())}`).expect(200)).body.totalCents).toBe(1500);
-    // Before any component had a cost record, the kit cost at that date is unknown, not zero.
+    // Before the kit existed there is no composition (and no cost) to report.
     const ancient = (await api(`${p.kit.id}/kit-cost?at=2000-01-01T00:00:00Z`).expect(200)).body;
-    expect(ancient).toMatchObject({ complete: false, unknownComponents: ["BRINDE", "CABO", "PLUGUE"] });
+    // ECOM-03: the kit was created after that date, so it did not exist then (no invented composition).
+    expect(ancient).toMatchObject({ complete: false, existed: false, components: [], totalCents: null });
     // Odd weighted average: 3 units at 101 over 20 at 550 → rounded component cost; the kit multiplies it exactly.
     await receive(p.plugue, 3, 101);
     const plugueCost = (await db.inventoryProduct.findUniqueOrThrow({ where: { id: p.plugue.id } })).costCents;

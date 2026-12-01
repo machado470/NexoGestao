@@ -577,6 +577,39 @@ describe("kit cost boundary (ECOM-03)", () => {
   });
 });
 
+describe("kit composition boundary (ECOM-03)", () => {
+  const kitId = "2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b";
+  const compId = "3f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c";
+  const kit = { id: kitId, sku: "KIT", name: "Kit", saleCents: 2000, currency: "BRL" };
+  const history = {
+    kit, tracked: true,
+    revisions: [{ id: kitId, version: 2, source: "EDIT", sourceLabel: "Alteração de composição", reason: null, actorUserId: null, effectiveAt: "2026-12-01T00:00:00Z", current: true, components: [{ productId: compId, sku: "A", name: "A", quantity: 2 }] }],
+  };
+  const evaluation = { components: [{ productId: compId, sku: "A", name: "A", quantity: 2, kind: "SIMPLE", active: true, unitCostCents: null, available: 5 }], totalCents: 0, complete: false, unknownComponents: ["A"], availableKits: 2 };
+  const preview = { kit, currentVersion: 2, editable: true, changed: true, blockers: [], changes: [{ productId: compId, sku: "A", name: "A", quantityBefore: 1, quantityAfter: 2, change: "CHANGED" }], before: evaluation, after: evaluation, policy: "p" };
+  it("is ADMIN-only, never sends orgId, keeps unknown cost as null and rejects unknown sources", async () => {
+    await expect(commerceRouter.createCaller(context("MANAGER")).kitComposition({ kitId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(commerceRouter.createCaller(context("STAFF")).editKitComposition({ kitId, expectedVersion: 1, entryKey: "kc-12345678", components: [{ productId: compId, quantity: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(history);
+    expect((await caller.kitComposition({ kitId })).revisions[0].current).toBe(true);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${kitId}/composition`);
+    fetch.mockResolvedValue(preview);
+    const r = await caller.previewKitComposition({ kitId, expectedVersion: 2, components: [{ productId: compId, quantity: 2 }] });
+    expect(r.after.components[0].unitCostCents).toBeNull();
+    expect(fetch.mock.calls[1][1]).toBe(`/commerce/products/${kitId}/composition/preview`);
+    expect(Object.keys(JSON.parse(fetch.mock.calls[1][2]!.body as string)).sort()).toEqual(["components", "expectedVersion"]);
+    fetch.mockResolvedValue(history);
+    await caller.editKitComposition({ kitId, expectedVersion: 2, entryKey: "kc-12345678", reason: " Troca ", components: [{ productId: compId, quantity: 2 }] });
+    expect(fetch.mock.calls[2][1]).toBe(`/commerce/products/${kitId}/composition`);
+    fetch.mockResolvedValue({ ...history, revisions: [{ ...history.revisions[0], source: "IMPORTED" }] });
+    await expect(caller.kitComposition({ kitId })).rejects.toThrow();
+    await expect(caller.previewKitComposition({ kitId, expectedVersion: 2, components: [] })).rejects.toThrow();
+    await expect(caller.previewKitComposition({ kitId, expectedVersion: 2, components: [{ productId: compId, quantity: 0 }] })).rejects.toThrow();
+  });
+});
+
 describe("price history boundary (ECOM-06)", () => {
   const productId = "1e2f3a4b-5c6d-4e7f-9a8b-9c0d1e2f3a4b";
   const payload = {

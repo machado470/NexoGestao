@@ -87,6 +87,35 @@ export async function currentKitCosts(db: Db, orgId: string, kitIds: string[]) {
   return result;
 }
 
+/**
+ * ECOM-03 — cost of specific composition revisions (immutable components) with the components' CURRENT cost; used
+ * when a sale records the revision it reserved, so demand and cost come from the same composition.
+ */
+export async function revisionKitCosts(db: Db, orgId: string, revisions: Map<string, string>) {
+  const result = new Map<string, ReturnType<typeof sumKitCost> & { components: KitComponentCost[] }>();
+  const revisionIds = [...new Set(revisions.values())];
+  if (!revisionIds.length) return result;
+  const rows = await db.$queryRaw<Array<{ revisionId: string; componentId: string; quantity: number; sku: string; name: string; costCents: number; known: boolean }>>`
+    SELECT rc."revisionId", rc."componentId", rc.quantity, c.sku, c.name, c."costCents", "nexo_product_cost_known"(c."orgId", c.id) AS known
+    FROM "KitCompositionRevisionComponent" rc
+    JOIN "InventoryProduct" c ON c.id = rc."componentId" AND c."orgId" = rc."orgId"
+    WHERE rc."orgId" = ${orgId} AND rc."revisionId" IN (${Prisma.join(revisionIds)})
+    ORDER BY rc."revisionId", c.sku`;
+  const byRevision = new Map<string, KitComponentCost[]>();
+  for (const r of rows) {
+    const unit = r.known ? r.costCents : null;
+    byRevision.set(r.revisionId, [...(byRevision.get(r.revisionId) ?? []), {
+      componentId: r.componentId, sku: r.sku, name: r.name, quantity: r.quantity,
+      unitCostCents: unit, lineCostCents: unit === null ? null : safeProduct(unit, r.quantity),
+    }]);
+  }
+  for (const [kitId, revisionId] of revisions) {
+    const components = byRevision.get(revisionId) ?? [];
+    result.set(kitId, { ...sumKitCost(components), components });
+  }
+  return result;
+}
+
 function safeProduct(a: number, b: number) {
   const value = BigInt(a) * BigInt(b);
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null;
@@ -109,11 +138,29 @@ export class KitCostService {
     }
     const instant = new Date(at);
     if (Number.isNaN(instant.getTime())) throw new BadRequestException("Data inválida.");
-    const components = await this.db.inventoryKitComponent.findMany({
+    // ECOM-03: composition in effect at the date (revision with effectiveAt <= date). Before the BASELINE the
+    // composition was immutable, so the baseline applies; a kit CREATED after the date did not exist then.
+    const revisionsOfKit = await this.db.kitCompositionRevision.findMany({
       where: { orgId, kitId },
-      select: { quantity: true, component: { select: { id: true, sku: true, name: true } } },
-      orderBy: { component: { sku: "asc" } },
+      orderBy: { version: "desc" },
+      select: { id: true, version: true, source: true, effectiveAt: true },
     });
+    const inEffect = revisionsOfKit.find((r) => r.effectiveAt <= instant)
+      ?? (revisionsOfKit.at(-1)?.source === "BASELINE" ? revisionsOfKit.at(-1) : undefined);
+    if (revisionsOfKit.length && !inEffect) {
+      return { kit, at: instant.toISOString(), totalCents: null, complete: false, unknownComponents: [], fitsSaleLine: false, components: [], marginCents: null, revision: null, existed: false };
+    }
+    const components = inEffect
+      ? (await this.db.kitCompositionRevisionComponent.findMany({
+          where: { orgId, revisionId: inEffect.id },
+          select: { quantity: true, component: { select: { id: true, sku: true, name: true } } },
+          orderBy: { component: { sku: "asc" } },
+        }))
+      : await this.db.inventoryKitComponent.findMany({
+          where: { orgId, kitId },
+          select: { quantity: true, component: { select: { id: true, sku: true, name: true } } },
+          orderBy: { component: { sku: "asc" } },
+        });
     const revisions = await this.db.productCostRevision.findMany({
       where: { orgId, productId: { in: components.map((c) => c.component.id) }, effectiveAt: { lte: instant } },
       select: { productId: true, costCents: true, effectiveAt: true, sequence: true, source: true },
@@ -129,7 +176,7 @@ export class KitCostService {
       };
     });
     const sum = sumKitCost(list);
-    return { kit, at: instant.toISOString(), ...sum, components: list, marginCents: null };
+    return { kit, at: instant.toISOString(), ...sum, components: list, marginCents: null, revision: inEffect ? { id: inEffect.id, version: inEffect.version } : null, existed: true };
   }
 }
 

@@ -21,7 +21,8 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
-import { currentKitCosts } from "./kit-cost";
+import { revisionKitCosts, currentKitCosts } from "./kit-cost";
+import { latestKitRevisions, lineParts, lockKitRevisions } from "./kit-revisions";
 import { SalesOrdersService } from "./sales-orders";
 
 const INT_MAX = 2147483647;
@@ -97,7 +98,6 @@ export class SalesOrderEditService {
       where: { orgId, id: { in: [...new Set([...ids, ...current.map((l) => l.productId)])] } },
       select: {
         id: true, sku: true, name: true, kind: true, active: true, currency: true, saleCents: true, costCents: true,
-        kitComponents: { select: { componentId: true, quantity: true }, orderBy: { componentId: "asc" } },
       },
     });
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -108,7 +108,6 @@ export class SalesOrderEditService {
         throw new BadRequestException("Use apenas produtos simples, variações ou kits desta empresa.");
       }
       if (product.currency !== order.currency) throw new ConflictException(`O produto ${product.sku} está em outra moeda.`);
-      if (product.kind === "KIT" && !product.kitComponents.length) throw new BadRequestException(`O kit ${product.sku} não possui componentes.`);
       const before = currentByProduct.get(l.productId) ?? null;
       if (!product.active && (!before || l.quantity > before.quantity)) {
         throw new ConflictException(`O produto ${product.sku} está inativo: não pode ser adicionado nem ter a quantidade aumentada.`);
@@ -118,6 +117,21 @@ export class SalesOrderEditService {
       if (!Number.isSafeInteger(totalCents) || totalCents > INT_MAX) throw new BadRequestException(`O total do item ${product.sku} excede o limite permitido.`);
       return { product, before, quantity: l.quantity, unitPriceCents, totalCents };
     });
+    // ECOM-03: a kept kit line keeps the composition revision of the original sale; a new kit line takes the current one.
+    const kitIds = next.filter((l) => l.product.kind === "KIT").map((l) => l.product.id);
+    const latest = await latestKitRevisions(db, orgId, kitIds);
+    const revisionOf = (l: (typeof next)[number]) => (l.before ? l.before.kitRevisionId : latest.get(l.product.id)?.id ?? null);
+    const partsOf = await lineParts(db, orgId, next.map((l) => ({ productId: l.product.id, kind: l.product.kind, kitRevisionId: revisionOf(l) })));
+    const notices: string[] = [];
+    for (const l of next.filter((l) => l.product.kind === "KIT")) {
+      if (!partsOf({ productId: l.product.id, kind: "KIT", kitRevisionId: revisionOf(l) }, 1).length) throw new BadRequestException(`O kit ${l.product.sku} não possui componentes.`);
+      if (l.before && l.before.kitRevisionId && latest.get(l.product.id) && l.before.kitRevisionId !== latest.get(l.product.id)!.id) {
+        notices.push(`${l.product.sku} mantém a composição registrada na venda; para usar a composição atual, remova e inclua o kit novamente.`);
+      }
+    }
+    const newKitRevisions = new Map(
+      next.filter((l) => !l.before && l.product.kind === "KIT" && latest.has(l.product.id)).map((l) => [l.product.id, latest.get(l.product.id)!.id]),
+    );
     const removed = current.filter((l) => !ids.includes(l.productId));
     const subtotalCents = next.reduce((n, l) => n + l.totalCents, 0);
     if (subtotalCents > INT_MAX) throw new BadRequestException("O total do pedido excede o limite permitido.");
@@ -130,7 +144,7 @@ export class SalesOrderEditService {
     // Stock demand by stock product, from the active reservations (the authority) to the new lines.
     const newDemand = new Map<string, number>();
     for (const l of next) {
-      const parts = l.product.kind === "KIT" ? l.product.kitComponents.map((c) => [c.componentId, c.quantity * l.quantity] as const) : [[l.product.id, l.quantity] as const];
+      const parts = partsOf({ productId: l.product.id, kind: l.product.kind, kitRevisionId: revisionOf(l) }, l.quantity);
       for (const [pid, q] of parts) newDemand.set(pid, (newDemand.get(pid) ?? 0) + q);
     }
     const reserved = await db.stockReservation.groupBy({
@@ -177,8 +191,9 @@ export class SalesOrderEditService {
         after: { subtotalCents, discountCents, shippingCents: order.shippingCents, totalCents },
       },
       notes: { before: order.notes, after: notes },
-      policy: "Itens mantidos preservam custo e categoria registrados na venda original; itens novos registram os valores atuais.",
-      internal: { next, removed },
+      notices,
+      policy: "Itens mantidos preservam custo, categoria e composição de kit registrados na venda original; itens novos registram os valores atuais.",
+      internal: { next, removed, newKitRevisions },
     };
   }
 
@@ -228,7 +243,7 @@ export class SalesOrderEditService {
         if (!plan.editable) throw new ConflictException(`${plan.blockers.join(" ")} Nada foi alterado.`);
         if (!plan.changed) throw new BadRequestException("Nenhuma alteração para salvar.");
         const toVersion = order.version + 1;
-        const { next, removed } = plan.internal;
+        const { next, removed, newKitRevisions } = plan.internal;
 
         // Lines: remove, update kept ones (snapshots preserved), insert new ones (current cost; triggers record the rest).
         if (removed.length) await tx.salesOrderLine.deleteMany({ where: { orgId, salesOrderId: id, id: { in: removed.map((l) => l.id) } } });
@@ -239,7 +254,12 @@ export class SalesOrderEditService {
           });
         }
         const added = next.filter((l) => !l.before);
-        const kitCosts = await currentKitCosts(tx, orgId, added.filter((l) => l.product.kind === "KIT").map((l) => l.product.id));
+        // New kit lines: lock the kits and confirm the revision used in the plan is still current (ECOM-03).
+        await lockKitRevisions(tx, orgId, newKitRevisions);
+        const kitCosts = new Map([
+          ...(await currentKitCosts(tx, orgId, added.filter((l) => l.product.kind === "KIT" && !newKitRevisions.has(l.product.id)).map((l) => l.product.id))),
+          ...(await revisionKitCosts(tx, orgId, newKitRevisions)),
+        ]);
         for (const l of added) {
           const cost = l.product.kind === "KIT" ? kitCosts.get(l.product.id)! : null;
           if (cost && !cost.fitsSaleLine) throw new BadRequestException(`O custo do kit ${l.product.sku} excede o limite permitido.`);
@@ -247,6 +267,7 @@ export class SalesOrderEditService {
             data: {
               orgId, salesOrderId: id, productId: l.product.id, sku: l.product.sku, name: l.product.name, quantity: l.quantity,
               unitPriceCents: l.unitPriceCents, unitCostCents: cost ? cost.totalCents! : l.product.costCents, totalCents: l.totalCents,
+              kitRevisionId: l.product.kind === "KIT" ? (newKitRevisions.get(l.product.id) ?? null) : null,
             },
           });
         }

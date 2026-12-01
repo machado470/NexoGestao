@@ -200,6 +200,11 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
               ) : !p.changed ? (
                 <p role="status">Nenhuma alteração em relação ao pedido atual.</p>
               ) : null}
+              {p.notices.length ? (
+                <ul role="note" aria-label="Avisos" className="list-disc space-y-1 rounded-xl border border-[var(--border-subtle)] p-3 pl-8">
+                  {p.notices.map(n => <li key={n} className="break-words">{n}</li>)}
+                </ul>
+              ) : null}
               <section aria-label="Itens alterados" className="space-y-2">
                 <h3 className="font-medium">Itens</h3>
                 <ul className="space-y-2">

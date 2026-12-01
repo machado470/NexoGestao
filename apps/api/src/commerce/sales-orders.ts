@@ -1,5 +1,6 @@
 import { packageEstimate } from "./product-physical";
-import { currentKitCosts } from "./kit-cost";
+import { currentKitCosts, revisionKitCosts } from "./kit-cost";
+import { latestKitRevisions, lineParts, lockKitRevisions } from "./kit-revisions";
 import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -390,7 +391,13 @@ export class SalesOrdersService {
     if (products.some((product) => product.currency !== org.currency)) {
       throw new ConflictException("Há produtos registrados em outra moeda. Revise o cadastro.");
     }
-    if (products.some((product) => product.kind === "KIT" && !product.kitComponents.length)) {
+    // ECOM-03: demand and cost come from the CURRENT REVISION of each kit (immutable components), checked again
+    // under lock inside the transaction; the sale line records that revision.
+    const kitIds = products.filter((p) => p.kind === "KIT").map((p) => p.id);
+    const kitRevisions = await latestKitRevisions(this.db, orgId, kitIds);
+    const expectedRevisions = new Map(kitIds.filter((k) => kitRevisions.has(k)).map((k) => [k, kitRevisions.get(k)!.id]));
+    const partsOf = await lineParts(this.db, orgId, products.map((p) => ({ productId: p.id, kind: p.kind, kitRevisionId: kitRevisions.get(p.id)?.id ?? null })));
+    if (products.some((product) => product.kind === "KIT" && !partsOf({ productId: product.id, kind: "KIT", kitRevisionId: kitRevisions.get(product.id)?.id ?? null }, 1).length)) {
       throw new BadRequestException("Um dos kits não possui componentes.");
     }
     if (customerId) {
@@ -404,7 +411,9 @@ export class SalesOrdersService {
     // ECOM-03: a kit line records the cost of its composition at the time of sale (one consistent read of
     // the components' costs); later cost changes never alter it. Unknown component costs count as zero here,
     // exactly as a simple product with unknown cost — the kit-cost endpoint flags them as incomplete.
-    const kitCosts = await currentKitCosts(this.db, orgId, products.filter((p) => p.kind === "KIT").map((p) => p.id));
+    const revisionCosts = await revisionKitCosts(this.db, orgId, expectedRevisions);
+    const fallbackCosts = await currentKitCosts(this.db, orgId, kitIds.filter((k) => !expectedRevisions.has(k)));
+    const kitCosts = new Map([...fallbackCosts, ...revisionCosts]);
     for (const [kitId, cost] of kitCosts) {
       if (!cost.fitsSaleLine) {
         throw new BadRequestException(`O custo do kit ${byId.get(kitId)?.sku ?? ""} excede o limite permitido.`);
@@ -425,6 +434,7 @@ export class SalesOrdersService {
         quantity: line.quantity,
         unitPriceCents,
         unitCostCents: product.kind === "KIT" ? kitCosts.get(product.id)!.totalCents! : product.costCents,
+        kitRevisionId: product.kind === "KIT" ? (expectedRevisions.get(product.id) ?? null) : null,
         totalCents,
       };
     });
@@ -440,10 +450,7 @@ export class SalesOrdersService {
     const demand = new Map<string, number>();
     for (const line of input.lines) {
       const product = byId.get(line.productId)!;
-      const parts =
-        product.kind === "KIT"
-          ? product.kitComponents.map((c) => [c.componentId, c.quantity * line.quantity] as const)
-          : [[product.id, line.quantity] as const];
+      const parts = partsOf({ productId: product.id, kind: product.kind, kitRevisionId: kitRevisions.get(product.id)?.id ?? null }, line.quantity);
       for (const [productId, quantity] of parts) {
         const next = (demand.get(productId) ?? 0) + quantity;
         if (next > INT_MAX) throw new BadRequestException("Quantidade excede o limite do estoque.");
@@ -454,6 +461,7 @@ export class SalesOrdersService {
 
     try {
       return await this.db.$transaction(async (tx) => {
+        await lockKitRevisions(tx, orgId, expectedRevisions);
         const order = await tx.salesOrder.create({
           data: {
             orgId,
@@ -549,10 +557,12 @@ export class SalesOrdersService {
     if (new Set(ids).size !== ids.length) throw new BadRequestException("Informe cada item uma única vez.");
     const orderLines = await tx.salesOrderLine.findMany({
       where: { orgId, salesOrderId: id, id: { in: ids } },
-      include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+      include: { product: { select: { kind: true } } },
       orderBy: { id: "asc" },
     });
     if (orderLines.length !== ids.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+    // ECOM-03: a kit ships the components of the revision recorded on its line (the ones reserved at sale time).
+    const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
     const quantityOf = new Map(lines.map((l) => [l.orderLineId, l.quantity]));
     const demand = new Map<string, number>();
     for (const line of orderLines) {
@@ -562,10 +572,7 @@ export class SalesOrdersService {
         WHERE id = ${line.id} AND "orgId" = ${orgId} AND "shippedQuantity" + ${quantity}::integer <= quantity
       `;
       if (!changed) throw new ConflictException(`O envio de ${line.sku} excede o saldo a enviar. Nada foi registrado.`);
-      const parts =
-        line.product.kind === "KIT"
-          ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * quantity] as const)
-          : [[line.productId, quantity] as const];
+      const parts = partsOf({ productId: line.productId, kind: line.product.kind, kitRevisionId: line.kitRevisionId }, quantity);
       for (const [productId, units] of parts) demand.set(productId, (demand.get(productId) ?? 0) + units);
     }
     const shipment = await tx.shipment.create({
@@ -695,6 +702,20 @@ export class SalesOrdersService {
           orderBy: { sku: "asc" },
           select: {
             id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+            // ECOM-03: the composition recorded on the sale line is what must be picked.
+            kitRevision: {
+              select: {
+                components: {
+                  orderBy: { component: { sku: "asc" } },
+                  select: {
+                    quantity: true,
+                    component: {
+                      select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
+                    },
+                  },
+                },
+              },
+            },
             product: {
               select: {
                 barcode: true, kind: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
@@ -720,7 +741,7 @@ export class SalesOrdersService {
         const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
           weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
         });
-        const mapped = lines.map(({ product, ...line }) => ({
+        const mapped = lines.map(({ product, kitRevision, ...line }) => ({
           ...line,
           barcode: product.barcode,
           kind: product.kind,
@@ -728,7 +749,7 @@ export class SalesOrdersService {
           ...physical(product),
           pending: line.quantity - line.shippedQuantity,
           components: product.kind === "KIT"
-            ? product.kitComponents.map((c) => ({
+            ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
                 productId: c.component.id, sku: c.component.sku, name: c.component.name,
                 barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
                 ...physical(c.component),
@@ -893,10 +914,12 @@ export class SalesOrdersService {
         const lineIds = [...new Set(input.lines.map((l) => l.orderLineId))];
         const orderLines = await tx.salesOrderLine.findMany({
           where: { orgId, salesOrderId: id, id: { in: lineIds } },
-          include: { product: { select: { kind: true, kitComponents: { orderBy: { componentId: "asc" } } } } },
+          include: { product: { select: { kind: true } } },
           orderBy: { id: "asc" },
         });
         if (orderLines.length !== lineIds.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+        // ECOM-03: a returned kit gives back the components of the revision actually sold and shipped.
+        const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
         const byLine = new Map(orderLines.map((l) => [l.id, l]));
         for (const line of orderLines) {
           const quantity = input.lines.filter((l) => l.orderLineId === line.id).reduce((sum, l) => sum + l.quantity, 0);
@@ -929,10 +952,7 @@ export class SalesOrdersService {
         const restock = new Map<string, number>();
         for (const l of lines) {
           const line = byLine.get(l.orderLineId)!;
-          const parts =
-            line.product.kind === "KIT"
-              ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * l.quantity] as const)
-              : [[line.productId, l.quantity] as const];
+          const parts = partsOf({ productId: line.productId, kind: line.product.kind, kitRevisionId: line.kitRevisionId }, l.quantity);
           for (const [productId, quantity] of parts) {
             const key = `${productId}|${l.condition}`;
             restock.set(key, (restock.get(key) ?? 0) + quantity);

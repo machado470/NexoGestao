@@ -27,6 +27,9 @@ import {
   shipmentInput,
   pickingQueueSchema,
   kitCostSchema,
+  kitCompositionSchema,
+  kitCompositionPreviewSchema,
+  kitCompositionInput,
   salesOrderEditInput,
   salesOrderEditPreviewSchema,
   stockAgingInput,
@@ -420,6 +423,26 @@ export const commerceRouter = router({
       kitCostSchema.parse(
         await read(ctx, `products/${encodeURIComponent(input.kitId)}/kit-cost${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`)
       )
+    ),
+  kitComposition: adminProcedure
+    .input(z.object({ kitId: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      kitCompositionSchema.parse(await read(ctx, `products/${encodeURIComponent(input.kitId)}/composition`))
+    ),
+  previewKitComposition: adminProcedure
+    .input(kitCompositionInput)
+    .mutation(async ({ ctx, input: { kitId, ...input } }) =>
+      kitCompositionPreviewSchema.parse(await write(ctx, `products/${encodeURIComponent(kitId)}/composition/preview`, input))
+    ),
+  editKitComposition: adminProcedure
+    .input(
+      kitCompositionInput.extend({
+        entryKey: z.string().min(8).max(100),
+        reason: z.string().trim().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input: { kitId, ...input } }) =>
+      kitCompositionSchema.parse(await write(ctx, `products/${encodeURIComponent(kitId)}/composition`, input))
     ),
   costHistory: adminProcedure
     .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))

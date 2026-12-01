@@ -42,6 +42,7 @@ import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
+import { KitCompositionButton } from "./KitCompositionEditor";
 import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
@@ -578,6 +579,7 @@ export function InventoryPage() {
                         <div className="flex flex-wrap gap-2 justify-self-start">
                           <EditProductButton product={p} onSaved={saved} />
                           <KitCostButton product={p} />
+                          <KitCompositionButton product={p} onSaved={saved} />
                         </div>
                       </div>
                     ) : (

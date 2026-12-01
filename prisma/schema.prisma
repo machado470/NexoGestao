@@ -28,6 +28,8 @@ model Organization {
   salesOrderEdits SalesOrderEdit[]
   productCostRevisions ProductCostRevision[]
   productPriceRevisions ProductPriceRevision[]
+  kitCompositionRevisions KitCompositionRevision[]
+  kitCompositionRevisionComponents KitCompositionRevisionComponent[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
   id                           String                        @id @default(uuid())
@@ -1520,6 +1522,9 @@ model InventoryProduct {
   heightMm    Int?
   costRevisions ProductCostRevision[]
   priceRevisions ProductPriceRevision[]
+  /// ECOM-03: revisões da composição (quando o produto é kit) e participações como componente em revisões.
+  kitRevisions KitCompositionRevision[]
+  kitRevisionComponents KitCompositionRevisionComponent[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1927,6 +1932,10 @@ model SalesOrderLine {
   /// Integridade de margem: o custo da linha era conhecido na venda (gravado por trigger no INSERT, imutável).
   /// false = custo desconhecido; a margem dessa linha não é calculada como se o custo fosse zero.
   unitCostKnown    Boolean        @default(false)
+  /// ECOM-03: revisão de composição do kit vendida nesta linha (gravada por trigger no INSERT, imutável).
+  /// Reserva, envio, devolução e custo da linha usam esta revisão, nunca a composição atual.
+  kitRevisionId    String?
+  kitRevision      KitCompositionRevision? @relation(fields: [kitRevisionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   category         ProductCategory? @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   shipmentLines  ShipmentLine[]
   org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -2221,6 +2230,52 @@ model ShipmentLine {
 }
 
 /// ECOM-06 — origem de uma revisão de preço de venda.
+/// ECOM-03 — origem de uma revisão de composição de kit.
+enum KitCompositionSource {
+  BASELINE
+  CREATED
+  EDIT
+}
+
+/// ECOM-03 — histórico imutável da composição dos kits. A revisão vigente é a de maior versão; InventoryKitComponent
+/// é a cópia materializada dela (verificada no commit por constraint trigger). Vigência carimbada pelo banco.
+model KitCompositionRevision {
+  id          String               @id @default(uuid())
+  orgId       String
+  kitId       String
+  version     Int
+  source      KitCompositionSource
+  /// Idempotência das edições (nulo em baseline e criação).
+  entryKey    String?
+  requestHash String?
+  reason      String?
+  actorUserId String?
+  effectiveAt DateTime             @default(now())
+  createdAt   DateTime             @default(now())
+  org         Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kit         InventoryProduct     @relation(fields: [kitId, orgId], references: [id, orgId], onDelete: Restrict)
+  components  KitCompositionRevisionComponent[]
+  salesOrderLines SalesOrderLine[]
+
+  @@unique([kitId, version])
+  @@unique([id, orgId])
+  @@unique([orgId, entryKey])
+  @@index([orgId, kitId, effectiveAt])
+}
+
+model KitCompositionRevisionComponent {
+  orgId       String
+  revisionId  String
+  componentId String
+  quantity    Int
+  org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  revision    KitCompositionRevision @relation(fields: [revisionId, orgId], references: [id, orgId], onDelete: Restrict)
+  component   InventoryProduct       @relation(fields: [componentId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@id([revisionId, componentId])
+  @@index([orgId, componentId])
+}
+
 enum ProductPriceSource {
   BASELINE
   CREATED
