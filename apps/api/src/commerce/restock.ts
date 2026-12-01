@@ -45,7 +45,7 @@ export function computeRestock(input: RestockInput) {
   const reasons: string[] = [];
   reasons.push(
     demand > 0
-      ? `Consumo de ${demand} un. em ${input.windowDays} dias (média ${round(dailyAverage)} un./dia).`
+      ? `Consumo de ${demand} un. em ${input.windowDays} dias (média ${br(dailyAverage)} un./dia).`
       : `Sem consumo nos últimos ${input.windowDays} dias.`,
   );
   reasons.push(`Disponível ${available} un. (${input.onHand} vendável − ${input.reservedQuantity} reservado).`);
@@ -57,12 +57,14 @@ export function computeRestock(input: RestockInput) {
   );
   if (input.minQuantity) reasons.push(`Estoque mínimo: ${input.minQuantity} un.`);
   reasons.push(
-    `Alvo ${target} un. = ⌈${round(dailyAverage)} × (${leadTime} + ${input.reviewDays})⌉ + ${input.minQuantity}.`,
+    `Alvo ${target} un. = ⌈${br(dailyAverage)} × (${leadTime} + ${input.reviewDays})⌉ + ${input.minQuantity}.`,
   );
   return { available, dailyAverage: round(dailyAverage), coverageDays, target, suggestedQuantity, status, reasons };
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+/** Explanatory texts are in Portuguese: use the pt-BR decimal separator. */
+const br = (value: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(round(value));
 const urgency: Record<RestockStatus, number> = { RUPTURE: 0, BELOW_LEAD_TIME: 1, BELOW_MINIMUM: 2, OK: 3, NO_DEMAND: 4 };
 
 @Injectable()

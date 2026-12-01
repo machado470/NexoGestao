@@ -9,6 +9,7 @@ describe("computeRestock", () => {
     // 1 un./day × (5 + 7) = 12 → 12 − 10 = 2
     expect(r).toMatchObject({ available: 10, dailyAverage: 1, coverageDays: 10, target: 12, suggestedQuantity: 2, status: "OK" });
     expect(r.reasons.at(-1)).toBe("Alvo 12 un. = ⌈1 × (5 + 7)⌉ + 0.");
+    expect(computeRestock({ ...base, demandUnits: 37 }).reasons[0]).toBe("Consumo de 37 un. em 30 dias (média 1,23 un./dia).");
     expect(computeRestock({ ...base, openPurchaseUnits: 5 }).suggestedQuantity).toBe(0);
   });
   it("classifies rupture, short coverage, minimum and no demand", () => {
