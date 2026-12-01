@@ -68,6 +68,10 @@ export const productCategorySchema = z.object({
   active: z.boolean(),
   version: z.number().int().min(0),
   productCount: z.number().int().min(0).default(0),
+  // ECOM-01 hierarchy (categories only; brands stay flat).
+  parentId: z.string().uuid().nullable().default(null),
+  path: z.string().optional(),
+  depth: z.number().int().min(1).max(10).default(1),
 });
 export const productCategoriesSchema = z.array(productCategorySchema);
 export type ProductCategory = z.infer<typeof productCategorySchema>;
@@ -76,11 +80,14 @@ export const productCategoryUpdateInput = z.object({
   expectedVersion: z.number().int().min(0),
   name: categoryName.optional(),
   active: z.boolean().optional(),
+  /** Empty string moves the category to the top level. */
+  parentId: z.union([z.literal(""), z.string().uuid()]).optional(),
 });
 // ECOM-01 — marcas seguem exatamente o mesmo contrato das categorias.
 export const productBrandSchema = productCategorySchema;
+/** Brands are flat: the listing keeps the default hierarchy fields (no parent, level 1) so the shared manager stays typed. */
 export const productBrandsSchema = productCategoriesSchema;
-export const productBrandUpdateInput = productCategoryUpdateInput;
+export const productBrandUpdateInput = productCategoryUpdateInput.omit({ parentId: true });
 export const productsSchema = z.object({
   items: z.array(productSchema),
   total: z.number().int().min(0),

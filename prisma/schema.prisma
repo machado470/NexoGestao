@@ -1551,6 +1551,10 @@ model ProductCategory {
   normalizedName String
   active         Boolean  @default(true)
   version        Int      @default(0)
+  /// ECOM-01: categoria-pai opcional (hierarquia). FK composta garante a mesma empresa; ciclos barrados por trigger.
+  parentId       String?
+  parent         ProductCategory?  @relation("CategoryTree", fields: [parentId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  children       ProductCategory[] @relation("CategoryTree")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1560,6 +1564,7 @@ model ProductCategory {
   @@unique([orgId, normalizedName])
   @@unique([id, orgId])
   @@index([orgId, active])
+  @@index([orgId, parentId])
 }
 
 /// ECOM-01 — marca de produto por empresa, no mesmo padrão de ProductCategory (sem exclusão; nome normalizado único).

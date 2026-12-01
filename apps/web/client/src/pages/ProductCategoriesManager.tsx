@@ -3,10 +3,13 @@ import { BadgeCheck, Tags } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AppSelect } from "@/components/app-system";
 import { FormModal } from "@/components/app-modal-system";
 import { categoryName, type ProductCategory } from "@shared/commerce";
 
 const muted = "text-sm text-[var(--text-muted)]";
+/** AppSelect sentinel for "no parent" (Radix rejects an empty value). */
+const TOP = "top";
 
 const copy = {
   category: { button: "Categorias", title: "Categorias de produto", noun: "categoria", placeholder: "Ex.: Material elétrico", Icon: Tags },
@@ -48,6 +51,10 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  // ECOM-01 hierarchy (categories only).
+  const hierarchical = kind === "category";
+  const [parent, setParent] = useState(TOP);
+  const [moving, setMoving] = useState<{ id: string; parentId: string } | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "status"; text: string } | null>(null);
   const { list: categories, create, update, invalidate } = useCatalogList(kind, open);
   const busy = create.isPending || update.isPending;
@@ -72,18 +79,27 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
     const value = parsed(name);
     if (!value) return;
     try {
-      const created = await create.mutateAsync({ name: value });
+      const created = await (create.mutateAsync as (input: { name: string; parentId?: string }) => Promise<{ name: string }>)({
+        name: value,
+        ...(hierarchical && parent !== TOP ? { parentId: parent } : {}),
+      });
       setName("");
       await done(`${text.noun === "marca" ? "Marca" : "Categoria"} "${created.name}" disponível.`);
     } catch (error) {
       fail(error);
     }
   };
-  const save = async (category: ProductCategory, patch: { name?: string; active?: boolean }) => {
+  const save = async (category: ProductCategory, patch: { name?: string; active?: boolean; parentId?: string }) => {
     try {
-      await update.mutateAsync({ id: category.id, expectedVersion: category.version, ...patch });
+      await (update.mutateAsync as (input: { id: string; expectedVersion: number; name?: string; active?: boolean; parentId?: string }) => Promise<unknown>)({
+        id: category.id, expectedVersion: category.version, ...patch,
+      });
       setEditing(null);
-      await done(patch.active === false ? `"${category.name}" inativada.` : patch.active ? `"${category.name}" reativada.` : `${text.noun === "marca" ? "Marca" : "Categoria"} renomeada.`);
+      setMoving(null);
+      await done(
+        patch.active === false ? `"${category.name}" inativada.` : patch.active ? `"${category.name}" reativada.`
+          : patch.parentId !== undefined ? `"${category.name}" movida.` : `${text.noun === "marca" ? "Marca" : "Categoria"} renomeada.`,
+      );
     } catch (error) {
       fail(error);
     }
@@ -110,6 +126,7 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
           <p className={muted}>
             Lista única da empresa. Nomes iguais sem acento ou maiúsculas são tratados como a mesma categoria.
             Nada é excluído: inativar mantém o histórico e impede novas atribuições.
+            {hierarchical ? " Até 5 níveis; para inativar uma categoria, inative antes as subcategorias ativas." : ""}
           </p>
           <form
             className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end"
@@ -119,6 +136,17 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
               Nova {text.noun}
               <Input value={name} maxLength={60} disabled={busy} onChange={e => setName(e.target.value)} placeholder={text.placeholder} />
             </label>
+            {hierarchical ? (
+              <label className="grid min-w-0 gap-2 font-medium sm:w-56">
+                Dentro de
+                <AppSelect
+                  ariaLabel="Categoria principal da nova categoria"
+                  value={parent}
+                  onValueChange={setParent}
+                  options={[{ value: TOP, label: "Categoria principal" }, ...(categories.data ?? []).filter(c => c.active && (c.depth ?? 1) < 5).map(c => ({ value: c.id, label: c.path ?? c.name }))]}
+                />
+              </label>
+            ) : null}
             <Button type="submit" disabled={busy || name.trim().length < 2}>
               {create.isPending ? "Salvando…" : "Adicionar"}
             </Button>
@@ -133,8 +161,35 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
           {categories.data && !categories.data.length ? <p className={muted}>Nenhuma {text.noun} cadastrada.</p> : null}
           <ul className="space-y-2" aria-label={`${text.button} cadastradas`}>
             {(categories.data ?? []).map(category => (
-              <li key={category.id} className="rounded-xl border border-[var(--border-subtle)] p-3">
-                {editing?.id === category.id ? (
+              <li
+                key={category.id}
+                className="rounded-xl border border-[var(--border-subtle)] p-3"
+                style={hierarchical ? { marginLeft: `${Math.min(4, (category.depth ?? 1) - 1) * 0.75}rem` } : undefined}
+              >
+                {moving?.id === category.id ? (
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
+                    <label className="grid min-w-0 flex-1 gap-2 font-medium">
+                      Mover “{category.name}” para
+                      <AppSelect
+                        ariaLabel={`Novo lugar de ${category.name}`}
+                        value={moving.parentId}
+                        onValueChange={v => setMoving({ id: category.id, parentId: v })}
+                        options={[
+                          { value: TOP, label: "Categoria principal" },
+                          ...(categories.data ?? [])
+                            .filter(c => c.id !== category.id && !(c.path ?? "").startsWith(`${category.path ?? category.name} › `))
+                            .map(c => ({ value: c.id, label: c.path ?? c.name })),
+                        ]}
+                      />
+                    </label>
+                    <div className="flex gap-2">
+                      <Button disabled={busy} onClick={() => void save(category, { parentId: moving.parentId === TOP ? "" : moving.parentId })}>
+                        Confirmar
+                      </Button>
+                      <Button variant="outline" disabled={busy} onClick={() => setMoving(null)}>Cancelar</Button>
+                    </div>
+                  </div>
+                ) : editing?.id === category.id ? (
                   <form
                     className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end"
                     onSubmit={e => {
@@ -159,12 +214,18 @@ function CatalogListManager({ kind, onChanged }: { kind: "category" | "brand"; o
                         {category.name}
                         {!category.active ? <span className={`${muted} ml-2`}>(inativa)</span> : null}
                       </p>
+                      {hierarchical && (category.depth ?? 1) > 1 ? <p className={`${muted} break-words`}>{category.path}</p> : null}
                       <p className={muted}>{category.productCount} produto(s)</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button variant="outline" disabled={busy} onClick={() => setEditing({ id: category.id, name: category.name })}>
                         Renomear
                       </Button>
+                      {hierarchical ? (
+                        <Button variant="outline" disabled={busy} onClick={() => setMoving({ id: category.id, parentId: category.parentId ?? TOP })}>
+                          Mover
+                        </Button>
+                      ) : null}
                       <Button variant="outline" disabled={busy} onClick={() => void save(category, { active: !category.active })}>
                         {category.active ? "Inativar" : "Reativar"}
                       </Button>

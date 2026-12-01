@@ -166,7 +166,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       changes: { name: { before: "Ferramentas", after: "Ferramentas manuais" } },
     });
     const list = (await call("get", "product-categories").expect(200)).body;
-    expect(list.map((c: any) => [c.name, c.active])).toEqual([["Iluminação", true], ["Material Elétrico", true], ["Ferramentas manuais", false]]);
+    // Tree order (by full path) since ECOM-01 hierarchy; inactive categories stay flagged.
+    expect(list.map((c: any) => [c.name, c.active])).toEqual([["Ferramentas manuais", false], ["Iluminação", true], ["Material Elétrico", true]]);
   });
 
   it("is ADMIN-only and isolated: foreign categories are invisible, not editable and not assignable", async () => {

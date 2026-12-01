@@ -60,12 +60,29 @@ export class CommerceService {
     };
   }
 
-  async products(orgId: string, page = 1, q = "") {
+  async products(orgId: string, page = 1, q = "", categoryId?: string) {
     if (!Number.isInteger(page) || page < 1)
       throw new BadRequestException("Página inválida");
     if (q.length > 120) throw new BadRequestException("Busca muito longa");
+    // ECOM-01: category filter includes its subcategories; a variant without its own category follows the parent's.
+    let categoryIds: string[] | null = null;
+    if (categoryId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)) throw new BadRequestException("Categoria inválida");
+      const rows = await this.db.$queryRaw<Array<{ id: string }>>`
+        WITH RECURSIVE tree(id, level) AS (
+          SELECT id, 1 FROM "ProductCategory" WHERE id = ${categoryId} AND "orgId" = ${orgId}
+          UNION ALL
+          SELECT c.id, tree.level + 1 FROM "ProductCategory" c JOIN tree ON c."parentId" = tree.id AND c."orgId" = ${orgId}
+          WHERE tree.level < 10
+        )
+        SELECT id FROM tree`;
+      categoryIds = rows.map((r) => r.id);
+    }
     const where = {
       orgId,
+      ...(categoryIds
+        ? { AND: [{ OR: [{ categoryId: { in: categoryIds } }, { categoryId: null, parent: { categoryId: { in: categoryIds } } }] }] }
+        : {}),
       ...(q.trim()
         ? {
             OR: [

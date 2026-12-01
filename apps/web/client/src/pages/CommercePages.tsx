@@ -304,18 +304,19 @@ export function InventoryPage() {
   const [page, setPage] = useState(1),
     [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
+    [categoryFilter, setCategoryFilter] = useState("all"),
     [notice, setNotice] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
   }, [search]);
   const products = trpc.commerce.products.useQuery(
-    { page, q: query },
+    { page, q: query, ...(categoryFilter === "all" ? {} : { categoryId: categoryFilter }) },
     transientReadOptions
   );
   // ECOM-01: category names for the product cards.
   const categories = trpc.commerce.productCategories.useQuery(undefined, transientReadOptions);
-  const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.name]));
+  const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.path ?? c.name]));
   const brands = trpc.commerce.productBrands.useQuery(undefined, transientReadOptions);
   const brandNames = new Map((brands.data ?? []).map(b => [b.id, b.name]));
   const movements = trpc.commerce.movements.useQuery(
@@ -473,6 +474,18 @@ export function InventoryPage() {
             setPage(1);
           }}
         />
+        <label className="grid min-w-0 gap-2 text-sm font-medium">
+          <span>Categoria (inclui subcategorias)</span>
+          <AppSelect
+            ariaLabel="Filtrar produtos por categoria"
+            value={categoryFilter}
+            onValueChange={v => { setCategoryFilter(v); setPage(1); }}
+            options={[
+              { value: "all", label: "Todas as categorias" },
+              ...(categories.data ?? []).map(c => ({ value: c.id, label: `${"  ".repeat(Math.max(0, (c.depth ?? 1) - 1))}${c.path ?? c.name}${c.active ? "" : " (inativa)"}` })),
+            ]}
+          />
+        </label>
       </AppFiltersBar>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
         <section aria-label="Produtos em estoque" className="@container min-w-0">
@@ -829,7 +842,7 @@ export function InventoryPage() {
                 ariaLabel="Categoria do novo produto"
                 value={productForm.values.category}
                 onValueChange={v => productForm.edit("category", v)}
-                options={[{ value: "none", label: "Sem categoria" }, ...(categories.data ?? []).filter(c => c.active).map(c => ({ value: c.id, label: c.name }))]}
+                options={[{ value: "none", label: "Sem categoria" }, ...(categories.data ?? []).filter(c => c.active).map(c => ({ value: c.id, label: c.path ?? c.name }))]}
               />
             </label>
             <label className="grid min-w-0 gap-2 text-sm font-medium">

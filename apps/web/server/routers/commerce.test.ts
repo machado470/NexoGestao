@@ -441,7 +441,7 @@ describe("product categories boundary (ECOM-01)", () => {
     expect(fetch).not.toHaveBeenCalled();
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({ id, name: "Elétrica", active: true, version: 0, orgId: "x", normalizedName: "ELETRICA" });
-    expect(await caller.createProductCategory({ name: " Elétrica ", orgId: "forged" } as any)).toEqual({ id, name: "Elétrica", active: true, version: 0 });
+    expect(await caller.createProductCategory({ name: " Elétrica ", orgId: "forged" } as any)).toEqual({ id, name: "Elétrica", active: true, version: 0, parentId: null });
     expect(fetch.mock.calls[0][1]).toBe("/commerce/product-categories");
     expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Elétrica" });
     fetch.mockClear();
@@ -681,5 +681,29 @@ describe("sales order edit boundary (ECOM-07)", () => {
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockResolvedValue({ ...plan, stock: [{ ...plan.stock[0], reservedAfter: -1 }] });
     await expect(caller.previewSalesOrderEdit({ id, expectedVersion: 0, lines: [{ productId: id, quantity: 1 }] })).rejects.toThrow();
+  });
+});
+
+describe("category hierarchy boundary (ECOM-01)", () => {
+  const id = "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f";
+  it("forwards parent, move and catalog filter, keeps brands flat and accepts flat legacy responses", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ id, name: "Cabos", active: true, version: 0, parentId: id });
+    await caller.createProductCategory({ name: "Cabos", parentId: id });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Cabos", parentId: id });
+    fetch.mockClear();
+    await caller.updateProductCategory({ id, expectedVersion: 1, parentId: "" });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 1, parentId: "" });
+    fetch.mockClear();
+    fetch.mockResolvedValue({ id, name: "Marca", active: true, version: 0 });
+    await caller.updateProductBrand({ id, expectedVersion: 0, parentId: id } as any);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0 }); // brands have no parent
+    fetch.mockClear();
+    fetch.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 });
+    await caller.products({ page: 1, q: "", categoryId: id });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products?page=1&q=&categoryId=${id}`);
+    fetch.mockResolvedValue([{ id, name: "Plana", active: true, version: 0 }]);
+    expect((await caller.productCategories())[0]).toMatchObject({ parentId: null, depth: 1 });
+    await expect(caller.updateProductCategory({ id, expectedVersion: 0, parentId: "raiz" } as any)).rejects.toThrow();
   });
 });

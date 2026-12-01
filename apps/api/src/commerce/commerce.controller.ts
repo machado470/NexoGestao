@@ -38,8 +38,9 @@ export class CommerceController {
     @Org() org: string,
     @Query("page") page?: string,
     @Query("q") q?: string,
+    @Query("categoryId") categoryId?: string,
   ) {
-    return this.service.products(org, page ? Number(page) : 1, q);
+    return this.service.products(org, page ? Number(page) : 1, q, categoryId || undefined);
   }
   @Post("products") createProduct(
     @Org() org: string,

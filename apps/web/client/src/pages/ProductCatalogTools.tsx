@@ -238,7 +238,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
     { value: NO_CATEGORY, label: "Sem categoria" },
     ...(categories.data ?? [])
       .filter(c => c.active || c.id === product.categoryId)
-      .map(c => ({ value: c.id, label: c.active ? c.name : `${c.name} (inativa)` })),
+      .map(c => ({ value: c.id, label: c.active ? c.path ?? c.name : `${c.path ?? c.name} (inativa)` })),
   ];
   const form = useCommerceForm(
     {
