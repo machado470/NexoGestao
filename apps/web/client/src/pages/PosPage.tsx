@@ -166,7 +166,7 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
           Produto (código de barras, SKU ou nome)
           <Input ref={searchRef} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
         </label>
-        <Button type="submit" variant="outline">Buscar</Button>
+        <Button type="submit" variant="outline">Buscar produto</Button>
       </form>
       {search && products.data ? (
         products.data.length === 0 ? (
