@@ -179,6 +179,21 @@ export const UNCATEGORIZED_LABEL = "Vendas sem categoria na data da venda";
 export const LEGACY_UNCATEGORIZED_LABEL = "Vendas antigas sem registro de categoria";
 export type AbcLegacyPolicy = "current" | "separate";
 
+type AbcPortion = { orders: number; quantity: number; revenueCents: number; marginCents: number; value: number };
+/** One row of the ABC report, whatever the dimension (product, customer or category). */
+export type AbcReportRow = AbcPortion & {
+  productId: string | null;
+  customerId: string | null;
+  categoryId: string | null;
+  sku: string | null;
+  name: string;
+  /** ECOM-15 (category): portion estimated from sales without a recorded category. */
+  estimated: AbcPortion | null;
+  rank: number | null;
+  sharePct: number | null;
+  cumulativePct: number | null;
+  abcClass: "A" | "B" | "C" | null;
+};
 type AbcAggregate = { key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number; marginCents: number };
 
 const safe = (value: bigint | number | null) => {
@@ -1124,7 +1139,7 @@ export class SalesOrdersService {
         total,
         unidentified: null,
         reconciliation: null,
-        rows: rows.map(({ item, ...row }) => ({
+        rows: rows.map(({ item, ...row }): AbcReportRow => ({
           productId: item.key, customerId: null, categoryId: null, sku: item.sku, name: item.label, orders: item.orders,
           quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
         })),
@@ -1154,7 +1169,7 @@ export class SalesOrdersService {
           productTotals.marginCents === customerTotals.marginCents,
         policy: "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
       },
-      rows: rows.map(({ item, ...row }) => ({
+      rows: rows.map(({ item, ...row }): AbcReportRow => ({
         productId: null, customerId: item.key, categoryId: null, sku: null, name: item.label, orders: item.orders,
         quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, estimated: null, ...row,
       })),
@@ -1233,7 +1248,7 @@ export class SalesOrdersService {
           "Cada venda usa a categoria gravada na data da venda. Vendas sem categoria entram no total em uma linha própria, sem classe ABC. " +
           legacyPolicyText,
       },
-      rows: rows.map(({ item, ...row }) => {
+      rows: rows.map(({ item, ...row }): AbcReportRow => {
         const estimated = categories.get(item.key)!.estimated;
         return {
           productId: null, customerId: null, categoryId: item.key, sku: null, name: item.label, orders: item.orders,
