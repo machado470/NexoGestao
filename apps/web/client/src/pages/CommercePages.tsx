@@ -42,6 +42,7 @@ import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
+import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -351,6 +352,13 @@ export function InventoryPage() {
     length: "",
     width: "",
     height: "",
+    // ECOM-02: optional content and technical sheet.
+    shortDescription: "",
+    description: "",
+    additionalInfo: "",
+    seoTitle: "",
+    seoDescription: "",
+    sheet: "[]",
     components: JSON.stringify([{ sku: "", quantity: "1" }]),
   };
   const productForm = useCommerceForm(
@@ -384,6 +392,14 @@ export function InventoryPage() {
         saleCents: kind === "PARENT" || kind === "RAW_MATERIAL" ? 0 : amount(v.sale, true),
         categoryId: v.category === "none" ? undefined : v.category,
         brandId: v.brand === "none" ? undefined : v.brand,
+        ...(() => {
+          const content = contentPayload({ shortDescription: v.shortDescription, description: v.description, additionalInfo: v.additionalInfo, seoTitle: v.seoTitle, seoDescription: v.seoDescription });
+          const sheet = sheetPayload(v.sheet);
+          return {
+            ...Object.fromEntries(Object.entries(content).filter(([, value]) => value)),
+            ...(sheet ? { technicalSheet: sheet } : {}),
+          };
+        })(),
         // Parent products are never shipped and raw materials never sold: no packaging data.
         ...(kind === "PARENT" || kind === "RAW_MATERIAL"
           ? {}
@@ -515,6 +531,7 @@ export function InventoryPage() {
                         {p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
                         {p.brandId && brandNames.get(p.brandId) ? ` · ${brandNames.get(p.brandId)}` : ""}
                       </p>
+                      {p.shortDescription ? <p className={`${muted} break-words`}>{p.shortDescription}</p> : null}
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
@@ -865,6 +882,11 @@ export function InventoryPage() {
                 </div>
               </fieldset>
             ) : null}
+            <ContentSection
+              values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
+              onChange={(key, value) => productForm.edit(key, value)}
+            />
+            <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
             <p className={muted}>
               O produto inicia sem saldo. Use Entrada para registrar a quantidade
               recebida.

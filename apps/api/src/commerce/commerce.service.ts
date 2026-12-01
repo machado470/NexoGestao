@@ -1,5 +1,7 @@
+import { Prisma } from "@prisma/client";
 import { assertPhysical } from "./product-physical";
 import { currentKitCosts } from "./kit-cost";
+import { CONTENT_FIELDS, contentValue, normalizeSheet, sameSheet } from "./product-content";
 import { recordPriceRevision } from "./price-history";
 import { randomUUID } from "node:crypto";
 import {
@@ -37,7 +39,9 @@ export class CommerceService {
       Object.entries(values).some(([key, value]) =>
         existing[key] instanceof Date
           ? existing[key].toISOString() !== value
-          : existing[key] !== value,
+          : key === "technicalSheet"
+            ? !sameSheet(existing[key], value) // ECOM-02: jsonb reorders keys; compare canonically
+            : existing[key] !== value,
       )
     ) {
       throw new ConflictException(
@@ -184,13 +188,16 @@ export class CommerceService {
       categoryId: input.categoryId ?? null,
       brandId: input.brandId ?? null,
       ...physical,
+      // ECOM-02: plain-text content and technical sheet.
+      ...Object.fromEntries(CONTENT_FIELDS.map((f) => [f, contentValue(f, input[f]) ?? null])),
+      technicalSheet: normalizeSheet(input.technicalSheet) ?? null,
     };
     if (data.name.length < 2)
       throw new BadRequestException("Informe o nome do produto");
     try {
       // ECOM-06: creation and its initial cost revision are atomic.
       return await this.db.$transaction(async (tx) => {
-        const created = await tx.inventoryProduct.create({ data });
+        const created = await tx.inventoryProduct.create({ data: { ...data, technicalSheet: data.technicalSheet ?? Prisma.DbNull } });
         await recordCostRevision(tx, {
           orgId, productId: created.id, kind: created.kind, previousCostCents: null,
           costCents: created.costCents, source: "CREATED", actorUserId,

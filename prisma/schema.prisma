@@ -1505,6 +1505,14 @@ model InventoryProduct {
   /// ECOM-01: marca (lista plana por empresa), mesma regra de isolamento da categoria.
   brandId    String?
   brand      ProductBrand? @relation(fields: [brandId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  /// ECOM-02: conteúdo comercial em texto simples (sem HTML) e SEO opcional.
+  shortDescription String?
+  description      String?
+  additionalInfo   String?
+  seoTitle         String?
+  seoDescription   String?
+  /// ECOM-02: ficha técnica ordenada [{ name, value, unit? }], separada dos atributos de variação (`attributes`).
+  technicalSheet   Json?
   /// ECOM-01/11: peso bruto embalado em gramas e dimensões da embalagem em milímetros (base para frete).
   weightGrams Int?
   lengthMm    Int?

@@ -24,6 +24,13 @@ export const productInput = z.object({
   // ECOM-01/11: category and packaged weight (g) / package dimensions (mm).
   categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
+  // ECOM-02: plain-text content and technical sheet (validated again by the API).
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).optional(),
   weightGrams: z.number().int().min(1).max(1000000).optional(),
   lengthMm: z.number().int().min(1).max(10000).optional(),
   widthMm: z.number().int().min(1).max(10000).optional(),
@@ -53,6 +60,15 @@ export const productSchema = productInput
     binLocation: z.string().nullable().default(null),
     categoryId: z.string().uuid().nullable().default(null),
     brandId: z.string().uuid().nullable().default(null),
+    shortDescription: z.string().nullable().default(null),
+    description: z.string().nullable().default(null),
+    additionalInfo: z.string().nullable().default(null),
+    seoTitle: z.string().nullable().default(null),
+    seoDescription: z.string().nullable().default(null),
+    technicalSheet: z
+      .array(z.object({ name: z.string(), value: z.string(), unit: z.string().nullable().optional() }))
+      .nullable()
+      .default(null),
     weightGrams: z.number().int().positive().nullable().default(null),
     lengthMm: z.number().int().positive().nullable().default(null),
     widthMm: z.number().int().positive().nullable().default(null),
@@ -867,6 +883,13 @@ export const productUpdateInput = z.object({
   /** Empty string removes the category. */
   categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
   brandId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  /** null clears the sheet. */
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).nullable().optional(),
   weightGrams: z.number().int().min(1).max(1000000).nullable().optional(),
   lengthMm: z.number().int().min(1).max(10000).nullable().optional(),
   widthMm: z.number().int().min(1).max(10000).nullable().optional(),

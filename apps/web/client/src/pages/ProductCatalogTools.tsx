@@ -9,6 +9,7 @@ import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
 import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
+import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
 
 const TEMPLATE =
   "sku;nome;tipo;sku_pai;variacao;codigo_barras;estoque_minimo;custo;preco;endereco;categoria;peso_g;comprimento_mm;largura_mm;altura_mm\r\n" +
@@ -110,7 +111,9 @@ export function ProductCatalogTools({ onImported }: { onImported: () => void }) 
           <p className={muted}>
             A prévia valida todas as linhas antes de gravar. A importação cria somente produtos novos, nunca altera
             existentes e nunca importa saldos de estoque. Se houver qualquer erro, nada é gravado. A coluna categoria
-            usa o nome de uma categoria já cadastrada; peso em gramas e medidas em milímetros.
+            usa o nome de uma categoria já cadastrada; peso em gramas e medidas em milímetros. Colunas opcionais de
+            conteúdo: descricao_curta, descricao, informacoes_complementares, seo_titulo, seo_descricao e ficha_tecnica
+            (formato "Nome: valor [unidade] | Nome: valor"). Arquivos antigos, sem essas colunas, continuam válidos.
           </p>
           <Button variant="outline" onClick={() => download("modelo-produtos.csv", "﻿" + TEMPLATE)}>
             Baixar modelo
@@ -243,6 +246,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const form = useCommerceForm(
     {
       name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "",
+      shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "", sheet: "[]",
       category: NO_CATEGORY, brand: NO_CATEGORY, weight: "", length: "", width: "", height: "",
     },
     v => ({
@@ -255,6 +259,9 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
       active: v.active === "true",
       categoryId: v.category === NO_CATEGORY ? "" : v.category,
       brandId: v.brand === NO_CATEGORY ? "" : v.brand,
+      // ECOM-02: content (empty clears) and technical sheet (empty list clears).
+      ...contentPayload({ shortDescription: v.shortDescription, description: v.description, additionalInfo: v.additionalInfo, seoTitle: v.seoTitle, seoDescription: v.seoDescription }),
+      technicalSheet: sheetPayload(v.sheet),
       ...(shippable ? { weightGrams: parseKgToGrams(v.weight), ...parseDimensions(v.length, v.width, v.height) } : {}),
     }),
     payload => update.mutateAsync(payload),
@@ -276,6 +283,12 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             location: product.binLocation ?? "",
             category: product.categoryId ?? NO_CATEGORY,
             brand: product.brandId ?? NO_CATEGORY,
+            shortDescription: product.shortDescription ?? "",
+            description: product.description ?? "",
+            additionalInfo: product.additionalInfo ?? "",
+            seoTitle: product.seoTitle ?? "",
+            seoDescription: product.seoDescription ?? "",
+            sheet: sheetToRows(product.technicalSheet),
             weight: gramsToKgInput(product.weightGrams),
             length: mmToCmInput(product.lengthMm),
             width: mmToCmInput(product.widthMm),
@@ -330,9 +343,20 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           Marca
           <AppSelect ariaLabel="Marca do produto" value={form.values.brand} onValueChange={v => form.edit("brand", v)} options={brandOptions} />
         </label>
+        <ContentSection
+          values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
+          onChange={(key, value) => form.edit(key, value)}
+        />
+        <TechnicalSheetSection
+          json={form.values.sheet}
+          onChange={json => form.edit("sheet", json)}
+          variationNote={product.kind === "VARIANT" ? "Os atributos desta variação (ex.: cor, tamanho) já são exibidos à parte e não podem ser repetidos aqui." : undefined}
+        />
         {shippable ? (
-          <fieldset className="grid min-w-0 gap-3">
-            <legend className="text-sm font-medium">Embalagem para envio</legend>
+          <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+          <summary className="cursor-pointer text-sm font-medium">Embalagem para envio</summary>
+          <fieldset className="mt-3 grid min-w-0 gap-3">
+            <legend className="sr-only">Embalagem para envio</legend>
             <p className={muted}>
               Peso bruto e medidas da embalagem pronta, usados na estimativa de pacote da separação.
               {kit ? " Em branco, o kit usa os dados dos componentes." : ""}
@@ -344,6 +368,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
               <Field label="Altura (cm)" inputMode="decimal" value={form.values.height} onChange={e => form.edit("height", e.target.value)} />
             </div>
           </fieldset>
+          </details>
         ) : null}
         {!parent && !raw ? <PriceHistoryPanel product={product} /> : null}
         <label className="grid gap-2 text-sm font-medium">

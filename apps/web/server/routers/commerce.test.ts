@@ -707,3 +707,23 @@ describe("category hierarchy boundary (ECOM-01)", () => {
     await expect(caller.updateProductCategory({ id, expectedVersion: 0, parentId: "raiz" } as any)).rejects.toThrow();
   });
 });
+
+describe("product content boundary (ECOM-02)", () => {
+  const id = "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a";
+  it("forwards content and sheet on edit, allows clearing and validates sizes", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...product, id, version: 1, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    const saved = await caller.updateProduct({ id, expectedVersion: 0, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    expect(saved.technicalSheet).toEqual([{ name: "Tensão", value: "220", unit: "V" }]);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });
+    fetch.mockClear();
+    await caller.updateProduct({ id, expectedVersion: 1, description: "", technicalSheet: null });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 1, description: "", technicalSheet: null });
+    fetch.mockReset();
+    await expect(caller.updateProduct({ id, expectedVersion: 1, seoTitle: "x".repeat(71) })).rejects.toThrow();
+    await expect(caller.updateProduct({ id, expectedVersion: 1, technicalSheet: Array.from({ length: 51 }, () => ({ name: "a", value: "b" })) })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValue({ ...product, id });
+    expect((await caller.updateProduct({ id, expectedVersion: 1, name: "Filtro" })).technicalSheet).toBeNull(); // older API without the fields
+  });
+});
