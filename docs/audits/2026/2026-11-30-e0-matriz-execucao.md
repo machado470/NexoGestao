@@ -55,7 +55,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-11 Logística | Pendente | Fila de separação/expedição parcial | ECOM-07 |
 | ECOM-12 Pós-venda | **Parcial — novo em 01/12** | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7). Faltam troca, estoque de avariados, reembolso integrado e documento fiscal de devolução | ECOM-04, ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
-| ECOM-14 Monitor ao vivo | Pendente | Origem confiável de vendas agora existe (pedidos expedidos) | ECOM-07 |
+| ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | **Novo neste lote** | Por produto, mês civil da empresa, receita/quantidade/margem, 80/15/5 configurável. Faltam outras dimensões (categoria, cliente, canal) e exportação | — |
 | ECOM-16 Dashboard comercial | Pendente | Reusar ABC/pedidos no `/executive-dashboard` após aprovação visual | ECOM-14 |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
@@ -220,3 +220,29 @@ após avaliar movimentações de estoque já originadas por recebimentos/devolu�
 
 **Pendências não declaradas como entregues:** contas a pagar, aprovação de compras, importação de XML, troca,
 estoque de avariados, reembolso integrado, documento fiscal de devolução, aprovação visual do proprietário e homologação.
+
+## 8. Lote ECOM-14 — Monitor de vendas do dia (01/12/2026)
+
+`GET /commerce/sales-monitor` (ADMIN) e seção "Vendas de hoje" em `/sales-orders`, sem migração.
+
+**Definição explícita das métricas:** origem = pedidos de venda internos **não cancelados**, pela data de
+registro, no dia civil da empresa (`zonedDayBounds`, com horário de verão) até o instante da consulta, somente na
+moeda atual (pedidos em outra moeda são contados à parte). Faturamento = total do pedido (itens − desconto + frete).
+Ticket médio = faturamento ÷ pedidos, `null` sem pedidos. Comparação = ontem **até o mesmo horário**; variação
+calculada na API e `null` sem base. Devoluções do dia aparecem separadas, sem abatimento (o abatimento líquido
+fica na curva ABC). Visitantes, cliques e conversão são declarados indisponíveis nesta origem.
+
+**Visual:** barras hoje × ontem por hora com eixo único, legenda, tooltip no hover e no foco do teclado, rótulo
+acessível por hora e tabela. Cores validadas pelo validador de paleta: claro `#d0621a`/`#3f6fc4` sobre `#f8fbff`,
+escuro `#e8772e`/`#6f9be8` sobre `#1c2432` — todos os checks aprovados (CVD ΔE ≥ 24, contraste ≥ 3:1).
+
+| Evidência | Resultado |
+|---|---|
+| `sales-monitor.postgres.spec.ts` (hora local em dia de mudança de horário, resumo vazio sem ticket inventado, variação sem base, agregação até agora, cancelado/outra moeda/pedido futuro excluídos, ontem até o mesmo horário, top 5, devoluções, isolamento, dia vazio) | 5/5 |
+| BFF (papel, série de 24 horas obrigatória) | 19 testes no arquivo commerce |
+| API completa / Web completo / typecheck / build | 229 suítes, 1993 testes / 152 arquivos, 1479 testes / OK / OK |
+| Integração real (PG + Redis), banco limpo | 36 suítes, 247 testes, 0 falhas |
+| Navegador, 320–1920 × claro/escuro | 0 px de rolagem horizontal nas 12 combinações; tooltip visível por teclado; sem erros de console ([JSON](evidencias-ecom05-12/responsividade-monitor.json)) |
+
+Capturas: [desktop claro](evidencias-ecom05-12/monitor-light-1440.jpg), [desktop escuro](evidencias-ecom05-12/monitor-dark-1440.jpg),
+[mobile claro](evidencias-ecom05-12/monitor-light-390.jpg), [mobile escuro](evidencias-ecom05-12/monitor-dark-390.jpg).

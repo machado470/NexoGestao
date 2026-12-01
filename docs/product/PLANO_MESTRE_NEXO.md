@@ -400,6 +400,7 @@ PR #1246 mergeada na `main` (`2a7f6fa`).
 |---|---|---|
 | ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
 | ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
+| ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
 | Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
 
-Próximo lote recomendado: ECOM-14/16 (monitor de vendas e indicadores comerciais sobre pedidos expedidos líquidos de devolução) e ECOM-04 (ajuste de inventário/contagem e estoque de avariados), além do ADR de contas a pagar.
+Próximo lote recomendado: ECOM-16 (indicadores comerciais no dashboard reutilizando monitor e ABC, após aprovação visual) e ECOM-04 (ajuste de inventário/contagem e estoque de avariados), além do ADR de contas a pagar.
