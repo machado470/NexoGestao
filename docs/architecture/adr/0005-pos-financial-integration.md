@@ -13,8 +13,10 @@ supersedes:
 > resultado mensal, com origem identificada e sem dupla contagem; reembolsos compensatórios imutáveis e estornos de
 > lançamento de caixa, autorizados por ADMIN/MANAGER; dinheiro só de caixa aberto; Pix/cartão/transferência com
 > confirmação manual explícita.
-> **Fase 2: NÃO iniciada** — razão de recebimentos no Finance, backfill e conciliação com adquirentes continuam
-> bloqueados até novo lote autorizado. `Charge`, `Payment` e `PaymentRefund` permanecem inalterados.
+> **Fase 2: implementada** (matriz §28, autorizada em 01/12/2026): razão único de recebimentos com entradas imutáveis
+> por documento de origem gravadas na mesma transação, backfill verificado, conciliação paralela que libera ou bloqueia a
+> troca dos KPIs, liquidação manual de Pix/cartão com taxas. `Charge`, `Payment` e `PaymentRefund` mantêm contratos e
+> autoridade; apenas os campos registrados no razão (valor, data, forma, cobrança) passaram a ser imutáveis no banco.
 >
 > Histórico: proposta no §26 (01/12/2026), com a guarda que impede cobrança de venda do PDV.
 
@@ -37,6 +39,22 @@ supersedes:
 | Reembolso | `PosRefund` ligado a uma `SalesReturn` (estoque pela rotina de devolução existente); limites por devolução e por forma no serviço e em trigger com lock da venda; dinheiro `CONFIRMED` na hora e descontado do caixa; demais formas `PENDING_CONFIRMATION` → `CONFIRMED`/`CANCELED` uma única vez |
 | Estorno de caixa | `CashMovement` `REVERSAL` referenciando o lançamento original (único), mesmo valor, sessão aberta, sem deixar a gaveta negativa; `nexo_cash_expected` considera estornos e reembolsos em dinheiro |
 | Reconhecimento | Recebido do PDV pela data do pagamento; reembolso pela data de confirmação; pendentes informados e não deduzidos |
+
+## Implementação da Fase 2
+
+| Item | Como |
+|---|---|
+| Razão | `FinancialReceiptEntry`: origem (`CHARGES`/`POS`), tipo de documento (`CHARGE_PAYMENT`, `CHARGE_REFUND`, `CHARGE_REFUND_REVERSAL`, `POS_PAYMENT`, `POS_REFUND`), tipo de movimento (`RECEIPT`, `REFUND`, `REFUND_REVERSAL`), forma, valor positivo, moeda, data do fato, `LIVE`/`BACKFILL` e vínculos (cobrança, venda, caixa). Único por `(empresa, tipo, documento)`; imutável; guarda verifica no banco que o documento existe na mesma empresa com o mesmo valor, data, forma e moeda |
+| Integração transacional | Triggers `AFTER INSERT` em `Payment`, `PosPayment` e `PaymentRefund`, `AFTER UPDATE OF reversedAt` em `PaymentRefund` e `AFTER INSERT/UPDATE OF status` em `PosRefund` (só confirmado) gravam a entrada na mesma transação do documento — qualquer caminho de escrita (Finance, Stripe, PDV) fica coberto sem mudar os serviços. Venda ou reembolso que falha não deixa entrada |
+| Proteção dos documentos | `Payment` (valor, data, forma, cobrança) e `PaymentRefund` (valor, data, pagamento, moeda; reversão só uma vez) não podem mudar depois de registrados — nenhum código os alterava |
+| Backfill | `nexo_ledger_backfill(org?)` só com documentos verificados (vínculos na mesma empresa, valor positivo, moeda válida), idempotente, executado na migração e reexecutável. Documento não verificado não entra e aparece na conciliação |
+| Conciliação paralela | Totais pelos documentos (regra atual dos KPIs) × totais do razão, por origem, no histórico e por mês; verificações por documento (sem entrada, entrada sem documento correspondente, venda do PDV com cobrança); totais por moeda |
+| Troca dos KPIs | `FinancialLedgerSetting.kpiSource`: `LEGACY` (padrão) → `LEDGER` só por ADMIN com conciliação integral `MATCHED` (instantâneo guardado, auditoria); divergência recusa e audita (`LEDGER_KPI_SWITCH_BLOCKED`); volta para `LEGACY` a qualquer momento. Afeta visão geral, receita por mês e resultado mensal; valores idênticos nos dois modos |
+| Liquidação manual | `ReceiptSettlement` para recebimentos não em dinheiro: bruto = recebido, taxa, líquido, data do crédito (não antes do recebimento nem no futuro), referência; uma ativa por recebimento (índice parcial); anulação única com motivo; idempotente e auditada |
+| Relatório | Vendas brutas (PDV: total das vendas; cobranças: quitado), recebido, reembolsos, taxas, líquido, líquido após taxas e pendente de liquidação, por origem e moeda |
+
+Não fazem parte da fase 2: integração com adquirentes/bancos (extratos automáticos), taxas de reembolso, migração dos
+indicadores do dashboard executivo e do total gasto por cliente (continuam pelos documentos), e liquidação de estornos.
 
 ## Contexto
 
@@ -141,5 +159,5 @@ com chave única por documento (impossível lançar duas vezes). KPIs passam a l
 - Fase 1 (atual): o Financeiro mostra os recebimentos do PDV por origem e os inclui no resultado mensal; devoluções do
   PDV podem ter reembolso compensatório; lançamentos de caixa errados são estornados por compensação.
 - Cobrança de venda do PDV continua recusada (guarda), mesmo com cliente identificado.
-- Fase 2 (pendente): razão único de recebimentos, conciliação com extratos/repasses e taxas; até lá, a conciliação de
-  Pix/cartão é manual (confirmação explícita).
+- Fase 2 (implementada): razão único de recebimentos, liquidação manual com taxas e troca dos KPIs condicionada à
+  conciliação. Conciliação automática com extratos/repasses de adquirentes continua fora (exigiria integração externa).

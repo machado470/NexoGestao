@@ -555,3 +555,21 @@ PR #1257 mergeada na `main` (`bd437ee`). **ADR 0005 aceita pelo proprietário: o
 Validação após o último commit de código: lint, typecheck, build, 121 migrações do zero sem drift, API 259 suítes/2165 testes, Web 1551 testes, integração real 36 suítes/247 testes (2 execuções).
 
 Próximo lote recomendado (§28), sem iniciar a fase 2 da ADR 0005: relatório de caixa por operador/período com reembolsos e estornos, dados da empresa no comprovante (e comprovante de reembolso), cadastro rápido de cliente no PDV e alertas de reembolsos pendentes antigos. A fase 2 (razão de recebimentos e conciliação) depende de autorização explícita. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+PR #1258 mergeada na `main` (`9b87cc4`). **Fase 2 da ADR 0005 autorizada pelo proprietário.**
+
+**Lote de 01/12/2026 — §28** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §28 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Razão único de recebimentos | Validado localmente | Entrada imutável por documento (cobranças, estornos, PDV), na mesma transação, verificada no banco; sem duplicidade |
+| Backfill verificado | Validado localmente | Idempotente, só com documentos verificados; `nexo_dev` 1/1 e base de testes 40/40 empresas conciliadas |
+| Conciliação paralela e troca dos KPIs | Validado localmente | KPIs só passam ao razão por ADMIN com conciliação integral sem divergência; divergência bloqueia e é auditada; rollback imediato para os documentos |
+| Liquidação manual Pix/cartão e taxas | Validado localmente | Taxa, líquido, data do crédito e referência; uma ativa por recebimento; anulação auditada |
+| Relatório bruto × recebido × reembolsos × taxas × líquido | Validado localmente | Por origem e moeda, tela `/financial-ledger` |
+| Conciliação automática com adquirentes | Não iniciada | Exige integração externa e decisão do proprietário |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift, API 260 suítes/2171 testes, Web 1559 testes, integração real 36 suítes/247 testes (2 execuções).
+
+Próximo lote recomendado (§29): consolidar o uso do razão — migrar para ele, também com conciliação prévia, os indicadores do dashboard executivo e o total gasto por cliente; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período. Dependem do proprietário: conciliação automática com adquirentes (integração externa), NFC-e, TEF, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.

@@ -217,6 +217,8 @@ export const receivedByOriginSchema = z.object({
     posReceipts,
     receivedByOrigin: z.array(z.object({ origin: z.enum(["CHARGES", "POS"]), netCents: signedCents })),
     totalReceivedAmountCents: signedCents,
+    // ADR 0005 fase 2: fonte dos KPIs (documentos ou razão, após conciliação).
+    kpiSource: z.enum(["LEGACY", "LEDGER"]).default("LEGACY"),
   }),
   currentMonth: z
     .object({

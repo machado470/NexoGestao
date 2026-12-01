@@ -31,7 +31,10 @@ export function ReceivedByOriginSection({ money }: { money: (cents: number) => s
           {total.posReceipts.pendingRefundCount} reembolso(s) do PDV aguardando confirmação ({money(total.posReceipts.pendingRefundCents)}) — ainda não descontados.
         </p>
       ) : null}
-      <p className={muted}>Vendas do PDV são recebidas no caixa e nunca geram cobrança, por isso não há dupla contagem.</p>
+      <p className={muted}>
+        Vendas do PDV são recebidas no caixa e nunca geram cobrança, por isso não há dupla contagem. Fonte dos valores:{" "}
+        {total.kpiSource === "LEDGER" ? "razão de recebimentos (conciliado)" : "documentos"}.
+      </p>
     </section>
   );
 }

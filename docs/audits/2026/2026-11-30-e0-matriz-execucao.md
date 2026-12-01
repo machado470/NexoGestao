@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §27: ADR 0005 fase 1)
+## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §28: ADR 0005 fase 2 — razão de recebimentos)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,14 +54,14 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **recebidos do PDV por origem em 01/12** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5); **recebimentos do PDV compostos em leitura na visão geral, receita por mês e resultado mensal, com origem e sem dupla contagem** (§27). Faltam parcelas, taxas/repasses de canal, conciliação automática e razão único (ADR 0005 fase 2) | ECOM-09, ADR 0005 fase 2 |
+| ECOM-13 Financeiro/conciliação | Parcial — **razão de recebimentos em 01/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **reembolsos e estornos em 01/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). Faltam fase 2 da ADR (razão de recebimentos, conciliação com adquirente), comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e), ADR 0005 fase 2 |
+| ECOM-20 PDV/CRM | Parcial — **reembolsos e estornos em 01/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -1201,4 +1201,72 @@ como histórico somente leitura. A composição no Finance é só leitura: rever
 | API (PostgreSQL 55439) | 259 suítes, 2165 testes (antes 257/2156) |
 | Web | 166 arquivos, 1551 testes (antes 1545) |
 | Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas — 2 execuções completas; `privacy-exports` 5/5 isolada |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 28. ADR 0005 fase 2: razão único de recebimentos, conciliação paralela e liquidação manual (01/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `9b87cc4` (PR #1258). Fase 2 autorizada pelo
+proprietário. Migração aditiva: `20261213090000_financial_receipts_ledger` (122 no total), com backfill.
+
+### Entregas
+
+| Tema | Regra |
+|---|---|
+| Entradas imutáveis | `FinancialReceiptEntry`, uma por documento de origem (único por empresa, tipo e id): pagamento de cobrança, estorno e reversão de estorno de cobrança, pagamento do PDV e reembolso confirmado do PDV. Valor positivo; o tipo dá o sinal; moeda, forma e data do fato. UPDATE recusado; inserção só com documento verificado na mesma empresa (valor, data, forma, moeda) |
+| Integração transacional | Gravação por trigger na **mesma transação** do documento — cobre `payCharge`, Stripe, pagamentos manuais, venda e reembolso do PDV sem alterar os serviços. Venda recusada (pagamentos ≠ total) e reembolso cancelado/pendente não deixam entrada; replay idempotente não duplica |
+| Documentos preservados | Contratos de `Charge`/`Payment`/`PaymentRefund` mantidos; só os campos que o razão registra ficaram imutáveis no banco (nenhum código os alterava; observações e referências continuam editáveis). Caixa e estoque inalterados |
+| Backfill verificado | `nexo_ledger_backfill(org?)`: somente documentos com vínculos válidos na mesma empresa, valor positivo e moeda de 3 letras; idempotente (NOT EXISTS por origem); executado na migração e reexecutável com segurança |
+| Conciliação paralela | Documentos (regra atual dos KPIs) × razão por origem, no histórico e por mês (fuso da empresa); verificações por documento: sem entrada (5 tipos), entrada sem documento correspondente, venda do PDV com cobrança; totais por moeda. `MATCHED` só sem nenhuma diferença |
+| Troca dos KPIs | Fonte por empresa (`LEGACY` padrão). `LEDGER` só por ADMIN e só com conciliação integral `MATCHED` (instantâneo guardado, auditoria `LEDGER_KPI_SOURCE_CHANGED`); **divergência recusa a troca, devolve o relatório e audita `LEDGER_KPI_SWITCH_BLOCKED`**; volta para `LEGACY` a qualquer momento (rollback sem perda). Visão geral, receita por mês e resultado mensal informam `kpiSource` |
+| Liquidação manual | `ReceiptSettlement` para Pix/cartão/transferência/outro: bruto = recebido, taxa (0 ≤ taxa ≤ bruto), líquido = bruto − taxa, data do crédito (não antes do recebimento, não no futuro), referência do extrato; uma ativa por recebimento (índice parcial, corrida: 1 vence); anulação única com motivo e nova liquidação; idempotente; ADMIN/MANAGER |
+| Relatório | Por origem e moeda: vendas brutas (PDV: total das vendas; cobranças: quitado), recebido, reembolsos (estornos − reversões), líquido, taxas, líquido após taxas, liquidado e pendente de liquidação |
+| Tela | `/financial-ledger` "Razão e conciliação" (finance:read): resumo do mês, conciliação com escopo (histórico/mês), troca da fonte dos KPIs (ADMIN, com confirmação), fila de liquidação e anulação; "Recebidos por origem" mostra a fonte |
+
+### Conciliação dos bancos locais (antes de qualquer troca)
+
+| Banco | Empresas | Conciliadas | Divergentes | Entradas do backfill |
+|---|---|---|---|---|
+| `nexo_dev` | 1 | 1 | 0 | 21 (1 pagamento de cobrança, 12 pagamentos e 8 reembolsos do PDV) |
+| `postgres` (testes) | 40 | 40 | 0 | 18 (9 pagamentos, 6 estornos, 3 reversões) |
+| `integ_clean` | 0 (limpo) | — | — | 0 |
+
+Sem divergências: a troca dos KPIs ficou liberada e foi exercitada no `nexo_dev` (fonte `LEDGER`), com os mesmos valores
+exibidos (R$ 428,60 em cobranças + R$ 85,50 do PDV). O bloqueio por divergência foi validado no teste (pagamento
+histórico sem entrada → `DIVERGED`, troca recusada com o relatório; backfill verificado resolve). Relatório em
+[conciliacao-bancos-locais.json](evidencias-razao-recebimentos/conciliacao-bancos-locais.json).
+
+### Achados da validação
+
+- `payment-refunds-postgres.integration.spec.ts` retroagia `paidAt` de um pagamento já registrado por UPDATE direto —
+  operação que nenhum código faz e que agora o banco recusa (o razão a registrou). O fixture passou a criar o pagamento
+  já com a data do mês anterior; a verificação do teste não mudou (commit `test(integration)` próprio).
+- Conciliação no celular: tabela com rolagem interna e contagens quebradas — cartões empilhados (`fix(web)`).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `financial-ledger.postgres.spec.ts`: entrada por documento na mesma transação (cobrança, estorno, reversão, PDV dinheiro/Pix, reembolso em dinheiro, Pix pendente → confirmado; cancelado sem entrada); replay sem duplicar; venda recusada sem entrada; imutabilidade, unicidade, entrada forjada e de outra empresa recusadas; campos do pagamento/estorno imutáveis; conciliação MATCHED → pagamento histórico sem entrada → DIVERGED com amostra → troca recusada e auditada → backfill (1, depois 0) → MATCHED no mês e no histórico; troca só por ADMIN, idempotente, **valores idênticos** em visão geral, resultado mensal e série mensal nos dois modos, volta ao legado; liquidação (dinheiro recusado, taxa acima do bruto, data anterior, STAFF 403, **liquidações concorrentes 1 vence**, imutável, anulação idempotente, nova liquidação, replay e chave com outros dados); relatório com bruto/recebido/reembolsos/taxas/líquido/pendente; isolamento | 6/6 (3 execuções; com `pos*`: 22/22) |
+| BFF (`ledger.test.ts`) e utilitários (`FinancialLedgerPage.test.ts`) | 9 testes novos |
+| Navegador (`nexo_dev`, dados fictícios): conciliado (cobranças R$ 428,60; PDV R$ 236,70 − R$ 151,20), troca para o razão, liquidação Pix de R$ 18,90 com taxa R$ 0,57 (líquido R$ 18,33), resumo do PDV: bruto R$ 236,70, líquido R$ 85,50, taxas R$ 0,57, líquido após taxas R$ 84,93, 3 aguardando liquidação | 0 px de rolagem em 36 combinações (3 telas × 6 larguras × 2 temas), sem erros de console ([JSON](evidencias-razao-recebimentos/responsividade-lote28.json), [conciliação](evidencias-razao-recebimentos/conciliacao-light-390.jpg), [resumo](evidencias-razao-recebimentos/resumo-1280.jpg), [liquidação](evidencias-razao-recebimentos/liquidar-1280.jpg)) |
+
+**Limitações:** sem conciliação automática com extratos/repasses (exigiria integração externa); taxas só em recebimentos
+(estornos não liquidam); dashboard executivo e total gasto por cliente continuam pelos documentos (fora da troca);
+receita por mês do Financeiro segue em mês UTC (como antes), relatório do razão em mês do fuso da empresa.
+**Rollback (sem perda indevida):** 1) imediato: voltar a fonte dos KPIs para `LEGACY` pela tela/API (o razão continua
+sendo gravado). 2) Reverter o código. 3) Banco, se indispensável: remover os triggers de gravação
+(`Payment_ledger_record`, `PaymentRefund_ledger_record`, `PosPayment_ledger_record`, `PosRefund_ledger_record`) e as guardas
+de campos (`Payment_ledger_fields_guard`, `PaymentRefund_ledger_fields_guard`), mantendo `FinancialReceiptEntry`,
+`ReceiptSettlement` e `FinancialLedgerSetting` como histórico somente leitura. **Não** apagar entradas nem liquidações em
+bancos em uso. Para reativar, recriar os triggers e rodar `nexo_ledger_backfill()` (idempotente) seguido da conciliação.
+
+### Validação final do lote (01/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 122 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 260 suítes, 2171 testes (antes 259/2165) |
+| Web | 168 arquivos, 1559 testes (antes 1551) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções (após o ajuste do fixture) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

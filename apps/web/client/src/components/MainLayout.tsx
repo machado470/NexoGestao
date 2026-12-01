@@ -266,6 +266,13 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["finance:read"],
         },
         {
+          id: "financial-ledger",
+          label: "Razão e conciliação",
+          route: "/financial-ledger",
+          icon: DollarSign,
+          permissions: ["finance:read"],
+        },
+        {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
         },
         {

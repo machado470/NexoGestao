@@ -1,0 +1,291 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/contexts/AuthContext";
+import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { formatOrganizationDate } from "@/lib/organization-locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AppPageShell, AppSelect } from "@/components/app-system";
+import { AppPageHeader } from "@/components/internal-page-system";
+import { FormModal } from "@/components/app-modal-system";
+import type { LedgerEntries, LedgerReconciliation } from "@shared/ledger";
+import { moneyInput } from "./posCart";
+
+const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
+const muted = "text-sm text-[var(--text-muted)]";
+const key = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+export const originLabel = { CHARGES: "Cobranças", POS: "PDV (caixa)" } as const;
+export const methodLabel = { CASH: "Dinheiro", PIX: "Pix", CARD: "Cartão", TRANSFER: "Transferência", OTHER: "Outro" } as const;
+export const checkLabel: Record<string, string> = {
+  CHARGE_PAYMENT_WITHOUT_ENTRY: "Pagamentos de cobrança sem entrada no razão",
+  CHARGE_REFUND_WITHOUT_ENTRY: "Estornos de cobrança sem entrada",
+  CHARGE_REFUND_REVERSAL_WITHOUT_ENTRY: "Reversões de estorno sem entrada",
+  POS_PAYMENT_WITHOUT_ENTRY: "Pagamentos do PDV sem entrada",
+  POS_REFUND_WITHOUT_ENTRY: "Reembolsos confirmados do PDV sem entrada",
+  ENTRY_WITHOUT_MATCHING_SOURCE: "Entradas sem documento correspondente",
+  POS_SALE_WITH_CHARGE: "Vendas do PDV com cobrança (dupla contagem)",
+};
+
+/** Fee typed by the user → settlement preview (pure, tested): never negative, never above the received amount. */
+export function settlementPreview(amountCents: number, feeText: string) {
+  const fee = moneyInput(feeText.trim() === "" ? "0" : feeText);
+  if (fee === null) return { ok: false as const, error: "Taxa inválida (use 12,34)." };
+  if (fee > amountCents) return { ok: false as const, error: "A taxa não pode superar o valor recebido." };
+  return { ok: true as const, feeCents: fee, netCents: amountCents - fee };
+}
+
+/** True only when every total and every document check of the reconciliation is clean. */
+export function reconciliationClean(r: LedgerReconciliation) {
+  return r.status === "MATCHED" && r.totals.CHARGES.matches && r.totals.POS.matches && r.checks.every(c => c.count === 0);
+}
+
+/**
+ * ADR 0005 fase 2 — razão único de recebimentos: vendas brutas, recebido, reembolsos, taxas e líquido por origem;
+ * conciliação paralela (documentos × razão) que libera ou bloqueia a troca dos KPIs; liquidação manual de Pix/cartão.
+ */
+export function FinancialLedgerPage() {
+  const { role } = useAuth();
+  const isAdmin = role === "ADMIN";
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const summary = trpc.ledger.summary.useQuery({ month }, { retry: false });
+  const money = (cents: number | null | undefined, currency = "BRL") =>
+    cents === null || cents === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
+  return (
+    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
+      <AppPageHeader title="Razão e conciliação" description="Recebimentos de cobranças e do PDV em um único razão, com conciliação e liquidação manual." />
+      <label className="grid max-w-xs gap-1 text-sm font-medium">
+        Mês
+        <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
+      </label>
+      <section aria-labelledby="ledger-summary" className={`${panel} space-y-3`}>
+        <h2 id="ledger-summary" className="text-lg font-semibold">Resumo do mês</h2>
+        {summary.isLoading ? <p role="status">Carregando…</p> : null}
+        {summary.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o resumo.</p> : null}
+        {summary.data && !summary.data.rows.length ? <p className={muted}>Nenhum recebimento neste mês.</p> : null}
+        <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+          {summary.data?.rows.map(r => (
+            <article key={`${r.origin}-${r.currency}`} aria-label={`${originLabel[r.origin]} em ${r.currency}`} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+              <h3 className="font-medium">{originLabel[r.origin]} · {r.currency}</h3>
+              <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
+                <dt>{r.origin === "POS" ? "Vendas brutas" : "Cobranças quitadas"}</dt><dd>{money(r.grossSalesCents, r.currency)}</dd>
+                <dt>Recebido</dt><dd>{money(r.receivedCents, r.currency)}</dd>
+                <dt>Reembolsos/estornos</dt><dd>− {money(r.refundedCents, r.currency)}</dd>
+                <dt className="font-medium">Líquido recebido</dt><dd className="font-medium">{money(r.netReceiptsCents, r.currency)}</dd>
+                <dt>Taxas (liquidações)</dt><dd>− {money(r.feesCents, r.currency)}</dd>
+                <dt className="font-medium">Líquido após taxas</dt><dd className="font-medium">{money(r.netAfterFeesCents, r.currency)}</dd>
+                <dt>Aguardando liquidação</dt><dd>{r.pendingSettlementCount} · {money(r.pendingSettlementCents, r.currency)}</dd>
+              </dl>
+            </article>
+          ))}
+        </div>
+        {summary.data ? (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium">Como cada valor é calculado</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{Object.values(summary.data.definitions).map(d => <li key={d}>{d}</li>)}</ul>
+          </details>
+        ) : null}
+      </section>
+      <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
+      <SettlementsSection month={month} money={money} />
+    </AppPageShell>
+  );
+}
+
+function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdmin: boolean; money: (c: number | null | undefined, cur?: string) => string }) {
+  const [scope, setScope] = useState<"all" | "month">("all");
+  const recon = trpc.ledger.reconciliation.useQuery(scope === "all" ? {} : { month }, { retry: false });
+  const source = trpc.ledger.kpiSource.useQuery(undefined, { retry: false });
+  const switcher = trpc.ledger.switchKpiSource.useMutation();
+  const utils = trpc.useUtils();
+  const [confirm, setConfirm] = useState<"LEDGER" | "LEGACY" | null>(null);
+  const [error, setError] = useState("");
+  const r = recon.data;
+  const doSwitch = async () => {
+    if (!confirm) return;
+    setError("");
+    try {
+      await switcher.mutateAsync({ target: confirm });
+      setConfirm(null);
+      void source.refetch();
+      void utils.ledger.summary.invalidate();
+      void utils.finance.charges.receivedByOrigin.invalidate();
+    } catch (err) {
+      setConfirm(null);
+      setError(errorText(err, "A fonte dos KPIs não foi alterada."));
+      void recon.refetch();
+    }
+  };
+  return (
+    <section aria-labelledby="ledger-recon" className={`${panel} space-y-3`}>
+      <h2 id="ledger-recon" className="text-lg font-semibold">Conciliação paralela</h2>
+      <div className="flex min-w-0 flex-wrap items-end gap-3">
+        <label className="grid min-w-[12rem] gap-1 text-sm font-medium">
+          Escopo
+          <AppSelect ariaLabel="Escopo da conciliação" value={scope} onValueChange={v => setScope(v as typeof scope)} options={[{ value: "all", label: "Todo o histórico" }, { value: "month", label: `Mês ${month}` }]} />
+        </label>
+        <Button variant="outline" onClick={() => void recon.refetch()}>Conciliar novamente</Button>
+      </div>
+      {recon.isLoading ? <p role="status">Conciliando…</p> : null}
+      {recon.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível conciliar.</p> : null}
+      {r ? (
+        <>
+          <p role="status" className={`rounded-xl border px-3 py-2 text-sm font-medium ${r.status === "MATCHED" ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
+            {r.status === "MATCHED" ? "Conciliado: documentos e razão conferem." : "Divergência encontrada: a troca dos KPIs para o razão fica bloqueada."}
+          </p>
+          <ul aria-label="Totais pelos documentos e pelo razão" className="grid min-w-0 gap-2 sm:grid-cols-2">
+            {(["CHARGES", "POS"] as const).map(o => (
+              <li key={o} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm tabular-nums">
+                <span className="flex flex-wrap justify-between gap-2">
+                  <strong>{originLabel[o]}</strong>
+                  <span className={r.totals[o].matches ? "" : "font-medium text-[var(--danger)]"}>{r.totals[o].matches ? "Confere" : "Diverge"}</span>
+                </span>
+                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt className={muted}>Documentos</dt><dd className="text-right">{money(r.totals[o].legacy.receivedCents)} · −{money(r.totals[o].legacy.refundedCents)}</dd>
+                  <dt className={muted}>Razão</dt><dd className="text-right">{money(r.totals[o].ledger.receivedCents)} · −{money(r.totals[o].ledger.refundedCents)}</dd>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <ul aria-label="Verificações por documento" className="space-y-1 text-sm">
+            {r.checks.map(c => (
+              <li key={c.check} className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-2">
+                <span className="min-w-0 break-words">{checkLabel[c.check] ?? c.check}</span>
+                <span className={c.count ? "font-medium text-[var(--danger)]" : muted}>{c.count ? `${c.count} (ex.: ${c.sample.slice(0, 3).map(id => id.slice(0, 8)).join(", ")})` : "0"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={muted}>{r.policy}</p>
+        </>
+      ) : null}
+      <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+        <p>
+          KPIs do Financeiro lidos de: <strong>{source.data?.kpiSource === "LEDGER" ? "razão de recebimentos" : "documentos (legado)"}</strong>
+          {source.data?.switchedAt ? <span className={muted}> · desde {formatOrganizationDate(source.data.switchedAt, undefined, "—", { dateStyle: "short", timeStyle: "short" })}</span> : null}
+        </p>
+        {error ? <p role="alert" className="break-words text-[var(--danger)]">{error}</p> : null}
+        {isAdmin ? (
+          source.data?.kpiSource === "LEDGER" ? (
+            <Button variant="outline" onClick={() => setConfirm("LEGACY")}>Voltar KPIs para os documentos</Button>
+          ) : (
+            <Button disabled={!r || !reconciliationClean(r) || scope !== "all"} onClick={() => setConfirm("LEDGER")}>Usar o razão nos KPIs</Button>
+          )
+        ) : (
+          <p className={muted}>Somente administradores trocam a fonte dos KPIs.</p>
+        )}
+        {isAdmin && source.data?.kpiSource !== "LEDGER" && scope !== "all" ? <p className={muted}>A troca exige a conciliação de todo o histórico.</p> : null}
+      </div>
+      <FormModal
+        open={confirm !== null}
+        onOpenChange={o => { if (!o && !switcher.isPending) setConfirm(null); }}
+        title={confirm === "LEDGER" ? "Usar o razão nos KPIs" : "Voltar KPIs para os documentos"}
+        closeBlocked={switcher.isPending}
+        footer={<><Button variant="outline" disabled={switcher.isPending} onClick={() => setConfirm(null)}>Cancelar</Button><Button disabled={switcher.isPending} onClick={() => void doSwitch()}>{switcher.isPending ? "Aplicando…" : "Confirmar"}</Button></>}
+      >
+        <p className="text-sm">
+          {confirm === "LEDGER"
+            ? "A API reconcilia todo o histórico novamente; se houver qualquer divergência, a troca é recusada. Os valores exibidos não mudam — muda a fonte."
+            : "Os KPIs voltam a ser calculados pelos documentos. O razão continua sendo gravado; nada é apagado."}
+        </p>
+      </FormModal>
+    </section>
+  );
+}
+
+function SettlementsSection({ month, money }: { month: string; money: (c: number | null | undefined, cur?: string) => string }) {
+  const { timezone } = useOrganizationLocale();
+  const [filter, setFilter] = useState<"PENDING" | "SETTLED">("PENDING");
+  const entries = trpc.ledger.entries.useQuery({ month, settlement: filter, page: 1 }, { retry: false });
+  const [selected, setSelected] = useState<LedgerEntries["items"][number] | null>(null);
+  const items = entries.data?.items ?? [];
+  return (
+    <section aria-labelledby="ledger-settlements" className={`${panel} space-y-3`}>
+      <h2 id="ledger-settlements" className="text-lg font-semibold">Liquidação de Pix, cartão e transferência</h2>
+      <p className={muted}>Conciliação manual: confira o extrato do banco ou da operadora e registre a data do crédito e a taxa cobrada.</p>
+      <label className="grid max-w-xs gap-1 text-sm font-medium">
+        Mostrar
+        <AppSelect ariaLabel="Filtro de liquidação" value={filter} onValueChange={v => setFilter(v as typeof filter)} options={[{ value: "PENDING", label: "Aguardando liquidação" }, { value: "SETTLED", label: "Liquidados" }]} />
+      </label>
+      {entries.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar os recebimentos.</p> : null}
+      {entries.data && !items.length ? <p className={muted}>Nenhum recebimento {filter === "PENDING" ? "aguardando liquidação" : "liquidado"} neste mês.</p> : null}
+      <ul className="grid min-w-0 gap-2 lg:grid-cols-2">
+        {items.map(e => (
+          <li key={e.id} className="grid min-w-0 gap-1 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+            <span className="flex min-w-0 flex-wrap justify-between gap-2">
+              <strong>{originLabel[e.origin]} · {methodLabel[e.method]}</strong>
+              <span className="tabular-nums">{money(e.amountCents, e.currency)}</span>
+            </span>
+            <span className={muted}>
+              {formatOrganizationDate(e.occurredAt, timezone, "—", { dateStyle: "short", timeStyle: "short" })}
+              {e.recordedVia === "BACKFILL" ? " · registro histórico" : ""}
+            </span>
+            {e.settlement ? (
+              <span className="tabular-nums">Taxa {money(e.settlement.feeCents, e.currency)} · líquido {money(e.settlement.netCents, e.currency)} · {formatOrganizationDate(e.settlement.settledAt, timezone, "—", { dateStyle: "short" })}{e.settlement.reference ? ` · ${e.settlement.reference}` : ""}</span>
+            ) : null}
+            <Button variant="outline" className="justify-self-start" onClick={() => setSelected(e)}>{e.settlement ? "Anular liquidação" : "Liquidar"}</Button>
+          </li>
+        ))}
+      </ul>
+      {selected ? <SettleModal entry={selected} money={money} onClose={() => { setSelected(null); void entries.refetch(); }} /> : null}
+    </section>
+  );
+}
+
+function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][number]; money: (c: number | null | undefined, cur?: string) => string; onClose: () => void }) {
+  const settle = trpc.ledger.settle.useMutation();
+  const voidIt = trpc.ledger.voidSettlement.useMutation();
+  const utils = trpc.useUtils();
+  const [fee, setFee] = useState("0,00");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [entryKey] = useState(() => key("settle"));
+  const [error, setError] = useState("");
+  const preview = settlementPreview(entry.amountCents, fee);
+  const busy = settle.isPending || voidIt.isPending;
+  const done = () => {
+    void utils.ledger.summary.invalidate();
+    onClose();
+  };
+  const submit = async () => {
+    setError("");
+    try {
+      if (entry.settlement) {
+        if (reason.trim().length < 3) return setError("Informe o motivo da anulação.");
+        await voidIt.mutateAsync({ settlementId: entry.settlement.id, reason: reason.trim() });
+      } else {
+        if (!preview.ok) return setError(preview.error);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Informe a data do crédito.");
+        await settle.mutateAsync({ entryId: entry.id, entryKey, feeCents: preview.feeCents, settledAt: new Date(`${date}T12:00:00.000Z`).toISOString(), ...(reference.trim() ? { reference: reference.trim() } : {}) });
+      }
+      done();
+    } catch (err) {
+      setError(errorText(err, "A operação não foi registrada."));
+    }
+  };
+  return (
+    <FormModal
+      open
+      onOpenChange={o => { if (!o && !busy) onClose(); }}
+      closeBlocked={busy}
+      title={entry.settlement ? "Anular liquidação" : "Liquidar recebimento"}
+      footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={() => void submit()}>{busy ? "Registrando…" : entry.settlement ? "Anular" : "Registrar liquidação"}</Button></>}
+    >
+      <div className="grid min-w-0 gap-3 text-sm">
+        <p>{originLabel[entry.origin]} · {methodLabel[entry.method]} · recebido <strong>{money(entry.amountCents, entry.currency)}</strong></p>
+        {entry.settlement ? (
+          <label className="grid gap-1 font-medium">Motivo da anulação<Input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
+        ) : (
+          <>
+            <label className="grid gap-1 font-medium">Data do crédito<Input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+            <label className="grid gap-1 font-medium">Taxa cobrada<Input inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} /></label>
+            <label className="grid gap-1 font-medium">Referência do extrato (opcional)<Input value={reference} maxLength={120} onChange={e => setReference(e.target.value)} /></label>
+            <p className="tabular-nums" role="status">{preview.ok ? `Líquido creditado: ${money(preview.netCents, entry.currency)}` : preview.error}</p>
+          </>
+        )}
+        {error ? <p role="alert" className="break-words text-[var(--danger)]">{error}</p> : null}
+        <p className={muted}>Liquidações nunca são editadas; para corrigir, anule e registre outra.</p>
+      </div>
+    </FormModal>
+  );
+}

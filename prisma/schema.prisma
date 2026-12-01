@@ -33,6 +33,9 @@ model Organization {
   cashMovements CashMovement[]
   posPayments PosPayment[]
   posRefunds PosRefund[]
+  receiptEntries FinancialReceiptEntry[]
+  receiptSettlements ReceiptSettlement[]
+  financialLedgerSetting FinancialLedgerSetting?
   kitCompositionRevisionComponents KitCompositionRevisionComponent[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
@@ -2474,4 +2477,108 @@ model PosRefund {
   @@index([orgId, salesOrderId])
   @@index([orgId, status, createdAt])
   @@index([orgId, sessionId])
+}
+
+enum ReceiptOrigin {
+  CHARGES
+  POS
+}
+
+enum ReceiptSourceType {
+  /// Payment (quitação de Charge).
+  CHARGE_PAYMENT
+  /// PaymentRefund (estorno confirmado pelo provedor) — débito em refundedAt.
+  CHARGE_REFUND
+  /// PaymentRefund revertido — crédito em reversedAt.
+  CHARGE_REFUND_REVERSAL
+  /// PosPayment (recebimento no caixa).
+  POS_PAYMENT
+  /// PosRefund confirmado (dinheiro na hora; demais formas na confirmação manual).
+  POS_REFUND
+}
+
+enum ReceiptEntryKind {
+  RECEIPT
+  REFUND
+  REFUND_REVERSAL
+}
+
+enum ReceiptRecordedVia {
+  LIVE
+  BACKFILL
+}
+
+enum ReceiptSettlementStatus {
+  ACTIVE
+  VOIDED
+}
+
+enum LedgerKpiSource {
+  LEGACY
+  LEDGER
+}
+
+/// ADR 0005 fase 2 — razão único de recebimentos. Uma entrada imutável por documento de origem (único), gravada na
+/// mesma transação do documento por trigger (ou por backfill verificado). Valores sempre positivos; o sinal vem do tipo.
+model FinancialReceiptEntry {
+  id           String             @id @default(uuid())
+  orgId        String
+  origin       ReceiptOrigin
+  sourceType   ReceiptSourceType
+  sourceId     String
+  kind         ReceiptEntryKind
+  method       PaymentMethod
+  amountCents  Int
+  currency     String
+  occurredAt   DateTime
+  recordedAt   DateTime           @default(now())
+  recordedVia  ReceiptRecordedVia
+  chargeId     String?
+  salesOrderId String?
+  cashSessionId String?
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  settlements  ReceiptSettlement[]
+
+  @@unique([orgId, sourceType, sourceId])
+  @@unique([id, orgId])
+  @@index([orgId, occurredAt])
+  @@index([orgId, origin, kind, occurredAt])
+}
+
+/// ADR 0005 fase 2 — liquidação manual de recebimento Pix/cartão/transferência/outro: taxa e valor líquido creditado.
+/// Imutável; correção por anulação (ACTIVE → VOIDED, uma vez) e nova liquidação. No máximo uma ativa por entrada.
+model ReceiptSettlement {
+  id             String                  @id @default(uuid())
+  orgId          String
+  entryId        String
+  grossCents     Int
+  feeCents       Int
+  netCents       Int
+  settledAt      DateTime
+  reference      String?
+  status         ReceiptSettlementStatus @default(ACTIVE)
+  entryKey       String
+  requestHash    String
+  actorUserId    String
+  createdAt      DateTime                @default(now())
+  voidedAt       DateTime?
+  voidedByUserId String?
+  voidReason     String?
+  org            Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  entry          FinancialReceiptEntry   @relation(fields: [entryId, orgId], references: [id, orgId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, settledAt])
+  @@index([orgId, entryId])
+}
+
+/// ADR 0005 fase 2 — fonte dos KPIs financeiros por empresa. Só muda para LEDGER com conciliação integral sem
+/// divergências (instantâneo guardado); volta para LEGACY a qualquer momento (rollback sem perda de dados).
+model FinancialLedgerSetting {
+  orgId                  String          @id
+  kpiSource              LedgerKpiSource @default(LEGACY)
+  switchedAt             DateTime        @default(now())
+  switchedByUserId       String
+  reconciliationSnapshot Json?
+  org                    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
 }

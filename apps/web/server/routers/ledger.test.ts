@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../_core/nexoClient", () => ({ nexoFetch: vi.fn() }));
+import { nexoFetch } from "../_core/nexoClient";
+import { ledgerRouter } from "./ledger";
+import { can, type Role } from "../../client/src/lib/rbac";
+import { canVisitMobileRoute } from "../../client/src/lib/mobile-navigation";
+
+const fetch = vi.mocked(nexoFetch);
+const context = (role: string) => ({ user: { token: "local-audit-token", validated: true, role }, req: { headers: {}, cookies: {} }, res: {} }) as any;
+const id = "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+beforeEach(() => fetch.mockReset());
+
+describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
+  it.each([["ADMIN", true], ["MANAGER", true], ["STAFF", false], ["VIEWER", false]] as const)("aligns access for %s", async (role, allowed) => {
+    expect(canVisitMobileRoute(role as Role, "/financial-ledger")).toBe(can(role as Role, "finance:read"));
+    fetch.mockResolvedValue({ kpiSource: "LEGACY", switchedAt: null, switchedByUserId: null, reconciliationSnapshot: null });
+    const call = ledgerRouter.createCaller(context(role)).kpiSource();
+    if (allowed) await expect(call).resolves.toMatchObject({ kpiSource: "LEGACY" });
+    else await expect(call).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("lets only ADMIN switch the KPI source and validates the reconciliation contract", async () => {
+    await expect(ledgerRouter.createCaller(context("MANAGER")).switchKpiSource({ target: "LEDGER" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const admin = ledgerRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ kpiSource: "LEDGER", switchedAt: "2026-12-01T12:00:00Z", switchedByUserId: "u1", reconciliationSnapshot: {} });
+    await admin.switchKpiSource({ target: "LEDGER" });
+    expect(fetch.mock.calls[0][1]).toBe("/finance/ledger/kpi-source");
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ target: "LEDGER" });
+    const pair = { receivedCents: 100, refundedCents: 0 };
+    const recon = { status: "DIVERGED", scope: { month: null }, generatedAt: "x", totals: { CHARGES: { legacy: pair, ledger: pair, matches: true }, POS: { legacy: pair, ledger: { receivedCents: 0, refundedCents: 0 }, matches: false } }, checks: [{ check: "POS_PAYMENT_WITHOUT_ENTRY", count: 1, sample: [id] }], byCurrency: [], policy: "p" };
+    fetch.mockResolvedValue(recon);
+    expect((await admin.reconciliation({ month: "2026-12" })).status).toBe("DIVERGED");
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/reconciliation?month=2026-12");
+    fetch.mockResolvedValue({ ...recon, status: "PARTIAL" });
+    await expect(admin.reconciliation({})).rejects.toThrow();
+    await expect(admin.reconciliation({ month: "2026-13" })).rejects.toThrow();
+  });
+
+  it("forwards settlements with validated values and never an orgId", async () => {
+    const manager = ledgerRouter.createCaller(context("MANAGER"));
+    fetch.mockResolvedValue({ id, origin: "POS", sourceType: "POS_PAYMENT", method: "PIX", amountCents: 2000, currency: "BRL", occurredAt: "x", settlements: [{ id, status: "ACTIVE", grossCents: 2000, feeCents: 50, netCents: 1950, settledAt: "x", reference: null, voidedAt: null, voidReason: null }] });
+    await manager.settle({ entryId: id, entryKey: "st-12345678", feeCents: 50, settledAt: "2026-12-01T12:00:00.000Z", reference: " EXTRATO " });
+    expect(fetch.mock.calls[0][1]).toBe(`/finance/ledger/entries/${id}/settlements`);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ entryKey: "st-12345678", feeCents: 50, settledAt: "2026-12-01T12:00:00.000Z", reference: "EXTRATO" });
+    await expect(manager.settle({ entryId: id, entryKey: "st-12345678", feeCents: -1, settledAt: "2026-12-01T12:00:00.000Z" })).rejects.toThrow();
+    await expect(manager.voidSettlement({ settlementId: id, reason: "x" })).rejects.toThrow();
+    fetch.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 });
+    await manager.entries({ month: "2026-12", settlement: "PENDING", page: 1 });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/entries?month=2026-12&settlement=PENDING&page=1");
+  });
+});

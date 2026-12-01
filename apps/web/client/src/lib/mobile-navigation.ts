@@ -19,6 +19,7 @@ export function canVisitMobileRoute(role: Role | null, target: string) {
     "/fiscal": "fiscal:manage",
     "/financial-health": "financial-health:read",
     "/finances": "finance:read",
+    "/financial-ledger": "finance:read",
     "/timeline": "reports:read",
     "/governance": "governance:read",
     "/people": "people:manage",
