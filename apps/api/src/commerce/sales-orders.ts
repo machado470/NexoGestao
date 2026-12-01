@@ -1,3 +1,4 @@
+import { packageEstimate } from "./product-physical";
 import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -161,11 +162,13 @@ export class AbcQueryDto {
     | "margin";
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(98) aPct?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(2) @Max(99) bPct?: number;
-  /** ECOM-15: classify products (default) or customers. */
-  @IsOptional() @IsIn(["product", "customer"]) dimension?: "product" | "customer";
+  /** ECOM-15: classify products (default), customers or product categories. */
+  @IsOptional() @IsIn(["product", "customer", "category"]) dimension?: AbcDimension;
 }
 
+export type AbcDimension = "product" | "customer" | "category";
 export const UNIDENTIFIED_CUSTOMER_LABEL = "Vendas sem cliente identificado";
+export const UNCATEGORIZED_LABEL = "Produtos sem categoria";
 
 type AbcAggregate = { key: string | null; label: string; sku: string | null; orders: number; quantity: number; revenueCents: number; marginCents: number };
 
@@ -645,11 +648,16 @@ export class SalesOrdersService {
             id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
             product: {
               select: {
-                barcode: true, kind: true, binLocation: true,
+                barcode: true, kind: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
                 kitComponents: {
                   // Stable, readable order for the picker (UUID order would be random).
                   orderBy: { component: { sku: "asc" } },
-                  select: { quantity: true, component: { select: { id: true, sku: true, name: true, barcode: true, binLocation: true } } },
+                  select: {
+                    quantity: true,
+                    component: {
+                      select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
+                    },
+                  },
                 },
               },
             },
@@ -660,20 +668,31 @@ export class SalesOrdersService {
     });
     return orders
       .map(({ shipments, lines, ...order }) => {
+        const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
+          weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
+        });
         const mapped = lines.map(({ product, ...line }) => ({
           ...line,
           barcode: product.barcode,
           kind: product.kind,
           binLocation: product.binLocation,
+          ...physical(product),
           pending: line.quantity - line.shippedQuantity,
           components: product.kind === "KIT"
             ? product.kitComponents.map((c) => ({
                 productId: c.component.id, sku: c.component.sku, name: c.component.name,
                 barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
+                ...physical(c.component),
               }))
             : [],
         }));
-        return { ...order, partiallyShipped: shipments.length > 0, lines: mapped, pickingRoute: pickingRoute(mapped) };
+        return {
+          ...order,
+          partiallyShipped: shipments.length > 0,
+          lines: mapped,
+          pickingRoute: pickingRoute(mapped).map(({ weightGrams, lengthMm, widthMm, heightMm, ...stop }: any) => stop),
+          packageEstimate: packageEstimate(mapped),
+        };
       })
       .filter((order) => order.lines.some((line) => line.pending > 0));
   }
@@ -911,9 +930,9 @@ export class SalesOrdersService {
     const report = await this.abc(orgId, query);
     const money = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
     const pct = (value: number | null) => (value === null ? "" : value.toFixed(2).replace(".", ","));
-    const customer = report.dimension === "customer";
+    const customer = report.dimension !== "product";
     const header = customer
-      ? ["posicao", "classe", "cliente", "pedidos", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"]
+      ? ["posicao", "classe", report.dimension === "category" ? "categoria" : "cliente", "pedidos", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"]
       : ["posicao", "classe", "sku", "produto", "quantidade_liquida", "faturamento_liquido", "margem", "participacao_pct", "acumulado_pct"];
     const lines = [
       header.join(";"),
@@ -930,7 +949,7 @@ export class SalesOrdersService {
         : []),
     ];
     return {
-      filename: `curva-abc-${customer ? "clientes-" : ""}${report.month}-${report.metric}.csv`,
+      filename: `curva-abc-${report.dimension === "customer" ? "clientes-" : report.dimension === "category" ? "categorias-" : ""}${report.month}-${report.metric}.csv`,
       csv: "\uFEFF" + lines.join("\r\n") + "\r\n",
       month: report.month,
       metric: report.metric,
@@ -952,8 +971,9 @@ export class SalesOrdersService {
     currency: string,
     start: Date,
     end: Date,
-    dimension: "product" | "customer",
+    dimension: AbcDimension,
   ): Promise<AbcAggregate[]> {
+    if (dimension === "category") return this.abcCategoryAggregates(orgId, currency, start, end);
     const rows =
       dimension === "product"
         ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
@@ -994,6 +1014,40 @@ export class SalesOrdersService {
   }
 
   /**
+   * ECOM-15 — aggregates by the product's CURRENT category; a variant without its own category uses its
+   * parent's. Products join the line by primary key; the composite FK SalesOrderLine(productId, orgId)
+   * keeps them in the same organization, and categories are looked up after aggregation.
+   */
+  private async abcCategoryAggregates(orgId: string, currency: string, start: Date, end: Date): Promise<AbcAggregate[]> {
+    const rows = await this.db.$queryRaw<Array<{ key: string | null; label: string | null; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint }>>`
+      SELECT agg.key, c.name AS label, agg.orders, agg.quantity, agg.revenue, agg.margin
+      FROM (
+        SELECT COALESCE(p."categoryId", pp."categoryId") AS key,
+               COUNT(DISTINCT o.id) AS orders,
+               SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
+               SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
+               SUM((l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity"))::bigint AS margin
+        FROM "SalesOrder" o
+        JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
+        JOIN "InventoryProduct" p ON p.id = l."productId"
+        LEFT JOIN "InventoryProduct" pp ON pp.id = p."parentId"
+        WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
+          AND o.currency = ${currency}
+        GROUP BY 1
+      ) agg
+      LEFT JOIN "ProductCategory" c ON c.id = agg.key AND c."orgId" = ${orgId}`;
+    return rows.map((r) => ({
+      key: r.key,
+      label: r.key === null ? UNCATEGORIZED_LABEL : r.label ?? "Categoria",
+      sku: null,
+      orders: safe(r.orders),
+      quantity: safe(r.quantity),
+      revenueCents: safe(r.revenue),
+      marginCents: safe(r.margin),
+    }));
+  }
+
+  /**
    * Curva ABC sobre pedidos EXPEDIDOS no mês civil da empresa, por produto (padrão) ou por cliente (ECOM-15).
    * Receita = valor bruto das linhas líquido de devoluções (sem frete e sem rateio do desconto do pedido);
    * margem = (preço − custo registrado na venda) × quantidade. Apenas a moeda atual da empresa.
@@ -1023,7 +1077,7 @@ export class SalesOrdersService {
     const valueOf = (r: AbcAggregate) => (metric === "quantity" ? r.quantity : metric === "margin" ? r.marginCents : r.revenueCents);
     const [products, customers, otherCurrencyOrders] = await Promise.all([
       this.abcAggregates(orgId, org.currency, range.start, range.end, "product"),
-      dimension === "customer" ? this.abcAggregates(orgId, org.currency, range.start, range.end, "customer") : Promise.resolve([]),
+      dimension !== "product" ? this.abcAggregates(orgId, org.currency, range.start, range.end, dimension) : Promise.resolve([]),
       this.db.salesOrder.count({
         where: { orgId, status: "FULFILLED", fulfilledAt: { gte: range.start, lt: range.end }, currency: { not: org.currency } },
       }),
@@ -1053,11 +1107,13 @@ export class SalesOrdersService {
         unidentified: null,
         reconciliation: null,
         rows: rows.map(({ item, ...row }) => ({
-          productId: item.key, customerId: null, sku: item.sku, name: item.label, orders: item.orders,
+          productId: item.key, customerId: null, categoryId: null, sku: item.sku, name: item.label, orders: item.orders,
           quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
         })),
       };
     }
+    const byCategory = dimension === "category";
+    const unclassifiedLabel = byCategory ? UNCATEGORIZED_LABEL : UNIDENTIFIED_CUSTOMER_LABEL;
     const identified = customers.filter((r) => r.key !== null);
     const anonymous = customers.find((r) => r.key === null) ?? null;
     const { total, rows } = classifyAbc(identified.map((r) => ({ ...r, key: r.key as string, value: valueOf(r) })), thresholds);
@@ -1066,7 +1122,7 @@ export class SalesOrdersService {
       ...base,
       total,
       unidentified: anonymous
-        ? { name: UNIDENTIFIED_CUSTOMER_LABEL, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
+        ? { name: unclassifiedLabel, orders: anonymous.orders, quantity: anonymous.quantity, revenueCents: anonymous.revenueCents, marginCents: anonymous.marginCents, value: valueOf(anonymous) }
         : null,
       reconciliation: {
         productTotals,
@@ -1075,10 +1131,12 @@ export class SalesOrdersService {
           productTotals.quantity === customerTotals.quantity &&
           productTotals.revenueCents === customerTotals.revenueCents &&
           productTotals.marginCents === customerTotals.marginCents,
-        policy: "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
+        policy: byCategory
+          ? "Produtos sem categoria entram no total em uma linha própria, sem classe ABC. Vale a categoria atual do produto (variação sem categoria usa a do pai)."
+          : "Pedidos sem cliente entram no total em uma linha própria, sem classe ABC.",
       },
       rows: rows.map(({ item, ...row }) => ({
-        productId: null, customerId: item.key, sku: null, name: item.label, orders: item.orders,
+        productId: null, customerId: byCategory ? null : item.key, categoryId: byCategory ? item.key : null, sku: null, name: item.label, orders: item.orders,
         quantity: item.quantity, revenueCents: item.revenueCents, marginCents: item.marginCents, value: item.value, ...row,
       })),
     };
