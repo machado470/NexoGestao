@@ -166,6 +166,12 @@ describe("Phase 2 finance.charges.list output contract", () => {
     await expect(caller().finance.charges.list()).resolves.toEqual({ data: [charge], pagination: meta });
   });
 
+  it("aceita cobrança gerada a partir de pedido de venda (ECOM-13, salesOrderId)", async () => {
+    const charge = { ...historicalCharge(), serviceOrderId: null, serviceOrder: null, salesOrderId: "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e" };
+    mockList([charge]);
+    await expect(caller().finance.charges.list()).resolves.toEqual({ data: [charge], pagination: meta });
+  });
+
   it("preserva o envelope duplo existente", async () => {
     const charge = historicalCharge();
     mockList([charge], "double");

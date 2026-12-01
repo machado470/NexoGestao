@@ -139,6 +139,8 @@ const chargeSchema = z
     customerId: z.string(),
     idempotencyKey: z.string().nullable(),
     serviceOrderId: z.string().nullable(),
+    // ECOM-13: cobrança gerada a partir de pedido de venda (ausente em respostas anteriores).
+    salesOrderId: z.string().nullable().optional(),
     amountCents: moneyCentsSchema,
     currency: z.string(),
     status: chargeStatusSchema,
