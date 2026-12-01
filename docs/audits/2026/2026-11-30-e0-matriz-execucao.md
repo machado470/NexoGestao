@@ -37,26 +37,26 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 07/12/2026, após os lotes até a §22: custo de kits, histórico de preços e estoque parado)
+## 3. Matriz ECOM-01–22 (atualizada em 08/12/2026, após os lotes até a §23: integridade de margens, edição de pedidos, hierarquia de categorias e conteúdo de produto)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
 | ID | Estado | Evidência / próxima ação | Depende de |
 |---|---|---|---|
-| ECOM-01 Catálogo | Parcial — **marca e formulário completo em 06/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria, situação ativa/inativa (§14); categorias e embalagem com CHECKs (§20); **marca** no mesmo padrão e categoria/marca/embalagem também no formulário de novo produto (§21). Faltam imagens, hierarquia de categorias, colunas configuráveis e modo básico/avançado | — |
-| ECOM-02 Conteúdo/variações | Parcial — **novo em 02/12** | Atributos estruturados de variação, geração de combinações por eixos, importação CSV com prévia obrigatória e exportação segura (§12). Faltam imagens, descrição/SEO, ficha técnica, edição em massa e importação que atualize existentes | — |
+| ECOM-01 Catálogo | Parcial — **hierarquia de categorias em 08/12** | SIMPLE/PARENT/VARIANT/KIT/RAW_MATERIAL, SKU único por empresa; edição com versão e auditoria (§14); categorias e embalagem (§20); marca e formulário completo (§21); **categorias hierárquicas** com até 5 níveis, sem ciclos (inclusive sob concorrência), caminho completo e filtro com subcategorias (§23). Faltam imagens, colunas configuráveis e modo básico/avançado | — |
+| ECOM-02 Conteúdo/variações | Parcial — **conteúdo e ficha técnica em 08/12** | Atributos de variação, geração de combinações, CSV com prévia (§12); **conteúdo comercial em texto simples e ficha técnica ordenada**, separada dos atributos de variação, com CSV compatível (§23). Faltam imagens, publicação em canais e conteúdo por canal | ECOM-09 |
 | ECOM-03 Kits/insumos | Parcial — **custo calculado novo em 07/12** | Kits com disponibilidade virtual, baixa idempotente e reserva atômica dos componentes; **custo pela composição** (quantidade × custo vigente, zero ≠ desconhecido, kit incompleto sinalizado) e venda de kit gravando o custo da época (§22). Faltam kit montado e kits aninhados (hoje só SIMPLE como componente) | — |
 | ECOM-04 Estoque | Parcial — **contagem e avariados novos em 01/12** | Vendável (`onHand`) × avariado (`damagedQuantity`) na mesma autoridade, contagem com concorrência otimista, marcar/recuperar/baixar avariados, ajustes auditáveis que nunca descobrem reservas (§9). Faltam depósitos, transferências, trânsito/quarentena e contagem cega em lote | ADR de depósitos |
 | ECOM-05 Compras/fornecedores | **Parcial — novo em 01/12** | Fornecedores, vínculo SKU × fornecedor, ordem de compra, recebimento parcial idempotente com NF-e única (§6). Faltam aprovações, conferência por XML importado e contas a pagar | ADR de contas a pagar |
 | ECOM-06 Custos/preços | Parcial — **histórico de preço novo em 07/12** | Custo da venda preserva a margem; custo médio ponderado; histórico de custo (§15) e **histórico de preço** com vigência, guardas no banco e consulta por data (§22). Faltam promoções/agendamento, preço por canal, impostos recuperáveis e atualização em massa | ECOM-09 (canais), contador (impostos) |
-| ECOM-07 Pedidos de venda | Parcial | Ver §4; **expedição parcial por envios em 02/12 (§13)**. Faltam edição de pedido aberto e canais externos | ECOM-09 |
+| ECOM-07 Pedidos de venda | Parcial — **edição de pedido aberto em 08/12** | Ver §4; expedição parcial (§13); **edição segura** com prévia, versão, idempotência, reservas ajustadas atomicamente e snapshots preservados (§23). Faltam canais externos e edição após envio | ECOM-09 |
 | ECOM-08/09 Anúncios/conectores | Bloqueado | Exige escolha de marketplace piloto, aprovação de API e custos (Plano §10.3 E2) | Decisão do proprietário |
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 05/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
 | ECOM-13 Financeiro/conciliação | Parcial — **cobrança do pedido nova neste lote** | `Charge.salesOrderId` via `FinanceService.createCharge` (§5). Faltam parcelas, taxas/repasses de canal e conciliação | ECOM-09 |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
-| ECOM-15 Curva ABC | Parcial — **categoria histórica em 06/12** | Por produto, cliente (§18) e categoria (§20); a categoria passa a ser **gravada na linha da venda** e as vendas antigas sem registro são separadas das vendas novas sem categoria (§21); receita/quantidade/margem, 80/15/5 configurável, líquida de devoluções, conciliação e CSV. Faltam dimensões canal e anúncio | ECOM-09 |
+| ECOM-15 Curva ABC | Parcial — **integridade de margem em 08/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); **margem só com custo conhecido**, parte desconhecida informada e conciliada (§23). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 07/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
@@ -809,5 +809,102 @@ revisões em banco com uso.
 | 113 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
 | API (PostgreSQL 55439) | 248 suítes, 2098 testes |
 | Web | 157 arquivos, 1516 testes |
+| Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 23. Integridade de margens, edição de pedidos, hierarquia de categorias e conteúdo (08/12/2026)
+
+Branch `claude/plano-mestre-order-edit-category-tree-product-content` sobre a `main` `a9a6143` (PR #1253). Migrações
+aditivas: `20261208090000_sales_line_cost_known`, `20261208100000_sales_order_edit`,
+`20261208110000_product_category_tree`, `20261208120000_product_content_sheet`.
+
+### Correção prioritária — integridade das margens
+
+**Problema (§22):** custo desconhecido entrava como zero na linha de venda e a margem aparecia como preço − 0.
+**Política adotada:**
+
+| Tema | Regra |
+|---|---|
+| Custo conhecido | Função SQL única `nexo_product_cost_known`: custo atual positivo **ou** custo informado alguma vez (qualquer origem que não seja o baseline). A mesma regra passou a ser usada pelo custo de kits (ECOM-03) e pelo estoque parado (ECOM-18) |
+| Registro na venda | `SalesOrderLine.unitCostKnown`, gravado por trigger no INSERT em qualquer caminho (valor da aplicação ignorado). Simples/variação pela regra acima; **kit só se todos os componentes forem conhecidos** |
+| Histórico | `unitCostCents` e `unitCostKnown` imutáveis após a venda (trigger de UPDATE) |
+| Registros antigos | Indicador marcado **só com evidência**: custo gravado positivo, ou custo informado antes da criação do pedido; linhas de kit antigas com custo 0 (o defeito corrigido no ECOM-03) ficam desconhecidas. **Nenhum valor financeiro foi alterado** e nenhum custo foi preenchido retroativamente |
+| Consumidores | Curva ABC (produto, cliente, categoria): margem soma só linhas conhecidas; cada linha informa `marginComplete` e o faturamento sem custo conhecido; resumo `margin` no relatório; CSV com `margem_completa` e `faturamento_custo_desconhecido` ao final (colunas antigas no mesmo lugar). Indicadores comerciais usam só faturamento (sem impacto). Faturamento e quantidade continuam com todas as linhas |
+| Conciliação | Entre dimensões, compara quantidade, faturamento, margem conhecida e faturamento sem custo conhecido |
+| Tela | Aviso "Margem incompleta" no relatório e por linha; na métrica Margem, linha sem custo conhecido aparece sem classe |
+
+### ECOM-07 — edição segura de pedidos abertos
+
+`POST /commerce/sales-orders/:id/edit/preview` (sem gravação) e `/:id/edit`, sobre a autoridade existente de pedidos e
+reservas. **Elegibilidade:** somente aberto, sem envio e sem cobrança ativa; concluído e cancelado recusados (não existe
+documento fiscal ligado a pedido de venda, então não há documento a proteger). **Concorrência:** versão otimista no
+pedido + lock da linha do pedido; chave de idempotência por edição (`SalesOrderEdit`, que também guarda o resumo) e
+auditoria `SALES_ORDER_UPDATED` na mesma transação. **Estoque:** diferença por produto de estoque (kits expandidos),
+aumento só com disponibilidade (UPDATE condicional), redução libera peças rastreáveis (a mais recente primeiro, com
+divisão quando parcial); nenhuma movimentação — estoque só baixa no envio; ordem estável de bloqueio.
+**Política de snapshot:** item mantido conserva custo, indicador de custo conhecido e categoria da venda original, mesmo
+com nova quantidade ou preço; item novo registra o estado atual (triggers); substituir = remover + incluir.
+Tela: "Editar pedido" em duas etapas, com revisão de itens, reservas e valores antes de confirmar.
+
+### ECOM-01 — hierarquia de categorias
+
+`ProductCategory.parentId` opcional com FK composta. **Banco:** CHECK contra autorreferência (com `parentId` NULL o CHECK
+é verdadeiro por definição — categoria principal); trigger impede ciclos e mais de 5 níveis, inclusive ao mover uma
+subárvore. **Inativação:** não inativa com subcategorias ativas e não ativa sob categoria inativa. **Concorrência:**
+mudanças na árvore serializadas por lock transacional por empresa; **achado corrigido antes do commit:** com o lock
+pedido só pelo trigger, a verificação da FK de um movimento esperava a linha bloqueada por outro movimento que esperava
+o lock — *deadlock* exposto pelo teste de movimentos concorrentes; o serviço agora obtém o lock antes de qualquer lock
+de linha. Normalização, idempotência (mesmo nome e mesmo pai), versão e auditoria preservadas; nomes seguem únicos na
+empresa (o CSV pelo nome continua compatível); IDs existentes intactos; lista em ordem de árvore com caminho completo.
+Filtro do catálogo inclui subcategorias e variações que herdam a categoria do pai. **Curva ABC:** visão analítica pela
+categoria gravada na venda, sem consolidação — filhas nunca são somadas nas mães (sem dupla contagem).
+
+### ECOM-02 — conteúdo e ficha técnica
+
+Descrição curta (280), completa (5000), informações complementares (2000), título SEO (70) e descrição SEO (160), com
+CHECKs no banco (NULL = não informado). **Texto simples:** a API recusa marcação HTML, endereços de script e caracteres
+de controle, e a tela sempre exibe como texto. **Ficha técnica:** lista ordenada `{nome, valor, unidade?}` em JSONB (CHECK
+de 1 a 50 itens), nomes únicos sem acento/caixa, separada dos atributos de variação — numa variação, repetir o nome de um
+eixo (ex.: Cor) é recusado. Criação, edição auditada (ordem conta como alteração) e CSV com colunas ao final e formato
+`Nome: valor [unidade] | ...`; arquivos antigos continuam válidos. **Achado corrigido antes do commit:** o `jsonb`
+reordena as chaves dos objetos e a comparação por texto via diferença onde não havia — quebrava a idempotência do
+cadastro e a linha "sem alteração" da importação; a comparação passou a ser canônica. Tela: seções recolhíveis
+"Conteúdo comercial", "Ficha técnica" e "Embalagem para envio" (formulário progressivo) na edição e no novo produto.
+
+### Achados da validação visual
+
+- Edição de pedido: `parseMoneyInputToCents` trata "0,00" como inválido, então todo pedido sem desconto mostrava
+  "Desconto inválido" na revisão (e preço zero era recusado) — corrigido com `moneyOrZero` (`0f9d1b3`).
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `margin-integrity.postgres.spec.ts`: zero informado × desconhecido, kit completo × parcial, indicador forjado ignorado, custo imutável, margem só conhecida (kit parcial não vira 4200), reconciliação nas 3 dimensões × 3 métricas, CSV, devoluções, registro antigo sem evidência, isolamento | 5/5 |
+| `order-edit.postgres.spec.ts`: prévia sem escrita, aplicação com snapshots preservados (custo do cabo subiu e o item mantido conservou 400), reservas por componente, auditoria, idempotência, versão obsoleta, falta de estoque com rollback completo, produto inativo, desconto inválido, **edições concorrentes (1 vence)**, bloqueios por envio/cobrança/concluído/cancelado, papéis, isolamento | 6/6 |
+| `category-tree.postgres.spec.ts`: hierarquia com caminho, idempotência, autorreferência, ciclos, 5 níveis (inclusive subárvore), **movimentos concorrentes formando ciclo (3 rodadas)**, inativação com descendentes, filtro do catálogo, ABC sem dupla contagem, isolamento, marcas planas | 7/7 |
+| `product-content.postgres.spec.ts`: regras de texto e ficha, CSV ida e volta, criação idempotente, edição auditada e reordenação, variação × atributo, importação/exportação compatível, CHECKs, isolamento | 8/8 |
+| Suítes das quatro frentes repetidas | 26/26 em 3 execuções |
+| BFF e utilitários (`commerce.test.ts`, `SalesOrderEditor.test.ts`, `ProductContentFields.test.ts`) | 9 testes novos |
+| Navegador (`nexo_dev`, fixture temporária identificada para custo desconhecido, removida após a captura): venda real com R$ 49,80 sem custo conhecido fica fora da margem (antes seria R$ 49,80 de margem) e o relatório mostra "Margem conhecida R$ 40,68"; pedido editado (quantidade +1 e item incluído) com revisão de reservas e total R$ 114,60 → R$ 149,40; subcategoria "Material elétrico › Cabos e fios"; HTML recusado na descrição; ficha técnica reordenada | 0 px de rolagem em 48 combinações, sem erros de console ([JSON](evidencias-order-edit-category-tree-product-content/responsividade-lote23.json), [revisão do pedido](evidencias-order-edit-category-tree-product-content/pedido-revisao-390.jpg), [categorias](evidencias-order-edit-category-tree-product-content/categorias-hierarquia-390.jpg), [ficha técnica](evidencias-order-edit-category-tree-product-content/ficha-tecnica-dark-1440.jpg), [margem](evidencias-order-edit-category-tree-product-content/margem-metrica-light-1440.jpg)) |
+
+**Limitações:** margens de vendas antigas sem evidência de custo ficam fora da margem (não são estimadas); edição de
+pedido não é permitida após o primeiro envio nem com cobrança ativa; categorias com nome único na empresa (dois "Cabos"
+em ramos diferentes não coexistem) e sem consolidação hierárquica na curva ABC; ficha técnica não herda automaticamente
+do pai para as variações na exibição; sem imagens, publicação em canais ou conteúdo por canal.
+**Rollback (sem perda indevida):** reverter os commits. No banco, na ordem inversa: remover CHECKs e colunas de conteúdo
+(dados de conteúdo se perdem — exportar o CSV antes); remover trigger/função da árvore, CHECK, FK e `parentId` (achatar a
+hierarquia mantém as categorias e os produtos); remover `SalesOrderEdit` e `SalesOrder.version` (perde-se só o histórico
+de edições; os pedidos editados permanecem como estão); remover triggers/função de custo conhecido e `unitCostKnown`
+(as margens voltam a somar todas as linhas — os custos gravados nunca foram alterados).
+
+### Validação final do lote (08/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck API e Web, `prisma:check`, build (Nest compila também as specs) | OK |
+| 117 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| API (PostgreSQL 55439) | 252 suítes, 2124 testes |
+| Web | 159 arquivos, 1526 testes |
 | Integração real, APIs locais desligadas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
