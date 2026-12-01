@@ -142,8 +142,13 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       // Credits: 1000×0.9 + 1000×0.9 + 3000×0.9 = 4500.
       expect(detail.returns[0]).toMatchObject({ creditCents: 4500, currency: "BRL" });
       expect(detail.lines.find((l: any) => l.sku === "CABO").returnedQuantity).toBe(2);
-      // Sellable cable (1) + kit components (2 cables, 1 plug); the damaged cable does not return.
+      // Sellable cable (1) + kit components (2 cables, 1 plug); the damaged cable goes to the damaged bucket only.
       expect(await onHand(products.cable.id)).toBe(before.cable - 5 + 3);
+      const cable = await db.inventoryProduct.findUniqueOrThrow({ where: { id: products.cable.id } });
+      expect(cable.damagedQuantity).toBe(1);
+      expect(
+        await db.stockMovement.count({ where: { salesReturnId: detail.returns[0].id, bucket: "DAMAGED", direction: "IN", quantity: 1 } }),
+      ).toBe(1);
       expect(await onHand(products.plug.id)).toBe(before.plug - 1 + 1);
       await api("post", `sales-orders/${order.id}/returns`).send({ ...body, reason: "Outro motivo" }).expect(409);
       // Only 1 cable remains returnable: three concurrent attempts → exactly one succeeds.

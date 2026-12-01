@@ -539,8 +539,8 @@ export class SalesOrdersService {
   /**
    * ECOM-12: devolução parcial ou total de pedido EXPEDIDO.
    * - Unidades devolvidas por linha nunca excedem as vendidas (incremento condicional + CHECK).
-   * - Somente itens VENDÁVEIS voltam ao estoque (kit devolve seus componentes); avariados ficam
-   *   registrados sem entrada, até existir estoque de avariados (ECOM-04).
+   * - Itens VENDÁVEIS voltam ao saldo vendável; AVARIADOS entram no saldo de avariados (ECOM-04),
+   *   que nunca é reservado nem vendido. Kit devolve seus componentes.
    * - O crédito sugerido é registrado; o reembolso segue o fluxo financeiro existente (sem
    *   movimentação financeira automática).
    */
@@ -616,32 +616,43 @@ export class SalesOrdersService {
           data: { orgId, salesOrderId: id, entryKey: input.entryKey, reason, creditCents, currency: order.currency, actorUserId },
         });
         await tx.salesReturnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: created.id })) });
+        // ECOM-04: sellable units return to onHand; damaged units go to damagedQuantity (never reservable).
         const restock = new Map<string, number>();
         for (const l of lines) {
-          if (l.condition !== "SELLABLE") continue;
           const line = byLine.get(l.orderLineId)!;
           const parts =
             line.product.kind === "KIT"
               ? line.product.kitComponents.map((c) => [c.componentId, c.quantity * l.quantity] as const)
               : [[line.productId, l.quantity] as const];
-          for (const [productId, quantity] of parts) restock.set(productId, (restock.get(productId) ?? 0) + quantity);
+          for (const [productId, quantity] of parts) {
+            const key = `${productId}|${l.condition}`;
+            restock.set(key, (restock.get(key) ?? 0) + quantity);
+          }
         }
-        for (const [productId, quantity] of [...restock.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-          const changed = await tx.$executeRaw`
-            UPDATE "InventoryProduct" SET "onHand" = "onHand" + ${quantity}::integer
-            WHERE id = ${productId} AND "orgId" = ${orgId} AND "onHand" <= ${INT_MAX - quantity}::integer
-          `;
+        for (const [key, quantity] of [...restock.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+          const [productId, condition] = key.split("|") as [string, "SELLABLE" | "DAMAGED"];
+          const changed =
+            condition === "SELLABLE"
+              ? await tx.$executeRaw`
+                  UPDATE "InventoryProduct" SET "onHand" = "onHand" + ${quantity}::integer
+                  WHERE id = ${productId} AND "orgId" = ${orgId} AND "onHand" <= ${INT_MAX - quantity}::integer
+                `
+              : await tx.$executeRaw`
+                  UPDATE "InventoryProduct" SET "damagedQuantity" = "damagedQuantity" + ${quantity}::integer
+                  WHERE id = ${productId} AND "orgId" = ${orgId} AND "damagedQuantity" <= ${INT_MAX - quantity}::integer
+                `;
           if (!changed) throw new ConflictException("Limite de estoque excedido. Nada foi registrado.");
           await tx.stockMovement.create({
             data: {
               orgId,
               productId,
               salesReturnId: created.id,
+              bucket: condition,
               direction: "IN",
               quantity,
               actorUserId,
               entryKey: randomUUID(),
-              reason: "Devolução de venda · item vendável",
+              reason: condition === "SELLABLE" ? "Devolução de venda · item vendável" : "Devolução de venda · item avariado",
             },
           });
         }

@@ -20,6 +20,8 @@ model Organization {
   purchaseReceiptLines PurchaseReceiptLine[]
   salesReturns SalesReturn[]
   salesReturnLines SalesReturnLine[]
+  stockAdjustments StockAdjustment[]
+  stockAdjustmentLines StockAdjustmentLine[]
   id                           String                        @id @default(uuid())
   name                         String
   slug                         String                        @unique
@@ -1478,6 +1480,9 @@ model InventoryProduct {
   purchaseOrderLines PurchaseOrderLine[]
   salesReturnLines SalesReturnLine[]
   reservedQuantity Int @default(0)
+  /// Unidades avariadas (ECOM-04): fora de onHand, nunca reserváveis nem vendáveis.
+  damagedQuantity Int @default(0)
+  stockAdjustmentLines StockAdjustmentLine[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -1557,6 +1562,10 @@ model StockReservation {
 }
 
 model StockMovement {
+  /// Saldo afetado: SELLABLE (onHand) ou DAMAGED (damagedQuantity).
+  bucket StockBucket @default(SELLABLE)
+  stockAdjustmentId String?
+  stockAdjustment StockAdjustment? @relation(fields: [stockAdjustmentId, orgId], references: [id, orgId], onDelete: Restrict)
   purchaseReceiptId String?
   purchaseReceipt PurchaseReceipt? @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
   salesReturnId String?
@@ -1587,6 +1596,7 @@ model StockMovement {
   @@index([salesOrderId, orgId])
   @@index([purchaseReceiptId, orgId])
   @@index([salesReturnId, orgId])
+  @@index([stockAdjustmentId, orgId])
 }
 
 model FiscalDraft {
@@ -1977,5 +1987,54 @@ model SalesReturnLine {
   product     InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([returnId, orderLineId, condition])
+  @@index([orgId, productId])
+}
+
+enum StockBucket {
+  SELLABLE
+  DAMAGED
+}
+
+enum StockAdjustmentKind {
+  COUNT
+  MARK_DAMAGED
+  RESTORE
+  WRITE_OFF
+}
+
+/// Ajuste de estoque (ECOM-04): contagem/inventário, marcação de avaria, recuperação e baixa de avariados.
+/// Cada linha registra saldo anterior e novo; as movimentações correspondentes ficam em StockMovement.
+model StockAdjustment {
+  id          String              @id @default(uuid())
+  orgId       String
+  entryKey    String
+  kind        StockAdjustmentKind
+  reason      String
+  /// SHA-256 do conteúdo da requisição: reenvio com a mesma chave e outro conteúdo é recusado.
+  requestHash String
+  actorUserId String
+  createdAt   DateTime            @default(now())
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lines       StockAdjustmentLine[]
+  movements   StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, createdAt])
+}
+
+model StockAdjustmentLine {
+  id               String          @id @default(uuid())
+  orgId            String
+  adjustmentId     String
+  productId        String
+  bucket           StockBucket
+  previousQuantity Int
+  newQuantity      Int
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  adjustment       StockAdjustment  @relation(fields: [adjustmentId, orgId], references: [id, orgId], onDelete: Cascade)
+  product          InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([adjustmentId, productId, bucket])
   @@index([orgId, productId])
 }
