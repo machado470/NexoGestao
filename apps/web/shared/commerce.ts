@@ -894,3 +894,25 @@ export const kitCostSchema = z.object({
 });
 export type KitCost = z.infer<typeof kitCostSchema>;
 
+// ECOM-06 — histórico de preço de venda com vigência.
+export const priceHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), saleCents: cents, currency }),
+  tracked: z.boolean(),
+  historyStartsAt: z.string().nullable(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      priceCents: cents,
+      previousPriceCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "VARIANTS", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+    })
+  ),
+  priceAt: z.object({ at: z.string(), priceCents: cents.nullable() }).nullable(),
+});
+export type PriceHistory = z.infer<typeof priceHistorySchema>;
+

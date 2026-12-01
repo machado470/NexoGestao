@@ -576,3 +576,24 @@ describe("kit cost boundary (ECOM-03)", () => {
     await expect(caller.kitCost({ kitId: "nao-e-uuid" })).rejects.toThrow();
   });
 });
+
+describe("price history boundary (ECOM-06)", () => {
+  const productId = "1e2f3a4b-5c6d-4e7f-9a8b-9c0d1e2f3a4b";
+  const payload = {
+    product: { id: productId, sku: "CABO", name: "Cabo", kind: "SIMPLE", saleCents: 1300, currency: "BRL" }, tracked: true,
+    historyStartsAt: "2026-12-07T12:00:00.000Z", priceAt: { at: "2026-12-01T00:00:00.000Z", priceCents: null },
+    revisions: [{ id: productId, sequence: 2, priceCents: 1300, previousPriceCents: 1000, source: "MANUAL_EDIT", sourceLabel: "Edição manual", reason: null, effectiveAt: "2026-12-07T13:00:00Z", actorUserId: null }],
+  };
+  it("is ADMIN-only, encodes the date, keeps 'no record' as null and rejects unknown sources", async () => {
+    await expect(commerceRouter.createCaller(context("VIEWER")).priceHistory({ productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(payload);
+    const r = await caller.priceHistory({ productId, at: "2026-12-01T00:00:00.000Z" });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${productId}/prices?at=2026-12-01T00%3A00%3A00.000Z`);
+    expect(r.priceAt?.priceCents).toBeNull();
+    fetch.mockResolvedValue({ ...payload, revisions: [{ ...payload.revisions[0], source: "PROMOTION" }] });
+    await expect(caller.priceHistory({ productId })).rejects.toThrow();
+    await expect(caller.priceHistory({ productId, at: "ontem" })).rejects.toThrow();
+  });
+});

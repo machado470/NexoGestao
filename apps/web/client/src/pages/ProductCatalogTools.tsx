@@ -345,6 +345,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             </div>
           </fieldset>
         ) : null}
+        {!parent && !raw ? <PriceHistoryPanel product={product} /> : null}
         <label className="grid gap-2 text-sm font-medium">
           Situação
           <AppSelect
@@ -503,6 +504,74 @@ export function KitCostButton({ product }: { product: Product }) {
         </div>
       </FormModal>
     </>
+  );
+}
+
+/**
+ * ECOM-06 — histórico de preço de venda dentro da edição do produto. Carrega só quando aberto; a consulta por
+ * data respeita o início do histórico (antes dele, "sem registro", nunca um preço inventado).
+ */
+export function PriceHistoryPanel({ product }: { product: Product }) {
+  const { timezone } = useOrganizationLocale();
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState("");
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T23:59:59`).toISOString() : undefined;
+  const history = trpc.commerce.priceHistory.useQuery({ productId: product.id, at }, { enabled: open, retry: false });
+  const money = (cents: number | null) =>
+    cents === null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: product.currency }).format(cents / 100);
+  const when = (iso: string) => formatOrganizationDate(iso, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" });
+  if (product.kind === "PARENT" || product.kind === "RAW_MATERIAL") return null;
+  const data = history.data;
+  return (
+    <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm" onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer font-medium">Histórico de preços</summary>
+      <div className="mt-3 min-w-0 space-y-3">
+        <p className={muted}>
+          Cada preço vale a partir do momento em que foi salvo (sem datas retroativas). Vendas registradas guardam o
+          preço praticado, então alterar o preço não muda pedidos anteriores.
+        </p>
+        <label className="grid gap-2 font-medium">
+          Preço vigente em uma data
+          <input
+            type="date"
+            value={day}
+            onChange={e => setDay(e.target.value)}
+            className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] px-3"
+          />
+        </label>
+        {history.isLoading ? <p role="status">Carregando…</p> : null}
+        {history.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível consultar o histórico.</p> : null}
+        {data?.priceAt ? (
+          <p role="status">
+            Em {day.split("-").reverse().join("/")}:{" "}
+            <strong>
+              {data.priceAt.priceCents === null
+                ? `sem registro (o histórico começa em ${data.historyStartsAt ? when(data.historyStartsAt) : "—"})`
+                : money(data.priceAt.priceCents)}
+            </strong>
+          </p>
+        ) : null}
+        {data ? (
+          <ol className="space-y-2" aria-label="Revisões de preço, da mais recente para a mais antiga">
+            {data.revisions.map(r => (
+              <li key={r.id} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+                <div className="flex min-w-0 flex-wrap justify-between gap-2">
+                  <strong className="tabular-nums">
+                    {r.previousPriceCents === null ? money(r.priceCents) : `${money(r.previousPriceCents)} → ${money(r.priceCents)}`}
+                  </strong>
+                  <span className={muted}>{when(r.effectiveAt)}</span>
+                </div>
+                <p className={muted}>
+                  {r.sourceLabel}
+                  {r.reason && r.source !== "BASELINE" && r.reason !== r.sourceLabel ? ` · ${r.reason}` : ""}
+                  {r.actorUserId ? "" : r.source === "BASELINE" ? "" : " · responsável não registrado"}
+                </p>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
+    </details>
   );
 }
 

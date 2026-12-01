@@ -26,6 +26,7 @@ model Organization {
   productCategories ProductCategory[]
   productBrands ProductBrand[]
   productCostRevisions ProductCostRevision[]
+  productPriceRevisions ProductPriceRevision[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
   id                           String                        @id @default(uuid())
@@ -1509,6 +1510,7 @@ model InventoryProduct {
   widthMm     Int?
   heightMm    Int?
   costRevisions ProductCostRevision[]
+  priceRevisions ProductPriceRevision[]
   rawMaterialUnit RawMaterialUnit?
   id          String          @id @default(uuid())
   orgId       String
@@ -2176,6 +2178,37 @@ model ShipmentLine {
 
   @@unique([shipmentId, orderLineId])
   @@index([orgId, orderLineId])
+}
+
+/// ECOM-06 — origem de uma revisão de preço de venda.
+enum ProductPriceSource {
+  BASELINE
+  CREATED
+  IMPORTED
+  VARIANTS
+  MANUAL_EDIT
+}
+
+/// ECOM-06 — histórico de preço de venda (somente inserção, vigência = momento da gravação, sem retroatividade
+/// nem agendamento). O preço vigente em uma data é o da última revisão com effectiveAt <= data.
+model ProductPriceRevision {
+  id                 String             @id @default(uuid())
+  /// Ordem monotônica de gravação (desempate dentro da mesma transação).
+  sequence           Int                @default(autoincrement())
+  orgId              String
+  productId          String
+  priceCents         Int
+  previousPriceCents Int?
+  source             ProductPriceSource
+  actorUserId        String?
+  reason             String?
+  effectiveAt        DateTime           @default(now())
+  createdAt          DateTime           @default(now())
+  org                Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product            InventoryProduct   @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@unique([sequence])
+  @@index([orgId, productId, effectiveAt])
 }
 
 enum ProductCostSource {
