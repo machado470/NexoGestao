@@ -1,4 +1,5 @@
 import { packageEstimate } from "./product-physical";
+import { currentKitCosts } from "./kit-cost";
 import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -385,6 +386,15 @@ export class SalesOrdersService {
       if (!customer) throw new NotFoundException("Cliente não encontrado nesta empresa.");
     }
 
+    // ECOM-03: a kit line records the cost of its composition at the time of sale (one consistent read of
+    // the components' costs); later cost changes never alter it. Unknown component costs count as zero here,
+    // exactly as a simple product with unknown cost — the kit-cost endpoint flags them as incomplete.
+    const kitCosts = await currentKitCosts(this.db, orgId, products.filter((p) => p.kind === "KIT").map((p) => p.id));
+    for (const [kitId, cost] of kitCosts) {
+      if (!cost.fitsSaleLine) {
+        throw new BadRequestException(`O custo do kit ${byId.get(kitId)?.sku ?? ""} excede o limite permitido.`);
+      }
+    }
     const lines = input.lines.map((line, index) => {
       const product = byId.get(line.productId)!;
       const unitPriceCents = priced[index].unitPriceCents;
@@ -399,7 +409,7 @@ export class SalesOrdersService {
         name: product.name,
         quantity: line.quantity,
         unitPriceCents,
-        unitCostCents: product.costCents,
+        unitCostCents: product.kind === "KIT" ? kitCosts.get(product.id)!.totalCents! : product.costCents,
         totalCents,
       };
     });

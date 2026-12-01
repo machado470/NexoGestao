@@ -1,4 +1,5 @@
 import { assertPhysical } from "./product-physical";
+import { currentKitCosts } from "./kit-cost";
 import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
@@ -92,10 +93,18 @@ export class CommerceService {
       }),
       this.db.inventoryProduct.count({ where }),
     ]);
+    // ECOM-03: derived cost of the kits on this page (composition × component costs, flagged when incomplete).
+    const kitCosts = await currentKitCosts(this.db, orgId, items.filter((item) => item.kind === "KIT").map((item) => item.id));
     return {
-      items: items.map(({ kitComponents, ...item }) => item.kind === "KIT"
-        ? { ...item, ...this.kitAvailability(kitComponents) }
-        : item),
+      items: items.map(({ kitComponents, ...item }) => {
+        if (item.kind !== "KIT") return item;
+        const cost = kitCosts.get(item.id)!;
+        return {
+          ...item,
+          ...this.kitAvailability(kitComponents),
+          kitCost: { totalCents: cost.totalCents, complete: cost.complete, unknownComponents: cost.unknownComponents },
+        };
+      }),
       total, page, pages: Math.max(1, Math.ceil(total / 30)),
     };
   }

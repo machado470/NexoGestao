@@ -36,6 +36,10 @@ export const productSchema = productInput
     kind: z.enum(["SIMPLE", "PARENT", "VARIANT", "KIT", "RAW_MATERIAL"]).default("SIMPLE"),
     rawMaterialUnit: rawMaterialUnit.nullable().optional(),
     availableKits: z.number().int().min(0).optional(),
+    // ECOM-03: derived kit cost (sum of the known part); `complete` false when a component cost is unknown.
+    kitCost: z
+      .object({ totalCents: z.number().int().min(0).nullable(), complete: z.boolean(), unknownComponents: z.array(z.string()) })
+      .optional(),
     components: z.array(z.object({ sku: z.string(), name: z.string(), quantity: z.number().int().positive() })).optional(),
     parentId: id.nullable().optional(),
     currency,
@@ -867,3 +871,26 @@ export const costHistorySchema = z.object({
   costAt: z.object({ at: z.string(), costCents: cents.nullable() }).nullable(),
 });
 export type CostHistory = z.infer<typeof costHistorySchema>;
+
+// ECOM-03 — composição e custo do kit (agora ou em uma data, pelo histórico de custo dos componentes).
+export const kitCostSchema = z.object({
+  kit: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), currency, saleCents: cents }),
+  at: z.string().nullable(),
+  totalCents: z.number().int().min(0).nullable(),
+  complete: z.boolean(),
+  unknownComponents: z.array(z.string()),
+  fitsSaleLine: z.boolean(),
+  marginCents: money.nullable(),
+  components: z.array(
+    z.object({
+      componentId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      unitCostCents: z.number().int().min(0).nullable(),
+      lineCostCents: z.number().int().min(0).nullable(),
+    })
+  ),
+});
+export type KitCost = z.infer<typeof kitCostSchema>;
+

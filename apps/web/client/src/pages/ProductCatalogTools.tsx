@@ -418,3 +418,91 @@ export function CostHistoryButton({ product }: { product: Product }) {
     </>
   );
 }
+
+/**
+ * ECOM-03 — composição e custo do kit: quantidade × custo unitário de cada componente (autoridade de custos),
+ * total e margem. Custo desconhecido aparece como "—" e marca o total como incompleto; zero informado é R$ 0,00.
+ */
+export function KitCostButton({ product }: { product: Product }) {
+  const [open, setOpen] = useState(false);
+  const cost = trpc.commerce.kitCost.useQuery({ kitId: product.id }, { enabled: open, retry: false });
+  const money = (cents: number | null) =>
+    cents === null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: product.currency }).format(cents / 100);
+  if (product.kind !== "KIT") return null;
+  const data = cost.data;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Composição e custo
+      </Button>
+      <FormModal
+        open={open}
+        onOpenChange={setOpen}
+        title={`Composição e custo · ${product.sku}`}
+        footer={
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Fechar
+          </Button>
+        }
+      >
+        <div className="min-w-0 space-y-3 text-sm">
+          <p className={muted}>
+            Custo do kit = soma de quantidade × custo unitário de cada componente, com o custo vigente de cada um.
+            Vendas registradas guardam o custo do kit na data da venda.
+          </p>
+          {cost.isLoading ? <p role="status">Carregando…</p> : null}
+          {cost.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível calcular o custo do kit.</p> : null}
+          {data ? (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[320px] text-sm">
+                  <caption className="sr-only">Componentes do kit com custo individual</caption>
+                  <thead>
+                    <tr className="text-left text-xs text-[var(--text-secondary)]">
+                      <th className="py-1 pr-2 font-medium">Componente</th>
+                      <th className="py-1 pr-2 text-right font-medium">Qtd.</th>
+                      <th className="py-1 pr-2 text-right font-medium">Custo un.</th>
+                      <th className="py-1 text-right font-medium">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.components.map(c => (
+                      <tr key={c.componentId} className="border-t border-[var(--border-subtle)]">
+                        <td className="py-1.5 pr-2 break-words">
+                          <span className="font-mono text-xs">{c.sku}</span> · {c.name}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">{c.quantity}</td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">{money(c.unitCostCents)}</td>
+                        <td className="py-1.5 text-right tabular-nums">{money(c.lineCostCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-[var(--border-subtle)] font-medium">
+                      <td className="py-1.5 pr-2" colSpan={3}>
+                        Custo total{data.complete ? "" : " (incompleto)"}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">{money(data.totalCents)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              {data.complete ? (
+                <p>
+                  Preço {money(data.kit.saleCents)} · margem bruta <strong>{money(data.marginCents)}</strong>
+                </p>
+              ) : (
+                <p role="note" className="break-words">
+                  Custo incompleto: {data.unknownComponents.join(", ")} sem custo informado. O total mostra só a parte
+                  conhecida e a margem não é calculada. Informe o custo do componente em Estoque → Editar ou por um
+                  recebimento de compra.
+                </p>
+              )}
+            </>
+          ) : null}
+        </div>
+      </FormModal>
+    </>
+  );
+}
+

@@ -39,7 +39,7 @@ import {
 } from "@/components/internal-page-system";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
-import { CostHistoryButton, EditProductButton, GenerateVariantsButton, ProductCatalogTools } from "./ProductCatalogTools";
+import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
@@ -525,6 +525,12 @@ export function InventoryPage() {
                       <div className="grid gap-2">
                         <p><strong>{p.availableKits ?? 0}</strong> kits disponíveis</p>
                         <p className={muted}>Preço de venda: {money(p.saleCents, p.currency)}</p>
+                        {p.kitCost ? (
+                          <p className={muted}>
+                            Custo do kit: {p.kitCost.totalCents === null ? "—" : money(p.kitCost.totalCents, p.currency)}
+                            {p.kitCost.complete ? "" : ` (incompleto: sem custo de ${p.kitCost.unknownComponents.join(", ")})`}
+                          </p>
+                        ) : null}
                         <ul aria-label="Composição do kit" className="grid gap-1 text-sm">
                           {(p.components ?? []).map(component => (
                             <li key={component.sku} className="break-words">
@@ -538,8 +544,9 @@ export function InventoryPage() {
                         >
                           Registrar saída do kit
                         </Button>
-                        <div className="justify-self-start">
+                        <div className="flex flex-wrap gap-2 justify-self-start">
                           <EditProductButton product={p} onSaved={saved} />
+                          <KitCostButton product={p} />
                         </div>
                       </div>
                     ) : (

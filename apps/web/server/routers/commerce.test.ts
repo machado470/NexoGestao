@@ -552,3 +552,27 @@ describe("category snapshot and brands boundary (ECOM-15/01)", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("kit cost boundary (ECOM-03)", () => {
+  const kitId = "0d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f3a";
+  const payload = {
+    kit: { id: kitId, sku: "KIT", name: "Kit", currency: "BRL", saleCents: 2000 }, at: null, totalCents: 400, complete: false,
+    unknownComponents: ["LEGADO"], fitsSaleLine: true, marginCents: null,
+    components: [
+      { componentId: kitId, sku: "CABO", name: "Cabo", quantity: 1, unitCostCents: 400, lineCostCents: 400 },
+      { componentId: kitId, sku: "LEGADO", name: "Legado", quantity: 2, unitCostCents: null, lineCostCents: null },
+    ],
+  };
+  it("is ADMIN-only, encodes the date and keeps unknown costs as null", async () => {
+    await expect(commerceRouter.createCaller(context("STAFF")).kitCost({ kitId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(payload);
+    const r = await caller.kitCost({ kitId, at: "2026-12-01T00:00:00.000Z" });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/products/${kitId}/kit-cost?at=2026-12-01T00%3A00%3A00.000Z`);
+    expect(r.components[1].unitCostCents).toBeNull();
+    fetch.mockResolvedValue({ ...payload, components: [{ ...payload.components[0], unitCostCents: -1 }] });
+    await expect(caller.kitCost({ kitId })).rejects.toThrow();
+    await expect(caller.kitCost({ kitId: "nao-e-uuid" })).rejects.toThrow();
+  });
+});
