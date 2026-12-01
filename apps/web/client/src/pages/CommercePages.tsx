@@ -1658,6 +1658,14 @@ function SalesOrderDetail({
   );
 }
 
+/**
+ * The month has shipped sales when any row exists, classified or not: sales without customer/category and
+ * old sales without a recorded category (ECOM-15) also count — otherwise the screen would wrongly say "no sales".
+ */
+export function abcHasSales(data: Pick<AbcReport, "rows" | "unidentified" | "legacyUnclassified">) {
+  return data.rows.length > 0 || Boolean(data.unidentified) || Boolean(data.legacyUnclassified);
+}
+
 const abcDimensionTitle = { product: "produtos", customer: "clientes", category: "categorias" } as const;
 
 function AbcSection() {
@@ -1666,8 +1674,9 @@ function AbcSection() {
     "revenue"
   );
   const [dimension, setDimension] = useState<"product" | "customer" | "category">("product");
+  const [legacyPolicy, setLegacyPolicy] = useState<"current" | "separate">("current");
   const report = trpc.commerce.salesAbc.useQuery(
-    { month: month || undefined, metric, dimension },
+    { month: month || undefined, metric, dimension, legacyPolicy },
     transientReadOptions
   );
   const data: AbcReport | undefined = report.data;
@@ -1678,7 +1687,7 @@ function AbcSection() {
     setExporting(true);
     setExportError("");
     try {
-      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric, dimension });
+      const file = await utils.commerce.exportSalesAbc.fetch({ month: month || undefined, metric, dimension, legacyPolicy });
       const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
       Object.assign(document.createElement("a"), { href: url, download: file.filename }).click();
       URL.revokeObjectURL(url);
@@ -1734,6 +1743,20 @@ function AbcSection() {
             ]}
           />
         </label>
+        {dimension === "category" ? (
+          <label className="grid min-w-0 gap-2 text-sm font-medium">
+            <span>Vendas antigas</span>
+            <AppSelect
+              ariaLabel="Tratamento das vendas sem categoria registrada"
+              value={legacyPolicy}
+              onValueChange={v => setLegacyPolicy(v as typeof legacyPolicy)}
+              options={[
+                { value: "current", label: "Pela categoria atual (estimado)" },
+                { value: "separate", label: "Em linha separada" },
+              ]}
+            />
+          </label>
+        ) : null}
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Métrica</span>
           <AppSelect
@@ -1749,7 +1772,7 @@ function AbcSection() {
         </label>
       </AppFiltersBar>
       <ReadState query={report}>
-        {data && data.rows.length === 0 && !data.unidentified ? (
+        {data && !abcHasSales(data) ? (
           <AppEmptyState
             title="Sem vendas expedidas neste mês"
             description="A curva aparece quando houver pedidos expedidos. Pedidos abertos ou cancelados não entram no cálculo."
@@ -1794,6 +1817,11 @@ function AbcSection() {
                     <span className={`${muted} block truncate`}>
                       {data.dimension === "product" ? row.sku : `${row.orders ?? 0} pedido(s)`}
                     </span>
+                    {row.estimated ? (
+                      <span className={`${muted} block break-words`}>
+                        Inclui {format(row.estimated.value)} de vendas antigas estimadas pela categoria atual
+                      </span>
+                    ) : null}
                   </span>
                   <span className="col-start-2 text-sm sm:col-start-auto sm:text-right">
                     <strong className="block">{format(row.value)}</strong>
@@ -1834,11 +1862,37 @@ function AbcSection() {
                 <strong className="col-start-2 text-sm sm:col-start-auto sm:text-right">{format(data.unidentified.value)}</strong>
               </div>
             ) : null}
+            {data.legacyUnclassified ? (
+              <div className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 sm:grid-cols-[auto_1fr_auto]">
+                <span
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] text-sm font-bold"
+                  aria-label="Sem classe ABC"
+                >
+                  –
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium">{data.legacyUnclassified.name}</span>
+                  <span className={`${muted} block`}>
+                    {data.legacyUnclassified.orders} pedido(s) · vendidos antes do registro da categoria na venda · entra no total, sem classe
+                  </span>
+                </span>
+                <strong className="col-start-2 text-sm sm:col-start-auto sm:text-right">{format(data.legacyUnclassified.value)}</strong>
+              </div>
+            ) : null}
+            {data.legacy ? (
+              <p className={muted}>
+                {data.legacy.orders} pedido(s) deste mês ({format(data.legacy.value)}) são anteriores ao registro da
+                categoria na venda.{" "}
+                {data.legacy.policy === "current"
+                  ? "Foram atribuídos pela categoria atual do produto e aparecem como estimados."
+                  : "Estão na linha de vendas antigas, fora das categorias."}
+              </p>
+            ) : null}
             {data.reconciliation ? (
               <p className={muted} role="note">
                 {data.reconciliation.matches
                   ? data.dimension === "category"
-                    ? `Conferido: categorias + produtos sem categoria = total por produtos (${format(data.grandTotal ?? 0)}).`
+                    ? `Conferido: categorias + vendas sem categoria${data.legacyUnclassified ? " + vendas antigas" : ""} = total por produtos (${format(data.grandTotal ?? 0)}).`
                     : `Conferido: clientes + vendas sem cliente = total por produtos (${format(data.grandTotal ?? 0)}).`
                   : `Atenção: os totais por ${data.dimension === "category" ? "categoria" : "cliente"} não conferem com os totais por produto.`}{" "}
                 {data.reconciliation.policy}

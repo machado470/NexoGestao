@@ -487,7 +487,7 @@ describe("ABC by category and package estimate boundary (ECOM-15/11)", () => {
     });
     const report = await caller.salesAbc({ month: "2026-11", metric: "revenue", dimension: "category" });
     expect(report.rows[0].categoryId).toBe(id);
-    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=category&month=2026-11");
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=category&legacyPolicy=current&month=2026-11");
     fetch.mockResolvedValue({ filename: "curva-abc-categorias-2026-11-revenue.csv", csv: "x" });
     expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "category" })).filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
     const estimate = { units: 2, weightGrams: 400, volumeCm3: 1000, maxSideMm: 100, complete: false, missingWeight: ["X"], missingDimensions: [] };
@@ -495,5 +495,60 @@ describe("ABC by category and package estimate boundary (ECOM-15/11)", () => {
     expect((await caller.pickingQueue())[0].packageEstimate).toEqual(estimate);
     fetch.mockResolvedValue([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [], packageEstimate: { ...estimate, weightGrams: -1 } }]);
     await expect(caller.pickingQueue()).rejects.toThrow();
+  });
+});
+
+describe("category snapshot and brands boundary (ECOM-15/01)", () => {
+  const id = "9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
+  const report = {
+    month: "2026-12", timezone: "UTC", currency: "BRL", metric: "revenue", dimension: "category",
+    thresholds: { aPct: 80, bPct: 95 }, total: 5000, grandTotal: 6500, excludedOtherCurrencyOrders: 0, generatedAt: "x",
+    unidentified: { name: "Vendas sem categoria na data da venda", orders: 1, quantity: 1, revenueCents: 500, marginCents: 100, value: 500 },
+    legacyUnclassified: { name: "Vendas antigas sem registro de categoria", orders: 1, quantity: 4, revenueCents: 1000, marginCents: -600, value: 1000 },
+    legacy: { policy: "current", orders: 2, quantity: 6, revenueCents: 3000, marginCents: 600, value: 3000 },
+    reconciliation: { productTotals: { quantity: 1, revenueCents: 6500, marginCents: 1 }, customerTotals: { quantity: 1, revenueCents: 6500, marginCents: 1 }, matches: true, policy: "p" },
+    rows: [{
+      productId: null, customerId: null, categoryId: id, sku: null, name: "Iluminação", orders: 3, quantity: 4, revenueCents: 5000, marginCents: 1, value: 5000,
+      estimated: { orders: 1, quantity: 2, revenueCents: 2000, marginCents: 1200, value: 2000 }, rank: 1, sharePct: 100, cumulativePct: 100, abcClass: "A",
+    }],
+  };
+  it("forwards the legacy policy only for categories and accepts estimated portions and the legacy row", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(report);
+    const r = await caller.salesAbc({ month: "2026-12", metric: "revenue", dimension: "category", legacyPolicy: "separate" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=category&legacyPolicy=separate&month=2026-12");
+    expect(r.rows[0].estimated?.value).toBe(2000);
+    expect(r.legacyUnclassified?.name).toMatch(/antigas/);
+    fetch.mockClear();
+    fetch.mockResolvedValue({ ...report, dimension: "product", legacy: null, legacyUnclassified: null });
+    await caller.salesAbc({ month: "2026-12", metric: "revenue", dimension: "product", legacyPolicy: "separate" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/abc?metric=revenue&dimension=product&month=2026-12");
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category", legacyPolicy: "guess" as any })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...report, legacy: { ...report.legacy, policy: "invented" } });
+    await expect(caller.salesAbc({ metric: "revenue", dimension: "category" })).rejects.toThrow();
+  });
+
+  it("serves brands to ADMIN only and forwards the brand on edit", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      await expect(commerceRouter.createCaller(context(role)).productBrands()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(commerceRouter.createCaller(context(role)).createProductBrand({ name: "Marca" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ id, name: "Marca Fictícia", active: true, version: 0 });
+    await caller.createProductBrand({ name: "Marca Fictícia", orgId: "forged" } as any);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/product-brands");
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ name: "Marca Fictícia" });
+    fetch.mockClear();
+    await caller.updateProductBrand({ id, expectedVersion: 2, active: false });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/product-brands/${id}/edit`);
+    fetch.mockClear();
+    fetch.mockResolvedValue({ ...product, id, brandId: id, version: 1 });
+    await caller.updateProduct({ id, expectedVersion: 0, brandId: id });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, brandId: id });
+    fetch.mockReset();
+    await expect(caller.updateProduct({ id, expectedVersion: 0, brandId: "marca" } as any)).rejects.toThrow();
+    await expect(caller.createProductBrand({ name: "=cmd" })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
