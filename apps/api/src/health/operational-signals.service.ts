@@ -43,8 +43,7 @@ const FINANCIAL_ACTIONS: Record<string, string> = {
 const LEDGER_ENTITIES = new Set(['FinancialLedgerSetting', 'FinancialReceiptEntry'])
 
 export type SignalScope = { finance: boolean }
-/** Roles that read the finance screens (`/finance/*` is ADMIN/MANAGER). */
-export const FINANCE_READER_ROLES = new Set(['ADMIN', 'MANAGER'])
+export { FINANCE_READER_ROLES } from '../auth/finance-roles'
 
 @Injectable()
 export class OperationalSignalsService {

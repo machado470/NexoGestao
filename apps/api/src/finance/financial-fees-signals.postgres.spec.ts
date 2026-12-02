@@ -144,15 +144,19 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect(sum.definitions.fees).toMatch(/anulação/)
   })
 
-  it('preserves records, the monthly result (no fee deduction) and the reconciliation', async () => {
+  it('preserves records, the monthly result before fees and the reconciliation', async () => {
     const entries = await db.financialReceiptEntry.count({ where: { orgId: org } })
     const settlements = await db.receiptSettlement.findMany({ where: { orgId: org }, orderBy: { createdAt: 'asc' }, select: { status: true, feeCents: true } })
     expect(settlements).toEqual([{ status: 'VOIDED', feeCents: 250 }, { status: 'ACTIVE', feeCents: 300 }])
     expect(entries).toBe(1)
     const result: any = await expenses.getMonthlyFinancialResult(org, previous)
-    // AUD-22 not decided (ADR 0006): the monthly result still does not deduct fees.
+    // §34 — ADR 0006 option B approved: the result before fees is preserved and the result after fees reads the same
+    // fees as the ledger summary (settlement date, void as a reversal in the month of the void).
     expect(result.netMonthlyResult).toBe(10000)
-    expect(JSON.stringify(result)).not.toMatch(/fee/i)
+    expect(result).toMatchObject({ feesMonth: 250, netMonthlyResultAfterFees: 9750, feesBasis: 'SETTLEMENT_DATE_WITH_VOID_REVERSAL' })
+    expect(result.feesMonth).toBe((await row(previous))!.feesCents)
+    const cur: any = await expenses.getMonthlyFinancialResult(org, current)
+    expect(cur).toMatchObject({ netMonthlyResult: 0, feesMonth: 50, netMonthlyResultAfterFees: -50, feesBreakdown: { settlementFeesCents: 300, voidedFeesCents: 250 } })
     expect((await ledger.reconcile(org)).status).toBe('MATCHED')
     // Another company sees nothing.
     expect(await row(undefined, foreign)).toBeUndefined()

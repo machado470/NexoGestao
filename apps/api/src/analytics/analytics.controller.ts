@@ -113,7 +113,8 @@ export class AnalyticsController {
    * Funil interno de monetização e conversão
    */
   @Get('saas-funnel')
-  @Roles('ADMIN', 'FINANCEIRO')
+  // §34: was ('ADMIN', 'FINANCEIRO'), i.e. ADMIN + VIEWER through the alias; same set, explicit (counts only).
+  @Roles('ADMIN', 'VIEWER')
   getSaasFunnel(
     @Org() orgId: string,
     @Query('from') from?: string,

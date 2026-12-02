@@ -1,3 +1,4 @@
+import { FEES_BASIS, settlementFeesInCurrency } from '../common/finance/settlement-fees'
 import { posReceiptTotals } from '../common/finance/pos-receipts'
 import { organizationCurrency, receiptsAuthority } from '../common/finance/receipts-authority'
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
@@ -151,6 +152,10 @@ export class ExpensesService {
     const netRevenue = revenue - refunded
     const net = netRevenue - expenses.totalExpenses
     const committedPercentage = netRevenue > 0 ? (expenses.totalExpenses / netRevenue) * 100 : 0
+    // ADR 0006 opção B (aprovada na §34): taxas de recebimento pela data da liquidação, anulação como lançamento inverso
+    // no mês da anulação — o mesmo cálculo do resumo do razão. Só a moeda da empresa entra no resultado; as demais ficam
+    // à parte. `netMonthlyResult` (antes de taxas) é preservado; o indicador principal passa a ser o depois de taxas.
+    const fees = await settlementFeesInCurrency(this.prisma, orgId, authority.currency, { gte: start, lt: end })
 
     return {
       month: expenses.month,
@@ -161,6 +166,12 @@ export class ExpensesService {
       totalFixedExpensesMonth: expenses.totalFixedExpenses,
       totalVariableExpensesMonth: expenses.totalVariableExpenses,
       netMonthlyResult: net,
+      feesMonth: fees.feesCents,
+      feesBreakdown: { settlementFeesCents: fees.settlementFeesCents, voidedFeesCents: fees.voidedFeesCents },
+      feesByOrigin: fees.byOrigin,
+      feesOtherCurrencies: fees.otherCurrencies,
+      feesBasis: FEES_BASIS,
+      netMonthlyResultAfterFees: net - fees.feesCents,
       committedPercentage,
       expensesByCategory: expenses.byCategory,
       valueInRisk: riskAgg._sum.amountCents ?? 0,

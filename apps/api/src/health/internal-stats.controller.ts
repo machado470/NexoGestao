@@ -52,7 +52,7 @@ export class InternalStatsController {
     return this.operationalDiagnosticsService.runForOrg(req.user.orgId, Number.isFinite(parsedLimit) ? parsedLimit : 100)
   }
 
-  // §33 — explicit canonical roles (the OPERADOR/FINANCEIRO aliases resolved to MANAGER/STAFF/VIEWER); CONTRACTOR has
+  // §33 — explicit canonical roles (the former aliases resolved to MANAGER/STAFF/VIEWER); CONTRACTOR has
   // no access. The organization always comes from the authenticated session; financial signals only for ADMIN/MANAGER.
   @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')

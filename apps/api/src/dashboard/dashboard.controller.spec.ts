@@ -22,7 +22,7 @@ class TestJwtGuard implements CanActivate {
   }
 }
 
-const roles = ['ADMIN', 'OPERADOR', 'FINANCEIRO', 'MANAGER', 'STAFF', 'VIEWER']
+const roles = ['ADMIN', 'MANAGER', 'STAFF', 'VIEWER']
 
 describe('DashboardController read authorization', () => {
   let app: INestApplication
@@ -59,7 +59,7 @@ describe('DashboardController read authorization', () => {
 
   it.each(roles)('limita histórico financeiro conforme o papel %s e usa a empresa da sessão', async (role) => {
     await request(app.getHttpServer()).get('/dashboard/history?days=60&orgId=org-b').set('x-test-role', role).expect(200)
-    expect(dashboard.getHistory).toHaveBeenCalledWith('org-a', 60, ['ADMIN', 'MANAGER', 'FINANCEIRO'].includes(role))
+    expect(dashboard.getHistory).toHaveBeenCalledWith('org-a', 60, ['ADMIN', 'MANAGER'].includes(role))
   })
 
   it('rejeita histórico sem sessão, com usuário inativo ou período fora das opções', async () => {
@@ -94,5 +94,41 @@ describe('DashboardController read authorization', () => {
     expect(dashboard.getMetrics).not.toHaveBeenCalledWith('org-b')
     expect(dashboard.getAlerts).not.toHaveBeenCalledWith('org-b')
     expect(dashboard.getExecutivePipeline).not.toHaveBeenCalledWith('org-b')
+  })
+
+  // §34 — CONTRACTOR and the former aliases have no access; STAFF/VIEWER get no amounts.
+  it.each(['CONTRACTOR', 'OPERADOR', 'FINANCEIRO'])('recusa %s em todas as leituras do painel', async (role) => {
+    for (const path of ['/dashboard/metrics', '/dashboard/alerts', '/dashboard/executive-pipeline', '/dashboard/history', '/dashboard/revenue'])
+      await request(app.getHttpServer()).get(path).set('x-test-role', role).expect(403)
+    expect(dashboard.getMetrics).not.toHaveBeenCalled()
+  })
+
+  it.each([['ADMIN', true], ['MANAGER', true], ['STAFF', false], ['VIEWER', false]])('valores financeiros para %s: %s', async (role, finance) => {
+    dashboard.getMetrics.mockResolvedValueOnce({
+      totalCustomers: 3, weeklyRevenueInCents: 5000, netWeeklyRevenueInCents: 4000, paidRevenueInCents: 9000, chargesGenerated: 2, paymentsReceivedCount: 1,
+      comparison: { revenueReceivedPct: 10, completedServiceOrdersPct: 5, overdueChargesPct: 1, failedMessagesPct: 0 },
+      whatsappSignals: { failedMessages: 1, customersNoResponse: 0, ignoredCharges: 2 },
+      financialAuthority: { source: 'LEDGER', currency: 'BRL', reconciled: true, otherCurrencies: [] },
+    })
+    dashboard.getAlerts.mockResolvedValueOnce({
+      operationalQueue: [{ id: 'c1', type: 'OVERDUE_CHARGE', chargeId: 'c1', amountCents: 700 }, { id: 'so1', type: 'OVERDUE_SERVICE_ORDER', serviceOrderId: 'so1' }],
+      overdueOrders: { count: 1, items: [] }, overdueCharges: { count: 1, totalAmountCents: 700, items: [] },
+      todayServices: { count: 0, items: [] }, customersWithPending: { count: 1, items: [] }, doneOrdersWithoutCharge: { count: 1, totalAmountCents: 300, items: [] },
+    })
+    const metrics = (await request(app.getHttpServer()).get('/dashboard/metrics').set('x-test-role', role as string).expect(200)).body
+    const alerts = (await request(app.getHttpServer()).get('/dashboard/alerts').set('x-test-role', role as string).expect(200)).body
+    if (finance) {
+      expect(metrics).toMatchObject({ weeklyRevenueInCents: 5000, financialAuthority: { source: 'LEDGER' } })
+      expect(alerts.overdueCharges.totalAmountCents).toBe(700)
+      expect(metrics.financialDataRestricted).toBeUndefined()
+    } else {
+      expect(metrics).toMatchObject({ totalCustomers: 3, weeklyRevenueInCents: null, netWeeklyRevenueInCents: null, paidRevenueInCents: null, chargesGenerated: null, financialDataRestricted: true })
+      expect(metrics.comparison).toEqual({ revenueReceivedPct: null, completedServiceOrdersPct: 5, overdueChargesPct: null, failedMessagesPct: 0 })
+      expect(metrics.whatsappSignals).toEqual({ failedMessages: 1, customersNoResponse: 0, ignoredCharges: null })
+      expect(metrics.financialAuthority).toBeUndefined()
+      expect(alerts).toMatchObject({ overdueCharges: null, customersWithPending: null, doneOrdersWithoutCharge: null, overdueOrders: { count: 1 }, financialDataRestricted: true })
+      expect(alerts.operationalQueue.map((i: any) => i.type)).toEqual(['OVERDUE_SERVICE_ORDER'])
+      expect(JSON.stringify({ metrics, alerts })).not.toMatch(/5000|4000|9000|700|300/)
+    }
   })
 })
