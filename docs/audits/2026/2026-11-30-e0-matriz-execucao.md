@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §31: relatórios financeiros e consolidação operacional)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §32: automação financeira e consolidação dos diagnósticos)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,14 +54,14 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** **Estabilização (§30): painel executivo, total gasto, Financeiro e resultado mensal leem a autoridade escolhida (documentos ou razão) com conciliação paralela; semana no fuso da empresa; moedas nunca somadas; monitor do razão com alertas auditados; checklist de homologação e produção.** **Relatórios (§31): CSV do razão e das liquidações para o contador (auditado, à prova de fórmulas, conferido com o líquido do razão), alertas configuráveis de liquidação atrasada e reembolso pendente.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
+| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** **Estabilização (§30): painel executivo, total gasto, Financeiro e resultado mensal leem a autoridade escolhida (documentos ou razão) com conciliação paralela; semana no fuso da empresa; moedas nunca somadas; monitor do razão com alertas auditados; checklist de homologação e produção.** **Relatórios (§31): CSV do razão e das liquidações para o contador (auditado, à prova de fórmulas, conferido com o líquido do razão), alertas configuráveis de liquidação atrasada e reembolso pendente.** **Automação (§32): relatórios financeiros agendados (diário/semanal/mensal no fuso da empresa) e alertas imediatos do monitor do razão pela Outbox, com destinatários e preferências por canal, entregues por notificação interna (e-mail desligado); diagnósticos operacionais leem a autoridade de recebimentos (divergência de conciliação, liquidações atrasadas, reembolsos pendentes); proposta ADR 0006 sobre taxas no resultado mensal (AUD-22, aguarda decisão).** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. §30: recebimentos do PDV lidos pela mesma autoridade financeira (com conciliação paralela) no painel e no total gasto. **§31: relatório de caixa por operador e período (reembolsos, estornos de suprimento/sangria e diferenças de fechamento, por moeda, conferido com o razão) com CSV.** Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
+| ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. §30: recebimentos do PDV lidos pela mesma autoridade financeira (com conciliação paralela) no painel e no total gasto. **§31: relatório de caixa por operador e período (reembolsos, estornos de suprimento/sangria e diferenças de fechamento, por moeda, conferido com o razão) com CSV.** **§32: reembolsos do PDV pendentes de confirmação aparecem nos diagnósticos operacionais e no relatório agendado.** Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -1414,3 +1414,52 @@ Também corrigido: o JSON de evidência `ciclo-monitor-lote30.json` começava co
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
 
 Implantação em homologação e ativação em produção **continuam bloqueadas** até aprovação explícita do proprietário.
+
+## 32. Automação financeira e consolidação dos diagnósticos (02/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `9d07fc2` (PR #1263). Plano Mestre V2.2. Uma migração nova
+(`20261216090000_financial_report_schedule`, **124** no total). Checklist atualizado:
+[2026-12-02-checklist-homologacao-producao-financeiro.md](2026-12-02-checklist-homologacao-producao-financeiro.md) (seção 10).
+Proposta contábil: [ADR 0006](../../architecture/adr/0006-fees-in-monthly-financial-result.md) (AUD-22, **proposta**, nenhuma regra alterada).
+
+### Entregas
+
+| Item | Detalhe |
+|---|---|
+| Agenda de relatórios (AUD-24) | `FinancialReportSchedule` por empresa: desligada por padrão; DIÁRIO/SEMANAL (dia da semana)/MENSAL (dia 1–28), hora local, conteúdo (resumo, alertas, diagnósticos), "não enviar se não houver movimento"; CHECK no banco. `GET/PUT /finance/ledger/report-schedule` (ver: ADMIN/MANAGER; alterar: ADMIN), `POST …/preview`, `GET …/runs`; mudança auditada (`FINANCIAL_REPORT_SCHEDULE_CHANGED`, antes/depois) |
+| Destinatários e preferências | `FinancialReportRecipient` (até 20): só ADMIN/MANAGER **ativos da mesma empresa** (serviço + trigger no banco); por pessoa: no app, e-mail, alertas imediatos do razão. Reverificado na entrega (desativado → `NOT_ELIGIBLE`) |
+| Infraestrutura existente | Agendador (`@Cron` a cada 10 min) só **enfileira** na `OperationalOutboxEvent` (chave `financial-report:<período>`, `skipDuplicates`); o `OutboxWorker` existente entrega a um **consumidor interno** registrado (`OutboxHandlerRegistry`) — tipos internos nunca vão para webhooks; tentativas, espera exponencial e falha definitiva da Outbox valem sem mudança. Entrega por `NotificationsService` (idempotente por `eventKey`), tipo `FINANCIAL_REPORT`/`FINANCIAL_LEDGER_ALERT`, rota `/financial-ledger` |
+| Idempotência e congelamento | Uma `FinancialReportRun` por empresa e período (único), conteúdo **congelado** na primeira tentativa (reenvio igual mesmo que entrem pagamentos depois); `FinancialReportDelivery` única por execução, pessoa e canal; notificação com `eventKey` por execução e pessoa. Ativar não envia períodos passados (`activeSince`) |
+| Períodos no fuso | Diário = dia local anterior; semanal = 7 dias locais até o dia do envio; mensal = mês anterior; horário de verão seguro (`zonedAt`/`localParts`) |
+| Alertas imediatos | Transição do monitor do razão (§30) enfileira, na mesma transação do `AuditEvent`, um evento só se alguém optou por alertas imediatos |
+| E-mail | Porta `FinancialReportMailer` com implementação **desligada** (`DisabledFinancialReportMailer`): preferência de e-mail registra `EMAIL_DISABLED`; nada sai do sistema |
+| Privacidade | Mensagens só com totais, contagens e códigos; sem nome, e-mail ou documento de cliente; erros da Outbox saneados |
+| Diagnósticos (AUD-33) | `FinancialDiagnosticsService` lê a autoridade canônica (monitor do razão, conciliação, alertas): gravação desligada (crítico), conciliação divergente (crítico se KPIs já leem o razão), falhas de gravação, liquidações atrasadas e reembolsos do PDV pendentes, por moeda. Entram em `/internal/operational-diagnostics` e nos sinais operacionais (próxima ação com rota `/financial-ledger` ou `/pos`); cache de 60 s; falha vira um único achado `FINANCIAL_DIAGNOSTICS_UNAVAILABLE` sem derrubar o diagnóstico |
+| Web | "Razão e conciliação" → "Relatórios agendados": frequência/dia/hora, conteúdo, destinatários com canais (e-mail marcado como desligado neste ambiente), prévia, últimas execuções e itens pendentes da Outbox; edição só ADMIN |
+| Taxas no resultado (AUD-22) | ADR 0006 **proposta**: opções A–D com exemplo numérico; recomendação B (linha aditiva pela data da liquidação, anulação como lançamento inverso); achado: anular liquidação muda as taxas de um mês passado no resumo do razão. Nada implementado |
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `financial-automation.postgres.spec.ts` (PostgreSQL real, HTTP, `OutboxWorker` real com webhook que falha se chamado) | 8/8: permissões (STAFF 403, só ADMIN altera), validações e trigger/CHECK do banco, sem envio retroativo, 5 enfileiramentos concorrentes → 1 evento, falha na 1ª tentativa → RETRY e entrega na 2ª com conteúdo congelado, limites no fuso (São Paulo) e moedas separadas, entregas por canal (e-mail `EMAIL_DISABLED`), privacidade, 3 entregas concorrentes idempotentes, desativado → `NOT_ELIGIBLE`, agenda desligada, outra empresa isolada, alertas imediatos só para quem optou, diagnósticos/sinais (crítico sob LEDGER, cache, isolamento, indisponível), entradas e liquidações inalteradas e MATCHED |
+| Testes unitários | Próximo envio/período (diário, semanal, mensal, horário de verão em Nova York, Tóquio × São Paulo, fuso inválido), mensagem determinística, roteamento da Outbox (interno, sem webhook; erro saneado), monitor enfileira só com opt-in; Web: contratos, papéis do BFF, descrição da agenda |
+| Navegador (`nexo_dev`): seção "Relatório financeiro automático" com prévia, 320/390/1440 px, claro/escuro | 0 px de rolagem horizontal, sem erros; prévia "Relatório financeiro semanal — 23/11/2026 a 29/11/2026" pela fonte razão ([responsividade](evidencias-auditoria-financeira/responsividade-lote32.json), [desktop claro](evidencias-auditoria-financeira/razao-relatorio-automatico-light-1440-lote32.jpg), [celular escuro](evidencias-auditoria-financeira/razao-relatorio-automatico-dark-390-lote32.jpg)) |
+
+Observação pré-existente (não alterada): `/internal/operational-signals` declara `@Roles('ADMIN','OPERADOR','FINANCEIRO')`, mas
+`OPERADOR`/`FINANCEIRO` não existem em `UserRole`; na prática só ADMIN acessa. Corrigir exige decisão de quem deve ver os sinais.
+
+### Validação final do lote (02/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 124 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| Conciliação dos bancos locais | `nexo_dev` 1/1 e `postgres` 40/40 MATCHED |
+| API (PostgreSQL 55439) | 269 suítes, 2234 testes (antes 267/2216) |
+| Web | 171 arquivos, 1577 testes (antes 170/1573) |
+| `packages/common` | 5 testes (rota `/financial-ledger` aceita nas notificações) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções (Redis local ativo) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+Envio de e-mail externo continua desligado. Implantação em homologação e ativação em produção **continuam bloqueadas** até aprovação explícita do proprietário.
