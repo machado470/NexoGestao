@@ -1,14 +1,14 @@
 ---
 status: proposed
 owner: nexogestao
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: false
 supersedes:
 ---
 
 # ADR 0006 — Taxas de recebimento no resultado mensal (AUD-22) — PROPOSTA
 
-> **Estado: PROPOSTA (02/12/2026, §32).** Aguarda decisão do proprietário. **Nenhuma regra contábil foi alterada**:
+> **Estado: PROPOSTA (02/12/2026, §32; revisada na §33 em 03/12/2026).** Aguarda decisão do proprietário. **Nenhuma regra contábil foi alterada**:
 > o resultado mensal continua igual (recebido − reembolsos − despesas, sem deduzir taxas). Este documento só descreve
 > as opções, os efeitos com números e o que precisa ser decidido. Nada será implementado sem aprovação explícita.
 
@@ -24,9 +24,10 @@ Consequências da situação atual:
 
 1. O "resultado do mês" é **antes de taxas**: superestima o resultado de quem recebe muito em cartão.
 2. A taxa só é conhecida depois da liquidação manual (conferência do extrato). Recebimentos não liquidados não têm taxa.
-3. **Achado:** como o resumo do razão soma apenas liquidações ATIVAS pela data da liquidação, **anular** uma liquidação
-   num mês posterior **muda o total de taxas de um mês passado** (a liquidação some do mês em que foi registrada). Os
-   registros não são alterados (a anulação é um novo estado auditado), mas o número de um mês já fechado muda.
+3. **Achado (corrigido na §33):** o resumo do razão somava apenas liquidações ATIVAS pela data da liquidação; anular uma
+   liquidação num mês posterior mudava o total de taxas de um mês passado. Desde a §33 o resumo do razão e o arquivo de
+   liquidações do contador tratam a anulação como **lançamento inverso no mês da anulação** (`feesBasis:
+   SETTLEMENT_DATE_WITH_VOID_REVERSAL`). Isso é base de exibição do razão, **não** a regra do resultado mensal.
 
 ## Exemplo numérico (mês fictício, moeda BRL)
 
@@ -69,16 +70,43 @@ mais sentido junto com a conciliação automática de adquirentes (R3/R4).
 - sem migração de dados (as liquidações já guardam `feeCents`, `settledAt`, `status` e `voidedAt`); reversível por
   reimplantação.
 
+## Consequências práticas da opção B (revisão §33)
+
+A §33 já colocou o **resumo do razão** na base da opção B (correção do achado 3), então o comportamento abaixo foi
+medido em ensaio sintético (6.000 recebimentos Pix/cartão fictícios em set–nov, 600 anulações e 250 novas liquidações
+em dezembro; [resultado](../../audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote33.json)). Se B for
+aprovada, o **resultado mensal** passaria a ler exatamente esses números.
+
+| # | Consequência | Efeito para o usuário | Medido / mitigação |
+|---|---|---|---|
+| B1 | **Meses fechados não mudam** quando uma liquidação é anulada depois | O resultado de novembro conferido com o contador continua o mesmo | Set–nov idênticos antes e depois das 600 anulações; pela fórmula antiga teriam caído R$ 1.367,34, R$ 1.488,53 e R$ 1.612,44 |
+| B2 | **A correção cai no mês em que é feita** | Dezembro recebe −taxa anulada + nova taxa | Δ dezembro = −R$ 3.077,21 = novas taxas − taxas anuladas (exato) |
+| B3 | **Taxa do mês pode ser negativa** (anulações sem novas liquidações) | "Resultado depois de taxas" maior que "antes de taxas" naquele mês | Dezembro do ensaio: −R$ 2.643,51. A tela já mostra "taxas das liquidações do mês" e "anuladas no mês" separadas (§33) |
+| B4 | **Defasagem**: a taxa entra no mês da liquidação, não da venda | Cartão vendido em 28/11 e liquidado em 03/12 tem a taxa em dezembro | É o regime de caixa; quem quiser margem por venda precisa da opção C ou D |
+| B5 | **Depende da liquidação manual** | Mês sem conferência de extrato mostra taxa 0 e superestima o resultado | O resumo mostra "aguardando liquidação"; os alertas de liquidação atrasada (§31/§32) avisam |
+| B6 | **"Aguardando liquidação" é o estado atual**, não uma foto do mês | Anular reabre a pendência do recebimento original | Documentado; não entra no resultado |
+| B7 | **Arquivo do contador reproduz o mês** | Soma da coluna "Efeito na taxa do período" = taxas do mês no razão | Igual nos 4 meses do ensaio; anulações de outro período aparecem como linhas próprias |
+| B8 | **Moedas** | Só a moeda da empresa entra no resultado; outras ficam à parte | Igual ao resultado atual |
+| B9 | **Painel executivo e Financeiro** | Não mudam | Mudança limitada ao resultado mensal, campos aditivos |
+| B10 | **Desempenho** | Resumo do mês em 7–15 ms e CSV em < 0,7 s com ~2.000 linhas | Sem índice novo necessário nesse volume; reavaliar acima de ~100 mil liquidações por empresa |
+
+O que a implementação de B no resultado mensal exigiria (após aprovação): campos aditivos `feesMonth`, `feesByOrigin`,
+`netMonthlyResultAfterFees`, `feesBasis` em `GET /expenses/monthly-result`, lendo o mesmo cálculo do resumo do razão; telas
+com "antes de taxas" e "depois de taxas"; testes de mês com taxa negativa e de anulação entre meses; sem migração de dados.
+
 ## Decisões pedidas ao proprietário
 
 1. Base da taxa no resultado: **B** (data da liquidação), **C** (data do recebimento) ou manter **A**?
 2. O número principal "Resultado do mês" passa a ser **depois de taxas**, ou fica antes de taxas com a linha ao lado?
-3. Anulação de liquidação num mês posterior: lançamento inverso no mês da anulação (recomendado) ou reabrir o mês?
+3. Anulação de liquidação num mês posterior: lançamento inverso no mês da anulação (já adotado no resumo do razão na §33)
+   ou reabrir o mês? Se a resposta for "reabrir", a correção da §33 precisa ser revista junto.
 4. Taxas de estorno/chargeback (R4) continuam fora até a integração com adquirentes?
 5. Precisa de "fechamento de mês" formal (bloqueio de alterações após o fechamento) antes de qualquer opção?
 
 ## O que não muda sem aprovação
 
-Resultado mensal, painel executivo, total gasto pelo cliente, Financeiro, razão e CSV continuam exatamente como estão.
+Resultado mensal, painel executivo, total gasto pelo cliente e Financeiro continuam exatamente como estão (o resultado
+mensal segue sem deduzir taxas). Na §33 mudou só a base de exibição das taxas no resumo do razão e no arquivo de
+liquidações (achado 3), com campos e colunas aditivos.
 Os registros financeiros (`Payment`, `PaymentRefund`, `PosPayment`, `PosRefund`, `FinancialReceiptEntry`,
 `ReceiptSettlement`, `AuditEvent`) não são alterados por esta proposta.

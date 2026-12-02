@@ -42,6 +42,10 @@ const FINANCIAL_ACTIONS: Record<string, string> = {
 }
 const LEDGER_ENTITIES = new Set(['FinancialLedgerSetting', 'FinancialReceiptEntry'])
 
+export type SignalScope = { finance: boolean }
+/** Roles that read the finance screens (`/finance/*` is ADMIN/MANAGER). */
+export const FINANCE_READER_ROLES = new Set(['ADMIN', 'MANAGER'])
+
 @Injectable()
 export class OperationalSignalsService {
   constructor(private readonly prisma: PrismaService, private readonly diagnostics: OperationalDiagnosticsService) {}
@@ -69,7 +73,15 @@ export class OperationalSignalsService {
     return score
   }
 
-  async listForOrg(orgId: string, limit = 20) {
+  /**
+   * §33 — financial signals (overdue charges, ledger, settlements, POS refunds) carry amounts that only roles with access
+   * to the finance screens (ADMIN/MANAGER) may see. Internal callers keep the full list unless they pass a scope.
+   */
+  static isFinancial(signal: Pick<OperationalSignal, 'area' | 'source' | 'chargeId' | 'entityType'>) {
+    return signal.area === 'FINANCE' || signal.source === 'FINANCE' || !!signal.chargeId || LEDGER_ENTITIES.has(signal.entityType) || signal.entityType === 'PosRefund'
+  }
+
+  async listForOrg(orgId: string, limit = 20, scope: SignalScope = { finance: true }) {
     const safeLimit = Math.max(1, Math.min(50, limit))
     const now = new Date()
     const signals: OperationalSignal[] = []
@@ -112,12 +124,13 @@ export class OperationalSignalsService {
       signals.push({ ...base, priorityScore: this.computePriority(base) })
     })
 
-    const sorted = signals.sort((a, b) => b.priorityScore - a.priorityScore || (a.severity === b.severity ? 0 : a.severity === 'CRITICAL' ? -1 : b.severity === 'CRITICAL' ? 1 : a.severity === 'WARNING' ? -1 : 1) || new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    const visible = scope.finance ? signals : signals.filter((x) => !OperationalSignalsService.isFinancial(x))
+    const sorted = visible.sort((a, b) => b.priorityScore - a.priorityScore || (a.severity === b.severity ? 0 : a.severity === 'CRITICAL' ? -1 : b.severity === 'CRITICAL' ? 1 : a.severity === 'WARNING' ? -1 : 1) || new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
     return { orgId, generatedAt: now.toISOString(), totalSignals: sorted.length, signals: sorted.slice(0, safeLimit) }
   }
 
-  async getNextBestAction(orgId: string) {
-    const { signals } = await this.listForOrg(orgId, 20)
+  async getNextBestAction(orgId: string, scope: SignalScope = { finance: true }) {
+    const { signals } = await this.listForOrg(orgId, 20, scope)
     const top = signals[0]
     if (!top) return null
     const routeHint = LEDGER_ENTITIES.has(top.entityType)

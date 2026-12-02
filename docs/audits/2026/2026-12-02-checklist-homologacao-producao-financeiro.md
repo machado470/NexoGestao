@@ -175,3 +175,59 @@ Controles operacionais:
 Decisão contábil pendente: [ADR 0006](../../architecture/adr/0006-fees-in-monthly-financial-result.md) (taxas no resultado mensal) — nada muda até a aprovação.
 
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 11. §33 — taxas anuladas no resumo do razão e permissões dos sinais operacionais (adendo)
+
+Sem migração (**124** no total). Nenhum registro financeiro é alterado; a autoridade financeira e o resultado mensal
+(sem dedução de taxas, AUD-22 pendente na [ADR 0006](../../architecture/adr/0006-fees-in-monthly-financial-result.md)) não mudam.
+
+O que muda:
+
+- **Resumo do razão** (`GET /finance/ledger/summary`): taxas do mês = taxas das liquidações com data no mês − taxas das
+  liquidações **anuladas no mês** (lançamento inverso). Anular depois não muda mais um mês passado. Campos aditivos:
+  `settlementFeesCents`, `voidedFeesCents`, `voidedSettlementsCount`, `feesBasis`; `feesCents` e `settledNetCents` podem ser
+  negativos num mês só com anulações. Sem mês (todos os períodos) = liquidações ativas, como antes.
+- **Arquivo de liquidações** (CSV do contador): mesmas linhas e colunas de antes, mais duas colunas no fim ("Efeito na taxa
+  do período", "Efeito no líquido liquidado do período", com sinal) e uma linha "Anulação de liquidação de outro período"
+  para cada anulação feita no período de uma liquidação de outro período. Soma da coluna de efeito = taxas do resumo.
+- **`/internal/operational-signals`** e `/next-best-action`: papéis explícitos ADMIN, MANAGER, STAFF, VIEWER (mesmo
+  conjunto efetivo de antes; CONTRACTOR continua sem acesso). **Sinais financeiros** (cobranças vencidas com valores,
+  razão, liquidações, reembolsos do PDV) **só para ADMIN/MANAGER**, como as telas de Financeiro e Razão. A empresa vem
+  sempre da sessão; usuário inativo ou de outra empresa → 403.
+
+Rollback: reimplantar a versão anterior (não há migração). Ao voltar, o resumo volta a somar só liquidações ativas (o
+defeito de meses passados volta) e STAFF/VIEWER voltam a ver sinais financeiros.
+
+### Critérios de aceite (homologação)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| C1 Meses passados estáveis | Taxas e líquido liquidado de um mês anterior idênticos antes e depois de anular, hoje, uma liquidação daquele mês | **Sim** |
+| C2 Lançamento inverso exato | Mês atual: Δ taxas = taxas de novas liquidações − taxas anuladas no mês | **Sim** |
+| C3 Contador reproduz o razão | Para cada mês, soma da coluna "Efeito na taxa do período" do CSV = "Taxas líquidas do mês" | **Sim** |
+| C4 Totais gerais preservados | Resumo sem mês = soma das liquidações ativas (consulta direta) | **Sim** |
+| C5 Resultado mensal inalterado | `GET /expenses/monthly-result` igual antes e depois (sem taxas) | **Sim** |
+| C6 Sinais por papel | ADMIN/MANAGER veem sinais financeiros; STAFF/VIEWER não veem nenhum (nem valores, nem rota financeira na próxima ação); CONTRACTOR/inativo/outra empresa 403 | **Sim** |
+| C7 Registros preservados | Contagem de `FinancialReceiptEntry`/`ReceiptSettlement` igual; conciliação MATCHED; `AuditEvent` de cada anulação | **Sim** |
+| C8 Desempenho | Resumo do mês < 200 ms e CSV de liquidações < 5 s no volume da homologação | Não |
+
+### Roteiro (dados fictícios criados no próprio ambiente)
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 11.1 | ☐ Implantar a versão; `prisma migrate status` = 124, sem drift | Sem migração nova | — |
+| 11.2 | ☐ Recebimento de cartão fictício com data no mês anterior; liquidar com taxa R$ 2,50 e data no mês anterior; anotar o resumo do mês anterior e baixar o CSV de liquidações dele | Taxas R$ 2,50; coluna de efeito 2.5 | C3 |
+| 11.3 | ☐ Hoje, anular essa liquidação (motivo) | Mês anterior: resumo **igual** ao anotado; CSV ainda soma 2.5 (situação "Anulada") | C1, C3 |
+| 11.4 | ☐ Resumo do mês atual | "Taxas das liquidações do mês", "Taxas de liquidações anuladas no mês + R$ 2,50", "Taxas líquidas do mês" (pode ser +R$ 2,50 sem outras liquidações) | C2 |
+| 11.5 | ☐ Liquidar de novo hoje com taxa R$ 3,00; CSV do mês atual | Taxas líquidas do mês = 3,00 − 2,50 (+ demais); CSV tem a linha "Anulação de liquidação de outro período" (−2.5) e a nova (3) | C2, C3 |
+| 11.6 | ☐ Resumo sem mês × `SELECT SUM("feeCents") FROM "ReceiptSettlement" WHERE "orgId"=… AND status='ACTIVE'` | Iguais | C4 |
+| 11.7 | ☐ Resultado mensal do mês anterior e do atual, antes (11.2) e depois (11.5) | Iguais; nenhum campo de taxa | C5 |
+| 11.8 | ☐ Painel com ADMIN, MANAGER, STAFF e VIEWER (cobrança vencida e recebimento sem liquidação existentes) | ADMIN/MANAGER: sinais "Cobrança vencida"/"liquidações atrasadas"; STAFF/VIEWER: só sinais operacionais, próxima ação sem rota financeira | C6 |
+| 11.9 | ☐ API direta: CONTRACTOR, usuário desativado e sessão com `orgId` de outra empresa em `/internal/operational-signals`; `?orgId=` de outra empresa | 403; o parâmetro é ignorado | C6 |
+| 11.10 | ☐ Contagens, conciliação e auditoria antes/depois | Iguais; MATCHED; `RECEIPT_SETTLEMENT_VOIDED` e `RECEIPT_SETTLED` registrados | C7 |
+| 11.11 | ☐ Ensaio sintético em banco **isolado e descartável**: `node docs/audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote33.js <url>` após `pnpm exec nest build` | `"ok": true` | C1–C4, C7, C8 |
+
+Ensaio sintético já executado localmente: [script](evidencias-auditoria-financeira/homologacao-sintetica-lote33.js) e
+[resultado](evidencias-auditoria-financeira/homologacao-sintetica-lote33.json).
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

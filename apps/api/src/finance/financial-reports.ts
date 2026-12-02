@@ -123,14 +123,24 @@ export class FinancialReportsService {
     return { filename: `razao-recebimentos-${s.label}.csv`, rows: lines.length - 1, csv: this.file(lines) }
   }
 
-  /** Settlements of the period (by settlement date), active and voided, so the accountant sees corrections too. */
+  /**
+   * Settlements of the period (by settlement date), active and voided, so the accountant sees corrections too; §33: plus
+   * the voids made in the period of settlements from other periods, and the signed effect of each line on the period.
+   */
   async settlementsCsv(orgId: string, actorUserId: string, q: ExportScope) {
     const s = await this.scope(orgId, q)
     const where: Prisma.ReceiptSettlementWhereInput = { orgId, settledAt: { gte: s.gte, lt: s.lt } }
-    this.tooMany(await this.prisma.receiptSettlement.count({ where }))
+    // §33 — voids made in the period of settlements from another period (the reversal of the ledger summary).
+    const voidsElsewhere: Prisma.ReceiptSettlementWhereInput = {
+      orgId, status: 'VOIDED', voidedAt: { gte: s.gte, lt: s.lt }, OR: [{ settledAt: { lt: s.gte } }, { settledAt: { gte: s.lt } }],
+    }
+    this.tooMany((await this.prisma.receiptSettlement.count({ where })) + (await this.prisma.receiptSettlement.count({ where: voidsElsewhere })))
+    const inPeriod = (d: Date | null) => !!d && d >= s.gte && d < s.lt
     const lines = [csvRow([
       'Data da liquidação (fuso da empresa)', 'Situação', 'Origem', 'Forma', 'Moeda', 'Bruto', 'Taxa', 'Líquido', 'Referência',
       'Data do recebimento', 'Anulada em', 'Motivo da anulação', 'Entrada ID', 'Liquidação ID',
+      // §33 (appended, signed): soma da coluna = taxas do período no resumo do razão (liquidações − anulações do período).
+      'Efeito na taxa do período', 'Efeito no líquido liquidado do período',
     ])]
     let cursor: { settledAt: Date; id: string } | null = null
     for (;;) {
@@ -145,11 +155,32 @@ export class FinancialReportsService {
           localDateTime(x.settledAt, s.timeZone), x.status === 'ACTIVE' ? 'Ativa' : 'Anulada', ORIGIN_LABEL[x.entry.origin] ?? x.entry.origin,
           METHOD_LABEL[x.entry.method] ?? x.entry.method, x.entry.currency, decimal(x.grossCents), decimal(x.feeCents), decimal(x.netCents), x.reference ?? '',
           localDateTime(x.entry.occurredAt, s.timeZone), x.voidedAt ? localDateTime(x.voidedAt, s.timeZone) : '', x.voidReason ?? '', x.entryId, x.id,
+          decimal(inPeriod(x.voidedAt) ? 0 : x.feeCents), decimal(inPeriod(x.voidedAt) ? 0 : x.netCents),
         ]))
       }
       if (batch.length < this.batchSize) break
       const last = batch[batch.length - 1]
       cursor = { settledAt: last.settledAt, id: last.id }
+    }
+    let voidCursor: { voidedAt: Date; id: string } | null = null
+    for (;;) {
+      const batch: Array<Prisma.ReceiptSettlementGetPayload<{ include: { entry: true } }>> = await this.prisma.receiptSettlement.findMany({
+        where: voidCursor ? { AND: [voidsElsewhere, { OR: [{ voidedAt: { gt: voidCursor.voidedAt } }, { voidedAt: voidCursor.voidedAt, id: { gt: voidCursor.id } }] }] } : voidsElsewhere,
+        orderBy: [{ voidedAt: 'asc' }, { id: 'asc' }],
+        take: this.batchSize,
+        include: { entry: true },
+      })
+      for (const x of batch) {
+        lines.push(csvRow([
+          localDateTime(x.settledAt, s.timeZone), 'Anulação de liquidação de outro período', ORIGIN_LABEL[x.entry.origin] ?? x.entry.origin,
+          METHOD_LABEL[x.entry.method] ?? x.entry.method, x.entry.currency, decimal(x.grossCents), decimal(x.feeCents), decimal(x.netCents), x.reference ?? '',
+          localDateTime(x.entry.occurredAt, s.timeZone), localDateTime(x.voidedAt!, s.timeZone), x.voidReason ?? '', x.entryId, x.id,
+          decimal(-x.feeCents), decimal(-x.netCents),
+        ]))
+      }
+      if (batch.length < this.batchSize) break
+      const last = batch[batch.length - 1]
+      voidCursor = { voidedAt: last.voidedAt!, id: last.id }
     }
     await this.audit(orgId, actorUserId, 'settlements', s.label, lines.length - 1)
     return { filename: `liquidacoes-${s.label}.csv`, rows: lines.length - 1, csv: this.file(lines) }

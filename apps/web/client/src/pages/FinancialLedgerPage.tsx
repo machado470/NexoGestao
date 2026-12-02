@@ -74,7 +74,14 @@ export function FinancialLedgerPage() {
                 <dt>Recebido</dt><dd>{money(r.receivedCents, r.currency)}</dd>
                 <dt>Reembolsos/estornos</dt><dd>− {money(r.refundedCents, r.currency)}</dd>
                 <dt className="font-medium">Líquido recebido</dt><dd className="font-medium">{money(r.netReceiptsCents, r.currency)}</dd>
-                <dt>Taxas (liquidações)</dt><dd>− {money(r.feesCents, r.currency)}</dd>
+                {r.voidedFeesCents ? (
+                  <>
+                    <dt>Taxas das liquidações do mês</dt><dd>− {money(r.settlementFeesCents ?? 0, r.currency)}</dd>
+                    <dt>Taxas de liquidações anuladas no mês</dt><dd>+ {money(r.voidedFeesCents, r.currency)}</dd>
+                  </>
+                ) : null}
+                <dt>{r.voidedFeesCents ? "Taxas líquidas do mês" : "Taxas (liquidações)"}</dt>
+                <dd>{r.feesCents < 0 ? `+ ${money(-r.feesCents, r.currency)}` : r.feesCents > 0 ? `− ${money(r.feesCents, r.currency)}` : money(0, r.currency)}</dd>
                 <dt className="font-medium">Líquido após taxas</dt><dd className="font-medium">{money(r.netAfterFeesCents, r.currency)}</dd>
                 <dt>Aguardando liquidação</dt><dd>{r.pendingSettlementCount} · {money(r.pendingSettlementCents, r.currency)}</dd>
               </dl>
