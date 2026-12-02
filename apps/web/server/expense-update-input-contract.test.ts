@@ -4,7 +4,7 @@ import { expensesRouter } from "./routers/expenses";
 const context = {
   req: { headers: { cookie: "nexo_token=trusted" }, cookies: { nexo_token: "trusted" } },
   res: { cookie: vi.fn(), clearCookie: vi.fn() },
-  user: { token: "trusted", validated: true },
+  user: { token: "trusted", validated: true, role: "MANAGER" },
 } as any;
 const date = "2026-11-10T12:00:00.000Z";
 const canonical = "2026-11-11T12:00:00.000Z";

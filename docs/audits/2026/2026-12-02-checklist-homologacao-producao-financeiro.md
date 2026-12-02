@@ -393,3 +393,45 @@ contestações gravadas são preservadas). Os eventos de auditoria novos ficam n
 | F6 Permissões | 14.10; inventário (402 rotas) verde | **Sim** |
 
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 15. §37 — exposição financeira entre papéis, preparação da ADR 0007 e Sentry (adendo)
+
+**Nenhuma migração nova** (126 no total). Nenhum número de resultado muda (fotografias `main` × branch idênticas). As
+regras da [ADR 0007](../../architecture/adr/0007-chargebacks-and-monthly-closing.md) **não** entram nesta homologação: só
+existem como simulações somente leitura (`ADR0007_RULES_ACTIVE = false`).
+
+O que muda:
+
+- **Cliente (G7)**: para STAFF, VIEWER e CONTRACTOR o workspace do cliente vem sem cobranças, total gasto e valores da linha
+  do tempo (`financialDataRestricted`); a tela mostra "Financeiro indisponível". ADMIN/MANAGER inalterados.
+- **Resumo operacional e risco do cliente, ordens de serviço**: valores em atraso e valor da cobrança redigidos fora de
+  ADMIN/MANAGER; `/risk/customers/:id` deixa de aceitar CONTRACTOR e responde 404 para cliente de outra empresa (antes 500).
+- **BFF**: procedimentos de Financeiro, despesas, lançamentos e razão recusam papéis fora de ADMIN/MANAGER antes de chamar a API.
+- **Sentry**: eventos sem credenciais, corpo, dados pessoais, valores e e-mail.
+
+Rollback: reimplantar a versão anterior (sem migração e sem dados novos).
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 15.1 | ☐ Antes de implantar: `fotografias-antes-depois-lote36.js snapshot antes.json <url>` (a partir de `apps/api`, build atual) | Arquivo gerado; conciliação MATCHED | — |
+| 15.2 | ☐ Implantar; `prisma migrate status` = 126, sem drift | Nenhuma migração nova | — |
+| 15.3 | ☐ `snapshot depois.json <url>` e `compare antes.json depois.json` | `ok: true`, 0 diferenças | H1 |
+| 15.4 | ☐ Abrir a aba de um cliente com cobranças como STAFF e como VIEWER; repetir pela API (`/customers/:id/workspace`, `/customers/operational-summary`, `/risk/customers/:id`, `/service-orders`) | Sem valores (`*Cents` nulos), `financialDataRestricted: true`; tela "Financeiro indisponível" | H2 |
+| 15.5 | ☐ Mesmo cliente como ADMIN e MANAGER | Valores iguais aos da versão anterior | H2 |
+| 15.6 | ☐ Usuário CONTRACTOR: `/risk/customers/:id`; qualquer usuário: cliente de outra empresa | 403; 404 | H2 |
+| 15.7 | ☐ STAFF chama uma tela do Financeiro pelo app | Acesso negado sem chamada à API financeira | H2 |
+| 15.8 | ☐ Provocar um erro fictício com Sentry de homologação ligado | Evento sem `Authorization`, cookies, corpo, e-mail e valores; rota, status e request id presentes | H3 |
+| 15.9 | ☐ `node ../../docs/audits/2026/evidencias-auditoria-financeira/impacto-adr0007-lote37.js 2025-12 2026-12 <url>` (a partir de `apps/api`) | Relatório de impacto por decisão; anexar às decisões 1–5 da ADR 0007; nada gravado | H4 |
+| 15.10 | ☐ `DATABASE_URL=<url> node scripts/legacy-recurring-expenses.js` | Relatório com `fingerprint`; o modo `apply` **não** é executado sem aprovação | H4 |
+| 15.11 | ☐ Ensaios sintéticos 33–35 em banco descartável | `ok: true` | H1 |
+
+### Critérios de aceite (§37)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| H1 Histórico preservado | 15.3 sem diferenças; 15.11 | **Sim** |
+| H2 Permissões | 15.4–15.7; inventário (402 rotas) verde | **Sim** |
+| H3 Monitoramento minimizado | 15.8 | **Sim** |
+| H4 Impacto da ADR 0007 medido | 15.9 e 15.10 | Não (insumo das decisões) |
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

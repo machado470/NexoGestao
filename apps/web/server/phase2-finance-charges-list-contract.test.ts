@@ -5,7 +5,7 @@ import { SERVICE_ORDER_BILLING_TREATMENTS } from "../shared/service-order-billin
 const context = {
   req: { headers: { cookie: "nexo_token=trusted" }, cookies: { nexo_token: "trusted" } },
   res: { cookie: vi.fn(), clearCookie: vi.fn() },
-  user: { token: "trusted", validated: true },
+  user: { token: "trusted", validated: true, role: "MANAGER" },
 } as any;
 
 const occurredAt = "2026-09-07T12:00:00.000Z";

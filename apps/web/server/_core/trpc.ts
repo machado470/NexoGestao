@@ -107,3 +107,9 @@ export const rolesProcedure = (roles: readonly string[]) =>
       return next({ ctx: { ...ctx, user: ctx.user } });
     })
   );
+
+/**
+ * §37 — financial routes (/finance, /expenses, /launches) are only for finance readers, the same rule as the API
+ * (`FINANCE_READER_ROLES` = ADMIN/MANAGER, §34). The API stays the authority; this refuses earlier, without calling it.
+ */
+export const financeReaderProcedure = rolesProcedure(["MANAGER"]);

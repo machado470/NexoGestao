@@ -22,6 +22,8 @@ import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
+import { canReadFinance } from '../auth/finance-roles'
+import { redactServiceOrderCharge } from '../auth/financial-redaction'
 
 import { ServiceOrdersService } from './service-orders.service'
 import { ServiceOrderPublicShapeInterceptor } from './service-order-public-shape.interceptor'
@@ -44,8 +46,11 @@ export class ServiceOrdersController {
   @Get()
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  list(@Org() orgId: string, @Query() query: any) {
-    return this.serviceOrders.list(orgId, query)
+  async list(@Org() orgId: string, @User() user: { role?: string } | undefined, @Query() query: any) {
+    const page = await this.serviceOrders.list(orgId, query)
+    // §37: the linked charge amount is financial data (§34 rule); status keeps driving the operational workflow.
+    if (canReadFinance(user?.role) || !Array.isArray((page as any)?.data)) return page
+    return { ...page, data: (page as any).data.map(redactServiceOrderCharge) }
   }
 
   @Get('assigned')
@@ -74,8 +79,9 @@ export class ServiceOrdersController {
 
   @Get(':id')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  get(@Org() orgId: string, @Param('id') id: string) {
-    return this.serviceOrders.get(orgId, id)
+  async get(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string) {
+    const order = await this.serviceOrders.get(orgId, id)
+    return canReadFinance(user?.role) ? order : redactServiceOrderCharge(order as any)
   }
 
   @Post()

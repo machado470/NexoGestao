@@ -1,5 +1,5 @@
 import { BILLABLE_TREATMENTS } from '../common/billing-treatment'
-import { Injectable } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import { OperationalStateValue } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { TimelineService } from '../timeline/timeline.service'
@@ -339,7 +339,7 @@ export class RiskService {
     })
 
     if (!customer) {
-      throw new Error('Cliente não encontrado')
+      throw new NotFoundException('Cliente não encontrado')
     }
 
     const now = new Date()

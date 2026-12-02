@@ -8,7 +8,7 @@ supersedes:
 
 # ADR 0007 — Estornos de adquirente (chargeback, R4) e fechamento mensal formal — PROPOSTA
 
-> **Estado: PROPOSTA (§35, 02/12/2026; revista na §36).** Aguarda decisão do proprietário. A §36 implementou só o que
+> **Estado: PROPOSTA (§35, 02/12/2026; revista na §36 e preparada tecnicamente na §37, sem ativação).** Aguarda decisão do proprietário. A §36 implementou só o que
 > não depende de decisão (seção "§36 — correções seguras" abaixo); **nenhuma das 6 decisões foi tomada**. **Nenhuma regra contábil foi alterada**: não
 > existe bloqueio de mês, nem registro de chargeback. Este documento mede a situação atual, lista as opções e o que precisa
 > ser decidido. A ADR 0006 (taxas, opção B) já definiu o padrão "correção no mês em que é feita"; esta proposta estende a
@@ -103,6 +103,28 @@ reais atrasados. Mudança de fuso (V10) deveria ser bloqueada depois do primeiro
 | 4. Estorno integral | Encerrar a pendência só quando o estorno for anterior ao crédito informado pelo adquirente | Alerta sem itens "estornados integralmente" após a regra; liquidação manual continua possível |
 | 5. Recorrentes antigas | Preencher com `updatedAt` **por empresa, com o relatório do script aprovado** | Diferença por mês igual à simulada pelo script; auditoria por despesa |
 | 7. Cliente (G7) | Esconder valores para STAFF/VIEWER, como no painel | Workspace sem `amountCents`/total gasto para esses papéis; ADMIN/MANAGER inalterado |
+
+## §37 — preparação técnica (contratos, simulações e testes), sem ativação
+
+G7 foi **corrigido na §37** como violação da regra já aprovada na §34 (valores financeiros só para ADMIN/MANAGER): a
+decisão 7 deixa de ser necessária. As decisões 1–5 seguem pendentes; a §37 deixou cada opção recomendada pronta para
+ativar, em `apps/api/src/finance/adr0007-proposals.ts` (funções puras e simulações somente leitura,
+`ADR0007_RULES_ACTIVE = false`; nenhuma rota, resultado, razão, conciliação ou CSV lê o módulo).
+
+| Decisão | Contrato preparado | Como ativar depois da aprovação |
+|---|---|---|
+| 1. Chargeback C | `chargebackEntries(disputa, transições, fuso, tarifa)`: perda `-(valor+tarifa)` no mês do `lost` (fuso da empresa); `won` posterior gera reversão `+valor`; uma perda por vez; repetição sem efeito. `simulateChargebacks` reconstrói as transições da auditoria da §36 | Gravar os lançamentos no razão na mesma transação do webhook (idempotentes pela contestação + transição) e somar no resultado mensal; definir se a tarifa entra como taxa (ADR 0006 B) |
+| 2. Fechamento B | `closingView({months, closedThrough, frozen, current})`: meses fechados devolvem a fotografia congelada; diferenças vão ao 1º mês aberto como ajuste `{fromMonth, deltas}`; total do período preservado; mês fechado sem fotografia é erro | Tabela de fechamento (migração aditiva) com a fotografia da ferramenta da §35; resultado mensal passa a usar `closingView` |
+| 2b. Fuso | `timezoneChangeDecision({closedThrough, from, to})` recusa troca depois do 1º fechamento | Chamar na atualização das configurações da empresa |
+| 3. Autoridade única | Impacto medido: empresa-mês com `differences` na saúde financeira | Saúde financeira devolve `officialResult` como número principal |
+| 4. Estorno integral | `fullRefundClosesPending` + `simulateFullRefundRule` (por moeda) | Filtro no alerta de liquidação atrasada |
+| 5. Recorrentes antigas | `scripts/legacy-recurring-expenses.js apply`: só com o `fingerprint` do relatório aprovado, `LEGACY_RECURRING_APPLY_APPROVED=yes`, transação com `FOR UPDATE`, atualização condicional e auditoria `EXPENSE_ENDED_AT_RECOVERED` por despesa; reexecução não altera nada | Rodar por empresa em homologação com o relatório anexado à decisão |
+
+Testes: `adr0007-proposals.spec.ts` (8) e `adr0007-proposals.postgres.spec.ts` (6, PostgreSQL real: chargeback com
+resultado e conciliação inalterados; ajustes do fechamento iguais às origens do relatório retroativo; estorno integral;
+recuperação com fingerprint errado recusado, concorrência e isolamento). Impacto nos bancos locais:
+[impacto-adr0007-lote37.json](../../audits/2026/evidencias-auditoria-financeira/impacto-adr0007-lote37.json)
+(0 contestações e 0 recorrentes antigas; autoridade única: 0/520, 1/13 e 20/78 empresa-mês com diferença).
 
 ## O que não muda sem aprovação
 
