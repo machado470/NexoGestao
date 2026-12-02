@@ -1,7 +1,7 @@
 import { FEES_BASIS, settlementFeesInCurrency } from '../common/finance/settlement-fees'
 import { posReceiptTotals } from '../common/finance/pos-receipts'
 import { organizationCurrency, receiptsAuthority } from '../common/finance/receipts-authority'
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common'
 import { ExpenseRecurrence, ExpenseType } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -13,6 +13,7 @@ import {
 import { ExpensesQueryDto } from './dto/expenses-query.dto'
 import { TimelineService } from '../timeline/timeline.service'
 import { zonedMonthBounds } from '../common/zoned-month'
+import { expenseCurrency, recurringExpenseInMonth } from './expense-period'
 
 const VALID_CATEGORIES = Object.values(ExpenseCategory)
 
@@ -84,24 +85,29 @@ export class ExpensesService {
       recurrence: ExpenseRecurrence.NONE,
       occurredAt: { gte: start, lt: end },
     }
-    const recurringActive = {
-      orgId,
-      recurrence: ExpenseRecurrence.MONTHLY,
-      isActive: true,
-      occurredAt: { lt: end },
-    }
+    const recurringActive = { orgId, ...recurringExpenseInMonth(range) }
 
-    const [oneOffRows, recurringRows] = await Promise.all([
+    const [oneOffRows, recurringRows, orgCurrency] = await Promise.all([
       this.prisma.expense.findMany({ where: monthlyOneOff }),
       this.prisma.expense.findMany({ where: recurringActive }),
+      organizationCurrency(this.prisma, orgId),
     ])
 
     const byCategory: Record<string, number> = {}
     let total = 0
     let fixedTotal = 0
     let variableTotal = 0
+    // §35 (R2): despesas classificadas em outra moeda ficam à parte, nunca somadas ao resultado (sem conversão).
+    const others = new Map<string, { currency: string; totalExpenses: number; count: number }>()
 
     for (const row of [...oneOffRows, ...recurringRows]) {
+      const cur = expenseCurrency(row.currency, orgCurrency)
+      if (cur !== orgCurrency) {
+        const o = others.get(cur) ?? { currency: cur, totalExpenses: 0, count: 0 }
+        o.totalExpenses += row.amountCents; o.count += 1
+        others.set(cur, o)
+        continue
+      }
       total += row.amountCents
       byCategory[row.category] = (byCategory[row.category] ?? 0) + row.amountCents
       if (row.type === ExpenseType.FIXED) fixedTotal += row.amountCents
@@ -117,6 +123,8 @@ export class ExpensesService {
       count: oneOffRows.length + recurringRows.length,
       recurringAppliedCount: recurringRows.length,
       byCategory,
+      currency: orgCurrency,
+      otherCurrencies: [...others.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
     }
   }
 
@@ -174,6 +182,7 @@ export class ExpensesService {
       netMonthlyResultAfterFees: net - fees.feesCents,
       committedPercentage,
       expensesByCategory: expenses.byCategory,
+      expensesOtherCurrencies: expenses.otherCurrencies,
       valueInRisk: riskAgg._sum.amountCents ?? 0,
       valueOpen: openAgg._sum.amountCents ?? 0,
       kpiSource: source,
@@ -236,6 +245,15 @@ export class ExpensesService {
       throw new BadRequestException(`Categoria inválida: ${dto.category}`)
     }
 
+    // §35: reativar uma recorrente encerrada reabriria os meses do intervalo (mudaria meses passados).
+    if (dto.isActive === true && expense.endedAt) {
+      throw new ConflictException('Esta despesa recorrente foi encerrada. Cadastre uma nova despesa recorrente a partir do mês desejado para não alterar os meses anteriores.')
+    }
+    // Encerramento: a data é gravada uma única vez (condicional no banco, seguro sob concorrência); os meses até o do
+    // encerramento continuam a contar a despesa.
+    if (expense.recurrence === ExpenseRecurrence.MONTHLY && dto.isActive === false) {
+      await this.prisma.expense.updateMany({ where: { id, orgId, endedAt: null, isActive: true }, data: { endedAt: new Date() } })
+    }
     const updated = await this.prisma.expense.update({
       where: { id },
       data: {
@@ -267,7 +285,8 @@ export class ExpensesService {
     if (!expense) throw new NotFoundException('Despesa não encontrada')
 
     if (expense.recurrence === ExpenseRecurrence.MONTHLY) {
-      await this.prisma.expense.update({ where: { id }, data: { isActive: false } })
+      // §35: arquivar encerra a recorrência sem apagá-la dos meses anteriores; idempotente (a data é gravada uma vez).
+      await this.prisma.expense.updateMany({ where: { id, orgId, endedAt: null, isActive: true }, data: { isActive: false, endedAt: new Date() } })
       await this.timeline.log({
         orgId,
         action: 'EXPENSE_ARCHIVED',

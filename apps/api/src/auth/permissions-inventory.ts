@@ -1,0 +1,54 @@
+import 'reflect-metadata'
+import { RequestMethod } from '@nestjs/common'
+import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants'
+import { readdirSync, statSync } from 'fs'
+import { join } from 'path'
+import { ROLES_KEY } from './decorators/roles.decorator'
+
+/**
+ * §35 — inventário de permissões de todas as rotas HTTP da API, lido dos metadados reais dos controladores (as mesmas
+ * informações que o Nest usa): método, caminho, papéis exigidos e guardas. Usado pelo teste de regressão de permissões
+ * e para gerar a evidência de homologação. Não altera nenhuma rota.
+ */
+export type RouteEntry = { route: string; controller: string; roles: string[]; guards: string[] }
+
+const files = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return files(path)
+    return /\.controller\.ts$/.test(name) ? [path] : []
+  })
+
+const guardNames = (target: object): string[] =>
+  ((Reflect.getMetadata(GUARDS_METADATA, target) ?? []) as Array<{ name?: string }>)
+    // Passport's AuthGuard('strategy') is a mixin with a random hexadecimal name per process.
+    .map((g) => { const name = g?.name ?? String(g); return /^[0-9a-f]{12,}$/.test(name) ? 'PassportAuthGuard' : name })
+
+export function permissionsInventory(srcDir: string): RouteEntry[] {
+  const out: RouteEntry[] = []
+  for (const file of files(srcDir).sort()) {
+    const mod = require(file)
+    for (const exported of Object.values(mod)) {
+      if (typeof exported !== 'function' || Reflect.getMetadata(PATH_METADATA, exported) === undefined) continue
+      const ctrl = exported as { name: string; prototype: Record<string, unknown> }
+      if (!Reflect.hasMetadata('__controller__', ctrl) && !Reflect.hasMetadata(PATH_METADATA, ctrl)) continue
+      const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
+      const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
+      const classGuards = guardNames(ctrl)
+      for (const key of Object.getOwnPropertyNames(ctrl.prototype)) {
+        const handler = ctrl.prototype[key]
+        if (key === 'constructor' || typeof handler !== 'function') continue
+        const method = Reflect.getMetadata(METHOD_METADATA, handler)
+        if (method === undefined) continue
+        const paths = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, handler) ?? '')
+        const roles: string[] = Reflect.getMetadata(ROLES_KEY, handler) ?? classRoles
+        const guards = [...new Set([...classGuards, ...guardNames(handler)])]
+        for (const b of base) for (const p of paths) {
+          const route = `${RequestMethod[method]} /${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
+          out.push({ route, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort() })
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => a.route.localeCompare(b.route) || a.controller.localeCompare(b.controller))
+}
