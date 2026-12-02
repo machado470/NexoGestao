@@ -276,6 +276,8 @@ export const monthlyResultSchema = z.object({
   feesBasis: z.literal("SETTLEMENT_DATE_WITH_VOID_REVERSAL"),
   netMonthlyResultAfterFees: signed,
   otherCurrencies: z.array(z.object({ currency: z.string(), receivedCents: signed, refundedCents: signed, netCents: signed })).optional(),
+  // §35 (R2): despesas classificadas em outra moeda, fora do resultado (sem conversão). Opcional para API anterior.
+  expensesOtherCurrencies: z.array(z.object({ currency: z.string().length(3), totalExpenses: cents, count: z.number().int().min(0) })).optional(),
 }).passthrough();
 export type MonthlyResult = z.infer<typeof monthlyResultSchema>;
 

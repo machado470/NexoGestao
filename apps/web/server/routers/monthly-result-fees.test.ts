@@ -44,6 +44,12 @@ describe("monthly result after fees (ADR 0006 B)", () => {
     expect(monthlyResultSchema.safeParse({ ...result, feesBasis: "RECEIPT_DATE" }).success).toBe(false);
   });
 
+  it("§35: accepts expenses in other currencies apart and an API without the field", () => {
+    expect(monthlyResultSchema.parse({ ...result, expensesOtherCurrencies: [{ currency: "USD", totalExpenses: 4000, count: 1 }] }).expensesOtherCurrencies).toEqual([{ currency: "USD", totalExpenses: 4000, count: 1 }]);
+    expect(monthlyResultSchema.parse(result).expensesOtherCurrencies).toBeUndefined();
+    expect(monthlyResultSchema.safeParse({ ...result, expensesOtherCurrencies: [{ currency: "USD", totalExpenses: -1, count: 1 }] }).success).toBe(false);
+  });
+
   it("fee sign shown to the user", () => {
     expect(feesDisplay(2500)).toEqual({ sign: "−", cents: 2500, tone: "reduces" });
     expect(feesDisplay(-1300)).toEqual({ sign: "+", cents: 1300, tone: "increases" });
