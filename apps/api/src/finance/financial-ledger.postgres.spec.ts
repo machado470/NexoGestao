@@ -204,7 +204,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await call('post', `entries/${pixReceipt.id}/settlements`, { ...body, feeCents: 51 }).expect(409)
     const summary = (await call('get', `summary?month=${month}`).expect(200)).body
     const posRow = summary.rows.find((r: any) => r.origin === 'POS')
-    expect(posRow).toMatchObject({ currency: 'BRL', grossSalesCents: 3000, receivedCents: 3000, refundedCents: 1500, netReceiptsCents: 1500, feesCents: 50, netAfterFeesCents: 1450, settledNetCents: 1950, pendingSettlementCount: 0 })
+    expect(posRow).toMatchObject({ currency: 'BRL', grossSalesCents: 3000, receivedCents: 3000, refundedCents: 1500, netReceiptsCents: 1500, feesCents: 50, netAfterFeesCents: 1450, settledNetCents: 1950, pendingSettlementCount: 0, settlementFeesCents: 70, voidedFeesCents: 20, settlementsCount: 2, voidedSettlementsCount: 1 })
     const chargesRow = summary.rows.find((r: any) => r.origin === 'CHARGES')
     expect(chargesRow).toMatchObject({ receivedCents: 5700, refundedCents: 0, pendingSettlementCount: 2, pendingSettlementCents: 5700 })
     const pending = (await call('get', `entries?settlement=PENDING&month=${month}`).expect(200)).body

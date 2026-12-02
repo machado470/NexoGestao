@@ -83,24 +83,37 @@ describe('InternalStatsController authorization', () => {
     },
   )
 
-  it.each(['ADMIN', 'OPERADOR', 'FINANCEIRO', 'MANAGER', 'STAFF', 'VIEWER'])(
-    'permite %s nas leituras operacionais usando somente o orgId autenticado',
-    async (role) => {
+  it.each([
+    ['ADMIN', true],
+    ['MANAGER', true],
+    ['STAFF', false],
+    ['VIEWER', false],
+  ])(
+    'permite %s nas leituras operacionais usando somente o orgId autenticado (sinais financeiros: %s)',
+    async (role, finance) => {
       await request(app.getHttpServer())
         .get('/internal/operational-signals?limit=8&orgId=org-b')
-        .set('x-test-role', role)
+        .set('x-test-role', role as string)
         .set('x-test-org', 'org-a')
         .expect(200)
       const response = await request(app.getHttpServer())
         .get('/internal/operational-signals/next-best-action?orgId=org-b')
-        .set('x-test-role', role)
+        .set('x-test-role', role as string)
         .set('x-test-org', 'org-a')
         .expect(200)
       expect(response.body).toEqual(nextBestAction)
-      expect(operationalSignals.listForOrg).toHaveBeenCalledWith('org-a', 8)
-      expect(operationalSignals.getNextBestAction).toHaveBeenCalledWith('org-a')
-      expect(operationalSignals.listForOrg).not.toHaveBeenCalledWith('org-b', 8)
-      expect(operationalSignals.getNextBestAction).not.toHaveBeenCalledWith('org-b')
+      expect(operationalSignals.listForOrg).toHaveBeenCalledWith('org-a', 8, { finance })
+      expect(operationalSignals.getNextBestAction).toHaveBeenCalledWith('org-a', { finance })
+      expect(operationalSignals.listForOrg.mock.calls.every((c: any[]) => c[0] === 'org-a')).toBe(true)
+      expect(operationalSignals.getNextBestAction.mock.calls.every((c: any[]) => c[0] === 'org-a')).toBe(true)
     },
   )
+
+  // §33 — OPERADOR/FINANCEIRO are not UserRole values (never issued in a session) and CONTRACTOR has no access.
+  it.each(['CONTRACTOR', 'OPERADOR', 'FINANCEIRO'])('recusa %s sem chamar o service', async (role) => {
+    await request(app.getHttpServer()).get('/internal/operational-signals').set('x-test-role', role).expect(403)
+    await request(app.getHttpServer()).get('/internal/operational-signals/next-best-action').set('x-test-role', role).expect(403)
+    expect(operationalSignals.listForOrg).not.toHaveBeenCalled()
+    expect(operationalSignals.getNextBestAction).not.toHaveBeenCalled()
+  })
 })
