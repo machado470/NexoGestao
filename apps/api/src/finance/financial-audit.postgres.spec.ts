@@ -162,6 +162,15 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect(charges).toMatchObject({ receivedCents: 15999, refundedCents: 0, netReceiptsCents: 15999, feesCents: 0, pendingSettlementCount: 1, pendingSettlementCents: 999 })
     expect((await ledger.reconcile(foreign)).status).toBe('MATCHED')
     expect((await ledger.summary(foreign)).rows).toEqual([])
+    // Cross-tenant: another company cannot settle, refund, reverse or read this company's documents.
+    const entry = await db.financialReceiptEntry.findFirstOrThrow({ where: { orgId: org, sourceType: 'CHARGE_PAYMENT', method: 'CARD' } })
+    await expect(ledger.settle(foreign, admin, entry.id, { entryKey: 'st-' + uuid(), feeCents: 0, settledAt: new Date().toISOString() } as any)).rejects.toThrow(/não encontrad/i)
+    await expect(posRefunds.refund(foreign, admin, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: s.returns[0].id, method: 'CARD', amountCents: 1, reason: 'Outra empresa' } as any)).rejects.toThrow(/não encontrad/i)
+    const movement = await db.cashMovement.findFirstOrThrow({ where: { sessionId: s.session, kind: 'SUPPLY' } })
+    await expect(posRefunds.reverse(foreign, admin, movement.id, { entryKey: 'rv-' + uuid(), reason: 'Outra empresa' } as any)).rejects.toThrow(/não encontrad/i)
+    await expect(customers.workspace(foreign, s.customer.id)).rejects.toThrow(/não encontrad/i)
+    expect((await ledger.entries(foreign, {})).items).toEqual([])
+    expect(await db.receiptSettlement.count({ where: { entryId: entry.id } })).toBe(0)
   })
 
   it('keeps every KPI identical after switching to the ledger, including transactions made after the switch', async () => {
