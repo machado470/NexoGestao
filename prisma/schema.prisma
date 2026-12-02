@@ -58,6 +58,7 @@ model Organization {
   invoices                         Invoice[]
   launches                         Launch[]
   paymentRefunds                   PaymentRefund[]
+  paymentDisputes                  PaymentDispute[]
   payments                         Payment[]
   persons                          Person[]
   personAvailabilityExceptions     PersonAvailabilityException[]
@@ -781,6 +782,7 @@ model Payment {
   externalRef String?
   createdAt   DateTime        @default(now())
   refunds     PaymentRefund[]
+  disputes    PaymentDispute[]
   charge      Charge          @relation(fields: [chargeId], references: [id])
   org         Organization    @relation(fields: [orgId], references: [id])
 
@@ -789,6 +791,32 @@ model Payment {
   @@index([orgId, createdAt])
   @@index([chargeId, createdAt])
   @@index([orgId, paidAt])
+}
+
+/// §36 (G1) — contestação (chargeback) informada pelo provedor (Stripe `charge.dispute.*`). Registro e alerta **sem efeito
+/// contábil**: não entra no resultado, no razão nem na conciliação até decisão do proprietário (ADR 0007). Uma linha por
+/// contestação do provedor (idempotente); o estado é o último lido do provedor e nunca volta de encerrado para aberto.
+model PaymentDispute {
+  id                  String    @id @default(uuid())
+  orgId               String
+  paymentId           String
+  chargeId            String
+  providerDisputeId   String    @unique
+  paymentIntentId     String
+  status              String
+  reason              String?
+  amountCents         Int
+  currency            String
+  openedAt            DateTime  @db.Timestamptz(6)
+  closedAt            DateTime? @db.Timestamptz(6)
+  lastProviderEventId String
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment             Payment      @relation(fields: [paymentId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([orgId, closedAt])
+  @@index([orgId, paymentId])
 }
 
 model PaymentRefund {

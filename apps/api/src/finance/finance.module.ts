@@ -15,6 +15,7 @@ import { OutboxModule } from '../outbox/outbox.module'
 
 import { FinanceController } from './finance.controller'
 import { PaymentRefundsService } from './payment-refunds.service'
+import { PaymentDisputesService } from './payment-disputes.service'
 import { FinanceService } from './finance.service'
 import { ManualPaymentsService } from './manual-payments.service'
 import { FinancialLedgerController } from './financial-ledger'
@@ -28,9 +29,9 @@ import {
 @Module({
   imports: [PrismaModule, TimelineModule, AuditModule, OperationalStateModule, NotificationsModule, WhatsAppModule, RiskModule, OnboardingModule, AutomationModule, QueueModule, AnalyticsModule, OutboxModule, FinancialAuthorityModule],
   controllers: [FinancialReportScheduleController, FinancialLedgerMonitorController, FinancialReportsController, FinancialLedgerController, FinanceController],
-  providers: [PaymentRefundsService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerMonitorScheduler, FinancialReportScheduleService, FinancialReportScheduler,
+  providers: [PaymentRefundsService, PaymentDisputesService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerMonitorScheduler, FinancialReportScheduleService, FinancialReportScheduler,
     // §32: e-mail externo desligado neste lote — o único adaptador não envia nada nem lê endereços.
     { provide: FINANCIAL_REPORT_MAILER, useClass: DisabledFinancialReportMailer }],
-  exports: [PaymentRefundsService, FinanceService, ManualPaymentsService],
+  exports: [PaymentRefundsService, PaymentDisputesService, FinanceService, ManualPaymentsService],
 })
 export class FinanceModule {}
