@@ -18,11 +18,12 @@ import { PaymentRefundsService } from './payment-refunds.service'
 import { FinanceService } from './finance.service'
 import { ManualPaymentsService } from './manual-payments.service'
 import { FinancialLedgerController, FinancialLedgerService } from './financial-ledger'
+import { FinancialLedgerMonitorController, FinancialLedgerMonitorScheduler, FinancialLedgerMonitorService } from './financial-ledger-monitor'
 
 @Module({
   imports: [PrismaModule, TimelineModule, AuditModule, OperationalStateModule, NotificationsModule, WhatsAppModule, RiskModule, OnboardingModule, AutomationModule, QueueModule, AnalyticsModule, OutboxModule],
-  controllers: [FinancialLedgerController, FinanceController],
-  providers: [PaymentRefundsService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerService],
+  controllers: [FinancialLedgerMonitorController, FinancialLedgerController, FinanceController],
+  providers: [PaymentRefundsService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerService, FinancialLedgerMonitorService, FinancialLedgerMonitorScheduler],
   exports: [PaymentRefundsService, FinanceService, ManualPaymentsService],
 })
 export class FinanceModule {}
