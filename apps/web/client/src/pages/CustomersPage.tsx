@@ -1685,10 +1685,18 @@ export default function CustomersPage() {
                   />
                   <NexoExecutiveMetric
                     title="Saldo pendente"
-                    value={formatCurrency(
-                      workspacePendingCents ?? selectedProfile.pendingCents
-                    )}
-                    context={`Vencidas: ${workspaceOverdueCharges.length}`}
+                    value={
+                      isChargesUnavailable
+                        ? "Financeiro indisponível"
+                        : formatCurrency(
+                            workspacePendingCents ?? selectedProfile.pendingCents
+                          )
+                    }
+                    context={
+                      isChargesUnavailable
+                        ? "Disponível para quem acessa o Financeiro"
+                        : `Vencidas: ${workspaceOverdueCharges.length}`
+                    }
                     ctaLabel="Cobrar"
                     disabled={!canReadFinance}
                     onClick={() =>

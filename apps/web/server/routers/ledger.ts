@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rolesProcedure, router } from "../_core/trpc";
+import { financeReaderProcedure, rolesProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
@@ -24,7 +24,7 @@ import {
 } from "../../shared/ledger";
 
 /** ADR 0005 fase 2 — razão de recebimentos. Leitura e liquidação: ADMIN/MANAGER; troca da fonte dos KPIs: ADMIN. */
-const financeProcedure = rolesProcedure(["MANAGER"]);
+const financeProcedure = financeReaderProcedure;
 const adminOnly = rolesProcedure([]);
 const read = async (ctx: any, path: string) => unwrapNexoApiResponse(await nexoFetch(ctx, `/finance/ledger/${path}`, { method: "GET" }));
 const write = async (ctx: any, path: string, input: unknown) =>

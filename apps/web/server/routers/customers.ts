@@ -158,8 +158,10 @@ const customerWorkspaceOutputSchema = z
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
     // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
-    totalSpentCents: z.number().int(),
+    // §37 (G7): null, with no charges and no spending, for readers outside ADMIN/MANAGER (financialDataRestricted).
+    totalSpentCents: z.number().int().nullable(),
     spending: financialAuthorityInfoSchema.optional(),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -182,8 +184,9 @@ const customerOperationalBreakdownSchema = z
     label: z.string(),
     description: z.string(),
     points: z.number(),
-    value: z.number(),
-    threshold: z.number().optional(),
+    // §37: amount factors (overdue amount in cents) arrive as null outside ADMIN/MANAGER.
+    value: z.number().nullable(),
+    threshold: z.number().nullable().optional(),
   })
   .strict();
 
@@ -224,6 +227,7 @@ const customersOperationalSummarySchema = z
       })
       .strict(),
     customers: z.array(customerOperationalSummaryItemSchema),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 

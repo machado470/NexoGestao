@@ -174,6 +174,31 @@ describe("customers output contracts", () => {
     await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).resolves.toMatchObject({ totalSpentCents: 800, spending });
   });
 
+  it("aceita o workspace redigido pela API para quem não lê o Financeiro (§37, G7)", async () => {
+    const redacted = { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: null, financialDataRestricted: true };
+    respond({ success: true, data: redacted });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).resolves.toEqual({ ...redacted, customer });
+  });
+
+  it.each([
+    ["financialDataRestricted false", { financialDataRestricted: false }],
+    ["total gasto textual", { totalSpentCents: "800" }],
+  ])("rejeita workspace com %s (§37)", async (_label, extra) => {
+    respond({ success: true, data: { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: 0, ...extra } });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).rejects.toBeTruthy();
+  });
+
+  it("aceita o resumo operacional sem o valor vencido para quem não lê o Financeiro (§37)", async () => {
+    const item = operationalSummary.customers[0];
+    const redacted = {
+      ...operationalSummary,
+      financialDataRestricted: true,
+      customers: [{ ...item, breakdown: [...item.breakdown, { code: "HIGH_OVERDUE_AMOUNT", label: "Valor", description: "Valor em atraso", points: 25, value: null, threshold: null }], factors: { overdueCharges: 1, overdueAmountCents: null } }],
+    };
+    respond({ success: true, data: redacted });
+    await expect(appRouter.createCaller(context).customers.operationalSummary()).resolves.toEqual(redacted);
+  });
+
   it("aceita cobranças com salesOrderId no workspace (formato real da API desde ECOM-13)", async () => {
     // §29: o schema estrito recusava toda cobrança (a API sempre envia salesOrderId, nulo ou não) e o
     // centro do cliente mostrava "Não foi possível carregar" para qualquer cliente com cobrança.

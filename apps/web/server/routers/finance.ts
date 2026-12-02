@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { receivedByOriginSchema } from "../../shared/pos";
-import { protectedProcedure, router } from "../_core/trpc";
+import { financeReaderProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
@@ -343,7 +343,7 @@ function toPublicCharge<T extends UpstreamChargeRelations>(charge: T) {
 
 export const financeRouter = router({
   payments: router({
-    getById: protectedProcedure
+    getById: financeReaderProcedure
       .input(
         z.object({
           id: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -358,7 +358,7 @@ export const financeRouter = router({
       }),
   }),
 
-  operationalQueue: protectedProcedure
+  operationalQueue: financeReaderProcedure
     .input(z.object({ limit: z.number().int().positive().max(50).default(50) }).optional())
     .output(operationalQueueOutputSchema)
     .query(async ({ input, ctx }) => {
@@ -370,7 +370,7 @@ export const financeRouter = router({
     }),
 
   charges: router({
-    create: protectedProcedure
+    create: financeReaderProcedure
       .input(
         z.object({
           customerId: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -410,7 +410,7 @@ export const financeRouter = router({
         return createChargeOutputSchema.strip().parse(unwrapNexoApiResponse(raw));
       }),
 
-    list: protectedProcedure
+    list: financeReaderProcedure
       .input(
         paginationInput
           .extend({
@@ -446,7 +446,7 @@ export const financeRouter = router({
         };
       }),
 
-    getById: protectedProcedure
+    getById: financeReaderProcedure
       .input(
         z.object({
           id: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -461,7 +461,7 @@ export const financeRouter = router({
         return toPublicCharge(upstreamChargeDetailSchema.parse(unwrapNexoApiResponse(raw)));
       }),
 
-    update: protectedProcedure
+    update: financeReaderProcedure
       .input(
         z.object({
           id: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -497,7 +497,7 @@ export const financeRouter = router({
         return updateChargeOutputSchema.strip().parse(unwrapNexoApiResponse(raw));
       }),
 
-    cancel: protectedProcedure
+    cancel: financeReaderProcedure
       .input(
         z.object({
           chargeId: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -522,7 +522,7 @@ export const financeRouter = router({
      * ADR 0005 fase 1 — recebidos por origem (cobranças × PDV), composição somente leitura feita pela API.
      * A API restringe a ADMIN/MANAGER; o BFF só valida e repassa.
      */
-    receivedByOrigin: protectedProcedure.query(async ({ ctx }) => {
+    receivedByOrigin: financeReaderProcedure.query(async ({ ctx }) => {
       const [overview, months] = await Promise.all([
         nexoFetch<unknown>(ctx, `/finance/overview`, { method: "GET" }),
         nexoFetch<unknown>(ctx, `/finance/charges/revenue-by-month`, { method: "GET" }),
@@ -537,7 +537,7 @@ export const financeRouter = router({
       });
     }),
 
-    stats: protectedProcedure
+    stats: financeReaderProcedure
       .input(z.object({}).optional())
       .query(async ({ ctx }) => {
         const raw = await nexoFetch<unknown>(ctx, `/finance/charges/stats`, {
@@ -547,7 +547,7 @@ export const financeRouter = router({
         return unwrapNexoApiResponse(raw);
       }),
 
-    pay: protectedProcedure
+    pay: financeReaderProcedure
       .input(
         z.object({
           chargeId: z.union([z.string(), z.number()]).transform((v) => String(v)),
