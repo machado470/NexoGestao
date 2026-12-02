@@ -25,6 +25,8 @@ import { UpdateCustomerDto } from './dto/update-customer.dto'
 import { CustomerSummaryPageQueryDto } from './dto/customer-summary-page-query.dto'
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
 import { QuotasService } from '../quotas/quotas.service'
+import { canReadFinance } from '../auth/finance-roles'
+import { redactCustomerWorkspace, redactOperationalRisk } from '../auth/financial-redaction'
 
 @Controller('customers')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -63,14 +65,17 @@ export class CustomersController {
   @Get('operational-summary/page')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  operationalSummaryPage(@Org() orgId: string, @Query() query: CustomerSummaryPageQueryDto) {
-    return this.operationalSummary.getSummaryPage(orgId, query.customerIds ?? [])
+  async operationalSummaryPage(@Org() orgId: string, @User() user: { role?: string } | undefined, @Query() query: CustomerSummaryPageQueryDto) {
+    const summary = await this.operationalSummary.getSummaryPage(orgId, query.customerIds ?? [])
+    // §37: overdue amounts in the risk factors are financial data (§34 rule).
+    return canReadFinance(user?.role) ? summary : redactOperationalRisk(summary)
   }
 
   @Get('operational-summary')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  operationalSummaryForPortfolio(@Org() orgId: string) {
-    return this.operationalSummary.getSummary(orgId)
+  async operationalSummaryForPortfolio(@Org() orgId: string, @User() user: { role?: string } | undefined) {
+    const summary = await this.operationalSummary.getSummary(orgId)
+    return canReadFinance(user?.role) ? summary : redactOperationalRisk(summary)
   }
 
   @Get(':id')
@@ -81,8 +86,10 @@ export class CustomersController {
 
   @Get(':id/workspace')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  workspace(@Org() orgId: string, @Param('id') id: string) {
-    return this.customers.workspace(orgId, id)
+  async workspace(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string) {
+    const workspace = await this.customers.workspace(orgId, id)
+    // §37 (G7/AUD-36): charges, total spent and timeline amounts only for finance readers (ADMIN/MANAGER), as in §34.
+    return canReadFinance(user?.role) ? workspace : redactCustomerWorkspace(workspace)
   }
 
   @Post()

@@ -57,6 +57,12 @@ describe('API permissions inventory (§35)', () => {
     expect(gov.filter((r) => !r.roles.length || r.roles.includes('CONTRACTOR')).map((r) => r.route)).toEqual([])
   })
 
+  it('customer data (§37): /customers/* and /risk/customers/* declare roles and never include CONTRACTOR', () => {
+    const customer = inventory.filter((r) => /^[A-Z]+ \/(customers|risk\/customers)(\/|$)/.test(r.route))
+    expect(customer.length).toBeGreaterThan(8)
+    expect(customer.filter((r) => !r.roles.length || r.roles.includes('CONTRACTOR') || !r.guards.includes('RolesGuard')).map((r) => r.route)).toEqual([])
+  })
+
   it('matches the reviewed inventory snapshot', () => {
     expect(inventory.map((r) => `${r.route} | ${r.roles.join(',') || '-'} | ${r.guards.join(',') || '-'}`)).toMatchSnapshot()
   })
