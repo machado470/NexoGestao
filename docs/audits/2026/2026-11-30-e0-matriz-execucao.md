@@ -1365,8 +1365,8 @@ nova (122 no total). Checklist: [2026-12-02-checklist-homologacao-producao-finan
 | Conciliação dos bancos locais | `nexo_dev` 1/1 e `postgres` 40/40 MATCHED |
 | API (PostgreSQL 55439) | 265 suítes, 2202 testes (antes 261/2179) |
 | Web | 169 arquivos, 1567 testes (antes 168/1562) |
-| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | Em execução (resultado no próximo commit) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções (Redis local ativo; sem ele as suítes de fila esperam até o tempo limite) |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
-| Navegador | Pendente (próximo commit) |
+| Navegador (`nexo_dev`, KPIs no razão): painel, Financeiro, razão, PDV e centro do cliente, 320–1920 px, claro/escuro | 60 combinações, 0 px de rolagem, tema correto, sem erros de console; valores iguais aos da §29 (painel R$ 514,10, total gasto R$ 485,30); monitor "Tudo certo", 8 de 8 gatilhos ([responsividade](evidencias-auditoria-financeira/responsividade-lote30.json), [monitor](evidencias-auditoria-financeira/monitor-razao-light-1440-lote30.jpg), [celular escuro](evidencias-auditoria-financeira/monitor-razao-dark-390-lote30.jpg)) |
 
 Resíduo conhecido (fora de R1): a janela "hoje" dos alertas do painel (`fetchAlerts`) ainda usa o fuso do servidor.

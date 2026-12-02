@@ -612,7 +612,7 @@ PR #1261 mergeada na `main` (`8ea207c`).
 
 Mudança de semântica: `paidRevenueInCents` do painel passa a ser recebido líquido (antes: valor das cobranças PAID).
 
-Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 265 suítes/2202 testes, Web 169 arquivos/1567 testes, conciliação dos bancos locais 41/41 MATCHED; integração real e navegador em andamento.
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 265 suítes/2202 testes, Web 169 arquivos/1567 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador: 60 combinações sem rolagem horizontal nem erros, valores iguais aos da §29.
 
 Próximo lote recomendado (§31): executar o checklist em homologação com cópia anonimizada; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período; janela "hoje" dos alertas do painel no fuso da empresa. Dependem do proprietário: homologação e aprovação visual, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline e os demais itens já listados.
 
