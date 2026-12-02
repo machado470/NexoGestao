@@ -54,15 +54,29 @@ export async function posReceiptTotals(db: Pick<PrismaService, '$queryRaw'>, org
   }
 }
 
-/** Per UTC month (same bucketing as the existing revenue-by-month report). */
-export async function posReceiptsByMonth(db: Pick<PrismaService, '$queryRaw'>, orgId: string) {
+/** Per month in the organization's timezone (§29; UTC when the timezone is unknown). */
+export async function posReceiptsByMonth(db: Pick<PrismaService, '$queryRaw'>, orgId: string, timeZone = 'UTC') {
   const rows = await db.$queryRaw<Array<{ month: string; received: bigint; refunded: bigint }>>(Prisma.sql`
     SELECT month, SUM(received) AS received, SUM(refunded) AS refunded FROM (
-      SELECT to_char(p."createdAt", 'YYYY-MM') AS month, p."amountCents"::bigint AS received, 0::bigint AS refunded
+      SELECT to_char((p."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month, p."amountCents"::bigint AS received, 0::bigint AS refunded
         FROM "PosPayment" p WHERE p."orgId" = ${orgId}
       UNION ALL
-      SELECT to_char(r."confirmedAt", 'YYYY-MM'), 0, r."amountCents"
+      SELECT to_char((r."confirmedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone}, 'YYYY-MM'), 0, r."amountCents"
         FROM "PosRefund" r WHERE r."orgId" = ${orgId} AND r.status = 'CONFIRMED'
     ) x GROUP BY month`)
   return new Map(rows.map((r) => [r.month, { receivedCents: safe(r.received), refundedCents: safe(r.refunded) }]))
+}
+
+/**
+ * §29 — POS receipts of the sales of ONE identified customer (optional customer on the POS, §26): payments minus
+ * confirmed refunds, optionally within a period. Anonymous sales never count for a customer.
+ */
+export async function posReceiptsForCustomer(db: Pick<PrismaService, '$queryRaw'>, orgId: string, customerId: string) {
+  const [row] = await db.$queryRaw<Array<{ received: bigint; refunded: bigint }>>(Prisma.sql`
+    SELECT
+      (SELECT COALESCE(SUM(p."amountCents"), 0) FROM "PosPayment" p JOIN "SalesOrder" o ON o.id = p."salesOrderId" AND o."orgId" = p."orgId"
+        WHERE p."orgId" = ${orgId} AND o."customerId" = ${customerId}) AS received,
+      (SELECT COALESCE(SUM(r."amountCents"), 0) FROM "PosRefund" r JOIN "SalesOrder" o ON o.id = r."salesOrderId" AND o."orgId" = r."orgId"
+        WHERE r."orgId" = ${orgId} AND o."customerId" = ${customerId} AND r.status = 'CONFIRMED') AS refunded`)
+  return safe(row?.received) - safe(row?.refunded)
 }

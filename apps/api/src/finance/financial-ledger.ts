@@ -88,7 +88,9 @@ export class FinancialLedgerService {
       FROM "FinancialReceiptEntry" WHERE "orgId" = ${orgId}
         ${period ? Prisma.sql`AND "occurredAt" >= ${period.gte} AND "occurredAt" < ${period.lt}` : Prisma.empty}
       GROUP BY currency ORDER BY currency`
+    const dimensions = await this.dimensionCompare(orgId, period)
     const matched = totals.CHARGES.matches && totals.POS.matches && checks.every((c) => c.count === 0)
+      && dimensions.byMethod.every((m) => m.matches) && dimensions.byCurrencyCompare.every((c) => c.matches)
     return {
       status: matched ? ('MATCHED' as const) : ('DIVERGED' as const),
       scope: period ? { month: period.month } : { month: null },
@@ -96,8 +98,64 @@ export class FinancialLedgerService {
       totals,
       checks,
       byCurrency: byCurrency.map((c) => ({ currency: c.currency, receivedCents: Number(c.received), refundedCents: Number(c.refunded) })),
+      // §29: the same comparison by payment method and by currency (documents × ledger).
+      byMethod: dimensions.byMethod,
+      byCurrencyCompare: dimensions.byCurrencyCompare,
       policy:
         'Conciliação paralela: os totais pelos documentos (regra atual dos KPIs) são comparados aos totais do razão, e cada documento precisa ter exatamente uma entrada com o mesmo valor, data, forma e moeda. Divergência bloqueia a troca dos KPIs para o razão.',
+    }
+  }
+
+  /**
+   * §29 — documents × ledger by (origin, payment method) and by currency, with the same date rules as the KPIs:
+   * payments by paidAt/createdAt, provider refunds by refundedAt minus reversals by reversedAt, POS refunds by
+   * confirmedAt. Every pair must match.
+   */
+  private async dimensionCompare(orgId: string, period?: Period) {
+    const within = (col: Prisma.Sql) => (period ? Prisma.sql`${col} >= ${period.gte} AND ${col} < ${period.lt}` : Prisma.sql`TRUE`)
+    const legacy = await this.prisma.$queryRaw<Array<{ origin: string; method: string; currency: string; received: bigint; refunded: bigint }>>`
+      SELECT origin, method, currency, SUM(received)::bigint AS received, SUM(refunded)::bigint AS refunded FROM (
+        SELECT 'CHARGES' AS origin, p.method::text AS method, upper(c.currency) AS currency, p."amountCents"::bigint AS received, 0::bigint AS refunded
+          FROM "Payment" p JOIN "Charge" c ON c.id = p."chargeId" AND c."orgId" = p."orgId" WHERE p."orgId" = ${orgId} AND ${within(Prisma.sql`p."paidAt"`)}
+        UNION ALL
+        SELECT 'CHARGES', p.method::text, upper(r.currency), 0, r."amountCents"
+          FROM "PaymentRefund" r JOIN "Payment" p ON p.id = r."paymentId" AND p."orgId" = r."orgId" WHERE r."orgId" = ${orgId} AND ${within(Prisma.sql`r."refundedAt"`)}
+        UNION ALL
+        SELECT 'CHARGES', p.method::text, upper(r.currency), 0, -r."amountCents"
+          FROM "PaymentRefund" r JOIN "Payment" p ON p.id = r."paymentId" AND p."orgId" = r."orgId" WHERE r."orgId" = ${orgId} AND r."reversedAt" IS NOT NULL AND ${within(Prisma.sql`r."reversedAt"`)}
+        UNION ALL
+        SELECT 'POS', p.method::text, s.currency, p."amountCents", 0
+          FROM "PosPayment" p JOIN "CashRegisterSession" s ON s.id = p."sessionId" AND s."orgId" = p."orgId" WHERE p."orgId" = ${orgId} AND ${within(Prisma.sql`p."createdAt"`)}
+        UNION ALL
+        SELECT 'POS', r.method::text, o.currency, 0, r."amountCents"
+          FROM "PosRefund" r JOIN "SalesOrder" o ON o.id = r."salesOrderId" AND o."orgId" = r."orgId" WHERE r."orgId" = ${orgId} AND r.status = 'CONFIRMED' AND ${within(Prisma.sql`r."confirmedAt"`)}
+      ) x GROUP BY 1, 2, 3`
+    const ledger = await this.prisma.$queryRaw<Array<{ origin: string; method: string; currency: string; received: bigint; refunded: bigint }>>`
+      SELECT origin::text AS origin, method::text AS method, currency,
+             COALESCE(SUM(CASE WHEN kind = 'RECEIPT' THEN "amountCents" ELSE 0 END), 0)::bigint AS received,
+             COALESCE(SUM(CASE WHEN kind = 'REFUND' THEN "amountCents" WHEN kind = 'REFUND_REVERSAL' THEN -"amountCents" ELSE 0 END), 0)::bigint AS refunded
+      FROM "FinancialReceiptEntry" WHERE "orgId" = ${orgId} AND ${within(Prisma.sql`"occurredAt"`)} GROUP BY 1, 2, 3`
+    const group = (rows: typeof legacy, key: (r: (typeof legacy)[number]) => string) => {
+      const map = new Map<string, { receivedCents: number; refundedCents: number }>()
+      for (const r of rows) {
+        const k = key(r)
+        const cur = map.get(k) ?? { receivedCents: 0, refundedCents: 0 }
+        map.set(k, { receivedCents: cur.receivedCents + Number(r.received), refundedCents: cur.refundedCents + Number(r.refunded) })
+      }
+      return map
+    }
+    const compareBy = (key: (r: (typeof legacy)[number]) => string) => {
+      const l = group(legacy, key)
+      const g = group(ledger, key)
+      return [...new Set([...l.keys(), ...g.keys()])].sort().map((k) => {
+        const a = l.get(k) ?? { receivedCents: 0, refundedCents: 0 }
+        const b = g.get(k) ?? { receivedCents: 0, refundedCents: 0 }
+        return { key: k, legacy: a, ledger: b, matches: a.receivedCents === b.receivedCents && a.refundedCents === b.refundedCents }
+      })
+    }
+    return {
+      byMethod: compareBy((r) => `${r.origin}|${r.method}`).map(({ key, ...rest }) => ({ origin: key.split('|')[0], method: key.split('|')[1], ...rest })),
+      byCurrencyCompare: compareBy((r) => r.currency).map(({ key, ...rest }) => ({ currency: key, ...rest })),
     }
   }
 

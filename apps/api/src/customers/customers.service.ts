@@ -1,4 +1,5 @@
 import { refundedAmount } from '../common/finance/refunded-amount'
+import { posReceiptsForCustomer } from '../common/finance/pos-receipts'
 import {
   BadRequestException,
   ConflictException,
@@ -233,7 +234,9 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
-      totalSpentCents: (paymentsAggregate._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, charge: { orgId, customerId: id } }),
+      // §29: charges paid net of refunds plus POS purchases of this customer net of confirmed refunds.
+      totalSpentCents: (paymentsAggregate._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, charge: { orgId, customerId: id } })
+        + await posReceiptsForCustomer(this.prisma, orgId, id),
     }
   }
 
