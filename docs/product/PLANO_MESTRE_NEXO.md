@@ -705,6 +705,26 @@ PR #1266 mergeada na `main` (`e5fd413`).
 
 Próximo lote recomendado (§36): decisões da ADR 0007 (chargeback, fechamento, G3–G6) e execução da seção 13 do checklist em homologação após aprovação.
 
+PR #1267 mergeada na `main` (`78b82aa`).
+
+**Lote de 02/12/2026 — §36: lacunas G1–G6 da ADR 0007 (correções seguras)** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §36 da matriz, seção 14 do [checklist](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md) e [ADR 0007](../architecture/adr/0007-chargebacks-and-monthly-closing.md), que **continua proposta**)
+
+| Item | Estado | Observação |
+|---|---|---|
+| G1 Chargeback | Registrado, **sem efeito contábil** | Webhook `charge.dispute.*` grava a contestação (migração aditiva, idempotente, concorrente); aviso nos alertas do razão. Lançar a perda depende da decisão 1 |
+| G2 Lançamentos retroativos / fuso | Detectados | Auditoria antes/depois de despesas; relatório "Lançamentos que alteram meses anteriores". Fechamento depende da decisão 2 |
+| G3 Saúde financeira | Comparada | Resultado oficial e diferenças com causa ao lado dos números próprios; unificar depende da decisão 3 |
+| G4 Estorno integral sem liquidação | Marcado | Alerta mostra o estornado; regra de encerramento depende da decisão 4 |
+| G5 Recorrentes antigas | Medidas | Contagem no resultado mensal e script de simulação; preencher depende da decisão 5 |
+| G6 Linha do tempo | **Resolvido** | Valores só para ADMIN/MANAGER (regra da §34) |
+| G7 Workspace do cliente | Novo achado | Valores para STAFF/VIEWER; decisão 7 |
+| Inventário de permissões | Corrigido | 402 rotas (antes lia só `*.controller.ts`: 287); nenhuma rota mudou de papel |
+| Histórico | Preservado | Fotografias `main` × branch: 533 empresa-mês, 0 diferenças; 41/41 MATCHED |
+
+Validação: lint, typecheck, build, 126 migrações do zero sem drift (4 bancos), API 278 suítes/2300 testes, Web 172 arquivos/1594 testes, integração real 36 suítes/247 testes (2 execuções), ensaios sintéticos 33–35 `ok: true`.
+
+Próximo lote recomendado (§37): decisões 1–5 e 7 da ADR 0007 e seção 14 do checklist em homologação após aprovação.
+
 ## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
 
 Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
@@ -742,7 +762,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-19 | Gestão completa de contratos não localizada | F04/F09; aproveitar recorrência |
 | AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada. **§30: leem a autoridade escolhida com conciliação paralela** |
 | AUD-21 | Monitor comercial mede pedidos, não necessariamente recebimentos | ECOM-14/16; rotular conceitos e reconciliar |
-| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda. **§31: taxa e líquido de cada liquidação nos CSV do contador (ativas e anuladas); dedução no resultado mensal segue como decisão contábil. §32: proposta [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md) (opções A–D, recomendação B, achado das anulações); nenhuma regra alterada até a decisão. §33: achado das anulações corrigido no razão e no CSV; consequências práticas da opção B medidas; resultado mensal segue sem taxas. §34: ADR 0006 aceita (opção B, decisão do proprietário) e implementada: resultado mensal com taxas pela data da liquidação, anulação como lançamento inverso e "resultado depois de taxas" como indicador principal, preservando o anterior; chargebacks e fechamento formal adiados §35: despesas em outra moeda fora do resultado (R2); despesa recorrente encerrada preserva meses anteriores; chargeback e fechamento mensal propostos na ADR 0007** |
+| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda. **§31: taxa e líquido de cada liquidação nos CSV do contador (ativas e anuladas); dedução no resultado mensal segue como decisão contábil. §32: proposta [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md) (opções A–D, recomendação B, achado das anulações); nenhuma regra alterada até a decisão. §33: achado das anulações corrigido no razão e no CSV; consequências práticas da opção B medidas; resultado mensal segue sem taxas. §34: ADR 0006 aceita (opção B, decisão do proprietário) e implementada: resultado mensal com taxas pela data da liquidação, anulação como lançamento inverso e "resultado depois de taxas" como indicador principal, preservando o anterior; chargebacks e fechamento formal adiados §35: despesas em outra moeda fora do resultado (R2); despesa recorrente encerrada preserva meses anteriores; chargeback e fechamento mensal propostos na ADR 0007 §36: contestações do Stripe registradas sem efeito contábil; relatório de lançamentos retroativos; decisões de chargeback e fechamento seguem pendentes** |
 | AUD-23 | Previsão completa de caixa não localizada | F04/F09; depende de dados e contas a pagar |
 | AUD-24 | Relatórios periódicos automatizados não confirmados | F09; dados canônicos e preferências. **§31: CSV canônicos do razão, das liquidações e do caixa (auditados, conferidos com o razão) e alertas configuráveis; envio automático periódico ainda pendente. §32: relatórios agendados e alertas imediatos com frequência, destinatários e preferências, pela Outbox e notificações internas (idempotentes, conteúdo congelado, sem envio retroativo); e-mail desligado até haver provedor aprovado** |
 | AUD-25 | Identidade administrativa ausente no WhatsApp | F07/F09; bloquear comandos privilegiados sem autenticação |
@@ -753,12 +773,12 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-30 | Integração inicial com IA encontrada | F09; revisar e aproveitar adaptador/rotas existentes |
 | AUD-31 | Compatibilidade modelo/provedor de IA | F09; configuração, mocks, orçamento e aprovação |
 | AUD-32 | IA sem consultas oficiais e controles específicos confirmados | F07/F09; ferramentas autorizadas, limites e privacidade |
-| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes. §32: diagnósticos e sinais operacionais leem a autoridade de recebimentos (divergência, gravação, liquidações atrasadas, reembolsos pendentes). §33: sinais financeiros restritos a ADMIN/MANAGER, papéis explícitos. §34: painel e governança com o mesmo critério (valores financeiros só para ADMIN/MANAGER; governança exige usuário ativo); aliases de papéis removidos §35: saúde financeira com a mesma regra de recorrência do resultado mensal; divergência restante proposta como G3 na ADR 0007** |
+| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes. §32: diagnósticos e sinais operacionais leem a autoridade de recebimentos (divergência, gravação, liquidações atrasadas, reembolsos pendentes). §33: sinais financeiros restritos a ADMIN/MANAGER, papéis explícitos. §34: painel e governança com o mesmo critério (valores financeiros só para ADMIN/MANAGER; governança exige usuário ativo); aliases de papéis removidos §35: saúde financeira com a mesma regra de recorrência do resultado mensal; divergência restante proposta como G3 na ADR 0007 §36: saúde financeira mostra o resultado oficial e as diferenças com causa (G3); alertas marcam estorno integral (G4) e contestações abertas (G1)** |
 | AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas |
 | AUD-35 | Sanitização do monitoramento externo a revisar | F07; minimizar dados e testar redaction |
 | AUD-36 | Área do cliente retorna dados financeiros a perfis sem módulo financeiro | F07; validar política e acesso direto, priorizar se indevido |
 | AUD-37 | Menu WhatsApp diverge da autorização da API | F03/F07; matriz unificada |
-| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis. **§34: o painel escondia valores na tela mas a API os enviava a STAFF/VIEWER — agora a API redige; aliases removidos do `RolesGuard` §35: inventário automático de papéis das 287 rotas; relatórios executivos sem CONTRACTOR** |
+| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis. **§34: o painel escondia valores na tela mas a API os enviava a STAFF/VIEWER — agora a API redige; aliases removidos do `RolesGuard` §35: inventário automático de papéis das 287 rotas; relatórios executivos sem CONTRACTOR §36: linha do tempo sem valores fora de ADMIN/MANAGER (G6); inventário lê todos os controladores (402 rotas); workspace do cliente registrado como G7** |
 | AUD-39 | BFF mantém rotas de diagnóstico bloqueadas na API | F02/F07; revisar contratos, preservar bloqueios |
 | AUD-40 | Área integrada do cliente incompleta | F03/F04; CRM, vendas, orçamento e comunicação |
 | AUD-41 | Onboarding voltado a empresas de serviços | F04/F06; jornada comércio sem prejudicar serviços |

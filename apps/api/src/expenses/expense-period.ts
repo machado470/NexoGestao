@@ -15,3 +15,13 @@ export const recurringExpenseInMonth = (range: { start: Date; end: Date }): Pris
 /** Moeda de uma despesa para o resultado: sem moeda definida = moeda da empresa (comportamento anterior). */
 export const expenseCurrency = (currency: string | null | undefined, orgCurrency: string) =>
   currency ? currency.trim().toUpperCase() : orgCurrency
+
+/** §36 (G2) — fields of an expense that decide which months it counts in and how much (audit before/after). */
+export const expenseAuditState = (e: {
+  amountCents: number; currency: string | null; occurredAt: Date; recurrence: string; isActive: boolean; endedAt: Date | null
+  category: string; type: string; title: string; createdAt: Date
+}) => ({
+  title: e.title, amountCents: e.amountCents, currency: e.currency, occurredAt: e.occurredAt.toISOString(), recurrence: e.recurrence,
+  isActive: e.isActive, endedAt: e.endedAt ? e.endedAt.toISOString() : null, category: e.category, type: e.type,
+  createdAt: e.createdAt.toISOString(),
+})

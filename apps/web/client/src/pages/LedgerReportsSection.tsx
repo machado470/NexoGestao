@@ -102,11 +102,14 @@ export function LedgerAlertsSection({ isAdmin }: { isAdmin: boolean }) {
                   <p role="alert" className="mt-1 font-medium">{a.overdueSettlements.count} recebimento(s): {a.overdueSettlements.byCurrency.map(c => money(c.amountCents, c.currency)).join(" + ")}</p>
                   <ul className="mt-2 space-y-1 tabular-nums">
                     {a.overdueSettlements.items.map(i => (
-                      <li key={i.entryId}>{methodLabel[i.method]} · {money(i.amountCents, i.currency)} · {formatOrganizationDate(i.occurredAt, timezone, "—", { dateStyle: "short" })} · {i.ageDays} dia(s)</li>
+                      <li key={i.entryId}>{methodLabel[i.method]} · {money(i.amountCents, i.currency)} · {formatOrganizationDate(i.occurredAt, timezone, "—", { dateStyle: "short" })} · {i.ageDays} dia(s){i.fullyRefunded ? " · estornado integralmente" : i.refundedCents ? ` · estornado ${money(i.refundedCents, i.currency)}` : ""}</li>
                     ))}
                   </ul>
                 </>
               ) : <p className={muted}>Nenhum recebimento atrasado.</p>}
+              {a.overdueSettlements.fullyRefundedCount ? (
+                <p className={`${muted} mt-2`}>{a.overdueSettlements.fullyRefundedCount} estornado(s) integralmente antes da liquidação: confira no extrato se a operadora chegou a creditar o valor (a regra de encerramento depende de decisão do proprietário).</p>
+              ) : null}
             </article>
             <article aria-label="Reembolsos pendentes" className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
               <h3 className="font-medium">Reembolsos do PDV pendentes há mais de {a.settings.pendingRefundDays} dia(s)</h3>
@@ -122,6 +125,18 @@ export function LedgerAlertsSection({ isAdmin }: { isAdmin: boolean }) {
               ) : <p className={muted}>Nenhum reembolso pendente além do limite.</p>}
             </article>
           </div>
+          {a.openDisputes?.count ? (
+            <article aria-label="Contestações abertas" className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+              <h3 className="font-medium">Contestações (chargebacks) abertas no provedor</h3>
+              <p role="alert" className="mt-1 font-medium">{a.openDisputes.count} contestação(ões): {a.openDisputes.byCurrency.map(c => money(c.amountCents, c.currency)).join(" + ")}</p>
+              <ul className="mt-2 space-y-1 tabular-nums">
+                {a.openDisputes.items.map(d => (
+                  <li key={d.id}>{money(d.amountCents, d.currency)} · {d.statusLabel} · aberta em {formatOrganizationDate(d.openedAt, timezone, "—", { dateStyle: "short" })}</li>
+                ))}
+              </ul>
+              <p className={`${muted} mt-2`}>Somente aviso: a contestação não altera o resultado, o razão nem a conciliação. Responda no painel do provedor.</p>
+            </article>
+          ) : null}
           {isAdmin ? (
             <form onSubmit={e => void submit(e)} className="grid min-w-0 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <label className="grid gap-1 text-sm font-medium">Dias até alertar liquidação<Input inputMode="numeric" value={overdue} onChange={e => setOverdue(e.target.value)} /></label>
@@ -132,6 +147,43 @@ export function LedgerAlertsSection({ isAdmin }: { isAdmin: boolean }) {
           {error ? <p role="alert" className="text-[var(--danger)]">{error}</p> : null}
           {saved ? <p role="status">Limites salvos e registrados na auditoria.</p> : null}
         </>
+      ) : null}
+    </section>
+  );
+}
+
+const retroKind: Record<string, string> = {
+  RECEIPT_ENTRY: "Recebimento/estorno", SETTLEMENT: "Taxa de liquidação", EXPENSE_CREATED: "Despesa lançada", EXPENSE_UPDATED: "Despesa editada",
+  EXPENSE_ARCHIVED: "Despesa arquivada", EXPENSE_DELETED: "Despesa excluída", TIMEZONE_CHANGED: "Fuso horário",
+};
+
+/** §36 (G2) — o que foi registrado no mês e muda meses anteriores (somente leitura; não existe fechamento de mês). */
+export function LedgerRetroactiveSection({ month }: { month: string }) {
+  const { timezone } = useOrganizationLocale();
+  const report = trpc.ledger.retroactiveChanges.useQuery({ month }, { retry: false });
+  const r = report.data;
+  const money = (cents: number, currency: string) => new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
+  return (
+    <section aria-labelledby="ledger-retroactive" className={`${panel} space-y-3`}>
+      <h2 id="ledger-retroactive" className="text-lg font-semibold">Lançamentos que alteram meses anteriores</h2>
+      <p className={muted}>Registros feitos em {month} com data em meses anteriores. Os resultados desses meses mudaram; confira antes de reenviar ao contador.</p>
+      {report.isLoading ? <p role="status">Carregando…</p> : null}
+      {report.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar os lançamentos retroativos.</p> : null}
+      {r ? (
+        r.count ? (
+          <>
+            <p role="alert" className="font-medium">{r.count} lançamento(s): {r.byAffectedMonth.map(b => `${b.month === "*" ? "todos os meses" : b.month} (${b.count})`).join(", ")}</p>
+            <ul className="space-y-1 text-sm tabular-nums">
+              {r.items.map(i => (
+                <li key={`${i.kind}-${i.id}`} className="min-w-0 break-words">
+                  {retroKind[i.kind] ?? i.kind} · {i.affectedMonth === "*" ? "todos os meses" : i.affectedMonth}
+                  {i.amountCents !== null && i.currency ? ` · ${money(i.amountCents, i.currency)}` : ""} · {i.detail} · registrado em {formatOrganizationDate(i.recordedAt, timezone, "—", { dateStyle: "short" })}
+                </li>
+              ))}
+            </ul>
+            {r.truncated ? <p className={muted}>Lista resumida; os totais por mês são exatos.</p> : null}
+          </>
+        ) : <p className={muted}>Nada registrado neste mês altera meses anteriores.</p>
       ) : null}
     </section>
   );

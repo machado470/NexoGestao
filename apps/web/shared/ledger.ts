@@ -175,8 +175,18 @@ export const ledgerAlertsSchema = z.object({
   settings: alertSettingsInput.extend({ configured: z.boolean(), updatedAt: z.string().nullable() }),
   overdueSettlements: z.object({
     ...alertTotals,
-    items: z.array(z.object({ entryId: z.string(), origin: ledgerOrigin, method: ledgerMethod, amountCents: cents, currency: z.string().length(3), occurredAt: z.string(), ageDays: z.number().int().min(0) })),
+    // §36 (G4): estorno integral identificado (informativo; o item continua no alerta — decisão do proprietário).
+    fullyRefundedCount: z.number().int().min(0).optional(),
+    items: z.array(z.object({ entryId: z.string(), origin: ledgerOrigin, method: ledgerMethod, amountCents: cents, currency: z.string().length(3), occurredAt: z.string(), ageDays: z.number().int().min(0),
+      refundedCents: cents.nullable().optional(), fullyRefunded: z.boolean().optional() })),
   }),
+  // §36 (G1): contestações (chargebacks) abertas no provedor — sem efeito contábil.
+  openDisputes: z.object({
+    count: z.number().int().min(0),
+    byCurrency: z.array(z.object({ currency: z.string().length(3), count: z.number().int().min(0), amountCents: cents })),
+    items: z.array(z.object({ id: z.string(), chargeId: z.string(), status: z.string(), statusLabel: z.string(), reason: z.string().nullable(), amountCents: cents, currency: z.string().length(3), openedAt: z.string() })),
+    accountingEffect: z.literal(false),
+  }).optional(),
   pendingRefunds: z.object({
     ...alertTotals,
     items: z.array(z.object({ refundId: z.string(), salesOrderId: z.string(), method: ledgerMethod, amountCents: cents, currency: z.string().length(3), createdAt: z.string(), ageDays: z.number().int().min(0) })),
@@ -278,6 +288,8 @@ export const monthlyResultSchema = z.object({
   otherCurrencies: z.array(z.object({ currency: z.string(), receivedCents: signed, refundedCents: signed, netCents: signed })).optional(),
   // §35 (R2): despesas classificadas em outra moeda, fora do resultado (sem conversão). Opcional para API anterior.
   expensesOtherCurrencies: z.array(z.object({ currency: z.string().length(3), totalExpenses: cents, count: z.number().int().min(0) })).optional(),
+  // §36 (G5): recorrentes arquivadas antes da §35 (sem data de encerramento) — fora de todos os meses até decisão.
+  legacyArchivedRecurring: z.object({ count: z.number().int().min(0), amountCents: cents, otherCurrenciesCount: z.number().int().min(0) }).optional(),
 }).passthrough();
 export type MonthlyResult = z.infer<typeof monthlyResultSchema>;
 
@@ -287,3 +299,19 @@ export function feesDisplay(feesCents: number): { sign: "−" | "+" | ""; cents:
   if (feesCents < 0) return { sign: "+", cents: -feesCents, tone: "increases" };
   return { sign: "", cents: 0, tone: "none" };
 }
+
+/** §36 (G2) — alterações registradas no mês que mudam meses anteriores (somente leitura; nada é bloqueado). */
+export const retroactiveChangesSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  timezone: z.string(),
+  basis: z.string(),
+  count: z.number().int().min(0),
+  byAffectedMonth: z.array(z.object({ month: z.string(), count: z.number().int().min(0) })),
+  truncated: z.boolean(),
+  items: z.array(z.object({
+    kind: z.enum(["RECEIPT_ENTRY", "SETTLEMENT", "EXPENSE_CREATED", "EXPENSE_UPDATED", "EXPENSE_ARCHIVED", "EXPENSE_DELETED", "TIMEZONE_CHANGED"]),
+    id: z.string(), recordedAt: z.string(), affectedMonth: z.string(),
+    amountCents: z.number().int().safe().nullable(), currency: z.string().length(3).nullable(), detail: z.string(),
+  })),
+});
+export type RetroactiveChanges = z.infer<typeof retroactiveChangesSchema>;

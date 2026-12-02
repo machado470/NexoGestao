@@ -19,6 +19,7 @@ import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
 import {QuotasModule} from "../quotas/quotas.module";
 import {FinanceModule} from "../finance/finance.module";
+import {ExpensesModule} from "../expenses/expenses.module";
 import {ServiceQuotesController,PublicQuoteApprovalController,ServiceQuotesService} from "./service-quotes";
 import {ServiceCatalogController,ServiceCatalogService} from "./service-catalog";
 import { Module } from "@nestjs/common";
@@ -26,7 +27,7 @@ import { PrismaModule } from "../prisma/prisma.module";
 import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
-  imports: [PrismaModule,QuotasModule,FinanceModule],
+  imports: [PrismaModule,QuotasModule,FinanceModule,ExpensesModule],
   controllers: [PosReportsController,PosRefundsController,PosController,TechnicalSheetController,KitCompositionController,SalesOrderEditController,StockAgingController,PriceHistoryController,KitCostController,ProductBrandsController,ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,CommercialInsightsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
   providers: [PosReportsService,PosRefundsService,PosService,TechnicalSheetService,KitCompositionService,SalesOrderEditService,StockAgingService,PriceHistoryService,KitCostService,ProductBrandsService,ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,CommercialInsightsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })

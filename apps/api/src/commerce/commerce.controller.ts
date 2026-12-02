@@ -6,6 +6,7 @@ import {
   Post,
   Query,
   UseGuards,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -14,6 +15,8 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { CommerceService } from "./commerce.service";
+import { ExpensesService } from "../expenses/expenses.service";
+import { compareHealthWithAuthority } from "./financial-health-authority";
 import {
   ProductDto,
   KitDto,
@@ -28,7 +31,10 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles("ADMIN")
 export class CommerceController {
-  constructor(private readonly service: CommerceService) {}
+  constructor(
+    private readonly service: CommerceService,
+    @Optional() private readonly expenses?: ExpensesService,
+  ) {}
   private actor(user: any) {
     const id = user?.userId ?? user?.sub;
     if (!id) throw new UnauthorizedException();
@@ -112,8 +118,12 @@ export class CommerceController {
   ) {
     return this.service.createFiscalDraft(org, this.actor(user), body);
   }
-  @Get("health") health(@Org() org: string, @Query("month") month?: string) {
-    return this.service.health(org, month);
+  /** §36 (G3): operational view + the official monthly result side by side, differences explained (numbers unchanged). */
+  @Get("health") async health(@Org() org: string, @Query("month") month?: string) {
+    const health = await this.service.health(org, month);
+    if (!this.expenses) return health;
+    const official = await this.expenses.getMonthlyFinancialResult(org, health.month);
+    return { ...health, ...compareHealthWithAuthority(health.currencies, official) };
   }
   @Post("expenses/currency") classify(
     @Org() org: string,

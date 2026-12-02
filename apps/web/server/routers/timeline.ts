@@ -18,6 +18,8 @@ const timelineMetadataSchema = z
     status: z.string().optional(),
     reasonCode: z.string().optional(),
     origin: z.string().optional(),
+    // §36 (G6): the API removed the amount (reader outside ADMIN/MANAGER).
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 

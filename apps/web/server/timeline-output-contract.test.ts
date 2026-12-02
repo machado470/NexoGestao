@@ -55,7 +55,14 @@ describe("timeline output contracts", () => {
     await expect(caller().timeline.listByServiceOrder({ serviceOrderId: entityId })).resolves.toEqual([event]);
   });
 
+  it("accepts events whose amount was redacted by the API (§36, G6)", async () => {
+    const redacted = { ...event, metadata: { status: "PAID", financialDataRestricted: true } };
+    respond([redacted]);
+    await expect(caller().timeline.listByOrg()).resolves.toEqual([redacted]);
+  });
+
   it.each([
+    ["financialDataRestricted false", { ...event, metadata: { financialDataRestricted: false } }],
     ["invalid UUID", { ...event, id: "event-1" }],
     ["invalid timestamp", { ...event, occurredAt: "today" }],
     ["invalid event type", { ...event, eventType: "service-order-started" }],

@@ -155,4 +155,40 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     await expect(ledgerRouter.createCaller(context("ADMIN")).summary({})).rejects.toThrow();
     await expect(ledgerRouter.createCaller(context("STAFF")).summary({})).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
+
+  it("§36: disputes and full refunds in the alerts (informative), retroactive changes report gated and validated", async () => {
+    const base = {
+      generatedAt: "2026-12-02T12:00:00.000Z",
+      settings: { settlementOverdueDays: 7, pendingRefundDays: 3, configured: false, updatedAt: null },
+      overdueSettlements: { count: 1, fullyRefundedCount: 1, byCurrency: [{ currency: "BRL", count: 1, amountCents: 3000 }], oldestAt: "2026-11-03T12:00:00.000Z",
+        items: [{ entryId: id, origin: "CHARGES", method: "TRANSFER", amountCents: 3000, currency: "BRL", occurredAt: "2026-11-03T12:00:00.000Z", ageDays: 29, refundedCents: 3000, fullyRefunded: true }] },
+      pendingRefunds: { count: 0, byCurrency: [], oldestAt: null, items: [] },
+      openDisputes: { count: 1, byCurrency: [{ currency: "BRL", count: 1, amountCents: 1500 }], accountingEffect: false,
+        items: [{ id, chargeId: id, status: "needs_response", statusLabel: "aguardando resposta", reason: "fraudulent", amountCents: 1500, currency: "BRL", openedAt: "2026-12-01T12:00:00.000Z" }] },
+    };
+    const manager = ledgerRouter.createCaller(context("MANAGER"));
+    fetch.mockResolvedValue(base);
+    await expect(manager.alerts()).resolves.toMatchObject({ openDisputes: { count: 1 }, overdueSettlements: { fullyRefundedCount: 1 } });
+    // A dispute marked with an accounting effect breaks the contract (the API never sends it).
+    fetch.mockResolvedValue({ ...base, openDisputes: { ...base.openDisputes, accountingEffect: true } });
+    await expect(manager.alerts()).rejects.toThrow();
+    // Older APIs without the §36 fields still parse.
+    const { openDisputes: _d, ...older } = base;
+    fetch.mockResolvedValue({ ...older, overdueSettlements: { ...older.overdueSettlements, fullyRefundedCount: undefined, items: [{ ...older.overdueSettlements.items[0], refundedCents: undefined, fullyRefunded: undefined }] } });
+    await expect(manager.alerts()).resolves.toMatchObject({ overdueSettlements: { count: 1 } });
+
+    await expect(ledgerRouter.createCaller(context("STAFF")).retroactiveChanges({ month: "2026-12" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(manager.retroactiveChanges({ month: "2026-13" })).rejects.toThrow();
+    const report = { month: "2026-12", timezone: "America/Sao_Paulo", basis: "x", count: 2, truncated: false,
+      byAffectedMonth: [{ month: "*", count: 1 }, { month: "2026-11", count: 1 }],
+      items: [
+        { kind: "SETTLEMENT", id, recordedAt: "2026-12-02T12:00:00.000Z", affectedMonth: "2026-11", amountCents: 40, currency: "BRL", detail: "Taxa de liquidação" },
+        { kind: "TIMEZONE_CHANGED", id, recordedAt: "2026-12-02T12:00:00.000Z", affectedMonth: "*", amountCents: null, currency: null, detail: "Fuso alterado" },
+      ] };
+    fetch.mockResolvedValue(report);
+    await expect(manager.retroactiveChanges({ month: "2026-12" })).resolves.toEqual(report);
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/retroactive-changes?month=2026-12");
+    fetch.mockResolvedValue({ ...report, items: [{ ...report.items[0], kind: "UNKNOWN" }] });
+    await expect(manager.retroactiveChanges({ month: "2026-12" })).rejects.toThrow();
+  });
 });

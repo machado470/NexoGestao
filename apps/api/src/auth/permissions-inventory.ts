@@ -1,22 +1,25 @@
 import 'reflect-metadata'
 import { RequestMethod } from '@nestjs/common'
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants'
-import { readdirSync, statSync } from 'fs'
+import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
 import { ROLES_KEY } from './decorators/roles.decorator'
 
 /**
- * §35 — inventário de permissões de todas as rotas HTTP da API, lido dos metadados reais dos controladores (as mesmas
+ * §35 (§36: todos os arquivos com controladores, não só `*.controller.ts`) — inventário de permissões de todas as rotas HTTP da API, lido dos metadados reais dos controladores (as mesmas
  * informações que o Nest usa): método, caminho, papéis exigidos e guardas. Usado pelo teste de regressão de permissões
  * e para gerar a evidência de homologação. Não altera nenhuma rota.
  */
 export type RouteEntry = { route: string; controller: string; roles: string[]; guards: string[] }
 
+// §36: every source file that declares a controller (many live outside `*.controller.ts`, e.g. `finance/financial-reports.ts`,
+// `commerce/pos.ts`); specs, declarations and the bootstrap are never loaded.
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) return files(path)
-    return /\.controller\.ts$/.test(name) ? [path] : []
+    if (statSync(path).isDirectory()) return name === '__snapshots__' ? [] : files(path)
+    if (!/\.ts$/.test(name) || /\.(spec|test|d)\.ts$/.test(name) || name === 'main.ts') return []
+    return /@Controller\(/.test(readFileSync(path, 'utf8')) ? [path] : []
   })
 
 const guardNames = (target: object): string[] =>

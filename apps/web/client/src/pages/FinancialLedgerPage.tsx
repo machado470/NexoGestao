@@ -10,7 +10,7 @@ import { AppPageHeader } from "@/components/internal-page-system";
 import { FormModal } from "@/components/app-modal-system";
 import { feesDisplay, type LedgerEntries, type LedgerMonitor, type LedgerReconciliation } from "@shared/ledger";
 import { moneyInput } from "./posCart";
-import { LedgerAlertsSection, LedgerExportsSection } from "./LedgerReportsSection";
+import { LedgerAlertsSection, LedgerExportsSection, LedgerRetroactiveSection } from "./LedgerReportsSection";
 import { ReportScheduleSection } from "./ReportScheduleSection";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
@@ -101,6 +101,7 @@ export function FinancialLedgerPage() {
       <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
       <SettlementsSection month={month} money={money} />
       <LedgerExportsSection month={month} />
+      <LedgerRetroactiveSection month={month} />
       <ReportScheduleSection isAdmin={isAdmin} />
     </AppPageShell>
   );
@@ -166,6 +167,12 @@ function MonthlyResultSection({ month, money }: { month: string; money: (c: numb
           {r.expensesOtherCurrencies?.length ? (
             <p className={muted}>
               Despesas em outras moedas (fora do resultado, sem conversão): {r.expensesOtherCurrencies.map(o => money(o.totalExpenses, o.currency)).join(" · ")}
+            </p>
+          ) : null}
+          {r.legacyArchivedRecurring?.count ? (
+            <p className={muted}>
+              {r.legacyArchivedRecurring.count} despesa(s) recorrente(s) arquivada(s) antes de dezembro/2026 sem data de encerramento
+              {r.legacyArchivedRecurring.amountCents ? ` (${money(r.legacyArchivedRecurring.amountCents, r.currency)} por mês)` : ""} não entram em nenhum mês até decisão do proprietário.
             </p>
           ) : null}
           {r.feesOtherCurrencies.length ? (

@@ -33,6 +33,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     commerce = new CommerceService(db as any)
   })
   afterAll(async () => {
+    await db.auditEvent.deleteMany({ where: { orgId: { in: [org, foreign] } } }) // §36: expense edits are audited
     await db.expense.deleteMany({ where: { orgId: { in: [org, foreign] } } })
     await db.user.deleteMany({ where: { orgId: org } })
     await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } })

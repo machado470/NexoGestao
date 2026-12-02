@@ -14,6 +14,8 @@ const PUBLIC = [
   'POST /auth/google/bff-login', 'POST /auth/login', 'POST /auth/register', 'POST /auth/resend-email-verification',
   'POST /auth/reset-password', 'POST /auth/verify-email', 'POST /billing/webhook', 'POST /bootstrap/first-admin',
   'POST /payments/webhook/stripe',
+  // §36: customer-facing approval links (token in the body, @Public, throttled) — found once every controller file is scanned.
+  'POST /quote-approval/respond', 'POST /quote-approval/view', 'POST /service-acceptance/respond', 'POST /service-acceptance/view',
 ]
 const FINANCE_PREFIXES = ['finance', 'expenses', 'launches', 'payments']
 

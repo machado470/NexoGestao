@@ -112,6 +112,25 @@ describe("commerce boundary and permissions", () => {
   });
 });
 
+describe("financial health with the official result (§36, G3)", () => {
+  const health = {
+    month: "2026-11", timezone: "America/Sao_Paulo", unclassifiedExpenseCount: 1, recentExpenses: [],
+    currencies: [{ currency: "BRL", receivedCents: 5000, refundedCents: 0, expensesCents: 0, openCents: 0, overdueCents: 0, recordedResultCents: null }],
+  };
+  it("accepts the official result and explained differences, and older APIs without them", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const withOfficial = { ...health,
+      officialResult: { month: "2026-11", currency: "BRL", kpiSource: "LEGACY", totalRevenueMonth: 5000, refundedAmountMonth: 0, totalExpensesMonth: 300, netMonthlyResult: 4700, feesMonth: 0, netMonthlyResultAfterFees: 4700 },
+      differences: [{ field: "result", healthCents: null, officialCents: 4700, cause: "x" }] };
+    fetch.mockResolvedValue(withOfficial);
+    await expect(caller.health({ month: "2026-11" })).resolves.toMatchObject({ officialResult: { netMonthlyResultAfterFees: 4700 }, differences: [{ field: "result" }] });
+    fetch.mockResolvedValue(health);
+    await expect(caller.health({ month: "2026-11" })).resolves.toMatchObject({ currencies: [{ receivedCents: 5000 }] });
+    fetch.mockResolvedValue({ ...withOfficial, differences: [{ field: "other", healthCents: 1, officialCents: 2, cause: "x" }] });
+    await expect(caller.health({ month: "2026-11" })).rejects.toThrow();
+  });
+});
+
 describe("sales orders boundary (ECOM-07/15)", () => {
   const orderId = "8f0b5d2e-2f6c-4f0e-9a51-0d7d1f1b6a11";
   const productId = "0c5a8f5e-7d55-4d0b-9a9f-6a3f0b1e2c33";
