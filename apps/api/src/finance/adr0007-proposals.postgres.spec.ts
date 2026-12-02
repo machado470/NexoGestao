@@ -3,7 +3,7 @@ import { randomUUID as uuid } from 'crypto'
 import { PaymentDisputesService } from './payment-disputes.service'
 import { FinancialLedgerService } from './financial-ledger'
 import { retroactiveChanges } from './financial-reports'
-import { ADR0007_RULES_ACTIVE, closingView, simulateChargebacks, simulateFullRefundRule, timezoneChangeDecision } from './adr0007-proposals'
+import { ADR0007_RULES_ACTIVE, closeThrough, closingView, simulateChargebacks, simulateFullRefundRule, timezoneChangeDecision } from './adr0007-proposals'
 import { ExpensesService } from '../expenses/expenses.service'
 import { localParts, zonedAt } from '../common/finance/receipt-ledger'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -141,5 +141,56 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     }
     expect(after[cur.key]).toEqual(before[cur.key])
     expect(await db.expense.count({ where: { orgId: other, endedAt: null, recurrence: 'MONTHLY', isActive: false } })).toBe(1) // isolation
+  })
+
+  // §38 — consolidated proposal: reprocessing, partial failure, reversals across closings, isolation and history.
+  it('§38 chargeback reprocessing: re-delivered events and repeated simulations give the same entries; live result unchanged', async () => {
+    const first = await simulateChargebacks(db as any, org, tz)
+    const before = await all(org)
+    const dispute = await db.paymentDispute.findFirstOrThrow({ where: { orgId: org } })
+    const base = { orgId: org, chargeId: dispute.chargeId, paymentIntentId: 'pi_37_dp', providerDisputeId: dispute.providerDisputeId, reason: 'fraudulent', amountCents: 8000, currency: 'brl', openedAt: dispute.openedAt }
+    await Promise.all([disputes.record({ ...base, providerEventId: 'e3', status: 'won' }), disputes.record({ ...base, providerEventId: 'e3', status: 'won' })])
+    expect(await simulateChargebacks(db as any, org, tz)).toEqual(first)
+    expect(await simulateChargebacks(db as any, org, tz)).toEqual(first)
+    expect(await all(org)).toEqual(before)
+    expect((await simulateChargebacks(db as any, other, tz)).entries).toEqual([])
+  })
+
+  it('§38 closing B over real figures across two closings: absorbed changes are not re-reported, closed months never move, totals equal live', async () => {
+    let state = closeThrough({ months, closedThrough: null, frozen: {}, current: await all(org), month: prev3.key })
+    await pay(org, 1200, zonedAt(prev3.y, prev3.mo, 25, 12, tz), 'pi_38_late', 'TRANSFER') // retroactive into the closed month
+    let live = await all(org)
+    let view = closingView({ months, ...state, current: live })
+    expect(view.months[1].adjustments.map((a) => [a.fromMonth, a.deltas.revenue])).toEqual([[prev3.key, 1200]])
+    state = closeThrough({ months, ...state, current: live, month: prev2.key })
+    view = closingView({ months, ...state, current: live })
+    expect(view.months[2].adjustments).toEqual([])
+    const frozenFirst = view.months[0].figures
+    await pay(org, 300, zonedAt(prev2.y, prev2.mo, 26, 12, tz), 'pi_38_late2', 'TRANSFER')
+    live = await all(org)
+    view = closingView({ months, ...state, current: live })
+    expect(view.months[0].figures).toEqual(frozenFirst)
+    expect(view.months[2].adjustments.map((a) => [a.fromMonth, a.deltas.revenue])).toEqual([[prev2.key, 300]])
+    for (const k of Object.keys(live[cur.key])) {
+      expect(view.months.reduce((n, x) => n + (x.figures[k] ?? 0), 0)).toBe(months.reduce((n, mm) => n + ((live as any)[mm][k] ?? 0), 0))
+    }
+    expect((await ledger.reconcile(org)).status).toBe('MATCHED')
+  })
+
+  it('§38 legacy recovery partial failure: an error after the first update rolls everything back; the approved rerun then applies once', async () => {
+    const rep = (await legacy.report(db, other)).items[0]
+    expect(rep.count).toBe(1)
+    const failing = {
+      $transaction: (fn: (tx: any) => Promise<unknown>) => db.$transaction((tx) => fn(new Proxy(tx, {
+        get: (target: any, key) => key === 'auditEvent' ? { create: async () => { throw new Error('falha simulada de gravação da auditoria') } }
+          : typeof target[key] === 'function' ? target[key].bind(target) : target[key],
+      }))),
+    }
+    await expect(legacy.apply(failing, other, rep.fingerprint)).rejects.toThrow('falha simulada')
+    expect(await db.expense.count({ where: { orgId: other, endedAt: { not: null } } })).toBe(0) // the update was rolled back
+    expect(await db.auditEvent.count({ where: { orgId: other, action: 'EXPENSE_ENDED_AT_RECOVERED' } })).toBe(0)
+    expect(await legacy.apply(db, other, rep.fingerprint)).toMatchObject({ applied: 1, alreadyApplied: false })
+    expect(await db.auditEvent.count({ where: { orgId: other, action: 'EXPENSE_ENDED_AT_RECOVERED' } })).toBe(1)
+    expect(await db.auditEvent.count({ where: { orgId: org, action: 'EXPENSE_ENDED_AT_RECOVERED' } })).toBe(2) // the other company is untouched
   })
 })

@@ -743,6 +743,22 @@ Validação: lint, typecheck, build, Prisma válido (126 migrações, sem drift)
 
 Próximo lote recomendado (§38): decisões 1–5 da ADR 0007 e P1–P6; seções 14–15 do checklist em homologação após aprovação.
 
+PR #1269 mergeada na `main` (`8844db0`).
+
+**Lote de 02/12/2026 — §38: matriz de acesso P1–P6, proposta definitiva da ADR 0007 e prontidão para lançamento** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §38 da matriz, seção 16 do [checklist de homologação](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md), [matriz de acesso por papel](../audits/2026/2026-12-02-matriz-acesso-por-papel.md) e [checklist do primeiro cliente pagante](../audits/2026/2026-12-02-checklist-lancamento-primeiro-cliente.md))
+
+| Item | Estado | Observação |
+|---|---|---|
+| P1–P6 | **Proposta com contratos e testes** | Quatro classes de dado (financeiro, comercial, operacional, administrativo); exposição atual medida nos controladores reais; nenhuma permissão alterada |
+| ADR 0007 | **Proposta definitiva** | Decisões 1–5 (+1b, 1c, 2b) com recomendação, alternativas e plano de ativação; concorrência, reprocessamento, falha parcial, reversões, isolamento e histórico validados; contrato de fechamento corrigido; `ADR0007_RULES_ACTIVE = false` |
+| Prontidão para lançamento | **Classificada** | Todas as pendências do Plano classificadas; bloqueadores B1–B8 e decisões D1–D6 para o primeiro cliente pagante |
+| Correções desbloqueadas | **Aplicadas** | `POST /exceptions` só ADMIN; demonstração só em empresa sem movimento (AUD-02, parcial); e-mail fora do log |
+| Histórico | Preservado | Fotografias `main` × branch: 611 meses por empresa, 0 diferenças; 47/47 MATCHED |
+
+Validação: lint, typecheck, build, Prisma válido (126 migrações, sem drift em 3 bancos), API 287 suítes/2350 testes, Web 173 arquivos/1606 testes, integração real 36 suítes/247 testes (2 execuções), ensaios sintéticos 33–35 `ok: true`.
+
+Próximo lote recomendado (§39): implementar as decisões aprovadas (D1–D3) e preparar a homologação controlada (D5), executando as seções 13–16 do checklist.
+
 ## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
 
 Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
@@ -760,10 +776,10 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | ID | Registro histórico | Encaminhamento inicial (a revalidar) |
 |---|---|---|
 | AUD-01 | Automações genéricas desativadas | F09; preservar bloqueio até governança e testes |
-| AUD-02 | Isolamento do sandbox de demonstração não garantido | F07/F08; testar isolamento antes de abrir piloto |
+| AUD-02 | Isolamento do sandbox de demonstração não garantido | F07/F08; testar isolamento antes de abrir piloto. **§38: confirmado — a demonstração grava cobrança paga e envia WhatsApp dentro da empresa real; agora só roda em empresa sem movimento financeiro, uma vez (testes em PostgreSQL). Demo em empresa separada e sem envio externo: decisão D3 (bloqueador B3)** |
 | AUD-03 | Despesas sem vínculo estruturado com fornecedor | F04; cruzar ECOM-05 e ADR de contas a pagar |
 | AUD-04 | Código original do NexoAgent recuperado | Reaproveitar na F09; verificar aderência atual |
-| AUD-05 | Telemetria global bloqueada deliberadamente | F07; manter restrição, privacidade por desenho |
+| AUD-05 | Telemetria global bloqueada deliberadamente | F07; manter restrição, privacidade por desenho. **§38: aviso de e-mail não enviado deixou de registrar o endereço no log** |
 | AUD-06 | Configurações com valores fixos | F02/F05; verificar fontes canônicas |
 | AUD-07 | Central de pendências limitada | F03/F04; reaproveitar componentes |
 | AUD-08 | Painel administrativo completo não confirmado | F05/F06; mapear capacidades existentes |
@@ -792,16 +808,16 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-31 | Compatibilidade modelo/provedor de IA | F09; configuração, mocks, orçamento e aprovação |
 | AUD-32 | IA sem consultas oficiais e controles específicos confirmados | F07/F09; ferramentas autorizadas, limites e privacidade |
 | AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes. §32: diagnósticos e sinais operacionais leem a autoridade de recebimentos (divergência, gravação, liquidações atrasadas, reembolsos pendentes). §33: sinais financeiros restritos a ADMIN/MANAGER, papéis explícitos. §34: painel e governança com o mesmo critério (valores financeiros só para ADMIN/MANAGER; governança exige usuário ativo); aliases de papéis removidos §35: saúde financeira com a mesma regra de recorrência do resultado mensal; divergência restante proposta como G3 na ADR 0007 §36: saúde financeira mostra o resultado oficial e as diferenças com causa (G3); alertas marcam estorno integral (G4) e contestações abertas (G1) §37: impacto da autoridade única medido por empresa-mês (decisão 3)** |
-| AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas |
+| AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas. **§38: bloqueador B2 (homologação)** |
 | AUD-35 | Sanitização do monitoramento externo a revisar | F07; minimizar dados e testar redaction. **§37: concluído — Sentry sem corpo, cookies, cabeçalhos de credencial/IP, dados pessoais, valores, tokens em URL e e-mail; testes de minimização** |
 | AUD-36 | Área do cliente retorna dados financeiros a perfis sem módulo financeiro | F07; validar política e acesso direto, priorizar se indevido. **§37: corrigido (G7) — workspace, resumo operacional e risco do cliente e OS sem valores fora de ADMIN/MANAGER; testes em PostgreSQL real; contagens/estados pendentes (P1)** |
 | AUD-37 | Menu WhatsApp diverge da autorização da API | F03/F07; matriz unificada |
-| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis. **§34: o painel escondia valores na tela mas a API os enviava a STAFF/VIEWER — agora a API redige; aliases removidos do `RolesGuard` §35: inventário automático de papéis das 287 rotas; relatórios executivos sem CONTRACTOR §36: linha do tempo sem valores fora de ADMIN/MANAGER (G6); inventário lê todos os controladores (402 rotas); workspace do cliente registrado como G7 §37: G7 corrigido; risco do cliente sem CONTRACTOR; procedimentos financeiros do BFF com guarda de papel; P1–P6 pendentes** |
+| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis. **§34: o painel escondia valores na tela mas a API os enviava a STAFF/VIEWER — agora a API redige; aliases removidos do `RolesGuard` §35: inventário automático de papéis das 287 rotas; relatórios executivos sem CONTRACTOR §36: linha do tempo sem valores fora de ADMIN/MANAGER (G6); inventário lê todos os controladores (402 rotas); workspace do cliente registrado como G7 §37: G7 corrigido; risco do cliente sem CONTRACTOR; procedimentos financeiros do BFF com guarda de papel; P1–P6 pendentes §38: matriz de acesso por classe de dado com contratos e testes (P1–P6 aguardam aprovação); `POST /exceptions` só ADMIN** |
 | AUD-39 | BFF mantém rotas de diagnóstico bloqueadas na API | F02/F07; revisar contratos, preservar bloqueios. **§37: teste de contrato — toda chamada do BFF existe no inventário de 402 rotas; chamadas financeiras só a rotas ADMIN/MANAGER; bloqueios preservados** |
 | AUD-40 | Área integrada do cliente incompleta | F03/F04; CRM, vendas, orçamento e comunicação |
 | AUD-41 | Onboarding voltado a empresas de serviços | F04/F06; jornada comércio sem prejudicar serviços |
 | AUD-42 | Indicação sem vínculo com cadastro de empresa | F05; atribuição auditável |
-| AUD-43 | Convite e recuperação dependem de provedor de e-mail | F05/F08; simulação e aprovação de ativação |
+| AUD-43 | Convite e recuperação dependem de provedor de e-mail | F05/F08; simulação e aprovação de ativação. **§38: classificado como bloqueador B1 do primeiro cliente pagante (integração externa)** |
 | AUD-44 | Importação de produtos não contempla saldos | F04; ECOM-02/04, prévia e movimento auditável |
 | AUD-45 | Usuário vinculado a uma organização | F04/F07/F09; arquitetura multiempresa e ADR |
 | AUD-46 | Disponibilização segura da chave de webhook não confirmada | F07/ECOM-21; escopo, rotação e segredo sem logs |

@@ -435,3 +435,40 @@ Rollback: reimplantar a versão anterior (sem migração e sem dados novos).
 | H4 Impacto da ADR 0007 medido | 15.9 e 15.10 | Não (insumo das decisões) |
 
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 16. §38 — permissões de escrita, demonstração e privacidade de logs (adendo)
+
+**Nenhuma migração nova** (126 no total). Nenhum número de resultado muda (fotografias `main` × branch idênticas em 611
+meses por empresa). A matriz de acesso P1–P6 e as decisões da ADR 0007 **não** entram nesta homologação: existem só como
+contratos testados e desligados. O checklist do primeiro cliente pagante está em
+[2026-12-02-checklist-lancamento-primeiro-cliente.md](2026-12-02-checklist-lancamento-primeiro-cliente.md).
+
+O que muda:
+
+- **`POST /exceptions`**: só ADMIN pode criar férias, licença ou pausa por essa rota, como na rota canônica de pessoas.
+- **Demonstração do onboarding**: recusada (409) em empresa que já tenha cobrança, pagamento, lançamento no razão ou despesa,
+  e gerada no máximo uma vez por empresa.
+- **Logs**: sem provedor de e-mail, o aviso identifica o usuário pelo id, nunca pelo endereço.
+
+Rollback: reimplantar a versão anterior. Os registros `IdempotencyRecord` com escopo `DEMO_BOOTSTRAP` ficam, sem efeito na
+versão anterior.
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 16.1 | ☐ Fotografia antes/depois (como 15.1–15.3) | `ok: true`, 0 diferenças | S1 |
+| 16.2 | ☐ `POST /exceptions` com VIEWER, CONTRACTOR, STAFF e MANAGER; depois com ADMIN | 403 para os quatro; ADMIN cria | S2 |
+| 16.3 | ☐ Gerar a demonstração numa empresa nova; repetir; tentar numa empresa com uma cobrança | 1ª gera; 2ª: 409 "já foi gerada"; com movimento: 409 "sem movimento financeiro"; nenhum dado novo nas recusas | S2 |
+| 16.4 | ☐ Dois cliques simultâneos em "Gerar dados de demo agora" numa empresa nova | Uma demonstração só | S2 |
+| 16.5 | ☐ Sem `RESEND_API_KEY`, cadastrar usuário fictício | Log com `userId=…`, sem o endereço | S3 |
+| 16.6 | ☐ Ensaios sintéticos 33–35 | `ok: true` | S1 |
+
+### Critérios de aceite (§38)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| S1 Histórico preservado | 16.1 e 16.6 | **Sim** |
+| S2 Escrita e demonstração seguras | 16.2–16.4; inventário (402 rotas) verde | **Sim** |
+| S3 Logs sem dado pessoal | 16.5 | **Sim** |
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+

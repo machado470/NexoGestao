@@ -1,4 +1,4 @@
-import { ADR0007_RULES_ACTIVE, chargebackEntries, closingView, fullRefundClosesPending, timezoneChangeDecision } from './adr0007-proposals'
+import { ADR0007_RULES_ACTIVE, chargebackEntries, closeThrough, closingView, fullRefundClosesPending, timezoneChangeDecision } from './adr0007-proposals'
 
 const tz = 'America/Sao_Paulo'
 const at = (iso: string) => new Date(iso)
@@ -58,5 +58,55 @@ describe('ADR 0007 proposals — pure rules (§37, nothing active)', () => {
     expect(fullRefundClosesPending({ refundedCents: 2999, amountCents: 3000, settled: false })).toBe(false)
     expect(fullRefundClosesPending({ refundedCents: 3000, amountCents: 3000, settled: true })).toBe(false)
     expect(fullRefundClosesPending({ refundedCents: null, amountCents: 3000, settled: false })).toBe(false)
+  })
+
+  describe('§38 robustness (consolidated proposal)', () => {
+    const d = { id: 'dp2', amountCents: 8000, currency: 'BRL' }
+    it('chargeback reversals: lost → won → lost books loss, reversal and a new loss; net equals the final state', () => {
+      const entries = chargebackEntries(d, [
+        { at: at('2026-09-10T15:00:00Z'), status: 'lost' }, { at: at('2026-10-10T15:00:00Z'), status: 'won' },
+        { at: at('2026-11-10T15:00:00Z'), status: 'lost' }, { at: at('2026-11-11T15:00:00Z'), status: 'lost' },
+      ], tz)
+      expect(entries.map((e) => [e.kind, e.month, e.amountCents])).toEqual([['LOSS', '2026-09', -8000], ['LOSS_REVERSAL', '2026-10', 8000], ['LOSS', '2026-11', -8000]])
+      expect(entries.reduce((n, e) => n + e.amountCents, 0)).toBe(-8000)
+      // Reprocessing the same history (any order of delivery) produces exactly the same entries.
+      const shuffled = chargebackEntries(d, [
+        { at: at('2026-11-11T15:00:00Z'), status: 'lost' }, { at: at('2026-10-10T15:00:00Z'), status: 'won' },
+        { at: at('2026-11-10T15:00:00Z'), status: 'lost' }, { at: at('2026-09-10T15:00:00Z'), status: 'lost' },
+      ], tz)
+      expect(shuffled).toEqual(entries)
+    })
+
+    it('closing B across successive closings: absorbed changes are never re-reported; totals always equal the live figures', () => {
+      const months = ['2026-01', '2026-02', '2026-03', '2026-04']
+      const live: Record<string, Record<string, number>> = { '2026-01': { r: 100 }, '2026-02': { r: 50 }, '2026-03': { r: 70 }, '2026-04': { r: 0 } }
+      const total = (v: ReturnType<typeof closingView>) => v.months.reduce((n, m) => n + (m.figures.r ?? 0), 0)
+      const liveTotal = () => Object.values(live).reduce((n, f) => n + f.r, 0)
+      let state = closeThrough({ months, closedThrough: null, frozen: {}, current: live, month: '2026-01' })
+      live['2026-01'] = { r: 110 } // retroactive change after January closed
+      let view = closingView({ months, ...state, current: live })
+      expect(view.months[1].adjustments).toEqual([{ fromMonth: '2026-01', deltas: { r: 10 } }])
+      expect(total(view)).toBe(liveTotal())
+      state = closeThrough({ months, ...state, current: live, month: '2026-02' })
+      expect(state.frozen['2026-02']).toEqual({ r: 60 }) // February froze with the absorbed adjustment
+      view = closingView({ months, ...state, current: live })
+      expect(view.months[2].adjustments).toEqual([]) // §37 contract re-reported +10 (Jan) and −10 (Feb) here
+      expect(total(view)).toBe(liveTotal())
+      live['2026-02'] = { r: 45 } // a new change to February, now closed
+      view = closingView({ months, ...state, current: live })
+      expect(view.months[2].adjustments).toEqual([{ fromMonth: '2026-02', deltas: { r: -5 } }])
+      expect(view.months.slice(0, 2).map((m) => m.figures.r)).toEqual([100, 60]) // closed months never move
+      expect(total(view)).toBe(liveTotal())
+      // Reprocessing: the same inputs always give the same records and view.
+      expect(closeThrough({ months, ...state, current: live, month: '2026-03' })).toEqual(closeThrough({ months, ...state, current: live, month: '2026-03' }))
+    })
+
+    it('closing out of order or twice is refused', () => {
+      const months = ['2026-01', '2026-02', '2026-03']
+      const current = { '2026-01': { r: 1 }, '2026-02': { r: 2 }, '2026-03': { r: 3 } }
+      expect(() => closeThrough({ months, closedThrough: null, frozen: {}, current, month: '2026-02' })).toThrow('2026-01')
+      const s1 = closeThrough({ months, closedThrough: null, frozen: {}, current, month: '2026-01' })
+      expect(() => closeThrough({ months, ...s1, current, month: '2026-01' })).toThrow('2026-02')
+    })
   })
 })
