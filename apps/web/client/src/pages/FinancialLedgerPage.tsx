@@ -37,7 +37,7 @@ export function settlementPreview(amountCents: number, feeText: string) {
 
 /** True only when every total and every document check of the reconciliation is clean. */
 export function reconciliationClean(r: LedgerReconciliation) {
-  return r.status === "MATCHED" && r.totals.CHARGES.matches && r.totals.POS.matches && r.checks.every(c => c.count === 0);
+  return r.status === "MATCHED" && r.totals.CHARGES.matches && r.totals.POS.matches && r.checks.every(c => c.count === 0) && r.byMethod.every(m => m.matches) && r.byCurrencyCompare.every(c => c.matches);
 }
 
 /**
@@ -147,6 +147,22 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
               </li>
             ))}
           </ul>
+          {r.byMethod.some(m => !m.matches) || r.byCurrencyCompare.some(c => !c.matches) ? (
+            <ul aria-label="Divergências por forma de pagamento e moeda" className="space-y-1 text-sm">
+              {r.byMethod.filter(m => !m.matches).map(m => (
+                <li key={`${m.origin}-${m.method}`} className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-2 text-[var(--danger)]">
+                  <span className="min-w-0 break-words">{originLabel[m.origin]} · {methodLabel[m.method as keyof typeof methodLabel] ?? m.method}</span>
+                  <span className="tabular-nums">{money(m.legacy.receivedCents)} ≠ {money(m.ledger.receivedCents)} · −{money(m.legacy.refundedCents)} ≠ −{money(m.ledger.refundedCents)}</span>
+                </li>
+              ))}
+              {r.byCurrencyCompare.filter(c => !c.matches).map(c => (
+                <li key={`cur-${c.currency}`} className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-2 text-[var(--danger)]">
+                  <span className="min-w-0 break-words">Moeda {c.currency}</span>
+                  <span className="tabular-nums">{money(c.legacy.receivedCents, c.currency)} ≠ {money(c.ledger.receivedCents, c.currency)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <ul aria-label="Verificações por documento" className="space-y-1 text-sm">
             {r.checks.map(c => (
               <li key={c.check} className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-2">

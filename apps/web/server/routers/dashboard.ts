@@ -149,6 +149,8 @@ const dashboardMetricsSchema = z
     weeklyRevenueInCents: nonnegativeInteger,
     refundedWeeklyAmountInCents: z.number().int().optional(),
     netWeeklyRevenueInCents: z.number().int().optional(),
+    // §29: POS receipts included in revenue, with their own share (net of confirmed refunds).
+    posNetWeeklyRevenueInCents: z.number().int().optional(),
     paymentsReceivedCount: nonnegativeInteger,
     comparison: z
       .object({
@@ -167,6 +169,7 @@ const dashboardMetricsSchema = z
     riskTickets: nonnegativeInteger,
     totalRevenueInCents: nonnegativeInteger,
     paidRevenueInCents: nonnegativeInteger,
+    posNetRevenueInCents: z.number().int().optional(),
     pendingRevenueInCents: nonnegativeInteger,
     governance: z
       .object({

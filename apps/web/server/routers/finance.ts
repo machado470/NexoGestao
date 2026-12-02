@@ -527,10 +527,12 @@ export const financeRouter = router({
         nexoFetch<unknown>(ctx, `/finance/overview`, { method: "GET" }),
         nexoFetch<unknown>(ctx, `/finance/charges/revenue-by-month`, { method: "GET" }),
       ]);
-      const month = new Date().toISOString().slice(0, 7);
+      const total = unwrapNexoApiResponse(overview) as { currentMonth?: string };
+      // §29: the organization's current month (from the API); UTC only as a fallback for older API responses.
+      const month = typeof total?.currentMonth === "string" ? total.currentMonth : new Date().toISOString().slice(0, 7);
       const list = unwrapNexoApiResponse(months) as Array<{ month: string }>;
       return receivedByOriginSchema.parse({
-        total: unwrapNexoApiResponse(overview),
+        total,
         currentMonth: Array.isArray(list) ? list.find((m) => m.month === month) ?? null : null,
       });
     }),

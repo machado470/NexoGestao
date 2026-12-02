@@ -41,6 +41,10 @@ export const ledgerReconciliationSchema = z.object({
   }),
   checks: z.array(z.object({ check: z.string(), count: z.number().int().min(0), sample: z.array(z.string()) })),
   byCurrency: z.array(z.object({ currency: z.string(), receivedCents: signed, refundedCents: signed })),
+  byMethod: z
+    .array(z.object({ origin: z.enum(["CHARGES", "POS"]), method: z.string(), legacy: totalsPair, ledger: totalsPair, matches: z.boolean() }))
+    .default([]),
+  byCurrencyCompare: z.array(z.object({ currency: z.string(), legacy: totalsPair, ledger: totalsPair, matches: z.boolean() })).default([]),
   policy: z.string(),
 });
 export type LedgerReconciliation = z.infer<typeof ledgerReconciliationSchema>;

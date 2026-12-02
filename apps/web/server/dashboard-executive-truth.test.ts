@@ -92,6 +92,15 @@ describe("Dashboard BFF executive truth", () => {
     }
   });
 
+  it("aceita a parcela do PDV na receita (§29) e continua rejeitando campos desconhecidos", async () => {
+    const withPos = { ...validKpis, posNetWeeklyRevenueInCents: 1500, posNetRevenueInCents: -15 };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(withPos), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...withPos, invented: 1 }), { status: 200 }));
+    await expect(caller().dashboard.kpis()).resolves.toMatchObject({ posNetWeeklyRevenueInCents: 1500, posNetRevenueInCents: -15 });
+    await expect(caller().dashboard.kpis()).rejects.toBeDefined();
+  });
+
   it("normaliza o envelope real da API sem transformar zeros oficiais", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(

@@ -32,6 +32,13 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     fetch.mockResolvedValue(recon);
     expect((await admin.reconciliation({ month: "2026-12" })).status).toBe("DIVERGED");
     expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/reconciliation?month=2026-12");
+    // §29: a comparação por forma de pagamento e moeda chega à tela (antes era descartada pelo schema).
+    const byMethod = [{ origin: "POS", method: "CARD", legacy: pair, ledger: { receivedCents: 0, refundedCents: 0 }, matches: false }];
+    const byCurrencyCompare = [{ currency: "BRL", legacy: pair, ledger: pair, matches: true }];
+    fetch.mockResolvedValue({ ...recon, byMethod, byCurrencyCompare });
+    expect(await admin.reconciliation({})).toMatchObject({ byMethod, byCurrencyCompare });
+    fetch.mockResolvedValue(recon);
+    expect(await admin.reconciliation({})).toMatchObject({ byMethod: [], byCurrencyCompare: [] });
     fetch.mockResolvedValue({ ...recon, status: "PARTIAL" });
     await expect(admin.reconciliation({})).rejects.toThrow();
     await expect(admin.reconciliation({ month: "2026-13" })).rejects.toThrow();
