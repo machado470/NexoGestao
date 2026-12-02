@@ -1,7 +1,7 @@
 ---
 status: current
 owner: nexogestao
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 scope: "E0 do Plano Mestre v2.1 §10 — baseline executada, matriz ECOM-01–22 e primeiro lote E1/E3"
 ---
 
@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 01/12/2026, após os lotes até a §28: ADR 0005 fase 2 — razão de recebimentos)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §29: auditoria financeira ponta a ponta)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,14 +54,14 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **razão de recebimentos em 01/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
+| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **reembolsos e estornos em 01/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
+| ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -1269,4 +1269,52 @@ bancos em uso. Para reativar, recriar os triggers e rodar `nexo_ledger_backfill(
 | API (PostgreSQL 55439) | 260 suítes, 2171 testes (antes 259/2165) |
 | Web | 168 arquivos, 1559 testes (antes 1551) |
 | Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções (após o ajuste do fixture) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 29. Auditoria financeira ponta a ponta e endurecimento (02/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `2a9f657` (PR #1260). Sem migração nova (122 no total).
+Relatório completo, com classificação P0–P3, evidências, riscos e critérios de prontidão:
+[2026-12-02-auditoria-financeira-e2e.md](2026-12-02-auditoria-financeira-e2e.md).
+
+### Resultado
+
+| Severidade | Encontrados | Corrigidos | Abertos |
+|---|---|---|---|
+| P0 | 0 | — | 0 |
+| P1 | 1 | 1 | 0 |
+| P2 | 6 | 6 | 0 |
+| P3 (riscos documentados) | 6 | — | 6 |
+
+### Correções (todas com teste de regressão)
+
+| ID | Sev. | Correção |
+|---|---|---|
+| D6 | P1 | Centro do cliente voltava "Não foi possível carregar" para qualquer cliente com cobrança: o contrato estrito do BFF não conhecia `Charge.salesOrderId` (desde ECOM-13) |
+| D1 | P2 | Devolução unidade a unidade creditava R$ 9,96 de R$ 9,98 pagos: crédito acumulado por linha e resíduo do desconto na última devolução |
+| D2 | P2 | Receita por mês (documentos, razão e PDV) agrupada no fuso da empresa, não em UTC |
+| D3 | P2 | Total gasto pelo cliente inclui compras no PDV (recebido − reembolsos confirmados) |
+| D4 | P2 | Painel executivo inclui o PDV; gráfico de 12 meses por data de pagamento/estorno no fuso da empresa |
+| D5 | P2 | "Recebidos por origem" usa o mês corrente da empresa (API), não o mês UTC do BFF |
+| D7 | P2 | Conciliação compara também por forma de pagamento e moeda (erros que se compensam bloqueiam a troca dos KPIs); a tela lista as divergências |
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `financial-audit.postgres.spec.ts`: O.S., pedido de venda, venda anônima no PDV com desconto e pagamento misto, devoluções em partes, reembolsos (dinheiro da sessão aberta, cartão pendente → confirmado), excesso recusado, estorno de suprimento, fechamento de caixa, liquidação com e sem taxa, conciliação por empresa/moeda/forma/período, troca dos KPIs com valores idênticos (inclusive após a troca), fuso, total gasto e painel, concorrência, replays e isolamento entre empresas | 8/8 (3 execuções) |
+| Migração com histórico (banco isolado: dados do `nexo_dev` + 24 meses fictícios, 240 pagamentos, 40 estornos, 10 reversões) | 311 entradas de backfill, MATCHED no histórico e nos 25 meses ([JSON](evidencias-auditoria-financeira/conciliacao-mensal.json)) |
+| Rollback e reativação ([rollback](evidencias-auditoria-financeira/rollback-razao.sql), [reativação](evidencias-auditoria-financeira/reativar-razao.sql)) | Pagamento durante o rollback → DIVERGED e troca bloqueada; reativação completa 1 entrada → MATCHED; guardas ativas; backfill repetido 0 ([ciclo](evidencias-auditoria-financeira/ciclo-rollback.json)) |
+| Navegador (`nexo_dev`): painel executivo, Financeiro, razão, PDV e centro do cliente | 60 combinações (5 telas × 6 larguras × 2 temas): 0 px de rolagem horizontal, tema correto, sem erros de console após a correção D6. Painel "Recebido na semana" R$ 514,10 = Financeiro (R$ 428,60 cobranças + R$ 85,50 PDV); total gasto do cliente R$ 485,30 = R$ 428,60 + R$ 56,70 do PDV (conferido em SQL) ([valores](evidencias-auditoria-financeira/valores-exibidos-lote29.json), [responsividade](evidencias-auditoria-financeira/responsividade-lote29.json), [cliente](evidencias-auditoria-financeira/cliente-dark-1440.jpg), [painel](evidencias-auditoria-financeira/painel-executivo-light-390.jpg)) |
+
+### Validação final do lote (02/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 122 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| Conciliação (agora também por forma e moeda) dos bancos locais | `nexo_dev` 1/1 e `postgres` 40/40 MATCHED |
+| API (PostgreSQL 55439) | 261 suítes, 2179 testes (antes 260/2171) |
+| Web | 168 arquivos, 1562 testes (antes 1559) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |

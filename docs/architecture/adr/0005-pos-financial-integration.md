@@ -56,6 +56,13 @@ supersedes:
 Não fazem parte da fase 2: integração com adquirentes/bancos (extratos automáticos), taxas de reembolso, migração dos
 indicadores do dashboard executivo e do total gasto por cliente (continuam pelos documentos), e liquidação de estornos.
 
+**Auditoria ponta a ponta (§29, 02/12/2026):** sem P0; a conciliação passou a comparar também por forma de pagamento e
+moeda (MATCHED exige todas as dimensões); receita mensal no fuso da empresa em documentos, razão e PDV; painel executivo e
+total gasto pelo cliente incluem o PDV (ainda pelos documentos, coincidindo com o razão sob conciliação MATCHED).
+Rollback sem perda e reativação ensaiados com histórico; scripts em
+[`evidencias-auditoria-financeira/`](../../audits/2026/evidencias-auditoria-financeira/) e detalhes no
+[relatório](../../audits/2026/2026-12-02-auditoria-financeira-e2e.md).
+
 ## Contexto
 
 O PDV nativo (ECOM-20, matriz §25–§26) registra cada venda presencial como pedido de venda `channel = 'POS'`, expedido

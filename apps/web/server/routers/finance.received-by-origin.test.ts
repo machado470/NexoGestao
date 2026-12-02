@@ -34,4 +34,13 @@ describe("finance received by origin (ADR 0005 phase 1)", () => {
     fetch.mockImplementation(async (_ctx: any, path: string) => (path === "/finance/overview" ? { ok: true, data: overview } : { ok: true, data: [] }));
     expect((await financeRouter.createCaller(context).charges.receivedByOrigin()).currentMonth).toBeNull();
   });
+
+  it("uses the organization's current month returned by the API (§29)", async () => {
+    fetch.mockImplementation(async (_ctx: any, path: string) =>
+      path === "/finance/overview"
+        ? { ok: true, data: { ...overview, currentMonth: "2026-11" } }
+        : { ok: true, data: [{ month: "2026-11", amountCents: 1, refundedAmountCents: 0, netAmountCents: 1, posAmountCents: 0, posRefundedAmountCents: 0, posNetAmountCents: 0, totalNetAmountCents: 1 }, { month: "2026-12", amountCents: 9, refundedAmountCents: 0, netAmountCents: 9, posAmountCents: 0, posRefundedAmountCents: 0, posNetAmountCents: 0, totalNetAmountCents: 9 }] }
+    );
+    expect((await financeRouter.createCaller(context).charges.receivedByOrigin()).currentMonth).toMatchObject({ month: "2026-11", totalNetAmountCents: 1 });
+  });
 });

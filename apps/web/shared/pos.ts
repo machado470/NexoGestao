@@ -219,6 +219,8 @@ export const receivedByOriginSchema = z.object({
     totalReceivedAmountCents: signedCents,
     // ADR 0005 fase 2: fonte dos KPIs (documentos ou razão, após conciliação).
     kpiSource: z.enum(["LEGACY", "LEDGER"]).default("LEGACY"),
+    // §29: current month in the organization's timezone (same bucketing as revenue by month).
+    currentMonth: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   }),
   currentMonth: z
     .object({

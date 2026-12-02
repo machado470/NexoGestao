@@ -35,10 +35,10 @@ export async function ledgerTotals(db: Db, orgId: string, period?: Period): Prom
   return totals
 }
 
-/** Per UTC month (same bucketing as the existing revenue-by-month report). */
-export async function ledgerByMonth(db: Db, orgId: string) {
+/** Per month in the organization's timezone (§29; UTC when the timezone is unknown). */
+export async function ledgerByMonth(db: Db, orgId: string, timeZone = 'UTC') {
   const rows = await db.$queryRaw<Array<{ month: string; origin: 'CHARGES' | 'POS'; received: bigint; refunded: bigint }>>(Prisma.sql`
-    SELECT to_char(e."occurredAt", 'YYYY-MM') AS month, e.origin::text AS origin,
+    SELECT to_char((e."occurredAt" AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone}, 'YYYY-MM') AS month, e.origin::text AS origin,
            COALESCE(SUM(CASE WHEN e.kind = 'RECEIPT' THEN e."amountCents" ELSE 0 END), 0)::bigint AS received,
            COALESCE(SUM(CASE WHEN e.kind = 'REFUND' THEN e."amountCents" WHEN e.kind = 'REFUND_REVERSAL' THEN -e."amountCents" ELSE 0 END), 0)::bigint AS refunded
     FROM "FinancialReceiptEntry" e WHERE e."orgId" = ${orgId}
@@ -58,4 +58,21 @@ export async function ledgerByMonth(db: Db, orgId: string) {
 export async function kpiSource(db: Partial<Pick<PrismaService, 'financialLedgerSetting'>>, orgId: string): Promise<'LEGACY' | 'LEDGER'> {
   const setting = await db.financialLedgerSetting?.findUnique({ where: { orgId }, select: { kpiSource: true } })
   return setting?.kpiSource ?? 'LEGACY'
+}
+
+/** Organization timezone validated by Intl (falls back to UTC), and its "YYYY-MM" for an instant. */
+export function safeTimeZone(timeZone: string | null | undefined) {
+  try {
+    if (timeZone) {
+      new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(0))
+      return timeZone
+    }
+  } catch {
+    /* invalid IANA name */
+  }
+  return 'UTC'
+}
+export function monthIn(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).formatToParts(date)
+  return `${parts.find((p) => p.type === 'year')!.value}-${parts.find((p) => p.type === 'month')!.value}`
 }

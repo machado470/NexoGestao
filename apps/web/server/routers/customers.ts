@@ -119,6 +119,7 @@ const workspaceChargeSchema = z
     customerId: z.string().uuid(),
     idempotencyKey: z.string().nullable(),
     serviceOrderId: optionalId,
+    salesOrderId: optionalId.optional(),
     amountCents: z.number().int(),
     currency: z.string(),
     status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),

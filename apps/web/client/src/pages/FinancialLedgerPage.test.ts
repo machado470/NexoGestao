@@ -10,9 +10,14 @@ describe("financial ledger page helpers (ADR 0005 phase 2)", () => {
   });
   it("allows the KPI switch only with a clean reconciliation", () => {
     const pair = { receivedCents: 1, refundedCents: 0 };
-    const ok = { status: "MATCHED", scope: { month: null }, generatedAt: "x", totals: { CHARGES: { legacy: pair, ledger: pair, matches: true }, POS: { legacy: pair, ledger: pair, matches: true } }, checks: [{ check: "X", count: 0, sample: [] }], byCurrency: [], policy: "" } as any;
+    const ok = { status: "MATCHED", scope: { month: null }, generatedAt: "x", totals: { CHARGES: { legacy: pair, ledger: pair, matches: true }, POS: { legacy: pair, ledger: pair, matches: true } }, checks: [{ check: "X", count: 0, sample: [] }], byCurrency: [], byMethod: [], byCurrencyCompare: [], policy: "" } as any;
     expect(reconciliationClean(ok)).toBe(true);
     expect(reconciliationClean({ ...ok, checks: [{ check: "X", count: 1, sample: ["a"] }] })).toBe(false);
     expect(reconciliationClean({ ...ok, status: "DIVERGED" })).toBe(false);
+    // §29: totais iguais não bastam — forma de pagamento ou moeda divergente também bloqueia a troca.
+    const other = { receivedCents: 0, refundedCents: 0 };
+    expect(reconciliationClean({ ...ok, byMethod: [{ origin: "POS", method: "CARD", legacy: pair, ledger: other, matches: false }] })).toBe(false);
+    expect(reconciliationClean({ ...ok, byCurrencyCompare: [{ currency: "BRL", legacy: pair, ledger: other, matches: false }] })).toBe(false);
+    expect(reconciliationClean({ ...ok, byMethod: [{ origin: "POS", method: "CARD", legacy: pair, ledger: pair, matches: true }] })).toBe(true);
   });
 });

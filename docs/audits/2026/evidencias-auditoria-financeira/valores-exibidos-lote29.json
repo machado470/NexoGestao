@@ -1,0 +1,61 @@
+{
+ "valoresExibidos": {
+  "painel": [
+   "R$ 514,10",
+   "R$ 0,00",
+   "R$ 0",
+   "R$ 150",
+   "R$ 300",
+   "R$ 450",
+   "R$ 600"
+  ],
+  "financeiro": [
+   "Recebidos por origem",
+   "Cobranças (líquido de estornos)",
+   "R$ 428,60",
+   "PDV — vendas no caixa (líquido de reembolsos confirmados)",
+   "R$ 85,50",
+   "Total recebido",
+   "R$ 514,10",
+   "Mês 2026-12: cobranças + PDV",
+   "R$ 0,00 + R$ 85,50 = R$ 85,50",
+   "Vendas do PDV são recebidas no caixa e nunca geram cobrança, por isso não há dupla contagem. Fonte dos valores: razão de recebimentos (conciliado)."
+  ],
+  "razao": [
+   "Conciliação paralela",
+   "Escopo",
+   "Todo o histórico",
+   "Conciliar novamente",
+   "Conciliado: documentos e razão conferem.",
+   "Cobranças",
+   "Confere",
+   "Documentos",
+   "R$ 428,60 · −R$ 0,00",
+   "Razão",
+   "R$ 428,60 · −R$ 0,00",
+   "PDV (caixa)",
+   "Confere",
+   "Documentos",
+   "R$ 236,70 · −R$ 151,20",
+   "Razão",
+   "R$ 236,70 · −R$ 151,20",
+   "Pagamentos de cobrança sem entrada no razão",
+   "0",
+   "Estornos de cobrança sem entrada",
+   "0",
+   "Reversões de estorno sem entrada",
+   "0",
+   "Pagamentos do PDV sem entrada"
+  ],
+  "totalGasto": [
+   "Total gasto",
+   "R$ 485,30",
+   "Pagamentos registrados"
+  ]
+ },
+ "combinacoes": 60,
+ "rolagemHorizontal": [],
+ "temaIncorreto": 0,
+ "errosDeConsole": [],
+ "observacao": "loaded=false em painel-executivo >=768 px e cliente <=390 px indica apenas que o seletor de espera achou um elemento oculto (variante móvel do painel; seção Financeiro recolhida no celular); as capturas confirmam as telas carregadas."
+}

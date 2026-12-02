@@ -966,17 +966,33 @@ export class SalesOrdersService {
             throw new ConflictException(`A devolução de ${line.sku} excede as unidades enviadas. Nada foi registrado.`);
           }
         }
+        // §29: credit is cumulative per line (the units returned so far, rounded once), so returning in parts never
+        // loses cents; when the whole order has come back, the last return receives the order-level remainder and the
+        // credits of all returns add up exactly to what was charged for the goods (subtotal − discount).
+        const returnedSoFar = new Map(orderLines.map((l) => [l.id, l.returnedQuantity]));
         const lines = input.lines.map((l) => {
           const line = byLine.get(l.orderLineId)!;
+          const before = returnedSoFar.get(line.id)!;
+          returnedSoFar.set(line.id, before + l.quantity);
           return {
             orgId,
             orderLineId: line.id,
             productId: line.productId,
             quantity: l.quantity,
             condition: l.condition,
-            creditCents: returnCreditCents(line.unitPriceCents, l.quantity, order.subtotalCents, order.discountCents),
+            creditCents:
+              returnCreditCents(line.unitPriceCents, before + l.quantity, order.subtotalCents, order.discountCents) -
+              returnCreditCents(line.unitPriceCents, before, order.subtotalCents, order.discountCents),
           };
         });
+        const pendingUnits = await tx.salesOrderLine.count({
+          where: { orgId, salesOrderId: id, returnedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
+        });
+        if (pendingUnits === 0 && lines.length) {
+          const previous = await tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } });
+          const remainder = order.subtotalCents - order.discountCents - (previous._sum.creditCents ?? 0) - lines.reduce((n, l) => n + l.creditCents, 0);
+          if (remainder > 0) lines[lines.length - 1].creditCents += remainder;
+        }
         const creditCents = lines.reduce((sum, l) => sum + l.creditCents, 0);
         const created = await tx.salesReturn.create({
           data: { orgId, salesOrderId: id, entryKey: input.entryKey, reason, creditCents, currency: order.currency, actorUserId },
