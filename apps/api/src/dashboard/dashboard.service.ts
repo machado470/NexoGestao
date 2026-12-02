@@ -1,5 +1,5 @@
 import { BILLABLE_TREATMENTS } from '../common/billing-treatment'
-import { monthIn, safeTimeZone, weekStartsIn } from '../common/finance/receipt-ledger'
+import { monthIn, safeTimeZone, weekStartsIn, dayBoundsIn } from '../common/finance/receipt-ledger'
 import { receiptsAuthority, receiptsAuthorityByMonth, organizationCurrency } from '../common/finance/receipts-authority'
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
@@ -277,10 +277,11 @@ export class DashboardService {
 
   private async fetchAlerts(orgId: string) {
     const now = new Date()
-    const todayStart = new Date(now)
-    todayStart.setHours(0, 0, 0, 0)
-    const todayEnd = new Date(now)
-    todayEnd.setHours(23, 59, 59, 999)
+    // §31: "today" is the organization's calendar day (it followed the server's timezone), [start, end).
+    const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
+    const today = dayBoundsIn(now, safeTimeZone(org?.timezone))
+    const todayStart = today.start
+    const todayEnd = new Date(today.end.getTime() - 1)
     const unconfirmedAppointmentWindowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000)
 
     const [

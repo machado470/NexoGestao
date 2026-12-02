@@ -218,6 +218,26 @@ describe('DashboardService', () => {
       expect(result).toHaveProperty('operationalQueue')
     })
 
+    it('§31: "hoje" dos alertas é o dia do fuso da empresa, não o do servidor', async () => {
+      const { dayBoundsIn } = jest.requireActual('../common/finance/receipt-ledger')
+      ;(mockPrisma as any).organization = { findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Tokyo' }) }
+      try {
+        mockPrisma.serviceOrder.findMany.mockResolvedValue([])
+        mockPrisma.charge.findMany.mockResolvedValue([])
+        mockPrisma.appointment.findMany.mockResolvedValue([])
+        mockPrisma.customer.findMany.mockResolvedValue([])
+        await service.getAlerts('org-tz')
+        const today = dayBoundsIn(new Date(), 'Asia/Tokyo')
+        const todayQuery = mockPrisma.appointment.findMany.mock.calls[0][0]
+        expect(todayQuery.where.startsAt).toEqual({ gte: today.start, lte: new Date(today.end.getTime() - 1) })
+        // Tokyo midnight is 15:00 UTC — never the server's 00:00.
+        expect(today.start.getUTCHours()).toBe(15)
+        expect((mockPrisma as any).organization.findUnique).toHaveBeenCalledWith({ where: { id: 'org-tz' }, select: { timezone: true } })
+      } finally {
+        delete (mockPrisma as any).organization
+      }
+    })
+
     it('deve expor fila transversal leve com itens reais, prioridade explícita e tenant isolado', async () => {
       const startsAt = new Date('2026-05-31T10:00:00Z')
       const lastMessageAt = new Date('2026-05-30T08:00:00Z')
