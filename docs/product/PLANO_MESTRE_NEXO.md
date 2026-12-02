@@ -595,6 +595,27 @@ Validação após o último commit de código: lint, typecheck, build, 122 migra
 
 Próximo lote recomendado (§30): ler o painel executivo e o total gasto pela chave do razão (com conciliação prévia), alinhar as janelas semanais ao fuso da empresa, alerta de conciliação divergente e de recebimentos não liquidados, exportação CSV do razão e das liquidações para o contador e relatório de caixa por operador/período. Dependem do proprietário: homologação com cópia anonimizada e os critérios de prontidão do relatório, conciliação automática com adquirentes, NFC-e, TEF, modo offline e os demais itens já listados.
 
+PR #1261 mergeada na `main` (`8ea207c`).
+
+**Lote de 02/12/2026 — §30: estabilização financeira e preparação para produção** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §30 da matriz e no [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| R1 — semana no fuso da empresa | Corrigido | Painel executivo: semana de domingo 00:00 local (seguro no horário de verão) |
+| R2 — moedas | Corrigido | Só a moeda da empresa é somada; outras moedas à parte, sem conversão, com aviso na tela |
+| R5 — painel e total gasto pela autoridade (AUD-20) | Validado localmente | Painel, total gasto, Financeiro e resultado mensal leem a fonte escolhida (documentos ou razão) e comparam com a outra em paralelo; valores idênticos nas duas fontes em PostgreSQL real; divergência sinalizada, nunca troca automática |
+| R6 — vendas × recebimentos (AUD-21) | Preservado | Pedido faturado e não pago não altera recebimentos (teste) |
+| Monitor do razão | Validado localmente | Gatilhos de gravação/guarda, conciliação e falhas de gravação; verificação a cada 30 min; alerta e resolução auditados só na mudança de estado; ciclo com os scripts de rollback/reativação ensaiado |
+| Rollback e histórico | Preservado | Fonte dos KPIs volta aos documentos de imediato; scripts versionados; nenhum registro financeiro apagado ou alterado; sem migração nova |
+| R3/R4 — adquirentes | Dependência externa | Conciliação automática de extratos/repasses e taxas de estorno exigem integração e decisão do proprietário |
+| Homologação e produção | Pendente | Checklist pronto; sem merge e sem implantação |
+
+Mudança de semântica: `paidRevenueInCents` do painel passa a ser recebido líquido (antes: valor das cobranças PAID).
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 265 suítes/2202 testes, Web 169 arquivos/1567 testes, conciliação dos bancos locais 41/41 MATCHED; integração real e navegador em andamento.
+
+Próximo lote recomendado (§31): executar o checklist em homologação com cópia anonimizada; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período; janela "hoje" dos alertas do painel no fuso da empresa. Dependem do proprietário: homologação e aprovação visual, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline e os demais itens já listados.
+
 ## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
 
 Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
@@ -630,7 +651,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-17 | Field sem roteirização/offline confirmados | F04/F09; validar demanda e dependências |
 | AUD-18 | Repasses financeiros por empresa não confirmados | F05/F09; ECOM-13, parceiro autorizado |
 | AUD-19 | Gestão completa de contratos não localizada | F04/F09; aproveitar recorrência |
-| AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada |
+| AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada. **§30: leem a autoridade escolhida com conciliação paralela** |
 | AUD-21 | Monitor comercial mede pedidos, não necessariamente recebimentos | ECOM-14/16; rotular conceitos e reconciliar |
 | AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda |
 | AUD-23 | Previsão completa de caixa não localizada | F04/F09; depende de dados e contas a pagar |
@@ -685,7 +706,7 @@ A ordem abaixo organiza dependências dentro das fases 01–09 existentes, sem r
 
 | Onda | Ordem e dependências | Critério de passagem |
 |---|---|---|
-| C0 — Continuidade | Preservar §10.5, PRs ativos, matriz ECOM e ADRs; seguir próximo lote vigente (§29 na base consultada) | HEAD e PRs revalidados; sem duplicidade ou conflito de escopo |
+| C0 — Continuidade | Preservar §10.5, PRs ativos, matriz ECOM e ADRs; seguir próximo lote vigente (§31 após a §30) | HEAD e PRs revalidados; sem duplicidade ou conflito de escopo |
 | C1 — Reconciliação e segurança | Mapear AUD-01–50; priorizar autorização/isolamento, integridade financeira, concorrência, privacidade e backup | Evidências por ID, riscos críticos tratados ou contidos, testes e rollback |
 | C2 — Consolidação interna | Contratos API/BFF, indicadores canônicos, suporte e administração essenciais | Jornadas atuais preservadas, autorização e evidências de homologação |
 | C3 — Experiência e implantação | Menu, dashboard, pendências, busca, onboarding e importações | Aprovação visual, testes responsivos/acessibilidade e migração segura |

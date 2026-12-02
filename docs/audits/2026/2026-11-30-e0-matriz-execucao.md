@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §29: auditoria financeira ponta a ponta)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §30: estabilização financeira e preparação para produção)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,14 +54,14 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
+| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** **Estabilização (§30): painel executivo, total gasto, Financeiro e resultado mensal leem a autoridade escolhida (documentos ou razão) com conciliação paralela; semana no fuso da empresa; moedas nunca somadas; monitor do razão com alertas auditados; checklist de homologação e produção.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
 | ECOM-17 Analítica/publicidade | Bloqueado | Depende de APIs de canal | ECOM-09 |
 | ECOM-18 Rentabilidade/reposição | Parcial — **estoque parado novo em 01/12** | Reposição explicável (§11) e **estoque parado** com classes parado / sem vendas / recém-cadastrado, valor imobilizado com custo conhecido, filtros, CSV e regras exibidas (§22). Faltam margem de contribuição por SKU/canal com taxas, frete e publicidade | ECOM-09 |
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
-| ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
+| ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. §30: recebimentos do PDV lidos pela mesma autoridade financeira (com conciliação paralela) no painel e no total gasto. Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
 | ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
 
@@ -1318,3 +1318,55 @@ Relatório completo, com classificação P0–P3, evidências, riscos e critéri
 | Web | 168 arquivos, 1562 testes (antes 1559) |
 | Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções |
 | Segurança: dependências, `src/auth` | 12 + 167 testes |
+
+## 30. Estabilização financeira e preparação para produção (02/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `8ea207c` (PR #1261). Plano Mestre V2.2. Sem migração
+nova (122 no total). Checklist: [2026-12-02-checklist-homologacao-producao-financeiro.md](2026-12-02-checklist-homologacao-producao-financeiro.md).
+
+### Riscos da auditoria §29
+
+| ID | Situação | Como |
+|---|---|---|
+| R1 | Resolvido | Semana do painel começa no domingo 00:00 do fuso da empresa (`weekStartsIn`/`zonedMidnight`, seguros no horário de verão); a semana anterior comparável usa a mesma regra |
+| R2 | Resolvido | Só a moeda da empresa (`Organization.currency`) é somada no painel, total gasto, visão geral, estatísticas de cobrança, receita por mês e resultado mensal; outras moedas vêm em `otherCurrencies`, sem conversão, e a tela avisa |
+| R3 | Dependência externa | Conciliação automática com extratos/repasses de adquirentes — integração, credenciais e decisão do proprietário |
+| R4 | Dependência externa | Taxas de estorno/chargeback — com a integração de adquirente |
+| R5 | Resolvido | Autoridade financeira única (`receipts-authority`): lê a fonte escolhida em `kpiSource`, lê a outra em paralelo e informa `reconciled`; divergência gera sinal `PARALLEL_DIVERGENCE`, nunca troca automática |
+| R6 | Preservado | Pedido faturado e não pago muda o monitor comercial, não os recebimentos (teste em PostgreSQL real) |
+
+### Entregas
+
+| Item | Detalhe |
+|---|---|
+| Autoridade financeira | Documentos (pagamentos, estornos e reversões de cobrança; pagamentos e reembolsos confirmados do PDV) ou razão, por origem e moeda, para período, cliente ou mês no fuso da empresa |
+| Painel executivo | Recebido na semana, comparação, receita paga, parcela do PDV e gráfico de 12 meses pela autoridade; novo campo `financialAuthority` (fonte, moeda, `reconciled`, outras moedas). **`paidRevenueInCents` passa a ser recebido líquido** (antes: valor das cobranças PAID) |
+| Total gasto pelo cliente | Líquido pela autoridade; campo `spending` com fonte, moeda, `reconciled` e outras moedas |
+| Financeiro e resultado mensal | Visão geral, receita por mês, estatísticas e resultado mensal na moeda da empresa, com `currency`, `otherCurrencies` e `reconciled` |
+| Monitor do razão | `GET /finance/ledger/monitor` (ADMIN/MANAGER) e `POST /finance/ledger/monitor/check` (ADMIN): 8 gatilhos de gravação/guarda, conciliação completa e sinais de falha (`RECORDING_REJECTED`, `IMMUTABLE_VIOLATION`, `PARALLEL_DIVERGENCE`); agendamento a cada 30 min (`DISABLE_LEDGER_MONITOR_SCHEDULE`); `AuditEvent` `LEDGER_MONITOR_ALERT`/`LEDGER_MONITOR_RESOLVED` só na mudança de estado; nunca troca a fonte |
+| Falhas de gravação | O filtro de exceções classifica os erros dos gatilhos do razão e conta por empresa, sem expor o texto na resposta |
+| Web | Seção "Monitoramento do razão" (com "Verificar agora" só para ADMIN), aviso de divergência/outras moedas no painel e em "Recebidos por origem"; contratos do BFF aceitam os novos campos (antes recusariam) |
+| Documentação | Checklist de homologação/produção, relatório §29 (R1–R6), ADR 0005 |
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `financial-stabilization.postgres.spec.ts` (PostgreSQL real): semana no fuso, moeda separada, R6, valores idênticos entre documentos e razão (painel, gráfico, total gasto, visão geral, série mensal) com `reconciled = true`, gatilho desativado → alerta auditado → divergência sinalizada sem troca → reativação + backfill → resolvido, histórico preservado | 5/5 |
+| Ciclo com os scripts versionados em banco isolado (122 migrações do zero) | `rollback-razao.sql` → `RECORDING_DISABLED` (2 de 8 gatilhos) e alerta; pagamento sem entrada → troca bloqueada; `reativar-razao.sql` → OK e resolvido; 2 transições auditadas ([JSON](evidencias-auditoria-financeira/ciclo-monitor-lote30.json)) |
+| Testes unitários | Autoridade (moedas, divergência, mês no fuso), semanas/horário de verão, classificação de falhas, monitor (estados, auditoria, opt-out), filtro de exceções, painel, cliente, resultado mensal; Web: contratos, roteador do monitor, avisos |
+
+### Validação final do lote (02/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `prisma:check`, `pnpm build` | OK |
+| 122 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| Conciliação dos bancos locais | `nexo_dev` 1/1 e `postgres` 40/40 MATCHED |
+| API (PostgreSQL 55439) | 265 suítes, 2202 testes (antes 261/2179) |
+| Web | 169 arquivos, 1567 testes (antes 168/1562) |
+| Integração real, APIs locais paradas antes, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | Em execução (resultado no próximo commit) |
+| Segurança: dependências, `src/auth` | 12 + 167 testes |
+| Navegador | Pendente (próximo commit) |
+
+Resíduo conhecido (fora de R1): a janela "hoje" dos alertas do painel (`fetchAlerts`) ainda usa o fuso do servidor.

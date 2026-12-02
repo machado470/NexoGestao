@@ -1,0 +1,115 @@
+---
+status: current
+owner: nexogestao
+last_reviewed: 2026-12-02
+scope: "§30 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
+---
+
+# Checklist de homologação e prontidão para produção — financeiro (§30, 02/12/2026)
+
+Base: [auditoria financeira ponta a ponta (§29)](2026-12-02-auditoria-financeira-e2e.md), [ADR 0005](../../architecture/adr/0005-pos-financial-integration.md)
+e a §30 da [matriz de execução](2026-11-30-e0-matriz-execucao.md#30-estabilização-financeira-e-preparação-para-produção-02122026).
+Nada aqui é automático: cada passo tem responsável, evidência e critério de bloqueio. **Nenhum passo apaga ou altera
+registros financeiros históricos** (`Payment`, `PaymentRefund`, `PosPayment`, `PosRefund`, `FinancialReceiptEntry`,
+`ReceiptSettlement`, `FinancialLedgerSetting`, `AuditEvent`).
+
+Legenda: ☐ a fazer · **Bloqueia** = não avançar se falhar.
+
+## 0. O que muda em produção com este lote
+
+| Mudança | Efeito visível | Reversível por |
+|---|---|---|
+| Autoridade financeira única (R5): painel executivo, total gasto pelo cliente, Financeiro (visão geral, receita por mês, estatísticas) e resultado mensal leem a fonte escolhida em `FinancialLedgerSetting.kpiSource` (documentos ou razão) | Mesmos números enquanto a conciliação estiver MATCHED; cada leitura compara as duas fontes e informa `reconciled` | Troca da fonte para documentos (tela "Razão e conciliação" ou `POST /finance/ledger/kpi-source`), imediata |
+| Semana do painel no fuso da empresa (R1): domingo 00:00 local | "Recebido na semana" e a comparação com a semana anterior podem mudar nas bordas (até 3 h para São Paulo) | Reverter o commit (sem dados envolvidos) |
+| Moedas (R2): só a moeda da empresa é somada; outras aparecem à parte, sem conversão | Totais deixam de misturar moedas; aviso no painel e no Financeiro quando houver outra moeda | Reverter o commit |
+| `paidRevenueInCents` do painel passa a ser **recebido líquido** (pagamentos − estornos + PDV líquido), antes era o valor de cobranças PAID | Pode diferir do número antigo quando houve estorno ou pagamento parcial | Reverter o commit |
+| Monitor do razão: `GET /finance/ledger/monitor` (ADMIN/MANAGER), `POST /finance/ledger/monitor/check` (ADMIN), verificação a cada 30 min | Seção "Monitoramento do razão"; `AuditEvent` `LEDGER_MONITOR_ALERT`/`LEDGER_MONITOR_RESOLVED` só na mudança de estado; logs `ledger_monitor`/`ledger_signal` | `DISABLE_LEDGER_MONITOR_SCHEDULE=true` desliga só o agendamento |
+
+Sem migração nova (122 no total).
+
+## 1. Pré-homologação (responsável técnico)
+
+| # | Passo | Evidência esperada | Bloqueia |
+|---|---|---|---|
+| 1.1 | ☐ PR revisado e aprovado; CI verde (lint, typecheck, build, API, Web, integração) | Link do CI | **Sim** |
+| 1.2 | ☐ Ambiente de homologação com **cópia anonimizada** da base (sem dados pessoais reais) e Stripe/e-mail/WhatsApp em modo teste ou desativados | Registro da restauração | **Sim** |
+| 1.3 | ☐ Fuso (`Organization.timezone`) e moeda (`Organization.currency`) conferidos para todas as empresas | `SELECT timezone, currency, count(*) FROM "Organization" GROUP BY 1, 2` | **Sim** se houver fuso inválido |
+| 1.4 | ☐ Levantar documentos em moeda diferente da empresa | `SELECT o.id, c.currency, count(*) FROM "Charge" c JOIN "Organization" o ON o.id = c."orgId" WHERE upper(c.currency) <> upper(o.currency) GROUP BY 1, 2` | Não (passam a aparecer à parte) |
+| 1.5 | ☐ Variáveis: `DISABLE_LEDGER_MONITOR_SCHEDULE` **ausente** (monitor ligado) | Config do ambiente | Não |
+
+## 2. Implantação em homologação
+
+| # | Passo | Evidência esperada | Bloqueia |
+|---|---|---|---|
+| 2.1 | ☐ Backup verificado **com restauração testada** imediatamente antes | Hash/tamanho do backup e restauração em banco à parte | **Sim** |
+| 2.2 | ☐ `prisma migrate deploy` (nenhuma migração nova neste lote; confirma 122 aplicadas) e `prisma:check:drift` | Saída sem drift | **Sim** |
+| 2.3 | ☐ Monitor: `GET /finance/ledger/monitor` de uma empresa → `recording.active = true` (8 de 8 gatilhos) | JSON | **Sim** |
+| 2.4 | ☐ Conciliação de **todas** as empresas (histórico e mês a mês, incluindo forma de pagamento e moeda) | Relatório por empresa: MATCHED | **Sim** para a troca da empresa divergente |
+
+## 3. Validação funcional em homologação (dados fictícios criados no próprio ambiente)
+
+| # | Cenário | Resultado esperado | Bloqueia |
+|---|---|---|---|
+| 3.1 | ☐ Pagamento de cobrança (Pix) e venda no PDV (dinheiro + cartão) | Financeiro, painel e razão mostram o mesmo líquido; uma entrada por documento | **Sim** |
+| 3.2 | ☐ Estorno de cobrança e reembolso do PDV (dinheiro e cartão confirmado) | Líquido reduzido nas três telas; nenhum valor negativo indevido | **Sim** |
+| 3.3 | ☐ Pagamento sábado 23:30 no fuso da empresa | Conta na semana que termina naquele sábado (R1) | **Sim** |
+| 3.4 | ☐ Cobrança paga em outra moeda (ex.: USD) numa empresa BRL | Não somada; listada em "outras moedas" no painel, Financeiro e centro do cliente (R2) | **Sim** |
+| 3.5 | ☐ Pedido de venda faturado e **não pago** | Monitor comercial muda; recebimentos não mudam (R6) | **Sim** |
+| 3.6 | ☐ Comparar painel, Financeiro e total gasto antes e depois de trocar a fonte para o razão (amostra de empresas) | Valores idênticos; `reconciled = true` | **Sim** |
+| 3.7 | ☐ Tela "Razão e conciliação": seção de monitoramento, "Verificar agora" (ADMIN), MANAGER sem o botão, STAFF sem acesso | Conforme | Não |
+| 3.8 | ☐ Aprovação visual do proprietário (painel, Financeiro, razão, centro do cliente; celular e desktop; claro/escuro) | Registro da aprovação | **Sim** |
+
+## 4. Ensaio de rollback e de alertas (obrigatório em homologação)
+
+| # | Passo | Resultado esperado |
+|---|---|---|
+| 4.1 | ☐ Trocar a fonte de uma empresa para o razão | `kpiSource = LEDGER`, instantâneo da conciliação guardado |
+| 4.2 | ☐ Executar [rollback-razao.sql](evidencias-auditoria-financeira/rollback-razao.sql) | KPIs em `LEGACY`; entradas preservadas (contagem igual) |
+| 4.3 | ☐ `POST /finance/ledger/monitor/check` (ou aguardar até 30 min) | `RECORDING_DISABLED`; `AuditEvent LEDGER_MONITOR_ALERT`; log `ledger_monitor ... state=RECORDING_DISABLED` |
+| 4.4 | ☐ Registrar um pagamento durante o rollback | Sem entrada no razão; conciliação DIVERGED; troca para o razão **bloqueada** |
+| 4.5 | ☐ Executar [reativar-razao.sql](evidencias-auditoria-financeira/reativar-razao.sql) | Gatilhos recriados; backfill completa as entradas faltantes; MATCHED |
+| 4.6 | ☐ Nova verificação do monitor | `OK`; `AuditEvent LEDGER_MONITOR_RESOLVED` |
+| 4.7 | ☐ Repetir o backfill | 0 inseridas (idempotente) |
+| 4.8 | ☐ Rollback de código (reimplantar a versão anterior) | Sem migração a desfazer; dados intactos |
+
+## 5. Produção
+
+| # | Passo | Bloqueia |
+|---|---|---|
+| 5.1 | ☐ Todos os itens "Bloqueia" das seções 1–4 concluídos e registrados | **Sim** |
+| 5.2 | ☐ Janela definida, responsável de plantão e canal de comunicação | **Sim** |
+| 5.3 | ☐ Backup verificado com restauração testada imediatamente antes | **Sim** |
+| 5.4 | ☐ Implantação; `GET /finance/ledger/monitor` = `OK` para uma amostra de empresas | **Sim** |
+| 5.5 | ☐ Fonte dos KPIs continua `LEGACY` na implantação; troca para o razão **empresa a empresa**, por ADMIN, só com conciliação MATCHED | **Sim** |
+| 5.6 | ☐ Primeiras 24 h: acompanhar `LEDGER_MONITOR_ALERT`, `ledger_signal kind=RECORDING_REJECTED`/`IMMUTABLE_VIOLATION`/`PARALLEL_DIVERGENCE` | — |
+
+## 6. Monitoramento e resposta
+
+| Sinal | Onde | Ação |
+|---|---|---|
+| `RECORDING_DISABLED` | Monitor, `AuditEvent LEDGER_MONITOR_ALERT`, log de erro | Se a fonte for o razão: voltar para documentos; investigar; reativar com o script; conciliar |
+| `DIVERGED` | Monitor (lista as diferenças), alerta auditado | Se a fonte for o razão e a diferença não for explicada: voltar para documentos; nunca editar entradas |
+| `RECORDING_REJECTED` | Contador do monitor (por instância da API), log de erro | O documento não foi gravado (transação desfeita); verificar a operação recusada |
+| `IMMUTABLE_VIOLATION` | Contador, log de erro | Alguém tentou alterar um registro financeiro imutável; investigar a origem |
+| `PARALLEL_DIVERGENCE` | Contador, aviso no painel/Financeiro (`reconciled = false`), log de aviso (1/min por empresa) | Abrir "Razão e conciliação" e verificar |
+
+Os contadores de sinais são por instância da API desde o último início (memória); o estado durável está na conciliação
+e nos `AuditEvent` do monitor. A fonte dos KPIs **nunca** é trocada automaticamente.
+
+## 7. Dependências externas (fora deste lote)
+
+| ID | Dependência | Situação |
+|---|---|---|
+| R3 | Conciliação automática com extratos e repasses de adquirentes | Liquidação manual com referência do extrato; exige integração externa, credenciais e decisão do proprietário |
+| R4 | Taxas de estorno/chargeback cobradas pelo adquirente | Só taxas de recebimentos são registradas; tratar com a integração de adquirente |
+
+Também dependem do proprietário: NFC-e, TEF, modo offline e tratamento contábil das taxas no resultado mensal.
+
+## 8. Rollback e preservação do histórico — resumo
+
+1. **Imediato (sem implantação):** fonte dos KPIs de volta para documentos (tela ou API) — todas as telas passam a ler os
+   documentos; o razão continua sendo gravado e conciliado.
+2. **Gravação do razão:** `rollback-razao.sql` remove só os gatilhos de gravação e as guardas dos documentos; tabelas e
+   entradas ficam como histórico somente leitura. `reativar-razao.sql` recria os gatilhos e completa as entradas.
+3. **Código:** reimplantar a versão anterior; este lote não tem migração.
+4. **Nunca:** apagar ou alterar `FinancialReceiptEntry`, `ReceiptSettlement`, `FinancialLedgerSetting` ou `AuditEvent`.

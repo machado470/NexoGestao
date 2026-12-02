@@ -88,16 +88,16 @@ Banco isolado `mig_hist` (descartado ao final):
 Não apagar `FinancialReceiptEntry`, `ReceiptSettlement` nem `FinancialLedgerSetting` em bancos em uso: o rollback é por
 fonte dos KPIs (imediato, tela/API) e, se indispensável, pelos scripts acima.
 
-## 5. Riscos remanescentes (P3, documentados, sem correção neste lote)
+## 5. Riscos remanescentes (P3) — situação após a §30
 
 | ID | Risco | Mitigação atual / próximo passo |
 |---|---|---|
-| R1 | Janelas **semanais** do painel executivo usam o fuso do servidor (os meses já usam o da empresa) | Diferença de até 3 h nas bordas; alinhar quando o painel ganhar seletor de período |
-| R2 | KPIs legados somam moedas diferentes | A moeda da empresa é fixa hoje; o razão e a conciliação já separam por moeda. Bloquear antes de permitir multimoeda |
-| R3 | Sem conciliação automática com extratos/repasses de adquirentes | Liquidação manual com referência do extrato; exige integração externa e decisão do proprietário |
-| R4 | Taxas só em recebimentos (estornos não liquidam taxa) | Documentado no relatório; tratar com a integração de adquirente |
-| R5 | Painel executivo e total gasto continuam lendo os documentos (não a chave do razão) | Mesmos valores enquanto a conciliação estiver MATCHED (validado no teste de troca); migrar para a chave com conciliação prévia |
-| R6 | Monitor comercial mede pedidos, não recebimentos (AUD-21) | Conceitos rotulados na tela; não misturar com receita |
+| R1 | Janelas **semanais** do painel executivo usam o fuso do servidor (os meses já usam o da empresa) | **Resolvido na §30**: semana de domingo 00:00 no fuso da empresa (`weekStartsIn`, seguro no horário de verão) |
+| R2 | KPIs legados somam moedas diferentes | **Resolvido na §30**: só a moeda da empresa é somada; outras moedas aparecem à parte (`otherCurrencies`), sem conversão |
+| R3 | Sem conciliação automática com extratos/repasses de adquirentes | **Dependência externa** (§30): liquidação manual com referência do extrato; exige integração, credenciais e decisão do proprietário |
+| R4 | Taxas só em recebimentos (estornos não liquidam taxa) | **Dependência externa** (§30): tratar com a integração de adquirente |
+| R5 | Painel executivo e total gasto continuam lendo os documentos (não a chave do razão) | **Resolvido na §30**: todos os KPIs de recebimento leem a autoridade escolhida, com leitura paralela da outra fonte (`reconciled`) e sinal de divergência |
+| R6 | Monitor comercial mede pedidos, não recebimentos (AUD-21) | **Preservado na §30**: pedido faturado e não pago não altera recebimentos (teste em PostgreSQL real) |
 
 ## 6. Validação
 
@@ -123,6 +123,8 @@ Obrigatórios antes de habilitar em produção (nenhum é automático; dependem 
 5. Comparação dos indicadores (Financeiro, painel executivo, total gasto) antes e depois em amostra de empresas.
 6. Scripts de rollback e reativação ensaiados em homologação; responsável e janela definidos.
 7. Monitoramento: alerta para conciliação divergente e para erro de gravação no razão (trigger recusando documento).
+   **Implementado na §30** (monitor do razão, alertas auditados); checklist completo em
+   [2026-12-02-checklist-homologacao-producao-financeiro.md](2026-12-02-checklist-homologacao-producao-financeiro.md).
 8. Aprovação visual das telas afetadas pelo proprietário.
 
 Fora do escopo e ainda dependentes de decisão: conciliação automática com adquirentes, NFC-e, TEF e modo offline.
