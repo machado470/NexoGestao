@@ -10,6 +10,7 @@ export const ledgerOrigin = z.enum(["CHARGES", "POS"]);
 export const ledgerSummarySchema = z.object({
   scope: z.object({ month: z.string().nullable() }),
   kpiSource: z.enum(["LEGACY", "LEDGER"]),
+  feesBasis: z.literal("SETTLEMENT_DATE_WITH_VOID_REVERSAL").optional(),
   rows: z.array(
     z.object({
       origin: ledgerOrigin,
@@ -18,10 +19,14 @@ export const ledgerSummarySchema = z.object({
       receivedCents: cents,
       refundedCents: signed,
       netReceiptsCents: signed,
-      feesCents: cents,
+      // §33: taxas do mês = liquidações do mês − anulações do mês (lançamento inverso); pode ser negativo.
+      feesCents: signed,
       netAfterFeesCents: signed,
-      settledNetCents: cents,
+      settledNetCents: signed,
       settlementsCount: z.number().int().min(0),
+      settlementFeesCents: cents.optional(),
+      voidedFeesCents: cents.optional(),
+      voidedSettlementsCount: z.number().int().min(0).optional(),
       pendingSettlementCents: cents,
       pendingSettlementCount: z.number().int().min(0),
     })

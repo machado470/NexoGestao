@@ -137,4 +137,22 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     fetch.mockResolvedValue({ runs: [{ id, periodKey: "WEEKLY:2026-11-23", kind: "WEEKLY", label: "x", createdAt: "x", attention: true, title: "t", deliveries: { "IN_APP:SENT": 2 }, outbox: { status: "PROCESSED", attempts: 2 } }], pending: [] });
     await expect(manager.reportRuns()).resolves.toMatchObject({ runs: [{ outbox: { attempts: 2 } }] });
   });
+
+  it("§33: summary accepts a month whose fees are only a void reversal, and older APIs without the new fields", async () => {
+    const row = {
+      origin: "CHARGES", currency: "BRL", grossSalesCents: 0, receivedCents: 0, refundedCents: 0, netReceiptsCents: 0,
+      feesCents: -250, netAfterFeesCents: 250, settledNetCents: -9750, settlementsCount: 0, pendingSettlementCents: 0, pendingSettlementCount: 0,
+      settlementFeesCents: 0, voidedFeesCents: 250, voidedSettlementsCount: 1,
+    };
+    fetch.mockResolvedValue({ scope: { month: "2026-12" }, kpiSource: "LEDGER", feesBasis: "SETTLEMENT_DATE_WITH_VOID_REVERSAL", rows: [row], definitions: {} });
+    const summary = await ledgerRouter.createCaller(context("MANAGER")).summary({ month: "2026-12" });
+    expect(summary.rows[0]).toMatchObject({ feesCents: -250, voidedFeesCents: 250 });
+    const { settlementFeesCents, voidedFeesCents, voidedSettlementsCount, ...legacy } = row;
+    void settlementFeesCents; void voidedFeesCents; void voidedSettlementsCount;
+    fetch.mockResolvedValue({ scope: { month: null }, kpiSource: "LEGACY", rows: [{ ...legacy, feesCents: 10, settledNetCents: 90 }], definitions: {} });
+    await expect(ledgerRouter.createCaller(context("ADMIN")).summary({})).resolves.toMatchObject({ rows: [{ feesCents: 10 }] });
+    fetch.mockResolvedValue({ scope: { month: null }, kpiSource: "LEGACY", feesBasis: "OTHER", rows: [], definitions: {} });
+    await expect(ledgerRouter.createCaller(context("ADMIN")).summary({})).rejects.toThrow();
+    await expect(ledgerRouter.createCaller(context("STAFF")).summary({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
 });
