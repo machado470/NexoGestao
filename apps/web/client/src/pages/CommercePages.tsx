@@ -1252,6 +1252,32 @@ export function FinancialHealthPage() {
             </section>
           ))}
         </div>
+        {report.data?.officialResult ? (
+          <section aria-labelledby="health-official" className={`${panel} space-y-2`}>
+            <h2 id="health-official" className="text-lg font-semibold">
+              Resultado oficial do mês · {report.data.officialResult.currency}
+            </h2>
+            <p className={muted}>
+              Mesmo número do Financeiro (resultado depois de taxas):{" "}
+              <strong className="tabular-nums">
+                {money(report.data.officialResult.netMonthlyResultAfterFees, report.data.officialResult.currency)}
+              </strong>
+              . Esta tela é uma visão operacional dos registros.
+            </p>
+            {report.data.differences?.length ? (
+              <ul className="list-disc space-y-1 pl-5 text-sm">
+                {report.data.differences.map(d => (
+                  <li key={d.field} className="min-w-0 break-words">
+                    {d.cause} (aqui: {d.healthCents === null ? "indisponível" : money(d.healthCents, report.data!.officialResult!.currency)}; oficial:{" "}
+                    {money(d.officialCents, report.data!.officialResult!.currency)})
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={muted}>Os números desta tela conferem com o resultado oficial.</p>
+            )}
+          </section>
+        ) : null}
         <Link
           href="/finances"
           className="inline-flex min-h-11 items-center text-sm underline"

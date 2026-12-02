@@ -10,6 +10,7 @@ import {
   alertSettingsInput,
   exportFileSchema,
   ledgerAlertsSchema,
+  retroactiveChangesSchema,
   ledgerExportInput,
   ledgerEntriesInput,
   ledgerEntriesSchema,
@@ -64,6 +65,10 @@ export const ledgerRouter = router({
     .input(ledgerExportInput)
     .query(async ({ ctx, input: { origin: _origin, ...input } }) => exportFileSchema("liquidacoes").parse(await read(ctx, `exports/settlements${qs(input)}`))),
   alerts: financeProcedure.query(async ({ ctx }) => ledgerAlertsSchema.parse(await read(ctx, "alerts"))),
+  // §36 (G2): o que foi registrado no mês e muda meses anteriores (somente leitura).
+  retroactiveChanges: financeProcedure
+    .input(ledgerMonthInput)
+    .query(async ({ ctx, input }) => retroactiveChangesSchema.parse(await read(ctx, `retroactive-changes${qs({ month: input.month })}`))),
   updateAlertSettings: adminOnly
     .input(alertSettingsInput)
     .mutation(async ({ ctx, input }) => ledgerAlertsSchema.parse(await write(ctx, "alerts/settings", input))),

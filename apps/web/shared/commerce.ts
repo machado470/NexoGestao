@@ -223,6 +223,16 @@ export const healthSchema = z.object({
       recordedResultCents: money.nullable(),
     })
   ),
+  // §36 (G3): resultado oficial do mês (autoridade financeira) ao lado da visão operacional, com as diferenças explicadas.
+  officialResult: z.object({
+    month: z.string(), currency, kpiSource: z.string(),
+    totalRevenueMonth: money, refundedAmountMonth: money, totalExpensesMonth: money,
+    netMonthlyResult: money, feesMonth: money, netMonthlyResultAfterFees: money,
+  }).optional(),
+  differences: z.array(z.object({
+    field: z.enum(["received", "refunded", "expenses", "result"]),
+    healthCents: money.nullable(), officialCents: money, cause: z.string(),
+  })).optional(),
 });
 export type Product = z.infer<typeof productSchema>;
 

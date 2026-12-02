@@ -17,7 +17,7 @@ export const PRESENTATION_LABELS: Record<string, string> = {
   ORGANIZATION_SETTINGS_UPDATED: "Configurações da empresa atualizadas",
   APPOINTMENT_CREATED: "Agendamento criado", APPOINTMENT_UPDATED: "Agendamento atualizado", APPOINTMENT_CANCELED: "Agendamento cancelado",
   SERVICE_ORDER_CREATED: "O.S. criada", SERVICE_ORDER_UPDATED: "O.S. atualizada", SERVICE_ORDER_STARTED: "O.S. iniciada", SERVICE_ORDER_DONE: "O.S. concluída",
-  CHARGE_CREATED: "Cobrança criada", CHARGE_UPDATED: "Cobrança atualizada", CHARGE_CANCELED: "Cobrança cancelada", PAYMENT_RECEIVED: "Pagamento recebido", PAYMENT_REFUNDED: "Pagamento estornado", PAYMENT_REFUND_REVERSED: "Estorno revertido",
+  CHARGE_CREATED: "Cobrança criada", CHARGE_UPDATED: "Cobrança atualizada", CHARGE_CANCELED: "Cobrança cancelada", PAYMENT_RECEIVED: "Pagamento recebido", PAYMENT_REFUNDED: "Pagamento estornado", PAYMENT_REFUND_REVERSED: "Estorno revertido", PAYMENT_DISPUTE_OPENED: "Contestação (chargeback) aberta", PAYMENT_DISPUTE_UPDATED: "Contestação (chargeback) atualizada",
   ORGANIZATION_UPDATED: "Organização atualizada", PERSON_UPDATED: "Pessoa atualizada", PERSON_CREATED: "Pessoa cadastrada",
   GOVERNANCE_RUN: "Avaliação de governança", CUSTOMER: "Cliente", SERVICE_ORDER: "Ordem de serviço", APPOINTMENT: "Agendamento",
   CRITICAL: "Crítico", HIGH: "Alto", MEDIUM: "Médio", LOW: "Baixo", INFO: "Informativo", SUCCESS: "Concluído",
