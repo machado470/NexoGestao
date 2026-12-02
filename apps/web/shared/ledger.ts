@@ -249,3 +249,39 @@ export const reportRunsSchema = z.object({
   pending: z.array(z.object({ eventType: z.string(), periodKey: z.string(), status: z.string(), attempts: z.number().int().min(0), createdAt: z.string() })),
 });
 export type ReportRuns = z.infer<typeof reportRunsSchema>;
+
+// §34 — ADR 0006 opção B (aprovada pelo proprietário): resultado do mês depois de taxas como indicador principal,
+// preservando o resultado antes de taxas. Taxas pela data da liquidação; anulação = lançamento inverso no mês da anulação.
+const originFees = z.object({
+  feesCents: signed,
+  settlementFeesCents: cents,
+  voidedFeesCents: cents,
+  settlementsCount: z.number().int().min(0),
+  voidedSettlementsCount: z.number().int().min(0),
+});
+export const monthlyResultInput = z.object({ month: monthInput }).optional();
+export const monthlyResultSchema = z.object({
+  month: z.string(),
+  currency: z.string().length(3),
+  kpiSource: z.enum(["LEGACY", "LEDGER"]),
+  totalRevenueMonth: signed,
+  refundedAmountMonth: signed,
+  netRevenueMonth: signed,
+  totalExpensesMonth: signed,
+  netMonthlyResult: signed,
+  feesMonth: signed,
+  feesBreakdown: z.object({ settlementFeesCents: cents, voidedFeesCents: cents }),
+  feesByOrigin: z.object({ charges: originFees, pos: originFees }),
+  feesOtherCurrencies: z.array(z.object({ currency: z.string().length(3), feesCents: signed })),
+  feesBasis: z.literal("SETTLEMENT_DATE_WITH_VOID_REVERSAL"),
+  netMonthlyResultAfterFees: signed,
+  otherCurrencies: z.array(z.object({ currency: z.string(), receivedCents: signed, refundedCents: signed, netCents: signed })).optional(),
+}).passthrough();
+export type MonthlyResult = z.infer<typeof monthlyResultSchema>;
+
+/** Sinal exibido das taxas (puro, testado): taxa positiva reduz o resultado; negativa (anulações) aumenta. */
+export function feesDisplay(feesCents: number): { sign: "−" | "+" | ""; cents: number; tone: "reduces" | "increases" | "none" } {
+  if (feesCents > 0) return { sign: "−", cents: feesCents, tone: "reduces" };
+  if (feesCents < 0) return { sign: "+", cents: -feesCents, tone: "increases" };
+  return { sign: "", cents: 0, tone: "none" };
+}

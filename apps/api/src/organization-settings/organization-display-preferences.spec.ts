@@ -9,7 +9,7 @@ describe('organization display preferences boundary', () => {
     return { getHandler: () => OrganizationSettingsController.prototype[method], getClass: () => OrganizationSettingsController,
       switchToHttp: () => ({ getRequest: () => ({ user: { role, orgId: 'authenticated-org' } }) }) } as any
   }
-  it.each(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'OPERADOR', 'FINANCEIRO'])('allows %s only the limited preferences route', role => {
+  it.each(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR'])('allows %s only the limited preferences route', role => {
     expect(guard.canActivate(context('getDisplayPreferences', role))).toBe(true)
     if (role !== 'ADMIN') {
       expect(() => guard.canActivate(context('getSettings', role))).toThrow()

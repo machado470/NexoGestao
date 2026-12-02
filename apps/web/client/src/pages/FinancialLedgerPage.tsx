@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { AppPageShell, AppSelect } from "@/components/app-system";
 import { AppPageHeader } from "@/components/internal-page-system";
 import { FormModal } from "@/components/app-modal-system";
-import type { LedgerEntries, LedgerMonitor, LedgerReconciliation } from "@shared/ledger";
+import { feesDisplay, type LedgerEntries, type LedgerMonitor, type LedgerReconciliation } from "@shared/ledger";
 import { moneyInput } from "./posCart";
 import { LedgerAlertsSection, LedgerExportsSection } from "./LedgerReportsSection";
 import { ReportScheduleSection } from "./ReportScheduleSection";
@@ -60,6 +60,7 @@ export function FinancialLedgerPage() {
         Mês
         <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
       </label>
+      {isAdmin ? <MonthlyResultSection month={month} money={money} /> : null}
       <section aria-labelledby="ledger-summary" className={`${panel} space-y-3`}>
         <h2 id="ledger-summary" className="text-lg font-semibold">Resumo do mês</h2>
         {summary.isLoading ? <p role="status">Carregando…</p> : null}
@@ -117,6 +118,66 @@ export const signalLabel = {
 } as const;
 
 /** What the operator should do for a monitor state (pure, tested). */
+/**
+ * §34 — ADR 0006 opção B: resultado do mês depois de taxas como número principal, com o resultado antes de taxas
+ * preservado ao lado. Só ADMIN (mesma regra da API `GET /expenses/monthly-result`).
+ */
+function MonthlyResultSection({ month, money }: { month: string; money: (c: number | null | undefined, cur?: string) => string }) {
+  const result = trpc.expenses.getMonthlyFinancialResult.useQuery({ month }, { retry: false });
+  const r = result.data;
+  const fees = r ? feesDisplay(r.feesMonth) : null;
+  return (
+    <section aria-labelledby="monthly-result" className={`${panel} space-y-3`}>
+      <h2 id="monthly-result" className="text-lg font-semibold">Resultado do mês</h2>
+      {result.isLoading ? <p role="status">Carregando…</p> : null}
+      {result.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o resultado do mês.</p> : null}
+      {r && fees ? (
+        <>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3">
+              <p className="text-sm font-medium">Resultado depois de taxas</p>
+              <p className={`break-words text-2xl font-semibold tabular-nums ${r.netMonthlyResultAfterFees < 0 ? "text-[var(--danger)]" : ""}`} data-testid="monthly-result-after-fees">
+                {money(r.netMonthlyResultAfterFees, r.currency)}
+              </p>
+            </div>
+            <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+              <p className={muted}>Resultado antes de taxas</p>
+              <p className="break-words text-xl font-medium tabular-nums" data-testid="monthly-result-before-fees">{money(r.netMonthlyResult, r.currency)}</p>
+            </div>
+          </div>
+          <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
+            <dt>Recebido</dt><dd>{money(r.totalRevenueMonth, r.currency)}</dd>
+            <dt>Reembolsos/estornos</dt><dd>− {money(r.refundedAmountMonth, r.currency)}</dd>
+            <dt>Despesas</dt><dd>− {money(r.totalExpensesMonth, r.currency)}</dd>
+            <dt className="font-medium">Resultado antes de taxas</dt><dd className="font-medium">{money(r.netMonthlyResult, r.currency)}</dd>
+            {r.feesBreakdown.voidedFeesCents ? (
+              <>
+                <dt>Taxas das liquidações do mês</dt><dd>− {money(r.feesBreakdown.settlementFeesCents, r.currency)}</dd>
+                <dt>Taxas de liquidações anuladas no mês</dt><dd>+ {money(r.feesBreakdown.voidedFeesCents, r.currency)}</dd>
+              </>
+            ) : null}
+            <dt>{r.feesBreakdown.voidedFeesCents ? "Taxas líquidas do mês" : "Taxas de recebimento"}</dt>
+            <dd>{fees.sign ? `${fees.sign} ` : ""}{money(fees.cents, r.currency)}</dd>
+            <dt className="font-medium">Resultado depois de taxas</dt><dd className="font-medium">{money(r.netMonthlyResultAfterFees, r.currency)}</dd>
+          </dl>
+          {fees.tone === "increases" ? (
+            <p className={muted}>As anulações de liquidação deste mês superaram as taxas novas: o resultado depois de taxas ficou maior que o antes de taxas.</p>
+          ) : null}
+          {r.feesOtherCurrencies.length ? (
+            <p className={muted}>
+              Taxas em outras moedas (fora do resultado, sem conversão): {r.feesOtherCurrencies.map(o => money(o.feesCents, o.currency)).join(" · ")}
+            </p>
+          ) : null}
+          <p className={muted}>
+            Taxas pela data da liquidação; uma liquidação anulada depois entra como lançamento inverso no mês da anulação, sem alterar meses anteriores.
+            Recebimentos ainda sem liquidação não têm taxa (veja "Aguardando liquidação").
+          </p>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function monitorAdvice(m: Pick<LedgerMonitor, "state" | "kpiSource">) {
   if (m.state === "RECORDING_DISABLED")
     return m.kpiSource === "LEDGER"

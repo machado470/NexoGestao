@@ -279,4 +279,22 @@ describe("Dashboard BFF executive truth", () => {
     );
     await expect(caller().dashboard.operationalState()).rejects.toBeDefined();
   });
+
+  it("§34: aceita KPIs e alertas sem valores para perfis sem acesso financeiro, sem afrouxar o contrato", async () => {
+    const restrictedKpis = {
+      ...validKpis, weeklyRevenueInCents: null, paymentsReceivedCount: null, pendingPaymentsInCents: null, chargesGenerated: null,
+      totalRevenueInCents: null, paidRevenueInCents: null, pendingRevenueInCents: null,
+      whatsappSignals: { ...validKpis.whatsappSignals, ignoredCharges: null }, financialDataRestricted: true,
+    };
+    const restrictedAlerts = { ...validAlerts, overdueCharges: null, customersWithPending: null, doneOrdersWithoutCharge: null, financialDataRestricted: true };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(restrictedKpis), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(restrictedAlerts), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...restrictedKpis, financialDataRestricted: false }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...validKpis, totalCustomers: null }), { status: 200 }));
+    await expect(caller().dashboard.kpis()).resolves.toMatchObject({ weeklyRevenueInCents: null, financialDataRestricted: true });
+    await expect(caller().dashboard.alerts()).resolves.toMatchObject({ overdueCharges: null, financialDataRestricted: true });
+    await expect(caller().dashboard.kpis()).rejects.toBeDefined(); // only `true` is a valid marker
+    await expect(caller().dashboard.kpis()).rejects.toBeDefined(); // operational counts stay mandatory
+  });
 });

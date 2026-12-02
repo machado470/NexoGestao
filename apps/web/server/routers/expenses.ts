@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, rolesProcedure, router } from "../_core/trpc";
+import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
+import { monthlyResultInput, monthlyResultSchema } from "../../shared/ledger";
 import { nexoFetch } from "../_core/nexoClient";
 
 const zId = z.preprocess(v => (v == null ? v : String(v)), z.string().min(1));
@@ -28,9 +30,11 @@ export const expensesRouter = router({
     .input(z.object({ month: z.string().optional() }).optional())
     .query(async ({ ctx, input }) => nexoFetch(ctx.req, `/expenses/summary${input?.month ? `?month=${input.month}` : ""}`, { method: "GET" })),
 
-  getMonthlyFinancialResult: protectedProcedure
-    .input(z.object({ month: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => nexoFetch(ctx.req, `/expenses/monthly-result${input?.month ? `?month=${input.month}` : ""}`, { method: "GET" })),
+  // §34 — ADR 0006 opção B: resultado antes e depois de taxas. Só ADMIN (igual à API); contrato validado no BFF.
+  getMonthlyFinancialResult: rolesProcedure([])
+    .input(monthlyResultInput)
+    .query(async ({ ctx, input }) =>
+      monthlyResultSchema.parse(unwrapNexoApiResponse(await nexoFetch(ctx.req, `/expenses/monthly-result${input?.month ? `?month=${input.month}` : ""}`, { method: "GET" })))),
 
   updateExpense: protectedProcedure
     .input(z.object({ id: zId, title: z.string().min(1).optional(), description: z.string().optional(), amount: z.number().positive().optional(), category: expenseCategoryEnum.optional(), type: expenseTypeEnum.optional(), recurrence: recurrenceEnum.optional(), occurredAt: z.coerce.date().optional(), dueDay: z.number().int().min(1).max(31).optional(), isActive: z.boolean().optional(), notes: z.string().optional() }))

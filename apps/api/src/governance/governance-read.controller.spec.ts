@@ -18,11 +18,17 @@ class TestJwtGuard implements CanActivate {
   }
 }
 
-const roles = ['ADMIN', 'OPERADOR', 'FINANCEIRO', 'MANAGER', 'STAFF', 'VIEWER']
+const roles = ['ADMIN', 'MANAGER', 'STAFF', 'VIEWER']
 
 describe('GovernanceReadController operational-state authorization', () => {
   let app: INestApplication
-  const read = { getOperationalState: jest.fn().mockResolvedValue({ state: 'ok' }) }
+  const read = {
+    getOperationalState: jest.fn().mockResolvedValue({ state: 'ok' }),
+    getSummary: jest.fn().mockResolvedValue({ ok: true }),
+    listRuns: jest.fn().mockResolvedValue([]),
+    getLatestRun: jest.fn().mockResolvedValue(null),
+    getAutoScore: jest.fn().mockResolvedValue({ score: null }),
+  }
   const prisma = { user: { findFirst: jest.fn(({ where }) => Promise.resolve(where.id === 'active-user' ? { id: where.id } : null)) } }
 
   beforeAll(async () => {
@@ -48,5 +54,32 @@ describe('GovernanceReadController operational-state authorization', () => {
     await request(app.getHttpServer()).get('/governance/operational-state?orgId=org-b').set('x-test-role', role).expect(200)
     expect(read.getOperationalState).toHaveBeenCalledWith('org-a')
     expect(read.getOperationalState).not.toHaveBeenCalledWith('org-b')
+  })
+
+  // §34 — summary/runs/latest/auto-score had only the JWT guard (any session, CONTRACTOR and deactivated users included).
+  const reads = ['/governance/summary', '/governance/runs', '/governance/runs/latest', '/governance/auto-score']
+  it.each([['ADMIN', 200], ['MANAGER', 200], ['VIEWER', 200], ['STAFF', 403], ['CONTRACTOR', 403], ['OPERADOR', 403], ['FINANCEIRO', 403]])(
+    'leituras de governança para %s → %s (como a permissão governance:read da web)', async (role, status) => {
+      for (const path of reads) await request(app.getHttpServer()).get(path + '?orgId=org-b').set('x-test-role', role as string).expect(status as number)
+      const calls = [read.getSummary, read.listRuns, read.getLatestRun, read.getAutoScore].flatMap((f) => f.mock.calls.map((c: any[]) => c[0]))
+      expect(calls.every((org) => org === 'org-a')).toBe(true)
+      if (status === 403) expect(calls).toEqual([])
+    })
+
+  it('recusa leituras de governança sem sessão ou com usuário inativo, e limita runs a 1–100', async () => {
+    for (const path of reads) {
+      await request(app.getHttpServer()).get(path).expect(401)
+      await request(app.getHttpServer()).get(path).set('x-test-role', 'ADMIN').set('x-test-active', 'false').expect(403)
+    }
+    expect(read.getSummary).not.toHaveBeenCalled()
+    for (const [q, n] of [['999', 100], ['0', 1], ['abc', 20], ['7', 7]] as const) {
+      await request(app.getHttpServer()).get('/governance/runs?limit=' + q).set('x-test-role', 'ADMIN').expect(200)
+      expect(read.listRuns).toHaveBeenLastCalledWith('org-a', n)
+    }
+  })
+
+  it.each(['CONTRACTOR', 'OPERADOR', 'FINANCEIRO'])('recusa %s no estado operacional', async (role) => {
+    await request(app.getHttpServer()).get('/governance/operational-state').set('x-test-role', role).expect(403)
+    expect(read.getOperationalState).not.toHaveBeenCalled()
   })
 })

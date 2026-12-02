@@ -7,9 +7,17 @@ import { DashboardService } from './dashboard.service'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 
 import { User } from '../auth/decorators/user.decorator'
+import { canReadFinance } from '../auth/finance-roles'
+import { redactFinancialAlerts, redactFinancialMetrics } from './financial-redaction'
 
+type SessionUser = { role: string }
+
+/**
+ * §34 — explicit canonical roles (was ADMIN + the former role aliases, i.e. ADMIN/MANAGER/STAFF/VIEWER) and the
+ * active-user check on every route; financial data only for ADMIN/MANAGER. The organization always comes from the session.
+ */
 @Controller('dashboard')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
@@ -18,20 +26,18 @@ export class DashboardController {
    * Retorna métricas operacionais gerais
    */
   @Get('metrics')
-  @UseGuards(ActiveUserGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
-  async getMetrics(@Org() orgId: string) {
-    return this.dashboard.getMetrics(orgId)
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  async getMetrics(@Org() orgId: string, @User() user: SessionUser) {
+    const metrics = await this.dashboard.getMetrics(orgId)
+    return canReadFinance(user?.role) ? metrics : redactFinancialMetrics(metrics)
   }
 
   @Get('history')
-  @UseGuards(ActiveUserGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
-  getHistory(@Org() orgId: string, @User() user: { role: string }, @Query('days') days = '30') {
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  getHistory(@Org() orgId: string, @User() user: SessionUser, @Query('days') days = '30') {
     const period = days === '30' ? 30 : days === '60' ? 60 : days === '90' ? 90 : null
     if (period === null) throw new BadRequestException('Período inválido')
-    const includeFinance = ['ADMIN', 'MANAGER', 'FINANCEIRO'].includes(user.role)
-    return this.dashboard.getHistory(orgId, period, includeFinance)
+    return this.dashboard.getHistory(orgId, period, canReadFinance(user?.role))
   }
 
   /**
@@ -39,15 +45,15 @@ export class DashboardController {
    * Retorna alertas operacionais: ordens atrasadas, cobranças vencidas, serviços do dia
    */
   @Get('alerts')
-  @UseGuards(ActiveUserGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
-  async getAlerts(@Org() orgId: string) {
-    return this.dashboard.getAlerts(orgId)
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  async getAlerts(@Org() orgId: string, @User() user: SessionUser) {
+    const alerts = await this.dashboard.getAlerts(orgId)
+    return canReadFinance(user?.role) ? alerts : redactFinancialAlerts(alerts)
   }
 
+  // Volumes only (no amounts): every role that sees the dashboard.
   @Get('executive-pipeline')
-  @UseGuards(ActiveUserGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   async getExecutivePipeline(@Org() orgId: string) {
     return this.dashboard.getExecutivePipeline(orgId)
   }

@@ -2,8 +2,6 @@ import { SetMetadata } from '@nestjs/common'
 
 export type AppRole =
   | 'ADMIN'
-  | 'OPERADOR'
-  | 'FINANCEIRO'
   | 'MANAGER'
   | 'STAFF'
   | 'VIEWER'

@@ -2,7 +2,7 @@
 status: current
 owner: nexogestao
 last_reviewed: 2026-12-02
-scope: "§30–§31 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
+scope: "§30–§34 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
 ---
 
 # Checklist de homologação e prontidão para produção — financeiro (§30, 02/12/2026)
@@ -230,4 +230,62 @@ defeito de meses passados volta) e STAFF/VIEWER voltam a ver sinais financeiros.
 Ensaio sintético já executado localmente: [script](evidencias-auditoria-financeira/homologacao-sintetica-lote33.js) e
 [resultado](evidencias-auditoria-financeira/homologacao-sintetica-lote33.json).
 
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 12. §34 — ADR 0006 opção B no resultado mensal e permissões do painel e da governança (adendo)
+
+Sem migração (**124** no total). Nenhum registro financeiro é alterado; a autoridade financeira, o painel executivo e o
+Financeiro não mudam de números. **Substitui o critério C5 e o passo 11.7 da seção 11**: o resultado mensal agora traz
+taxas (decisão do proprietário, [ADR 0006](../../architecture/adr/0006-fees-in-monthly-financial-result.md) opção B).
+
+O que muda:
+
+- **Resultado mensal** (`GET /expenses/monthly-result`, só ADMIN ativo): campos aditivos `feesMonth` (liquidadas no mês −
+  anuladas no mês), `feesBreakdown`, `feesByOrigin` (cobranças/PDV), `feesOtherCurrencies` (à parte), `feesBasis` e
+  `netMonthlyResultAfterFees` = `netMonthlyResult` − `feesMonth`. `netMonthlyResult` e os demais campos **inalterados**.
+  Mesmo cálculo do resumo do razão (função única).
+- **Tela do razão** (ADMIN): seção "Resultado do mês" com **resultado depois de taxas** em destaque e o antes de taxas ao lado.
+- **Painel** (`/dashboard/metrics`, `/alerts`, `/history`): STAFF/VIEWER recebem os valores financeiros como `null`
+  (`financialDataRestricted: true`); ADMIN/MANAGER inalterados. Relatórios ADMIN exigem usuário ativo.
+- **Governança**: leitura ADMIN/MANAGER/VIEWER (estado operacional também STAFF) com usuário ativo da empresa;
+  ações de cobrança só ADMIN/MANAGER.
+- **Papéis**: `OPERADOR`/`FINANCEIRO` deixam de existir como papéis exigidos; tokens com esses nomes recebem 403.
+
+Rollback: reimplantar a versão anterior (não há migração). O resultado volta a não ter taxas (os campos somem) e
+STAFF/VIEWER voltam a receber valores financeiros do painel pela API.
+
+### Critérios de aceite (homologação)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| D1 Resultado coerente | Para cada mês: `netMonthlyResultAfterFees` = `netMonthlyResult` − `feesMonth` e `feesMonth` = soma de `feesCents` do resumo do razão na moeda da empresa | **Sim** |
+| D2 Antes de taxas preservado | `netMonthlyResult` e demais campos iguais aos da versão anterior para os mesmos dados | **Sim** |
+| D3 Meses passados estáveis | Resultado (antes e depois de taxas) de um mês anterior idêntico antes e depois de anular hoje uma liquidação daquele mês | **Sim** |
+| D4 Lançamento inverso | No mês atual, Δ `feesMonth` = novas taxas − taxas anuladas; taxa negativa exibida como "+" e explicada | **Sim** |
+| D5 Moedas | Taxas em outra moeda só em `feesOtherCurrencies`, fora do resultado | **Sim** |
+| D6 Permissões | Resultado mensal: só ADMIN ativo da empresa. Painel: STAFF/VIEWER sem valores (API e tela). Governança: CONTRACTOR/inativo 403; STAFF não dispara ação de cobrança. `OPERADOR`/`FINANCEIRO` 403 | **Sim** |
+| D7 Isolamento | Outra empresa não vê taxas nem resultado; empresa sempre da sessão | **Sim** |
+| D8 Registros e conciliação | Contagens iguais; MATCHED | **Sim** |
+| D9 Desempenho | Resultado mensal < 200 ms no volume da homologação | Não |
+
+### Roteiro (dados fictícios criados no próprio ambiente)
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 12.1 | ☐ Antes de implantar: anotar `GET /expenses/monthly-result` de 3 meses | Referência de D2 | — |
+| 12.2 | ☐ Implantar; `prisma migrate status` = 124, sem drift; repetir 12.1 | Campos anteriores **iguais**; campos novos presentes | D2 |
+| 12.3 | ☐ Para os 3 meses, comparar `feesMonth` com o resumo do razão do mês e conferir a subtração | Iguais; depois = antes − taxas | D1 |
+| 12.4 | ☐ Repetir 11.2–11.5 (liquidar no mês anterior, anular hoje, liquidar de novo) e consultar o resultado dos dois meses | Mês anterior igual; atual com −2,50 + 3,00; tela mostra liquidadas, anuladas e líquidas | D3, D4 |
+| 12.5 | ☐ Recebimento fictício em outra moeda liquidado com taxa | Taxa aparece em "outras moedas", resultado não muda | D5 |
+| 12.6 | ☐ Painel com ADMIN, MANAGER, STAFF e VIEWER; API direta de `/dashboard/metrics` e `/alerts` com STAFF | ADMIN/MANAGER com valores; STAFF/VIEWER sem R$ na tela e `null` na API | D6 |
+| 12.7 | ☐ API direta: resultado mensal com MANAGER/STAFF/VIEWER/inativo; governança com CONTRACTOR/inativo; ação de cobrança da governança com STAFF | 403 | D6 |
+| 12.8 | ☐ Resultado mensal com sessão de outra empresa | Só dados da própria empresa | D7 |
+| 12.9 | ☐ Contagens e conciliação antes/depois | Iguais; MATCHED | D8 |
+| 12.10 | ☐ Ensaio sintético em banco **isolado e descartável**: `node docs/audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote34.js <url>` após `pnpm exec nest build` | `"ok": true` | D1–D5, D7–D9 |
+
+Ensaio sintético já executado localmente: [script](evidencias-auditoria-financeira/homologacao-sintetica-lote34.js) e
+[resultado](evidencias-auditoria-financeira/homologacao-sintetica-lote34.json); verificação no navegador:
+[resultado](evidencias-auditoria-financeira/verificacao-navegador-lote34.json).
+
+Fora do escopo (decisão do proprietário): estornos/chargebacks de adquirente e fechamento contábil formal.
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

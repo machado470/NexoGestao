@@ -37,7 +37,7 @@ Achado corrigido neste lote (preventivo): com a generalização de reservas, os 
 (`/commerce/reservations/:id/release|consume`) passariam a alcançar reservas de pedidos de venda.
 Agora filtram `serviceOrderId IS NOT NULL` e respondem 404 — coberto por teste PostgreSQL.
 
-## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §33: taxas anuladas no razão e permissões dos sinais operacionais)
+## 3. Matriz ECOM-01–22 (atualizada em 02/12/2026, após os lotes até a §34: permissões do painel/governança e ADR 0006 opção B no resultado mensal)
 
 Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo neste lote**, **Pendente** (não iniciado), **Bloqueado** (depende de decisão/fornecedor).
 
@@ -54,7 +54,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-10 Fiscal | Parcial / Bloqueado | FiscalDraft (preparação, `emissionAvailable: false`). Emissão real proibida sem provedor homologado | Contador/provedor |
 | ECOM-11 Logística | Parcial — **estimativa de pacote em 01/12** | Fila de separação, conferência por código de barras/SKU, envios parciais com transportadora e rastreio sobre as reservas existentes (§13); estimativa de peso/volume/maior lado por pedido a partir do cadastro (§20). Faltam cotação/integração com transportadoras, etiquetas, prazo de despacho e prova de entrega | ECOM-09 / fornecedor de frete |
 | ECOM-12 Pós-venda | Parcial | Devolução parcial/total de pedido expedido, vendável x avariado, kit devolve componentes, crédito sugerido (§7); **avariado devolvido agora entra no saldo de avariados (§9)**. Faltam troca, reembolso integrado e documento fiscal de devolução | ECOM-10 |
-| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** **Estabilização (§30): painel executivo, total gasto, Financeiro e resultado mensal leem a autoridade escolhida (documentos ou razão) com conciliação paralela; semana no fuso da empresa; moedas nunca somadas; monitor do razão com alertas auditados; checklist de homologação e produção.** **Relatórios (§31): CSV do razão e das liquidações para o contador (auditado, à prova de fórmulas, conferido com o líquido do razão), alertas configuráveis de liquidação atrasada e reembolso pendente.** **Automação (§32): relatórios financeiros agendados (diário/semanal/mensal no fuso da empresa) e alertas imediatos do monitor do razão pela Outbox, com destinatários e preferências por canal, entregues por notificação interna (e-mail desligado); diagnósticos operacionais leem a autoridade de recebimentos (divergência de conciliação, liquidações atrasadas, reembolsos pendentes); proposta ADR 0006 sobre taxas no resultado mensal (AUD-22, aguarda decisão).** **§33: taxas do razão pela data da liquidação com anulação como lançamento inverso (meses passados estáveis; CSV do contador reproduz o mês); sinais financeiros só para ADMIN/MANAGER; consequências da opção B medidas na ADR 0006.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
+| ECOM-13 Financeiro/conciliação | Parcial — **auditoria E2E em 02/12** | `Charge.salesOrderId` (§5); recebidos do PDV por origem (§27); **razão único de recebimentos (cobranças, estornos e PDV) gravado na mesma transação dos documentos, backfill verificado, conciliação paralela que libera a troca dos KPIs e liquidação manual de Pix/cartão com taxas** (§28). **Auditoria ponta a ponta (§29): conciliação também por forma de pagamento e moeda, receita mensal no fuso da empresa, PDV no painel executivo e no total gasto pelo cliente, migração com histórico e rollback ensaiados.** **Estabilização (§30): painel executivo, total gasto, Financeiro e resultado mensal leem a autoridade escolhida (documentos ou razão) com conciliação paralela; semana no fuso da empresa; moedas nunca somadas; monitor do razão com alertas auditados; checklist de homologação e produção.** **Relatórios (§31): CSV do razão e das liquidações para o contador (auditado, à prova de fórmulas, conferido com o líquido do razão), alertas configuráveis de liquidação atrasada e reembolso pendente.** **Automação (§32): relatórios financeiros agendados (diário/semanal/mensal no fuso da empresa) e alertas imediatos do monitor do razão pela Outbox, com destinatários e preferências por canal, entregues por notificação interna (e-mail desligado); diagnósticos operacionais leem a autoridade de recebimentos (divergência de conciliação, liquidações atrasadas, reembolsos pendentes); proposta ADR 0006 sobre taxas no resultado mensal (AUD-22, aguarda decisão).** **§33: taxas do razão pela data da liquidação com anulação como lançamento inverso (meses passados estáveis; CSV do contador reproduz o mês); sinais financeiros só para ADMIN/MANAGER; consequências da opção B medidas na ADR 0006.** **§34: ADR 0006 aceita (opção B) — resultado mensal ganha taxas pela data da liquidação e "resultado depois de taxas" como indicador principal, preservando o anterior; painel e governança sem valores financeiros para quem não lê o Financeiro.** Faltam parcelas, repasses de canal e conciliação automática com extratos de adquirentes (exige integração externa) | ECOM-09, decisão sobre adquirente |
 | ECOM-14 Monitor ao vivo | **Parcial — novo em 01/12** | Monitor do dia sobre pedidos internos (§8): KPIs, hoje × ontem no mesmo horário, série por hora, top 5. Faltam metas, filtros por canal/status, modo TV e alertas; visitantes/conversão dependem de canal | ECOM-09 |
 | ECOM-15 Curva ABC | Parcial — **visão hierárquica em 01/12** | Por produto, cliente (§18) e categoria (§20) com categoria gravada na venda (§21); margem só com custo conhecido (§23); **visão em árvore opcional pela hierarquia atual, com próprio × consolidado e conciliação** (§24). Faltam dimensões canal e anúncio | ECOM-09 |
 | ECOM-16 Dashboard comercial | Parcial — **prévia nova em 01/12** | `/commercial-insights`: registradas × expedidas × recebidas × devolvidas por suas próprias datas, série diária real, estoque vendável × avariado, ABC (§10). Integração ao `/executive-dashboard` aguarda aprovação visual; faltam canal/UF, metas, funil CRM, drill-down e exportação | Aprovação do proprietário |
@@ -63,7 +63,7 @@ Estados: **Existente** (código e testes no repositório), **Parcial**, **Novo n
 | ECOM-19 WMS/lotes | Parcial — **endereço físico novo em 01/12** | Endereço por SKU e rota de separação ordenada (§16), sem depósitos. Faltam lotes, validade, séries, FEFO, múltiplos endereços por SKU e depósitos | ADR de depósitos, segmento |
 | ECOM-20 PDV/CRM | Parcial — **auditado em 02/12** | Caixa por operador e venda presencial (§25); cliente opcional, comprovante não fiscal e venda do PDV sem cobrança (§26); **ADR 0005 aceita (opção C) — fase 1: reembolsos compensatórios ligados à devolução, estornos de lançamento de caixa, conciliação manual de Pix/cartão e recebimentos do PDV no Financeiro por origem** (§27). ADR 0005 fase 2 concluída (§28). Auditoria §29: devolução em partes credita exatamente o pago (arredondamento), compras do PDV no total gasto e no painel. §30: recebimentos do PDV lidos pela mesma autoridade financeira (com conciliação paralela) no painel e no total gasto. **§31: relatório de caixa por operador e período (reembolsos, estornos de suprimento/sangria e diferenças de fechamento, por moeda, conferido com o razão) com CSV.** **§32: reembolsos do PDV pendentes de confirmação aparecem nos diagnósticos operacionais e no relatório agendado.** Faltam conciliação automática com adquirente, comissões, CRM, NFC-e, TEF e modo offline | ECOM-10 (NFC-e) |
 | ECOM-21 Saúde das integrações | Parcial — **painel da Outbox novo em 01/12** | Painel somente leitura da Outbox da empresa no Cockpit Operacional (§19): situações, interrompidos, atrasados, tentativas, último sucesso, filtros e erros sanitizados. Falta painel por conector externo (não há conectores comerciais ativos) | ECOM-09 |
-| ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero | — |
+| ECOM-22 Governança | Transversal | Aplicado em todos os lotes: isolamento, papéis, idempotência, concorrência, atomicidade, migrações aditivas e validadas do zero. **§34: aliases `OPERADOR`/`FINANCEIRO` removidos do `RolesGuard` (papéis só canônicos); autoridade única de leitura financeira (`FINANCE_READER_ROLES` = ADMIN/MANAGER)** | — |
 
 Planos comerciais (E1 "quatro planos"): estrutura **existente** — `PlanName` FREE/STARTER/PRO/BUSINESS e
 `default-plan-definitions.ts` (R$ 0/99/199/399). Os preços propostos no Plano §Fase 05 (R$ 129,90/249,90/449,90)
@@ -1516,3 +1516,76 @@ Recomendação para o §34: decisão do proprietário sobre a ADR 0006 (B recome
 resultado mensal lendo o cálculo do razão); revisar os aliases `OPERADOR`/`FINANCEIRO` em `/dashboard/*` e
 `/governance/*` com o mesmo critério de dados financeiros por papel; executar o roteiro da seção 11 em homologação após
 aprovação. Implantação em homologação e ativação em produção **continuam bloqueadas** até aprovação explícita.
+
+## 34. Permissões do painel e da governança, aliases de papéis e ADR 0006 opção B (02/12/2026)
+
+Branch `claude/nexogestao-plano-mestre-v2-j88nvq` sobre a `main` `40a817c` (PR #1265). Plano Mestre V2.2. **Sem migração**
+(124 no total). PRs abertas consultadas: nenhuma toca painel, governança, papéis, despesas ou razão. **Decisão do
+proprietário (§34): ADR 0006 opção B** — taxas pela data da liquidação; resultado depois de taxas como indicador
+principal, preservando o anterior; anulação como lançamento inverso no mês da anulação; estornos/chargebacks e
+fechamento contábil formal ficam para etapas futuras. Checklist: [seção 12](2026-12-02-checklist-homologacao-producao-financeiro.md).
+
+### Auditoria de permissões (achados)
+
+| # | Rota | Antes | Problema | Agora |
+|---|---|---|---|---|
+| P1 | `GET /dashboard/metrics` | ADMIN/MANAGER/STAFF/VIEWER (via aliases) | STAFF e VIEWER recebiam receita, pendências, recebidos e `financialAuthority` (a tela escondia, a API enviava) | Mesmos papéis explícitos; para quem não lê o Financeiro a API devolve os valores e contagens financeiros como `null`, sem `financialAuthority`, com `financialDataRestricted: true` |
+| P2 | `GET /dashboard/alerts` | idem | Cobranças vencidas, clientes com pendência e O.S. concluídas sem cobrança com valores; itens de cobrança na fila | Blocos financeiros `null` e itens de cobrança/valor removidos da fila para STAFF/VIEWER |
+| P3 | `GET /dashboard/history` | `includeFinance` por `FINANCEIRO` (papel inexistente) | Regra dependia do alias | `includeFinance` = ADMIN/MANAGER |
+| P4 | `GET /dashboard/revenue`, `growth`, `service-orders-status`, `charges-status` | ADMIN | Sem conferência de usuário ativo | ADMIN + `ActiveUserGuard` |
+| P5 | `GET /governance/summary`, `runs`, `latest`, `auto-score` | **só JWT** | CONTRACTOR e usuário inativo liam a governança; `runs` sem limite máximo | ADMIN/MANAGER/VIEWER + usuário ativo da empresa; `limit` 1–100 |
+| P6 | `GET /governance/operational-state` | só JWT | idem | ADMIN/MANAGER/STAFF/VIEWER + usuário ativo |
+| P7 | `POST` de ação da governança | STAFF podia disparar lembrete de cobrança | `/finance/charges/:id/remind` exige ADMIN/MANAGER | Ações de cobrança exigem ADMIN/MANAGER (403 com mensagem); usuário ativo |
+| P8 | `GET /analytics/saas-funnel` | `('ADMIN','FINANCEIRO')` = ADMIN + VIEWER | Dependia do alias | `('ADMIN','VIEWER')` explícito (mesmo conjunto; só contagens) |
+| P9 | `RolesGuard` | `OPERADOR`→MANAGER/STAFF, `FINANCEIRO`→VIEWER | Um papel exigido como alias ampliava o acesso de forma invisível (origem do erro do §32) | Aliases removidos; só ADMIN/MANAGER/STAFF/VIEWER/CONTRACTOR. Ocorrências restantes: specs que exigem 403 para tokens com esses nomes e `Person.role` (cargo em texto livre, não é papel de acesso) |
+
+### Entregas
+
+| Item | Detalhe |
+|---|---|
+| Autoridade de leitura financeira | `auth/finance-roles.ts` (`FINANCE_READER_ROLES` = ADMIN/MANAGER, `canReadFinance`) reutilizado por painel, governança e sinais operacionais |
+| Redação no painel | `dashboard/financial-redaction.ts`; contrato do BFF aceita os campos `null` e `financialDataRestricted` |
+| ADR 0006 B — cálculo único | `common/finance/settlement-fees.ts`: liquidações (+) pela data da liquidação e anulações (−) pelo `voidedAt`, por origem e moeda; o resumo do razão e o resultado mensal leem a mesma função |
+| ADR 0006 B — resultado mensal | `GET /expenses/monthly-result` ganha `feesMonth`, `feesBreakdown` (liquidadas/anuladas no mês), `feesByOrigin` (cobranças/PDV), `feesOtherCurrencies` (à parte, sem conversão), `feesBasis` e **`netMonthlyResultAfterFees`**; `netMonthlyResult` e os demais campos inalterados; mesma autoridade financeira e moeda da empresa; rota ADMIN com usuário ativo |
+| Tela | "Resultado do mês" no topo da tela do razão (ADMIN): **resultado depois de taxas** em destaque e o antes de taxas ao lado; composição recebido − reembolsos − despesas − taxas (liquidadas e anuladas no mês); aviso quando as anulações superam as taxas; taxas em outras moedas à parte. BFF valida o contrato e só ADMIN chama |
+| Painel executivo e Financeiro | Sem mudança de números (B9) |
+
+### Evidências
+
+| Evidência | Resultado |
+|---|---|
+| `monthly-result-fees.postgres.spec.ts` (PostgreSQL real; controlador real com `RolesGuard`/`ActiveUserGuard`) | 4/4: taxa de recebimento de dois meses atrás entra no mês da liquidação (B4); resultado depois = antes − taxas; igual ao resumo do razão; anular hoje não muda o mês passado e deixa o atual com taxa −R$ 25,00 (resultado depois > antes); nova liquidação −25 + 12; USD à parte; outra empresa zerada; só ADMIN ativo da empresa (MANAGER/STAFF/VIEWER/`OPERADOR`/`FINANCEIRO`/inativo/usuário de outra empresa 403, sem sessão 401); MATCHED |
+| `financial-fees-signals.postgres.spec.ts` (§33, atualizado) | Resultado mensal do mês anterior: antes R$ 100,00, taxa R$ 2,50, depois R$ 97,50 (= resumo do razão); mês atual: taxa líquida R$ 0,50 (3,00 − 2,50) |
+| Permissões (unitários) | `dashboard.controller`, `governance-read.controller`, `governance-action.controller` (novo), `roles.guard`, `organization-display-preferences`: 109 testes; painel por papel (valores só para ADMIN/MANAGER), CONTRACTOR e aliases 403, governança com usuário inativo/CONTRACTOR recusados |
+| Web | `monthly-result-fees.test.ts` (novo): ADMIN recebe o contrato validado; MANAGER/STAFF/VIEWER/CONTRACTOR/`OPERADOR`/`FINANCEIRO` recusados sem chamar a API; mês inválido e resposta sem os campos B recusados; taxa negativa aceita; sinal exibido. `dashboard-executive-truth.test.ts`: contrato com valores redigidos |
+| Ensaio sintético em banco isolado (124 migrações do zero; 4.500 recebimentos BRL + 150 USD set–nov, despesas fictícias, 450 anulações e 180 novas liquidações hoje; [script](evidencias-auditoria-financeira/homologacao-sintetica-lote34.js), [JSON](evidencias-auditoria-financeira/homologacao-sintetica-lote34.json)) | Nos 4 meses: taxas do resultado = resumo do razão (BRL), depois = antes − taxas, USD à parte; set–nov **idênticos** após as anulações; resultado antes de taxas inalterado em todos os meses; Δ dezembro = −R$ 2.388,73 = novas − anuladas (exato); dezembro com taxa negativa (−R$ 1.807,37); outra empresa inalterada; MATCHED; resultado mensal em 12–29 ms |
+| Navegador (cópia descartável de `nexo_dev`, liquidação anulada e refeita no mês, STAFF fictício; [script](evidencias-auditoria-financeira/verificacao-navegador-lote34.js), [JSON](evidencias-auditoria-financeira/verificacao-navegador-lote34.json)) | ADMIN: "Resultado depois de taxas R$ 74,02" e "antes de taxas R$ 85,50" (= 85,50 − 11,48), 320/390/1440 px, claro/escuro, 0 px de rolagem horizontal, sem erros ([celular escuro](evidencias-auditoria-financeira/resultado-mes-depois-de-taxas-dark-390-lote34.png), [desktop claro](evidencias-auditoria-financeira/resultado-mes-depois-de-taxas-light-1440-lote34.png)). STAFF: painel sem nenhum valor em R$ ([tela](evidencias-auditoria-financeira/painel-staff-sem-valores-lote34.png)); na API, métricas e alertas com valores `null` e `financialDataRestricted: true`, resultado mensal e resumo da governança 403; ADMIN 200 com valores |
+
+### Riscos e limitações
+
+- Taxa do mês **depende da liquidação manual** (B5): mês sem conferência de extrato mostra taxa 0; a tela remete a "Aguardando liquidação".
+- Regime de caixa (B4): a taxa cai no mês da liquidação, não da venda; margem por venda exige opção C/D (não aprovadas).
+- Mês com taxa negativa (anulações > novas taxas) é esperado e explicado na tela.
+- Estornos/chargebacks e fechamento contábil formal: **fora** (decisão do proprietário); taxas de chargeback não existem no sistema.
+- Integrações que dependiam dos aliases `OPERADOR`/`FINANCEIRO` como **papel exigido** deixam de ganhar acesso: nenhuma rota os exige mais; tokens com esses nomes de papel recebem 403 (como CONTRACTOR).
+- STAFF/VIEWER deixam de receber valores financeiros do painel pela API; a tela já os escondia, então a experiência não muda.
+
+### Validação final do lote (02/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm lint`, `pnpm -r typecheck`, `pnpm check` (web), `prisma:check`, `pnpm build` | OK |
+| 124 migrações aplicadas do zero; drift em banco novo, `postgres`, `integ_clean` e `nexo_dev` | Sem drift |
+| Conciliação dos bancos locais | `nexo_dev` 1/1 e `postgres` 40/40 MATCHED |
+| API (PostgreSQL 55439) | 272 suítes, 2262 testes (antes 270/2239) |
+| Web | 172 arquivos, 1589 testes (antes 171/1578) |
+| `packages/common` | 5 testes |
+| Integração real, APIs locais paradas, sem `NODE_ENV`/`EXECUTION_MODE_DEFAULT` | 36 suítes, 247 testes, 0 falhas em 2 execuções (Redis local ativo) |
+| Segurança: dependências, `src/auth`, `src/health` | 12 + 166 + 80 (`src/auth` perdeu 1 teste que afirmava a ampliação pelos aliases, substituído por testes que exigem 403) |
+
+Recomendação para o §35: executar em homologação o roteiro das seções 11 e 12 do checklist (após aprovação de
+implantação); índice parcial em `ReceiptSettlement(orgId, voidedAt)` só se o volume passar de ~100 mil liquidações por
+empresa; decidir o escopo de estornos/chargebacks (R4) e de fechamento de mês formal; revisar o consumo da API por
+integrações externas que usassem tokens com papéis `OPERADOR`/`FINANCEIRO`. Implantação em homologação e ativação em
+produção **continuam bloqueadas** até aprovação explícita.
+

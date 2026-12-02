@@ -7,11 +7,8 @@ import {
 import { Reflector } from '@nestjs/core'
 import { ROLES_KEY, AppRole } from '../decorators/roles.decorator'
 
-// Canonical operator grants must never erase an explicit MANAGER restriction.
-const CANONICAL_MEMBERS: Partial<Record<AppRole, string[]>> = {
-  OPERADOR: ['OPERADOR', 'MANAGER', 'STAFF'],
-  FINANCEIRO: ['FINANCEIRO', 'VIEWER'],
-}
+// §34 — the OPERADOR/FINANCEIRO aliases (OPERADOR → MANAGER/STAFF, FINANCEIRO → VIEWER) were removed: routes name the
+// canonical UserRole values explicitly, so no route grants more than it reads.
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -35,9 +32,7 @@ export class RolesGuard implements CanActivate {
     }
 
     const userRole = user.role
-    const acceptedRoles = new Set(
-      requiredRoles.flatMap((role) => CANONICAL_MEMBERS[role] ?? [role]),
-    )
+    const acceptedRoles = new Set<string>(requiredRoles)
 
     if (userRole === 'ADMIN') return true
 

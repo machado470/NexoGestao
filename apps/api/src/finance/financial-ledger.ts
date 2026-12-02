@@ -15,6 +15,7 @@ import { refundedAmount } from '../common/finance/refunded-amount'
 import { posReceiptTotals } from '../common/finance/pos-receipts'
 import { kpiSource, ledgerTotals, type Period } from '../common/finance/receipt-ledger'
 import { zonedMonthBounds } from '../common/zoned-month'
+import { FEES_BASIS, settlementFees } from '../common/finance/settlement-fees'
 
 const INT_MAX = 2_147_483_647
 const SAMPLE = 10
@@ -202,26 +203,8 @@ export class FinancialLedgerService {
       this.prisma.$queryRaw<Array<{ currency: string; total: bigint; orders: bigint }>>`
         SELECT currency, COALESCE(SUM("totalCents"), 0)::bigint AS total, COUNT(*) AS orders FROM "SalesOrder"
         WHERE "orgId" = ${orgId} AND channel = 'POS' ${p(Prisma.sql`"createdAt"`)} GROUP BY currency`,
-      // §33 — fees by settlement date with void reversal: a settlement counts (+) in the month of its settlement date,
-      // whatever its current status, and a void counts (−) in the month it was voided. Voiding later never changes a
-      // past month; without a period the two cancel out and the totals equal the ACTIVE settlements (as before).
-      this.prisma.$queryRaw<Array<{ origin: string; currency: string; fees: bigint; settled: bigint; count: bigint; voidedFees: bigint; voidedNet: bigint; voidedCount: bigint }>>`
-        SELECT x.origin, x.currency,
-               COALESCE(SUM(x.fee) FILTER (WHERE x.sign = 1), 0)::bigint AS fees,
-               COALESCE(SUM(x.net) FILTER (WHERE x.sign = 1), 0)::bigint AS settled,
-               COUNT(*) FILTER (WHERE x.sign = 1) AS count,
-               COALESCE(SUM(x.fee) FILTER (WHERE x.sign = -1), 0)::bigint AS "voidedFees",
-               COALESCE(SUM(x.net) FILTER (WHERE x.sign = -1), 0)::bigint AS "voidedNet",
-               COUNT(*) FILTER (WHERE x.sign = -1) AS "voidedCount"
-        FROM (
-          SELECT e.origin::text AS origin, e.currency, s."feeCents" AS fee, s."netCents" AS net, 1 AS sign
-          FROM "ReceiptSettlement" s JOIN "FinancialReceiptEntry" e ON e.id = s."entryId" AND e."orgId" = s."orgId"
-          WHERE s."orgId" = ${orgId} ${p(Prisma.sql`s."settledAt"`)}
-          UNION ALL
-          SELECT e.origin::text, e.currency, s."feeCents", s."netCents", -1
-          FROM "ReceiptSettlement" s JOIN "FinancialReceiptEntry" e ON e.id = s."entryId" AND e."orgId" = s."orgId"
-          WHERE s."orgId" = ${orgId} AND s.status = 'VOIDED' ${p(Prisma.sql`s."voidedAt"`)}
-        ) x GROUP BY 1, 2`,
+      // §33/§34 (ADR 0006 B) — taxas pela data da liquidação com anulação como lançamento inverso (helper comum).
+      settlementFees(this.prisma, orgId, period),
       this.prisma.$queryRaw<Array<{ origin: string; currency: string; amount: bigint; count: bigint }>>`
         SELECT e.origin::text AS origin, e.currency, COALESCE(SUM(e."amountCents"), 0)::bigint AS amount, COUNT(*) AS count
         FROM "FinancialReceiptEntry" e
@@ -239,8 +222,8 @@ export class FinancialLedgerService {
       const g = origin === 'POS' ? gross.find((x) => x.currency === currency) : undefined
       const received = Number(m?.received ?? 0)
       const refunded = Number(m?.refunded ?? 0)
-      const settledFees = Number(f?.fees ?? 0)
-      const voidedFees = Number(f?.voidedFees ?? 0)
+      const settledFees = f?.settlementFeesCents ?? 0
+      const voidedFees = f?.voidedFeesCents ?? 0
       const feeCents = settledFees - voidedFees
       return {
         origin, currency,
@@ -250,11 +233,11 @@ export class FinancialLedgerService {
         netReceiptsCents: received - refunded,
         feesCents: feeCents,
         netAfterFeesCents: received - refunded - feeCents,
-        settledNetCents: Number(f?.settled ?? 0) - Number(f?.voidedNet ?? 0),
-        settlementsCount: Number(f?.count ?? 0),
+        settledNetCents: (f?.settledNetCents ?? 0) - (f?.voidedNetCents ?? 0),
+        settlementsCount: f?.settlementsCount ?? 0,
         settlementFeesCents: settledFees,
         voidedFeesCents: voidedFees,
-        voidedSettlementsCount: Number(f?.voidedCount ?? 0),
+        voidedSettlementsCount: f?.voidedSettlementsCount ?? 0,
         pendingSettlementCents: Number(pe?.amount ?? 0),
         pendingSettlementCount: Number(pe?.count ?? 0),
       }
@@ -262,7 +245,7 @@ export class FinancialLedgerService {
     return {
       scope: period ? { month: period.month } : { month: null },
       kpiSource: await kpiSource(this.prisma, orgId),
-      feesBasis: 'SETTLEMENT_DATE_WITH_VOID_REVERSAL' as const,
+      feesBasis: FEES_BASIS,
       rows,
       definitions: {
         grossSales: 'PDV: total das vendas registradas no período. Cobranças: valor das cobranças quitadas (recebido).',
