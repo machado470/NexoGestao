@@ -10,6 +10,7 @@ import { AppPageHeader } from "@/components/internal-page-system";
 import { FormModal } from "@/components/app-modal-system";
 import type { LedgerEntries, LedgerMonitor, LedgerReconciliation } from "@shared/ledger";
 import { moneyInput } from "./posCart";
+import { LedgerAlertsSection, LedgerExportsSection } from "./LedgerReportsSection";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
 const muted = "text-sm text-[var(--text-muted)]";
@@ -86,9 +87,11 @@ export function FinancialLedgerPage() {
           </details>
         ) : null}
       </section>
+      <LedgerAlertsSection isAdmin={isAdmin} />
       <MonitorSection isAdmin={isAdmin} />
       <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
       <SettlementsSection month={month} money={money} />
+      <LedgerExportsSection month={month} />
     </AppPageShell>
   );
 }

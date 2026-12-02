@@ -3,6 +3,10 @@ import { rolesProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
+  alertSettingsInput,
+  exportFileSchema,
+  ledgerAlertsSchema,
+  ledgerExportInput,
   ledgerEntriesInput,
   ledgerEntriesSchema,
   ledgerEntryViewSchema,
@@ -46,4 +50,15 @@ export const ledgerRouter = router({
   // §30: monitoramento (gravação ativa, conciliação, falhas registradas); a verificação manual audita só mudança de estado.
   monitor: financeProcedure.query(async ({ ctx }) => ledgerMonitorSchema.parse(await read(ctx, "monitor"))),
   runMonitor: adminOnly.mutation(async ({ ctx }) => ledgerMonitorSchema.parse(await write(ctx, "monitor/check", {}))),
+  // §31: arquivos para o contador (a API audita cada exportação) e alertas com limites configuráveis (ADMIN).
+  exportEntries: financeProcedure
+    .input(ledgerExportInput)
+    .query(async ({ ctx, input }) => exportFileSchema("razao-recebimentos").parse(await read(ctx, `exports/entries${qs(input)}`))),
+  exportSettlements: financeProcedure
+    .input(ledgerExportInput)
+    .query(async ({ ctx, input: { origin: _origin, ...input } }) => exportFileSchema("liquidacoes").parse(await read(ctx, `exports/settlements${qs(input)}`))),
+  alerts: financeProcedure.query(async ({ ctx }) => ledgerAlertsSchema.parse(await read(ctx, "alerts"))),
+  updateAlertSettings: adminOnly
+    .input(alertSettingsInput)
+    .mutation(async ({ ctx, input }) => ledgerAlertsSchema.parse(await write(ctx, "alerts/settings", input))),
 });

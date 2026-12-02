@@ -11,6 +11,7 @@ import { AppEmptyState, AppPageShell, AppSelect } from "@/components/app-system"
 import { AppPageHeader } from "@/components/internal-page-system";
 import type { CashSession, PosCustomer, PosPaymentMethod, PosProduct } from "@shared/pos";
 import { PosReceiptButton } from "./PosReceipt";
+import { CashReportSection } from "./CashReportSection";
 import { PendingRefundsSection, PosRefundButton, ReverseMovementButton } from "./PosRefunds";
 import { addToCart, cartTotals, centsInput, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
 
@@ -43,6 +44,7 @@ export function PosPage() {
       ) : null}
       {supervisor ? <SessionsSection money={money} /> : null}
       {supervisor ? <PendingRefundsSection money={money} /> : null}
+      {supervisor ? <CashReportSection /> : null}
     </AppPageShell>
   );
 }

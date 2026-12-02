@@ -2,7 +2,7 @@
 status: current
 owner: nexogestao
 last_reviewed: 2026-12-02
-scope: "§30 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
+scope: "§30–§31 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
 ---
 
 # Checklist de homologação e prontidão para produção — financeiro (§30, 02/12/2026)
@@ -113,3 +113,29 @@ Também dependem do proprietário: NFC-e, TEF, modo offline e tratamento contáb
    entradas ficam como histórico somente leitura. `reativar-razao.sql` recria os gatilhos e completa as entradas.
 3. **Código:** reimplantar a versão anterior; este lote não tem migração.
 4. **Nunca:** apagar ou alterar `FinancialReceiptEntry`, `ReceiptSettlement`, `FinancialLedgerSetting` ou `AuditEvent`.
+
+## 9. §31 — relatórios financeiros e consolidação operacional (adendo)
+
+Migração nova: `20261214090000_financial_alert_settings` (tabela `FinancialAlertSetting`, CHECK 1–365; **123** no total).
+Ela só cria a tabela de limites de alerta; nenhum registro financeiro é alterado. Rollback de código: reimplantar a versão
+anterior; a tabela pode ficar (sem uso) ou ser removida com `DROP TABLE "FinancialAlertSetting"` (só guarda limites).
+
+| # | Passo em homologação (dados fictícios criados no próprio ambiente) | Resultado esperado | Bloqueia |
+|---|---|---|---|
+| 9.1 | ☐ `prisma migrate deploy` confirma 123 aplicadas; `prisma:check:drift` | Sem drift | **Sim** |
+| 9.2 | ☐ "Arquivos para o contador" → baixar razão e liquidações de um mês | Nome `razao-recebimentos-AAAA-MM.csv`/`liquidacoes-…`; abre no Excel/LibreOffice com acentos; soma de "Valor em centavos" = líquido recebido do resumo; reembolsos negativos; datas no fuso da empresa | **Sim** |
+| 9.3 | ☐ Referência de liquidação iniciada por `=`/`+`/`@`/`-` | Aparece com `'` na planilha, sem executar fórmula | **Sim** |
+| 9.4 | ☐ Exportação de período > 366 dias ou > 50.000 linhas | Recusada (400) com mensagem; nada lido | Não |
+| 9.5 | ☐ Alertas: recebimento de cartão/Pix sem liquidação além do limite e reembolso Pix pendente | Aparecem com valor por moeda; ADMIN altera limites (1–365) e a mudança fica em `AuditEvent FINANCIAL_ALERT_SETTINGS_CHANGED`; MANAGER só vê | **Sim** |
+| 9.6 | ☐ PDV → "Relatório de caixa por operador": sessão com suprimento estornado, sangria, reembolso em dinheiro e fechamento com diferença | Valores iguais ao relatório da sessão; diferença = contado − esperado; filtro por operador; "Pagamentos do PDV conferem com o razão"; CSV `caixa-…csv` | **Sim** |
+| 9.7 | ☐ STAFF/VIEWER sem acesso a exportações, alertas e relatório de caixa (tela e API 403) | Conforme | **Sim** |
+| 9.8 | ☐ `AuditEvent` `FINANCIAL_LEDGER_EXPORTED`/`CASH_REPORT_EXPORTED` para cada download | Um por exportação, com escopo e número de linhas | Não |
+| 9.9 | ☐ Painel executivo: compromisso às 22:00 locais (São Paulo) aparece nos alertas "hoje" | Usa o dia do fuso da empresa | Não |
+| 9.10 | ☐ Contagem de `FinancialReceiptEntry`/`ReceiptSettlement` antes e depois das exportações; conciliação | Iguais; MATCHED | **Sim** |
+
+Ensaio sintético já executado localmente (banco isolado, 30.000 pagamentos e 60 sessões fictícias):
+[script](evidencias-auditoria-financeira/homologacao-sintetica-lote31.js) e [resultado](evidencias-auditoria-financeira/homologacao-sintetica-lote31.json).
+Para repetir em homologação: banco **à parte e descartável** (nunca a cópia de produção), `pnpm exec nest build` em
+`apps/api` e `node docs/audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote31.js <url-do-banco-isolado>`.
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

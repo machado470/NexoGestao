@@ -111,3 +111,39 @@ export function weekStartsIn(now: Date, timeZone: string) {
   }
   return { current: local(0), previous: local(-7) }
 }
+
+/** §31 — [start, end) of the local calendar day of an instant in a timezone (DST-safe; a day can be 23 or 25 h). */
+export function dayBoundsIn(now: Date, timeZone: string) {
+  const p = zonedParts(now, timeZone)
+  const next = new Date(Date.UTC(p.year, p.month - 1, p.day + 1))
+  return { start: zonedMidnight(p.year, p.month, p.day, timeZone), end: zonedMidnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), timeZone) }
+}
+
+/**
+ * §31 — [start, end) for an inclusive range of local dates "YYYY-MM-DD" in a timezone. Null when a date is malformed,
+ * does not exist or the range is reversed.
+ */
+export function localDateRange(from: string, to: string, timeZone: string) {
+  const parse = (s: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? '')
+    if (!m) return null
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+    const check = new Date(Date.UTC(y, mo - 1, d))
+    return check.getUTCFullYear() === y && check.getUTCMonth() === mo - 1 && check.getUTCDate() === d && y >= 2000 ? check : null
+  }
+  const a = parse(from), b = parse(to)
+  if (!a || !b || b < a) return null
+  const after = new Date(b.getTime() + 86_400_000)
+  return {
+    start: zonedMidnight(a.getUTCFullYear(), a.getUTCMonth() + 1, a.getUTCDate(), timeZone),
+    end: zonedMidnight(after.getUTCFullYear(), after.getUTCMonth() + 1, after.getUTCDate(), timeZone),
+    days: Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1,
+  }
+}
+
+/** §31 — "YYYY-MM-DD HH:mm:ss" wall clock of an instant in a timezone (for accountant-facing exports). */
+export function localDateTime(date: Date, timeZone: string) {
+  const p = zonedParts(date, timeZone)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}:${two(p.second)}`
+}

@@ -4,6 +4,8 @@ import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
   cashMovementInput,
+  cashReportInput,
+  cashReportSchema,
   cashSessionListSchema,
   cashSessionSchema,
   closeCashSessionInput,
@@ -20,6 +22,7 @@ import {
   posSaleInput,
   posSaleSchema,
 } from "../../shared/pos";
+import { exportFileSchema } from "../../shared/ledger";
 
 /** ECOM-20 — PDV. Operators: ADMIN, MANAGER and STAFF (own session); supervisors: ADMIN and MANAGER. Never an orgId. */
 const operatorProcedure = rolesProcedure(["MANAGER", "STAFF"]);
@@ -29,7 +32,21 @@ const read = async (ctx: any, path: string) => unwrapNexoApiResponse(await nexoF
 const write = async (ctx: any, path: string, input: unknown) =>
   unwrapNexoApiResponse(await nexoFetch(ctx, `/commerce/pos/${path}`, { method: "POST", body: JSON.stringify(input) }));
 
+const reportQs = (input: { from: string; to: string; operatorUserId?: string; page?: number }) => {
+  const params = new URLSearchParams({ from: input.from, to: input.to });
+  if (input.operatorUserId) params.set("operatorUserId", input.operatorUserId);
+  if (input.page) params.set("page", String(input.page));
+  return params.toString();
+};
+
 export const posRouter = router({
+  // §31: relatório de caixa por operador e período (supervisores) e o mesmo em CSV (auditado pela API).
+  cashReport: supervisorProcedure
+    .input(cashReportInput)
+    .query(async ({ ctx, input }) => cashReportSchema.parse(await read(ctx, `reports/cash?${reportQs(input)}`))),
+  exportCashReport: supervisorProcedure
+    .input(cashReportInput.omit({ page: true }))
+    .query(async ({ ctx, input }) => exportFileSchema("caixa").parse(await read(ctx, `reports/cash/export?${reportQs(input)}`))),
   products: operatorProcedure
     .input(z.object({ q: z.string().trim().max(120).default("") }))
     .query(async ({ ctx, input }) => z.array(posProductSchema).parse(await read(ctx, `products?${new URLSearchParams({ q: input.q })}`))),

@@ -36,6 +36,7 @@ model Organization {
   receiptEntries FinancialReceiptEntry[]
   receiptSettlements ReceiptSettlement[]
   financialLedgerSetting FinancialLedgerSetting?
+  financialAlertSetting  FinancialAlertSetting?
   kitCompositionRevisionComponents KitCompositionRevisionComponent[]
   shipments Shipment[]
   shipmentLines ShipmentLine[]
@@ -2547,6 +2548,16 @@ model FinancialReceiptEntry {
 
 /// ADR 0005 fase 2 — liquidação manual de recebimento Pix/cartão/transferência/outro: taxa e valor líquido creditado.
 /// Imutável; correção por anulação (ACTIVE → VOIDED, uma vez) e nova liquidação. No máximo uma ativa por entrada.
+/// §31 — limites (em dias) dos alertas financeiros da empresa. Sem linha = padrão (7 dias para liquidação, 3 para reembolso pendente).
+model FinancialAlertSetting {
+  orgId                 String       @id
+  settlementOverdueDays Int          @default(7)
+  pendingRefundDays     Int          @default(3)
+  updatedAt             DateTime     @default(now()) @updatedAt
+  updatedByUserId       String
+  org                   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
 model ReceiptSettlement {
   id             String                  @id @default(uuid())
   orgId          String
