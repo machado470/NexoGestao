@@ -575,6 +575,26 @@ Validação após o último commit de código: lint, typecheck, build, 122 migra
 Próximo lote recomendado (§29): consolidar o uso do razão — migrar para ele, também com conciliação prévia, os indicadores do dashboard executivo e o total gasto por cliente; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período. Dependem do proprietário: conciliação automática com adquirentes (integração externa), NFC-e, TEF, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
 
 
+PR #1259 mergeada na `main` (`faa5526`); V2.2 documental integrada pela PR #1260 (`2a9f657`).
+
+**Lote de 02/12/2026 — §29: auditoria financeira ponta a ponta e endurecimento** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §29 da matriz e no [relatório da auditoria](../audits/2026/2026-12-02-auditoria-financeira-e2e.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Auditoria dos PRs #1256–#1259 | Validado localmente | O.S., pedido de venda, PDV anônimo, pagamento misto, devoluções, reembolsos, estornos, liquidação, concorrência, replays e isolamento em PostgreSQL real; 0 P0, 1 P1, 6 P2 — todos corrigidos com teste de regressão |
+| Integridade do razão | Validado localmente | Entradas únicas, na mesma transação, imutáveis; backfill idempotente; conciliação também por forma de pagamento e moeda |
+| Migração com histórico e rollback | Validado localmente | 24 meses fictícios: 311 entradas de backfill, MATCHED em 25 meses; rollback sem perda e reativação ensaiados, scripts versionados |
+| Fuso da empresa | Corrigido | Receita por mês (documentos, razão, PDV), mês corrente e gráfico do painel no fuso da empresa (antes UTC/servidor) |
+| Painel executivo e total gasto (AUD-20) | Parcial — corrigido | Passam a incluir o PDV e coincidem com o razão enquanto a conciliação estiver MATCHED; leitura direta pela chave do razão segue como próximo passo |
+| Taxas e líquido (AUD-22) | Validado localmente | Bruto × recebido × reembolsos × taxas × líquido por origem e moeda testado; resultado mensal segue sem deduzir taxas (decisão contábil pendente) |
+| Centro do cliente | Corrigido (P1) | Voltava "Não foi possível carregar" para qualquer cliente com cobrança (contrato do BFF sem `salesOrderId`) |
+| Monitor comercial (AUD-21) e diagnósticos (AUD-33) | Sem alteração | Riscos P3 documentados no relatório |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação; critérios de prontidão no relatório |
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 261 suítes/2179 testes, Web 1562 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED.
+
+Próximo lote recomendado (§30): ler o painel executivo e o total gasto pela chave do razão (com conciliação prévia), alinhar as janelas semanais ao fuso da empresa, alerta de conciliação divergente e de recebimentos não liquidados, exportação CSV do razão e das liquidações para o contador e relatório de caixa por operador/período. Dependem do proprietário: homologação com cópia anonimizada e os critérios de prontidão do relatório, conciliação automática com adquirentes, NFC-e, TEF, modo offline e os demais itens já listados.
+
 ## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
 
 Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
