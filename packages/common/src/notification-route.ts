@@ -1,6 +1,8 @@
 const ROUTE_CONTRACT = {
   '/customers': ['customerId'],
   '/service-orders': ['id'],
+  // §32: relatórios e alertas financeiros abrem a tela do razão (sem parâmetros).
+  '/financial-ledger': [],
 } as const;
 
 export type NotificationRouteHint = string;

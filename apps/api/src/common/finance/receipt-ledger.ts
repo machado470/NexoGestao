@@ -147,3 +147,17 @@ export function localDateTime(date: Date, timeZone: string) {
   const two = (n: number) => String(n).padStart(2, '0')
   return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}:${two(p.second)}`
 }
+
+/** §32 — calendar parts (year, month, day, hour, weekday 0 = Sunday) of an instant in a timezone. */
+export function localParts(date: Date, timeZone: string) {
+  return zonedParts(date, timeZone)
+}
+
+/** §32 — the instant of HH:00 of a local calendar day (DST-safe like `zonedMidnight`; day/month may overflow). */
+export function zonedAt(year: number, month: number, day: number, hour: number, timeZone: string) {
+  const wall = Date.UTC(year, month - 1, day, hour)
+  let instant = wall - offsetAt(wall, timeZone)
+  const corrected = wall - offsetAt(instant, timeZone)
+  if (corrected !== instant) instant = corrected
+  return new Date(instant)
+}

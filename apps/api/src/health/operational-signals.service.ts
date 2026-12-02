@@ -31,6 +31,17 @@ export type OperationalSignal = {
   metadata: Record<string, unknown>
 }
 
+/** §32 (AUD-33): actions for the findings read from the canonical receipts authority. */
+const FINANCIAL_ACTIONS: Record<string, string> = {
+  LEDGER_RECORDING_DISABLED: 'REVIEW_LEDGER_RECONCILIATION',
+  LEDGER_RECONCILIATION_DIVERGED: 'REVIEW_LEDGER_RECONCILIATION',
+  LEDGER_RUNTIME_FAILURES: 'REVIEW_LEDGER_RECONCILIATION',
+  FINANCIAL_DIAGNOSTICS_UNAVAILABLE: 'REVIEW_LEDGER_RECONCILIATION',
+  SETTLEMENTS_OVERDUE: 'SETTLE_PENDING_RECEIPTS',
+  POS_REFUNDS_PENDING: 'CONFIRM_PENDING_POS_REFUNDS',
+}
+const LEDGER_ENTITIES = new Set(['FinancialLedgerSetting', 'FinancialReceiptEntry'])
+
 @Injectable()
 export class OperationalSignalsService {
   constructor(private readonly prisma: PrismaService, private readonly diagnostics: OperationalDiagnosticsService) {}
@@ -64,7 +75,7 @@ export class OperationalSignalsService {
     const signals: OperationalSignal[] = []
     const diagnostics = await this.diagnostics.runForOrg(orgId, 100)
     for (const f of diagnostics.findings) {
-      const actionType = f.code === 'SERVICE_ORDER_COMPLETED_WITHOUT_CHARGE' ? 'GENERATE_CHARGE_FOR_COMPLETED_SO' : f.area === 'FINANCE' ? 'REVIEW_FINANCIAL_INCONSISTENCY' : f.area === 'WHATSAPP' ? 'RESOLVE_WHATSAPP_FAILURE' : 'REVIEW_OPERATIONAL_EVENT'
+      const actionType = FINANCIAL_ACTIONS[f.code] ?? (f.code === 'SERVICE_ORDER_COMPLETED_WITHOUT_CHARGE' ? 'GENERATE_CHARGE_FOR_COMPLETED_SO' : f.area === 'FINANCE' ? 'REVIEW_FINANCIAL_INCONSISTENCY' : f.area === 'WHATSAPP' ? 'RESOLVE_WHATSAPP_FAILURE' : 'REVIEW_OPERATIONAL_EVENT')
       const base: Omit<OperationalSignal, 'priorityScore'> = {
         id: `diag:${f.id}`,
         severity: f.severity,
@@ -72,7 +83,7 @@ export class OperationalSignalsService {
         title: f.title,
         summary: f.description,
         reason: f.code,
-        impact: 'Risco de inconsistência operacional.',
+        impact: FINANCIAL_ACTIONS[f.code] ? 'Afeta a confiabilidade dos recebimentos e do caixa.' : 'Risco de inconsistência operacional.',
         suggestedAction: f.suggestedAction,
         actionType,
         entityType: f.entityType,
@@ -109,7 +120,11 @@ export class OperationalSignalsService {
     const { signals } = await this.listForOrg(orgId, 20)
     const top = signals[0]
     if (!top) return null
-    const routeHint = top.messageId
+    const routeHint = LEDGER_ENTITIES.has(top.entityType)
+      ? '/financial-ledger'
+      : top.entityType === 'PosRefund'
+        ? '/pos'
+        : top.messageId
       ? '/whatsapp'
       : top.chargeId
         ? '/finances?view=charges'

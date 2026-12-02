@@ -6,6 +6,7 @@ import { InternalStatsController } from './internal-stats.controller'
 import { WhatsAppMetricsModule } from '../common/metrics/whatsapp-metrics.module'
 import { OperationalDiagnosticsService } from './operational-diagnostics.service'
 import { OperationalSignalsService } from './operational-signals.service'
+import { FinancialAuthorityModule } from '../finance/financial-authority.module'
 import { QueueMetricsExporterService } from '../common/metrics/queue-metrics-exporter.service'
 import { OperationsController } from './operations.controller'
 import { OperationalMonitoringService } from './operational-monitoring.service'
@@ -20,7 +21,7 @@ import { TenantOutboxHealthService } from './tenant-outbox-health.service'
 import { TenantOperationsService } from './tenant-operations.service'
 
 @Module({
-  imports: [WhatsAppMetricsModule, PrismaModule, QueueModule, NotificationsModule, OutboxModule, BillingModule, DashboardModule],
+  imports: [WhatsAppMetricsModule, PrismaModule, QueueModule, NotificationsModule, OutboxModule, BillingModule, DashboardModule, FinancialAuthorityModule],
   controllers: [HealthController, InternalStatsController, OperationsController, TenantOperationsController],
   providers: [OperationalDiagnosticsService, OperationalSignalsService, QueueMetricsExporterService, OperationalMonitoringService, OperationalIncidentsService, TenantOperationsService, TenantOutboxHealthService, ActiveUserGuard],
   exports: [WhatsAppMetricsModule],
