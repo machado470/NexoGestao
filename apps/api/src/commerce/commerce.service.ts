@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { zonedMonthBounds } from "../common/zoned-month";
+import { recurringExpenseInMonth } from "../expenses/expense-period";
 import { recordCostRevision } from "./cost-history";
 import {
   ProductDto,
@@ -658,11 +659,8 @@ export class CommerceService {
           orgId,
           OR: [
             { recurrence: "NONE", occurredAt: period },
-            {
-              recurrence: "MONTHLY",
-              isActive: true,
-              occurredAt: { lt: range.end },
-            },
+            // §35: mesma regra do resultado mensal (encerrar não apaga meses anteriores).
+            recurringExpenseInMonth(range),
           ],
         },
         select: {

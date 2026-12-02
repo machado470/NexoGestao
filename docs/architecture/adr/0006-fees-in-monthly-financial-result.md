@@ -129,3 +129,8 @@ mensal segue sem deduzir taxas). Na §33 mudou só a base de exibição das taxa
 liquidações (achado 3), com campos e colunas aditivos.
 Os registros financeiros (`Payment`, `PaymentRefund`, `PosPayment`, `PosRefund`, `FinancialReceiptEntry`,
 `ReceiptSettlement`, `AuditEvent`) não são alterados por esta proposta.
+
+## Continuação (§35)
+
+Estornos de adquirente (chargeback, R4) e fechamento mensal formal, adiados na decisão da opção B, estão propostos na
+[ADR 0007](0007-chargebacks-and-monthly-closing.md), com o mesmo padrão "correção no mês em que é feita".

@@ -2,7 +2,7 @@
 status: current
 owner: nexogestao
 last_reviewed: 2026-12-02
-scope: "§30–§34 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
+scope: "§30–§35 — checklist de homologação e prontidão para produção do financeiro (ADR 0005, razão de recebimentos)"
 ---
 
 # Checklist de homologação e prontidão para produção — financeiro (§30, 02/12/2026)
@@ -288,4 +288,57 @@ Ensaio sintético já executado localmente: [script](evidencias-auditoria-financ
 [resultado](evidencias-auditoria-financeira/verificacao-navegador-lote34.json).
 
 Fora do escopo (decisão do proprietário): estornos/chargebacks de adquirente e fechamento contábil formal.
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 13. §35 — procedimento consolidado de homologação, histórico das despesas e permissões (adendo)
+
+Uma migração **aditiva** (`20261218090000_expense_recurring_ended_at`, **125** no total): coluna `Expense.endedAt`, sem
+preenchimento. Nenhum registro financeiro é alterado. Propostas pendentes: [ADR 0007](../../architecture/adr/0007-chargebacks-and-monthly-closing.md)
+(chargeback e fechamento mensal) — **nada disso entra nesta homologação**.
+
+O que muda:
+
+- **Despesa recorrente encerrada** (excluir/arquivar, ou desativar): grava `endedAt` uma vez; a despesa continua em todos
+  os meses até o do encerramento (antes sumia de **todos** os meses). Reativar uma recorrente encerrada → 409 (cadastrar uma
+  nova). Recorrentes arquivadas **antes** desta versão (inativas, sem `endedAt`) seguem fora de todos os meses (G5, decisão).
+- **Despesas em outra moeda** (classificadas na saúde financeira) ficam fora do resultado mensal e do resumo de despesas,
+  em `expensesOtherCurrencies`/`otherCurrencies` (R2, §30). Despesas sem moeda = moeda da empresa (como antes). Na
+  comparação dos bancos locais esta foi a **única** diferença de números em relação à `main`
+  ([evidência](evidencias-auditoria-financeira/comparacao-historica-main-x-lote35.json)).
+- **Saúde financeira** usa a mesma regra de recorrência.
+- **Relatórios executivos** (`/reports/executive`, `/reports/executive-report`, `/reports/metrics`): mesma leitura da
+  governança (ADMIN/MANAGER/VIEWER, usuário ativo); CONTRACTOR → 403. Sem consumidor no web.
+- **Ferramenta de homologação** `apps/api/scripts/financial-month-snapshot.js` (somente leitura): fotografa e compara os meses.
+
+Rollback: reimplantar a versão anterior; a coluna `endedAt` pode ficar (ignorada pela versão anterior, que volta a tirar
+recorrentes arquivadas de todos os meses e a somar despesas em outra moeda).
+
+### Procedimento consolidado (seções 11, 12 e 13 numa execução)
+
+Pré-requisitos: aprovação explícita de implantação em homologação; banco de homologação com cópia **anonimizada** ou dados
+fictícios; `DATABASE_URL` da homologação; nenhum e-mail, API paga ou transação real.
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 13.1 | ☐ **Antes** de implantar (versão atual), para 2–3 empresas de teste: `node apps/api/scripts/financial-month-snapshot.js snapshot <orgId> <AAAA-MM 12 meses atrás> <AAAA-MM atual> antes-<org>.json` (com o build da versão atual) | Arquivo gerado; `reconciliation: MATCHED` | — |
+| 13.2 | ☐ Consultas de impacto: `SELECT "orgId", count(*) FROM "Expense" WHERE recurrence='MONTHLY' AND NOT "isActive" GROUP BY 1` (G5) e `SELECT e."orgId", e.currency, count(*), sum(e."amountCents") FROM "Expense" e JOIN "Organization" o ON o.id=e."orgId" WHERE e.currency IS NOT NULL AND e.currency <> o.currency GROUP BY 1,2` (R2) | Lista das empresas cujo resultado pode mudar e por quê | E1 |
+| 13.3 | ☐ Implantar; `prisma migrate status` = 125, sem drift | Só a migração aditiva | — |
+| 13.4 | ☐ `compare antes-<org>.json --allow <mês atual>` para cada empresa | `ok: true`, **ou** diferenças só nas empresas/meses listados em 13.2 (despesa em outra moeda) | E1 |
+| 13.5 | ☐ Roteiros das seções 11 (11.2–11.10) e 12 (12.3–12.9) | Critérios C1–C4, C6–C8 e D1–D9 | C*, D* |
+| 13.6 | ☐ Recorrente fictícia iniciada 3 meses atrás; anotar o resultado dos 3 meses; arquivar hoje | Os 3 meses e o atual **iguais**; mês seguinte sem a despesa; reativar → 409 | E2 |
+| 13.7 | ☐ Despesa fictícia em USD num mês passado (classificar na saúde financeira) | Resultado em BRL igual; aviso "Despesas em outras moedas" na tela do razão | E3 |
+| 13.8 | ☐ API direta com CONTRACTOR em `/reports/executive`, `/reports/metrics`, `/governance/summary`; com STAFF/VIEWER em `/expenses/monthly-result` | 403 | E4 |
+| 13.9 | ☐ Nova fotografia (`snapshot`) e `compare` contra a de 13.4 depois dos roteiros, com `--allow <mês atual>` | Meses encerrados iguais (os roteiros só lançam no mês atual, exceto os passos que criam dados com data passada, que devem aparecer explicitamente) | E1 |
+| 13.10 | ☐ Ensaios sintéticos em banco **isolado e descartável**: lotes 33, 34 e 35 (`homologacao-sintetica-lote3X.js <url>`) | `"ok": true` nos três | E5 |
+
+### Critérios de aceite (§35)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| E1 Histórico preservado | Fotografias antes/depois da implantação iguais, exceto diferenças explicadas por 13.2 | **Sim** |
+| E2 Encerramento sem apagar o passado | Passo 13.6 | **Sim** |
+| E3 Moedas | Despesa em outra moeda nunca somada ao resultado | **Sim** |
+| E4 Permissões | Inventário de permissões (`permissions-inventory.spec.ts`) verde no build implantado; 13.8 com 403 | **Sim** |
+| E5 Ensaios | Lotes 33–35 `ok: true` | **Sim** |
+
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

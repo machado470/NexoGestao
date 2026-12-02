@@ -163,6 +163,11 @@ function MonthlyResultSection({ month, money }: { month: string; money: (c: numb
           {fees.tone === "increases" ? (
             <p className={muted}>As anulações de liquidação deste mês superaram as taxas novas: o resultado depois de taxas ficou maior que o antes de taxas.</p>
           ) : null}
+          {r.expensesOtherCurrencies?.length ? (
+            <p className={muted}>
+              Despesas em outras moedas (fora do resultado, sem conversão): {r.expensesOtherCurrencies.map(o => money(o.totalExpenses, o.currency)).join(" · ")}
+            </p>
+          ) : null}
           {r.feesOtherCurrencies.length ? (
             <p className={muted}>
               Taxas em outras moedas (fora do resultado, sem conversão): {r.feesOtherCurrencies.map(o => money(o.feesCents, o.currency)).join(" · ")}

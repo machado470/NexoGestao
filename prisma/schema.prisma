@@ -876,6 +876,8 @@ model Expense {
   occurredAt      DateTime          @db.Timestamptz(6)
   dueDay          Int?
   isActive        Boolean           @default(true)
+  /// §35: quando uma despesa recorrente foi encerrada (arquivada/desativada). Meses até o do encerramento continuam a contá-la.
+  endedAt         DateTime?         @db.Timestamptz(6)
   notes           String?
   receiptUrl      String?
   createdByUserId String?
