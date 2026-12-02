@@ -101,6 +101,15 @@ describe("Dashboard BFF executive truth", () => {
     await expect(caller().dashboard.kpis()).rejects.toBeDefined();
   });
 
+  it("aceita a autoridade financeira dos KPIs (§30) e recusa moeda inválida", async () => {
+    const financialAuthority = { source: "LEDGER", currency: "BRL", reconciled: false, otherCurrencies: [{ currency: "USD", receivedCents: 7000, refundedCents: 0, netCents: 7000 }] };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...validKpis, financialAuthority }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...validKpis, financialAuthority: { ...financialAuthority, currency: "REAIS" } }), { status: 200 }));
+    await expect(caller().dashboard.kpis()).resolves.toMatchObject({ financialAuthority });
+    await expect(caller().dashboard.kpis()).rejects.toBeDefined();
+  });
+
   it("normaliza o envelope real da API sem transformar zeros oficiais", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(

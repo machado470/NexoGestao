@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
   countUnreadOperationalNotifications,
@@ -197,6 +198,8 @@ const dashboardMetricsSchema = z
         ignoredCharges: nonnegativeInteger,
       })
       .strict(),
+    // §30: which authority produced the receipts KPIs, whether the parallel read matched, and other currencies (R2/R5).
+    financialAuthority: financialAuthorityInfoSchema.optional(),
   })
   .strict();
 

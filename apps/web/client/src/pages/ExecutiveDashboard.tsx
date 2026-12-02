@@ -100,6 +100,21 @@ function describeMicroTrend(
   return `${arrow} ${value > 0 ? "+" : "-"}${amount} desde o período anterior`;
 }
 
+/**
+ * §30 — notice for the receipts KPIs: the parallel read found documents and ledger divergent (R5), or there are
+ * receipts in currencies other than the organization's, which are never added to its totals (R2). Pure, tested.
+ */
+export function financialAuthorityNotice(value: unknown): string {
+  const info = asRecord(value);
+  const parts: string[] = [];
+  if (info.reconciled === false) parts.push("Atenção: documentos e razão divergem nesta leitura — confira em Razão e conciliação.");
+  const others = Array.isArray(info.otherCurrencies)
+    ? info.otherCurrencies.map(o => asRecord(o).currency).filter((c): c is string => typeof c === "string")
+    : [];
+  if (others.length) parts.push(`Recebimentos em ${others.join(", ")} não entram nestes totais (sem conversão).`);
+  return parts.join(" ");
+}
+
 export default function ExecutiveDashboard() {
   useRenderWatchdog("ExecutiveDashboard");
   const [, navigate] = useLocation();
@@ -200,12 +215,14 @@ export default function ExecutiveDashboard() {
     {
       label: "Recebido na semana",
       value: metricValue(weeklyRevenueField, true),
-      context:
+      context: [
         weeklyRevenueInCents !== 0
           ? `Recebimentos líquidos dos estornos confirmados no período. ${revenueTrend}.`
           : readNumber(metrics, "paymentsReceivedCount") === 0 && readNumber(metrics, "refundedWeeklyAmountInCents") === 0
             ? `Sem pagamentos registrados no período. ${revenueTrend}.`
             : `Saldo zerado após recebimentos e estornos do período. ${revenueTrend}.`,
+        financialAuthorityNotice(metrics.financialAuthority),
+      ].filter(Boolean).join(" "),
       cta: "Ver pagamentos",
       path: "/finances?view=paid",
       Icon: WalletCards,

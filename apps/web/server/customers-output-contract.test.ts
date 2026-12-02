@@ -168,6 +168,12 @@ describe("customers output contracts", () => {
     });
   });
 
+  it("aceita o total gasto pela autoridade financeira, com outras moedas à parte (§30)", async () => {
+    const spending = { source: "LEGACY", currency: "BRL", reconciled: true, otherCurrencies: [{ currency: "USD", receivedCents: 7000, refundedCents: 0, netCents: 7000 }] };
+    respond({ success: true, data: { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: 800, spending } });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).resolves.toMatchObject({ totalSpentCents: 800, spending });
+  });
+
   it("aceita cobranças com salesOrderId no workspace (formato real da API desde ECOM-13)", async () => {
     // §29: o schema estrito recusava toda cobrança (a API sempre envia salesOrderId, nulo ou não) e o
     // centro do cliente mostrava "Não foi possível carregar" para qualquer cliente com cobrança.

@@ -31,6 +31,17 @@ export function ReceivedByOriginSection({ money }: { money: (cents: number) => s
           {total.posReceipts.pendingRefundCount} reembolso(s) do PDV aguardando confirmação ({money(total.posReceipts.pendingRefundCents)}) — ainda não descontados.
         </p>
       ) : null}
+      {total.reconciled === false ? (
+        <p role="alert" className="break-words text-[var(--danger)]">
+          Documentos e razão divergem nesta leitura. Confira em Razão e conciliação antes de usar estes números.
+        </p>
+      ) : null}
+      {total.otherCurrencies?.length ? (
+        <p role="note" className="break-words">
+          Em outras moedas (não somados, sem conversão):{" "}
+          {total.otherCurrencies.map(o => `${o.currency} ${(o.netCents / 100).toFixed(2)}`).join(" · ")}
+        </p>
+      ) : null}
       <p className={muted}>
         Vendas do PDV são recebidas no caixa e nunca geram cobrança, por isso não há dupla contagem. Fonte dos valores:{" "}
         {total.kpiSource === "LEDGER" ? "razão de recebimentos (conciliado)" : "documentos"}.

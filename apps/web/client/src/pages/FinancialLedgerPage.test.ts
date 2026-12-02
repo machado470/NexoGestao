@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconciliationClean, settlementPreview } from "./FinancialLedgerPage";
+import { monitorAdvice, reconciliationClean, settlementPreview } from "./FinancialLedgerPage";
 
 describe("financial ledger page helpers (ADR 0005 phase 2)", () => {
   it("previews the net credited amount and refuses invalid fees", () => {
@@ -19,5 +19,13 @@ describe("financial ledger page helpers (ADR 0005 phase 2)", () => {
     expect(reconciliationClean({ ...ok, byMethod: [{ origin: "POS", method: "CARD", legacy: pair, ledger: other, matches: false }] })).toBe(false);
     expect(reconciliationClean({ ...ok, byCurrencyCompare: [{ currency: "BRL", legacy: pair, ledger: other, matches: false }] })).toBe(false);
     expect(reconciliationClean({ ...ok, byMethod: [{ origin: "POS", method: "CARD", legacy: pair, ledger: pair, matches: true }] })).toBe(true);
+  });
+  it("§30: monitor advice never suggests deleting history and points back to documents when the ledger is the source", () => {
+    expect(monitorAdvice({ state: "OK", kpiSource: "LEDGER" })).toMatch(/Nenhuma ação/);
+    expect(monitorAdvice({ state: "RECORDING_DISABLED", kpiSource: "LEDGER" })).toMatch(/Volte a fonte.*documentos.*reativação/);
+    expect(monitorAdvice({ state: "RECORDING_DISABLED", kpiSource: "LEGACY" })).toMatch(/reativação/);
+    expect(monitorAdvice({ state: "DIVERGED", kpiSource: "LEDGER" })).toMatch(/volte a fonte/);
+    expect(monitorAdvice({ state: "DIVERGED", kpiSource: "LEGACY" })).toMatch(/antes de trocar/);
+    for (const state of ["OK", "DIVERGED", "RECORDING_DISABLED"] as const) expect(monitorAdvice({ state, kpiSource: "LEDGER" })).not.toMatch(/apag(ue|ar) (o|os) (razão|registros)/);
   });
 });
