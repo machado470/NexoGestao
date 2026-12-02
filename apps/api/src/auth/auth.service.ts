@@ -567,7 +567,8 @@ export class AuthService implements OnModuleInit {
   async sendVerificationEmail(userId: string, email: string): Promise<'sent' | 'provider_unavailable'> {
     if (!this.resend) {
       this.logger.warn(
-        `RESEND_API_KEY ausente. Verificação de e-mail não enviada para ${email}.`,
+        // §38: identify the user by id only — the address is personal data and logs leave the database (AUD-05/13).
+        `RESEND_API_KEY ausente. Verificação de e-mail não enviada (userId=${userId}).`,
       )
       return 'provider_unavailable'
     }
