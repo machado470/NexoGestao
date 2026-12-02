@@ -8,7 +8,7 @@ supersedes:
 
 # ADR 0007 — Estornos de adquirente (chargeback, R4) e fechamento mensal formal — PROPOSTA
 
-> **Estado: PROPOSTA (§35, 02/12/2026; revista na §36 e preparada tecnicamente na §37, sem ativação).** Aguarda decisão do proprietário. A §36 implementou só o que
+> **Estado: PROPOSTA (§35, 02/12/2026; revista na §36, preparada tecnicamente na §37 e consolidada para aprovação na §38, sem ativação).** Aguarda decisão do proprietário. A §36 implementou só o que
 > não depende de decisão (seção "§36 — correções seguras" abaixo); **nenhuma das 6 decisões foi tomada**. **Nenhuma regra contábil foi alterada**: não
 > existe bloqueio de mês, nem registro de chargeback. Este documento mede a situação atual, lista as opções e o que precisa
 > ser decidido. A ADR 0006 (taxas, opção B) já definiu o padrão "correção no mês em que é feita"; esta proposta estende a
@@ -125,6 +125,54 @@ resultado e conciliação inalterados; ajustes do fechamento iguais às origens 
 recuperação com fingerprint errado recusado, concorrência e isolamento). Impacto nos bancos locais:
 [impacto-adr0007-lote37.json](../../audits/2026/evidencias-auditoria-financeira/impacto-adr0007-lote37.json)
 (0 contestações e 0 recorrentes antigas; autoridade única: 0/520, 1/13 e 20/78 empresa-mês com diferença).
+
+## §38 — proposta definitiva para aprovação do proprietário
+
+Cinco decisões contábeis encerram esta ADR. Cada uma tem uma recomendação com contrato testado (`finance/adr0007-proposals.ts`,
+`ADR0007_RULES_ACTIVE = false`) e um caminho de ativação. Aprovar uma decisão autoriza **só** a implementação descrita
+na linha dela, com nova fotografia de homologação. Nenhuma regra é ativada sem esse passo.
+
+| # | Decisão | Recomendação (aprovar "sim" ou escolher a alternativa) | Alternativas | Risco de não decidir |
+|---|---|---|---|---|
+| 1 | Chargeback | **C**: perda de `valor` no mês em que a contestação é perdida (fuso da empresa); se a contestação for ganha depois, lançamento inverso no mês do ganho. Meses anteriores nunca mudam | A: ignorar (hoje); B: só alerta (já existe desde a §36) | Resultado e razão superestimados quando há perda de contestação no cartão |
+| 1b | Tarifa de contestação | Lançar como **taxa** (ADR 0006 B), no mês da perda, sem devolução no ganho | Ignorar a tarifa | Taxas subestimadas |
+| 1c | Contestação de pagamento já estornado (novo, §38) | Limitar a perda ao valor líquido capturado (pagamento − estornos ativos) e sinalizar para revisão manual | Lançar o valor integral da contestação | Perda contada em dobro (estorno + contestação) |
+| 2 | Fechamento mensal | **B**: meses fechados mostram a fotografia congelada; mudanças posteriores aparecem como ajustes identificados no 1º mês aberto. ADMIN fecha, em ordem e um mês por vez, até o dia 10 do mês seguinte | A: sem fechamento (hoje); C: bloquear lançamentos em mês fechado, com reabertura auditada | Relatórios já entregues ao contador mudam sem aviso |
+| 2b | Fuso após fechamento | Bloquear a troca de fuso depois do 1º mês fechado; reabrir só por decisão do proprietário | Permitir com recálculo | Limites dos meses fechados mudam |
+| 3 | Autoridade única do resultado | A saúde financeira passa a mostrar só o resultado oficial (`officialResult`); os números próprios viram detalhe operacional rotulado | Manter os dois números lado a lado (hoje) | Dois "resultados" diferentes na mesma tela (20/78 empresa-mês no banco sintético) |
+| 4 | Estorno integral antes da liquidação | Encerra a pendência de liquidação; estorno parcial, item liquidado e PDV continuam no alerta | Manter no alerta (hoje) | Alerta de "liquidação atrasada" que nunca se resolve |
+| 5 | Recorrentes antigas sem `endedAt` | Preencher com `updatedAt` **por empresa**, só com o relatório aprovado (impressão digital) e `LEGACY_RECURRING_APPLY_APPROVED=yes`, com auditoria por despesa | Manter sem data (ficam fora de todos os meses) | 0 casos nos bancos locais; em produção, depende do relatório |
+
+### Correção do contrato de fechamento (achado da §38)
+
+O contrato da §37 comparava os meses fechados com a fotografia congelada. Num segundo fechamento, qualquer mudança já
+absorvida voltava a aparecer no mês aberto seguinte como um par de ajustes falsos (+10 vindo de janeiro e −10 vindo de
+fevereiro). O total continuava certo, mas a origem dos ajustes ficava errada.
+
+A correção: cada fechamento passa a registrar `sourcesAtLastClose`, os valores vivos dos meses fechados no momento do
+fechamento, e os ajustes são medidos contra esses valores. O novo `closeThrough` gera a fotografia e essa linha de base
+juntos e recusa fechamento fora de ordem ou repetido. Quem implementar o fechamento precisa gravar os dois registros na
+mesma transação, com unicidade por (empresa, mês).
+
+### Robustez validada (PostgreSQL real, empresas fictícias)
+
+| Situação | Evidência |
+|---|---|
+| Concorrência | Duas entregas simultâneas do mesmo evento de contestação: uma linha e o mesmo resultado (§36 e §38). Duas recuperações simultâneas das recorrentes: aplicadas [0, 2], 2 auditorias (§37) |
+| Reprocessamento | Simulação de chargeback repetida e eventos reentregues: lançamentos idênticos. Histórico de contestação em qualquer ordem: mesmos lançamentos. `closeThrough` determinístico |
+| Falha parcial | Erro na gravação da auditoria depois da 1ª atualização da recuperação: rollback total (nenhuma despesa alterada, nenhuma auditoria); a reexecução aprovada aplica exatamente uma vez |
+| Reversões | Perdida → ganha → perdida: perda, reversão e nova perda; saldo igual ao estado final. A tarifa não é devolvida no ganho |
+| Isolamento | Simulações e recuperação nunca leem nem alteram outra empresa |
+| Consistência histórica | Dois fechamentos seguidos sobre números reais: meses fechados não mudam, nenhum ajuste é relatado em dobro, total do período igual ao vivo, conciliação MATCHED. Fotografias `main` × branch: 611 meses por empresa, 0 diferenças |
+
+### Ativação depois da aprovação (por decisão)
+
+1. **Migração aditiva**, quando a decisão exigir:
+   - (1) lançamentos de contestação no razão, únicos por contestação e transição;
+   - (2) tabela de fechamento com fotografia e `sourcesAtLastClose`, única por empresa e mês.
+2. **Implementação** chamando o contrato já testado, sem duplicar a regra.
+3. **Fotografia antes/depois** na homologação: só os meses e campos previstos pela decisão podem mudar.
+4. **Seção 14 e seguintes do checklist** executadas em homologação; aprovação; produção.
 
 ## O que não muda sem aprovação
 
