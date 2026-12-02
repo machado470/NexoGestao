@@ -89,18 +89,27 @@ const nextMonth = (month: string) => {
  * What the monthly figures would show under option B: closed months (up to `closedThrough`) always report the figures
  * frozen at closing; every later change to a closed month is reported, identified by origin month, as an adjustment in
  * the first open month. Totals over the whole period are identical to the live figures (nothing is lost or duplicated).
+ *
+ * §38: `sourcesAtLastClose` holds the LIVE figures of every closed month as they were when the last month was closed —
+ * the changes already absorbed by an earlier adjustment. Without it (a single closing) the baseline is the frozen figure.
+ * Measuring deltas against the frozen figures after a second closing re-reported every absorbed change as a pair of
+ * spurious adjustments in the next open month (net zero, wrong origin); `closeThrough` produces both records together.
  */
-export function closingView(input: { months: string[]; closedThrough: string | null; frozen: Record<string, MonthFigures>; current: Record<string, MonthFigures> }): { firstOpenMonth: string | null; months: ClosingMonth[] } {
-  const { months, closedThrough, frozen, current } = input
+export function closingView(input: {
+  months: string[]; closedThrough: string | null; frozen: Record<string, MonthFigures>; current: Record<string, MonthFigures>
+  sourcesAtLastClose?: Record<string, MonthFigures>
+}): { firstOpenMonth: string | null; months: ClosingMonth[] } {
+  const { months, closedThrough, frozen, current, sourcesAtLastClose } = input
   if (!closedThrough) return { firstOpenMonth: months[0] ?? null, months: months.map((month) => ({ month, closed: false, figures: { ...current[month] }, adjustments: [] })) }
   const firstOpen = nextMonth(closedThrough)
   const adjustments: ClosingMonth['adjustments'] = []
   const out: ClosingMonth[] = months.map((month) => {
     if (month > closedThrough) return { month, closed: false, figures: { ...current[month] }, adjustments: [] }
     if (!frozen[month]) throw new Error(`Mês fechado sem fotografia: ${month}`)
+    const baseline = sourcesAtLastClose?.[month] ?? frozen[month]
     const deltas: MonthFigures = {}
-    for (const key of new Set([...Object.keys(frozen[month]), ...Object.keys(current[month] ?? {})])) {
-      const d = (current[month]?.[key] ?? 0) - (frozen[month][key] ?? 0)
+    for (const key of new Set([...Object.keys(baseline), ...Object.keys(current[month] ?? {})])) {
+      const d = (current[month]?.[key] ?? 0) - (baseline[key] ?? 0)
       if (d !== 0) deltas[key] = d
     }
     if (Object.keys(deltas).length) adjustments.push({ fromMonth: month, deltas })
@@ -112,6 +121,23 @@ export function closingView(input: { months: string[]; closedThrough: string | n
     for (const a of adjustments) for (const [k, d] of Object.entries(a.deltas)) open.figures[k] = (open.figures[k] ?? 0) + d
   }
   return { firstOpenMonth: firstOpen, months: out }
+}
+
+/**
+ * Closing `month` (the first open month, in order): freezes what the view shows for it (live figures plus the absorbed
+ * adjustments) and records the live figures of every closed month as the new baseline. Closing out of order or a month
+ * already closed is refused; the same input always produces the same records (reprocessing is idempotent).
+ */
+export function closeThrough(input: {
+  months: string[]; closedThrough: string | null; frozen: Record<string, MonthFigures>; current: Record<string, MonthFigures>
+  sourcesAtLastClose?: Record<string, MonthFigures>; month: string
+}): { closedThrough: string; frozen: Record<string, MonthFigures>; sourcesAtLastClose: Record<string, MonthFigures> } {
+  const view = closingView(input)
+  if (input.month !== view.firstOpenMonth) throw new Error(`Fechamento fora de ordem: o próximo mês a fechar é ${view.firstOpenMonth}`)
+  const shown = view.months.find((m) => m.month === input.month)
+  const frozen = { ...input.frozen, [input.month]: { ...(shown?.figures ?? {}) } }
+  const sourcesAtLastClose = Object.fromEntries(input.months.filter((m) => m <= input.month).map((m) => [m, { ...(input.current[m] ?? {}) }]))
+  return { closedThrough: input.month, frozen, sourcesAtLastClose }
 }
 
 // ───────────────────────────── 2b. Bloqueio de fuso depois do primeiro fechamento ───────────────────────────────────────
