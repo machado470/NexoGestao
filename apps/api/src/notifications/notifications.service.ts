@@ -33,9 +33,12 @@ export type CreateNotificationInput = {
   occurredAt: Date
 }
 
+/** Notification types whose content is financial (amounts, charges, receipts, ledger) — the "finance" category. */
+export const FINANCIAL_NOTIFICATION_TYPES: readonly string[] = ['PAYMENT_OVERDUE', 'PAYMENT_RECEIVED', 'CHARGE_OVERDUE', 'FINANCIAL_REPORT', 'FINANCIAL_LEDGER_ALERT']
+
 const CATEGORY_TYPES: Record<string, string[]> = {
   appointments: ['APPOINTMENT_CONFIRMED', 'APPOINTMENT_NO_SHOW', 'SERVICE_ORDER_COMPLETED'],
-  finance: ['PAYMENT_OVERDUE', 'PAYMENT_RECEIVED', 'CHARGE_OVERDUE', 'FINANCIAL_REPORT', 'FINANCIAL_LEDGER_ALERT'],
+  finance: [...FINANCIAL_NOTIFICATION_TYPES],
   risk: ['RISK_LEVEL_CHANGED'],
 }
 
