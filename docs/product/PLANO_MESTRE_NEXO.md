@@ -634,6 +634,24 @@ Validação após o último commit de código: lint, typecheck, build, 123 migra
 
 Próximo lote recomendado (§32): executar o checklist em homologação com cópia anonimizada (após aprovação); envio periódico dos arquivos e alertas (e-mail/notificação, com preferências — AUD-24 completo); diagnósticos alinhados às regras do razão (AUD-33); tratamento contábil das taxas no resultado mensal (AUD-22, decisão do proprietário). Dependem do proprietário: homologação e aprovação visual, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
 
+PR #1263 mergeada na `main` (`9d07fc2`).
+
+**Lote de 02/12/2026 — §32: automação financeira e consolidação dos diagnósticos** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §32 da matriz e na seção 10 do [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Relatórios financeiros agendados (AUD-24) | Validado localmente | Diário/semanal/mensal no fuso da empresa, conteúdo configurável, destinatários ADMIN/MANAGER com preferências por canal; enfileirado na Outbox existente e entregue por consumidor interno (nunca webhook) como notificação no app; idempotente por período, conteúdo congelado entre tentativas, sem envio retroativo |
+| Alertas imediatos do razão | Validado localmente | Transição do monitor (§30) notifica só quem optou, na mesma transação da auditoria |
+| E-mail | Desligado | Porta de envio com implementação desligada; preferência registrada como `EMAIL_DISABLED`; nada sai do sistema |
+| Diagnósticos pela autoridade de recebimentos (AUD-33) | Validado localmente | Divergência de conciliação, gravação desligada/falhas, liquidações atrasadas e reembolsos pendentes nos diagnósticos e sinais operacionais, por moeda e por empresa |
+| Taxas no resultado mensal (AUD-22) | Proposta | [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md): opções A–D, recomendação B; **nenhuma regra alterada**, aguarda decisão do proprietário |
+| Registros e contratos | Preservado | Migração nova só cria agenda, destinatários, execuções e entregas; nenhum registro financeiro ou contrato existente alterado (campos novos são aditivos) |
+| Homologação e produção | Bloqueado | Aguardam aprovação explícita do proprietário |
+
+Validação após o último commit de código: lint, typecheck, build, 124 migrações do zero sem drift (4 bancos), API 269 suítes/2234 testes, Web 171 arquivos/1577 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador sem rolagem horizontal nem erros (320/390/1440 px, claro/escuro).
+
+Próximo lote recomendado (§33): decisão do proprietário sobre a ADR 0006 e, se aprovada, implementação aditiva das taxas no resultado; correção do acúmulo de taxas anuladas no resumo do razão; papéis de `/internal/operational-signals`; executar o checklist em homologação com cópia anonimizada (após aprovação). Dependem do proprietário: homologação e aprovação visual, provedor de e-mail, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
+
 ## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
 
 Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
@@ -671,9 +689,9 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-19 | Gestão completa de contratos não localizada | F04/F09; aproveitar recorrência |
 | AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada. **§30: leem a autoridade escolhida com conciliação paralela** |
 | AUD-21 | Monitor comercial mede pedidos, não necessariamente recebimentos | ECOM-14/16; rotular conceitos e reconciliar |
-| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda. **§31: taxa e líquido de cada liquidação nos CSV do contador (ativas e anuladas); dedução no resultado mensal segue como decisão contábil** |
+| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda. **§31: taxa e líquido de cada liquidação nos CSV do contador (ativas e anuladas); dedução no resultado mensal segue como decisão contábil. §32: proposta [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md) (opções A–D, recomendação B, achado das anulações); nenhuma regra alterada até a decisão** |
 | AUD-23 | Previsão completa de caixa não localizada | F04/F09; depende de dados e contas a pagar |
-| AUD-24 | Relatórios periódicos automatizados não confirmados | F09; dados canônicos e preferências. **§31: CSV canônicos do razão, das liquidações e do caixa (auditados, conferidos com o razão) e alertas configuráveis; envio automático periódico ainda pendente** |
+| AUD-24 | Relatórios periódicos automatizados não confirmados | F09; dados canônicos e preferências. **§31: CSV canônicos do razão, das liquidações e do caixa (auditados, conferidos com o razão) e alertas configuráveis; envio automático periódico ainda pendente. §32: relatórios agendados e alertas imediatos com frequência, destinatários e preferências, pela Outbox e notificações internas (idempotentes, conteúdo congelado, sem envio retroativo); e-mail desligado até haver provedor aprovado** |
 | AUD-25 | Identidade administrativa ausente no WhatsApp | F07/F09; bloquear comandos privilegiados sem autenticação |
 | AUD-26 | Transcrição de áudio não localizada | F09; somente após canal autorizado e orçamento |
 | AUD-27 | Recepção Z-API bloqueada por segurança | F07; manter bloqueio até validação do provedor |
@@ -682,7 +700,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 | AUD-30 | Integração inicial com IA encontrada | F09; revisar e aproveitar adaptador/rotas existentes |
 | AUD-31 | Compatibilidade modelo/provedor de IA | F09; configuração, mocks, orçamento e aprovação |
 | AUD-32 | IA sem consultas oficiais e controles específicos confirmados | F07/F09; ferramentas autorizadas, limites e privacidade |
-| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes** |
+| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes. §32: diagnósticos e sinais operacionais leem a autoridade de recebimentos (divergência, gravação, liquidações atrasadas, reembolsos pendentes)** |
 | AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas |
 | AUD-35 | Sanitização do monitoramento externo a revisar | F07; minimizar dados e testar redaction |
 | AUD-36 | Área do cliente retorna dados financeiros a perfis sem módulo financeiro | F07; validar política e acesso direto, priorizar se indevido |

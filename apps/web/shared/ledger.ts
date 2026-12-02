@@ -178,3 +178,69 @@ export const ledgerAlertsSchema = z.object({
   }),
 });
 export type LedgerAlerts = z.infer<typeof ledgerAlertsSchema>;
+
+// §32 (AUD-24) — relatório financeiro periódico: frequência no fuso da empresa, conteúdo, destinatários e canais.
+// E-mail externo fica desligado neste lote (`emailDelivery: "DISABLED"`): a preferência é guardada, nada é enviado.
+const reportRecipient = z.object({
+  userId: z.string().uuid(),
+  inApp: z.boolean(),
+  email: z.boolean(),
+  immediateAlerts: z.boolean(),
+});
+export const reportScheduleInput = z
+  .object({
+    enabled: z.boolean(),
+    frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+    hourLocal: z.number().int().min(0).max(23),
+    weekday: z.number().int().min(0).max(6).optional(),
+    monthDay: z.number().int().min(1).max(28).optional(),
+    includeSummary: z.boolean(),
+    includeAlerts: z.boolean(),
+    includeDiagnostics: z.boolean(),
+    skipWhenEmpty: z.boolean(),
+    recipients: z.array(reportRecipient).max(20),
+  })
+  .refine(v => v.frequency !== "WEEKLY" || v.weekday !== undefined, "Informe o dia da semana.")
+  .refine(v => v.frequency !== "MONTHLY" || v.monthDay !== undefined, "Informe o dia do mês (1 a 28).");
+export type ReportScheduleInput = z.infer<typeof reportScheduleInput>;
+export const reportScheduleSchema = z.object({
+  configured: z.boolean(),
+  enabled: z.boolean(),
+  frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+  hourLocal: z.number().int().min(0).max(23),
+  weekday: z.number().int().min(0).max(6).nullable(),
+  monthDay: z.number().int().min(1).max(28).nullable(),
+  includeSummary: z.boolean(),
+  includeAlerts: z.boolean(),
+  includeDiagnostics: z.boolean(),
+  skipWhenEmpty: z.boolean(),
+  activeSince: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  timeZone: z.string(),
+  nextDueAt: z.string().nullable(),
+  recipients: z.array(reportRecipient.extend({ eligible: z.boolean() })),
+  options: z.array(z.object({ userId: z.string(), role: z.enum(["ADMIN", "MANAGER"]), name: z.string().nullable() })),
+  emailDelivery: z.enum(["ENABLED", "DISABLED"]),
+});
+export type ReportSchedule = z.infer<typeof reportScheduleSchema>;
+export const reportPreviewSchema = z.object({
+  content: z.object({ kind: z.string(), periodKey: z.string(), label: z.string(), attention: z.boolean(), empty: z.boolean() }).passthrough(),
+  notification: z.object({ title: z.string(), message: z.string(), severity: z.enum(["INFO", "WARNING", "CRITICAL"]) }),
+});
+export const reportRunsSchema = z.object({
+  runs: z.array(
+    z.object({
+      id: z.string(),
+      periodKey: z.string(),
+      kind: z.enum(["DAILY", "WEEKLY", "MONTHLY", "LEDGER_MONITOR"]),
+      label: z.string(),
+      createdAt: z.string(),
+      attention: z.boolean(),
+      title: z.string(),
+      deliveries: z.record(z.string(), z.number().int().min(0)),
+      outbox: z.object({ status: z.string(), attempts: z.number().int().min(0) }).nullable(),
+    })
+  ),
+  pending: z.array(z.object({ eventType: z.string(), periodKey: z.string(), status: z.string(), attempts: z.number().int().min(0), createdAt: z.string() })),
+});
+export type ReportRuns = z.infer<typeof reportRunsSchema>;

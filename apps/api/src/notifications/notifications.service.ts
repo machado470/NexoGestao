@@ -35,7 +35,7 @@ export type CreateNotificationInput = {
 
 const CATEGORY_TYPES: Record<string, string[]> = {
   appointments: ['APPOINTMENT_CONFIRMED', 'APPOINTMENT_NO_SHOW', 'SERVICE_ORDER_COMPLETED'],
-  finance: ['PAYMENT_OVERDUE', 'PAYMENT_RECEIVED', 'CHARGE_OVERDUE'],
+  finance: ['PAYMENT_OVERDUE', 'PAYMENT_RECEIVED', 'CHARGE_OVERDUE', 'FINANCIAL_REPORT', 'FINANCIAL_LEDGER_ALERT'],
   risk: ['RISK_LEVEL_CHANGED'],
 }
 

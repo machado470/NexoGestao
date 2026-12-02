@@ -139,3 +139,39 @@ Para repetir em homologação: banco **à parte e descartável** (nunca a cópia
 `apps/api` e `node docs/audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote31.js <url-do-banco-isolado>`.
 
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 10. §32 — automação financeira e consolidação dos diagnósticos (adendo)
+
+Migração nova: `20261216090000_financial_report_schedule` (**124** no total): tabelas `FinancialReportSchedule`,
+`FinancialReportRecipient`, `FinancialReportRun` e `FinancialReportDelivery`, CHECKs e gatilhos de mesma empresa. Nenhum
+registro financeiro é alterado. A agenda nasce **desligada** em todas as empresas; nada é enviado até um ADMIN ativá-la.
+
+Controles operacionais:
+
+- `DISABLE_FINANCIAL_REPORT_SCHEDULE=true` desliga o agendador (nada é enfileirado); eventos já na Outbox continuam sendo
+  entregues pelo consumidor interno. Em `NODE_ENV=test` o agendador não roda.
+- **E-mail desligado:** só existe a implementação `DisabledFinancialReportMailer`; ligar e-mail exige provedor aprovado,
+  nova implementação e revisão de privacidade (fora deste lote).
+- Rollback de código: reimplantar a versão anterior. Eventos `FINANCIAL_REPORT_DUE`/`FINANCIAL_LEDGER_MONITOR_CHANGED`
+  pendentes na Outbox ficariam sem consumidor interno — antes do rollback, desligar as agendas (ou usar a variável acima) e
+  esperar a fila esvaziar; nunca deixar a versão anterior entregá-los a webhooks (marcar como `FAILED` se necessário).
+- Rollback de banco (só se exigido): `DROP TABLE "FinancialReportDelivery", "FinancialReportRun", "FinancialReportRecipient",
+  "FinancialReportSchedule"; DROP FUNCTION nexo_financial_report_recipient_same_org(), nexo_financial_report_delivery_same_org();`
+  — perde só a agenda e o histórico de envios; notificações já entregues e `AuditEvent` permanecem.
+
+| # | Passo em homologação (dados fictícios criados no próprio ambiente) | Resultado esperado | Bloqueia |
+|---|---|---|---|
+| 10.1 | ☐ `prisma migrate deploy` confirma 124 aplicadas; `prisma:check:drift` | Sem drift | **Sim** |
+| 10.2 | ☐ "Razão e conciliação" → "Relatório financeiro automático": ADMIN ativa semanal (segunda, 08:00), escolhe ADMIN e MANAGER "No app" | Salvo; `AuditEvent FINANCIAL_REPORT_SCHEDULE_CHANGED` com antes/depois; nenhum envio de período passado | **Sim** |
+| 10.3 | ☐ MANAGER e STAFF/VIEWER | MANAGER vê sem editar; STAFF/VIEWER 403 na tela e na API | **Sim** |
+| 10.4 | ☐ "Ver prévia" e conferência com o resumo do razão do mesmo período | Líquido igual; moedas separadas; nenhum nome/e-mail de cliente | **Sim** |
+| 10.5 | ☐ Após o horário (até 10 min): sino de notificações dos destinatários | Uma notificação por pessoa e período, link para `/financial-ledger`; "Últimos envios" mostra a execução; reiniciar a API não duplica | **Sim** |
+| 10.6 | ☐ Marcar "E-mail" para um destinatário | Entrega registrada como `EMAIL_DISABLED`; nenhum e-mail sai | **Sim** |
+| 10.7 | ☐ "Alertas imediatos do razão" + forçar divergência fictícia (checklist §4) | Notificação crítica para quem optou e outra ao normalizar; quem não optou não recebe | Não |
+| 10.8 | ☐ `/internal/operational-diagnostics` e sinais | Achados de área FINANCE (`authority: RECEIPTS_LEDGER`) iguais aos alertas do razão; próxima ação aponta `/financial-ledger` ou `/pos` | Não |
+| 10.9 | ☐ Saúde da Outbox (ECOM-21) | Eventos internos `PROCESSED`; nenhum `FINANCIAL_REPORT_DUE` entregue a webhook | **Sim** |
+| 10.10 | ☐ Contagem de `FinancialReceiptEntry`/`ReceiptSettlement` antes e depois; conciliação | Iguais; MATCHED | **Sim** |
+
+Decisão contábil pendente: [ADR 0006](../../architecture/adr/0006-fees-in-monthly-financial-result.md) (taxas no resultado mensal) — nada muda até a aprovação.
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.

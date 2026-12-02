@@ -109,4 +109,32 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/alerts/settings");
     expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string)).toEqual({ settlementOverdueDays: 10, pendingRefundDays: 5 });
   });
+
+  it("§32: report schedule — ADMIN edits, MANAGER reads/previews, STAFF blocked, contracts closed", async () => {
+    await expect(ledgerRouter.createCaller(context("STAFF")).reportSchedule()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const sched = {
+      configured: true, enabled: true, frequency: "WEEKLY", hourLocal: 8, weekday: 1, monthDay: null, includeSummary: true, includeAlerts: true, includeDiagnostics: true,
+      skipWhenEmpty: false, activeSince: "2026-12-02T12:00:00.000Z", updatedAt: "2026-12-02T12:00:00.000Z", timeZone: "America/Sao_Paulo", nextDueAt: "2026-12-07T11:00:00.000Z",
+      recipients: [{ userId: id, inApp: true, email: true, immediateAlerts: true, eligible: true }], options: [{ userId: id, role: "ADMIN", name: null }], emailDelivery: "DISABLED",
+    };
+    fetch.mockResolvedValue(sched);
+    const manager = ledgerRouter.createCaller(context("MANAGER"));
+    await expect(manager.reportSchedule()).resolves.toMatchObject({ emailDelivery: "DISABLED" });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/report-schedule");
+    const input = { enabled: true, frequency: "WEEKLY" as const, hourLocal: 8, weekday: 1, includeSummary: true, includeAlerts: true, includeDiagnostics: true, skipWhenEmpty: false, recipients: [{ userId: id, inApp: true, email: true, immediateAlerts: true }] };
+    await expect(manager.updateReportSchedule(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const admin = ledgerRouter.createCaller(context("ADMIN"));
+    await admin.updateReportSchedule(input);
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/report-schedule");
+    expect(fetch.mock.calls.at(-1)![2]).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string)).toEqual(input);
+    await expect(admin.updateReportSchedule({ ...input, weekday: undefined })).rejects.toThrow();
+    fetch.mockResolvedValue({ ...sched, emailDelivery: "SENDING" });
+    await expect(manager.reportSchedule()).rejects.toThrow();
+    fetch.mockResolvedValue({ content: { kind: "WEEKLY", periodKey: "WEEKLY:2026-11-23", label: "23/11/2026 a 29/11/2026", attention: false, empty: false }, notification: { title: "t", message: "m", severity: "INFO" } });
+    await expect(manager.previewReport()).resolves.toMatchObject({ notification: { title: "t" } });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/report-schedule/preview");
+    fetch.mockResolvedValue({ runs: [{ id, periodKey: "WEEKLY:2026-11-23", kind: "WEEKLY", label: "x", createdAt: "x", attention: true, title: "t", deliveries: { "IN_APP:SENT": 2 }, outbox: { status: "PROCESSED", attempts: 2 } }], pending: [] });
+    await expect(manager.reportRuns()).resolves.toMatchObject({ runs: [{ outbox: { attempts: 2 } }] });
+  });
 });

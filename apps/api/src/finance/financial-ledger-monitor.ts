@@ -1,5 +1,6 @@
 import { Controller, Get, Injectable, Logger, Post, UseGuards } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
+import { ledgerMonitorOutboxEvent } from './financial-report-events'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
@@ -101,12 +102,23 @@ export class FinancialLedgerMonitorService {
     const previous = status.lastAlert?.action === ALERT ? (status.lastAlert.state as LedgerMonitorState | null) ?? 'DIVERGED' : 'OK'
     if (status.state !== previous) {
       const action = status.state === 'OK' ? RESOLVED : ALERT
-      await this.prisma.auditEvent.create({
-        data: {
-          orgId, actorUserId, action, entityType: 'FinancialLedgerSetting', entityId: orgId,
-          context: `${previous} → ${status.state}`,
-          metadata: JSON.parse(JSON.stringify({ state: status.state, previous, kpiSource: status.kpiSource, recording: status.recording, issues: status.reconciliation.issues })),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        const audit = await tx.auditEvent.create({
+          data: {
+            orgId, actorUserId, action, entityType: 'FinancialLedgerSetting', entityId: orgId,
+            context: `${previous} → ${status.state}`,
+            metadata: JSON.parse(JSON.stringify({ state: status.state, previous, kpiSource: status.kpiSource, recording: status.recording, issues: status.reconciliation.issues })),
+          },
+          select: { id: true },
+        })
+        // §32: immediate in-app alert through the Outbox, only when someone opted in (same transaction as the audit).
+        const optedIn = await tx.financialReportRecipient.count({ where: { orgId, immediateAlerts: true } })
+        if (optedIn) {
+          await tx.operationalOutboxEvent.createMany({
+            data: [ledgerMonitorOutboxEvent(orgId, audit.id, status.state, previous, status.reconciliation.issues.length)],
+            skipDuplicates: true,
+          })
+        }
       })
       const line = `ledger_monitor orgId=${orgId} state=${status.state} previous=${previous} kpiSource=${status.kpiSource} issues=${status.reconciliation.issues.length}`
       if (status.state === 'OK') this.logger.log(line)

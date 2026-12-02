@@ -3,20 +3,25 @@ import { ledgerSignals } from '../common/finance/ledger-signals'
 
 const clean = { status: 'MATCHED', checks: [{ check: 'POS_PAYMENT_WITHOUT_ENTRY', count: 0 }], byMethod: [], byCurrencyCompare: [], totals: { CHARGES: { matches: true }, POS: { matches: true } } }
 
-function setup(opts: { triggers?: Array<{ name: string; enabled: boolean }>; report?: any; lastAlert?: any } = {}) {
+function setup(opts: { triggers?: Array<{ name: string; enabled: boolean }>; report?: any; lastAlert?: any; optedIn?: number } = {}) {
   const audits: any[] = []
+  const outbox: any[] = []
   let last = opts.lastAlert ?? null
   const prisma = {
     $queryRaw: jest.fn().mockResolvedValue(opts.triggers ?? LEDGER_TRIGGERS.map((t) => ({ name: t.name, enabled: true }))),
     financialLedgerSetting: { findUnique: jest.fn().mockResolvedValue({ kpiSource: 'LEDGER' }) },
     auditEvent: {
       findFirst: jest.fn(async () => last),
-      create: jest.fn(async ({ data }) => { audits.push(data); last = { action: data.action, metadata: data.metadata, createdAt: new Date('2026-12-02T12:00:00Z') }; return data }),
+      create: jest.fn(async ({ data }) => { audits.push(data); last = { action: data.action, metadata: data.metadata, createdAt: new Date('2026-12-02T12:00:00Z') }; return { id: `audit-${audits.length}`, ...data } }),
     },
+    // §32: the audited transition and the optional immediate-alert Outbox event are written in one transaction.
+    financialReportRecipient: { count: jest.fn().mockResolvedValue(opts.optedIn ?? 0) },
+    operationalOutboxEvent: { createMany: jest.fn(async ({ data }) => { outbox.push(...data); return { count: data.length } }) },
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     organization: { findMany: jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]) },
   }
   const ledger = { reconcile: jest.fn().mockResolvedValue(opts.report ?? clean) }
-  return { service: new FinancialLedgerMonitorService(prisma as any, ledger as any), prisma, ledger, audits }
+  return { service: new FinancialLedgerMonitorService(prisma as any, ledger as any), prisma, ledger, audits, outbox }
 }
 
 describe('§30 ledger monitor', () => {
@@ -70,5 +75,19 @@ describe('§30 ledger monitor', () => {
     delete process.env.DISABLE_LEDGER_MONITOR_SCHEDULE
     await scheduler.tick()
     expect(monitor.checkAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('§32: a transition enqueues one immediate alert only when someone opted in (same transaction as the audit)', async () => {
+    const triggers = LEDGER_TRIGGERS.map((t) => ({ name: t.name, enabled: t.name !== 'Payment_ledger_record' }))
+    const none = setup({ triggers })
+    await none.service.check('org')
+    expect(none.audits).toHaveLength(1)
+    expect(none.outbox).toEqual([])
+    const opted = setup({ triggers, optedIn: 2 })
+    await opted.service.check('org')
+    expect(opted.prisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(opted.outbox).toEqual([expect.objectContaining({ orgId: 'org', eventType: 'FINANCIAL_LEDGER_MONITOR_CHANGED', idempotencyKey: 'ledger-monitor:audit-1', payload: expect.objectContaining({ state: 'RECORDING_DISABLED', previous: 'OK' }) })])
+    await opted.service.check('org')
+    expect(opted.outbox).toHaveLength(1)
   })
 })

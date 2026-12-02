@@ -64,3 +64,10 @@ test("rejects unsafe or malformed notification routes", () => {
     );
   }
 });
+
+test("§32: financial reports open the ledger screen without parameters only", () => {
+  assert.equal(isSafeNotificationRouteHint("/financial-ledger"), true);
+  assert.equal(isSafeNotificationRouteHint("/financial-ledger?entryId=x"), false);
+  assert.equal(isSafeNotificationRouteHint("//financial-ledger"), false);
+  assert.equal(isSafeNotificationRouteHint("/financial-ledger/../admin"), false);
+});

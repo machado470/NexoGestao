@@ -3,6 +3,10 @@ import { rolesProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
+  reportPreviewSchema,
+  reportRunsSchema,
+  reportScheduleInput,
+  reportScheduleSchema,
   alertSettingsInput,
   exportFileSchema,
   ledgerAlertsSchema,
@@ -24,6 +28,8 @@ const adminOnly = rolesProcedure([]);
 const read = async (ctx: any, path: string) => unwrapNexoApiResponse(await nexoFetch(ctx, `/finance/ledger/${path}`, { method: "GET" }));
 const write = async (ctx: any, path: string, input: unknown) =>
   unwrapNexoApiResponse(await nexoFetch(ctx, `/finance/ledger/${path}`, { method: "POST", body: JSON.stringify(input) }));
+const put = async (ctx: any, path: string, input: unknown) =>
+  unwrapNexoApiResponse(await nexoFetch(ctx, `/finance/ledger/${path}`, { method: "PUT", body: JSON.stringify(input) }));
 const qs = (input: Record<string, string | number | undefined>) => {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(input)) if (v !== undefined && v !== "") params.set(k, String(v));
@@ -61,4 +67,11 @@ export const ledgerRouter = router({
   updateAlertSettings: adminOnly
     .input(alertSettingsInput)
     .mutation(async ({ ctx, input }) => ledgerAlertsSchema.parse(await write(ctx, "alerts/settings", input))),
+  // §32 (AUD-24): relatório periódico pela Outbox e notificações internas; só ADMIN altera a agenda e os destinatários.
+  reportSchedule: financeProcedure.query(async ({ ctx }) => reportScheduleSchema.parse(await read(ctx, "report-schedule"))),
+  updateReportSchedule: adminOnly
+    .input(reportScheduleInput)
+    .mutation(async ({ ctx, input }) => reportScheduleSchema.parse(await put(ctx, "report-schedule", input))),
+  previewReport: financeProcedure.mutation(async ({ ctx }) => reportPreviewSchema.parse(await write(ctx, "report-schedule/preview", {}))),
+  reportRuns: financeProcedure.query(async ({ ctx }) => reportRunsSchema.parse(await read(ctx, "report-schedule/runs"))),
 });
