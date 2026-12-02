@@ -1,6 +1,6 @@
 # NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
 
-**Versão:** 2.1 — expansão comercial planejada (30/11/2026)  
+**Versão:** 2.2 — expansão estratégica integrada (01/12/2026); preserva V2.1 (30/11/2026)  
 **Data-base:** 28/11/2026  
 **Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
 **Responsável pelas decisões:** proprietário do Nexo Gestão  
@@ -573,3 +573,119 @@ PR #1258 mergeada na `main` (`9b87cc4`). **Fase 2 da ADR 0005 autorizada pelo pr
 Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift, API 260 suítes/2171 testes, Web 1559 testes, integração real 36 suítes/247 testes (2 execuções).
 
 Próximo lote recomendado (§29): consolidar o uso do razão — migrar para ele, também com conciliação prévia, os indicadores do dashboard executivo e o total gasto por cliente; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período. Dependem do proprietário: conciliação automática com adquirentes (integração externa), NFC-e, TEF, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+
+## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
+
+Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
+
+### 11.1 Base, rastreabilidade e reconciliação
+
+- Origem: dez rodadas de auditoria estática de 01/12/2026, referência histórica `faa5526`, com 50 achados (AUD-01–50). O inventário inicial relatou 2.289 arquivos e 54 diretórios de módulos de API; esses números são históricos, não uma medição atual.
+- Os achados incluem riscos, lacunas, dependências, restrições deliberadas e estruturas reaproveitáveis; não equivalem a 50 bugs confirmados. Revalidar cada item na main atual e nos PRs em curso, com referência ao arquivo/linha, teste, PR e SHA antes de abrir trabalho de implementação. Não inferir funcionamento em produção pela mera presença de código.
+- Fonte de continuidade: §10.5 e [matriz ECOM](../audits/2026/2026-11-30-e0-matriz-execucao.md). Na base documental consultada, §28 já registra razão único, backfill conciliado e liquidação manual; §29 recomenda migração dos KPIs do dashboard e do total gasto pelo cliente, exportação e alertas. AUD-20–22 e AUD-33 devem ser reconciliados com esse avanço, não reimplementados em paralelo.
+- Para cada AUD/EXP registrar: estado (a revalidar, já coberto, parcial, confirmado, planejado, bloqueado, em andamento, validado localmente, homologado ou aprovado para produção), prioridade P0–P3 justificada, fase/ECOM/ADR/PR relacionada, dependências, evidência e próximo passo. Quando duplicado, vincular ao ID canônico, sem apagar o registro histórico. P0 confirmado (exposição indevida, perda/corrupção financeira ou isolamento comprometido) exige contenção e decisão explícita de repriorização.
+- A auditoria histórica é evidência de investigação, não de testes novos. As prioridades abaixo são propostas condicionadas à confirmação; nenhuma ativação de APIs, migração, merge ou deploy fica autorizada por esta aprovação documental.
+
+### 11.2 Matriz de achados históricos (AUD-01–50)
+
+| ID | Registro histórico | Encaminhamento inicial (a revalidar) |
+|---|---|---|
+| AUD-01 | Automações genéricas desativadas | F09; preservar bloqueio até governança e testes |
+| AUD-02 | Isolamento do sandbox de demonstração não garantido | F07/F08; testar isolamento antes de abrir piloto |
+| AUD-03 | Despesas sem vínculo estruturado com fornecedor | F04; cruzar ECOM-05 e ADR de contas a pagar |
+| AUD-04 | Código original do NexoAgent recuperado | Reaproveitar na F09; verificar aderência atual |
+| AUD-05 | Telemetria global bloqueada deliberadamente | F07; manter restrição, privacidade por desenho |
+| AUD-06 | Configurações com valores fixos | F02/F05; verificar fontes canônicas |
+| AUD-07 | Central de pendências limitada | F03/F04; reaproveitar componentes |
+| AUD-08 | Painel administrativo completo não confirmado | F05/F06; mapear capacidades existentes |
+| AUD-09 | Funil SaaS sem visão consolidada | F05/F06; indicadores reais de aquisição/ativação |
+| AUD-10 | Executor de ações com escopo limitado | F07/F09; não ampliar antes dos controles |
+| AUD-11 | Busca global incompleta | F03; resultados com escopo e autorização |
+| AUD-12 | Autenticação interna em modo de observação | F02/F07; confirmar modo e cobertura |
+| AUD-13 | Procedimentos de privacidade pendentes | F06/F07; revisar retenção, exportação e acesso |
+| AUD-14 | Motor de aprendizagem reaproveitável | F04/F06; base da Academia |
+| AUD-15 | Divergência no período de teste planejado | F05; catálogo canônico e decisão comercial |
+| AUD-16 | Endereço único/textual do cliente | F04; modelar múltiplos locais com migração segura |
+| AUD-17 | Field sem roteirização/offline confirmados | F04/F09; validar demanda e dependências |
+| AUD-18 | Repasses financeiros por empresa não confirmados | F05/F09; ECOM-13, parceiro autorizado |
+| AUD-19 | Gestão completa de contratos não localizada | F04/F09; aproveitar recorrência |
+| AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada |
+| AUD-21 | Monitor comercial mede pedidos, não necessariamente recebimentos | ECOM-14/16; rotular conceitos e reconciliar |
+| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda |
+| AUD-23 | Previsão completa de caixa não localizada | F04/F09; depende de dados e contas a pagar |
+| AUD-24 | Relatórios periódicos automatizados não confirmados | F09; dados canônicos e preferências |
+| AUD-25 | Identidade administrativa ausente no WhatsApp | F07/F09; bloquear comandos privilegiados sem autenticação |
+| AUD-26 | Transcrição de áudio não localizada | F09; somente após canal autorizado e orçamento |
+| AUD-27 | Recepção Z-API bloqueada por segurança | F07; manter bloqueio até validação do provedor |
+| AUD-28 | Concorrência no executor WhatsApp exige testes | F07; idempotência e execução única |
+| AUD-29 | Reagendamento WhatsApp contorna serviço oficial | F02/F07; validar e centralizar regras da agenda |
+| AUD-30 | Integração inicial com IA encontrada | F09; revisar e aproveitar adaptador/rotas existentes |
+| AUD-31 | Compatibilidade modelo/provedor de IA | F09; configuração, mocks, orçamento e aprovação |
+| AUD-32 | IA sem consultas oficiais e controles específicos confirmados | F07/F09; ferramentas autorizadas, limites e privacidade |
+| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação |
+| AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas |
+| AUD-35 | Sanitização do monitoramento externo a revisar | F07; minimizar dados e testar redaction |
+| AUD-36 | Área do cliente retorna dados financeiros a perfis sem módulo financeiro | F07; validar política e acesso direto, priorizar se indevido |
+| AUD-37 | Menu WhatsApp diverge da autorização da API | F03/F07; matriz unificada |
+| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis |
+| AUD-39 | BFF mantém rotas de diagnóstico bloqueadas na API | F02/F07; revisar contratos, preservar bloqueios |
+| AUD-40 | Área integrada do cliente incompleta | F03/F04; CRM, vendas, orçamento e comunicação |
+| AUD-41 | Onboarding voltado a empresas de serviços | F04/F06; jornada comércio sem prejudicar serviços |
+| AUD-42 | Indicação sem vínculo com cadastro de empresa | F05; atribuição auditável |
+| AUD-43 | Convite e recuperação dependem de provedor de e-mail | F05/F08; simulação e aprovação de ativação |
+| AUD-44 | Importação de produtos não contempla saldos | F04; ECOM-02/04, prévia e movimento auditável |
+| AUD-45 | Usuário vinculado a uma organização | F04/F07/F09; arquitetura multiempresa e ADR |
+| AUD-46 | Disponibilização segura da chave de webhook não confirmada | F07/ECOM-21; escopo, rotação e segredo sem logs |
+| AUD-47 | Escopo e privacidade de payloads de webhook | F07/ECOM-21; minimização e testes |
+| AUD-48 | Emissão fiscal real indisponível | ECOM-10; dependência contador/provedor homologado |
+| AUD-49 | Logística sem integração automática confirmada | ECOM-11; provedor e aprovação |
+| AUD-50 | Marketplaces/publicidade dependem de APIs externas | ECOM-08/09/17; piloto e autorização de custos |
+
+### 11.3 Backlog estratégico integrado (EXP-01–10)
+
+| ID | Frente e escopo | Reaproveitamento / condição de saída |
+|---|---|---|
+| EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
+| EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação |
+| EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
+| EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
+| EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
+| EXP-07 | Portal Nexo: acompanhamento de pedidos, serviços, garantias e pagamentos, vitrine, catálogo/estoque, fidelidade e relacionamento | F04/F09; links de aceite e CRM; escopos por consumidor, dados mínimos e expiração/revogação |
+| EXP-08 | Raio-X e automações: relatórios diário/semanal, previsão de caixa, clientes inativos, metas, simuladores de preços/margens/ponto de equilíbrio, automação supervisionada e benchmarks autorizados | F09; razão, ABC, reposição, monitor e notificações; métricas com fonte/período, simulações rotuladas, nenhuma ação automática sensível |
+| EXP-09 | Nexo Field e gestão avançada: prestadores, aplicativo, localização, rotas, offline, comissões, metas, contratos/reajustes, contador, multiempresa e aprovações | F04/F07/F09; OS e recorrência existentes; ADRs quando necessário, autorização, conflitos de sincronização e testes de segregação |
+| EXP-10 | Nexo Connect/Nexo Pay: marketplaces, bancos, adquirentes, frete/etiquetas, NF-e/NFC-e/NFS-e, TEF, API pública, portal de desenvolvedores e extensões | §10/F09; Outbox/webhooks e ECOM existentes; sandbox, escopos, parceiro homologado, decisão fiscal/comercial e aprovação explícita de custos |
+
+A lista é backlog de produto, não promessa comercial nem declaração de funcionalidades disponíveis. Os nomes são rótulos de trabalho, não novos repositórios ou serviços obrigatórios. Preferir módulos do monorepo e reutilizar a autoridade da API.
+
+### 11.4 Sequência de execução incremental e portões
+
+A ordem abaixo organiza dependências dentro das fases 01–09 existentes, sem renumerá-las nem iniciar um calendário paralelo. A implementação de cada lote exige aprovação conforme as regras vigentes.
+
+| Onda | Ordem e dependências | Critério de passagem |
+|---|---|---|
+| C0 — Continuidade | Preservar §10.5, PRs ativos, matriz ECOM e ADRs; seguir próximo lote vigente (§29 na base consultada) | HEAD e PRs revalidados; sem duplicidade ou conflito de escopo |
+| C1 — Reconciliação e segurança | Mapear AUD-01–50; priorizar autorização/isolamento, integridade financeira, concorrência, privacidade e backup | Evidências por ID, riscos críticos tratados ou contidos, testes e rollback |
+| C2 — Consolidação interna | Contratos API/BFF, indicadores canônicos, suporte e administração essenciais | Jornadas atuais preservadas, autorização e evidências de homologação |
+| C3 — Experiência e implantação | Menu, dashboard, pendências, busca, onboarding e importações | Aprovação visual, testes responsivos/acessibilidade e migração segura |
+| C4 — Luma | Chat autenticado, consultas somente leitura, ferramentas oficiais e Luma Engenharia | Avaliação de precisão e segurança, isolamento, fontes e limites de custo |
+| C5 — NexoAgent | Consultas por WhatsApp; depois comandos em texto; áudio e ações só após portão próprio | Identidade vinculada, confirmação, idempotência, concorrência, auditoria e revogação |
+| C6 — Inteligência | Raio-X, relatórios, previsões e automações supervisionadas | KPIs conciliados, premissas transparentes, controle humano e monitoramento |
+| C7 — Expansão operacional | Academia, Sandbox, Portal, Field, contratos, comissões e multiempresa | Demanda validada; ADRs, testes de isolamento e jornadas de ponta a ponta |
+| C8 — Ecossistema externo | Connect, Pay, fiscal, bancos, logística e marketplaces | Aprovações comerciais/fiscais, orçamento, sandbox homologado e plano de desligamento |
+
+Trabalhos independentes podem avançar dentro do plano quando não disputarem os mesmos arquivos/regras e não desviarem capacidade do lote prioritário. Não é necessário concluir todos os 50 achados antes de seguir o lote atual; riscos críticos confirmados são exceção tratada por decisão explícita.
+
+### 11.5 Regras de implementação e acompanhamento
+
+- Um único Plano Mestre, uma fila de execução rastreável e lotes pequenos. Não abrir PRs de implementação EXP concorrentes sem conciliar escopo com os ativos. A matriz ECOM permanece a autoridade do progresso comercial; a matriz AUD acima preserva a origem estratégica.
+- Antes de cada lote: ler §10.5, §11 e matriz atual, consultar PRs ativos, confirmar SHA, deduplicar, registrar dependências e propor critérios de aceite. Após cada lote: atualizar matriz pertinente e registro de execução, evidências, limitações, rollback e próximo passo.
+- Reutilizar autenticação, RBAC, serviços de domínio, razão de recebimentos, Outbox, timeline, auditoria, diagnósticos e componentes visuais. A IA não escreve diretamente no banco nem contorna a API; não confiar em texto recebido como autorização. Ações sensíveis exigem confirmação e política de permissão no servidor.
+- Testar lint, typecheck, build, unidade/contrato e integração real conforme impacto, migrações do zero e drift quando houver schema, isolamento entre empresas, concorrência/idempotência, regressões e homologação visual quando aplicável. Não confundir teste simulado com validação real.
+- Preservar gates de lançamento do §5 e autorizações anteriores; nenhuma API paga, cobrança real, ativação de provedor, mudança em produção, merge ou deploy por esta atualização. Preços, trial, ADRs pendentes, escopo fiscal e conectores continuam sujeitos à decisão do proprietário.
+- O próximo lote de código continua o vigente em §10.5. A reconciliação AUD-01–50 pode começar em leitura, após identificar o HEAD/PRs atuais, e deve resultar em mapeamento de cobertura e prioridade; não alterar status sem evidência.
+
+### 11.6 Registro inicial da expansão
+
+01/12/2026 — proprietário aprovou adicionar a expansão ao Plano Mestre existente, preservando continuidade. Inventário histórico e 50 achados registrados nesta seção; EXP-01–10 são propostas organizadas por dependência. Reconciliação individual, prioridades finais, implementação, testes, homologação e ativações permanecem pendentes. A atualização é exclusivamente documental.
