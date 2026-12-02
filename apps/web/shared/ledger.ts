@@ -141,3 +141,40 @@ export const ledgerMonitorSchema = z.object({
   changed: z.boolean().optional(),
 });
 export type LedgerMonitor = z.infer<typeof ledgerMonitorSchema>;
+
+// §31 — exportações para o contador (mês OU intervalo de datas locais; a API limita a 366 dias e 50.000 linhas).
+const localDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+export const ledgerExportInput = z
+  .object({ month: monthInput, from: localDate.optional(), to: localDate.optional(), origin: ledgerOrigin.optional() })
+  .refine(v => Boolean(v.month) !== Boolean(v.from && v.to), "Informe um mês ou as duas datas.");
+export const exportFileSchema = (prefix: "razao-recebimentos" | "liquidacoes" | "caixa") =>
+  z.object({
+    filename: z.string().regex(new RegExp(`^${prefix}-(\\d{4}-\\d{2}|\\d{4}-\\d{2}-\\d{2}_a_\\d{4}-\\d{2}-\\d{2})\\.csv$`)),
+    rows: z.number().int().min(0),
+    csv: z.string(),
+  });
+export type ExportFile = { filename: string; rows: number; csv: string };
+
+// §31 — alertas configuráveis: recebimentos não liquidados há N dias e reembolsos do PDV pendentes há M dias.
+const alertTotals = {
+  count: z.number().int().min(0),
+  byCurrency: z.array(z.object({ currency: z.string().length(3), count: z.number().int().min(0), amountCents: cents })),
+  oldestAt: z.string().nullable(),
+};
+export const alertSettingsInput = z.object({
+  settlementOverdueDays: z.number().int().min(1).max(365),
+  pendingRefundDays: z.number().int().min(1).max(365),
+});
+export const ledgerAlertsSchema = z.object({
+  generatedAt: z.string(),
+  settings: alertSettingsInput.extend({ configured: z.boolean(), updatedAt: z.string().nullable() }),
+  overdueSettlements: z.object({
+    ...alertTotals,
+    items: z.array(z.object({ entryId: z.string(), origin: ledgerOrigin, method: ledgerMethod, amountCents: cents, currency: z.string().length(3), occurredAt: z.string(), ageDays: z.number().int().min(0) })),
+  }),
+  pendingRefunds: z.object({
+    ...alertTotals,
+    items: z.array(z.object({ refundId: z.string(), salesOrderId: z.string(), method: ledgerMethod, amountCents: cents, currency: z.string().length(3), createdAt: z.string(), ageDays: z.number().int().min(0) })),
+  }),
+});
+export type LedgerAlerts = z.infer<typeof ledgerAlertsSchema>;

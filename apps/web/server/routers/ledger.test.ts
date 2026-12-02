@@ -78,4 +78,35 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     fetch.mockResolvedValue({ ...monitor, state: "SWITCHED" });
     await expect(ledgerRouter.createCaller(context("ADMIN")).monitor()).rejects.toThrow();
   });
+
+  it("§31: exports and alerts — role gates, query forwarding and closed contracts", async () => {
+    await expect(ledgerRouter.createCaller(context("STAFF")).exportEntries({ month: "2026-11" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(ledgerRouter.createCaller(context("VIEWER")).alerts()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const manager = ledgerRouter.createCaller(context("MANAGER"));
+    fetch.mockResolvedValue({ filename: "razao-recebimentos-2026-11.csv", rows: 2, csv: "\ufeffData;Valor\r\n" });
+    await expect(manager.exportEntries({ month: "2026-11", origin: "POS" })).resolves.toMatchObject({ rows: 2 });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/exports/entries?month=2026-11&origin=POS");
+    fetch.mockResolvedValue({ filename: "liquidacoes-2026-11-01_a_2026-11-30.csv", rows: 0, csv: "" });
+    await manager.exportSettlements({ from: "2026-11-01", to: "2026-11-30", origin: "POS" });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/exports/settlements?from=2026-11-01&to=2026-11-30");
+    fetch.mockResolvedValue({ filename: "../../etc/passwd", rows: 0, csv: "" });
+    await expect(manager.exportEntries({ month: "2026-11" })).rejects.toThrow();
+    await expect(manager.exportEntries({ month: "2026-11", from: "2026-11-01", to: "2026-11-30" })).rejects.toThrow();
+    const alerts = {
+      generatedAt: "2026-12-02T12:00:00.000Z",
+      settings: { settlementOverdueDays: 7, pendingRefundDays: 3, configured: false, updatedAt: null },
+      overdueSettlements: { count: 1, byCurrency: [{ currency: "BRL", count: 1, amountCents: 1000 }], oldestAt: "2026-11-20T12:00:00.000Z", items: [{ entryId: id, origin: "POS", method: "CARD", amountCents: 1000, currency: "BRL", occurredAt: "2026-11-20T12:00:00.000Z", ageDays: 12 }] },
+      pendingRefunds: { count: 0, byCurrency: [], oldestAt: null, items: [] },
+    };
+    fetch.mockResolvedValue(alerts);
+    await expect(manager.alerts()).resolves.toMatchObject({ overdueSettlements: { count: 1 } });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/alerts");
+    await expect(manager.updateAlertSettings({ settlementOverdueDays: 10, pendingRefundDays: 5 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const admin = ledgerRouter.createCaller(context("ADMIN"));
+    await expect(admin.updateAlertSettings({ settlementOverdueDays: 0, pendingRefundDays: 5 })).rejects.toThrow();
+    await admin.updateAlertSettings({ settlementOverdueDays: 10, pendingRefundDays: 5 });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/alerts/settings");
+    expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string)).toEqual({ settlementOverdueDays: 10, pendingRefundDays: 5 });
+  });
 });

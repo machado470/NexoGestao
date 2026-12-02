@@ -239,3 +239,60 @@ export const receivedByOriginSchema = z.object({
     .nullable(),
 });
 export type ReceivedByOrigin = z.infer<typeof receivedByOriginSchema>;
+
+// §31 — relatório de caixa por operador e período (sessões abertas no período, fuso da empresa; até 92 dias).
+const reportDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+export const cashReportInput = z.object({
+  from: reportDate,
+  to: reportDate,
+  operatorUserId: z.string().uuid().optional(),
+  page: z.number().int().min(1).max(10_000).default(1),
+});
+const nonNeg = z.number().int().min(0);
+const cashTotals = {
+  sessions: nonNeg,
+  openSessions: nonNeg,
+  salesCount: nonNeg,
+  totalSoldCents: cents,
+  receivedByMethod: z.object({ CASH: cents, PIX: cents, CARD: cents, TRANSFER: cents, OTHER: cents }),
+  changeGivenCents: cents,
+  suppliesCents: cents,
+  withdrawalsCents: cents,
+  reversedSuppliesCents: cents,
+  reversedWithdrawalsCents: cents,
+  reversalsCount: nonNeg,
+  cashRefundsCents: cents,
+  refundsOnSales: z.object({ confirmedCents: cents, pendingCents: cents, canceledCount: nonNeg }),
+  closedSessions: nonNeg,
+  expectedCents: signedCents,
+  countedCents: cents,
+  differenceCents: signedCents,
+  sessionsWithDifference: nonNeg,
+};
+export const cashReportSchema = z.object({
+  scope: z.object({ from: z.string(), to: z.string(), timeZone: z.string(), operatorUserId: z.string().nullable(), basis: z.string() }),
+  totalsByCurrency: z.array(z.object({ currency: z.string().length(3), ...cashTotals })),
+  operators: z.array(z.object({ operatorUserId: z.string(), operatorName: z.string().nullable(), currency: z.string().length(3), ...cashTotals })),
+  sessions: z.object({
+    page: z.number().int().min(1),
+    pages: z.number().int().min(1),
+    total: nonNeg,
+    items: z.array(
+      z.object({
+        id: z.string(),
+        operatorUserId: z.string(),
+        operatorName: z.string().nullable(),
+        status: z.enum(["OPEN", "CLOSED"]),
+        currency: z.string().length(3),
+        openedAt: z.string(),
+        closedAt: z.string().nullable(),
+        openingCents: cents,
+        expectedNowCents: signedCents.nullable(),
+        ...cashTotals,
+      })
+    ),
+  }),
+  ledgerCheck: z.object({ paymentsCents: cents, ledgerCents: cents, matches: z.boolean() }),
+  definitions: z.record(z.string(), z.string()),
+});
+export type CashReport = z.infer<typeof cashReportSchema>;

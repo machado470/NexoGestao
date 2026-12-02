@@ -102,4 +102,32 @@ describe("POS boundary (ECOM-20)", () => {
     fetch.mockResolvedValue({ ...refundable, refunds: [{ ...refundRow, status: "REVERTED" }] });
     await expect(caller.refundable({ orderId: id })).rejects.toThrow();
   });
+
+  it("§31: cash report is supervisor-only, forwards the period and validates the contract", async () => {
+    await expect(posRouter.createCaller(context("STAFF")).cashReport({ from: "2026-11-01", to: "2026-11-30" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
+    const totals = {
+      sessions: 1, openSessions: 0, salesCount: 2, totalSoldCents: 3350, receivedByMethod: { CASH: 1350, PIX: 1000, CARD: 1000, TRANSFER: 0, OTHER: 0 }, changeGivenCents: 650,
+      suppliesCents: 2000, withdrawalsCents: 1000, reversedSuppliesCents: 2000, reversedWithdrawalsCents: 0, reversalsCount: 1, cashRefundsCents: 500,
+      refundsOnSales: { confirmedCents: 500, pendingCents: 1000, canceledCount: 0 }, closedSessions: 1, expectedCents: 9850, countedCents: 9800, differenceCents: -50, sessionsWithDifference: 1,
+    };
+    const report = {
+      scope: { from: "2026-11-01", to: "2026-11-30", timeZone: "America/Sao_Paulo", operatorUserId: id, basis: "b" },
+      totalsByCurrency: [{ currency: "BRL", ...totals }],
+      operators: [{ operatorUserId: id, operatorName: "Operadora Fictícia", currency: "BRL", ...totals }],
+      sessions: { page: 2, pages: 2, total: 51, items: [{ id, operatorUserId: id, operatorName: null, status: "CLOSED", currency: "BRL", openedAt: "x", closedAt: "y", openingCents: 10000, expectedNowCents: null, ...totals }] },
+      ledgerCheck: { paymentsCents: 3350, ledgerCents: 3350, matches: true },
+      definitions: { differenceCents: "contado − esperado" },
+    };
+    fetch.mockResolvedValue(report);
+    const manager = posRouter.createCaller(context("MANAGER"));
+    await expect(manager.cashReport({ from: "2026-11-01", to: "2026-11-30", operatorUserId: id, page: 2 })).resolves.toMatchObject({ operators: [{ differenceCents: -50 }] });
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/pos/reports/cash?from=2026-11-01&to=2026-11-30&operatorUserId=${id}&page=2`);
+    fetch.mockResolvedValue({ ...report, ledgerCheck: { paymentsCents: 1, ledgerCents: 1 } });
+    await expect(manager.cashReport({ from: "2026-11-01", to: "2026-11-30" })).rejects.toThrow();
+    fetch.mockResolvedValue({ filename: "caixa-2026-11-01_a_2026-11-30.csv", rows: 1, csv: "\ufeffx" });
+    await expect(manager.exportCashReport({ from: "2026-11-01", to: "2026-11-30" })).resolves.toMatchObject({ rows: 1 });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/commerce/pos/reports/cash/export?from=2026-11-01&to=2026-11-30");
+    await expect(manager.cashReport({ from: "2026-11-01", to: "2026-11-30", operatorUserId: "nao-uuid" })).rejects.toThrow();
+  });
 });
