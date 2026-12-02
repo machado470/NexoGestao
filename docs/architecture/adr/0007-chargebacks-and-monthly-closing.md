@@ -8,7 +8,8 @@ supersedes:
 
 # ADR 0007 — Estornos de adquirente (chargeback, R4) e fechamento mensal formal — PROPOSTA
 
-> **Estado: PROPOSTA (§35, 02/12/2026).** Aguarda decisão do proprietário. **Nenhuma regra contábil foi alterada**: não
+> **Estado: PROPOSTA (§35, 02/12/2026; revista na §36).** Aguarda decisão do proprietário. A §36 implementou só o que
+> não depende de decisão (seção "§36 — correções seguras" abaixo); **nenhuma das 6 decisões foi tomada**. **Nenhuma regra contábil foi alterada**: não
 > existe bloqueio de mês, nem registro de chargeback. Este documento mede a situação atual, lista as opções e o que precisa
 > ser decidido. A ADR 0006 (taxas, opção B) já definiu o padrão "correção no mês em que é feita"; esta proposta estende a
 > pergunta a todas as outras operações.
@@ -80,7 +81,31 @@ reais atrasados. Mudança de fuso (V10) deveria ser bloqueada depois do primeiro
 5. G5: preencher a data de encerramento das recorrentes arquivadas antes da §35 com `updatedAt`, ou manter?
 6. G6: redigir valores financeiros da linha do tempo para quem não lê o Financeiro?
 
+## §36 — correções seguras (sem decisão contábil) e o que continua pendente
+
+| # | Feito na §36 (não muda nenhum número de resultado) | Continua dependendo do proprietário |
+|---|---|---|
+| G1 | Webhook `charge.dispute.*` grava a contestação (`PaymentDispute`, migração aditiva): estado lido do Stripe (não do corpo do evento), uma linha por contestação (idempotente, concorrência serializada no pagamento), encerrada nunca reabre, auditoria e linha do tempo; aviso "Contestações abertas" nos alertas do razão (ADMIN/MANAGER), por moeda. **Sem efeito** em resultado, razão, conciliação, taxas ou CSV | Lançar a perda (opção C), tarifa de contestação, reversão quando ganha; assinar os eventos `charge.dispute.*` no painel do Stripe na homologação |
+| G2 | Edição, arquivamento e exclusão de despesa registram antes/depois na auditoria (mesma transação, linha bloqueada). Relatório somente leitura "Lançamentos que alteram meses anteriores" (`GET /finance/ledger/retroactive-changes?month=`, tela do razão): recebimentos/estornos com data anterior, liquidações com crédito em mês anterior, despesas lançadas/editadas/excluídas com efeito em mês anterior e troca de fuso | Fechamento (A/B/C), bloqueio de fuso após o 1º fechamento, prazo e quem fecha |
+| G3 | A saúde financeira continua com os próprios números e passa a mostrar ao lado o **resultado oficial** (mesma função do resultado mensal) e cada diferença com a causa | Ler só a autoridade (unificar) ou rotular como visão operacional definitiva |
+| G4 | Alerta de liquidação atrasada mostra quanto foi estornado e marca "estornado integralmente" (contagem e valores do alerta inalterados) | Se o estorno integral encerra a pendência |
+| G5 | Resultado mensal informa quantas recorrentes antigas (sem `endedAt`) estão fora de todos os meses; script somente leitura `scripts/legacy-recurring-expenses.js` simula o efeito de preencher com `updatedAt` por mês e moeda | Preencher (com qual data) ou manter |
+| G6 | **Resolvido**: aplica a regra já decidida na §34 (valores financeiros só para ADMIN/MANAGER) às rotas `/timeline*` e `/persons/:id/timeline` — o evento continua visível, sem o valor, com `financialDataRestricted` | — |
+| G7 (novo) | Encontrado: `GET /customers/:id/workspace` (STAFF/VIEWER) devolve cobranças com valores, total gasto e metadados brutos da linha do tempo; a aba do cliente os mostra | Esconder valores do cliente para STAFF/VIEWER (muda a tela que a equipe usa hoje) |
+
+### Critérios de aprovação sugeridos (para cada decisão)
+
+| Decisão | Opção recomendada | Critério de aceite em homologação |
+|---|---|---|
+| 1. Chargeback | C (lançamento no mês da perda, como ADR 0006 B), sobre o registro da §36 | Contestação perdida reduz o resultado do mês da perda; meses anteriores iguais (fotografia §35); conciliação MATCHED; contestação ganha depois gera lançamento inverso |
+| 2. Fechamento | B (ajuste no 1º mês aberto) + bloqueio de fuso | Lançamento com data em mês fechado aparece como ajuste identificado no mês aberto; fotografia do mês fechado idêntica; relatório retroativo vazio para meses fechados |
+| 3. Saúde financeira | Ler a autoridade (um só número) | `differences` vazio para todos os meses da fotografia |
+| 4. Estorno integral | Encerrar a pendência só quando o estorno for anterior ao crédito informado pelo adquirente | Alerta sem itens "estornados integralmente" após a regra; liquidação manual continua possível |
+| 5. Recorrentes antigas | Preencher com `updatedAt` **por empresa, com o relatório do script aprovado** | Diferença por mês igual à simulada pelo script; auditoria por despesa |
+| 7. Cliente (G7) | Esconder valores para STAFF/VIEWER, como no painel | Workspace sem `amountCents`/total gasto para esses papéis; ADMIN/MANAGER inalterado |
+
 ## O que não muda sem aprovação
 
 Resultado mensal, taxas (ADR 0006 B), painel, Financeiro e razão continuam como estão. Nenhum registro é bloqueado,
-reaberto ou reclassificado. A ferramenta de fotografia/comparação da §35 é somente leitura.
+reaberto ou reclassificado. A ferramenta de fotografia/comparação da §35, o relatório retroativo e o script de recorrentes
+antigas da §36 são somente leitura; contestações gravadas na §36 não têm efeito contábil.

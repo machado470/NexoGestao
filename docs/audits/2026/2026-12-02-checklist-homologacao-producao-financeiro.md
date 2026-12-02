@@ -342,3 +342,54 @@ fictícios; `DATABASE_URL` da homologação; nenhum e-mail, API paga ou transaç
 | E5 Ensaios | Lotes 33–35 `ok: true` | **Sim** |
 
 Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
+
+## 14. §36 — lacunas G1–G6 da ADR 0007: correções seguras (adendo)
+
+Uma migração **aditiva** (`20261219090000_payment_disputes`, **126** no total): tabela `PaymentDispute`, vazia. Nenhum
+registro financeiro existente é alterado e **nenhum número de resultado muda** (fotografias `main` × branch idênticas nos
+bancos locais). A [ADR 0007](../../architecture/adr/0007-chargebacks-and-monthly-closing.md) continua **proposta**: lançar
+a perda de chargeback, fechamento de mês, unificação da saúde financeira, regra do estorno integral, preenchimento das
+recorrentes antigas e valores do cliente (G7) **não entram nesta homologação**.
+
+O que muda:
+
+- **Contestações (G1)**: o webhook do Stripe passa a tratar `charge.dispute.*`, gravando a contestação, a auditoria e um
+  evento na linha do tempo; o razão mostra "Contestações (chargebacks) abertas". Resultado, razão, conciliação e CSV
+  **não** mudam.
+- **Lançamentos retroativos (G2)**: editar, arquivar ou excluir despesa grava antes/depois na auditoria; a tela do razão
+  ganha "Lançamentos que alteram meses anteriores" (`GET /finance/ledger/retroactive-changes?month=`), somente leitura.
+- **Saúde financeira (G3)**: mostra ao lado o resultado oficial do mês e cada diferença com a causa.
+- **Liquidação atrasada (G4)**: cada item mostra o valor estornado e "estornado integralmente"; a contagem não muda.
+- **Recorrentes antigas (G5)**: o resultado mensal avisa quantas estão fora de todos os meses; script somente leitura
+  `apps/api/scripts/legacy-recurring-expenses.js` simula o preenchimento.
+- **Linha do tempo (G6)**: STAFF, VIEWER e CONTRACTOR veem os eventos sem valores (`financialDataRestricted`).
+
+Rollback: reimplantar a versão anterior. A tabela `PaymentDispute` pode ficar (ignorada pela versão anterior; as
+contestações gravadas são preservadas). Os eventos de auditoria novos ficam no histórico.
+
+| # | Passo | Resultado esperado | Critério |
+|---|---|---|---|
+| 14.1 | ☐ **Antes** de implantar: `node ../../docs/audits/2026/evidencias-auditoria-financeira/fotografias-antes-depois-lote36.js snapshot antes.json <url>` (a partir de `apps/api`, build atual) | Arquivo gerado; conciliação MATCHED | — |
+| 14.2 | ☐ Implantar; `prisma migrate status` = 126, sem drift | Só a migração aditiva | — |
+| 14.3 | ☐ `snapshot depois.json <url>` e `compare antes.json depois.json` | `ok: true`, 0 diferenças | F1 |
+| 14.4 | ☐ **Só após aprovação**: no Stripe em **modo teste**, assinar `charge.dispute.created/updated/closed/funds_withdrawn/funds_reinstated`; disputar um pagamento de teste (cartão de teste de contestação) | Uma contestação aberta no razão; repetir o evento não duplica; ao encerrar, sai da lista e não reabre; resultado do mês e conciliação iguais | F2 |
+| 14.5 | ☐ Editar e excluir despesa fictícia de mês passado; lançar pagamento manual com data passada | Itens no relatório de lançamentos retroativos do mês atual, com o mês afetado; auditoria com antes/depois | F3 |
+| 14.6 | ☐ Trocar o fuso da empresa de teste e voltar | Relatório lista a troca ("todos os meses") | F3 |
+| 14.7 | ☐ Abrir a saúde financeira de um mês com PDV e estorno | "Resultado oficial do mês" igual ao resultado mensal; diferenças com causa | F4 |
+| 14.8 | ☐ Pagamento fictício com estorno integral e sem liquidação | Alerta mostra "estornado integralmente"; contagem igual à da versão anterior | F4 |
+| 14.9 | ☐ `DATABASE_URL=<url> node scripts/legacy-recurring-expenses.js` (a partir de `apps/api`) | Relatório por empresa; anexar à decisão 5 da ADR 0007; nada gravado | F5 |
+| 14.10 | ☐ Linha do tempo pela API com STAFF/VIEWER e com ADMIN | Sem `amountCents` e com `financialDataRestricted` para STAFF/VIEWER; ADMIN com valores | F6 |
+| 14.11 | ☐ Ensaios sintéticos em banco descartável: lotes 33–35 | `ok: true` | F1 |
+
+### Critérios de aceite (§36)
+
+| Critério | Medida | Bloqueia |
+|---|---|---|
+| F1 Histórico preservado | 14.3 sem diferenças; 14.11 | **Sim** |
+| F2 Contestação sem efeito contábil | 14.4: resultado e conciliação iguais; sem duplicação | **Sim** |
+| F3 Retroativos visíveis | 14.5 e 14.6 | Não (relatório informativo) |
+| F4 Saúde e alertas | 14.7 e 14.8 | Não |
+| F5 Recorrentes antigas medidas | 14.9 | Não |
+| F6 Permissões | 14.10; inventário (402 rotas) verde | **Sim** |
+
+Implantação em homologação e ativação em produção **seguem bloqueadas** até aprovação explícita do proprietário.
