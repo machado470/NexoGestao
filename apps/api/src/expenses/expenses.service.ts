@@ -1,6 +1,5 @@
-import { refundedAmount } from '../common/finance/refunded-amount'
 import { posReceiptTotals } from '../common/finance/pos-receipts'
-import { kpiSource, ledgerTotals } from '../common/finance/receipt-ledger'
+import { organizationCurrency, receiptsAuthority } from '../common/finance/receipts-authority'
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { ExpenseRecurrence, ExpenseType } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
@@ -125,32 +124,28 @@ export class ExpensesService {
     const { start, end } = range
     const expenses = await this.summarizeRange(orgId, range)
 
-    const paymentsAgg = await this.prisma.payment.aggregate({
-      where: { orgId, paidAt: { gte: start, lt: end } },
-      _sum: { amountCents: true },
-    })
-
+    // §30 (R2): open/at-risk charges only in the organization's currency (no conversion exists).
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
     const riskAgg = await this.prisma.charge.aggregate({
-      where: { orgId, status: 'OVERDUE' },
+      where: { orgId, status: 'OVERDUE', ...inCurrency },
       _sum: { amountCents: true },
     })
 
     const openAgg = await this.prisma.charge.aggregate({
-      where: { orgId, status: { in: ['PENDING', 'OVERDUE'] } },
+      where: { orgId, status: { in: ['PENDING', 'OVERDUE'] }, ...inCurrency },
       _sum: { amountCents: true },
     })
 
-    // ADR 0005 phase 2: ledger-sourced once switched after a clean reconciliation; otherwise the documents (legacy).
-    const source = await kpiSource(this.prisma, orgId)
-    const ledger = source === 'LEDGER' ? await ledgerTotals(this.prisma, orgId, { gte: start, lt: end }) : null
-    const chargeRevenue = ledger ? ledger.CHARGES.receivedCents : paymentsAgg._sum.amountCents ?? 0
-    const chargeRefunded = ledger ? ledger.CHARGES.refundedCents : await refundedAmount(this.prisma, { orgId, paidAt: { gte: start, lt: end } })
-    // ADR 0005 phase 1: POS receipts of the month (read-only, own origin). A POS sale never has a Charge, so each
-    // receipt is counted once; pending non-cash refunds are reported but only deducted once confirmed.
+    // ADR 0005 / §30 (R5): received and refunded of the month from the organization's financial authority (documents,
+    // or the ledger once an ADMIN switched after a clean reconciliation), in its currency, read in parallel.
+    const authority = await receiptsAuthority(this.prisma, orgId, { period: { gte: start, lt: end } })
+    const source = authority.source
+    const chargeRevenue = authority.byOrigin.CHARGES.receivedCents
+    const chargeRefunded = authority.byOrigin.CHARGES.refundedCents
+    // ADR 0005 phase 1: pending non-cash POS refunds are reported but only deducted once confirmed.
     const legacyPos = await posReceiptTotals(this.prisma, orgId, { gte: start, lt: end })
-    const pos = ledger
-      ? { ...legacyPos, receivedCents: ledger.POS.receivedCents, refundedCents: ledger.POS.refundedCents, netCents: ledger.POS.netCents }
-      : legacyPos
+    const pos = { ...legacyPos, ...authority.byOrigin.POS }
     const revenue = chargeRevenue + pos.receivedCents
     const refunded = chargeRefunded + pos.refundedCents
     const netRevenue = revenue - refunded
@@ -171,6 +166,9 @@ export class ExpensesService {
       valueInRisk: riskAgg._sum.amountCents ?? 0,
       valueOpen: openAgg._sum.amountCents ?? 0,
       kpiSource: source,
+      currency: authority.currency,
+      otherCurrencies: authority.otherCurrencies,
+      reconciled: authority.reconciled,
       revenueByOrigin: {
         charges: { receivedCents: chargeRevenue, refundedCents: chargeRefunded, netCents: chargeRevenue - chargeRefunded },
         pos: { receivedCents: pos.receivedCents, refundedCents: pos.refundedCents, netCents: pos.netCents, pendingRefundCents: pos.pendingRefundCents, pendingRefundCount: pos.pendingRefundCount },

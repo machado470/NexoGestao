@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { otherCurrencyAmountSchema } from "./ledger";
 
 // ECOM-20 — PDV nativo: sessão de caixa por operador, venda presencial e fechamento cego.
 const cents = z.number().int().min(0).max(2_147_483_647);
@@ -221,6 +222,10 @@ export const receivedByOriginSchema = z.object({
     kpiSource: z.enum(["LEGACY", "LEDGER"]).default("LEGACY"),
     // §29: current month in the organization's timezone (same bucketing as revenue by month).
     currentMonth: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+    // §30: totals are in the organization currency; other currencies are listed apart (R2); parallel check (R5).
+    currency: z.string().length(3).optional(),
+    otherCurrencies: z.array(otherCurrencyAmountSchema).optional(),
+    reconciled: z.boolean().nullable().optional(),
   }),
   currentMonth: z
     .object({

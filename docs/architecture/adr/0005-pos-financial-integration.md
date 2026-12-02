@@ -1,7 +1,7 @@
 ---
 status: accepted
 owner: nexogestao
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 supersedes:
 ---
@@ -62,6 +62,15 @@ total gasto pelo cliente incluem o PDV (ainda pelos documentos, coincidindo com 
 Rollback sem perda e reativação ensaiados com histórico; scripts em
 [`evidencias-auditoria-financeira/`](../../audits/2026/evidencias-auditoria-financeira/) e detalhes no
 [relatório](../../audits/2026/2026-12-02-auditoria-financeira-e2e.md).
+
+**Estabilização (§30, 02/12/2026):** uma única autoridade financeira (`receipts-authority`) atende painel executivo,
+total gasto pelo cliente, Financeiro e resultado mensal: lê a fonte escolhida em `FinancialLedgerSetting.kpiSource`,
+lê a outra em paralelo e informa `reconciled` (divergência gera sinal, nunca troca automática). Só a moeda da empresa é
+somada; outras moedas ficam à parte, sem conversão. A semana do painel começa no domingo 00:00 do fuso da empresa.
+Monitor do razão (`/finance/ledger/monitor`): gatilhos de gravação e guardas ativos, conciliação e falhas de gravação;
+verificação a cada 30 min com `AuditEvent` só na mudança de estado. R3 (conciliação automática com adquirentes) e R4
+(taxas de estorno) seguem como dependências externas. Checklist de homologação e produção:
+[2026-12-02-checklist-homologacao-producao-financeiro.md](../../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md).
 
 ## Contexto
 

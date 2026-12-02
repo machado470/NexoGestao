@@ -56,4 +56,26 @@ describe("financial receipts ledger boundary (ADR 0005 phase 2)", () => {
     await manager.entries({ month: "2026-12", settlement: "PENDING", page: 1 });
     expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/entries?month=2026-12&settlement=PENDING&page=1");
   });
+
+  it("§30: monitor is readable by ADMIN/MANAGER, the manual check is ADMIN-only, and the contract is closed", async () => {
+    const monitor = {
+      state: "RECORDING_DISABLED", checkedAt: "2026-12-02T12:00:00.000Z", kpiSource: "LEDGER",
+      recording: { active: false, missing: [], disabled: ["Payment_ledger_record"], checked: 8 },
+      reconciliation: { status: "MATCHED", issues: [] },
+      signals: { total: 1, byKind: { RECORDING_REJECTED: 1, IMMUTABLE_VIOLATION: 0, PARALLEL_DIVERGENCE: 0 }, lastAt: "2026-12-02T11:59:00.000Z", scope: "this API instance since its start" },
+      lastAlert: { action: "LEDGER_MONITOR_ALERT", state: "RECORDING_DISABLED", at: "2026-12-02T12:00:00.000Z" },
+      policy: "p",
+    };
+    fetch.mockResolvedValue(monitor);
+    await expect(ledgerRouter.createCaller(context("STAFF")).monitor()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(ledgerRouter.createCaller(context("MANAGER")).monitor()).resolves.toMatchObject({ state: "RECORDING_DISABLED" });
+    expect(fetch.mock.calls[0][1]).toBe("/finance/ledger/monitor");
+    await expect(ledgerRouter.createCaller(context("MANAGER")).runMonitor()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    fetch.mockResolvedValue({ ...monitor, changed: true });
+    await expect(ledgerRouter.createCaller(context("ADMIN")).runMonitor()).resolves.toMatchObject({ changed: true });
+    expect(fetch.mock.calls.at(-1)![1]).toBe("/finance/ledger/monitor/check");
+    expect(fetch.mock.calls.at(-1)![2]).toMatchObject({ method: "POST" });
+    fetch.mockResolvedValue({ ...monitor, state: "SWITCHED" });
+    await expect(ledgerRouter.createCaller(context("ADMIN")).monitor()).rejects.toThrow();
+  });
 });

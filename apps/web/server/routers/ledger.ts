@@ -7,6 +7,7 @@ import {
   ledgerEntriesSchema,
   ledgerEntryViewSchema,
   ledgerKpiSourceSchema,
+  ledgerMonitorSchema,
   ledgerMonthInput,
   ledgerReconciliationSchema,
   ledgerSummarySchema,
@@ -42,4 +43,7 @@ export const ledgerRouter = router({
   switchKpiSource: adminOnly
     .input(z.object({ target: z.enum(["LEDGER", "LEGACY"]) }))
     .mutation(async ({ ctx, input }) => ledgerKpiSourceSchema.parse(await write(ctx, "kpi-source", input))),
+  // §30: monitoramento (gravação ativa, conciliação, falhas registradas); a verificação manual audita só mudança de estado.
+  monitor: financeProcedure.query(async ({ ctx }) => ledgerMonitorSchema.parse(await read(ctx, "monitor"))),
+  runMonitor: adminOnly.mutation(async ({ ctx }) => ledgerMonitorSchema.parse(await write(ctx, "monitor/check", {}))),
 });

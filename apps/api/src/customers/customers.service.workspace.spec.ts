@@ -1,62 +1,60 @@
 import { CustomersService } from './customers.service'
 
 describe('CustomersService workspace financial summary', () => {
-  it('calcula total gasto pela soma histórica de Payment do cliente', async () => {
+  it('calcula total gasto pela autoridade financeira, somente do cliente e na moeda da empresa (§30)', async () => {
+    // Documents and ledger answer with the same rows (reconciled); a USD receipt must never be added to BRL.
+    const rows = [
+      { month: '', origin: 'CHARGES', currency: 'BRL', received: 3500n, refunded: 500n },
+      { month: '', origin: 'POS', currency: 'BRL', received: 700n, refunded: 0n },
+      { month: '', origin: 'CHARGES', currency: 'USD', received: 9900n, refunded: 0n },
+    ]
+    const queryRaw = jest.fn().mockResolvedValue(rows)
     const prisma = {
-      $queryRaw:jest.fn().mockResolvedValue([{amountCents:0n}]),
-      paymentRefund: {aggregate:jest.fn().mockResolvedValue({_sum:{amountCents:0}})},
-      customer: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 'customer-1',
-          orgId: 'org-1',
-          name: 'Cliente',
-        }),
-      },
-      appointment: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      serviceOrder: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      charge: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      timelineEvent: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
-      payment: {
-        aggregate: jest.fn().mockResolvedValue({
-          _sum: { amountCents: 3500 },
-        }),
-      },
+      $queryRaw: queryRaw,
+      organization: { findUnique: jest.fn().mockResolvedValue({ currency: 'brl' }) },
+      financialLedgerSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'customer-1', orgId: 'org-1', name: 'Cliente' }) },
+      appointment: { findMany: jest.fn().mockResolvedValue([]) },
+      serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      charge: { findMany: jest.fn().mockResolvedValue([]) },
+      timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
     }
 
-    const service = new CustomersService(
-      prisma as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-    )
+    const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+    const result: any = await service.workspace('org-1', 'customer-1')
 
-    const result = await service.workspace('org-1', 'customer-1')
-
-    expect(prisma.payment.aggregate).toHaveBeenCalledWith({
-      where: {
-        orgId: 'org-1',
-        charge: {
-          orgId: 'org-1',
-          customerId: 'customer-1',
-        },
-      },
-      _sum: {
-        amountCents: true,
-      },
+    expect(result.totalSpentCents).toBe(3500 - 500 + 700)
+    expect(result.spending).toEqual({
+      source: 'LEGACY', currency: 'BRL', reconciled: true,
+      otherCurrencies: [{ currency: 'USD', receivedCents: 9900, refundedCents: 0, netCents: 9900 }],
     })
+    // Two reads (documents and ledger, in parallel), both scoped to the tenant and to this customer.
+    expect(queryRaw).toHaveBeenCalledTimes(2)
+    for (const [sql] of queryRaw.mock.calls) {
+      expect(sql.values).toContain('org-1')
+      expect(sql.values).toContain('customer-1')
+      expect(sql.values).not.toContain('org-2')
+    }
+  })
 
-    expect(result.totalSpentCents).toBe(3500)
+  it('marca divergência quando documentos e razão diferem, mantendo a fonte escolhida (razão)', async () => {
+    const queryRaw = jest.fn()
+      .mockResolvedValueOnce([{ month: '', origin: 'CHARGES', currency: 'BRL', received: 1000n, refunded: 0n }]) // documents
+      .mockResolvedValueOnce([{ month: '', origin: 'CHARGES', currency: 'BRL', received: 900n, refunded: 0n }]) // ledger
+    const prisma = {
+      $queryRaw: queryRaw,
+      organization: { findUnique: jest.fn().mockResolvedValue({ currency: 'BRL' }) },
+      financialLedgerSetting: { findUnique: jest.fn().mockResolvedValue({ kpiSource: 'LEDGER' }) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'customer-1', orgId: 'org-1', name: 'Cliente' }) },
+      appointment: { findMany: jest.fn().mockResolvedValue([]) },
+      serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      charge: { findMany: jest.fn().mockResolvedValue([]) },
+      timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+    }
+    const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+    const result: any = await service.workspace('org-1', 'customer-1')
+    expect(result.totalSpentCents).toBe(900)
+    expect(result.spending).toMatchObject({ source: 'LEDGER', reconciled: false })
   })
 
   it('retorna zero quando não existem pagamentos', async () => {

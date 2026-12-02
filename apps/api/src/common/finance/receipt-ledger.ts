@@ -76,3 +76,38 @@ export function monthIn(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).formatToParts(date)
   return `${parts.find((p) => p.type === 'year')!.value}-${parts.find((p) => p.type === 'month')!.value}`
 }
+
+/** Wall-clock parts of an instant in a timezone. */
+function zonedParts(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short',
+  }).formatToParts(date)
+  const get = (type: string) => parts.find((p) => p.type === type)!.value
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'))
+  return { year: Number(get('year')), month: Number(get('month')), day: Number(get('day')), hour: Number(get('hour')), minute: Number(get('minute')), second: Number(get('second')), weekday }
+}
+/** Offset (ms) of the timezone at an instant: wall clock read as UTC minus the instant. */
+function offsetAt(instant: number, timeZone: string) {
+  const p = zonedParts(new Date(instant), timeZone)
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(instant / 1000) * 1000
+}
+/** The instant of 00:00 of a local calendar day in a timezone (DST-safe: the offset is re-read at the result). */
+export function zonedMidnight(year: number, month: number, day: number, timeZone: string) {
+  const wall = Date.UTC(year, month - 1, day)
+  let instant = wall - offsetAt(wall, timeZone)
+  const corrected = wall - offsetAt(instant, timeZone)
+  if (corrected !== instant) instant = corrected
+  return new Date(instant)
+}
+/**
+ * §30 (R1) — start of the current week (Sunday 00:00, the dashboard's existing convention) in the organization's
+ * timezone, and the start of the previous week. Before, the server's timezone defined the boundaries.
+ */
+export function weekStartsIn(now: Date, timeZone: string) {
+  const p = zonedParts(now, timeZone)
+  const local = (days: number) => {
+    const d = new Date(Date.UTC(p.year, p.month - 1, p.day - p.weekday + days))
+    return zonedMidnight(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), timeZone)
+  }
+  return { current: local(0), previous: local(-7) }
+}

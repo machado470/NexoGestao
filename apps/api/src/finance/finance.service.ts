@@ -1,8 +1,9 @@
 import {isQuoteTermsError,quoteTermsMessage,quoteChargeTerms} from "../common/quote-commercial-terms";
 import { isBillableTreatment, isReturnBillingBlock, ReturnBillingBlockedException } from '../common/billing-treatment'
 import { refundedAmount } from '../common/finance/refunded-amount'
-import { posReceiptTotals, posReceiptsByMonth } from '../common/finance/pos-receipts'
-import { kpiSource, ledgerByMonth, ledgerTotals, monthIn, safeTimeZone } from '../common/finance/receipt-ledger'
+import { posReceiptTotals } from '../common/finance/pos-receipts'
+import { monthIn, safeTimeZone } from '../common/finance/receipt-ledger'
+import { organizationCurrency, receiptsAuthority, receiptsAuthorityByMonth } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
@@ -219,14 +220,18 @@ export class FinanceService {
   // OVERVIEW
   // =========================
   async overview(orgId: string) {
+    // §30 (R2): document amounts are only added within the organization's currency (no conversion exists); receipts in
+    // other currencies are reported separately in `otherCurrencies`.
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
     const [openAgg, overdueAgg, paidAgg] = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PENDING' },
+        where: { orgId, status: 'PENDING', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'OVERDUE' },
+        where: { orgId, status: 'OVERDUE', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
@@ -237,16 +242,13 @@ export class FinanceService {
       }),
     ])
 
-    // ADR 0005 phase 2: once an ADMIN switched after a clean reconciliation, totals come from the receipts ledger.
-    const source = await kpiSource(this.prisma, orgId)
-    const legacyPaid = (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId })
-    // ADR 0005 phase 1: POS receipts composed read-only, with their origin (never Charge/Payment, never double counted).
+    // ADR 0005 / §30 (R5): received amounts from the organization's financial authority (documents until an ADMIN
+    // switched to the ledger after a clean reconciliation), with the other source read in parallel.
+    const authority = await receiptsAuthority(this.prisma, orgId)
+    // ADR 0005 phase 1: POS composition (pending refunds are reported, never deducted until confirmed).
     const legacyPos = await posReceiptTotals(this.prisma, orgId)
-    const ledger = source === 'LEDGER' ? await ledgerTotals(this.prisma, orgId) : null
-    const paidAmountCents = ledger ? ledger.CHARGES.netCents : legacyPaid
-    const pos = ledger
-      ? { ...legacyPos, receivedCents: ledger.POS.receivedCents, refundedCents: ledger.POS.refundedCents, netCents: ledger.POS.netCents }
-      : legacyPos
+    const paidAmountCents = authority.byOrigin.CHARGES.netCents
+    const pos = { ...legacyPos, ...authority.byOrigin.POS }
     return {
       openCount: openAgg._count._all ?? 0,
       openAmountCents: openAgg._sum.amountCents ?? 0,
@@ -260,7 +262,10 @@ export class FinanceService {
         { origin: 'POS' as const, netCents: pos.netCents },
       ],
       totalReceivedAmountCents: paidAmountCents + pos.netCents,
-      kpiSource: source,
+      kpiSource: authority.source,
+      currency: authority.currency,
+      otherCurrencies: authority.otherCurrencies,
+      reconciled: authority.reconciled,
       // §29: current month in the organization's timezone (the same bucketing as revenue by month).
       currentMonth: monthIn(new Date(), safeTimeZone((await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } }))?.timezone)),
     }
@@ -1446,19 +1451,22 @@ export class FinanceService {
   }
 
   async getChargeStats(orgId: string) {
+    // §30 (R2): amounts in the organization's currency only; `currencies` still lists every persisted currency.
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
     const [pending, overdue, paid, denominations] = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PENDING' },
+        where: { orgId, status: 'PENDING', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'OVERDUE' },
+        where: { orgId, status: 'OVERDUE', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PAID' },
+        where: { orgId, status: 'PAID', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
@@ -1481,60 +1489,25 @@ export class FinanceService {
       },
       paid: {
         count: paid._count._all ?? 0,
-        amountCents: (paid._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId }),
+        amountCents: (paid._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, currency }),
       },
     }
   }
 
   async getRevenueByMonth(orgId: string) {
-    // §29: months follow the organization's timezone (the monthly result and the ledger report already did; a payment
-    // at 23:30 of the last day in São Paulo is already the next month in UTC).
+    // §29: months follow the organization's timezone. §30: amounts from the financial authority (documents or ledger,
+    // read in parallel) and only in the organization's currency (R2).
     const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
     const timeZone = safeTimeZone(org?.timezone)
-    const payments = await this.prisma.payment.findMany({
-      where: { orgId },
-      select: { amountCents: true, paidAt: true },
-    })
-
-    const months: Record<string, number> = {}
-    for (const p of payments) {
-      const month = monthIn(p.paidAt, timeZone)
-      months[month] = (months[month] || 0) + p.amountCents
-    }
-
-    const refunds = await this.prisma.paymentRefund.findMany({ where: { orgId }, select: { amountCents: true, refundedAt: true, reversedAt: true } })
-    const refundedMonths: Record<string, number> = {}
-    for (const refund of refunds) {
-      const month = monthIn(refund.refundedAt, timeZone)
-      refundedMonths[month] = (refundedMonths[month] ?? 0) + refund.amountCents
-      if (refund.reversedAt) {
-        const reversedMonth = monthIn(refund.reversedAt, timeZone)
-        refundedMonths[reversedMonth] = (refundedMonths[reversedMonth] ?? 0) - refund.amountCents
+    const authority = await receiptsAuthorityByMonth(this.prisma, orgId, timeZone)
+    return [...authority.months.keys()].sort().map(month => {
+      const m = authority.months.get(month)!
+      const row = {
+        month, amountCents: m.byOrigin.CHARGES.receivedCents, refundedAmountCents: m.byOrigin.CHARGES.refundedCents, netAmountCents: m.byOrigin.CHARGES.netCents,
+        posAmountCents: m.byOrigin.POS.receivedCents, posRefundedAmountCents: m.byOrigin.POS.refundedCents, posNetAmountCents: m.byOrigin.POS.netCents,
+        totalNetAmountCents: m.netCents,
       }
-    }
-    // ADR 0005 phase 1: POS receipts per month, separate fields (existing fields stay charge-only) plus the total.
-    const pos = await posReceiptsByMonth(this.prisma, orgId, timeZone)
-    // ADR 0005 phase 2: ledger-sourced series once switched (identical values after a clean reconciliation).
-    if ((await kpiSource(this.prisma, orgId)) === 'LEDGER') {
-      const ledger = await ledgerByMonth(this.prisma, orgId, timeZone)
-      return [...ledger.keys()].sort().map(month => {
-        const m = ledger.get(month)!
-        return {
-          month, amountCents: m.CHARGES.receivedCents, refundedAmountCents: m.CHARGES.refundedCents, netAmountCents: m.CHARGES.netCents,
-          posAmountCents: m.POS.receivedCents, posRefundedAmountCents: m.POS.refundedCents, posNetAmountCents: m.POS.netCents,
-          totalNetAmountCents: m.CHARGES.netCents + m.POS.netCents, kpiSource: 'LEDGER' as const,
-        }
-      })
-    }
-    return [...new Set([...Object.keys(months), ...Object.keys(refundedMonths), ...pos.keys()])].sort().map(month => {
-      const netAmountCents = (months[month] ?? 0) - (refundedMonths[month] ?? 0)
-      const posMonth = pos.get(month) ?? { receivedCents: 0, refundedCents: 0 }
-      return {
-        month, amountCents: months[month] ?? 0, refundedAmountCents: refundedMonths[month] ?? 0, netAmountCents,
-        posAmountCents: posMonth.receivedCents, posRefundedAmountCents: posMonth.refundedCents,
-        posNetAmountCents: posMonth.receivedCents - posMonth.refundedCents,
-        totalNetAmountCents: netAmountCents + posMonth.receivedCents - posMonth.refundedCents,
-      }
+      return authority.source === 'LEDGER' ? { ...row, kpiSource: 'LEDGER' as const } : row
     })
   }
 

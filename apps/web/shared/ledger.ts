@@ -106,3 +106,38 @@ export const settleReceiptInput = z.object({
   settledAt: z.string().datetime(),
   reference: z.string().trim().max(120).optional(),
 });
+
+// §30 — autoridade financeira dos KPIs (R5) e valores em outras moedas, nunca somados à moeda da empresa (R2).
+export const otherCurrencyAmountSchema = z.object({
+  currency: z.string().length(3),
+  receivedCents: cents,
+  refundedCents: signed,
+  netCents: signed,
+});
+export const financialAuthorityInfoSchema = z.object({
+  source: z.enum(["LEGACY", "LEDGER"]),
+  currency: z.string().length(3),
+  // null = leitura paralela não executada; false = documentos e razão divergem neste recorte.
+  reconciled: z.boolean().nullable(),
+  otherCurrencies: z.array(otherCurrencyAmountSchema),
+});
+export type FinancialAuthorityInfo = z.infer<typeof financialAuthorityInfoSchema>;
+
+// §30 — monitoramento do razão (gravação, conciliação e falhas em tempo de execução).
+export const ledgerMonitorSchema = z.object({
+  state: z.enum(["OK", "DIVERGED", "RECORDING_DISABLED"]),
+  checkedAt: z.string(),
+  kpiSource: z.enum(["LEGACY", "LEDGER"]),
+  recording: z.object({ active: z.boolean(), missing: z.array(z.string()), disabled: z.array(z.string()), checked: z.number().int().min(0) }),
+  reconciliation: z.object({ status: z.enum(["MATCHED", "DIVERGED"]), issues: z.array(z.object({ check: z.string(), count: z.number().int().min(0) })) }),
+  signals: z.object({
+    total: z.number().int().min(0),
+    byKind: z.object({ RECORDING_REJECTED: z.number().int().min(0), IMMUTABLE_VIOLATION: z.number().int().min(0), PARALLEL_DIVERGENCE: z.number().int().min(0) }),
+    lastAt: z.string().nullable(),
+    scope: z.string(),
+  }),
+  lastAlert: z.object({ action: z.enum(["LEDGER_MONITOR_ALERT", "LEDGER_MONITOR_RESOLVED"]), state: z.string().nullable(), at: z.string() }).nullable(),
+  policy: z.string(),
+  changed: z.boolean().optional(),
+});
+export type LedgerMonitor = z.infer<typeof ledgerMonitorSchema>;

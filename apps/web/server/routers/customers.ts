@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   serviceOrderBillingTreatmentSchema,
@@ -156,7 +157,9 @@ const customerWorkspaceOutputSchema = z
     serviceOrders: z.array(workspaceServiceOrderSchema),
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
-    totalSpentCents: z.number().int().nonnegative(),
+    // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
+    totalSpentCents: z.number().int(),
+    spending: financialAuthorityInfoSchema.optional(),
   })
   .strict();
 

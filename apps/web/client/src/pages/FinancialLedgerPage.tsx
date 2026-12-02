@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { AppPageShell, AppSelect } from "@/components/app-system";
 import { AppPageHeader } from "@/components/internal-page-system";
 import { FormModal } from "@/components/app-modal-system";
-import type { LedgerEntries, LedgerReconciliation } from "@shared/ledger";
+import type { LedgerEntries, LedgerMonitor, LedgerReconciliation } from "@shared/ledger";
 import { moneyInput } from "./posCart";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
@@ -86,9 +86,94 @@ export function FinancialLedgerPage() {
           </details>
         ) : null}
       </section>
+      <MonitorSection isAdmin={isAdmin} />
       <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
       <SettlementsSection month={month} money={money} />
     </AppPageShell>
+  );
+}
+
+export const monitorStateLabel: Record<LedgerMonitor["state"], string> = {
+  OK: "Tudo certo: gravação ativa e documentos conciliados com o razão",
+  DIVERGED: "Divergência entre documentos e razão",
+  RECORDING_DISABLED: "Gravação do razão desativada (rollback ou falha de banco)",
+};
+export const signalLabel = {
+  RECORDING_REJECTED: "Gravações recusadas pelo banco",
+  IMMUTABLE_VIOLATION: "Tentativas de alterar registros imutáveis",
+  PARALLEL_DIVERGENCE: "Leituras de KPI com divergência paralela",
+} as const;
+
+/** What the operator should do for a monitor state (pure, tested). */
+export function monitorAdvice(m: Pick<LedgerMonitor, "state" | "kpiSource">) {
+  if (m.state === "RECORDING_DISABLED")
+    return m.kpiSource === "LEDGER"
+      ? "Volte a fonte dos KPIs para os documentos e rode o script de reativação do razão; nada é apagado."
+      : "Rode o script de reativação do razão (backfill idempotente) antes de usar o razão como fonte.";
+  if (m.state === "DIVERGED")
+    return m.kpiSource === "LEDGER"
+      ? "Revise as diferenças abaixo; se não forem explicadas, volte a fonte dos KPIs para os documentos."
+      : "Revise as diferenças abaixo antes de trocar a fonte dos KPIs.";
+  return "Nenhuma ação necessária.";
+}
+
+/** §30 — monitoring of the receipts ledger: recording health, reconciliation and runtime failures. */
+function MonitorSection({ isAdmin }: { isAdmin: boolean }) {
+  const monitor = trpc.ledger.monitor.useQuery(undefined, { retry: false });
+  const run = trpc.ledger.runMonitor.useMutation();
+  const utils = trpc.useUtils();
+  const [error, setError] = useState("");
+  const m = monitor.data;
+  const check = async () => {
+    setError("");
+    try {
+      await run.mutateAsync();
+      await utils.ledger.monitor.invalidate();
+    } catch (err) {
+      setError(errorText(err, "Não foi possível verificar agora."));
+    }
+  };
+  return (
+    <section aria-labelledby="ledger-monitor" className={`${panel} space-y-3`}>
+      <h2 id="ledger-monitor" className="text-lg font-semibold">Monitoramento do razão</h2>
+      {monitor.isLoading ? <p role="status">Carregando…</p> : null}
+      {monitor.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o monitoramento.</p> : null}
+      {m ? (
+        <>
+          <p role={m.state === "OK" ? "status" : "alert"} className={m.state === "OK" ? "font-medium" : "font-medium text-[var(--danger)]"}>
+            {monitorStateLabel[m.state]}
+          </p>
+          <p className={muted}>{monitorAdvice(m)}</p>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
+            <dt>Gatilhos de gravação e proteção ativos</dt>
+            <dd>{m.recording.checked - m.recording.missing.length - m.recording.disabled.length} de {m.recording.checked}</dd>
+            <dt>Fonte dos KPIs</dt><dd>{m.kpiSource === "LEDGER" ? "Razão" : "Documentos"}</dd>
+            {(Object.keys(signalLabel) as Array<keyof typeof signalLabel>).map(k => (
+              <Fragment key={k}><dt>{signalLabel[k]}</dt><dd>{m.signals.byKind[k]}</dd></Fragment>
+            ))}
+          </dl>
+          {[...m.recording.missing, ...m.recording.disabled].length ? (
+            <p className="text-sm">Gatilhos fora do ar: {[...m.recording.missing, ...m.recording.disabled].join(", ")}</p>
+          ) : null}
+          {m.reconciliation.issues.length ? (
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {m.reconciliation.issues.map(i => <li key={i.check}>{checkLabel[i.check] ?? i.check}: {i.count}</li>)}
+            </ul>
+          ) : null}
+          <p className={muted}>
+            Falhas contadas nesta instância da API desde o último início. Última verificação: {formatOrganizationDate(m.checkedAt, undefined, "—", { dateStyle: "short", timeStyle: "short" })}.
+            {m.lastAlert ? ` Último registro auditado: ${m.lastAlert.action === "LEDGER_MONITOR_ALERT" ? "alerta" : "resolvido"} em ${formatOrganizationDate(m.lastAlert.at, undefined, "—", { dateStyle: "short", timeStyle: "short" })}.` : ""}
+          </p>
+          <p className={muted}>{m.policy}</p>
+          {isAdmin ? (
+            <Button type="button" variant="outline" onClick={() => void check()} disabled={run.isPending}>
+              {run.isPending ? "Verificando…" : "Verificar agora"}
+            </Button>
+          ) : null}
+          {error ? <p role="alert" className="text-[var(--danger)]">{error}</p> : null}
+        </>
+      ) : null}
+    </section>
   );
 }
 
