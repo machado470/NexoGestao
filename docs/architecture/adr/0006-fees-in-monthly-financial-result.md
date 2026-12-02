@@ -1,16 +1,35 @@
 ---
-status: proposed
+status: accepted
 owner: nexogestao
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-02
 source_of_truth: false
 supersedes:
 ---
 
-# ADR 0006 — Taxas de recebimento no resultado mensal (AUD-22) — PROPOSTA
+# ADR 0006 — Taxas de recebimento no resultado mensal (AUD-22) — ACEITA (opção B)
 
-> **Estado: PROPOSTA (02/12/2026, §32; revisada na §33 em 03/12/2026).** Aguarda decisão do proprietário. **Nenhuma regra contábil foi alterada**:
-> o resultado mensal continua igual (recebido − reembolsos − despesas, sem deduzir taxas). Este documento só descreve
-> as opções, os efeitos com números e o que precisa ser decidido. Nada será implementado sem aprovação explícita.
+> **Estado: ACEITA — opção B, implementada na §34.** Proposta em 02/12/2026 (§32) e revisada na §33. Decisão do
+> proprietário (§34):
+> 1. Taxas contabilizadas **pela data da liquidação** (regime de caixa).
+> 2. **Resultado depois de taxas é o indicador principal**; o resultado antes de taxas é preservado (campo e tela).
+> 3. Anulação de liquidação = **lançamento inverso no mês da anulação** (meses anteriores não mudam).
+> 4. Estornos/chargebacks e fechamento contábil formal ficam para etapas futuras.
+>
+> O histórico abaixo (situação de antes, opções e consequências) é mantido como registro da decisão.
+
+## Implementação (§34)
+
+- Cálculo único em `apps/api/src/common/finance/settlement-fees.ts` (`settlementFees`, `settlementFeesInCurrency`): liquidações
+  (+) pela data da liquidação, anulações (−) pelo `voidedAt`, por origem e moeda. Usado pelo resumo do razão e pelo resultado
+  mensal — os dois sempre mostram o mesmo número.
+- `GET /expenses/monthly-result` (ADMIN, usuário ativo): campos aditivos `feesMonth`, `feesBreakdown`
+  (`settlementFeesCents`, `voidedFeesCents`), `feesByOrigin` (`charges`, `pos`), `feesOtherCurrencies`,
+  `feesBasis: "SETTLEMENT_DATE_WITH_VOID_REVERSAL"` e `netMonthlyResultAfterFees` = `netMonthlyResult` − `feesMonth`.
+  `netMonthlyResult` e os demais campos não mudam; só a moeda da empresa entra (outras ficam à parte, sem conversão).
+- Tela do razão (ADMIN): "Resultado do mês" com o resultado depois de taxas em destaque e o antes de taxas ao lado.
+- Painel executivo e Financeiro: inalterados (B9). Sem migração; rollback por reimplantação.
+- Evidências: `monthly-result-fees.postgres.spec.ts`, ensaio sintético
+  [lote 34](../../audits/2026/evidencias-auditoria-financeira/homologacao-sintetica-lote34.json) e checklist seção 12.
 
 ## Situação atual (verificada no código em `9d07fc2`)
 
@@ -94,7 +113,7 @@ O que a implementação de B no resultado mensal exigiria (após aprovação): c
 `netMonthlyResultAfterFees`, `feesBasis` em `GET /expenses/monthly-result`, lendo o mesmo cálculo do resumo do razão; telas
 com "antes de taxas" e "depois de taxas"; testes de mês com taxa negativa e de anulação entre meses; sem migração de dados.
 
-## Decisões pedidas ao proprietário
+## Decisões pedidas ao proprietário (respondidas na §34: 1 = B; 2 = depois de taxas como principal, antes preservado; 3 = lançamento inverso; 4 = fora por ora; 5 = etapa futura)
 
 1. Base da taxa no resultado: **B** (data da liquidação), **C** (data do recebimento) ou manter **A**?
 2. O número principal "Resultado do mês" passa a ser **depois de taxas**, ou fica antes de taxas com a linha ao lado?
@@ -103,7 +122,7 @@ com "antes de taxas" e "depois de taxas"; testes de mês com taxa negativa e de 
 4. Taxas de estorno/chargeback (R4) continuam fora até a integração com adquirentes?
 5. Precisa de "fechamento de mês" formal (bloqueio de alterações após o fechamento) antes de qualquer opção?
 
-## O que não muda sem aprovação
+## O que não mudava sem aprovação (histórico da proposta)
 
 Resultado mensal, painel executivo, total gasto pelo cliente e Financeiro continuam exatamente como estão (o resultado
 mensal segue sem deduzir taxas). Na §33 mudou só a base de exibição das taxas no resumo do razão e no arquivo de
