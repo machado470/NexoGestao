@@ -1922,14 +1922,14 @@ ambiente de homologação (D5: e-mail, Stripe em modo teste, Sentry, backup) e e
 |---|---|
 | `git diff --check` | Sem apontamentos antes da publicação; repetir após o commit. |
 | Lint, typecheck, build, Prisma, testes unitários, integração e segurança locais | Não executados: esta cópia isolada no Windows não contém pnpm/Corepack nem dependências instaladas. |
-| Testes em PostgreSQL de CI | Pendente de execução da PR; não marcar como aprovado até o resultado dos jobs. |
+| CI da PR #1271 | Aprovada no commit `ffe34a5f`. Backup/restauração, Prisma (migrações e drift), isolamento e jornada E2E, recuperação PostgreSQL/Redis, rollback e monitor do razão, suítes completas, segurança, lint, typecheck e build concluíram com sucesso. [Execução da CI](https://github.com/machado470/NexoGestao/actions/runs/47024301316). |
 | Migrações/histórico financeiro | Sem migração nova e sem acesso ou escrita fora da base descartável criada pela CI. |
 | Documentos de lançamento/acesso/ADR 0005-0007 | Restrições mantidas. ADR 0007 e P1-P6 continuam propostas desligadas; checklist de homologação não foi declarado concluído. |
 
 ### Bloqueadores e continuidade
 
-1. Aguardar os jobs da PR e corrigir falhas antes de atualizar a evidência final.
+1. PR #1271 integrada à `main` em `a4383055` em 03/12/2026. [Validação do Compose descartável](https://github.com/machado470/NexoGestao/actions/runs/47024301332) aprovada.
 2. Concluir rollback de release e alerta observado em ambiente de homologação descartável; os testes de recuperação/rollback de KPI não substituem a homologação controlada do checklist.
-3. Preparar empresa de demonstração isolada e validar a jornada sem contato externo.
+3. Executar o [roteiro de demonstração isolada](2026-12-03-roteiro-demonstracao-isolada.md) e registrar as evidências da jornada e da revisão visual.
 4. Fazer revisão visual das telas essenciais e onboarding em desktop e celular, claro e escuro, com aprovação do proprietário.
 5. Manter sem ativação as decisões D1-D6, ADR 0007 e propostas P1-P6, até aprovação própria.
