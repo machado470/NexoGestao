@@ -65,6 +65,13 @@ function factualLabel(value: unknown, fallback: string) {
   return text || fallback;
 }
 
+function serviceOrderLabel(charge: Charge) {
+  return factualLabel(
+    charge.serviceOrder?.title,
+    charge.serviceOrderId ?? charge.serviceOrder?.id ?? "Não vinculada"
+  );
+}
+
 const chargeStatusLabels: Record<string, string> = {
   PENDING: "Pendente",
   OVERDUE: "Vencida",
@@ -204,9 +211,8 @@ export default function FinancesPage() {
       if (customerId && String(charge.customerId) !== customerId) return false;
       if (status !== "all" && String(charge.status) !== status) return false;
       if (!term) return true;
-      return `${charge.customer?.name ?? ""} ${charge.serviceOrder?.number ?? ""}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(term);
+      return [charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
+        .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(term));
     });
   }, [charges, search, status, customerId]);
 
@@ -549,7 +555,7 @@ export default function FinancesPage() {
               id="finance-search"
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Nome ou número da O.S."
+              placeholder="Nome, título ou ID da O.S."
             />
           </AppField>
           <AppField label="Status da cobrança" htmlFor="finance-status">
@@ -588,7 +594,7 @@ export default function FinancesPage() {
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
               <h3 className="break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3>
               <AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} />
-              <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {factualLabel(charge.serviceOrder?.number, "Não vinculada")} · Vence {date(charge.dueDate)}</p>
+              <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>
               <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">Saldo da cobrança</dt><dd className="mt-1 break-words text-2xl font-semibold tabular-nums">{money(charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>Valor original</dt><dd className="break-words">{money(charge.amountCents, charge.currency)}</dd></div></dl>
               <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
                 <div className="space-y-2 text-sm"><p>Pago: {money(charge.paidAmountCents, charge.currency)}</p>
@@ -624,10 +630,7 @@ export default function FinancesPage() {
                     </strong>
                     <span className="block text-xs text-muted-foreground">
                       O.S.:{" "}
-                      {factualLabel(
-                        charge.serviceOrder?.number,
-                        "Não vinculada"
-                      )}
+                      {serviceOrderLabel(charge)}
                     </span>
                   </td>
                   <td>
