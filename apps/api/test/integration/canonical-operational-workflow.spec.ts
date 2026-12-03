@@ -1,4 +1,877 @@
-Y™Áäx-ÆÈ‹j◊ù¢Îi∫⁄+äßj[hëÈ‹¢ÈÌ◊≠zÂ:-jZ.∂õ≠ñ)ﬁ≥Vñ◊˜'B≤îÊW7D∆ñ6Fñˆ‚¬f∆ñFFñˆÂóR“g&ˆ“tÊW7Fß2ˆ6ˆ÷÷ˆ‚p¶ñ◊˜'B≤FW7B¬FW7FñÊt÷ˆGV∆R“g&ˆ“tÊW7Fß2˜FW7FñÊrp¶ñ◊˜'B&WVW7Bg&ˆ“w7WW'FW7Bp¶ñ◊˜'B≤ßwE6W'fñ6R“g&ˆ“tÊW7Fß2ˆßwBp¶ñ◊˜'B≤&ÊFˆ’UTîB“g&ˆ“v7'óFÚp†¶ñ◊˜'B≤÷ˆGV∆R“g&ˆ“r‚‚Ú‚‚˜7&2ˆÊ÷ˆGV∆Rp¶ñ◊˜'B≤&ó6÷6W'fñ6R“g&ˆ“r‚‚Ú‚‚˜7&2˜&ó6÷˜&ó6÷Á6W'fñ6Rp¶ñ◊˜'B≤F6Ü&ˆ&E6W'fñ6R“g&ˆ“r‚‚Ú‚‚˜7&2ˆF6Ü&ˆ&BˆF6Ü&ˆ&BÁ6W'fñ6Rp¶ñ◊˜'B≤˜W&FñˆÊ≈7FFU66ÜVGV∆W"“g&ˆ“r‚‚Ú‚‚˜7&2˜V˜∆Rˆ˜W&FñˆÊ¬◊7FFRÁ66ÜVGV∆W"p¶ñ◊˜'B∞¢FW67&ñ&U&VƒñÁFVw&Fñˆ‚¿¢$T≈ÙîÂDTu$DîÙÂÙT‰$ƒTEÙ‘U54tR¿¢$T≈ÙîÂDTu$DîÙÂı4¥ïı$T4Ù‚¿¢%TÂı$T≈ÙîÂDTu$DîÙ‚¿ß“g&ˆ“r‚ˆñÊg&÷wV&G2p†ßGóRv˜&∂f∆˜u&ó6÷“&ó6÷6W'fñ6Rb∞¢6W'fñ6T˜&FW#¢&ó6÷6W'fñ6U≤w6W'fñ6T˜&FW"u–ß–†¶ñbÇ%TÂı$T≈ÙîÂDTu$DîÙ‚í∞¢6ˆÁ6ˆ∆RÁv&‚Ü∂ñÁFVw&Fñˆ‚◊6∂ó“Gµ$T≈ÙîÂDTu$DîÙÂı4¥ïı$T4ÙÁ÷êß“V«6R∞¢6ˆÁ6ˆ∆RÊñÊfÚÜ∂ñÁFVw&Fñˆ‚◊'VÂ“Gµ$T≈ÙîÂDTu$DîÙÂÙT‰$ƒTEÙ‘U54tW÷êß–††¶6ˆÁ7BWáG&7D6ˆ∆∆V7Fñˆ‚“áñ∆ˆC¢Áíì¢Áïµ“”‚∞¢6ˆÁ7BóFV◊2“ñ∆ˆCÚÊFFÛÚñ∆ˆCÚÊóFV◊2ÛÚñ∆ˆ@¢&WGW&‚'&íÊó4'&íÜóFV◊2íÚóFV◊2¢µ–ß–†¶FW67&ñ&U&VƒñÁFVw&Fñˆ‚Çt6ÊˆÊñ6¬˜W&FñˆÊ¬v˜&∂f∆˜rÜS&Rír¬Çí”‚∞¢ÚÚ&V¬ñÊg&7F'GWÖ˜7Fw&W2ı&VFó2≤&ó6÷&WG&ñW2í6‚WÜ6VVB32ˆ‚6ˆ∆B&ˆ˜G2‡¢¶W7BÁ6WEFñ÷V˜WBÉìê¢∆WB¢îÊW7D∆ñ6Fñˆ‡¢∆WB&ó6÷¢v˜&∂f∆˜u&ó6÷¢∆WBF6Ü&ˆ&C¢F6Ü&ˆ&E6W'fñ6P¢6ˆÁ7B&Wfñ˜W4˜W&FñˆÊ≈7FFU66ÜVGV∆R“&ˆ6W72ÊVÁb‰Dï4$ƒUÙıU$DîÙ‰≈ı5DDUı44ÑTETƒP†¢ñbÇ&ˆ6W72ÊVÁb‰•uEı4T5$UBí∞¢Fá&˜rÊWrW'&˜"Çt•uEı4T5$UB◊W7B&RWá∆ñ6óF«í6ˆÊfñwW&VBf˜"ñÁFVw&Fñˆ‚FW7G2rê¢–¢6ˆÁ7BßwB“ÊWrßwE6W'fñ6Rá≤6V7&WC¢&ˆ6W72ÊVÁb‰•uEı4T5$UB“ê†¢6ˆÁ7B&ñ÷'î˜&tñB“&ÊFˆ’UTîBÇê¢6ˆÁ7B6V6ˆÊF'î˜&tñB“&ÊFˆ’UTîBÇê¢6ˆÁ7B&ñ÷'ïW'6ˆ‰ñB“&ÊFˆ’UTîBÇê¢6ˆÁ7B6V6ˆÊF'ïW'6ˆ‰ñB“&ÊFˆ’UTîBÇê¢6ˆÁ7B&ñ÷'ïW6W$ñB“&ÊFˆ’UTîBÇê¢6ˆÁ7B6V6ˆÊF'ïW6W$ñB“&ÊFˆ’UTîBÇê†¢6ˆÁ7BWFÑf˜"“Ü˜&tñC¢7G&ñÊr¬W6W$ñC¢7G&ñÊr¬W'6ˆ‰ñC¢7G&ñÊrí”‚∞¢6ˆÁ7BFˆ∂V‚“ßwBÁ6ñv‚á≤6W76ñˆÂfW'6ñˆ„¢¬7V#¢W6W$ñB¬&ˆ∆S¢tD‘î‚r¬˜&tñB¬W'6ˆ‰ñB“ê¢&WGW&‚≤WFÜ˜&ó¶Fñˆ„¢&V&W"G∑Fˆ∂VÁ÷–¢–†¢&Vf˜&T∆¬Ü7ñÊ2Çí”‚∞¢ÚÚFÜó2FW7BñÁfˆ∂W2FÜR&V6∆7V∆Fñˆ‚VÊGˆñÁBWá∆ñ6óF«í‚FÜRv∆ˆ&¬7&ˆ‡¢ÚÚ6‚˜FÜW'vó6RWf«VFR&˜FÇfóáGW&W2BfófR÷÷ñÁWFRv∆¬÷6∆ˆ6≤&˜VÊF'ê¢ÚÚÊB7&VFR∆VvóFñ÷FRWfVÁG2ñ‚FÜR˜&vÊó¶Fñˆ‚WáV7FVBFÚ7FíñF∆R‡¢&ˆ6W72ÊVÁb‰Dï4$ƒUÙıU$DîÙ‰≈ı5DDUı44ÑTETƒR“wG'VRp¢6ˆÁ7B÷ˆGV∆TfóáGW&S¢FW7FñÊt÷ˆGV∆R“vóBFW7BÊ7&VFUFW7FñÊt÷ˆGV∆Rá∞¢ñ◊˜'G3¢¥÷ˆGV∆U“¿¢“íÊ6ˆ◊ñ∆RÇê†¢“÷ˆGV∆TfóáGW&RÊ7&VFTÊW7D∆ñ6Fñˆ‚Çê¢ÁW6Tv∆ˆ&≈óW2ÜÊWrf∆ñFFñˆÂóRá≤vÜóFV∆ó7C¢G'VR¬G&Á6f˜&”¢G'VR“íê¢vóBÊñÊóBÇê†¢&ó6÷“ÊvWBÖ&ó6÷6W'fñ6Rí2v˜&∂f∆˜u&ó6÷¢F6Ü&ˆ&B“ÊvWBÑF6Ü&ˆ&E6W'fñ6Rê†¢vóB&ó6÷Ê˜&vÊó¶Fñˆ‚Ê7&VFT÷Áíá∞¢FF¢∞¢≤ñC¢&ñ÷'î˜&tñB¬Ê÷S¢v˜&∂f∆˜r˜&rG∑&ñ÷'î˜&tñBÁ6∆ñ6RÉ¬Çó÷¬6«Vs¢vb“G∑&ñ÷'î˜&tñBÁ6∆ñ6RÉ¬Çó÷“¿¢≤ñC¢6V6ˆÊF'î˜&tñB¬Ê÷S¢ó6ˆ∆FVB˜&rG∑6V6ˆÊF'î˜&tñBÁ6∆ñ6RÉ¬Çó÷¬6«Vs¢vb“G∑6V6ˆÊF'î˜&tñBÁ6∆ñ6RÉ¬Çó÷“¿¢“¿¢“ê†¢vóB&ó6÷ÁW6W"Ê7&VFT÷Áíá∞¢FF¢∞¢∞¢ñC¢&ñ÷'ïW6W$ñB¿¢˜&tñC¢&ñ÷'î˜&tñB¿¢V÷ñ√¢v˜&∂f∆˜r÷F÷ñ‚“G∑&ñ÷'ïW6W$ñG‘FW7BÊñÁf∆ñF¿¢&ˆ∆S¢tD‘î‚r¿¢7FófS¢G'VR¿¢“¿¢∞¢ñC¢6V6ˆÊF'ïW6W$ñB¿¢˜&tñC¢6V6ˆÊF'î˜&tñB¿¢V÷ñ√¢v˜&∂f∆˜r÷F÷ñ‚“G∑6V6ˆÊF'ïW6W$ñG‘FW7BÊñÁf∆ñF¿¢&ˆ∆S¢tD‘î‚r¿¢7FófS¢G'VR¿¢“¿¢“¿¢“ê†¢vóB&ó6÷ÁW'6ˆ‚Ê7&VFT÷Áíá∞¢FF¢∞¢≤ñC¢&ñ÷'ïW'6ˆ‰ñB¬˜&tñC¢&ñ÷'î˜&tñB¬W6W$ñC¢&ñ÷'ïW6W$ñB¬Ê÷S¢t˜W&F˜"÷ñ‚r¬&ˆ∆S¢uDT4Çr“¿¢≤ñC¢6V6ˆÊF'ïW'6ˆ‰ñB¬˜&tñC¢6V6ˆÊF'î˜&tñB¬W6W$ñC¢6V6ˆÊF'ïW6W$ñB¬Ê÷S¢t˜W&F˜"ó6ˆ∆FVBr¬&ˆ∆S¢uDT4Çr“¿¢“¿¢“ê¢“ê†¢gFW$∆¬Ü7ñÊ2Çí”‚∞¢G'í∞¢ñbá&ó6÷í∞¢6ˆÁ7B˜&tñG2“∑&ñ÷'î˜&tñB¬6V6ˆÊF'î˜&tñE–†¢vóB&ó6÷ÁFñ÷V∆ñÊTWfVÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁW6vT÷WG&ñ2ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÊVFóDWfVÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÊñFV◊˜FVÊ7ï&V6˜&BÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á6W'fñ6UV˜FT˜&FW"ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á6W'fñ6UV˜FT&˜f¬ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á6W'fñ6UV˜FU&Wfó6ñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á6W'fñ6UV˜FRÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê6F∆ˆu6W'fñ6U&Wfó6ñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê6F∆ˆu6W'fñ6RÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Áñ÷VÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁvÜG4÷W76vRÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁvÜG47Fñˆ‰WÜV7WFñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁvÜG46ˆÁfW'6Fñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁvÜG4FV◊∆FRÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁvÜG4vV&Üˆˆ¥WfVÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê6Ü&vRÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á6W'fñ6T˜&FW"ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÊˆñÁF÷VÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê7W7Fˆ÷W"ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê˜&vÊó¶Fñˆ‰WÜV7WFñˆ‰6ˆÊfñrÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁFVÊÁDfVGW&T˜fW'&ñFRÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Á7V'67&óFñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁW'6ˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷ÁW6W"ÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢ÚÚˆffñ6ñ¬WfVÁG26‚fñÊó6ÇW'6ó7FñÊrvÜñ∆RFÜR˜FÜW"FVÊÁB&˜w2&P¢ÚÚ&VñÊrG&ñÊVB¬6Ú÷∂RFÜR˜&vÊó¶Fñˆ‚FV∆WFñˆ‚FÜRfñÊ¬d≤&˜VÊF'í‡¢vóB&ó6÷ÁFñ÷V∆ñÊTWfVÁBÊFV∆WFT÷Áíá≤vÜW&S¢≤˜&tñC¢≤ñ„¢˜&tñG2“““ê¢vóB&ó6÷Ê˜&vÊó¶Fñˆ‚ÊFV∆WFT÷Áíá≤vÜW&S¢≤ñC¢≤ñ„¢˜&tñG2“““ê¢–¢“fñÊ∆«í∞¢G'í∞¢ñbÜí∞¢vóBÊ6∆˜6RÇê¢–¢“fñÊ∆«í∞¢ñbá&Wfñ˜W4˜W&FñˆÊ≈7FFU66ÜVGV∆R””“VÊFVfñÊVBí∞¢FV∆WFR&ˆ6W72ÊVÁb‰Dï4$ƒUÙıU$DîÙ‰≈ı5DDUı44ÑTETƒP¢“V«6R∞¢&ˆ6W72ÊVÁb‰Dï4$ƒUÙıU$DîÙ‰≈ı5DDUı44ÑTETƒR“&Wfñ˜W4˜W&FñˆÊ≈7FFU66ÜVGV∆P¢–¢–¢–¢“ê†¢óBÇw'VÁ2VÊB◊FÚ÷VÊB˜W&FñˆÊ¬f∆˜rvóFÇFñ÷V∆ñÊR¬fñÊÊ6RG&Á6óFñˆÁ2¬&ó6≤&V6∆7V∆Fñˆ‚¬ÊB˜&ró6ˆ∆Fñˆ‚r¬7ñÊ2Çí”‚∞¢6ˆÁ7B÷ñ‰WFÇ“WFÑf˜"á&ñ÷'î˜&tñB¬&ñ÷'ïW6W$ñB¬&ñ÷'ïW'6ˆ‰ñBê¢6ˆÁ7B˜FÜW$WFÇ“WFÑf˜"á6V6ˆÊF'î˜&tñB¬6V6ˆÊF'ïW6W$ñB¬6V6ˆÊF'ïW'6ˆ‰ñBê†¢ÚÚWÜW&6ó6R6∆ˆ6≤Fñ6≤FWFW&÷ñÊó7Fñ6∆«ì¢ˆÊ«íFÜRWá∆ñ6óBÖEE7Fñˆ‡¢ÚÚ&V∆˜r÷í&V6∆7V∆FRFÜW6RfóáGW&W2¬WfV‚B7&ˆ‚&˜VÊF'í‡¢vóBÊvWBÑ˜W&FñˆÊ≈7FFU66ÜVGV∆W"íÁFñ6≤Çê¢WáV7BÜvóB&ó6÷ÁFñ÷V∆ñÊTWfVÁBÊ6˜VÁBá≤vÜW&S¢≤˜&tñC¢6V6ˆÊF'î˜&tñB““ííÁFÙ&RÉê†¢ÚÚW7F&∆ó6ÇFÜR&V¬¬FVÊÁB◊66˜VB&VB÷÷ˆFV¬&6V∆ñÊR&Vf˜&RÁív˜&∂f∆˜p¢u◊Æm¢Gß≤⁄Óù∆≠y’spond')
+import { INestApplication, ValidationPipe } from '@nestjs/common'
+import { Test, TestingModule } from '@nestjs/testing'
+import request from 'supertest'
+import { JwtService } from '@nestjs/jwt'
+import { randomUUID } from 'crypto'
+
+import { AppModule } from '../../src/app.module'
+import { PrismaService } from '../../src/prisma/prisma.service'
+import { DashboardService } from '../../src/dashboard/dashboard.service'
+import { OperationalStateScheduler } from '../../src/people/operational-state.scheduler'
+import {
+  describeRealIntegration,
+  REAL_INTEGRATION_ENABLED_MESSAGE,
+  REAL_INTEGRATION_SKIP_REASON,
+  RUN_REAL_INTEGRATION,
+} from './infra-guards'
+
+type WorkflowPrisma = PrismaService & {
+  serviceOrder: PrismaService['serviceOrder']
+}
+
+if (!RUN_REAL_INTEGRATION) {
+  console.warn(`[integration-skip] ${REAL_INTEGRATION_SKIP_REASON}`)
+} else {
+  console.info(`[integration-run] ${REAL_INTEGRATION_ENABLED_MESSAGE}`)
+}
+
+
+const extractCollection = (payload: any): any[] => {
+  const items = payload?.data ?? payload?.items ?? payload
+  return Array.isArray(items) ? items : []
+}
+
+describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
+  // Real infra startup (Postgres/Redis + Prisma retries) can exceed 30s on cold boots.
+  jest.setTimeout(90000)
+  let app: INestApplication
+  let prisma: WorkflowPrisma
+  let dashboard: DashboardService
+  const previousOperationalStateSchedule = process.env.DISABLE_OPERATIONAL_STATE_SCHEDULE
+
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET must be explicitly configured for integration tests')
+  }
+  const jwt = new JwtService({ secret: process.env.JWT_SECRET })
+
+  const primaryOrgId = randomUUID()
+  const secondaryOrgId = randomUUID()
+  const primaryPersonId = randomUUID()
+  const secondaryPersonId = randomUUID()
+  const primaryUserId = randomUUID()
+  const secondaryUserId = randomUUID()
+
+  const authFor = (orgId: string, userId: string, personId: string) => {
+    const token = jwt.sign({ sessionVersion: 0, sub: userId, role: 'ADMIN', orgId, personId })
+    return { Authorization: `Bearer ${token}` }
+  }
+
+  beforeAll(async () => {
+    // This test invokes the recalculation endpoint explicitly. The global cron
+    // can otherwise evaluate both fixtures at a five-minute wall-clock boundary
+    // and create legitimate events in the organization expected to stay idle.
+    process.env.DISABLE_OPERATIONAL_STATE_SCHEDULE = 'true'
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile()
+
+    app = moduleFixture.createNestApplication()
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }))
+    await app.init()
+
+    prisma = app.get(PrismaService) as WorkflowPrisma
+    dashboard = app.get(DashboardService)
+
+    await prisma.organization.createMany({
+      data: [
+        { id: primaryOrgId, name: `Workflow Org ${primaryOrgId.slice(0, 8)}`, slug: `wf-${primaryOrgId.slice(0, 8)}` },
+        { id: secondaryOrgId, name: `Isolated Org ${secondaryOrgId.slice(0, 8)}`, slug: `wf-${secondaryOrgId.slice(0, 8)}` },
+      ],
+    })
+
+    await prisma.user.createMany({
+      data: [
+        {
+          id: primaryUserId,
+          orgId: primaryOrgId,
+          email: `workflow-admin-${primaryUserId}@test.invalid`,
+          role: 'ADMIN',
+          active: true,
+        },
+        {
+          id: secondaryUserId,
+          orgId: secondaryOrgId,
+          email: `workflow-admin-${secondaryUserId}@test.invalid`,
+          role: 'ADMIN',
+          active: true,
+        },
+      ],
+    })
+
+    await prisma.person.createMany({
+      data: [
+        { id: primaryPersonId, orgId: primaryOrgId, userId: primaryUserId, name: 'Operator Main', role: 'TECH' },
+        { id: secondaryPersonId, orgId: secondaryOrgId, userId: secondaryUserId, name: 'Operator Isolated', role: 'TECH' },
+      ],
+    })
+  })
+
+  afterAll(async () => {
+    try {
+      if (prisma) {
+        const orgIds = [primaryOrgId, secondaryOrgId]
+
+        await prisma.timelineEvent.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.usageMetric.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.auditEvent.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.idempotencyRecord.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteOrder.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteApproval.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteRevision.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuote.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.catalogServiceRevision.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.catalogService.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.payment.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.whatsAppMessage.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.whatsAppActionExecution.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.whatsAppConversation.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.whatsAppTemplate.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.whatsAppWebhookEvent.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.charge.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceOrder.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.appointment.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.customer.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.organizationExecutionConfig.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.tenantFeatureOverride.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.subscription.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.person.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.user.deleteMany({ where: { orgId: { in: orgIds } } })
+        // Official events can finish persisting while the other tenant rows are
+        // being drained, so make the organization deletion the final FK boundary.
+        await prisma.timelineEvent.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.organization.deleteMany({ where: { id: { in: orgIds } } })
+      }
+    } finally {
+      try {
+        if (app) {
+          await app.close()
+        }
+      } finally {
+        if (previousOperationalStateSchedule === undefined) {
+          delete process.env.DISABLE_OPERATIONAL_STATE_SCHEDULE
+        } else {
+          process.env.DISABLE_OPERATIONAL_STATE_SCHEDULE = previousOperationalStateSchedule
+        }
+      }
+    }
+  })
+
+  it('runs end-to-end operational flow with timeline, finance transitions, risk recalculation, and org isolation', async () => {
+    const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
+    const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
+
+    // Exercise a clock tick deterministically: only the explicit HTTP action
+    // below may recalculate these fixtures, even at a cron boundary.
+    await app.get(OperationalStateScheduler).tick()
+    expect(await prisma.timelineEvent.count({ where: { orgId: secondaryOrgId } })).toBe(0)
+
+    // Establish the real, tenant-scoped read-model baseline before any workflow
+    // mutation. Dashboard reads are cached by contract, so later reads use the
+    // service's public invalidation mechanism rather than reaching into cache internals.
+    const baselineMetricsResponse = await request(app.getHttpServer())
+      .get('/dashboard/metrics')
+      .set(mainAuth)
+      .expect(200)
+    const baselineAlertsResponse = await request(app.getHttpServer())
+      .get('/dashboard/alerts')
+      .set(mainAuth)
+      .expect(200)
+    const baselinePipelineResponse = await request(app.getHttpServer())
+      .get('/dashboard/executive-pipeline')
+      .set(mainAuth)
+      .expect(200)
+    const baselineSignalsResponse = await request(app.getHttpServer())
+      .get('/internal/operational-signals')
+      .set(mainAuth)
+      .expect(200)
+    const baselineNextBestActionResponse = await request(app.getHttpServer())
+      .get('/internal/operational-signals/next-best-action')
+      .set(mainAuth)
+      .expect(200)
+
+    const baselineMetrics = baselineMetricsResponse.body
+    const baselinePipelineVolumes = new Map<string, number>(
+      baselinePipelineResponse.body.stages.map((stage: any) => [stage.key, stage.volume]),
+    )
+    const baselineAlertIds = new Set<string>([
+      ...baselineAlertsResponse.body.doneOrdersWithoutCharge.items.map((item: any) => item.id),
+      ...baselineAlertsResponse.body.overdueCharges.items.map((item: any) => item.id),
+    ])
+    const baselineSignalIds = new Set<string>(
+      baselineSignalsResponse.body.signals.map((signal: any) => signal.id),
+    )
+    const baselineNextBestActionEntityId = baselineNextBestActionResponse.body?.entityId ?? null
+
+    // 1) customer
+    const createCustomer = await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .send({ name: 'Cliente Can√¥nico', phone: '+55 (11) 99999-0000', email: `workflow.${primaryOrgId}@mail.test` })
+      .expect(201)
+
+    const customerId = createCustomer.body.id as string
+    const customerDb = await prisma.customer.findFirst({ where: { id: customerId, orgId: primaryOrgId } })
+    expect(customerDb).toBeTruthy()
+    expect(customerDb?.phone).toBe('5511999990000')
+
+    const reloadedCustomer = await request(app.getHttpServer()).get(`/customers/${customerId}`).set(mainAuth).expect(200)
+    expect(reloadedCustomer.body.id).toBe(customerId)
+    const customerAuditQuery = { action: 'CUSTOMER_CREATED', entityType: 'CUSTOMER', entityId: customerId, actorPersonId: primaryPersonId }
+    const customerAudit = await request(app.getHttpServer()).get('/audit/events').query(customerAuditQuery).set(mainAuth).expect(200)
+    expect(customerAudit.body.data).toHaveLength(1)
+    expect(customerAudit.body.data[0]).toEqual(expect.objectContaining({
+      actorUserId: primaryUserId, actorPersonId: primaryPersonId, actorName: 'Operator Main', entityId: customerId,
+    }))
+    expect(Number.isFinite(Date.parse(customerAudit.body.data[0].createdAt))).toBe(true)
+    const foreignAudit = await request(app.getHttpServer()).get('/audit/events').query(customerAuditQuery).set(otherAuth).expect(200)
+    expect(foreignAudit.body.data).toHaveLength(0)
+
+
+    // forged orgId from client must not escape authenticated tenant: rejected (403) before any write
+    const forgedCustomerEmail = `forged.${primaryOrgId}@mail.test`
+    const forgedCustomerPayload = { name: 'Cliente Forjado', phone: '+55 (11) 98888-0000', email: forgedCustomerEmail }
+    const idempotencyBeforeForgedCustomer = await prisma.idempotencyRecord.count({ where: { orgId: { in: [primaryOrgId, secondaryOrgId] } } })
+    for (const forgedTenant of [{ orgId: secondaryOrgId }, { organizationId: secondaryOrgId }]) {
+      await request(app.getHttpServer())
+        .post('/customers')
+        .set(mainAuth)
+        .send({ ...forgedCustomerPayload, ...forgedTenant })
+        .expect(403)
+    }
+    await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .set('x-org-id', secondaryOrgId)
+      .send(forgedCustomerPayload)
+      .expect(403)
+    expect(await prisma.customer.count({ where: { email: forgedCustomerEmail } })).toBe(0)
+    expect(await prisma.idempotencyRecord.count({ where: { orgId: { in: [primaryOrgId, secondaryOrgId] } } })).toBe(idempotencyBeforeForgedCustomer)
+
+    // the same request without forged tenant fields is created in the authenticated tenant only
+    const forgedCustomer = await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .send(forgedCustomerPayload)
+      .expect(201)
+
+    const forgedCustomerDb = await prisma.customer.findFirst({ where: { id: forgedCustomer.body.id, orgId: primaryOrgId } })
+    expect(forgedCustomerDb).toBeTruthy()
+    const forgedCustomerCrossTenant = await prisma.customer.findFirst({ where: { id: forgedCustomer.body.id, orgId: secondaryOrgId } })
+    expect(forgedCustomerCrossTenant).toBeNull()
+
+    const customerListMain = await request(app.getHttpServer()).get('/customers').set(mainAuth).expect(200)
+    const customerItemsMain = extractCollection(customerListMain.body)
+    expect(customerItemsMain.some((item: any) => item.id === customerId)).toBe(true)
+
+    const customerListOther = await request(app.getHttpServer()).get('/customers').set(otherAuth).expect(200)
+    const customerItemsOther = extractCollection(customerListOther.body)
+    expect(customerItemsOther.some((item: any) => item.id === customerId)).toBe(false)
+
+    // tenant isolation check
+    await request(app.getHttpServer()).get(`/customers/${customerId}`).set(otherAuth).expect(404)
+
+    // tenant isolation on update
+    await request(app.getHttpServer())
+      .patch(`/customers/${customerId}`)
+      .set(otherAuth)
+      .send({ name: 'Tentativa invasiva' })
+      .expect(404)
+
+    // 2) appointment
+    const startsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const endsAt = new Date(Date.now() + 90 * 60 * 1000).toISOString()
+
+    const createAppointment = await request(app.getHttpServer())
+      .post('/appointments')
+      .set(mainAuth)
+      .send({ customerId, title: 'Visita t√©cnica', assignedToPersonId: primaryPersonId, startsAt, endsAt })
+      .expect(201)
+
+    const appointmentId = createAppointment.body.id as string
+    const appointmentDb = await prisma.appointment.findFirst({ where: { id: appointmentId, orgId: primaryOrgId } })
+    expect(appointmentDb?.status).toBe('SCHEDULED')
+    expect(appointmentDb?.assignedToPersonId).toBe(primaryPersonId)
+    expect(createAppointment.body.assignedToPersonId).toBe(primaryPersonId)
+
+    await request(app.getHttpServer())
+      .get(`/appointments?assignedToPersonId=${primaryPersonId}`)
+      .set(mainAuth)
+      .expect(200)
+      .expect((res) => {
+        const appointmentItems = extractCollection(res.body)
+        expect(appointmentItems.some((item: any) => item.id === appointmentId)).toBe(true)
+      })
+
+    await request(app.getHttpServer())
+      .patch(`/appointments/${appointmentId}`)
+      .set(mainAuth)
+      .send({ assignedToPersonId: secondaryPersonId, expectedUpdatedAt: createAppointment.body.updatedAt })
+      .expect(400)
+
+    const unassignedAppointment = await request(app.getHttpServer())
+      .patch(`/appointments/${appointmentId}`)
+      .set(mainAuth)
+      .send({ assignedToPersonId: null, expectedUpdatedAt: createAppointment.body.updatedAt })
+      .expect(200)
+    expect(unassignedAppointment.body.assignedToPersonId).toBeNull()
+
+    const reassignedAppointment = await request(app.getHttpServer())
+      .patch(`/appointments/${appointmentId}`)
+      .set(mainAuth)
+      .send({ assignedToPersonId: primaryPersonId, expectedUpdatedAt: unassignedAppointment.body.updatedAt })
+      .expect(200)
+    expect(reassignedAppointment.body.assignedToPersonId).toBe(primaryPersonId)
+
+    // 3) confirm appointment + whatsapp
+    await request(app.getHttpServer())
+      .patch(`/appointments/${appointmentId}`)
+      .set(mainAuth)
+      .send({ status: 'CONFIRMED', expectedUpdatedAt: reassignedAppointment.body.updatedAt })
+      .expect(200)
+
+    const confirmedAppointmentDb = await prisma.appointment.findFirst({ where: { id: appointmentId, orgId: primaryOrgId } })
+    expect(confirmedAppointmentDb?.status).toBe('CONFIRMED')
+
+    await request(app.getHttpServer()).get('/appointments').set(otherAuth).expect(200).expect((res) => {
+      const appointmentItems = extractCollection(res.body)
+      expect(appointmentItems.some((item: any) => item.id === appointmentId)).toBe(false)
+    })
+
+    const confirmationMessage = await prisma.whatsAppMessage.findFirst({
+      where: {
+        orgId: primaryOrgId,
+        entityType: 'APPOINTMENT',
+        entityId: appointmentId,
+        messageType: 'APPOINTMENT_CONFIRMATION',
+      },
+    })
+    expect(confirmationMessage).toBeTruthy()
+
+    // 4) create service order
+    const createServiceOrder = await request(app.getHttpServer())
+      .post('/service-orders')
+      .set(mainAuth)
+      .send({
+        customerId,
+        appointmentId,
+        title: 'Execu√ß√£o de servi√ßo completo',
+        description: 'Fluxo operacional can√¥nico',
+        assignedToPersonId: primaryPersonId,
+      })
+      .expect(201)
+
+    const serviceOrderId = createServiceOrder.body.id as string
+    const serviceOrderDb = await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })
+    expect(serviceOrderDb?.status).toBe('ASSIGNED')
+    const reloadedAppointment = await request(app.getHttpServer()).get(`/appointments/${appointmentId}`).set(mainAuth).expect(200)
+    expect(reloadedAppointment.body).toEqual(expect.objectContaining({ id: appointmentId, customerId, status: 'CONFIRMED' }))
+    const reloadedOrder = await request(app.getHttpServer()).get(`/service-orders/${serviceOrderId}`).set(mainAuth).expect(200)
+    expect(reloadedOrder.body).toEqual(expect.objectContaining({ id: serviceOrderId, customerId, appointmentId }))
+
+
+    await request(app.getHttpServer()).get('/service-orders').set(otherAuth).expect(200).expect((res) => {
+      const serviceOrderItems = extractCollection(res.body)
+      expect(serviceOrderItems.some((item: any) => item.id === serviceOrderId)).toBe(false)
+    })
+
+    await request(app.getHttpServer())
+      .patch(`/service-orders/${serviceOrderId}`)
+      .set(otherAuth)
+      .send({ status: 'CANCELLED' })
+      .expect(404)
+
+    // 5) start execution
+    const startExecution = await request(app.getHttpServer())
+      .post('/executions/start')
+      .set(mainAuth)
+      .send({ serviceOrderId, notes: 'Iniciado', checklist: [{ key: 'safety', done: true }] })
+      .expect(201)
+
+    const executionId = startExecution.body.id as string
+
+    await request(app.getHttpServer())
+      .post('/executions/start')
+      .set(otherAuth)
+      .send({ serviceOrderId, notes: 'cross tenant try' })
+      .expect(404)
+    const executionDb = await prisma.serviceOrder.findFirst({ where: { id: executionId, orgId: primaryOrgId } })
+    expect(executionDb?.id).toBe(serviceOrderId)
+
+    const serviceOrderInProgress = await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })
+    expect(serviceOrderInProgress?.status).toBe('IN_PROGRESS')
+    expect(serviceOrderInProgress?.startedAt).toBeTruthy()
+
+    // 6) complete execution
+    await request(app.getHttpServer())
+      .post(`/executions/${executionId}/complete`)
+      .set(otherAuth)
+      .send({ notes: 'cross-tenant complete' })
+      .expect(404)
+
+    await request(app.getHttpServer())
+      .post(`/executions/${executionId}/complete`)
+      .set(mainAuth)
+      .send({ notes: 'Conclu√≠do com sucesso', checklist: [{ key: 'final-review', done: true }] })
+      .expect(201)
+
+    const completedExecutionDb = await prisma.serviceOrder.findFirst({ where: { id: executionId, orgId: primaryOrgId } })
+    expect(completedExecutionDb?.finishedAt).toBeTruthy()
+    expect(completedExecutionDb?.outcomeSummary).toBe('Conclu√≠do com sucesso')
+
+    const serviceOrderDone = await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })
+    expect(serviceOrderDone?.status).toBe('DONE')
+
+    // 7) generate charge
+    const dueDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    const createCharge = await request(app.getHttpServer())
+      .post('/finance/charges')
+      .set(mainAuth)
+      .send({ customerId, serviceOrderId, amountCents: 15000, dueDate, notes: 'Cobran√ßa do servi√ßo' })
+      .expect(201)
+
+    const chargeId = createCharge.body.data.id as string
+    const chargeDb = await prisma.charge.findFirst({ where: { id: chargeId, orgId: primaryOrgId } })
+    expect(chargeDb?.status).toBe('PENDING')
+
+    // finance transition: cross-tenant fetch/list must fail
+    await request(app.getHttpServer()).get(`/finance/charges/${chargeId}`).set(otherAuth).expect(404)
+    await request(app.getHttpServer()).get('/finance/charges').set(otherAuth).expect(200).expect((res) => {
+      const chargeItems = extractCollection(res.body)
+      expect(chargeItems.some((item: any) => item.id === chargeId)).toBe(false)
+    })
+
+    const paymentEventsFor = (orgId: string, targetChargeId: string) =>
+      prisma.timelineEvent.findMany({
+        where: { orgId, chargeId: targetChargeId, action: 'PAYMENT_RECEIVED' },
+        orderBy: { createdAt: 'asc' },
+      })
+
+    // 8) a forged tenant cannot reserve idempotency or mutate the charge
+    const crossTenantKey = `cross-tenant-pay-${chargeId}`
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${chargeId}/pay`)
+      .set(otherAuth)
+      .set('Idempotency-Key', crossTenantKey)
+      .send({ method: 'PIX', amountCents: 15000 })
+      .expect(404)
+
+    expect(await prisma.payment.count({ where: { chargeId } })).toBe(0)
+    expect(await paymentEventsFor(secondaryOrgId, chargeId)).toHaveLength(0)
+    expect(await prisma.idempotencyRecord.count({
+      where: { orgId: secondaryOrgId, scope: 'finance.pay_charge', key: crossTenantKey },
+    })).toBe(0)
+
+    // 9) partial and excessive values are rejected without financial mutation
+    for (const [label, amountCents] of [['partial', 14999], ['excessive', 15001]] as const) {
+      const rejected = await request(app.getHttpServer())
+        .post(`/finance/charges/${chargeId}/pay`)
+        .set(mainAuth)
+        .set('Idempotency-Key', `${label}-pay-${chargeId}`)
+        .send({ method: 'PIX', amountCents })
+        .expect(400)
+
+      expect(rejected.body.code).toBe('PAYMENT_AMOUNT_MISMATCH')
+      const unchangedCharge = await prisma.charge.findFirst({
+        where: { id: chargeId, orgId: primaryOrgId },
+      })
+      expect(unchangedCharge?.status).toBe('PENDING')
+      expect(unchangedCharge?.paidAt).toBeNull()
+      expect(await prisma.payment.count({ where: { chargeId, orgId: primaryOrgId } })).toBe(0)
+      expect(await paymentEventsFor(primaryOrgId, chargeId)).toHaveLength(0)
+      const rejectedRevenue = await prisma.payment.aggregate({
+        where: { chargeId, orgId: primaryOrgId },
+        _sum: { amountCents: true },
+      })
+      expect(rejectedRevenue._sum.amountCents).toBeNull()
+    }
+
+    // 10) exact payment and same-key retry produce one authoritative settlement
+    const exactPaymentKey = `exact-pay-${chargeId}`
+    const paymentPayload = { method: 'PIX', amountCents: 15000 }
+
+    // forged tenant fields on an otherwise valid payment are rejected (403) before reserving
+    // idempotency, creating a payment or touching the charge, even with the exact payment key
+    const chargeBeforeForgedPayment = await prisma.charge.findFirst({ where: { id: chargeId, orgId: primaryOrgId } })
+    for (const forgedTenant of [{ orgId: secondaryOrgId }, { organizationId: secondaryOrgId }]) {
+      await request(app.getHttpServer())
+        .post(`/finance/charges/${chargeId}/pay`)
+        .set(mainAuth)
+        .set('Idempotency-Key', exactPaymentKey)
+        .send({ ...paymentPayload, ...forgedTenant })
+        .expect(403)
+    }
+    expect(await prisma.payment.count({ where: { chargeId } })).toBe(0)
+    expect(await paymentEventsFor(primaryOrgId, chargeId)).toHaveLength(0)
+    expect(await paymentEventsFor(secondaryOrgId, chargeId)).toHaveLength(0)
+    expect(await prisma.idempotencyRecord.count({ where: { scope: 'finance.pay_charge', key: exactPaymentKey } })).toBe(0)
+    expect(await prisma.charge.findFirst({ where: { id: chargeId, orgId: primaryOrgId } })).toEqual(chargeBeforeForgedPayment)
+
+    const payResponse = await request(app.getHttpServer())
+      .post(`/finance/charges/${chargeId}/pay`)
+      .set(mainAuth)
+      .set('Idempotency-Key', exactPaymentKey)
+      .send(paymentPayload)
+      .expect(201)
+
+    expect(payResponse.body.ok).toBe(true)
+    const paymentId = payResponse.body.data.paymentId as string
+    expect(paymentId).toBeTruthy()
+
+    const retryResponse = await request(app.getHttpServer())
+      .post(`/finance/charges/${chargeId}/pay`)
+      .set(mainAuth)
+      .set('Idempotency-Key', exactPaymentKey)
+      .send(paymentPayload)
+      .expect(201)
+    expect(retryResponse.body.data.paymentId).toBe(paymentId)
+
+    const payments = await prisma.payment.findMany({ where: { chargeId, orgId: primaryOrgId } })
+    expect(payments).toHaveLength(1)
+    expect(payments[0]).toEqual(expect.objectContaining({ id: paymentId, amountCents: 15000 }))
+
+    const paidChargeDb = await prisma.charge.findFirst({ where: { id: chargeId, orgId: primaryOrgId } })
+    expect(paidChargeDb?.status).toBe('PAID')
+    expect(paidChargeDb?.paidAt).toBeTruthy()
+
+    const paymentEvents = await paymentEventsFor(primaryOrgId, chargeId)
+    expect(paymentEvents).toHaveLength(1)
+    expect(paymentEvents[0]).toEqual(expect.objectContaining({
+      orgId: primaryOrgId,
+      chargeId,
+      action: 'PAYMENT_RECEIVED',
+    }))
+    expect(paymentEvents[0].metadata).toEqual(expect.objectContaining({
+      chargeId,
+      paymentId,
+      amountCents: 15000,
+    }))
+    expect(paymentEvents[0].personId).toBe(primaryPersonId)
+    expect(Number.isFinite(paymentEvents[0].createdAt.getTime())).toBe(true)
+    const paymentTimelineQuery = { action: 'PAYMENT_RECEIVED', personId: primaryPersonId }
+    const visibleTimeline = await request(app.getHttpServer()).get('/timeline').query(paymentTimelineQuery).set(mainAuth).expect(200)
+    expect(visibleTimeline.body.data).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: paymentEvents[0].id, actor: { name: 'Operator Main' }, entity: expect.objectContaining({ id: customerId }),
+    })]))
+    const foreignTimeline = await request(app.getHttpServer()).get('/timeline').query(paymentTimelineQuery).set(otherAuth).expect(200)
+    expect(foreignTimeline.body.data).toHaveLength(0)
+    expect(await paymentEventsFor(secondaryOrgId, chargeId)).toHaveLength(0)
+    expect(await prisma.timelineEvent.count({
+      where: { orgId: primaryOrgId, chargeId, action: 'CHARGE_PAID' },
+    })).toBe(0)
+
+    // 11) two distinct keys racing for another charge still settle it once
+    const concurrentChargeResponse = await request(app.getHttpServer())
+      .post('/finance/charges')
+      .set(mainAuth)
+      .set('Idempotency-Key', `concurrent-charge-${chargeId}`)
+      .send({ customerId, amountCents: 23000, dueDate, notes: 'Cobran√ßa concorrente' })
+      .expect(201)
+    const concurrentChargeId = concurrentChargeResponse.body.data.id as string
+
+    const concurrentResults = await Promise.allSettled([
+      request(app.getHttpServer())
+        .post(`/finance/charges/${concurrentChargeId}/pay`)
+        .set(mainAuth)
+        .set('Idempotency-Key', `concurrent-a-${concurrentChargeId}`)
+        .send({ method: 'PIX', amountCents: 23000 }),
+      request(app.getHttpServer())
+        .post(`/finance/charges/${concurrentChargeId}/pay`)
+        .set(mainAuth)
+        .set('Idempotency-Key', `concurrent-b-${concurrentChargeId}`)
+        .send({ method: 'PIX', amountCents: 23000 }),
+    ])
+    expect(concurrentResults.every((result) => result.status === 'fulfilled')).toBe(true)
+    const concurrentStatuses = concurrentResults.map((result) =>
+      result.status === 'fulfilled' ? result.value.status : 500,
+    )
+    expect(concurrentStatuses).toContain(201)
+    expect(concurrentStatuses).not.toContain(500)
+
+    const concurrentChargeDb = await prisma.charge.findFirst({
+      where: { id: concurrentChargeId, orgId: primaryOrgId },
+    })
+    expect(concurrentChargeDb?.status).toBe('PAID')
+    expect(concurrentChargeDb?.paidAt).toBeTruthy()
+    expect(await prisma.payment.count({
+      where: { chargeId: concurrentChargeId, orgId: primaryOrgId },
+    })).toBe(1)
+    expect(await paymentEventsFor(primaryOrgId, concurrentChargeId)).toHaveLength(1)
+    expect(await prisma.payment.count({
+      where: { chargeId: concurrentChargeId, orgId: secondaryOrgId },
+    })).toBe(0)
+
+    // 12) whatsapp notification for receipt
+    const crossTenantReceipt = await prisma.whatsAppMessage.findFirst({ where: { orgId: secondaryOrgId, entityType: 'CHARGE', entityId: chargeId } })
+    expect(crossTenantReceipt).toBeNull()
+
+    const receiptMessage = await prisma.whatsAppMessage.findFirst({
+      where: {
+        orgId: primaryOrgId,
+        entityType: 'CHARGE',
+        entityId: chargeId,
+        messageType: 'RECEIPT',
+      },
+    })
+    expect(receiptMessage).toBeTruthy()
+
+    // The canonical paid path must be reflected by the official dashboard facts.
+    // Both successful payments happened in the current week by construction.
+    dashboard.invalidateCache(primaryOrgId)
+    const afterCanonicalMetrics = await request(app.getHttpServer())
+      .get('/dashboard/metrics')
+      .set(mainAuth)
+      .expect(200)
+    expect(afterCanonicalMetrics.body.totalCustomers - baselineMetrics.totalCustomers).toBe(2)
+    expect(afterCanonicalMetrics.body.totalServiceOrders - baselineMetrics.totalServiceOrders).toBe(1)
+    expect(afterCanonicalMetrics.body.completedOrders - baselineMetrics.completedOrders).toBe(1)
+    expect(afterCanonicalMetrics.body.chargesGenerated - baselineMetrics.chargesGenerated).toBe(2)
+    expect(afterCanonicalMetrics.body.paymentsReceivedCount - baselineMetrics.paymentsReceivedCount).toBe(2)
+    expect(afterCanonicalMetrics.body.paidRevenueInCents - baselineMetrics.paidRevenueInCents).toBe(38000)
+    expect(afterCanonicalMetrics.body.weeklyRevenueInCents - baselineMetrics.weeklyRevenueInCents).toBe(38000)
+
+    const afterCanonicalPipeline = await request(app.getHttpServer())
+      .get('/dashboard/executive-pipeline')
+      .set(mainAuth)
+      .expect(200)
+    const expectedCanonicalPipelineDeltas: Record<string, number> = {
+      customers: 2,
+      appointments: 1,
+      'service-orders': 1,
+      charges: 2,
+      payments: 2,
+    }
+    for (const stage of afterCanonicalPipeline.body.stages) {
+      expect(stage.volume - baselinePipelineVolumes.get(stage.key)!).toBe(expectedCanonicalPipelineDeltas[stage.key])
+      expect(stage.state).toBe('unavailable')
+      expect(stage.reason).toEqual(expect.any(String))
+    }
+
+    const afterCanonicalAlerts = await request(app.getHttpServer())
+      .get('/dashboard/alerts')
+      .set(mainAuth)
+      .expect(200)
+    expect(afterCanonicalAlerts.body.doneOrdersWithoutCharge.items)
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: serviceOrderId })]))
+    expect(afterCanonicalAlerts.body.overdueCharges.items)
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: chargeId })]))
+    expect(afterCanonicalAlerts.body.overdueCharges.items)
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: concurrentChargeId })]))
+
+    // Minimal positive exception fixture: a second real service order is taken
+    // through the official execution API to DONE, deliberately without a charge.
+    const exceptionServiceOrderResponse = await request(app.getHttpServer())
+      .post('/service-orders')
+      .set(mainAuth)
+      .send({
+        customerId,
+        title: 'O.S. conclu√≠da sem cobran√ßa para diagn√≥stico',
+        description: 'Fixture operacional positivo',
+        assignedToPersonId: primaryPersonId,
+      })
+      .expect(201)
+    const exceptionServiceOrderId = exceptionServiceOrderResponse.body.id as string
+
+    const exceptionExecutionResponse = await request(app.getHttpServer())
+      .post('/executions/start')
+      .set(mainAuth)
+      .send({ serviceOrderId: exceptionServiceOrderId, notes: 'Fixture iniciado' })
+      .expect(201)
+    await request(app.getHttpServer())
+      .post(`/executions/${exceptionExecutionResponse.body.id}/complete`)
+      .set(mainAuth)
+      .send({ notes: 'Fixture conclu√≠do sem cobran√ßa' })
+      .expect(201)
+
+    dashboard.invalidateCache(primaryOrgId)
+    const positiveAlerts = await request(app.getHttpServer())
+      .get('/dashboard/alerts')
+      .set(mainAuth)
+      .expect(200)
+    expect(baselineAlertIds.has(exceptionServiceOrderId)).toBe(false)
+    expect(positiveAlerts.body.doneOrdersWithoutCharge.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: exceptionServiceOrderId })]),
+    )
+
+    const positiveSignals = await request(app.getHttpServer())
+      .get('/internal/operational-signals')
+      .set(mainAuth)
+      .expect(200)
+    const exceptionSignal = positiveSignals.body.signals.find(
+      (signal: any) => signal.entityId === exceptionServiceOrderId,
+    )
+    expect(exceptionSignal).toEqual(expect.objectContaining({
+      actionType: 'GENERATE_CHARGE_FOR_COMPLETED_SO',
+      entityType: 'ServiceOrder',
+      entityId: exceptionServiceOrderId,
+      serviceOrderId: exceptionServiceOrderId,
+      orgId: primaryOrgId,
+      reason: 'SERVICE_ORDER_COMPLETED_WITHOUT_CHARGE',
+      source: 'DIAGNOSTIC',
+    }))
+    expect(baselineSignalIds.has(exceptionSignal.id)).toBe(false)
+
+    const positiveNextBestAction = await request(app.getHttpServer())
+      .get('/internal/operational-signals/next-best-action')
+      .set(mainAuth)
+      .expect(200)
+    expect(positiveNextBestAction.body).toEqual(expect.objectContaining({
+      actionType: 'GENERATE_CHARGE_FOR_COMPLETED_SO',
+      entityType: 'ServiceOrder',
+      entityId: exceptionServiceOrderId,
+      serviceOrderId: exceptionServiceOrderId,
+    }))
+    expect(positiveNextBestAction.body.entityId).not.toBe(baselineNextBestActionEntityId)
+
+    const isolatedAlerts = await request(app.getHttpServer()).get('/dashboard/alerts').set(otherAuth).expect(200)
+    expect(isolatedAlerts.body.doneOrdersWithoutCharge.items.some((item: any) => item.id === exceptionServiceOrderId)).toBe(false)
+    expect(isolatedAlerts.body.overdueCharges.items.some((item: any) => [chargeId, concurrentChargeId].includes(item.id))).toBe(false)
+
+    const isolatedSignals = await request(app.getHttpServer()).get('/internal/operational-signals').set(otherAuth).expect(200)
+    expect(isolatedSignals.body.orgId).toBe(secondaryOrgId)
+    expect(isolatedSignals.body.signals.every((signal: any) => signal.orgId === secondaryOrgId)).toBe(true)
+    expect(isolatedSignals.body.signals.some((signal: any) => signal.entityId === exceptionServiceOrderId)).toBe(false)
+
+    const isolatedNextBestAction = await request(app.getHttpServer())
+      .get('/internal/operational-signals/next-best-action')
+      .set(otherAuth)
+      .expect(200)
+    expect(isolatedNextBestAction.body?.entityId).not.toBe(exceptionServiceOrderId)
+
+    const isolatedMetrics = await request(app.getHttpServer()).get('/dashboard/metrics').set(otherAuth).expect(200)
+    expect(isolatedMetrics.body).toEqual(expect.objectContaining({
+      totalCustomers: 0,
+      totalServiceOrders: 0,
+      completedOrders: 0,
+      chargesGenerated: 0,
+      paymentsReceivedCount: 0,
+      paidRevenueInCents: 0,
+    }))
+
+    const isolatedPipeline = await request(app.getHttpServer())
+      .get('/dashboard/executive-pipeline')
+      .set(otherAuth)
+      .expect(200)
+    expect(isolatedPipeline.body.stages.every((stage: any) => stage.state === 'unavailable')).toBe(true)
+    expect(isolatedPipeline.body.stages.every((stage: any) => stage.volume === 0)).toBe(true)
+
+    // 13) timeline events emitted for canonical path
+    const timeline = await prisma.timelineEvent.findMany({
+      where: { orgId: primaryOrgId },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true, metadata: true },
+    })
+
+    const actions = timeline.map((event) => event.action)
+    expect(actions).toEqual(expect.arrayContaining([
+      'CUSTOMER_CREATED',
+      'APPOINTMENT_CREATED',
+      'APPOINTMENT_CONFIRMED',
+      'SERVICE_ORDER_CREATED',
+      'EXECUTION_STARTED',
+      'EXECUTION_DONE',
+      'CHARGE_CREATED',
+      'PAYMENT_RECEIVED',
+    ]))
+
+    // 14) recalculate risk from operational events (job endpoint + persisted state)
+    await request(app.getHttpServer())
+      .post('/admin/operational-state/run-once')
+      .set(mainAuth)
+      .expect(201)
+
+    const personAfterRiskRun = await prisma.person.findFirst({
+      where: { id: primaryPersonId, orgId: primaryOrgId },
+      select: {
+        operationalRiskScore: true,
+        operationalState: true,
+        operationalStateUpdatedAt: true,
+      },
+    })
+
+    expect(personAfterRiskRun).toBeTruthy()
+    expect(personAfterRiskRun?.operationalRiskScore).toBeGreaterThanOrEqual(0)
+    expect(personAfterRiskRun?.operationalStateUpdatedAt).toBeTruthy()
+
+    const isolatedOrgTimelineCount = await prisma.timelineEvent.count({ where: { orgId: secondaryOrgId } })
+    expect(isolatedOrgTimelineCount).toBe(0)
+
+    // Company settings persist through a fresh read; a restricted profile cannot edit them.
+    const originalSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
+    const updatedName = `Workflow QA ${primaryOrgId}`
+    try {
+      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: updatedName }).expect(200)
+      const reloadedSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
+      expect(reloadedSettings.body.name).toBe(updatedName)
+      const viewerId = randomUUID(), viewerPersonId = randomUUID()
+      await prisma.user.create({ data: { id: viewerId, orgId: primaryOrgId, email: `${viewerId}@test.invalid`, role: 'VIEWER', active: true, emailVerifiedAt: new Date() } })
+      await prisma.person.create({ data: { id: viewerPersonId, userId: viewerId, orgId: primaryOrgId, name: 'Restricted QA', role: 'TECH' } })
+      const viewerToken = jwt.sign({ sessionVersion: 0, sub: viewerId, personId: viewerPersonId, orgId: primaryOrgId, role: 'VIEWER' })
+      await request(app.getHttpServer()).patch('/organization-settings').auth(viewerToken, { type: 'bearer' }).send({ name: 'Unauthorized edit' }).expect(403)
+      expect((await prisma.organization.findUniqueOrThrow({ where: { id: primaryOrgId } })).name).toBe(updatedName)
+    } finally {
+      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: originalSettings.body.name }).expect(200)
+    }
+    const restoredSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
+    expect(restoredSettings.body.name).toBe(originalSettings.body.name)
+
+  })
+
+  it('reconciles the approved quote to one appointment-linked service order and one manual receipt', async () => {
+    const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
+    const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
+    const ready = await request(app.getHttpServer()).get('/health/readiness').expect(200)
+    expect(ready.body).toEqual(expect.objectContaining({
+      status: 'ready',
+      checks: expect.objectContaining({
+        database: expect.objectContaining({ ok: true }),
+        prismaClient: expect.objectContaining({ ok: true }),
+        queue: expect.objectContaining({ ok: true }),
+      }),
+    }))
+
+    const customer = await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .send({ name: 'Cliente do fluxo E2E', phone: '+55 (11) 90000-0039', email: `quote-flow.${primaryOrgId}@test.invalid` })
+      .expect(201)
+    const customerId = customer.body.id as string
+
+    const service = await request(app.getHttpServer())
+      .post('/service-catalog')
+      .set(mainAuth)
+      .send({
+        code: `E2E-${primaryOrgId.slice(0, 8)}`,
+        name: 'Atendimento de homologa√ß√£o',
+        description: 'Servi√ßo fict√≠cio para validar o ciclo financeiro.',
+        priceCents: 15000,
+        durationMinutes: 60,
+        expectedCurrency: 'BRL',
+        entryKey: randomUUID(),
+      })
+      .expect(201)
+    const quoteTotalCents = 15000
+    const quote = await request(app.getHttpServer())
+      .post('/service-quotes')
+      .set(mainAuth)
+      .send({
+        title: 'Or√ßamento do fluxo E2E',
+        conditions: 'Atendimento fict√≠cio; pagamento manual de teste ap√≥s a conclus√£o.',
+        expectedCurrency: 'BRL',
+        customerId,
+        entryKey: randomUUID(),
+        items: [{ serviceId: service.body.id, serviceVersion: service.body.version, quantity: 1, unitCents: quoteTotalCents }],
+      })
+      .expect(201)
+    const quoteId = quote.body.id as string
+
+    const approvalLink = await request(app.getHttpServer())
+      .post(`/service-quotes/${quoteId}/share`)
+      .set(mainAuth)
+      .send({ expectedVersion: quote.body.version, entryKey: randomUUID() })
+      .expect(201)
+    expect(approvalLink.body.token).toMatch(/^[a-f0-9]{64}$/)
+    await request(app.getHttpServer())
+      .post('/quote-approval/respond')
       .send({
         token: approvalLink.body.token,
         responseKey: randomUUID(),
