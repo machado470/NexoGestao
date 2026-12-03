@@ -3,7 +3,7 @@ import { AuthService } from './auth.service'
 
 describe('Auth email delivery and public account privacy', () => {
   function fixture(configured = true) {
-    const user = { id: 'user', orgId: 'org', email: 'known@test.invalid', role: 'ADMIN', emailVerifiedAt: null, person: { id: 'person' } }
+    const user: any = { id: 'user', orgId: 'org', email: 'known@test.invalid', role: 'ADMIN', emailVerifiedAt: null, person: { id: 'person' } }
     const prisma: any = {
       organization: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'org' }) },
       user: {
