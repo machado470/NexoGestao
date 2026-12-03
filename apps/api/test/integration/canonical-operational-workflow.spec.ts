@@ -894,7 +894,8 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       amountCents: quoteTotalCents,
       status: 'OPEN',
     }))
-    expect(await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })).toMatchObject({
+    const convertedOrder = await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })
+    expect(convertedOrder).toMatchObject({
       customerId,
       amountCents: quoteTotalCents,
       status: 'OPEN',
@@ -920,7 +921,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
     const linkedOrder = await request(app.getHttpServer())
       .patch(`/service-orders/${serviceOrderId}`)
       .set(mainAuth)
-      .send({ appointmentId, assignedToPersonId: primaryPersonId, scheduledFor: startsAt, status: 'ASSIGNED' })
+      .send({ appointmentId, assignedToPersonId: primaryPersonId, scheduledFor: startsAt, status: 'ASSIGNED', expectedUpdatedAt: convertedOrder!.updatedAt.toISOString() })
       .expect(200)
     expect(linkedOrder.body).toEqual(expect.objectContaining({
       id: serviceOrderId,
