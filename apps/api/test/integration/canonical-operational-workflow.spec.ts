@@ -48,8 +48,10 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
   const secondaryOrgId = randomUUID()
   const primaryPersonId = randomUUID()
   const secondaryPersonId = randomUUID()
+  const journeyPersonId = randomUUID()
   const primaryUserId = randomUUID()
   const secondaryUserId = randomUUID()
+  const journeyUserId = randomUUID()
 
   const authFor = (orgId: string, userId: string, personId: string) => {
     const token = jwt.sign({ sessionVersion: 0, sub: userId, role: 'ADMIN', orgId, personId })
@@ -95,6 +97,13 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
           role: 'ADMIN',
           active: true,
         },
+        {
+          id: journeyUserId,
+          orgId: primaryOrgId,
+          email: `workflow-payment-admin-${journeyUserId}@test.invalid`,
+          role: 'ADMIN',
+          active: true,
+        },
       ],
     })
 
@@ -102,6 +111,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       data: [
         { id: primaryPersonId, orgId: primaryOrgId, userId: primaryUserId, name: 'Operator Main', role: 'TECH' },
         { id: secondaryPersonId, orgId: secondaryOrgId, userId: secondaryUserId, name: 'Operator Isolated', role: 'TECH' },
+        { id: journeyPersonId, orgId: primaryOrgId, userId: journeyUserId, name: 'Workflow Payment Operator', role: 'TECH' },
       ],
     })
   })
@@ -159,6 +169,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
   it('runs end-to-end operational flow with timeline, finance transitions, risk recalculation, and org isolation', async () => {
     const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
     const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
+    const journeyAuth = authFor(primaryOrgId, journeyUserId, journeyPersonId)
 
     // Exercise a clock tick deterministically: only the explicit HTTP action
     // below may recalculate these fixtures, even at a cron boundary.
@@ -960,14 +971,14 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
     const paymentPayload = { method: 'PIX', amountCents: quoteTotalCents }
     const paid = await request(app.getHttpServer())
       .post(`/finance/charges/${chargeId}/pay`)
-      .set(mainAuth)
+      .set(journeyAuth)
       .set('Idempotency-Key', paymentKey)
       .send(paymentPayload)
       .expect(201)
     const paymentId = paid.body.data.paymentId as string
     const retried = await request(app.getHttpServer())
       .post(`/finance/charges/${chargeId}/pay`)
-      .set(mainAuth)
+      .set(journeyAuth)
       .set('Idempotency-Key', paymentKey)
       .send(paymentPayload)
       .expect(201)
