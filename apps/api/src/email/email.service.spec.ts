@@ -29,7 +29,7 @@ describe('EmailService simulated provider delivery', () => {
     expect(payload).toEqual(expect.objectContaining({
       from: 'qa@nexo.test',
       to: 'qa-user@nexo.test',
-      subject: 'Convite para NexoGestao',
+      subject: 'Convite para NexoGestão',
     }))
     expect(payload.html).toContain(inviteLink)
     expect(payload.text).toContain(inviteLink)
