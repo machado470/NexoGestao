@@ -951,15 +951,10 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       .expect(201)
     expect((await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } }))?.status).toBe('DONE')
 
-    const charge = await request(app.getHttpServer())
-      .post('/finance/charges')
-      .set(mainAuth)
-      .send({ customerId, serviceOrderId, amountCents: quoteTotalCents, dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() })
-      .expect(201)
-    const chargeId = charge.body.data.id as string
     const chargeRows = await prisma.charge.findMany({ where: { orgId: primaryOrgId, serviceOrderId } })
     expect(chargeRows).toHaveLength(1)
-    expect(chargeRows[0]).toEqual(expect.objectContaining({ amountCents: quoteTotalCents, currency: 'BRL', status: 'PENDING' }))
+    expect(chargeRows[0]).toEqual(expect.objectContaining({ customerId, amountCents: quoteTotalCents, currency: 'BRL', status: 'PENDING' }))
+    const chargeId = chargeRows[0].id
 
     const paymentKey = `quote-flow-payment-${chargeId}`
     const paymentPayload = { method: 'PIX', amountCents: quoteTotalCents }
