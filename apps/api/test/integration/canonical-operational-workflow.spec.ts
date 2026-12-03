@@ -169,7 +169,6 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
   it('runs end-to-end operational flow with timeline, finance transitions, risk recalculation, and org isolation', async () => {
     const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
     const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
-    const journeyAuth = authFor(primaryOrgId, journeyUserId, journeyPersonId)
 
     // Exercise a clock tick deterministically: only the explicit HTTP action
     // below may recalculate these fixtures, even at a cron boundary.
@@ -829,6 +828,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
 
   it('reconciles the approved quote to one appointment-linked service order and one manual receipt', async () => {
     const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
+    const journeyAuth = authFor(primaryOrgId, journeyUserId, journeyPersonId)
     const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
     const ready = await request(app.getHttpServer()).get('/health/readiness').expect(200)
     expect(ready.body).toEqual(expect.objectContaining({
