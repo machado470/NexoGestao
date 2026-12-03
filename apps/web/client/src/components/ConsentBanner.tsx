@@ -138,12 +138,12 @@ export function ConsentBanner() {
       data-consent-placement={placement}
       className={
         isInline
-          ? "relative w-full border-b border-slate-200 bg-white px-4 pb-4 sm:px-5"
+          ? "relative w-full border-b border-slate-200 bg-white px-4 pb-3 sm:px-5 sm:pb-4 dark:border-slate-700 dark:bg-slate-900"
           : "pointer-events-none fixed right-4 z-50 w-[min(28rem,calc(100vw-2rem))]"
       }
       style={
         isInline
-          ? { paddingTop: "max(1rem, env(safe-area-inset-top))" }
+          ? { paddingTop: "max(0.75rem, env(safe-area-inset-top))" }
           : { bottom: "max(1rem, env(safe-area-inset-bottom))" }
       }
     >
@@ -152,20 +152,19 @@ export function ConsentBanner() {
         className={
           isInline
             ? "mx-auto max-w-4xl"
-            : "pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-[0_18px_42px_rgba(15,23,42,0.14)] backdrop-blur-sm"
+            : "pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-[0_18px_42px_rgba(15,23,42,0.14)] backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/95"
         }
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-2 sm:gap-4">
           <div>
-            <p className="text-sm font-semibold text-slate-900">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Privacidade e cookies
             </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
-              Usamos cookies essenciais para funcionamento da plataforma. Você
-              pode aceitar categorias opcionais ou personalizar. Leia a nossa{" "}
+            <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm dark:text-slate-300">
+              Usamos cookies essenciais. Você pode escolher quais cookies opcionais aceitar. Consulte a{" "}
               <Link
                 href="/privacidade"
-                className="font-medium text-orange-700 hover:text-orange-800"
+                className="font-medium text-orange-700 underline underline-offset-2 hover:text-orange-800 dark:text-orange-300 dark:hover:text-orange-200"
               >
                 Política de Privacidade
               </Link>
@@ -177,7 +176,7 @@ export function ConsentBanner() {
             type="button"
             onClick={handleRejectOptional}
             disabled={isSubmitting}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            className="shrink-0 rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-orange-500 dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label="Fechar banner de cookies"
           >
             <X className="size-4" />
@@ -186,7 +185,7 @@ export function ConsentBanner() {
 
         {isCustomizing ? (
           <div className={isInline ? "mt-4 grid gap-2 sm:grid-cols-3" : "mt-4 grid gap-2"}>
-            <label className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-3 text-sm text-slate-700">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked
@@ -195,7 +194,7 @@ export function ConsentBanner() {
               />
               Essenciais (obrigatório)
             </label>
-            <label className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-3 text-sm text-slate-700">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={preferences.analytics}
@@ -209,7 +208,7 @@ export function ConsentBanner() {
               />
               Analytics e performance
             </label>
-            <label className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-3 text-sm text-slate-700">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={preferences.marketing}
@@ -226,9 +225,10 @@ export function ConsentBanner() {
           </div>
         ) : null}
 
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <div className="mt-2 flex flex-wrap items-center justify-start gap-1.5 sm:mt-3 sm:justify-end sm:gap-2">
           <Button
             variant="outline"
+            className="max-sm:px-2.5 max-sm:text-xs"
             onClick={handleRejectOptional}
             disabled={isSubmitting}
           >
@@ -236,6 +236,7 @@ export function ConsentBanner() {
           </Button>
           <Button
             variant="outline"
+            className="max-sm:px-2.5 max-sm:text-xs"
             onClick={handleCustomize}
             disabled={isSubmitting}
           >
@@ -244,7 +245,7 @@ export function ConsentBanner() {
           <Button
             onClick={handleAcceptAll}
             disabled={isSubmitting}
-            className="bg-orange-700 text-white hover:bg-orange-800"
+            className="bg-orange-700 text-white hover:bg-orange-800 max-sm:px-2.5 max-sm:text-xs"
           >
             {isSubmitting ? "Salvando..." : "Aceitar tudo"}
           </Button>
