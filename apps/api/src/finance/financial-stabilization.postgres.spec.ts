@@ -20,8 +20,17 @@ import { ledgerSignals } from '../common/finance/ledger-signals'
  * currencies (R2), dashboard and customer spending read from the selected authority with parallel reconciliation (R5),
  * sales ≠ receipts (R6) and the ledger monitor (recording disabled → audited alert → re-activation → resolved).
  */
-const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
-;(process.env.STABILIZATION_TEST_DATABASE_URL === url ? describe : describe.skip)('Financial stabilization (§30)', () => {
+const url = process.env.STABILIZATION_TEST_DATABASE_URL ?? 'postgresql://nexo@127.0.0.1:55439/postgres'
+const parsedTestUrl = new URL(url)
+const testDatabaseName = decodeURIComponent(parsedTestUrl.pathname.slice(1))
+const loopbackDatabase = ['127.0.0.1', 'localhost'].includes(parsedTestUrl.hostname)
+const explicitlyNamedTestDatabase = /(^|[-_])(test|testing|integration|stabilization)([-_]|$)/i.test(testDatabaseName)
+const dedicatedLocalDevelopmentDatabase = parsedTestUrl.port === '55439'
+  && parsedTestUrl.username === 'nexo'
+  && testDatabaseName === 'postgres'
+;(process.env.STABILIZATION_TEST_DATABASE_URL === url
+  && loopbackDatabase
+  && (explicitlyNamedTestDatabase || dedicatedLocalDevelopmentDatabase) ? describe : describe.skip)('Financial stabilization (§30)', () => {
   jest.setTimeout(60000)
   const db = new PrismaClient({ datasources: { db: { url } } })
   const org = uuid(), admin = uuid()

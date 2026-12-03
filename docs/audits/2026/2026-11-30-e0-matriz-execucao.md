@@ -1899,3 +1899,37 @@ Correções desbloqueadas, cada uma sustentada por evidência:
 
 Próximo lote recomendado (§39): implementar as decisões aprovadas (D1, D2, D3) com fotografia de homologação; preparar o
 ambiente de homologação (D5: e-mail, Stripe em modo teste, Sentry, backup) e executar as seções 13–16 do checklist.
+
+## 39. Lote de validação B1, B2, B3 e B6 (02/12/2026)
+
+**Base e escopo.** Branch `codex/plano-mestre-v2-2-lote39`, `main` `6a9968e` (#1270 / §38). Trabalho restrito a testes, CI e registro de execução. Sem alteração de esquema, alteração de permissões em produção, ativação de ADR 0007/P1-P6, provedor real, pagamento real, banco de produção, merge ou deploy.
+
+### Implementado
+
+| Frente | Alteração / prova planejada na CI |
+|---|---|
+| B1 — convite | Integração em PostgreSQL real com `EmailService` real e `fetch` substituído por resposta simulada; extrai o token do e-mail gerado e conclui ativação/criação única da pessoa. |
+| B1 — verificação/recuperação | Testes `auth-email-delivery.spec.ts` extraem os tokens dos links entregues pelo provedor simulado e exercitam `verifyEmail` e `resetPassword`, conferindo o hash persistido, expiração, limpeza do token e incremento de sessão. |
+| B2 — backup/restauração | CI adiciona `scripts/run-phase24-backup-restore-drill.sh`, que cria seu próprio projeto Docker/PostgreSQL, verifica hash, restaura o dump, valida relações e escrita no schema e remove volumes no encerramento. |
+| B2 — readiness/monitor/rollback | Novo percurso E2E consulta `/health/readiness`, confere o monitor do razão e a conciliação MATCHED, troca os KPIs para LEDGER e volta a LEGACY em organização fictícia, garantindo que a quantidade de entradas imutáveis não mudou. CI adiciona `financial-stabilization.postgres.spec.ts` num banco PostgreSQL `stabilization_test` descartável para desligamento/reativação de gatilho, alerta, backfill e resolução; mantém também a recuperação PostgreSQL/Redis da fase 2.3C e o smoke de Compose com integrações externas desativadas. |
+| B3 — demonstração isolada | Reusa `demo.service.postgres.spec.ts` existente, que testa recusa com movimento financeiro, concorrência, falha parcial e independência entre organizações. Não foi criada demonstração em organização real; organização de demonstração do produto continua pendente. |
+| B6 — jornada financeira | E2E conecta cliente, catálogo, orçamento aceito, conversão idempotente em uma única O.S., agendamento associado, conclusão, cobrança de R$ 150,00, baixa manual de teste, replay com a mesma chave, uma entrada no razão, moeda BRL, saldo zero e reconciliação/monitor sem divergências. |
+| UX essencial | Inspeção de código do onboarding existente: breakpoints responsivos e contrato de tema presentes. Revisão visual real em desktop/mobile e aceite do proprietário permanecem pendentes. |
+
+### Evidências e validação
+
+| Verificação | Resultado nesta execução |
+|---|---|
+| `git diff --check` | Sem apontamentos antes da publicação; repetir após o commit. |
+| Lint, typecheck, build, Prisma, testes unitários, integração e segurança locais | Não executados: esta cópia isolada no Windows não contém pnpm/Corepack nem dependências instaladas. |
+| Testes em PostgreSQL de CI | Pendente de execução da PR; não marcar como aprovado até o resultado dos jobs. |
+| Migrações/histórico financeiro | Sem migração nova e sem acesso ou escrita fora da base descartável criada pela CI. |
+| Documentos de lançamento/acesso/ADR 0005-0007 | Restrições mantidas. ADR 0007 e P1-P6 continuam propostas desligadas; checklist de homologação não foi declarado concluído. |
+
+### Bloqueadores e continuidade
+
+1. Aguardar os jobs da PR e corrigir falhas antes de atualizar a evidência final.
+2. Concluir rollback de release e alerta observado em ambiente de homologação descartável; os testes de recuperação/rollback de KPI não substituem a homologação controlada do checklist.
+3. Preparar empresa de demonstração isolada e validar a jornada sem contato externo.
+4. Fazer revisão visual das telas essenciais e onboarding em desktop e celular, claro e escuro, com aprovação do proprietário.
+5. Manter sem ativação as decisões D1-D6, ADR 0007 e propostas P1-P6, até aprovação própria.

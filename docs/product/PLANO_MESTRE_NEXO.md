@@ -873,3 +873,17 @@ Trabalhos independentes podem avançar dentro do plano quando não disputarem os
 ### 11.6 Registro inicial da expansão
 
 01/12/2026 — proprietário aprovou adicionar a expansão ao Plano Mestre existente, preservando continuidade. Inventário histórico e 50 achados registrados nesta seção; EXP-01–10 são propostas organizadas por dependência. Reconciliação individual, prioridades finais, implementação, testes, homologação e ativações permanecem pendentes. A atualização é exclusivamente documental.
+
+### 11.7 Registro da execução §39 (02/12/2026)
+
+Branch `codex/plano-mestre-v2-2-lote39`, baseada na `main` confirmada em `6a9968e` (#1270 / §38). O lote acrescenta provas automatizadas e seguras para desbloquear partes de B1, B2 e B6, sem ativar ADR 0007 ou P1-P6 e sem criar migrações.
+
+- **B1:** testes usam provedor de e-mail simulado (fetch substituído, sem rede) para entrega/ativação de convite em PostgreSQL descartável; os testes de autenticação extraem do e-mail simulado os tokens de verificação e recuperação e os submetem aos fluxos de confirmação/troca de senha.
+- **B2:** CI passa a executar o ensaio de backup e restauração PostgreSQL da fase 2.4 e o teste financeiro PostgreSQL de desligamento/reativação de gatilhos, backfill, alerta e resolução em `stabilization_test`; o E2E também verifica readiness, conciliação e monitor do razão e testa o retorno de KPIs para LEGACY numa organização fictícia, preservando a contagem de entradas. A recuperação de PostgreSQL/Redis e o smoke de Compose seguem nos seus roteiros de CI existentes.
+- **B3:** mantidos os testes PostgreSQL existentes da demonstração, sem criar dados em organizações reais. A preparação de um ambiente de demonstração isolado continua pendente.
+- **B6:** o E2E real combina aprovação de orçamento, conversão repetida sem O.S. duplicada, vínculo com agendamento, conclusão, cobrança BRL única, baixa manual PIX idempotente, saldo zero, MATCHED e monitor OK.
+- **Desktop/mobile:** inspeção estática confirmou que o onboarding existente usa breakpoints responsivos e contrato de tema. A validação visual no navegador/celular e a aprovação do proprietário não foram executadas neste ambiente.
+
+**Validação:** `git diff --check` sem apontamentos. Lint, typecheck, build, Prisma e suítes não foram executados localmente: esta cópia Windows não dispõe de pnpm/Corepack/dependências e não representa um nome de arquivo Linux versionado com `*`. A CI da PR deve fornecer os resultados; nenhum resultado pendente está declarado como aprovado. Não houve acesso a banco externo, provedor real, cobrança, implantação ou alteração de dados financeiros históricos. Sem migração nova.
+
+**Bloqueadores restantes:** aguardar CI e corrigir falhas; executar rollback/alertas no ambiente de homologação descartável autorizado; preparar empresa de demonstração separada; aprovação visual desktop/mobile. Detalhes e próximos passos na [matriz §39](../audits/2026/2026-11-30-e0-matriz-execucao.md).
