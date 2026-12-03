@@ -6,7 +6,21 @@ describe('Auth email delivery and public account privacy', () => {
     const user = { id: 'user', orgId: 'org', email: 'known@test.invalid', role: 'ADMIN', emailVerifiedAt: null, person: { id: 'person' } }
     const prisma: any = {
       organization: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'org' }) },
-      user: { findUnique: jest.fn(async ({ where }) => where.email === user.email ? user : null), create: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue(user) },
+      user: {
+        findUnique: jest.fn(async ({ where }) => where.email === user.email ? user : null),
+        findFirst: jest.fn(async ({ where }) => {
+          if (where.emailVerifyTokenHash && where.emailVerifyTokenHash !== user.emailVerifyTokenHash) return null
+          if (where.resetToken && where.resetToken !== user.resetToken) return null
+          return user
+        }),
+        create: jest.fn().mockResolvedValue(user),
+        update: jest.fn(async ({ data }) => Object.assign(user, data)),
+        updateMany: jest.fn(async ({ where, data }) => {
+          if (where.resetToken !== user.resetToken) return { count: 0 }
+          Object.assign(user, data)
+          return { count: 1 }
+        }),
+      },
     }
     prisma.$transaction = jest.fn(fn => fn(prisma))
     const jwt = { sign: jest.fn() }
@@ -46,6 +60,56 @@ describe('Auth email delivery and public account privacy', () => {
     const { service, send } = fixture(false)
     expect((await service.register(registration)).emailVerificationStatus).toBe('provider_unavailable')
     expect(send).not.toHaveBeenCalled()
+  })
+  it('verifies the token delivered by the simulated provider', async () => {
+    const { service, send, prisma } = fixture()
+    const response = await service.register(registration)
+    expect(response.emailVerificationStatus).toBe('sent')
+
+    const html = send.mock.calls[0][0].html as string
+    const link = html.match(/href="([^"]*\/auth\/confirm-email\?token=[^"]+)"/)?.[1]
+    expect(link).toBeTruthy()
+    const token = new URL(link!).searchParams.get('token')
+    expect(token).toBeTruthy()
+
+    await expect(service.verifyEmail(token!)).resolves.toMatchObject({ success: true })
+    const persistedHash = (prisma.user.update.mock.calls[0][0].data as any).emailVerifyTokenHash
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({ emailVerifyTokenHash: persistedHash }),
+    })
+    expect(prisma.user.update).toHaveBeenLastCalledWith({
+      where: { id: 'user' },
+      data: expect.objectContaining({
+        emailVerifiedAt: expect.any(Date),
+        emailVerifyTokenHash: null,
+        emailVerifyTokenExpiresAt: null,
+      }),
+    })
+  })
+  it('completes password recovery using only the token delivered by the simulated provider', async () => {
+    const { service, send, prisma } = fixture()
+    await service.forgotPassword(' KNOWN@test.invalid ')
+
+    const html = send.mock.calls[0][0].html as string
+    const link = html.match(/href="([^"]*\/reset-password\?token=[^"]+)"/)?.[1]
+    expect(link).toBeTruthy()
+    const token = new URL(link!).searchParams.get('token')
+    expect(token).toBeTruthy()
+
+    await expect(service.resetPassword(token!, 'NewPassword123!')).resolves.toMatchObject({ success: true })
+    const persistedHash = (prisma.user.update.mock.calls[0][0].data as any).resetToken
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({ resetToken: persistedHash }),
+    })
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: 'user', resetToken: persistedHash }),
+      data: expect.objectContaining({
+        password: expect.any(String),
+        sessionVersion: { increment: 1 },
+        resetToken: null,
+        resetTokenExpiresAt: null,
+      }),
+    })
   })
   it('rejects a malformed direct registration call as a controlled input error', async () => {
     const { service, prisma } = fixture()
