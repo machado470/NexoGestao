@@ -887,3 +887,19 @@ Branch `codex/plano-mestre-v2-2-lote39`, baseada na `main` confirmada em `6a9968
 **Validação:** `git diff --check` sem apontamentos. Lint, typecheck, build, Prisma e suítes não foram executados localmente: esta cópia Windows não dispõe de pnpm/Corepack/dependências e não representa um nome de arquivo Linux versionado com `*`. A [CI da PR #1271](https://github.com/machado470/NexoGestao/actions/runs/47024301316) aprovou lint, typecheck, build, Prisma, testes unitários, integração e segurança. A PR foi integrada em `a4383055` em 03/12/2026. Não houve acesso a banco externo, provedor real, cobrança, implantação ou alteração de dados financeiros históricos. Sem migração nova.
 
 **Bloqueadores restantes:** executar rollback de release e observar a entrega de alertas em homologação controlada; executar o [roteiro de demonstração isolada](../audits/2026/2026-12-03-roteiro-demonstracao-isolada.md) e registrar a aprovação visual em desktop e celular. Detalhes e próximos passos na [matriz §39](../audits/2026/2026-11-30-e0-matriz-execucao.md).
+
+### 11.8 Homologação da jornada financeira do §39 (03/12/2026)
+
+Na homologação existente do Railway, o cliente fictício **QA Fase 01 - Cliente 291126** teve um orçamento de **R$ 250,00 BRL** aprovado por link. Após a reativação do plano de teste, a conversão gerou uma única O.S. O agendamento foi vinculado e a execução concluída. O Financeiro exibiu uma única cobrança e um lançamento manual de teste como PIX, com status **Paga** e saldo **R$ 0,00**. O razão conciliou os R$ 250,00 BRL, com 8 de 8 gatilhos ativos.
+
+| Registro | Identificador confirmado |
+|---|---|
+| Cliente | `cd14cc84-7d60-47ba-b77b-9860445faaa3` |
+| O.S. | `650cf740-264c-4b6e-9799-35cfd9f6e1cf` |
+| Agendamento | `aad2eebe-7219-4ed9-863f-e06c9940cd9c` |
+
+Os IDs de orçamento, cobrança e pagamento não ficaram visíveis na interface. A baixa foi um registro manual fictício, sem transferência real.
+
+A listagem inicialmente exibia “O.S.: Não vinculada”, embora a O.S. reconhecesse a cobrança e a baixa. A [PR #1273](https://github.com/machado470/NexoGestao/pull/1273) corrigiu a leitura do título da O.S. O Railway concluiu o deploy web do commit `0bd1c59` na homologação (`c1c19a7b-1b66-4438-a5bc-d5093e82c7b2`). A conferência no navegador confirmou o título na cobrança e a busca pelo título e pelo ID.
+
+Esta evidência cobre a jornada manual B6. A validação visual do onboarding, o ensaio de rollback de release com alertas e a preparação de uma empresa de demonstração separada continuam pendentes.
