@@ -884,9 +884,9 @@ Branch `codex/plano-mestre-v2-2-lote39`, baseada na `main` confirmada em `6a9968
 - **B6:** o E2E real combina aprovação de orçamento, conversão repetida sem O.S. duplicada, vínculo com agendamento, conclusão, cobrança BRL única, baixa manual PIX idempotente, saldo zero, MATCHED e monitor OK.
 - **Desktop/mobile:** inspeção estática confirmou que o onboarding existente usa breakpoints responsivos e contrato de tema. A validação visual no navegador/celular e a aprovação do proprietário não foram executadas neste ambiente.
 
-**Validação:** `git diff --check` sem apontamentos. Lint, typecheck, build, Prisma e suítes não foram executados localmente: esta cópia Windows não dispõe de pnpm/Corepack/dependências e não representa um nome de arquivo Linux versionado com `*`. A CI da PR deve fornecer os resultados; nenhum resultado pendente está declarado como aprovado. Não houve acesso a banco externo, provedor real, cobrança, implantação ou alteração de dados financeiros históricos. Sem migração nova.
+**Validação:** `git diff --check` sem apontamentos. Lint, typecheck, build, Prisma e suítes não foram executados localmente: esta cópia Windows não dispõe de pnpm/Corepack/dependências e não representa um nome de arquivo Linux versionado com `*`. A [CI da PR #1271](https://github.com/machado470/NexoGestao/actions/runs/47024301316) aprovou lint, typecheck, build, Prisma, testes unitários, integração e segurança. A PR foi integrada em `a4383055` em 03/12/2026. Não houve acesso a banco externo, provedor real, cobrança, implantação ou alteração de dados financeiros históricos. Sem migração nova.
 
-**Bloqueadores restantes:** aguardar CI e corrigir falhas; executar rollback/alertas no ambiente de homologação descartável autorizado; preparar empresa de demonstração separada; aprovação visual desktop/mobile. Detalhes e próximos passos na [matriz §39](../audits/2026/2026-11-30-e0-matriz-execucao.md).
+**Bloqueadores restantes:** executar rollback de release e observar a entrega de alertas em homologação controlada; executar o [roteiro de demonstração isolada](../audits/2026/2026-12-03-roteiro-demonstracao-isolada.md) e registrar a aprovação visual em desktop e celular. Detalhes e próximos passos na [matriz §39](../audits/2026/2026-11-30-e0-matriz-execucao.md).
 
 ### 11.8 Homologação da jornada financeira do §39 (03/12/2026)
 
