@@ -1,3 +1,9 @@
+import { Prisma } from "@prisma/client";
+import { assertPhysical } from "./product-physical";
+import { currentKitCosts } from "./kit-cost";
+import { CONTENT_FIELDS, contentValue, normalizeSheet, sameSheet } from "./product-content";
+import { recordPriceRevision } from "./price-history";
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -6,9 +12,14 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { zonedMonthBounds } from "../common/zoned-month";
+import { recurringExpenseInMonth } from "../expenses/expense-period";
+import { recordCostRevision } from "./cost-history";
 import {
   ProductDto,
+  KitDto,
+  WithdrawKitDto,
   MovementDto,
+  ReserveStockDto,
   FiscalDraftDto,
   RecordedExpenseDto,
 } from "./commerce.dto";
@@ -29,7 +40,9 @@ export class CommerceService {
       Object.entries(values).some(([key, value]) =>
         existing[key] instanceof Date
           ? existing[key].toISOString() !== value
-          : existing[key] !== value,
+          : key === "technicalSheet"
+            ? !sameSheet(existing[key], value) // ECOM-02: jsonb reorders keys; compare canonically
+            : existing[key] !== value,
       )
     ) {
       throw new ConflictException(
@@ -38,17 +51,51 @@ export class CommerceService {
     }
     return existing;
   }
-  async products(orgId: string, page = 1, q = "") {
+  private kitAvailability(components: Array<{
+    quantity: number;
+    component: { sku: string; name: string; onHand: number; reservedQuantity: number };
+  }>) {
+    return {
+      availableKits: components.length ? Math.min(...components.map(({ quantity, component }) =>
+        Math.floor((component.onHand - component.reservedQuantity) / quantity)
+      )) : 0,
+      components: components.map(({ quantity, component }) => ({
+        sku: component.sku, name: component.name, quantity,
+      })),
+    };
+  }
+
+  async products(orgId: string, page = 1, q = "", categoryId?: string) {
     if (!Number.isInteger(page) || page < 1)
       throw new BadRequestException("Página inválida");
     if (q.length > 120) throw new BadRequestException("Busca muito longa");
+    // ECOM-01: category filter includes its subcategories; a variant without its own category follows the parent's.
+    let categoryIds: string[] | null = null;
+    if (categoryId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)) throw new BadRequestException("Categoria inválida");
+      const rows = await this.db.$queryRaw<Array<{ id: string }>>`
+        WITH RECURSIVE tree(id, level) AS (
+          SELECT id, 1 FROM "ProductCategory" WHERE id = ${categoryId} AND "orgId" = ${orgId}
+          UNION ALL
+          SELECT c.id, tree.level + 1 FROM "ProductCategory" c JOIN tree ON c."parentId" = tree.id AND c."orgId" = ${orgId}
+          WHERE tree.level < 10
+        )
+        SELECT id FROM tree`;
+      categoryIds = rows.map((r) => r.id);
+    }
     const where = {
       orgId,
+      ...(categoryIds
+        ? { AND: [{ OR: [{ categoryId: { in: categoryIds } }, { categoryId: null, parent: { categoryId: { in: categoryIds } } }] }] }
+        : {}),
       ...(q.trim()
         ? {
-            OR: ["name", "sku", "barcode"].map((field) => ({
-              [field]: { contains: q.trim(), mode: "insensitive" as const },
-            })),
+            OR: [
+              ...["name", "sku", "barcode"].map(field => ({
+                [field]: { contains: q.trim(), mode: "insensitive" as const },
+              })),
+              { parent: { sku: { equals: q.trim().toUpperCase() } } },
+            ],
           }
         : {}),
     };
@@ -58,32 +105,110 @@ export class CommerceService {
         orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * 30,
         take: 30,
+        include: {
+          kitComponents: {
+            orderBy: { componentId: "asc" },
+            select: { quantity: true, component: {
+              select: { sku: true, name: true, onHand: true, reservedQuantity: true },
+            } },
+          },
+        },
       }),
       this.db.inventoryProduct.count({ where }),
     ]);
-    return { items, total, page, pages: Math.max(1, Math.ceil(total / 30)) };
+    // ECOM-03: derived cost of the kits on this page (composition × component costs, flagged when incomplete).
+    const kitCosts = await currentKitCosts(this.db, orgId, items.filter((item) => item.kind === "KIT").map((item) => item.id));
+    return {
+      items: items.map(({ kitComponents, ...item }) => {
+        if (item.kind !== "KIT") return item;
+        const cost = kitCosts.get(item.id)!;
+        return {
+          ...item,
+          ...this.kitAvailability(kitComponents),
+          kitCost: { totalCents: cost.totalCents, complete: cost.complete, unknownComponents: cost.unknownComponents },
+        };
+      }),
+      total, page, pages: Math.max(1, Math.ceil(total / 30)),
+    };
   }
-  async createProduct(orgId: string, input: ProductDto) {
+  async createProduct(orgId: string, input: ProductDto, actorUserId: string | null = null) {
     const { currency } = await this.organization(orgId);
     if (currency !== input.expectedCurrency)
       throw new ConflictException(
         "A moeda da empresa mudou. Atualize a página antes de salvar.",
       );
+    const kind = input.kind ?? "SIMPLE";
+    if ((kind === "RAW_MATERIAL") !== Boolean(input.rawMaterialUnit)) {
+      throw new BadRequestException("Informe a unidade de medida da matéria-prima.");
+    }
+    if (kind === "RAW_MATERIAL" && (input.variant?.trim() || input.saleCents)) {
+      throw new BadRequestException("Matéria-prima usa custo por unidade de medida.");
+    }
+    const variant = input.variant?.trim() || null;
+    if (kind === "VARIANT" ? !input.parentSku || !variant : Boolean(input.parentSku)) {
+      throw new BadRequestException("Informe o SKU do produto pai e o nome da variação.");
+    }
+    if (kind === "PARENT" &&
+        (variant || input.barcode?.trim() || input.minQuantity || input.costCents || input.saleCents)) {
+      throw new BadRequestException("Cadastre código de barras, estoque e valores nas variações.");
+    }
+    const parent = kind === "VARIANT"
+      ? await this.db.inventoryProduct.findFirst({
+          where: { orgId, sku: input.parentSku!.toUpperCase(), kind: "PARENT" },
+          select: { id: true },
+        })
+      : null;
+    if (kind === "VARIANT" && !parent) throw new NotFoundException("Produto pai não encontrado nesta empresa");
+    const physical = {
+      weightGrams: input.weightGrams ?? null, lengthMm: input.lengthMm ?? null, widthMm: input.widthMm ?? null, heightMm: input.heightMm ?? null,
+    };
+    assertPhysical(kind, physical);
+    if (input.categoryId) {
+      const category = await this.db.productCategory.findFirst({ where: { id: input.categoryId, orgId }, select: { active: true } });
+      if (!category) throw new NotFoundException("Categoria não encontrada nesta empresa.");
+      if (!category.active) throw new ConflictException("A categoria escolhida está inativa.");
+    }
+    if (input.brandId) {
+      const brand = await this.db.productBrand.findFirst({ where: { id: input.brandId, orgId }, select: { active: true } });
+      if (!brand) throw new NotFoundException("Marca não encontrada nesta empresa.");
+      if (!brand.active) throw new ConflictException("A marca escolhida está inativa.");
+    }
     const data = {
       orgId,
       sku: input.sku.trim().toUpperCase(),
       name: input.name.trim(),
       barcode: input.barcode?.trim() || null,
-      variant: input.variant?.trim() || null,
+      variant,
+      kind,
+      parentId: parent?.id ?? null,
+      rawMaterialUnit: input.rawMaterialUnit ?? null,
       minQuantity: input.minQuantity,
       costCents: input.costCents,
       saleCents: input.saleCents,
       currency,
+      categoryId: input.categoryId ?? null,
+      brandId: input.brandId ?? null,
+      ...physical,
+      // ECOM-02: plain-text content and technical sheet.
+      ...Object.fromEntries(CONTENT_FIELDS.map((f) => [f, contentValue(f, input[f]) ?? null])),
+      technicalSheet: normalizeSheet(input.technicalSheet) ?? null,
     };
     if (data.name.length < 2)
       throw new BadRequestException("Informe o nome do produto");
     try {
-      return await this.db.inventoryProduct.create({ data });
+      // ECOM-06: creation and its initial cost revision are atomic.
+      return await this.db.$transaction(async (tx) => {
+        const created = await tx.inventoryProduct.create({ data: { ...data, technicalSheet: data.technicalSheet ?? Prisma.DbNull } });
+        await recordCostRevision(tx, {
+          orgId, productId: created.id, kind: created.kind, previousCostCents: null,
+          costCents: created.costCents, source: "CREATED", actorUserId,
+        });
+        await recordPriceRevision(tx, {
+          orgId, productId: created.id, kind: created.kind, previousPriceCents: null,
+          priceCents: created.saleCents, source: "CREATED", actorUserId,
+        });
+        return created;
+      });
     } catch (error: any) {
       if (error.code !== "P2002") throw error;
       const existing = await this.db.inventoryProduct.findUnique({
@@ -93,14 +218,224 @@ export class CommerceService {
       return this.same(existing, data);
     }
   }
+  async createKit(orgId: string, input: KitDto, actorUserId: string | null = null) {
+    const { currency } = await this.organization(orgId);
+    if (currency !== input.expectedCurrency) {
+      throw new ConflictException("A moeda da empresa mudou. Atualize a página antes de salvar.");
+    }
+    const sku = input.sku.trim().toUpperCase();
+    const name = input.name.trim();
+    const quantities = new Map(input.components.map(item => [item.sku.trim().toUpperCase(), item.quantity]));
+    if (name.length < 2 || quantities.size !== input.components.length || quantities.has(sku)) {
+      throw new BadRequestException("Informe o nome e componentes distintos do kit.");
+    }
+    const products = await this.db.inventoryProduct.findMany({
+      where: { orgId, sku: { in: [...quantities.keys()] }, kind: "SIMPLE", active: true },
+      orderBy: { id: "asc" },
+    });
+    if (products.length !== quantities.size) {
+      throw new BadRequestException("Use apenas SKUs de produtos simples ativos desta empresa.");
+    }
+    const components = products.map(product => ({ componentId: product.id, quantity: quantities.get(product.sku)! }));
+    const values = { orgId, sku, name, currency, saleCents: input.saleCents, kind: "KIT" as const };
+    try {
+      const kit = await this.db.$transaction(async tx => {
+        const item = await tx.inventoryProduct.create({ data: values });
+        // ECOM-06: the kit price starts its history in the same transaction.
+        await recordPriceRevision(tx, {
+          orgId, productId: item.id, kind: "KIT", previousPriceCents: null, priceCents: item.saleCents, source: "CREATED", actorUserId,
+        });
+        await tx.inventoryKitComponent.createMany({
+          data: components.map(component => ({ ...component, orgId, kitId: item.id })),
+        });
+        // ECOM-03: revision 1 of the composition, in the same transaction (checked at commit by the database).
+        const revision = await tx.kitCompositionRevision.create({
+          data: { orgId, kitId: item.id, version: 1, source: "CREATED", actorUserId },
+        });
+        await tx.kitCompositionRevisionComponent.createMany({
+          data: components.map(component => ({ orgId, revisionId: revision.id, componentId: component.componentId, quantity: component.quantity })),
+        });
+        return item;
+      });
+      return { ...kit, ...this.kitAvailability(products.map(product => ({
+        component: product, quantity: quantities.get(product.sku)!,
+      }))) };
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002") throw error;
+      const existing = await this.db.inventoryProduct.findUnique({
+        where: { orgId_sku: { orgId, sku } },
+        include: { kitComponents: { orderBy: { componentId: "asc" }, include: { component: true } } },
+      });
+      if (!existing) throw error;
+      this.same(existing, values);
+      const { kitComponents, ...kit } = existing;
+      const current = kitComponents.map(({ componentId, quantity }) => ({ componentId, quantity }));
+      if (JSON.stringify(current) !== JSON.stringify(components)) {
+        throw new ConflictException("O SKU já identifica um kit com outra composição.");
+      }
+      return { ...kit, ...this.kitAvailability(kitComponents) };
+    }
+  }
+
+  async withdrawKit(orgId: string, actorUserId: string, kitId: string, input: WithdrawKitDto) {
+    const reason = input.reason.trim();
+    if (reason.length < 3) throw new BadRequestException("Informe o motivo da saída.");
+    const values = { kitId, quantity: input.quantity, reason };
+    const key = { orgId_entryKey: { orgId, entryKey: input.entryKey } };
+    try {
+      return await this.db.$transaction(async tx => {
+        const existing = await tx.inventoryKitWithdrawal.findUnique({ where: key });
+        if (existing) return this.same(existing, values);
+        const kit = await tx.inventoryProduct.findFirst({
+          where: { orgId, id: kitId, kind: "KIT" },
+          select: { sku: true, kitComponents: { orderBy: { componentId: "asc" } } },
+        });
+        if (!kit?.kitComponents.length) throw new NotFoundException("Kit não encontrado nesta empresa.");
+        const withdrawal = await tx.inventoryKitWithdrawal.create({
+          data: { ...values, orgId, actorUserId, entryKey: input.entryKey },
+        });
+        for (const { componentId, quantity } of kit.kitComponents) {
+          if (input.quantity > Math.floor(2147483647 / quantity)) {
+            throw new BadRequestException("Quantidade excede o limite da movimentação.");
+          }
+          const units = quantity * input.quantity;
+          const changed = await tx.$executeRaw`
+            UPDATE "InventoryProduct" SET "onHand" = "onHand" - ${units}::integer
+            WHERE id = ${componentId} AND "orgId" = ${orgId} AND kind = 'SIMPLE'
+              AND "onHand" - "reservedQuantity" >= ${units}::integer
+          `;
+          if (!changed) throw new ConflictException("Um componente não tem saldo disponível para esta saída.");
+          await tx.stockMovement.create({
+            data: {
+              orgId, actorUserId, productId: componentId, direction: "OUT", quantity: units,
+              reason: `Kit ${kit.sku} · ${reason}`, entryKey: randomUUID(), kitWithdrawalId: withdrawal.id,
+            },
+          });
+        }
+        return withdrawal;
+      });
+    } catch (error) {
+      const saved = await this.db.inventoryKitWithdrawal.findUnique({ where: key });
+      if (saved) return this.same(saved, values);
+      throw error;
+    }
+  }
+
   async movements(orgId: string) {
     return this.db.stockMovement.findMany({
       where: { orgId },
-      include: { product: { select: { name: true, sku: true } } },
+      include: { product: { select: { name: true, sku: true, rawMaterialUnit: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 50,
     });
   }
+  async reservations(orgId: string, serviceOrderId: string) {
+    const order = await this.db.serviceOrder.findFirst({
+      where: { id: serviceOrderId, orgId }, select: { id: true },
+    });
+    if (!order) throw new NotFoundException("O.S. não encontrada nesta empresa");
+    return this.db.stockReservation.findMany({
+      where: { orgId, serviceOrderId },
+      include: { product: { select: { name: true, sku: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+  }
+
+  async reserve(orgId: string, actorUserId: string, input: ReserveStockDto) {
+    const { productId, serviceOrderId, quantity, entryKey } = input;
+    const values = { productId, serviceOrderId, quantity };
+    const key = { orgId_entryKey: { orgId, entryKey } };
+    try {
+      return await this.db.$transaction(async tx => {
+        const [order] = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT status FROM "ServiceOrder"
+          WHERE id = ${serviceOrderId} AND "orgId" = ${orgId} FOR UPDATE
+        `;
+        if (!order) throw new NotFoundException("O.S. não encontrada nesta empresa");
+        const existing = await tx.stockReservation.findUnique({ where: key });
+        if (existing) return this.same(existing, values);
+        if (order.status === "DONE" || order.status === "CANCELED") {
+          throw new ConflictException("A O.S. já foi encerrada.");
+        }
+        const changed = await tx.$executeRaw`
+          UPDATE "InventoryProduct"
+          SET "reservedQuantity" = "reservedQuantity" + ${quantity}::integer
+          WHERE id = ${productId} AND "orgId" = ${orgId} AND kind IN ('SIMPLE', 'VARIANT') AND active
+            AND "onHand" - "reservedQuantity" >= ${quantity}::integer
+        `;
+        if (!changed) throw new ConflictException("Estoque disponível insuficiente para reservar ou produto inativo.");
+        return tx.stockReservation.create({ data: { orgId, actorUserId, entryKey, ...values } });
+      });
+    } catch (error) {
+      const saved = await this.db.stockReservation.findUnique({ where: key });
+      if (saved) return this.same(saved, values);
+      throw error;
+    }
+  }
+
+  async releaseReservation(orgId: string, actorUserId: string, id: string) {
+    return this.db.$transaction(async tx => {
+      // Sales-order reservations are released only by cancelling the sales order.
+      const changed = await tx.stockReservation.updateMany({
+        where: { orgId, id, serviceOrderId: { not: null }, releasedAt: null, consumedAt: null },
+        data: { releasedAt: new Date(), releasedByUserId: actorUserId },
+      });
+      const reservation = await tx.stockReservation.findFirst({
+        where: { orgId, id, serviceOrderId: { not: null } },
+      });
+      if (!reservation) throw new NotFoundException("Reserva não encontrada nesta empresa.");
+      if (reservation.consumedAt) throw new ConflictException("A reserva já foi consumida.");
+      if (changed.count) {
+        await tx.inventoryProduct.update({
+          where: { id_orgId: { id: reservation.productId, orgId } },
+          data: { reservedQuantity: { decrement: reservation.quantity } },
+        });
+      }
+      return reservation;
+    });
+  }
+
+  async consumeReservation(orgId: string, actorUserId: string, id: string) {
+    return this.db.$transaction(async tx => {
+      const reservation = await tx.stockReservation.findFirst({
+        where: { orgId, id, serviceOrderId: { not: null } },
+      });
+      if (!reservation) throw new NotFoundException("Reserva não encontrada nesta empresa.");
+
+      const [order] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status FROM "ServiceOrder"
+        WHERE id = ${reservation.serviceOrderId} AND "orgId" = ${orgId} FOR UPDATE
+      `;
+      const existing = await tx.stockMovement.findUnique({ where: { reservationId: id } });
+      if (existing) return existing;
+      if (order?.status !== "IN_PROGRESS") {
+        throw new ConflictException("A peça só pode ser consumida durante a execução da O.S.");
+      }
+      const changed = await tx.stockReservation.updateMany({
+        where: { id, orgId, releasedAt: null, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      if (!changed.count) throw new ConflictException("A reserva já foi liberada.");
+
+      const { productId, quantity } = reservation;
+      const serviceOrderId = reservation.serviceOrderId!;
+      await tx.inventoryProduct.update({
+        where: { id_orgId: { id: productId, orgId } },
+        data: {
+          onHand: { decrement: quantity },
+          reservedQuantity: { decrement: quantity },
+        },
+      });
+      return tx.stockMovement.create({
+        data: {
+          orgId, productId, serviceOrderId, quantity, actorUserId,
+          reservationId: id, entryKey: randomUUID(), direction: "OUT",
+          reason: "Consumo de peça reservada para O.S.",
+        },
+      });
+    });
+  }
+
   async move(orgId: string, actorUserId: string, input: MovementDto) {
     const values = {
       productId: input.productId,
@@ -117,28 +452,31 @@ export class CommerceService {
     if (existing) return this.same(existing, values);
     try {
       return await this.db.$transaction(async (tx) => {
-        if (
-          values.serviceOrderId &&
-          !(await tx.serviceOrder.findFirst({
-            where: { id: values.serviceOrderId, orgId },
-            select: { id: true },
-          }))
-        )
-          throw new NotFoundException("O.S. não encontrada nesta empresa");
-        if (
-          !(await tx.inventoryProduct.findFirst({
-            where: { id: values.productId, orgId },
-            select: { id: true },
-          }))
-        )
-          throw new NotFoundException("Produto não encontrado nesta empresa");
+        if (values.serviceOrderId) {
+          // Reserve, consume and linked movements lock the order before inventory.
+          const [order] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "ServiceOrder"
+            WHERE id = ${values.serviceOrderId} AND "orgId" = ${orgId} FOR UPDATE
+          `;
+          if (!order) throw new NotFoundException("O.S. não encontrada nesta empresa");
+        }
+        const [product] = await tx.$queryRaw<Array<{ reservedQuantity: number; kind: string }>>`
+          SELECT "reservedQuantity", kind FROM "InventoryProduct"
+          WHERE id = ${values.productId} AND "orgId" = ${orgId} AND kind IN ('SIMPLE', 'VARIANT', 'RAW_MATERIAL')
+          FOR UPDATE
+        `;
+        if (!product) throw new NotFoundException("Produto não encontrado nesta empresa");
+        if ((product.kind === "RAW_MATERIAL") !== (input.quantityScale === "THOUSANDTHS")) {
+          throw new BadRequestException("A escala da quantidade não corresponde à unidade do produto.");
+        }
         const changed = await tx.inventoryProduct.updateMany({
           where: {
             id: values.productId,
             orgId,
+            kind: { in: ["SIMPLE", "VARIANT", "RAW_MATERIAL"] },
             onHand:
               input.direction === "OUT"
-                ? { gte: input.quantity }
+                ? { gte: input.quantity + product.reservedQuantity }
                 : { lte: 2147483647 - input.quantity },
           },
           data: {
@@ -321,11 +659,8 @@ export class CommerceService {
           orgId,
           OR: [
             { recurrence: "NONE", occurredAt: period },
-            {
-              recurrence: "MONTHLY",
-              isActive: true,
-              occurredAt: { lt: range.end },
-            },
+            // §35: mesma regra do resultado mensal (encerrar não apaga meses anteriores).
+            recurringExpenseInMonth(range),
           ],
         },
         select: {

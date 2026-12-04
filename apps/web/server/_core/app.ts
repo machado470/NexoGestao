@@ -10,7 +10,7 @@ import { clientIpObservationMiddleware } from "./clientIp";
 import { internalAuthSigner, stripClientInternalHeaders } from "./internalAuth";
 
 /** Procedures whose responses (data or errors) must never be stored by any cache. */
-export const NO_STORE_PROCEDURES: ReadonlySet<string> = new Set(["system.clientIpDiagnostic"]);
+export const NO_STORE_PROCEDURES: ReadonlySet<string> = new Set(["system.clientIpDiagnostic", "serviceCatalog.photo"]);
 
 /**
  * Cache-Control for a tRPC response: "private, no-store" when the call (or any call of a batch)

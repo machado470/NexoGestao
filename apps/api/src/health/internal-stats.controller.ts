@@ -6,7 +6,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { OperationalDiagnosticsService } from './operational-diagnostics.service'
-import { OperationalSignalsService } from './operational-signals.service'
+import { FINANCE_READER_ROLES, OperationalSignalsService } from './operational-signals.service'
 import { QueueObservabilityService } from '../common/metrics/queue-observability.service'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 
@@ -52,18 +52,20 @@ export class InternalStatsController {
     return this.operationalDiagnosticsService.runForOrg(req.user.orgId, Number.isFinite(parsedLimit) ? parsedLimit : 100)
   }
 
+  // §33 — explicit canonical roles (the former aliases resolved to MANAGER/STAFF/VIEWER); CONTRACTOR has
+  // no access. The organization always comes from the authenticated session; financial signals only for ADMIN/MANAGER.
   @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Get('operational-signals')
   async operationalSignals(@Request() req: any, @Query('limit') limit?: string) {
     const parsedLimit = Number(limit ?? 20)
-    return this.operationalSignalsService.listForOrg(req.user.orgId, Number.isFinite(parsedLimit) ? parsedLimit : 20)
+    return this.operationalSignalsService.listForOrg(req.user.orgId, Number.isFinite(parsedLimit) ? parsedLimit : 20, { finance: FINANCE_READER_ROLES.has(req.user.role) })
   }
 
   @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
-  @Roles('ADMIN', 'OPERADOR', 'FINANCEIRO')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Get('operational-signals/next-best-action')
   async nextBestAction(@Request() req: any) {
-    return this.operationalSignalsService.getNextBestAction(req.user.orgId)
+    return this.operationalSignalsService.getNextBestAction(req.user.orgId, { finance: FINANCE_READER_ROLES.has(req.user.role) })
   }
 }

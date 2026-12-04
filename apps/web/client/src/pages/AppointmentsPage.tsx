@@ -22,7 +22,7 @@ import { trpc } from "@/lib/trpc";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { Button } from "@/components/ui/button";
-import { FormModal } from "@/components/app-modal-system";
+import { ConfirmModal, FormModal } from "@/components/app-modal-system";
 import {
   AppField,
   AppForm,
@@ -65,6 +65,7 @@ type AppointmentRow = {
   startsAt?: string | null;
   endsAt?: string | null;
   updatedAt?: string | null;
+  seriesId?: string | null;
 };
 
 function parseDate(value?: string | null) {
@@ -128,6 +129,7 @@ export default function AppointmentsPage() {
   const [openModal, setOpenModal] = useState(false);
   useCreateFromRoute("appointments:create", setOpenModal);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [cancelFollowing, setCancelFollowing] = useState<AppointmentRow | null>(null);
   const [editing, setEditing] = useState<AppointmentRow | null>(null);
   const [openServiceOrderModal, setOpenServiceOrderModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -291,6 +293,15 @@ export default function AppointmentsPage() {
   const savingAppointment = useRef(false);
   const createMutation = trpc.appointments.create.useMutation();
   const updateMutation = trpc.appointments.update.useMutation();
+  const previewSeries = trpc.appointments.previewSeries.useMutation();
+  const createSeries = trpc.appointments.createSeries.useMutation();
+  const cancelSeries = trpc.appointments.cancelSeries.useMutation();
+  const rescheduleSeries = trpc.appointments.rescheduleSeries.useMutation();
+  const seriesAttempts = useRef(new Map<string, string>());
+  const [reviewedSeries, setReviewedSeries] = useState<{
+    fingerprint: string;
+    visits: { startsAt: string; endsAt: string; conflict: boolean }[];
+  } | null>(null);
   const assigneeWarningTelemetry = useAssigneeWarningTelemetry("APPOINTMENT");
   const [form, setForm] = useState({
     customerId: "",
@@ -300,6 +311,9 @@ export default function AppointmentsPage() {
     notes: "",
     assignedToPersonId: "unassigned",
     durationMinutes: "60",
+    cadence: "SINGLE" as "SINGLE" | "WEEKLY" | "BIWEEKLY",
+    visitCount: "2",
+    editScope: "SINGLE" as "SINGLE" | "FOLLOWING",
   });
 
   const initialForm = useRef(form);
@@ -308,6 +322,7 @@ export default function AppointmentsPage() {
       assigneeWarningTelemetry.reset();
       return;
     }
+    setReviewedSeries(null);
     const start = parseDate(editing?.startsAt);
     const end = parseDate(editing?.endsAt);
     const initial = {
@@ -332,22 +347,69 @@ export default function AppointmentsPage() {
               )
             )
           : "60",
+      cadence: "SINGLE" as const,
+      visitCount: "2",
+      editScope: "SINGLE" as const,
     };
     initialForm.current = initial;
     setForm(initial);
   }, [assigneeWarningTelemetry.reset, editing, openModal, routeCustomerId, timezone]);
 
+  const recurring = !editing && form.cadence !== "SINGLE";
+  const canRescheduleFollowing = Boolean(editing?.seriesId && editing.updatedAt &&
+    ["SCHEDULED", "CONFIRMED"].includes(editing.status ?? ""));
+  const reschedulingFollowing = Boolean(editing) && form.editScope === "FOLLOWING";
+  const saving = createMutation.isPending || updateMutation.isPending || createSeries.isPending || rescheduleSeries.isPending;
+  const seriesStart = recurring && localeReady
+    ? parseLocalDateTimeInput(`${form.date}T${form.time}`, undefined, timezone)
+    : null;
+  const seriesDuration = Number(form.durationMinutes);
+  const visitCount = Number(form.visitCount);
+  const seriesInput = form.cadence !== "SINGLE" && seriesStart &&
+    Number.isInteger(seriesDuration) && seriesDuration >= 15 && seriesDuration < 10080 &&
+    Number.isInteger(visitCount) && visitCount >= 2 && visitCount <= 12
+    ? {
+        startsAt: seriesStart.toISOString(),
+        endsAt: new Date(seriesStart.getTime() + seriesDuration * 60000).toISOString(),
+        assignedToPersonId: form.assignedToPersonId === "unassigned" ? undefined : form.assignedToPersonId,
+        cadence: form.cadence,
+        count: visitCount,
+      }
+    : null;
+  const previewFingerprint = seriesInput ? JSON.stringify(seriesInput) : "";
+  const currentPreview = reviewedSeries?.fingerprint === previewFingerprint ? reviewedSeries : null;
+  const seriesReady = Boolean(currentPreview && !currentPreview.visits.some(visit => visit.conflict));
+
+  async function reviewSeries() {
+    if (!seriesInput || previewSeries.isPending || savingAppointment.current) return;
+    setReviewedSeries(null);
+    try {
+      const visits = await previewSeries.mutateAsync(seriesInput);
+      setReviewedSeries({ fingerprint: previewFingerprint, visits });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível consultar a série.");
+    }
+  }
+
   const discardGuard = useFormDiscardGuard({
     open: openModal,
     guardNavigation: true,
     dirty: JSON.stringify(form) !== JSON.stringify(initialForm.current),
-    blocked: savingAppointment.current || createMutation.isPending || updateMutation.isPending,
+    blocked: savingAppointment.current || saving || previewSeries.isPending,
     onDiscard: () => { setOpenModal(false); setEditing(null); },
   });
 
   async function saveAppointment(event: React.FormEvent) {
     event.preventDefault();
-    if (savingAppointment.current) return;
+    if (savingAppointment.current || previewSeries.isPending) return;
+    if (recurring && (!seriesInput || !seriesReady)) {
+      toast.error("Confira a prévia da série antes de salvar.");
+      return;
+    }
+    if (reschedulingFollowing && !canRescheduleFollowing) {
+      toast.error("Não foi possível confirmar a série. Reabra o agendamento para tentar novamente.");
+      return;
+    }
     if (!localeReady) { toast.error("Aguarde a confirmação do fuso da empresa."); return; }
     const startsAt = parseLocalDateTimeInput(
       `${form.date}T${form.time}`,
@@ -369,7 +431,12 @@ export default function AppointmentsPage() {
           ? undefined
           : form.assignedToPersonId;
       assigneeWarningTelemetry.trackConfirmed(assignedToPersonId, editing?.id);
-      if (editing?.id) {
+      if (editing?.id && reschedulingFollowing && editing.updatedAt) {
+        await rescheduleSeries.mutateAsync({
+          id: editing.id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(),
+          expectedUpdatedAt: editing.updatedAt,
+        });
+      } else if (editing?.id) {
         await updateMutation.mutateAsync({
           id: editing.id,
           startsAt: startsAt.toISOString(),
@@ -382,6 +449,13 @@ export default function AppointmentsPage() {
               : form.assignedToPersonId,
           expectedUpdatedAt: editing.updatedAt ?? undefined,
         });
+      } else if (recurring && seriesInput) {
+        const payload = { ...seriesInput, customerId: form.customerId, notes: form.notes.trim() || undefined };
+        const fingerprint = JSON.stringify(payload);
+        const entryKey = seriesAttempts.current.get(fingerprint) ?? crypto.randomUUID();
+        seriesAttempts.current.set(fingerprint, entryKey);
+        await createSeries.mutateAsync({ ...payload, entryKey });
+        seriesAttempts.current.delete(fingerprint);
       } else {
         await createMutation.mutateAsync({
           customerId: form.customerId,
@@ -394,8 +468,8 @@ export default function AppointmentsPage() {
       }
       setSuccessMessage(
         editing
-          ? "Agendamento atualizado com sucesso."
-          : "Agendamento criado com sucesso."
+          ? reschedulingFollowing ? "Próximas visitas reagendadas." : "Agendamento atualizado com sucesso."
+          : recurring ? "Série de agendamentos criada." : "Agendamento criado com sucesso."
       );
       setOpenModal(false);
       setEditing(null);
@@ -428,6 +502,26 @@ export default function AppointmentsPage() {
       );
     } catch (error: any) {
       toast.error(error?.message ?? "Falha ao atualizar status.");
+    }
+  }
+
+  async function confirmCancelFollowing() {
+    if (!canEditAppointment || !cancelFollowing?.updatedAt || cancelSeries.isPending) return;
+    try {
+      const result = await cancelSeries.mutateAsync({
+        id: String(cancelFollowing.id),
+        expectedUpdatedAt: cancelFollowing.updatedAt,
+      });
+      setCancelFollowing(null);
+      setSuccessMessage(result.visitIds.length === 1
+        ? "Uma visita cancelada."
+        : `${result.visitIds.length} visitas canceladas.`);
+      void Promise.all([
+        utils.appointments.list.invalidate(),
+        utils.appointments.page.invalidate(),
+      ]).catch(() => toast.warning("Cancelamento salvo. Atualize a consulta para conferir os dados."));
+    } catch (error: any) {
+      toast.error(error?.message ?? "Falha ao cancelar as visitas da série.");
     }
   }
 
@@ -769,6 +863,12 @@ export default function AppointmentsPage() {
                                   !row.id ||
                                   row.status === "CANCELED",
                               },
+                              ...(row.item.seriesId && row.item.updatedAt &&
+                                ["SCHEDULED", "CONFIRMED"].includes(row.status) ? [{
+                                  label: "Cancelar esta e as próximas visitas",
+                                  onSelect: () => setCancelFollowing(row.item),
+                                  disabled: !canEditAppointment,
+                                }] : []),
                               {
                                 label: row.order?.id
                                   ? "Abrir O.S."
@@ -974,14 +1074,14 @@ export default function AppointmentsPage() {
           }
           onOpenChange={next => { if (!next) discardGuard.requestClose(); }}
           title={editing ? "Editar agendamento" : "Novo agendamento"}
-          description={localeReady ? `Horários em ${timezone}.` : "Aguarde a confirmação do fuso da empresa para salvar."}
-          closeBlocked={createMutation.isPending || updateMutation.isPending}
+          description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
+          closeBlocked={saving || previewSeries.isPending}
           footer={
             <>
               <Button
                 type="button"
                 variant="outline"
-                disabled={createMutation.isPending || updateMutation.isPending}
+                disabled={saving || previewSeries.isPending}
                 onClick={discardGuard.requestClose}
               >
                 Cancelar
@@ -989,16 +1089,24 @@ export default function AppointmentsPage() {
               <Button
                 type="submit"
                 form="appointment-form"
+                className="h-auto min-h-9 whitespace-normal"
                 disabled={
                   !localeReady ||
-                  createMutation.isPending ||
-                  updateMutation.isPending ||
+                  saving || previewSeries.isPending ||
+                  (recurring && !seriesReady) ||
+                  (reschedulingFollowing && !canRescheduleFollowing) ||
                   (!editing && customersQuery.isError)
                 }
               >
-                {createMutation.isPending || updateMutation.isPending
+                {saving
                   ? "Salvando..."
-                  : "Salvar"}
+                  : reschedulingFollowing
+                    ? "Reagendar esta e as próximas visitas"
+                    : canRescheduleFollowing
+                      ? "Salvar só esta visita"
+                      : recurring
+                        ? "Criar série de agendamentos"
+                        : "Salvar"}
               </Button>
             </>
           }
@@ -1016,6 +1124,23 @@ export default function AppointmentsPage() {
                 sem atribuição.
               </p>
             ) : null}
+            {canRescheduleFollowing && (
+              <AppField label="Aplicar mudança a" htmlFor={`${fieldId}-edit-scope`}>
+                <AppSelect id={`${fieldId}-edit-scope`} value={form.editScope}
+                  onValueChange={scope => setForm(value => ({ ...value, editScope: scope === "FOLLOWING" ? "FOLLOWING" : "SINGLE" }))}
+                  options={[
+                    { value: "SINGLE", label: "Só esta visita" },
+                    { value: "FOLLOWING", label: "Esta e as próximas visitas" },
+                  ]}
+                />
+              </AppField>
+            )}
+            {reschedulingFollowing && (
+              <p className="text-sm text-[var(--text-muted)]">
+                O novo horário e a duração serão aplicados a esta visita e às próximas visitas em aberto da série.
+              </p>
+            )}
+            {!reschedulingFollowing && (
             <AppField label="Cliente" htmlFor={`${fieldId}-field-0`}>
               <AppSelect
                 id={`${fieldId}-field-0`}
@@ -1030,6 +1155,7 @@ export default function AppointmentsPage() {
                 }))}
               />
             </AppField>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               <AppField label="Data" htmlFor={`${fieldId}-field-1`}>
                 <AppInput
@@ -1052,26 +1178,49 @@ export default function AppointmentsPage() {
                 />
               </AppField>
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <AppField label="Status" htmlFor={`${fieldId}-field-3`}>
-                <AppSelect
-                  id={`${fieldId}-field-3`}
-                  value={form.status}
-                  onValueChange={status =>
-                    setForm(value => ({
-                      ...value,
-                      status: status as AppointmentStatus,
-                    }))
-                  }
+            {!editing && (
+              <AppField label="Repetição" htmlFor={`${fieldId}-cadence`}>
+                <AppSelect id={`${fieldId}-cadence`} value={form.cadence}
+                  onValueChange={cadence => setForm(value => ({
+                    ...value, cadence: cadence as typeof value.cadence,
+                  }))}
                   options={[
-                    { value: "SCHEDULED", label: "Agendado" },
-                    { value: "CONFIRMED", label: "Confirmado" },
-                    { value: "DONE", label: "Concluído" },
-                    { value: "CANCELED", label: "Cancelado" },
-                    { value: "NO_SHOW", label: "Não compareceu" },
+                    { value: "SINGLE", label: "Uma visita" },
+                    { value: "WEEKLY", label: "Semanal" },
+                    { value: "BIWEEKLY", label: "Quinzenal" },
                   ]}
                 />
               </AppField>
+            )}
+            <div className="grid gap-3 md:grid-cols-2">
+              {recurring ? (
+                <AppField label="Número de visitas" htmlFor={`${fieldId}-visit-count`}>
+                  <AppInput id={`${fieldId}-visit-count`} type="number" min={2} max={12} step={1}
+                    value={form.visitCount}
+                    onChange={event => setForm(value => ({ ...value, visitCount: event.target.value }))}
+                  />
+                </AppField>
+              ) : !reschedulingFollowing && (
+                <AppField label="Status" htmlFor={`${fieldId}-field-3`}>
+                  <AppSelect
+                    id={`${fieldId}-field-3`}
+                    value={form.status}
+                    onValueChange={status =>
+                      setForm(value => ({
+                        ...value,
+                        status: status as AppointmentStatus,
+                      }))
+                    }
+                    options={[
+                      { value: "SCHEDULED", label: "Agendado" },
+                      { value: "CONFIRMED", label: "Confirmado" },
+                      { value: "DONE", label: "Concluído" },
+                      { value: "CANCELED", label: "Cancelado" },
+                      { value: "NO_SHOW", label: "Não compareceu" },
+                    ]}
+                  />
+                </AppField>
+              )}
               <AppField label="Duração (min)" htmlFor={`${fieldId}-field-4`}>
                 <AppInput
                   id={`${fieldId}-field-4`}
@@ -1087,6 +1236,7 @@ export default function AppointmentsPage() {
                 />
               </AppField>
             </div>
+            {!reschedulingFollowing && (
             <AppField label="Responsável" htmlFor={`${fieldId}-field-5`}>
               <AppSelect
                 id={`${fieldId}-field-5`}
@@ -1111,6 +1261,29 @@ export default function AppointmentsPage() {
                 onWarningShown={assigneeWarningTelemetry.trackShown}
               />
             </AppField>
+            )}
+            {recurring && (
+              <section aria-label="Prévia da série" className="grid gap-2 rounded-xl border p-3">
+                <Button type="button" variant="outline" className="justify-self-start"
+                  disabled={!seriesInput || previewSeries.isPending || saving}
+                  onClick={() => void reviewSeries()}
+                >
+                  {previewSeries.isPending ? "Consultando..." : "Conferir datas da série"}
+                </Button>
+                {currentPreview && (
+                  <ol className="grid gap-1 text-sm">
+                    {currentPreview.visits.map(visit => (
+                      <li key={visit.startsAt}>
+                        {formatOrganizationDate(visit.startsAt, timezone)}
+                        {visit.conflict ? " · Conflito de horário" : ""}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )}
+
+            {!reschedulingFollowing && (
             <AppField label="Observação" htmlFor={`${fieldId}-field-6`}>
               <AppTextarea
                 id={`${fieldId}-field-6`}
@@ -1121,10 +1294,22 @@ export default function AppointmentsPage() {
                 rows={4}
               />
             </AppField>
+            )}
           </AppForm>
         </FormModal>
         {discardGuard.confirmation}
       </div>
+      <ConfirmModal
+        open={cancelFollowing !== null && canEditAppointment}
+        onOpenChange={open => { if (!open && !cancelSeries.isPending) setCancelFollowing(null); }}
+        title="Cancelar esta e as próximas visitas?"
+        description="O cancelamento afeta apenas as visitas futuras em aberto desta série. Visitas anteriores, visitas encerradas e ordens de serviço vinculadas serão preservadas."
+        confirmLabel="Cancelar visitas"
+        cancelLabel="Voltar"
+        onConfirm={confirmCancelFollowing}
+        isPending={cancelSeries.isPending}
+      />
+
       <CreateServiceOrderModal
         isOpen={openServiceOrderModal && canCreateOrder}
         onClose={() => setOpenServiceOrderModal(false)}

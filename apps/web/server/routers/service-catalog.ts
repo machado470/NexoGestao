@@ -32,6 +32,13 @@ export const serviceCatalogRouter = router({
         )
       )
     ),
+  photo: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }).strict())
+    .query(async ({ ctx, input }) =>
+      z.object({ photoBase64: z.string().max(87384).nullable() }).parse(
+        await read(ctx, `/${input.id}/photo`)
+      )
+    ),
   history: protectedProcedure
     .input(
       z

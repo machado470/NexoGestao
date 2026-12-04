@@ -31,6 +31,20 @@ export type OperationalSignal = {
   metadata: Record<string, unknown>
 }
 
+/** §32 (AUD-33): actions for the findings read from the canonical receipts authority. */
+const FINANCIAL_ACTIONS: Record<string, string> = {
+  LEDGER_RECORDING_DISABLED: 'REVIEW_LEDGER_RECONCILIATION',
+  LEDGER_RECONCILIATION_DIVERGED: 'REVIEW_LEDGER_RECONCILIATION',
+  LEDGER_RUNTIME_FAILURES: 'REVIEW_LEDGER_RECONCILIATION',
+  FINANCIAL_DIAGNOSTICS_UNAVAILABLE: 'REVIEW_LEDGER_RECONCILIATION',
+  SETTLEMENTS_OVERDUE: 'SETTLE_PENDING_RECEIPTS',
+  POS_REFUNDS_PENDING: 'CONFIRM_PENDING_POS_REFUNDS',
+}
+const LEDGER_ENTITIES = new Set(['FinancialLedgerSetting', 'FinancialReceiptEntry'])
+
+export type SignalScope = { finance: boolean }
+export { FINANCE_READER_ROLES } from '../auth/finance-roles'
+
 @Injectable()
 export class OperationalSignalsService {
   constructor(private readonly prisma: PrismaService, private readonly diagnostics: OperationalDiagnosticsService) {}
@@ -58,13 +72,21 @@ export class OperationalSignalsService {
     return score
   }
 
-  async listForOrg(orgId: string, limit = 20) {
+  /**
+   * §33 — financial signals (overdue charges, ledger, settlements, POS refunds) carry amounts that only roles with access
+   * to the finance screens (ADMIN/MANAGER) may see. Internal callers keep the full list unless they pass a scope.
+   */
+  static isFinancial(signal: Pick<OperationalSignal, 'area' | 'source' | 'chargeId' | 'entityType'>) {
+    return signal.area === 'FINANCE' || signal.source === 'FINANCE' || !!signal.chargeId || LEDGER_ENTITIES.has(signal.entityType) || signal.entityType === 'PosRefund'
+  }
+
+  async listForOrg(orgId: string, limit = 20, scope: SignalScope = { finance: true }) {
     const safeLimit = Math.max(1, Math.min(50, limit))
     const now = new Date()
     const signals: OperationalSignal[] = []
     const diagnostics = await this.diagnostics.runForOrg(orgId, 100)
     for (const f of diagnostics.findings) {
-      const actionType = f.code === 'SERVICE_ORDER_COMPLETED_WITHOUT_CHARGE' ? 'GENERATE_CHARGE_FOR_COMPLETED_SO' : f.area === 'FINANCE' ? 'REVIEW_FINANCIAL_INCONSISTENCY' : f.area === 'WHATSAPP' ? 'RESOLVE_WHATSAPP_FAILURE' : 'REVIEW_OPERATIONAL_EVENT'
+      const actionType = FINANCIAL_ACTIONS[f.code] ?? (f.code === 'SERVICE_ORDER_COMPLETED_WITHOUT_CHARGE' ? 'GENERATE_CHARGE_FOR_COMPLETED_SO' : f.area === 'FINANCE' ? 'REVIEW_FINANCIAL_INCONSISTENCY' : f.area === 'WHATSAPP' ? 'RESOLVE_WHATSAPP_FAILURE' : 'REVIEW_OPERATIONAL_EVENT')
       const base: Omit<OperationalSignal, 'priorityScore'> = {
         id: `diag:${f.id}`,
         severity: f.severity,
@@ -72,7 +94,7 @@ export class OperationalSignalsService {
         title: f.title,
         summary: f.description,
         reason: f.code,
-        impact: 'Risco de inconsistência operacional.',
+        impact: FINANCIAL_ACTIONS[f.code] ? 'Afeta a confiabilidade dos recebimentos e do caixa.' : 'Risco de inconsistência operacional.',
         suggestedAction: f.suggestedAction,
         actionType,
         entityType: f.entityType,
@@ -101,15 +123,20 @@ export class OperationalSignalsService {
       signals.push({ ...base, priorityScore: this.computePriority(base) })
     })
 
-    const sorted = signals.sort((a, b) => b.priorityScore - a.priorityScore || (a.severity === b.severity ? 0 : a.severity === 'CRITICAL' ? -1 : b.severity === 'CRITICAL' ? 1 : a.severity === 'WARNING' ? -1 : 1) || new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    const visible = scope.finance ? signals : signals.filter((x) => !OperationalSignalsService.isFinancial(x))
+    const sorted = visible.sort((a, b) => b.priorityScore - a.priorityScore || (a.severity === b.severity ? 0 : a.severity === 'CRITICAL' ? -1 : b.severity === 'CRITICAL' ? 1 : a.severity === 'WARNING' ? -1 : 1) || new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
     return { orgId, generatedAt: now.toISOString(), totalSignals: sorted.length, signals: sorted.slice(0, safeLimit) }
   }
 
-  async getNextBestAction(orgId: string) {
-    const { signals } = await this.listForOrg(orgId, 20)
+  async getNextBestAction(orgId: string, scope: SignalScope = { finance: true }) {
+    const { signals } = await this.listForOrg(orgId, 20, scope)
     const top = signals[0]
     if (!top) return null
-    const routeHint = top.messageId
+    const routeHint = LEDGER_ENTITIES.has(top.entityType)
+      ? '/financial-ledger'
+      : top.entityType === 'PosRefund'
+        ? '/pos'
+        : top.messageId
       ? '/whatsapp'
       : top.chargeId
         ? '/finances?view=charges'

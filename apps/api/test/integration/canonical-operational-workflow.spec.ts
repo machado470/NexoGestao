@@ -48,8 +48,10 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
   const secondaryOrgId = randomUUID()
   const primaryPersonId = randomUUID()
   const secondaryPersonId = randomUUID()
+  const journeyPersonId = randomUUID()
   const primaryUserId = randomUUID()
   const secondaryUserId = randomUUID()
+  const journeyUserId = randomUUID()
 
   const authFor = (orgId: string, userId: string, personId: string) => {
     const token = jwt.sign({ sessionVersion: 0, sub: userId, role: 'ADMIN', orgId, personId })
@@ -95,6 +97,13 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
           role: 'ADMIN',
           active: true,
         },
+        {
+          id: journeyUserId,
+          orgId: primaryOrgId,
+          email: `workflow-payment-admin-${journeyUserId}@test.invalid`,
+          role: 'ADMIN',
+          active: true,
+        },
       ],
     })
 
@@ -102,6 +111,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       data: [
         { id: primaryPersonId, orgId: primaryOrgId, userId: primaryUserId, name: 'Operator Main', role: 'TECH' },
         { id: secondaryPersonId, orgId: secondaryOrgId, userId: secondaryUserId, name: 'Operator Isolated', role: 'TECH' },
+        { id: journeyPersonId, orgId: primaryOrgId, userId: journeyUserId, name: 'Workflow Payment Operator', role: 'TECH' },
       ],
     })
   })
@@ -115,6 +125,12 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
         await prisma.usageMetric.deleteMany({ where: { orgId: { in: orgIds } } })
         await prisma.auditEvent.deleteMany({ where: { orgId: { in: orgIds } } })
         await prisma.idempotencyRecord.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteOrder.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteApproval.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuoteRevision.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.serviceQuote.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.catalogServiceRevision.deleteMany({ where: { orgId: { in: orgIds } } })
+        await prisma.catalogService.deleteMany({ where: { orgId: { in: orgIds } } })
         await prisma.payment.deleteMany({ where: { orgId: { in: orgIds } } })
         await prisma.whatsAppMessage.deleteMany({ where: { orgId: { in: orgIds } } })
         await prisma.whatsAppActionExecution.deleteMany({ where: { orgId: { in: orgIds } } })
@@ -808,5 +824,211 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
     const restoredSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
     expect(restoredSettings.body.name).toBe(originalSettings.body.name)
 
+  })
+
+  it('reconciles the approved quote to one appointment-linked service order and one manual receipt', async () => {
+    const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
+    const journeyAuth = authFor(primaryOrgId, journeyUserId, journeyPersonId)
+    const otherAuth = authFor(secondaryOrgId, secondaryUserId, secondaryPersonId)
+    const ready = await request(app.getHttpServer()).get('/health/readiness').expect(200)
+    expect(ready.body).toEqual(expect.objectContaining({
+      status: 'ready',
+      checks: expect.objectContaining({
+        database: expect.objectContaining({ ok: true }),
+        prismaClient: expect.objectContaining({ ok: true }),
+        queue: expect.objectContaining({ ok: true }),
+      }),
+    }))
+
+    const customer = await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .send({ name: 'Cliente do fluxo E2E', phone: '+55 (11) 90000-0039', email: `quote-flow.${primaryOrgId}@test.invalid` })
+      .expect(201)
+    const customerId = customer.body.id as string
+
+    const service = await request(app.getHttpServer())
+      .post('/service-catalog')
+      .set(mainAuth)
+      .send({
+        code: `E2E-${primaryOrgId.slice(0, 8)}`,
+        name: 'Atendimento de homologação',
+        description: 'Serviço fictício para validar o ciclo financeiro.',
+        priceCents: 15000,
+        durationMinutes: 60,
+        expectedCurrency: 'BRL',
+        entryKey: randomUUID(),
+      })
+      .expect(201)
+    const quoteTotalCents = 15000
+    const quote = await request(app.getHttpServer())
+      .post('/service-quotes')
+      .set(mainAuth)
+      .send({
+        title: 'Orçamento do fluxo E2E',
+        conditions: 'Atendimento fictício; pagamento manual de teste após a conclusão.',
+        expectedCurrency: 'BRL',
+        customerId,
+        entryKey: randomUUID(),
+        items: [{ serviceId: service.body.id, serviceVersion: service.body.version, quantity: 1, unitCents: quoteTotalCents }],
+      })
+      .expect(201)
+    const quoteId = quote.body.id as string
+
+    const approvalLink = await request(app.getHttpServer())
+      .post(`/service-quotes/${quoteId}/share`)
+      .set(mainAuth)
+      .send({ expectedVersion: quote.body.version, entryKey: randomUUID() })
+      .expect(201)
+    expect(approvalLink.body.token).toMatch(/^[a-f0-9]{64}$/)
+    await request(app.getHttpServer())
+      .post('/quote-approval/respond')
+      .send({
+        token: approvalLink.body.token,
+        responseKey: randomUUID(),
+        decision: 'ACCEPTED',
+        respondentName: 'Cliente QA',
+        confirmed: true,
+      })
+      .expect(201)
+
+    const serviceOrdersBeforeConversion = await prisma.serviceOrder.count({ where: { orgId: primaryOrgId } })
+    const conversion = await request(app.getHttpServer())
+      .post(`/service-quotes/${quoteId}/convert`)
+      .set(mainAuth)
+      .send({ expectedVersion: quote.body.version })
+      .expect(201)
+    const serviceOrderId = conversion.body.serviceOrderId as string
+    expect(serviceOrderId).toBeTruthy()
+    expect(conversion.body.serviceOrder).toEqual(expect.objectContaining({
+      id: serviceOrderId,
+      amountCents: quoteTotalCents,
+      status: 'OPEN',
+    }))
+    const convertedOrder = await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } })
+    expect(convertedOrder).toMatchObject({
+      customerId,
+      amountCents: quoteTotalCents,
+      status: 'OPEN',
+    })
+
+    const replay = await request(app.getHttpServer())
+      .post(`/service-quotes/${quoteId}/convert`)
+      .set(mainAuth)
+      .send({ expectedVersion: quote.body.version })
+      .expect(201)
+    expect(replay.body.serviceOrderId).toBe(serviceOrderId)
+    expect(await prisma.serviceOrder.count({ where: { orgId: primaryOrgId } })).toBe(serviceOrdersBeforeConversion + 1)
+    expect(await prisma.serviceQuoteOrder.count({ where: { orgId: primaryOrgId, quoteId } })).toBe(1)
+
+    const startsAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    const endsAt = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString()
+    const appointment = await request(app.getHttpServer())
+      .post('/appointments')
+      .set(mainAuth)
+      .send({ customerId, title: 'Agendamento do fluxo E2E', assignedToPersonId: primaryPersonId, startsAt, endsAt })
+      .expect(201)
+    const appointmentId = appointment.body.id as string
+    const linkedOrder = await request(app.getHttpServer())
+      .patch(`/service-orders/${serviceOrderId}`)
+      .set(mainAuth)
+      .send({ appointmentId, assignedToPersonId: primaryPersonId, scheduledFor: startsAt, status: 'ASSIGNED', expectedUpdatedAt: convertedOrder!.updatedAt.toISOString() })
+      .expect(200)
+    expect(linkedOrder.body).toEqual(expect.objectContaining({
+      id: serviceOrderId,
+      customerId,
+      appointmentId,
+      assignedToPersonId: primaryPersonId,
+      amountCents: quoteTotalCents,
+      status: 'ASSIGNED',
+    }))
+    await request(app.getHttpServer())
+      .patch(`/appointments/${appointmentId}`)
+      .set(mainAuth)
+      .send({ status: 'CONFIRMED', expectedUpdatedAt: appointment.body.updatedAt })
+      .expect(200)
+    await request(app.getHttpServer()).get(`/service-orders/${serviceOrderId}`).set(otherAuth).expect(404)
+
+    const execution = await request(app.getHttpServer())
+      .post('/executions/start')
+      .set(mainAuth)
+      .send({ serviceOrderId, notes: 'Execução de teste', checklist: [{ key: 'qa', done: true }] })
+      .expect(201)
+    const executionId = execution.body.id as string
+    await request(app.getHttpServer())
+      .post(`/executions/${executionId}/complete`)
+      .set(mainAuth)
+      .send({ notes: 'Concluído em ambiente descartável.', checklist: [{ key: 'qa-final', done: true }] })
+      .expect(201)
+    expect((await prisma.serviceOrder.findFirst({ where: { id: serviceOrderId, orgId: primaryOrgId } }))?.status).toBe('DONE')
+
+    const chargeRows = await prisma.charge.findMany({ where: { orgId: primaryOrgId, serviceOrderId } })
+    expect(chargeRows).toHaveLength(1)
+    expect(chargeRows[0]).toEqual(expect.objectContaining({ customerId, amountCents: quoteTotalCents, currency: 'BRL', status: 'PENDING' }))
+    const chargeId = chargeRows[0].id
+
+    const paymentKey = `quote-flow-payment-${chargeId}`
+    const paymentPayload = { method: 'PIX', amountCents: quoteTotalCents }
+    const paid = await request(app.getHttpServer())
+      .post(`/finance/charges/${chargeId}/pay`)
+      .set(journeyAuth)
+      .set('Idempotency-Key', paymentKey)
+      .send(paymentPayload)
+      .expect(201)
+    const paymentId = paid.body.data.paymentId as string
+    const retried = await request(app.getHttpServer())
+      .post(`/finance/charges/${chargeId}/pay`)
+      .set(journeyAuth)
+      .set('Idempotency-Key', paymentKey)
+      .send(paymentPayload)
+      .expect(201)
+    expect(retried.body.data.paymentId).toBe(paymentId)
+
+    const payments = await prisma.payment.findMany({ where: { orgId: primaryOrgId, chargeId } })
+    const receiptEntries = await prisma.financialReceiptEntry.findMany({
+      where: { orgId: primaryOrgId, chargeId, sourceType: 'CHARGE_PAYMENT' },
+    })
+    expect(payments).toHaveLength(1)
+    expect(receiptEntries).toHaveLength(1)
+    expect(receiptEntries[0]).toEqual(expect.objectContaining({
+      sourceId: paymentId,
+      kind: 'RECEIPT',
+      method: 'PIX',
+      amountCents: quoteTotalCents,
+      currency: chargeRows[0].currency,
+      recordedVia: 'LIVE',
+    }))
+    const paymentTotal = await prisma.payment.aggregate({ where: { orgId: primaryOrgId, chargeId }, _sum: { amountCents: true } })
+    const receiptTotal = await prisma.financialReceiptEntry.aggregate({ where: { orgId: primaryOrgId, chargeId, kind: 'RECEIPT' }, _sum: { amountCents: true } })
+    expect(receiptTotal._sum.amountCents).toBe(paymentTotal._sum.amountCents)
+    expect(receiptTotal._sum.amountCents).toBe(quoteTotalCents)
+
+    const paidCharge = await request(app.getHttpServer()).get(`/finance/charges/${chargeId}`).set(mainAuth).expect(200)
+    expect(paidCharge.body.data).toEqual(expect.objectContaining({ status: 'PAID', amountCents: quoteTotalCents, paidAmountCents: quoteTotalCents, balanceCents: 0 }))
+    const reconciliation = await request(app.getHttpServer()).get('/finance/ledger/reconciliation').set(mainAuth).expect(200)
+    expect(reconciliation.body).toEqual(expect.objectContaining({ status: 'MATCHED' }))
+    const monitor = await request(app.getHttpServer()).get('/finance/ledger/monitor').set(mainAuth).expect(200)
+    expect(monitor.body).toEqual(expect.objectContaining({
+      state: 'OK',
+      recording: expect.objectContaining({ active: true, checked: 8 }),
+      reconciliation: expect.objectContaining({ status: 'MATCHED', issues: [] }),
+    }))
+
+    const receiptCountBeforeRollback = await prisma.financialReceiptEntry.count({ where: { orgId: primaryOrgId } })
+    const ledgerSource = await request(app.getHttpServer())
+      .post('/finance/ledger/kpi-source')
+      .set(mainAuth)
+      .send({ target: 'LEDGER' })
+      .expect(201)
+    expect(ledgerSource.body.kpiSource).toBe('LEDGER')
+    const legacyRollback = await request(app.getHttpServer())
+      .post('/finance/ledger/kpi-source')
+      .set(mainAuth)
+      .send({ target: 'LEGACY' })
+      .expect(201)
+    expect(legacyRollback.body.kpiSource).toBe('LEGACY')
+    expect(await prisma.financialReceiptEntry.count({ where: { orgId: primaryOrgId } })).toBe(receiptCountBeforeRollback)
+    expect((await request(app.getHttpServer()).get('/finance/ledger/monitor').set(mainAuth).expect(200)).body)
+      .toEqual(expect.objectContaining({ state: 'OK', kpiSource: 'LEGACY', reconciliation: { status: 'MATCHED', issues: [] } }))
   })
 })

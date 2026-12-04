@@ -1,3 +1,4 @@
+import { AccountNavigation } from "@/components/AccountNavigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMemo, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
@@ -8,6 +9,8 @@ import {
   AppAlert,
   AppAlertDescription,
   AppAlertTitle,
+  AppField,
+  AppSelect,
   AppPageShell,
   AppSectionCard,
   AppStatusBadge,
@@ -26,7 +29,6 @@ import {
   formatPlanPeriod,
   formatPlanQuota,
   normalizeBillingPlanCatalog,
-  type BillingPlanCatalogEntry,
   type BillingPlanName,
 } from "@/lib/billing-plan-catalog";
 import { trpc } from "@/lib/trpc";
@@ -81,13 +83,6 @@ function formatDate(value: unknown): string {
     : new Intl.DateTimeFormat("pt-BR").format(date);
 }
 
-function planDescription(plan: BillingPlanCatalogEntry): string {
-  const quotas = Object.keys(plan.quotas)
-    .filter(key => key in plan.quotas)
-    .map(key => `${USAGE_LABELS[key] ?? key}: ${formatPlanQuota(plan.quotas[key])}`);
-  return quotas.join(" · ");
-}
-
 export default function BillingPage() {
   const { role } = useAuth();
   const canManage = role === "ADMIN";
@@ -108,6 +103,14 @@ export default function BillingPage() {
   const status = parseStatus(statusQuery.data?.status);
   const currentPlanName = parsePlanName(statusQuery.data?.plan);
   const currentPlan = catalog.find(plan => plan.name === currentPlanName) ?? null;
+  const [comparisonName, setComparisonName] = useState("");
+  const comparisonOptions = catalog.filter(plan => plan.name !== currentPlanName);
+  const currentPlanIndex = catalog.findIndex(plan => plan.name === currentPlanName);
+  const comparisonPlan = comparisonOptions.find(plan => plan.name === comparisonName)
+    ?? catalog[currentPlanIndex + 1] ?? comparisonOptions[0];
+  const comparisonKeys = currentPlan && comparisonPlan
+    ? [...new Set([...Object.keys(currentPlan.quotas), ...Object.keys(comparisonPlan.quotas)])]
+    : [];
   const checkoutOptions = catalog.filter(plan =>
     CHECKOUT_PLANS.includes(plan.name)
   );
@@ -178,7 +181,7 @@ export default function BillingPage() {
             variant="outline"
             onClick={refresh}
             disabled={
-              statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching
+              availabilityQuery.isFetching || statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching
             }
           >
             <RefreshCw className="mr-2 size-4" aria-hidden="true" />
@@ -198,6 +201,8 @@ export default function BillingPage() {
         }
       />
 
+      <AccountNavigation current="/billing" />
+
       {!availability || availability.status !== "available" ? (
         <AppAlert role="status">
           <AppAlertTitle>{availability?.status === "simulation" ? "Contratação em demonstração" : "Contratação online indisponível"}</AppAlertTitle>
@@ -209,7 +214,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Assinatura atual"
-        subtitle="Estado retornado pelo serviço de assinatura e preço vigente do catálogo comercial."
+        subtitle="Consulte o status, o preço e o período da sua assinatura."
       >
         {statusQuery.isLoading ? (
           <AppPageLoadingState
@@ -278,7 +283,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Uso e limites"
-        subtitle="Métricas calculadas no backend para a organização autenticada."
+        subtitle="Veja quanto sua empresa já usou dos limites do plano."
       >
         {limitsQuery.isLoading ? (
           <AppPageLoadingState title="Carregando uso e limites" />
@@ -290,17 +295,37 @@ export default function BillingPage() {
           />
         ) : usage.length ? (
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {usage.map(([key, item]) => (
-              <AppSectionCard
-                key={key}
-                className="min-w-0 p-4"
-              >
-                <dt className="text-xs text-[var(--text-muted)]">{USAGE_LABELS[key]}</dt>
-                <dd className="mt-1 break-words font-semibold text-[var(--text-primary)]">
-                  {String(item.used ?? "Não informado")} / {item.unlimited === true ? "Ilimitado" : formatPlanQuota(item.limit)}
-                </dd>
-              </AppSectionCard>
-            ))}
+            {usage.map(([key, item]) => {
+              const used = typeof item.used === "number" && Number.isFinite(item.used) && item.used >= 0 ? item.used : null;
+              const limit = typeof item.limit === "number" && Number.isFinite(item.limit) && item.limit >= 0 ? item.limit : null;
+              const unlimited = item.unlimited === true || (limit !== null && formatPlanQuota(limit) === "Ilimitado");
+              const remaining = !unlimited && used !== null && limit !== null ? Math.max(0, limit - used) : null;
+
+              return (
+                <AppSectionCard key={key} className="min-w-0 p-4">
+                  <dt className="text-xs text-[var(--text-muted)]">{USAGE_LABELS[key]}</dt>
+                  <dd className="mt-1 break-words font-semibold text-[var(--text-primary)]">
+                    {used === null ? "Uso não informado" : used.toLocaleString("pt-BR")} / {unlimited ? "Ilimitado" : limit === null ? "Limite não informado" : formatPlanQuota(limit)}
+                    {remaining !== null && limit !== null && used !== null ? (
+                      <>
+                        {limit > 0 ? (
+                          <meter
+                            aria-label={`Uso do limite de ${USAGE_LABELS[key]}`}
+                            min={0}
+                            max={limit}
+                            value={Math.min(used, limit)}
+                            className="mt-2 block w-full"
+                          />
+                        ) : null}
+                        <span className="mt-1 block text-sm font-normal text-[var(--text-secondary)]">
+                          {used > limit ? "Limite ultrapassado" : remaining === 0 ? "Limite atingido" : `${remaining.toLocaleString("pt-BR")} restantes`}
+                        </span>
+                      </>
+                    ) : null}
+                  </dd>
+                </AppSectionCard>
+              );
+            })}
           </dl>
         ) : (
           <AppPageEmptyState
@@ -310,6 +335,47 @@ export default function BillingPage() {
         )}
       </AppSectionBlock>
 
+      {currentPlan && comparisonPlan && !plansQuery.isError && !statusQuery.isError ? (
+        <AppSectionBlock title="Comparar planos">
+          <div className="mb-4 max-w-xs">
+            <AppField label="Comparar com" htmlFor="billing-comparison">
+              <AppSelect
+                id="billing-comparison"
+                value={comparisonPlan.name}
+                onValueChange={setComparisonName}
+                options={comparisonOptions.map(plan => ({ value: plan.name, label: plan.displayName }))}
+              />
+            </AppField>
+          </div>
+          <table aria-label="Comparação de planos" className="w-full table-fixed break-words text-left text-xs sm:text-sm">
+            <thead className="border-b text-[var(--text-primary)]">
+              <tr>
+                <th scope="col" className="w-[30%] px-1 py-2 sm:px-2">Recurso</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">Seu uso</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">{currentPlan.displayName} (atual)</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">
+                  {comparisonPlan.displayName}
+                  <div className="font-normal">{formatPlanPrice(comparisonPlan.priceCents)} · {formatPlanPeriod(comparisonPlan.billingInterval)}</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {comparisonKeys.map(key => {
+                const used = limitsQuery.isError ? undefined : usage.find(([metric]) => metric === key)?.[1].used;
+                return (
+                  <tr key={key}>
+                    <th scope="row" className="px-1 py-2 font-medium sm:px-2">{USAGE_LABELS[key] ?? key}</th>
+                    <td className="px-1 py-2 sm:px-2">{typeof used === "number" ? used.toLocaleString("pt-BR") : "—"}</td>
+                    <td className="px-1 py-2 sm:px-2">{formatPlanQuota(currentPlan.quotas[key])}</td>
+                    <td className="px-1 py-2 sm:px-2">{formatPlanQuota(comparisonPlan.quotas[key])}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </AppSectionBlock>
+      ) : null}
+
       <AppAlert>
         <AppAlertTitle>Disponibilidade de automações</AppAlertTitle>
         <AppAlertDescription>{CONFIGURABLE_AUTOMATION_NOTICE}</AppAlertDescription>
@@ -317,7 +383,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Planos disponíveis"
-        subtitle="Checkout e cancelamento são executados pelo backend com a organização derivada da sessão autenticada."
+        subtitle="Compare preços e limites antes de escolher um plano."
       >
         {plansQuery.isLoading ? (
           <AppPageLoadingState title="Carregando opções de plano" />
@@ -347,10 +413,15 @@ export default function BillingPage() {
                     {formatPlanPrice(plan.priceCents)}
                   </p>
                   <p className="text-xs text-[var(--text-muted)]">{formatPlanPeriod(plan.billingInterval)}</p>
-                  {planDescription(plan) ? (
-                    <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                      {planDescription(plan)}
-                    </p>
+                  {Object.keys(plan.quotas).length > 0 ? (
+                    <dl className="mt-3 divide-y divide-border text-sm">
+                      {Object.entries(plan.quotas).map(([key, limit]) => (
+                        <div key={key} className="flex justify-between gap-2 py-1.5">
+                          <dt className="text-[var(--text-secondary)]">{USAGE_LABELS[key] ?? key}</dt>
+                          <dd className="text-right font-medium">{formatPlanQuota(limit)}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   ) : null}
                 </div>
                 <Button

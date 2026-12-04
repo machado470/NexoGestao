@@ -5,7 +5,7 @@ import { SERVICE_ORDER_BILLING_TREATMENTS } from "../shared/service-order-billin
 const context = {
   req: { headers: { cookie: "nexo_token=trusted" }, cookies: { nexo_token: "trusted" } },
   res: { cookie: vi.fn(), clearCookie: vi.fn() },
-  user: { token: "trusted", validated: true },
+  user: { token: "trusted", validated: true, role: "MANAGER" },
 } as any;
 
 const occurredAt = "2026-09-07T12:00:00.000Z";
@@ -162,6 +162,12 @@ describe("Phase 2 finance.charges.list output contract", () => {
 
   it("aceita cobrança sem O.S. vinculada", async () => {
     const charge = { ...historicalCharge(), serviceOrderId: null, serviceOrder: null };
+    mockList([charge]);
+    await expect(caller().finance.charges.list()).resolves.toEqual({ data: [charge], pagination: meta });
+  });
+
+  it("aceita cobrança gerada a partir de pedido de venda (ECOM-13, salesOrderId)", async () => {
+    const charge = { ...historicalCharge(), serviceOrderId: null, serviceOrder: null, salesOrderId: "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e" };
     mockList([charge]);
     await expect(caller().finance.charges.list()).resolves.toEqual({ data: [charge], pagination: meta });
   });

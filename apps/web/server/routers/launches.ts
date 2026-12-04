@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { financeReaderProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 
 const paginationInput = z.object({
@@ -8,7 +8,7 @@ const paginationInput = z.object({
 });
 
 export const launchesRouter = router({
-  list: protectedProcedure
+  list: financeReaderProcedure
     .input(
       paginationInput
         .extend({
@@ -43,7 +43,7 @@ export const launchesRouter = router({
       return { data, pagination };
     }),
 
-  create: protectedProcedure
+  create: financeReaderProcedure
     .input(
       z.object({
         description: z.string().min(1),
@@ -71,7 +71,7 @@ export const launchesRouter = router({
       return raw?.data ?? raw;
     }),
 
-  update: protectedProcedure
+  update: financeReaderProcedure
     .input(
       z.object({
         id: z.string().min(1),
@@ -97,7 +97,7 @@ export const launchesRouter = router({
       return raw?.data ?? raw;
     }),
 
-  delete: protectedProcedure
+  delete: financeReaderProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ input, ctx }) => {
       const raw = await nexoFetch<any>(ctx.req, `/launches/${input.id}`, {
@@ -106,7 +106,7 @@ export const launchesRouter = router({
       return raw?.data ?? raw;
     }),
 
-  summary: protectedProcedure
+  summary: financeReaderProcedure
     .input(z.object({}).optional())
     .query(async ({ ctx }) => {
       const raw = await nexoFetch<any>(ctx.req, `/launches/summary`, {

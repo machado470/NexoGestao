@@ -14,6 +14,8 @@ function within(column: Prisma.Sql, period?: Period) {
 /** One DB snapshot: refund debits and reversal credits follow their own dates. */
 export async function refundedAmount(db: Pick<PrismaService, '$queryRaw'>, where: {
   orgId: string; paidAt?: Period; chargeId?: string; charge?: { orgId?: string; customerId?: string }
+  /** §30 (R2): only refunds of charges in this currency. */
+  currency?: string
 }) {
   const rows = await db.$queryRaw<Array<{ amountCents: bigint }>>(Prisma.sql`
     SELECT COALESCE(SUM(
@@ -27,6 +29,7 @@ export async function refundedAmount(db: Pick<PrismaService, '$queryRaw'>, where
       AND c."orgId" = ${where.charge?.orgId ?? where.orgId}
       ${where.chargeId ? Prisma.sql`AND c.id = ${where.chargeId}` : Prisma.empty}
       ${where.charge?.customerId ? Prisma.sql`AND c."customerId" = ${where.charge.customerId}` : Prisma.empty}
+      ${where.currency ? Prisma.sql`AND upper(c.currency) = ${where.currency.toUpperCase()}` : Prisma.empty}
   `)
   const value = Number(rows[0]?.amountCents ?? 0)
   if (!Number.isSafeInteger(value)) throw new Error('Valor financeiro fora do intervalo numérico seguro')

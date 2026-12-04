@@ -1,4 +1,4 @@
-import { refundedAmount } from '../common/finance/refunded-amount'
+import { receiptsAuthority } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
@@ -184,7 +184,7 @@ export class CustomersService {
       serviceOrders,
       charges,
       timeline,
-      paymentsAggregate,
+      spending,
     ] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { orgId, customerId: id },
@@ -213,18 +213,8 @@ export class CustomersService {
         orderBy: { createdAt: 'desc' },
         take: 200,
       }),
-      this.prisma.payment.aggregate({
-        where: {
-          orgId,
-          charge: {
-            orgId,
-            customerId: id,
-          },
-        },
-        _sum: {
-          amountCents: true,
-        },
-      }),
+      // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
+      receiptsAuthority(this.prisma, orgId, { customerId: id }),
     ])
 
     return {
@@ -233,7 +223,14 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
-      totalSpentCents: (paymentsAggregate._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, charge: { orgId, customerId: id } }),
+      // §29: charges paid net of refunds plus POS purchases net of confirmed refunds. §30: from the financial authority.
+      totalSpentCents: spending.netCents,
+      spending: {
+        source: spending.source,
+        currency: spending.currency,
+        reconciled: spending.reconciled,
+        otherCurrencies: spending.otherCurrencies,
+      },
     }
   }
 

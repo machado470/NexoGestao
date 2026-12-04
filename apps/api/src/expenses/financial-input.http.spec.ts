@@ -7,6 +7,7 @@ import { LaunchesController } from '../launches/launches.controller'
 import { LaunchesService } from '../launches/launches.service'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
+import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 
 describe('Expense and launch financial input over HTTP', () => {
   let app: INestApplication
@@ -22,7 +23,7 @@ describe('Expense and launch financial input over HTTP', () => {
     ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
       context.switchToHttp().getRequest().user = { sub: 'actor', orgId: 'org', role: 'ADMIN' }
       return true
-    } }).compile()
+    } }).overrideGuard(ActiveUserGuard).useValue({ canActivate: () => true }).compile()
     app = module.createNestApplication()
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true, transformOptions: { enableImplicitConversion: true } }))
     await app.init()

@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { randomUUID } from 'crypto'
 import * as bcrypt from 'bcrypt'
+import { EmailService } from '../../src/email/email.service'
 import { InvitesService } from '../../src/invites/invites.service'
 import { describeRealIntegration } from './infra-guards'
 
@@ -42,6 +43,52 @@ describeRealIntegration('Invites lifecycle with real PostgreSQL', () => {
     await expect(service.acceptInvite(user.email, rawToken, 'Ana', 'Password123!')).rejects.toThrow()
     await expect(service.acceptInvite(user.email, newToken, 'Ana', 'Password123!')).resolves.toMatchObject({ success: true })
     expect(await prisma.person.count({ where: { orgId, userId: user.id } })).toBe(1)
+  })
+
+  it('activates a contractor and carries its linked person into the session', async () => {
+    const address = `${randomUUID()}@invite.test`
+    const invite = await service.createInvite(orgId, address, 'Admin', 'CONTRACTOR')
+    expect(invite.role).toBe('CONTRACTOR')
+    const token = new URL(email.sendInvite.mock.calls[0][1]).searchParams.get('token')!
+    await expect(service.acceptInvite(address, token, 'Prestador', 'Password123!'))
+      .resolves.toMatchObject({ success: true })
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: invite.id }, include: { person: true } })
+    expect(user).toMatchObject({ active: true, role: 'CONTRACTOR', person: { orgId, role: 'CONTRACTOR' } })
+    expect(auth.createSessionPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ id: user.id, role: 'CONTRACTOR', person: expect.objectContaining({ id: user.person!.id }) }),
+    )
+  })
+
+  it('creates and activates an invitation delivered by the simulated email provider', async () => {
+    const configValues: Record<string, string> = {
+      RESEND_API_KEY: 're_test_simulated_only',
+      EMAIL_FROM: 'qa@nexo.test',
+      FRONTEND_URL: 'https://nexo.test',
+    }
+    const config = {
+      get: (key: string) => configValues[key],
+    }
+    const provider = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'simulated-provider-message' }), { status: 200 }),
+    )
+    try {
+      const emailService = new EmailService(config as any)
+      const providerBackedInvites = new InvitesService(prisma as any, emailService, config as any, auth as any)
+      const address = `${randomUUID()}@invite.test`
+      const invite = await providerBackedInvites.createInvite(orgId, address, 'Admin', 'STAFF')
+      const requestBody = JSON.parse(provider.mock.calls[0][1]?.body as string)
+      const link = requestBody.html.match(/href="([^"]*\/auth\/accept-invite\?token=[^"]+)"/)?.[1]
+      expect(provider).toHaveBeenCalledTimes(1)
+      expect(requestBody.to).toBe(address)
+      expect(link).toBeTruthy()
+
+      await expect(providerBackedInvites.acceptInvite(address, new URL(link!).searchParams.get('token')!, 'Pessoa QA', 'Password123!'))
+        .resolves.toMatchObject({ success: true })
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ active: true, role: 'STAFF' })
+      expect(await prisma.person.count({ where: { orgId, userId: invite.id } })).toBe(1)
+    } finally {
+      provider.mockRestore()
+    }
   })
 
   it('revokes idempotently and rejects activation of the revoked link', async () => {

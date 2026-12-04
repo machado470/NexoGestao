@@ -641,7 +641,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     const result = await caller.finance.charges.list({ page: 1, limit: 20 });
 
@@ -671,7 +671,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     const result = await caller.finance.charges.list({ page: 1, limit: 20 });
 
@@ -695,7 +695,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.list({ page: 1, limit: 20 })
@@ -743,7 +743,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true, organizationId: "org-trusted" },
+      user: { token: "t1", validated: true, role: "MANAGER", organizationId: "org-trusted" },
     } as any);
 
     await caller.finance.charges.pay({
@@ -783,7 +783,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true, organizationId: "org-trusted" },
+      user: { token: "t1", validated: true, role: "MANAGER", organizationId: "org-trusted" },
     } as any);
 
     await caller.finance.charges.cancel({
@@ -806,7 +806,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.cancel({
@@ -820,7 +820,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.pay({
@@ -854,7 +854,7 @@ describe("finance.operationalQueue contract", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { validated: true } as any,
+      user: { validated: true, role: "MANAGER" } as any,
     });
 
     await caller.finance.operationalQueue({ limit: 50 });
