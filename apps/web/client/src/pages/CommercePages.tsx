@@ -11,6 +11,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
+  Columns3,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
@@ -25,6 +26,14 @@ import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { FormModal } from "@/components/app-modal-system";
 import {
   AppPageShell,
@@ -302,7 +311,44 @@ export function Editor({
   );
 }
 
+const catalogColumns = [
+  ["barcode", "Código de barras"],
+  ["category", "Categoria"],
+  ["brand", "Marca"],
+  ["description", "Descrição curta"],
+  ["stock", "Saldo físico, reservado e avariado"],
+  ["cost", "Custo"],
+  ["price", "Preço de venda"],
+  ["minimum", "Estoque mínimo"],
+  ["bin", "Endereço no estoque"],
+  ["packaging", "Embalagem"],
+] as const;
+
+type CatalogColumn = (typeof catalogColumns)[number][0];
+const catalogColumnsStorageKey = "nexo.inventory.hidden-columns.v1";
+
+function readHiddenCatalogColumns(): CatalogColumn[] {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(catalogColumnsStorageKey) ?? "[]");
+    return Array.isArray(saved)
+      ? catalogColumns.map(([id]) => id).filter(id => saved.includes(id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function InventoryPage() {
+  const [hiddenColumns, setHiddenColumns] = useState(readHiddenCatalogColumns);
+  const showsColumn = (column: CatalogColumn) => !hiddenColumns.includes(column);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(catalogColumnsStorageKey, JSON.stringify(hiddenColumns));
+    } catch {
+      // The current selection still works when storage is unavailable.
+    }
+  }, [hiddenColumns]);
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1),
     [search, setSearch] = useState(""),
@@ -507,6 +553,34 @@ export function InventoryPage() {
       </AppFiltersBar>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
         <section aria-label="Produtos em estoque" className="@container min-w-0">
+          <div className="mb-3 flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline">
+                  <Columns3 aria-hidden="true" className="h-4 w-4" />
+                  Colunas do catálogo
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[min(24rem,70vh)] overflow-y-auto">
+                {catalogColumns.map(([id, label]) => (
+                  <DropdownMenuCheckboxItem
+                    key={id}
+                    checked={showsColumn(id)}
+                    onSelect={event => event.preventDefault()}
+                    onCheckedChange={checked => setHiddenColumns(current =>
+                      checked ? current.filter(column => column !== id) : [...current, id]
+                    )}
+                  >
+                    {label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setHiddenColumns([])}>
+                  Restaurar padrão
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
           <ReadState query={products}>
             {products.data?.items.length === 0 ? (
               <AppEmptyState
@@ -529,11 +603,11 @@ export function InventoryPage() {
                         {p.active === false ? (
                           <span className="ml-2 rounded-md border border-[var(--border-subtle)] px-1.5 text-xs">Inativo</span>
                         ) : null}
-                        {p.barcode ? ` · ${p.barcode}` : ""}
-                        {p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
-                        {p.brandId && brandNames.get(p.brandId) ? ` · ${brandNames.get(p.brandId)}` : ""}
+                        {showsColumn("barcode") && p.barcode ? ` · ${p.barcode}` : ""}
+                        {showsColumn("category") && p.categoryId && categoryNames.get(p.categoryId) ? ` · ${categoryNames.get(p.categoryId)}` : ""}
+                        {showsColumn("brand") && p.brandId && brandNames.get(p.brandId) ? ` · ${brandNames.get(p.brandId)}` : ""}
                       </p>
-                      {p.shortDescription ? <p className={`${muted} break-words`}>{p.shortDescription}</p> : null}
+                      {showsColumn("description") && p.shortDescription ? <p className={`${muted} break-words`}>{p.shortDescription}</p> : null}
                     </div>
                     {p.kind === "PARENT" ? (
                       <div className="flex flex-wrap gap-2">
@@ -557,8 +631,8 @@ export function InventoryPage() {
                     ) : p.kind === "KIT" ? (
                       <div className="grid gap-2">
                         <p><strong>{p.availableKits ?? 0}</strong> kits disponíveis</p>
-                        <p className={muted}>Preço de venda: {money(p.saleCents, p.currency)}</p>
-                        {p.kitCost ? (
+                        {showsColumn("price") && <p className={muted}>Preço de venda: {money(p.saleCents, p.currency)}</p>}
+                        {showsColumn("cost") && p.kitCost ? (
                           <p className={muted}>
                             Custo do kit: {p.kitCost.totalCents === null ? "—" : money(p.kitCost.totalCents, p.currency)}
                             {p.kitCost.complete ? "" : ` (incompleto: sem custo de ${p.kitCost.unknownComponents.join(", ")})`}
@@ -603,7 +677,7 @@ export function InventoryPage() {
                             </span>
                           )}
                         </div>
-                        <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums">
+                        {showsColumn("stock") && <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums">
                           <div>
                             <dt className={muted}>Saldo físico</dt>
                             <dd>{stockQuantity(p.onHand, p.rawMaterialUnit)}</dd>
@@ -616,20 +690,21 @@ export function InventoryPage() {
                             <dt className={muted}>Avariado (fora da venda)</dt>
                             <dd>{stockQuantity(p.damagedQuantity, p.rawMaterialUnit)}</dd>
                           </div>
-                        </dl>
-                        <dl className="grid grid-cols-2 gap-2 text-sm">
-                          <div>
+                        </dl>}
+                        {(showsColumn("cost") || (showsColumn("price") && !p.rawMaterialUnit)) && (
+                          <dl className="grid grid-cols-2 gap-2 text-sm">
+                          {showsColumn("cost") && <div>
                             <dt className={muted}>{p.rawMaterialUnit ? `Custo por ${materialUnitLabels[p.rawMaterialUnit]}` : "Custo unitário"}</dt>
                             <dd>{money(p.costCents, p.currency)}</dd>
-                          </div>
-                          {!p.rawMaterialUnit && <div>
+                          </div>}
+                          {showsColumn("price") && !p.rawMaterialUnit && <div>
                             <dt className={muted}>Preço de venda</dt>
                             <dd>{money(p.saleCents, p.currency)}</dd>
                           </div>}
-                        </dl>
-                        <p className={muted}>Estoque mínimo: {stockQuantity(p.minQuantity, p.rawMaterialUnit)}{p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}</p>
-                        <p className={muted}>Endereço: {p.binLocation ?? "não informado"}</p>
-                        {p.kind !== "RAW_MATERIAL" ? (
+                        </dl>)}
+                        {showsColumn("minimum") && <p className={muted}>Estoque mínimo: {stockQuantity(p.minQuantity, p.rawMaterialUnit)}{p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}</p>}
+                        {showsColumn("bin") && <p className={muted}>Endereço: {p.binLocation ?? "não informado"}</p>}
+                        {showsColumn("packaging") && p.kind !== "RAW_MATERIAL" ? (
                           <p className={muted}>
                             Embalagem: {p.weightGrams === null && p.lengthMm === null
                               ? "peso e medidas não informados"
