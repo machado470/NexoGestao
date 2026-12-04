@@ -324,6 +324,16 @@ let page;
             pagination: { total: hasCharge ? 1 : 0 },
           };
           break;
+        case "finance.charges.receivedByOrigin":
+          data = {
+            currentMonth: null,
+            total: {
+              receivedByOrigin: [],
+              posReceipts: { netCents: 0, pendingRefundCount: 0, pendingRefundCents: 0 },
+              totalReceivedAmountCents: 0,
+            },
+          };
+          break;
         case "finance.charges.stats":
           data = {
             currencies: ["BRL"],
