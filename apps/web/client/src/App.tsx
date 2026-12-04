@@ -57,6 +57,12 @@ const QuoteApprovalPage = lazy(() => import("./pages/QuoteApprovalPage"));
 const ServiceCatalogPage = lazy(() => import("./pages/ServiceCatalogPage"));
 const InventoryPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.InventoryPage })));
 const FiscalPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FiscalPage })));
+const CommercialInsightsPage = lazy(() => import("./pages/CommercialInsightsPage").then(m => ({ default: m.CommercialInsightsPage })));
+const PickingPage = lazy(() => import("./pages/PickingPage").then(m => ({ default: m.PickingPage })));
+const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
+const FinancialLedgerPage = lazy(() => import("./pages/FinancialLedgerPage").then(m => ({ default: m.FinancialLedgerPage })));
+const PosPage = lazy(() => import("./pages/PosPage").then(m => ({ default: m.PosPage })));
+const SalesOrdersPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.SalesOrdersPage })));
 const FinancialHealthPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FinancialHealthPage })));
 const ServiceAcceptancePage = lazy(() => import('./pages/ServiceAcceptancePage'));
 const FinancesPage = lazy(() => import("./pages/FinancesPage"));
@@ -577,6 +583,12 @@ const ServiceOrdersRoute = lazyProtectedPage(ServiceOrdersPage, {
 const QuotesRoute = lazyProtectedPage(QuotesPage, { permissions: ["catalog:read"], requireCompletedOnboarding: true });
 const ServiceCatalogRoute = lazyProtectedPage(ServiceCatalogPage, { permissions: ["catalog:read"], requireCompletedOnboarding: true });
 const InventoryRoute = lazyProtectedPage(InventoryPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const CommercialInsightsRoute = lazyProtectedPage(CommercialInsightsPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const PickingRoute = lazyProtectedPage(PickingPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const PurchasesRoute = lazyProtectedPage(PurchasesPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const FinancialLedgerRoute = lazyProtectedPage(FinancialLedgerPage, { permissions: ["finance:read"], requireCompletedOnboarding: true });
+const PosRoute = lazyProtectedPage(PosPage, { permissions: ["pos:operate"], requireCompletedOnboarding: true });
+const SalesOrdersRoute = lazyProtectedPage(SalesOrdersPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const FiscalRoute = lazyProtectedPage(FiscalPage, { permissions: ["fiscal:manage"], requireCompletedOnboarding: true });
 const FinancialHealthRoute = lazyProtectedPage(FinancialHealthPage, { permissions: ["financial-health:read"], requireCompletedOnboarding: true });
 const FinancesRoute = lazyProtectedPage(FinancesPage, {
@@ -678,8 +690,9 @@ function Router() {
       "/customers",
       "/appointments",
       "/service-orders",
-      "/quotes", "/service-catalog", "/inventory", "/fiscal", "/financial-health",
+      "/quotes", "/service-catalog", "/inventory", "/pos", "/sales-orders", "/picking", "/purchases", "/commercial-insights", "/fiscal", "/financial-health",
       "/finances",
+      "/financial-ledger",
       "/people",
       "/governance",
       "/whatsapp",
@@ -762,6 +775,12 @@ function Router() {
       <Route path="/quotes" component={QuotesRoute} />
       <Route path="/service-catalog" component={ServiceCatalogRoute} />
       <Route path="/inventory" component={InventoryRoute} />
+      <Route path="/pos" component={PosRoute} />
+      <Route path="/financial-ledger" component={FinancialLedgerRoute} />
+      <Route path="/sales-orders" component={SalesOrdersRoute} />
+      <Route path="/picking" component={PickingRoute} />
+      <Route path="/purchases" component={PurchasesRoute} />
+      <Route path="/commercial-insights" component={CommercialInsightsRoute} />
       <Route path="/fiscal" component={FiscalRoute} />
       <Route path="/financial-health" component={FinancialHealthRoute} />
       <Route path="/finances" component={FinancesRoute} />
@@ -817,6 +836,7 @@ function Router() {
       />
       <Route path="/calendar" component={CalendarRoute} />
       <Route path="/settings" component={SettingsRoute} />
+      <Route path="/settings/access" component={SettingsRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/timeline" component={TimelineRoute} />

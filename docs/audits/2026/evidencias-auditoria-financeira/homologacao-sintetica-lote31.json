@@ -1,0 +1,124 @@
+{
+  "database": "banco isolado descartável homolog31 (123 migrações do zero)",
+  "data": "fictícios, gerados no próprio banco",
+  "checks": {
+    "entriesCsv": {
+      "filename": "razao-recebimentos-2026-11.csv",
+      "rows": 30000,
+      "ms": 3282,
+      "bytes": 7695529,
+      "csvNetCents": 1355715000,
+      "ledgerSummaryNetCents": 1355715000,
+      "matches": true,
+      "sameFileWithBatchOf777": true,
+      "unguardedFormulaCells": 0,
+      "guardedReferenceSample": "'@SUM(1+1)",
+      "firstLocalDate": "2026-11-01 00:01:26",
+      "lastLocalDate": "2026-11-30 23:10:00"
+    },
+    "settlementsCsv": {
+      "filename": "liquidacoes-2026-11-01_a_2026-12-31.csv",
+      "rows": 300,
+      "ms": 62,
+      "expectedRows": 300,
+      "statusCounts": {
+        "Anulada": 20,
+        "Ativa": 280
+      }
+    },
+    "periodOver366Days": 400,
+    "isolation": {
+      "foreignRows": 500,
+      "expected": 500,
+      "leaksMainOrg": false
+    },
+    "alerts": {
+      "ms": 11,
+      "default": {
+        "settings": {
+          "settlementOverdueDays": 7,
+          "pendingRefundDays": 3,
+          "configured": false,
+          "updatedAt": null
+        },
+        "overdue": 18116,
+        "expectedOverdue": 18116,
+        "overdueItems": 20,
+        "pendingRefunds": 0
+      },
+      "after30_1": {
+        "overdue": 2348,
+        "pendingRefunds": 1,
+        "pendingRefundAgeDays": 2
+      }
+    },
+    "cashReport": {
+      "ms": 18,
+      "csvMs": 16,
+      "csvRows": 60,
+      "sessions": 60,
+      "pages": 2,
+      "page1": 50,
+      "page2": 10,
+      "operators": 6,
+      "operatorFilterSessions": 10,
+      "totals": {
+        "salesCount": 120,
+        "totalSoldCents": 180000,
+        "receivedByMethod": {
+          "CASH": 90000,
+          "PIX": 30000,
+          "CARD": 60000,
+          "TRANSFER": 0,
+          "OTHER": 0
+        },
+        "cashRefundsCents": 30000,
+        "reversalsCount": 60,
+        "reversedSuppliesCents": 120000,
+        "withdrawalsCents": 60000,
+        "refundsOnSales": {
+          "confirmedCents": 30000,
+          "pendingCents": 500,
+          "canceledCount": 0
+        },
+        "closedSessions": 59,
+        "expectedCents": 590000,
+        "countedCents": 589210,
+        "differenceCents": -790,
+        "sessionsWithDifference": 41
+      },
+      "expected": {
+        "salesCount": 120,
+        "totalSoldCents": 180000,
+        "closedExpectedCents": 590000,
+        "differenceCents": -790,
+        "sessionsWithDifference": 41
+      },
+      "ledgerCheck": {
+        "paymentsCents": 180000,
+        "ledgerCents": 180000,
+        "matches": true
+      },
+      "formulaOperatorGuarded": true
+    },
+    "immutability": {
+      "entriesBefore": 30240,
+      "entriesAfter": 30240,
+      "settlementsBefore": 300,
+      "settlementsAfter": 300,
+      "reconciliation": "MATCHED"
+    },
+    "audit": {
+      "CASH_REPORT_EXPORTED": 1,
+      "FINANCIAL_ALERT_SETTINGS_CHANGED": 1,
+      "FINANCIAL_LEDGER_EXPORTED": 3
+    }
+  },
+  "seed": {
+    "chargePayments": 30000,
+    "foreignPayments": 500,
+    "ms": 4515,
+    "posSessions": 60,
+    "posMs": 7417
+  }
+}

@@ -21,6 +21,20 @@ export const productInput = z.object({
   minQuantity: z.number().int().min(0).max(1000000000),
   costCents: cents,
   saleCents: cents,
+  // ECOM-01/11: category and packaged weight (g) / package dimensions (mm).
+  categoryId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
+  // ECOM-02: plain-text content and technical sheet (validated again by the API).
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).optional(),
+  weightGrams: z.number().int().min(1).max(1000000).optional(),
+  lengthMm: z.number().int().min(1).max(10000).optional(),
+  widthMm: z.number().int().min(1).max(10000).optional(),
+  heightMm: z.number().int().min(1).max(10000).optional(),
 });
 export const productSchema = productInput
   .omit({ expectedCurrency: true, parentSku: true })
@@ -29,6 +43,10 @@ export const productSchema = productInput
     kind: z.enum(["SIMPLE", "PARENT", "VARIANT", "KIT", "RAW_MATERIAL"]).default("SIMPLE"),
     rawMaterialUnit: rawMaterialUnit.nullable().optional(),
     availableKits: z.number().int().min(0).optional(),
+    // ECOM-03: derived kit cost (sum of the known part); `complete` false when a component cost is unknown.
+    kitCost: z
+      .object({ totalCents: z.number().int().min(0).nullable(), complete: z.boolean(), unknownComponents: z.array(z.string()) })
+      .optional(),
     components: z.array(z.object({ sku: z.string(), name: z.string(), quantity: z.number().int().positive() })).optional(),
     parentId: id.nullable().optional(),
     currency,
@@ -36,8 +54,56 @@ export const productSchema = productInput
     variant: z.string().nullable(),
     onHand: z.number().int().min(0),
     reservedQuantity: z.number().int().min(0).default(0),
+    damagedQuantity: z.number().int().min(0).default(0),
+    active: z.boolean().default(true),
+    version: z.number().int().min(0).default(0),
+    binLocation: z.string().nullable().default(null),
+    categoryId: z.string().uuid().nullable().default(null),
+    brandId: z.string().uuid().nullable().default(null),
+    shortDescription: z.string().nullable().default(null),
+    description: z.string().nullable().default(null),
+    additionalInfo: z.string().nullable().default(null),
+    seoTitle: z.string().nullable().default(null),
+    seoDescription: z.string().nullable().default(null),
+    technicalSheet: z
+      .array(z.object({ name: z.string(), value: z.string(), unit: z.string().nullable().optional() }))
+      .nullable()
+      .default(null),
+    weightGrams: z.number().int().positive().nullable().default(null),
+    lengthMm: z.number().int().positive().nullable().default(null),
+    widthMm: z.number().int().positive().nullable().default(null),
+    heightMm: z.number().int().positive().nullable().default(null),
     createdAt: z.string(),
   });
+
+// ECOM-01 — categorias de produto (lista plana por empresa).
+export const categoryName = z.string().trim().min(2).max(60).refine((v) => !/^[=+\-@]/.test(v), "Nome inválido");
+export const productCategorySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  active: z.boolean(),
+  version: z.number().int().min(0),
+  productCount: z.number().int().min(0).default(0),
+  // ECOM-01 hierarchy (categories only; brands stay flat).
+  parentId: z.string().uuid().nullable().default(null),
+  path: z.string().optional(),
+  depth: z.number().int().min(1).max(10).default(1),
+});
+export const productCategoriesSchema = z.array(productCategorySchema);
+export type ProductCategory = z.infer<typeof productCategorySchema>;
+export const productCategoryUpdateInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  name: categoryName.optional(),
+  active: z.boolean().optional(),
+  /** Empty string moves the category to the top level. */
+  parentId: z.union([z.literal(""), z.string().uuid()]).optional(),
+});
+// ECOM-01 — marcas seguem exatamente o mesmo contrato das categorias.
+export const productBrandSchema = productCategorySchema;
+/** Brands are flat: the listing keeps the default hierarchy fields (no parent, level 1) so the shared manager stays typed. */
+export const productBrandsSchema = productCategoriesSchema;
+export const productBrandUpdateInput = productCategoryUpdateInput.omit({ parentId: true });
 export const productsSchema = z.object({
   items: z.array(productSchema),
   total: z.number().int().min(0),
@@ -90,6 +156,7 @@ export const movementSchema = z.object({
   quantity: z.number().int().positive(),
   reason: z.string(),
   serviceOrderId: id.nullable(),
+  bucket: z.enum(["SELLABLE", "DAMAGED"]).default("SELLABLE"),
   createdAt: z.string(),
   product: z.object({ name: z.string(), sku: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }).optional(),
 });
@@ -156,5 +223,980 @@ export const healthSchema = z.object({
       recordedResultCents: money.nullable(),
     })
   ),
+  // §36 (G3): resultado oficial do mês (autoridade financeira) ao lado da visão operacional, com as diferenças explicadas.
+  officialResult: z.object({
+    month: z.string(), currency, kpiSource: z.string(),
+    totalRevenueMonth: money, refundedAmountMonth: money, totalExpensesMonth: money,
+    netMonthlyResult: money, feesMonth: money, netMonthlyResultAfterFees: money,
+  }).optional(),
+  differences: z.array(z.object({
+    field: z.enum(["received", "refunded", "expenses", "result"]),
+    healthCents: money.nullable(), officialCents: money, cause: z.string(),
+  })).optional(),
 });
 export type Product = z.infer<typeof productSchema>;
+
+// ECOM-07 — pedidos de venda de mercadorias.
+export const salesOrderStatus = z.enum(["OPEN", "FULFILLED", "CANCELED"]);
+export const salesOrderInput = z.object({
+  entryKey: key,
+  expectedCurrency: currency,
+  customerId: z.string().uuid().optional(),
+  discountCents: cents.optional(),
+  shippingCents: cents.optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitPriceCents: cents.optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+const salesOrderBase = z.object({
+  id: z.string().uuid(),
+  customerId: z.string().uuid().nullable(),
+  channel: z.string(),
+  status: salesOrderStatus,
+  currency,
+  subtotalCents: cents,
+  discountCents: cents,
+  shippingCents: cents,
+  totalCents: cents,
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  fulfilledAt: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+  /** ECOM-07: optimistic version for editing open orders. */
+  version: z.number().int().min(0).default(0),
+});
+export const salesOrderChargeInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  dueDate: z.string().datetime(),
+});
+export const salesOrderSchema = salesOrderBase.extend({
+  charges: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+        amountCents: cents,
+        currency,
+        dueDate: z.string(),
+        createdAt: z.string(),
+      })
+    )
+    .default([]),
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      unitPriceCents: cents,
+      totalCents: cents,
+      returnedQuantity: z.number().int().min(0).default(0),
+      shippedQuantity: z.number().int().min(0).default(0),
+    })
+  ),
+  shipments: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        carrier: z.string().nullable(),
+        trackingCode: z.string().nullable(),
+        notes: z.string().nullable(),
+        shippedAt: z.string(),
+        lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().positive() })),
+      })
+    )
+    .default([]),
+  returns: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        reason: z.string(),
+        creditCents: cents,
+        currency,
+        createdAt: z.string(),
+        lines: z.array(
+          z.object({
+            orderLineId: z.string().uuid(),
+            productId: z.string().uuid(),
+            quantity: z.number().int().positive(),
+            condition: z.enum(["SELLABLE", "DAMAGED"]),
+            creditCents: cents,
+          })
+        ),
+      })
+    )
+    .default([]),
+  reservations: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      quantity: z.number().int().positive(),
+      releasedAt: z.string().nullable(),
+      consumedAt: z.string().nullable(),
+      product: z.object({ sku: z.string(), name: z.string() }),
+    })
+  ),
+});
+export const salesOrdersSchema = z.object({
+  items: z.array(salesOrderBase.extend({ lineCount: z.number().int().min(0) })),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const abcMetric = z.enum(["revenue", "quantity", "margin"]);
+export const abcDimension = z.enum(["product", "customer", "category"]);
+/** ECOM-15: sales recorded before the category snapshot — attributed to the current category (estimated) or kept apart. */
+export const abcLegacyPolicy = z.enum(["current", "separate"]);
+/** ECOM-15: analytical (each category by its own sales) or tree (consolidated by the CURRENT hierarchy). */
+export const abcCategoryView = z.enum(["analytic", "tree"]);
+const abcTreeAmounts = z.object({
+  orders: z.number().int().min(0),
+  quantity: z.number().int(),
+  revenueCents: money,
+  marginCents: money,
+  unknownCostLines: z.number().int().min(0),
+  unknownCostRevenueCents: money,
+  value: money,
+  estimatedRevenueCents: money,
+});
+export const abcTreeNodeSchema = z.object({
+  categoryId: z.string().uuid(),
+  parentId: z.string().uuid().nullable(),
+  name: z.string(),
+  active: z.boolean(),
+  depth: z.number().int().min(0).max(63),
+  childCount: z.number().int().min(0),
+  own: abcTreeAmounts,
+  consolidated: abcTreeAmounts,
+});
+export type AbcTreeNode = z.infer<typeof abcTreeNodeSchema>;
+const abcBucket = z.object({
+  name: z.string(),
+  orders: z.number().int().min(0),
+  quantity: z.number().int(),
+  revenueCents: money,
+  marginCents: money,
+  value: money,
+  // Margin integrity: false when some line had unknown cost (left out of the margin, never counted as zero).
+  marginComplete: z.boolean().default(true),
+  unknownCostRevenueCents: money.default(0),
+});
+export const abcSchema = z.object({
+  month: z.string(),
+  timezone: z.string(),
+  currency,
+  metric: abcMetric,
+  thresholds: z.object({ aPct: z.number(), bPct: z.number() }),
+  total: z.number().safe(),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  generatedAt: z.string(),
+  dimension: abcDimension.default("product"),
+  grandTotal: z.number().safe().optional(),
+  unidentified: z
+    .object({
+      name: z.string(),
+      orders: z.number().int().min(0),
+      quantity: z.number().int(),
+      revenueCents: money,
+      marginCents: money,
+      value: money,
+    })
+    .nullable()
+    .default(null),
+  legacyUnclassified: abcBucket.nullable().default(null),
+  margin: z
+    .object({
+      knownCents: money,
+      complete: z.boolean(),
+      unknownCostLines: z.number().int().min(0),
+      unknownCostRevenueCents: money,
+      policy: z.string(),
+    })
+    .nullable()
+    .default(null),
+  legacy: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).extend({ policy: abcLegacyPolicy }).nullable().default(null),
+  reconciliation: z
+    .object({
+      productTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
+      customerTotals: z.object({ quantity: z.number().int(), revenueCents: money, marginCents: money }),
+      matches: z.boolean(),
+      // Tree view: own values of every category = consolidated values of the roots (no double counting).
+      hierarchyMatches: z.boolean().nullable().optional(),
+      policy: z.string(),
+    })
+    .nullable()
+    .default(null),
+  categoryView: abcCategoryView.nullable().default(null),
+  tree: z.object({ nodes: z.array(abcTreeNodeSchema), policy: z.string() }).nullable().default(null),
+  rows: z.array(
+    z.object({
+      productId: z.string().uuid().nullable(),
+      customerId: z.string().uuid().nullable().default(null),
+      categoryId: z.string().uuid().nullable().default(null),
+      estimated: abcBucket.omit({ name: true, marginComplete: true, unknownCostRevenueCents: true }).nullable().default(null),
+      marginComplete: z.boolean().default(true),
+      unknownCostRevenueCents: money.default(0),
+      sku: z.string().nullable(),
+      name: z.string(),
+      orders: z.number().int().min(0).optional(),
+      quantity: z.number().int(),
+      revenueCents: money,
+      marginCents: money,
+      value: money,
+      rank: z.number().int().positive().nullable(),
+      sharePct: z.number().nullable(),
+      cumulativePct: z.number().nullable(),
+      abcClass: z.enum(["A", "B", "C"]).nullable(),
+    })
+  ),
+});
+export type SalesOrder = z.infer<typeof salesOrderSchema>;
+export type SalesOrderListItem = z.infer<typeof salesOrdersSchema>["items"][number];
+export type AbcReport = z.infer<typeof abcSchema>;
+
+// ECOM-05 — fornecedores e compras.
+export const supplierInput = z.object({
+  name: z.string().trim().min(2).max(180),
+  document: z.string().regex(/^(\d{11}|\d{14})$/).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  phone: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export const supplierSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  document: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  active: z.boolean(),
+  products: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        supplierSku: z.string().nullable(),
+        leadTimeDays: z.number().int().nullable(),
+        lastCostCents: cents.nullable(),
+        product: z.object({ sku: z.string(), name: z.string() }),
+      })
+    )
+    .default([]),
+});
+export const suppliersSchema = z.object({
+  items: z.array(supplierSchema),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const supplierProductInput = z.object({
+  supplierId: z.string().uuid(),
+  productId: z.string().uuid(),
+  supplierSku: z.string().trim().max(64).optional(),
+  leadTimeDays: z.number().int().min(0).max(3650).optional(),
+});
+export const purchaseStatus = z.enum(["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"]);
+export const purchaseOrderInput = z.object({
+  entryKey: key,
+  expectedCurrency: currency,
+  supplierId: z.string().uuid(),
+  expectedAt: z.string().datetime().optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitCostCents: cents,
+      })
+    )
+    .min(1)
+    .max(100),
+});
+const purchaseBase = z.object({
+  id: z.string().uuid(),
+  status: purchaseStatus,
+  currency,
+  totalCents: cents,
+  expectedAt: z.string().nullable(),
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  receivedAt: z.string().nullable(),
+  canceledAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  supplier: z.object({ id: z.string().uuid(), name: z.string(), document: z.string().nullable() }),
+});
+export const purchaseOrderSchema = purchaseBase.extend({
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantityOrdered: z.number().int().positive(),
+      quantityReceived: z.number().int().min(0),
+      unitCostCents: cents,
+      totalCents: cents,
+    })
+  ),
+  receipts: z.array(
+    z.object({
+      id: z.string().uuid(),
+      invoiceKey: z.string().nullable(),
+      valueCents: cents,
+      notes: z.string().nullable(),
+      createdAt: z.string(),
+      lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
+    })
+  ),
+});
+export const purchaseOrdersSchema = z.object({
+  items: z.array(
+    purchaseBase.extend({
+      lineCount: z.number().int().min(0),
+      unitsOrdered: z.number().int().min(0),
+      unitsReceived: z.number().int().min(0),
+    })
+  ),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const purchaseReceiptInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  invoiceKey: z.string().regex(/^\d{44}$/).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  lines: z
+    .array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }))
+    .min(1)
+    .max(100),
+});
+export type Supplier = z.infer<typeof supplierSchema>;
+export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
+export type PurchaseOrderListItem = z.infer<typeof purchaseOrdersSchema>["items"][number];
+
+// ECOM-12 — devoluções de pedidos expedidos.
+export const salesReturnInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        orderLineId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        condition: z.enum(["SELLABLE", "DAMAGED"]),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+
+// ECOM-14 — monitor de vendas do dia.
+const monitorSummary = z.object({
+  revenueCents: money,
+  orders: z.number().int().min(0),
+  units: z.number().int().min(0),
+  identifiedBuyers: z.number().int().min(0),
+  anonymousOrders: z.number().int().min(0),
+  averageTicketCents: money.nullable(),
+});
+export const salesMonitorSchema = z.object({
+  currency,
+  timezone: z.string(),
+  generatedAt: z.string(),
+  day: z.object({ start: z.string(), end: z.string() }),
+  source: z.string(),
+  today: monitorSummary,
+  yesterdayUntilSameTime: monitorSummary,
+  yesterdayFullDay: monitorSummary,
+  comparison: z.object({ revenuePct: z.number().nullable(), ordersPct: z.number().nullable() }),
+  hourly: z
+    .array(
+      z.object({
+        hour: z.number().int().min(0).max(23),
+        todayRevenueCents: money,
+        todayOrders: z.number().int().min(0),
+        yesterdayRevenueCents: money,
+        yesterdayOrders: z.number().int().min(0),
+      })
+    )
+    .length(24),
+  currentHour: z.number().int().min(0).max(23),
+  topProducts: z.array(
+    z.object({
+      rank: z.number().int().positive(),
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      revenueCents: money,
+      units: z.number().int(),
+    })
+  ),
+  returnsToday: z.object({ count: z.number().int().min(0), creditCents: money }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type SalesMonitor = z.infer<typeof salesMonitorSchema>;
+
+// ECOM-04 — contagem, avariados e ajustes.
+export const stockBucket = z.enum(["SELLABLE", "DAMAGED"]);
+export const stockCountInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        expectedSellable: z.number().int().min(0).max(2147483647),
+        countedSellable: z.number().int().min(0).max(2147483647),
+        expectedDamaged: z.number().int().min(0).max(2147483647).optional(),
+        countedDamaged: z.number().int().min(0).max(2147483647).optional(),
+      })
+    )
+    .min(1)
+    .max(200),
+});
+export const stockDamageInput = z.object({
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  kind: z.enum(["MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  productId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(1000000000),
+});
+export const stockAdjustmentSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["COUNT", "MARK_DAMAGED", "RESTORE", "WRITE_OFF"]),
+  reason: z.string(),
+  createdAt: z.string(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      bucket: stockBucket,
+      previousQuantity: z.number().int().min(0),
+      newQuantity: z.number().int().min(0),
+      product: z.object({ sku: z.string(), name: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }),
+    })
+  ),
+});
+export type StockAdjustment = z.infer<typeof stockAdjustmentSchema>;
+
+// ECOM-16 — indicadores comerciais do mês.
+const nullableCents = money.nullable();
+export const commercialInsightsSchema = z.object({
+  month: z.string(),
+  timezone: z.string(),
+  currency,
+  generatedAt: z.string(),
+  definitions: z.object({
+    registered: z.string(),
+    shipped: z.string(),
+    shipments: z.string().default("Envios pela data do envio"),
+    received: z.string(),
+    returned: z.string(),
+    stock: z.string(),
+  }),
+  registered: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  canceled: z.object({ orders: z.number().int().min(0), totalCents: money }),
+  shipped: z.object({ orders: z.number().int().min(0), totalCents: money, units: z.number().int().min(0) }),
+  shipments: z.object({ shipments: z.number().int().min(0), units: z.number().int().min(0) }).default({ shipments: 0, units: 0 }),
+  received: z.object({
+    payments: z.number().int().min(0),
+    totalCents: money,
+    refunds: z.number().int().min(0),
+    refundedCents: money,
+  }),
+  returned: z.object({
+    returns: z.number().int().min(0),
+    creditCents: money,
+    sellableUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+  }),
+  purchasesReceived: z.object({ receipts: z.number().int().min(0), valueCents: money }),
+  daily: z.array(
+    z.object({
+      date: z.string(),
+      registeredCents: nullableCents,
+      registeredOrders: z.number().int().min(0).nullable(),
+      shippedCents: nullableCents,
+      shippedOrders: z.number().int().min(0).nullable(),
+    })
+  ),
+  stock: z.object({
+    sellableValueCents: money,
+    damagedValueCents: money,
+    reservedUnits: z.number().int().min(0),
+    damagedUnits: z.number().int().min(0),
+    belowMinimum: z.number().int().min(0),
+    products: z.number().int().min(0),
+  }),
+  abc: z.object({
+    metric: z.string(),
+    totalCents: money,
+    classes: z.object({ A: z.number().int(), B: z.number().int(), C: z.number().int() }),
+    top: z.array(
+      z.object({
+        productId: z.string().uuid(),
+        sku: z.string(),
+        name: z.string(),
+        value: money,
+        sharePct: z.number().nullable(),
+        abcClass: z.enum(["A", "B", "C"]).nullable(),
+      })
+    ),
+  }),
+  excludedOtherCurrencyOrders: z.number().int().min(0),
+  unavailable: z.array(z.string()),
+});
+export type CommercialInsights = z.infer<typeof commercialInsightsSchema>;
+
+// ECOM-18 — sugestão de reposição explicável.
+export const restockSchema = z.object({
+  generatedAt: z.string(),
+  windowDays: z.number().int(),
+  reviewDays: z.number().int(),
+  formula: z.string(),
+  demandDefinition: z.string(),
+  automaticPurchases: z.literal(false),
+  items: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      onHand: z.number().int(),
+      reservedQuantity: z.number().int(),
+      damagedQuantity: z.number().int(),
+      minQuantity: z.number().int(),
+      openPurchaseUnits: z.number().int(),
+      leadTimeDays: z.number().int().nullable(),
+      supplierName: z.string().nullable(),
+      available: z.number().int(),
+      dailyAverage: z.number(),
+      coverageDays: z.number().nullable(),
+      target: z.number().int(),
+      suggestedQuantity: z.number().int().min(0),
+      status: z.enum(["RUPTURE", "BELOW_LEAD_TIME", "BELOW_MINIMUM", "OK", "NO_DEMAND"]),
+      reasons: z.array(z.string()),
+    })
+  ),
+});
+export type Restock = z.infer<typeof restockSchema>;
+
+// ECOM-02 — importação/exportação CSV e variações.
+export const productImportPreviewSchema = z.object({
+  previewHash: z.string().regex(/^[a-f0-9]{64}$/),
+  rows: z.array(
+    z.object({
+      line: z.number().int().positive(),
+      sku: z.string(),
+      status: z.enum(["NEW", "UNCHANGED", "ERROR"]),
+      errors: z.array(z.string()),
+    })
+  ),
+  summary: z.object({
+    total: z.number().int().min(0),
+    new: z.number().int().min(0),
+    unchanged: z.number().int().min(0),
+    errors: z.number().int().min(0),
+  }),
+  limits: z.object({ maxRows: z.number().int(), maxBytes: z.number().int() }),
+  balancesImported: z.literal(false),
+});
+export const productImportResultSchema = z.object({
+  id: z.string().uuid(),
+  rowCount: z.number().int().positive(),
+  createdCount: z.number().int().min(0),
+  unchangedCount: z.number().int().min(0),
+});
+export const variantGenerationInput = z.object({
+  parentId: z.string().uuid(),
+  expectedCurrency: currency,
+  costCents: cents,
+  saleCents: cents,
+  minQuantity: z.number().int().min(0).max(1000000000).optional(),
+  axes: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(40),
+        values: z.array(z.string().trim().min(1).max(40)).min(1).max(20),
+      })
+    )
+    .min(1)
+    .max(3),
+});
+export type ProductImportPreview = z.infer<typeof productImportPreviewSchema>;
+
+// ECOM-11 — fila de separação e envios parciais.
+export const shipmentInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) })).min(1).max(100),
+  carrier: z.string().trim().max(80).optional(),
+  trackingCode: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+export const pickingQueueSchema = z.array(
+  z.object({
+    id: z.string().uuid(),
+    createdAt: z.string(),
+    customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+    partiallyShipped: z.boolean(),
+    lines: z.array(
+      z.object({
+        id: z.string().uuid(),
+        sku: z.string(),
+        name: z.string(),
+        quantity: z.number().int().positive(),
+        shippedQuantity: z.number().int().min(0),
+        pending: z.number().int().min(0),
+        barcode: z.string().nullable(),
+        kind: z.string(),
+        binLocation: z.string().nullable().default(null),
+        components: z
+          .array(
+            z.object({
+              productId: z.string().uuid(),
+              sku: z.string(),
+              name: z.string(),
+              barcode: z.string().nullable(),
+              binLocation: z.string().nullable(),
+              quantityPerKit: z.number().int().positive(),
+            })
+          )
+          .default([]),
+      })
+    ),
+    pickingRoute: z
+      .array(
+        z.object({
+          productId: z.string().uuid(),
+          sku: z.string(),
+          name: z.string(),
+          barcode: z.string().nullable(),
+          binLocation: z.string().nullable(),
+          quantity: z.number().int().positive(),
+        })
+      )
+      .default([]),
+    // ECOM-11: estimate from catalog data (no carrier is called); null when the API predates it.
+    packageEstimate: z
+      .object({
+        units: z.number().int().min(0),
+        weightGrams: z.number().int().min(0).nullable(),
+        volumeCm3: z.number().int().min(0).nullable(),
+        maxSideMm: z.number().int().positive().nullable(),
+        complete: z.boolean(),
+        missingWeight: z.array(z.string()),
+        missingDimensions: z.array(z.string()),
+      })
+      .nullable()
+      .default(null),
+  })
+);
+export type PickingQueue = z.infer<typeof pickingQueueSchema>;
+
+// ECOM-01 — edição de produto (SKU, tipo e saldos não são editáveis).
+export const productUpdateInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  name: z.string().trim().min(2).max(180).optional(),
+  barcode: z.string().trim().max(64).optional(),
+  minQuantity: z.number().int().min(0).max(1000000000).optional(),
+  costCents: cents.optional(),
+  saleCents: cents.optional(),
+  active: z.boolean().optional(),
+  binLocation: z.string().trim().max(32).regex(/^$|^[A-Za-z0-9][A-Za-z0-9./ -]*$/).optional(),
+  /** Empty string removes the category. */
+  categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  brandId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  shortDescription: z.string().max(280).optional(),
+  description: z.string().max(5000).optional(),
+  additionalInfo: z.string().max(2000).optional(),
+  seoTitle: z.string().max(70).optional(),
+  seoDescription: z.string().max(160).optional(),
+  /** null clears the sheet. */
+  technicalSheet: z.array(z.object({ name: z.string().max(60), value: z.string().max(200), unit: z.string().max(20).optional() })).max(50).nullable().optional(),
+  weightGrams: z.number().int().min(1).max(1000000).nullable().optional(),
+  lengthMm: z.number().int().min(1).max(10000).nullable().optional(),
+  widthMm: z.number().int().min(1).max(10000).nullable().optional(),
+  heightMm: z.number().int().min(1).max(10000).nullable().optional(),
+});
+
+// ECOM-06 — histórico de custo com vigência.
+export const costHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), costCents: cents, currency }),
+  tracked: z.boolean(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      costCents: cents,
+      previousCostCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "RECEIPT", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+      purchaseReceiptId: z.string().uuid().nullable(),
+      supplierName: z.string().nullable(),
+    })
+  ),
+  costAt: z.object({ at: z.string(), costCents: cents.nullable() }).nullable(),
+});
+export type CostHistory = z.infer<typeof costHistorySchema>;
+
+// ECOM-03 — composição e custo do kit (agora ou em uma data, pelo histórico de custo dos componentes).
+export const kitCostSchema = z.object({
+  kit: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), currency, saleCents: cents }),
+  at: z.string().nullable(),
+  totalCents: z.number().int().min(0).nullable(),
+  complete: z.boolean(),
+  unknownComponents: z.array(z.string()),
+  fitsSaleLine: z.boolean(),
+  marginCents: money.nullable(),
+  components: z.array(
+    z.object({
+      componentId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      unitCostCents: z.number().int().min(0).nullable(),
+      lineCostCents: z.number().int().min(0).nullable(),
+    })
+  ),
+  // Revisão da composição vigente na data; existed=false quando o kit ainda não existia.
+  revision: z.object({ id: z.string().uuid(), version: z.number().int().positive() }).nullable().optional(),
+  existed: z.boolean().optional(),
+});
+export type KitCost = z.infer<typeof kitCostSchema>;
+
+// ECOM-02 — ficha técnica efetiva (herança do produto-pai calculada na leitura, sem cópia).
+export const technicalSheetSchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), version: z.number().int().min(0) }),
+  parent: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string() }).nullable(),
+  items: z.array(
+    z.object({
+      name: z.string(),
+      value: z.string(),
+      unit: z.string().nullable().optional(),
+      origin: z.enum(["INHERITED", "OVERRIDDEN", "OWN"]),
+      inherited: z.object({ name: z.string(), value: z.string(), unit: z.string().nullable() }).nullable(),
+    })
+  ),
+  hiddenParentItems: z.array(z.string()),
+  policy: z.string(),
+});
+export type TechnicalSheet = z.infer<typeof technicalSheetSchema>;
+
+// ECOM-03 — composição versionada do kit (revisões imutáveis; somente componentes simples).
+const kitRevisionSource = z.enum(["BASELINE", "CREATED", "EDIT"]);
+const kitInfo = z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), saleCents: cents, currency });
+export const kitCompositionSchema = z.object({
+  kit: kitInfo,
+  tracked: z.boolean(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      version: z.number().int().positive(),
+      source: kitRevisionSource,
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      actorUserId: z.string().nullable(),
+      effectiveAt: z.string(),
+      current: z.boolean(),
+      components: z.array(z.object({ productId: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive() })),
+    })
+  ),
+});
+export type KitComposition = z.infer<typeof kitCompositionSchema>;
+const kitEvaluation = z.object({
+  components: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      kind: z.string().nullable(),
+      active: z.boolean(),
+      unitCostCents: z.number().int().min(0).nullable(),
+      available: z.number().int(),
+    })
+  ),
+  totalCents: z.number().int().min(0).nullable(),
+  complete: z.boolean(),
+  unknownComponents: z.array(z.string()),
+  availableKits: z.number().int().min(0),
+});
+export const kitCompositionPreviewSchema = z.object({
+  kit: kitInfo,
+  currentVersion: z.number().int().positive(),
+  editable: z.boolean(),
+  changed: z.boolean(),
+  blockers: z.array(z.string()),
+  changes: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantityBefore: z.number().int().positive().nullable(),
+      quantityAfter: z.number().int().positive().nullable(),
+      change: z.enum(["ADDED", "REMOVED", "CHANGED", "UNCHANGED"]),
+    })
+  ),
+  before: kitEvaluation,
+  after: kitEvaluation,
+  policy: z.string(),
+});
+export type KitCompositionPreview = z.infer<typeof kitCompositionPreviewSchema>;
+export const kitCompositionInput = z.object({
+  kitId: z.string().uuid(),
+  expectedVersion: z.number().int().positive(),
+  components: z
+    .array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000_000) }))
+    .min(1)
+    .max(30),
+});
+
+// ECOM-06 — histórico de preço de venda com vigência.
+export const priceHistorySchema = z.object({
+  product: z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), kind: z.string(), saleCents: cents, currency }),
+  tracked: z.boolean(),
+  historyStartsAt: z.string().nullable(),
+  revisions: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sequence: z.number().int(),
+      priceCents: cents,
+      previousPriceCents: cents.nullable(),
+      source: z.enum(["BASELINE", "CREATED", "IMPORTED", "VARIANTS", "MANUAL_EDIT"]),
+      sourceLabel: z.string(),
+      reason: z.string().nullable(),
+      effectiveAt: z.string(),
+      actorUserId: z.string().nullable(),
+    })
+  ),
+  priceAt: z.object({ at: z.string(), priceCents: cents.nullable() }).nullable(),
+});
+export type PriceHistory = z.infer<typeof priceHistorySchema>;
+
+// ECOM-18 — estoque parado (análise explicável; datas, custos e valores ausentes ficam nulos).
+export const stockAgingInput = z.object({
+  days: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(180)]).default(90),
+  categoryId: z.string().uuid().optional(),
+  brandId: z.string().uuid().optional(),
+  status: z.enum(["active", "inactive", "all"]).default("active"),
+  sort: z.enum(["days", "value"]).default("days"),
+  class: z.enum(["all", "STAGNANT", "NEVER_SOLD", "NEW"]).default("all"),
+});
+export const stockAgingSchema = z.object({
+  generatedAt: z.string(),
+  currency,
+  filters: z.object({
+    days: z.number().int(), status: z.string(), sort: z.string(), class: z.string(),
+    categoryId: z.string().uuid().nullable(), brandId: z.string().uuid().nullable(),
+  }),
+  summary: z.object({
+    stagnant: z.number().int().min(0),
+    neverSold: z.number().int().min(0),
+    new: z.number().int().min(0),
+    moving: z.number().int().min(0),
+    withoutAvailable: z.number().int().min(0),
+    immobilizedCents: z.number().int().min(0),
+    unknownCostProducts: z.number().int().min(0),
+  }),
+  rules: z.array(z.string()),
+  rows: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      kind: z.enum(["SIMPLE", "VARIANT"]),
+      active: z.boolean(),
+      category: z.string().nullable(),
+      brand: z.string().nullable(),
+      class: z.enum(["STAGNANT", "NEVER_SOLD", "NEW"]),
+      classLabel: z.string(),
+      daysWithoutSale: z.number().int().min(0).nullable(),
+      daysSinceCreated: z.number().int().min(0),
+      lastSaleAt: z.string().nullable(),
+      lastEntryAt: z.string().nullable(),
+      createdAt: z.string(),
+      available: z.number().int().positive(),
+      reserved: z.number().int().min(0),
+      damaged: z.number().int().min(0),
+      unitCostCents: cents.nullable(),
+      immobilizedCents: z.number().int().min(0).nullable(),
+    })
+  ),
+});
+export type StockAging = z.infer<typeof stockAgingSchema>;
+
+// ECOM-07 — edição de pedido aberto (prévia sem gravação e confirmação idempotente com versão).
+export const salesOrderEditInput = z.object({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(0),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(1000000),
+        unitPriceCents: cents.optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+  discountCents: cents.optional(),
+  notes: z.string().max(1000).optional(),
+});
+const editTotals = z.object({ subtotalCents: cents, discountCents: cents, shippingCents: cents, totalCents: cents });
+export const salesOrderEditPreviewSchema = z.object({
+  orderId: z.string().uuid(),
+  version: z.number().int().min(0),
+  editable: z.boolean(),
+  blockers: z.array(z.string()),
+  changed: z.boolean(),
+  lines: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      change: z.enum(["ADDED", "REMOVED", "CHANGED", "UNCHANGED"]),
+      quantityBefore: z.number().int().nullable(),
+      quantityAfter: z.number().int().nullable(),
+      unitPriceBefore: cents.nullable(),
+      unitPriceAfter: cents.nullable(),
+      totalBefore: cents.nullable(),
+      totalAfter: cents.nullable(),
+    })
+  ),
+  stock: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      reservedBefore: z.number().int().min(0),
+      reservedAfter: z.number().int().min(0),
+      delta: z.number().int(),
+      available: z.number().int(),
+      sufficient: z.boolean(),
+    })
+  ),
+  totals: z.object({ before: editTotals, after: editTotals }),
+  notes: z.object({ before: z.string().nullable(), after: z.string().nullable() }),
+  // Avisos não bloqueantes (ex.: kit mantido na composição registrada na venda).
+  notices: z.array(z.string()).default([]),
+  policy: z.string(),
+});
+export type SalesOrderEditPreview = z.infer<typeof salesOrderEditPreviewSchema>;
+

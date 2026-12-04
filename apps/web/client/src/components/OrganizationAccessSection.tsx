@@ -90,6 +90,7 @@ export function OrganizationAccessSection() {
     onError: error =>
       toast.error(error.message || "Não foi possível revogar o convite."),
   });
+  const activeAdminCount = Array.isArray(members?.users) ? members.users.filter(user => user.active && user.role === "ADMIN").length : 0;
   const isMutating = invite.isPending || resend.isPending || revoke.isPending;
   if (currentRole !== "ADMIN") return null;
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -99,8 +100,8 @@ export function OrganizationAccessSection() {
   };
   return (
     <AppSectionBlock
-      title="Acessos da organização"
-      subtitle="Consulte os membros e convide usuários com o papel adequado."
+      title="Equipe e acessos"
+      subtitle="Convide pessoas e gerencie os papéis de acesso ao sistema."
     >
       <Button
         type="button"
@@ -164,6 +165,9 @@ export function OrganizationAccessSection() {
                           : member.active
                             ? "Ativo"
                             : "Inativo"}
+                      {member.active && member.role === "ADMIN" && activeAdminCount === 1
+                        ? <span className="ml-2 text-[var(--text-muted)]">Único administrador ativo</span>
+                        : null}
                     </span>
                     {!invitation ? (
                       <OrganizationMemberActions
@@ -227,6 +231,10 @@ export function OrganizationAccessSection() {
                 onValueChange={value => setRole(value as Role)}
               />
             </AppField>
+            <p className="text-sm text-muted-foreground">
+              O papel de acesso define as permissões da pessoa no sistema. O
+              plano contratado define os recursos e limites da empresa.
+            </p>
             {invite.isError ? (
               <p role="alert" className="text-sm text-destructive">
                 {invite.error.message ||

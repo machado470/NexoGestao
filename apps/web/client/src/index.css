@@ -4020,3 +4020,21 @@ html {
   top: 8px;
   right: 8px;
 }
+
+/* ECOM-14 monitor chart series (validated: lightness, chroma, CVD ΔE ≥ 24, contrast ≥ 3:1 on each surface). */
+.sales-monitor-chart,
+.commerce-chart {
+  --series-a: #d0621a;
+  --series-b: #3f6fc4;
+  --series-today: #d0621a;
+  --series-yesterday: #3f6fc4;
+}
+.dark .sales-monitor-chart,
+.app-root[data-theme="dark"] .sales-monitor-chart,
+.dark .commerce-chart,
+.app-root[data-theme="dark"] .commerce-chart {
+  --series-a: #e8772e;
+  --series-b: #6f9be8;
+  --series-today: #e8772e;
+  --series-yesterday: #6f9be8;
+}

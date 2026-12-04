@@ -1,0 +1,482 @@
+[
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 320,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 320,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 320,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 320,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 320,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 390,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 390,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 390,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 390,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 390,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 768,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 768,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 768,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 768,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 768,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 1024,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 1440,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "light",
+  "width": 1920,
+  "loaded": false,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "light",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "light",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "light",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "light",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": false,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 320,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 320,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 320,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 320,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 320,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 390,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 390,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 390,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 390,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 390,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 768,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 768,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 768,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 768,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 768,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 1024,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 1024,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 1440,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 1440,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "painel-executivo",
+  "theme": "dark",
+  "width": 1920,
+  "loaded": false,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "financeiro",
+  "theme": "dark",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "razao",
+  "theme": "dark",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "pdv",
+  "theme": "dark",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ },
+ {
+  "page": "cliente",
+  "theme": "dark",
+  "width": 1920,
+  "loaded": true,
+  "darkClass": true,
+  "horizontalOverflowPx": 0
+ }
+]

@@ -1,4 +1,5 @@
 import { Type } from "class-transformer";
+import { SheetItemDto } from "./product-catalog";
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -14,6 +15,7 @@ import {
   Min,
   MinLength,
   IsDateString,
+  IsUUID,
 } from "class-validator";
 export class ProductDto {
   @IsOptional() @IsIn(["SIMPLE", "PARENT", "VARIANT", "RAW_MATERIAL"])
@@ -30,6 +32,21 @@ export class ProductDto {
   @IsInt() @Min(0) @Max(1000000000) minQuantity!: number;
   @IsInt() @Min(0) @Max(2147483647) costCents!: number;
   @IsInt() @Min(0) @Max(2147483647) saleCents!: number;
+  /** ECOM-01: optional active category of the same organization. */
+  @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() brandId?: string;
+  /** ECOM-02: plain-text content and technical sheet (validated by the service). */
+  @IsOptional() @IsString() @MaxLength(6000) shortDescription?: string;
+  @IsOptional() @IsString() @MaxLength(6000) description?: string;
+  @IsOptional() @IsString() @MaxLength(6000) additionalInfo?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoTitle?: string;
+  @IsOptional() @IsString() @MaxLength(6000) seoDescription?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SheetItemDto) technicalSheet?: SheetItemDto[];
+  /** ECOM-01/11: packaged weight (g) and package dimensions (mm). */
+  @IsOptional() @IsInt() @Min(1) @Max(1000000) weightGrams?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) lengthMm?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) widthMm?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10000) heightMm?: number;
 }
 export class KitComponentDto {
   @IsString() @Matches(/^[a-z0-9][a-z0-9._-]{0,63}$/i) sku!: string;

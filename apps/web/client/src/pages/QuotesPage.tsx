@@ -8,6 +8,7 @@ import { can } from "@/lib/rbac";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { parseMoneyInputToCents } from "@/lib/money-input";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormModal } from "@/components/app-modal-system";
 import {
@@ -84,12 +85,14 @@ function QuoteEditor({
     onDiscard: onClose,
     guardNavigation: true,
   });
+  const customerQuery = useDebouncedValue(customerSearch.trim());
+  const serviceQuery = useDebouncedValue(serviceSearch.trim());
   const customers = trpc.customers.page.useQuery(
-    { page: 1, limit: 20, search: customerSearch, active: "active" },
+    { page: 1, limit: 20, search: customerQuery, active: "active" },
     { ...transientReadOptions, enabled: !item }
   );
   const services = trpc.serviceCatalog.list.useQuery(
-      { page: 1, q: serviceSearch, state: "active" },
+      { page: 1, q: serviceQuery, state: "active" },
       transientReadOptions
     ),
     create = trpc.serviceQuotes.create.useMutation(),
@@ -225,7 +228,7 @@ function QuoteEditor({
                   onChange={e => setCustomerSearch(e.target.value)}
                   maxLength={120}
                 />
-                {customers.isLoading ? (
+                {customerSearch.trim() !== customerQuery || customers.isLoading ? (
                   <p className={muted}>Consultando clientes...</p>
                 ) : customers.isError ? (
                   <Button
@@ -280,7 +283,9 @@ function QuoteEditor({
               onChange={e => setServiceSearch(e.target.value)}
               maxLength={120}
             />
-            {services.isError ? (
+            {serviceSearch.trim() !== serviceQuery || services.isLoading ? (
+              <p className={muted}>Consultando serviços...</p>
+            ) : services.isError ? (
               <Button
                 type="button"
                 variant="outline"
@@ -288,8 +293,6 @@ function QuoteEditor({
               >
                 Tentar consultar serviços
               </Button>
-            ) : services.isLoading ? (
-              <p className={muted}>Consultando serviços...</p>
             ) : (
               <AppSelect
                 ariaLabel="Adicionar serviço ao orçamento"
@@ -808,10 +811,19 @@ export default function QuotesPage() {
           {notice}
         </p>
       )}
-      <p className={muted}>
-        Versões preservam o combinado. Aprovação por link não gera O.S. nem
-        cobrança nesta etapa.
-      </p>
+      <ol aria-label="Etapas do orçamento" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Rascunho", "Revise os itens e as condições do orçamento."],
+          ["Envio", "Gere o link de aprovação e compartilhe com o cliente."],
+          ["Aprovação", "Acompanhe a resposta do cliente pelo link."],
+          ["Ordem de serviço", "Após a aprovação, converta o orçamento em O.S. quando estiver pronto para executar."],
+        ].map(([title, description]) => (
+          <li key={title} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+            <p className="font-semibold">{title}</p>
+            <p className={muted}>{description}</p>
+          </li>
+        ))}
+      </ol>
       {query.isLoading ? (
         <AppPageLoadingState description="Consultando orçamentos..." />
       ) : query.isError ? (

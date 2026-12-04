@@ -313,7 +313,7 @@ export function CreateChargeModal({
           Nova cobrança
         </span>
       }
-      description={localeReady ? `Cobrança em reais (BRL). Vencimento no fuso ${timezone}.` : "Aguarde a confirmação do fuso da empresa para salvar."}
+      description={localeReady ? "Cobrança em reais (BRL)." : "Aguarde a confirmação do fuso da empresa para salvar."}
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-[var(--modal-section-muted)]">

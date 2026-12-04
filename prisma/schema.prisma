@@ -8,44 +8,77 @@ datasource db {
 }
 
 model Organization {
-  appointmentSeries AppointmentSeries[]
-  stockReservations StockReservation[]
-  id                           String                        @id @default(uuid())
-  name                         String
-  slug                         String                        @unique
-  requiresOnboarding           Boolean                       @default(true)
-  timezone                     String                        @default("America/Sao_Paulo")
-  currency                     String                        @default("BRL")
-  createdAt                    DateTime                      @default(now())
-  appointments                 Appointment[]
-  auditEvents                  AuditEvent[]
-  charges                      Charge[]
-  customers                    Customer[]
-  expenses                     Expense[]
-  runs                         GovernanceRun[]
-  invoices                     Invoice[]
-  launches                     Launch[]
-  paymentRefunds               PaymentRefund[]
-  payments                     Payment[]
-  persons                      Person[]
-  personAvailabilityExceptions PersonAvailabilityException[]
-  referrals                    Referral[]
-  serviceOrders                ServiceOrder[]
-  serviceOrderAttachments      ServiceOrderAttachment[]
-  timelineEvents               TimelineEvent[]
-  tracks                       Track[]
-  users                        User[]
-  usageMetrics                 UsageMetric[]
-  whatsAppConversations        WhatsAppConversation[]
-  whatsAppMessages             WhatsAppMessage[]
-  whatsAppTemplates            WhatsAppTemplate[]
-  whatsAppWebhookEvents        WhatsAppWebhookEvent[]
-  whatsAppProviderAccounts     WhatsAppProviderAccount[]
-  whatsAppActionExecutions     WhatsAppActionExecution[]
-  operationalActionExecutions  OperationalActionExecution[]
-  operationalOutboxEvents      OperationalOutboxEvent[]
-  notifications                Notification[]
-  webhookEndpoints             WebhookEndpoint[]
+  appointmentSeries                AppointmentSeries[]
+  stockReservations                StockReservation[]
+  salesOrders                      SalesOrder[]
+  salesOrderLines                  SalesOrderLine[]
+  suppliers                        Supplier[]
+  supplierProducts                 SupplierProduct[]
+  purchaseOrders                   PurchaseOrder[]
+  purchaseOrderLines               PurchaseOrderLine[]
+  purchaseReceipts                 PurchaseReceipt[]
+  purchaseReceiptLines             PurchaseReceiptLine[]
+  salesReturns                     SalesReturn[]
+  salesReturnLines                 SalesReturnLine[]
+  stockAdjustments                 StockAdjustment[]
+  stockAdjustmentLines             StockAdjustmentLine[]
+  productImports                   ProductImport[]
+  productCategories                ProductCategory[]
+  productBrands                    ProductBrand[]
+  salesOrderEdits                  SalesOrderEdit[]
+  productCostRevisions             ProductCostRevision[]
+  productPriceRevisions            ProductPriceRevision[]
+  kitCompositionRevisions          KitCompositionRevision[]
+  cashRegisterSessions             CashRegisterSession[]
+  cashMovements                    CashMovement[]
+  posPayments                      PosPayment[]
+  posRefunds                       PosRefund[]
+  receiptEntries                   FinancialReceiptEntry[]
+  receiptSettlements               ReceiptSettlement[]
+  financialLedgerSetting           FinancialLedgerSetting?
+  financialAlertSetting            FinancialAlertSetting?
+  financialReportSchedule          FinancialReportSchedule?
+  financialReportRuns              FinancialReportRun[]
+  kitCompositionRevisionComponents KitCompositionRevisionComponent[]
+  shipments                        Shipment[]
+  shipmentLines                    ShipmentLine[]
+  id                               String                            @id @default(uuid())
+  name                             String
+  slug                             String                            @unique
+  requiresOnboarding               Boolean                           @default(true)
+  timezone                         String                            @default("America/Sao_Paulo")
+  currency                         String                            @default("BRL")
+  createdAt                        DateTime                          @default(now())
+  appointments                     Appointment[]
+  auditEvents                      AuditEvent[]
+  charges                          Charge[]
+  customers                        Customer[]
+  expenses                         Expense[]
+  runs                             GovernanceRun[]
+  invoices                         Invoice[]
+  launches                         Launch[]
+  paymentRefunds                   PaymentRefund[]
+  paymentDisputes                  PaymentDispute[]
+  payments                         Payment[]
+  persons                          Person[]
+  personAvailabilityExceptions     PersonAvailabilityException[]
+  referrals                        Referral[]
+  serviceOrders                    ServiceOrder[]
+  serviceOrderAttachments          ServiceOrderAttachment[]
+  timelineEvents                   TimelineEvent[]
+  tracks                           Track[]
+  users                            User[]
+  usageMetrics                     UsageMetric[]
+  whatsAppConversations            WhatsAppConversation[]
+  whatsAppMessages                 WhatsAppMessage[]
+  whatsAppTemplates                WhatsAppTemplate[]
+  whatsAppWebhookEvents            WhatsAppWebhookEvent[]
+  whatsAppProviderAccounts         WhatsAppProviderAccount[]
+  whatsAppActionExecutions         WhatsAppActionExecution[]
+  operationalActionExecutions      OperationalActionExecution[]
+  operationalOutboxEvents          OperationalOutboxEvent[]
+  notifications                    Notification[]
+  webhookEndpoints                 WebhookEndpoint[]
 
   inventoryProducts     InventoryProduct[]
   stockMovements        StockMovement[]
@@ -75,13 +108,13 @@ model OrganizationExecutionConfig {
 }
 
 model User {
-  id                        String                  @id @default(uuid())
-  email                     String                  @unique
+  id                        String                     @id @default(uuid())
+  email                     String                     @unique
   password                  String?
-  sessionVersion            Int                     @default(0)
+  sessionVersion            Int                        @default(0)
   role                      UserRole
-  active                    Boolean                 @default(false)
-  inviteToken               String?                 @unique
+  active                    Boolean                    @default(false)
+  inviteToken               String?                    @unique
   inviteExpiresAt           DateTime?
   resetToken                String?
   resetTokenExpiresAt       DateTime?
@@ -89,14 +122,15 @@ model User {
   emailVerifyTokenHash      String?
   emailVerifyTokenExpiresAt DateTime?
   orgId                     String
-  createdAt                 DateTime                @default(now())
-  updatedAt                 DateTime                @updatedAt
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
   Expense                   Expense[]
   Launch                    Launch[]
   person                    Person?
-  org                       Organization            @relation(fields: [orgId], references: [id])
+  org                       Organization               @relation(fields: [orgId], references: [id])
   usageMetrics              UsageMetric[]
   notificationRecipients    NotificationRecipient[]
+  financialReportRecipients FinancialReportRecipient[]
 
   @@index([emailVerifyTokenHash])
 }
@@ -483,6 +517,7 @@ model Customer {
   whatsAppMessages      WhatsAppMessage[]
   timelineEvents        TimelineEvent[]
   fiscalDrafts          FiscalDraft[]
+  salesOrders           SalesOrder[]
 
   @@unique([orgId, id])
   @@unique([orgId, phone])
@@ -494,14 +529,14 @@ model Customer {
 }
 
 model AppointmentSeries {
-  id          String @id @default(uuid())
+  id          String        @id @default(uuid())
   orgId       String
   entryKey    String
   payloadHash String
   cadence     String
   timezone    String
-  createdAt   DateTime @default(now())
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  org         Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   visits      Appointment[]
 
   @@unique([orgId, entryKey])
@@ -509,23 +544,23 @@ model AppointmentSeries {
 }
 
 model Appointment {
-  id                 String            @id @default(uuid())
+  id                 String             @id @default(uuid())
   orgId              String
   customerId         String
   assignedToPersonId String?
-  idempotencyKey     String?           @unique
+  idempotencyKey     String?            @unique
   seriesId           String?
   seriesPosition     Int?
   series             AppointmentSeries? @relation(fields: [seriesId, orgId], references: [id, orgId], onDelete: Restrict)
   startsAt           DateTime
   endsAt             DateTime
-  status             AppointmentStatus @default(SCHEDULED)
+  status             AppointmentStatus  @default(SCHEDULED)
   notes              String?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
-  assignedTo         Person?           @relation("AppointmentAssignedTo", fields: [assignedToPersonId], references: [id])
-  customer           Customer          @relation(fields: [customerId], references: [id])
-  org                Organization      @relation(fields: [orgId], references: [id])
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  assignedTo         Person?            @relation("AppointmentAssignedTo", fields: [assignedToPersonId], references: [id])
+  customer           Customer           @relation(fields: [customerId], references: [id])
+  org                Organization       @relation(fields: [orgId], references: [id])
   serviceOrder       ServiceOrder?
   timelineEvents     TimelineEvent[]
 
@@ -538,7 +573,7 @@ model Appointment {
 }
 
 model ServiceOrder {
-  stockReservations StockReservation[]
+  stockReservations  StockReservation[]
   quoteOrigin        ServiceQuoteOrder?
   id                 String                      @id @default(uuid())
   orgId              String
@@ -709,6 +744,8 @@ model Charge {
   customerId         String
   idempotencyKey     String?         @unique
   serviceOrderId     String?
+  /// Pedido de venda de origem (ECOM-13). No máximo uma cobrança não cancelada por pedido (índice parcial).
+  salesOrderId       String?
   amountCents        Int
   currency           String          @default("BRL")
   status             ChargeStatus    @default(PENDING)
@@ -723,6 +760,7 @@ model Charge {
   customer           Customer        @relation(fields: [customerId], references: [id])
   org                Organization    @relation(fields: [orgId], references: [id])
   serviceOrder       ServiceOrder?   @relation(fields: [serviceOrderId], references: [id])
+  salesOrder         SalesOrder?     @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   payments           Payment[]
   timelineEvents     TimelineEvent[]
 
@@ -730,6 +768,7 @@ model Charge {
   @@index([customerId, createdAt])
   @@index([serviceOrderId, createdAt])
   @@index([orgId, status, dueDate])
+  @@index([salesOrderId, orgId])
 }
 
 model Payment {
@@ -743,6 +782,7 @@ model Payment {
   externalRef String?
   createdAt   DateTime        @default(now())
   refunds     PaymentRefund[]
+  disputes    PaymentDispute[]
   charge      Charge          @relation(fields: [chargeId], references: [id])
   org         Organization    @relation(fields: [orgId], references: [id])
 
@@ -751,6 +791,32 @@ model Payment {
   @@index([orgId, createdAt])
   @@index([chargeId, createdAt])
   @@index([orgId, paidAt])
+}
+
+/// §36 (G1) — contestação (chargeback) informada pelo provedor (Stripe `charge.dispute.*`). Registro e alerta **sem efeito
+/// contábil**: não entra no resultado, no razão nem na conciliação até decisão do proprietário (ADR 0007). Uma linha por
+/// contestação do provedor (idempotente); o estado é o último lido do provedor e nunca volta de encerrado para aberto.
+model PaymentDispute {
+  id                  String    @id @default(uuid())
+  orgId               String
+  paymentId           String
+  chargeId            String
+  providerDisputeId   String    @unique
+  paymentIntentId     String
+  status              String
+  reason              String?
+  amountCents         Int
+  currency            String
+  openedAt            DateTime  @db.Timestamptz(6)
+  closedAt            DateTime? @db.Timestamptz(6)
+  lastProviderEventId String
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  payment             Payment      @relation(fields: [paymentId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([orgId, closedAt])
+  @@index([orgId, paymentId])
 }
 
 model PaymentRefund {
@@ -838,6 +904,8 @@ model Expense {
   occurredAt      DateTime          @db.Timestamptz(6)
   dueDay          Int?
   isActive        Boolean           @default(true)
+  /// §35: quando uma despesa recorrente foi encerrada (arquivada/desativada). Meses até o do encerramento continuam a contá-la.
+  endedAt         DateTime?         @db.Timestamptz(6)
   notes           String?
   receiptUrl      String?
   createdByUserId String?
@@ -1454,34 +1522,121 @@ enum RawMaterialUnit {
 }
 
 model InventoryProduct {
-  kitComponents InventoryKitComponent[] @relation("KitProduct")
-  usedInKits InventoryKitComponent[] @relation("KitComponent")
-  kitWithdrawals InventoryKitWithdrawal[]
-  reservations StockReservation[]
-  reservedQuantity Int @default(0)
-  rawMaterialUnit RawMaterialUnit?
-  id          String          @id @default(uuid())
-  orgId       String
-  sku         String
-  name        String
-  barcode     String?
-  variant     String?
-  kind        InventoryProductKind @default(SIMPLE)
-  parentId    String?
-  parent      InventoryProduct? @relation("InventoryProductFamily", fields: [parentId, orgId], references: [id, orgId], onDelete: Restrict)
-  variants    InventoryProduct[] @relation("InventoryProductFamily")
-  minQuantity Int             @default(0)
-  onHand      Int             @default(0)
-  costCents   Int             @default(0)
-  saleCents   Int             @default(0)
-  currency    String
-  createdAt   DateTime        @default(now())
-  org         Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  movements   StockMovement[]
+  kitComponents         InventoryKitComponent[]           @relation("KitProduct")
+  usedInKits            InventoryKitComponent[]           @relation("KitComponent")
+  kitWithdrawals        InventoryKitWithdrawal[]
+  reservations          StockReservation[]
+  salesOrderLines       SalesOrderLine[]
+  supplierProducts      SupplierProduct[]
+  purchaseOrderLines    PurchaseOrderLine[]
+  salesReturnLines      SalesReturnLine[]
+  reservedQuantity      Int                               @default(0)
+  /// Unidades avariadas (ECOM-04): fora de onHand, nunca reserváveis nem vendáveis.
+  damagedQuantity       Int                               @default(0)
+  stockAdjustmentLines  StockAdjustmentLine[]
+  /// Atributos da variação (ECOM-02), ex.: {"Cor":"Azul","Tensão":"220V"}.
+  attributes            Json?
+  /// ECOM-01: produtos inativos não entram em novas vendas, compras, reservas ou variações; histórico preservado.
+  active                Boolean                           @default(true)
+  /// Versão dos dados de cadastro, para concorrência otimista na edição.
+  version               Int                               @default(0)
+  /// ECOM-19: endereço físico de separação (ex.: "A-03-02"); único estoque, sem depósitos antes do ADR.
+  binLocation           String?
+  /// ECOM-01: categoria comercial (plana, por empresa). FK composta garante a mesma empresa.
+  categoryId            String?
+  category              ProductCategory?                  @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  /// ECOM-01: marca (lista plana por empresa), mesma regra de isolamento da categoria.
+  brandId               String?
+  brand                 ProductBrand?                     @relation(fields: [brandId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  /// ECOM-02: conteúdo comercial em texto simples (sem HTML) e SEO opcional.
+  shortDescription      String?
+  description           String?
+  additionalInfo        String?
+  seoTitle              String?
+  seoDescription        String?
+  /// ECOM-02: ficha técnica ordenada [{ name, value, unit? }], separada dos atributos de variação (`attributes`).
+  technicalSheet        Json?
+  /// ECOM-01/11: peso bruto embalado em gramas e dimensões da embalagem em milímetros (base para frete).
+  weightGrams           Int?
+  lengthMm              Int?
+  widthMm               Int?
+  heightMm              Int?
+  costRevisions         ProductCostRevision[]
+  priceRevisions        ProductPriceRevision[]
+  /// ECOM-03: revisões da composição (quando o produto é kit) e participações como componente em revisões.
+  kitRevisions          KitCompositionRevision[]
+  kitRevisionComponents KitCompositionRevisionComponent[]
+  rawMaterialUnit       RawMaterialUnit?
+  id                    String                            @id @default(uuid())
+  orgId                 String
+  sku                   String
+  name                  String
+  barcode               String?
+  variant               String?
+  kind                  InventoryProductKind              @default(SIMPLE)
+  parentId              String?
+  parent                InventoryProduct?                 @relation("InventoryProductFamily", fields: [parentId, orgId], references: [id, orgId], onDelete: Restrict)
+  variants              InventoryProduct[]                @relation("InventoryProductFamily")
+  minQuantity           Int                               @default(0)
+  onHand                Int                               @default(0)
+  costCents             Int                               @default(0)
+  saleCents             Int                               @default(0)
+  currency              String
+  createdAt             DateTime                          @default(now())
+  org                   Organization                      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  movements             StockMovement[]
 
   @@unique([orgId, sku])
   @@unique([id, orgId])
   @@index([orgId, parentId])
+  @@index([orgId, active])
+  @@index([orgId, binLocation])
+  @@index([orgId, categoryId])
+  @@index([orgId, brandId])
+}
+
+/// ECOM-01 — categoria de produto por empresa (lista plana; sem hierarquia nesta versão).
+/// Não há exclusão: categorias inativas saem das novas atribuições e preservam o histórico.
+model ProductCategory {
+  id              String             @id @default(uuid())
+  orgId           String
+  name            String
+  /// Nome sem acentos, em maiúsculas e com espaços simples: impede duplicatas como "Elétrica" e "eletrica".
+  normalizedName  String
+  active          Boolean            @default(true)
+  version         Int                @default(0)
+  /// ECOM-01: categoria-pai opcional (hierarquia). FK composta garante a mesma empresa; ciclos barrados por trigger.
+  parentId        String?
+  parent          ProductCategory?   @relation("CategoryTree", fields: [parentId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  children        ProductCategory[]  @relation("CategoryTree")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  org             Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products        InventoryProduct[]
+  salesOrderLines SalesOrderLine[]
+
+  @@unique([orgId, normalizedName])
+  @@unique([id, orgId])
+  @@index([orgId, active])
+  @@index([orgId, parentId])
+}
+
+/// ECOM-01 — marca de produto por empresa, no mesmo padrão de ProductCategory (sem exclusão; nome normalizado único).
+model ProductBrand {
+  id             String             @id @default(uuid())
+  orgId          String
+  name           String
+  normalizedName String
+  active         Boolean            @default(true)
+  version        Int                @default(0)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products       InventoryProduct[]
+
+  @@unique([orgId, normalizedName])
+  @@unique([id, orgId])
+  @@index([orgId, active])
 }
 
 model InventoryKitComponent {
@@ -1497,14 +1652,14 @@ model InventoryKitComponent {
 }
 
 model InventoryKitWithdrawal {
-  id          String @id @default(uuid())
+  id          String           @id @default(uuid())
   orgId       String
   kitId       String
   quantity    Int
   reason      String
   actorUserId String
   entryKey    String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime         @default(now())
   kit         InventoryProduct @relation(fields: [kitId, orgId], references: [id, orgId], onDelete: Restrict)
   movements   StockMovement[]
 
@@ -1513,48 +1668,69 @@ model InventoryKitWithdrawal {
 }
 
 model StockReservation {
-  id String @id @default(uuid())
-  orgId String
-  productId String
-  serviceOrderId String
-  quantity Int
-  entryKey String
-  actorUserId String
-  createdAt DateTime @default(now())
-  releasedAt DateTime?
+  id               String           @id @default(uuid())
+  orgId            String
+  productId        String
+  /// Exactly one origin: service order or sales order (CHECK constraint in migration).
+  serviceOrderId   String?
+  salesOrderId     String?
+  salesOrder       SalesOrder?      @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  quantity         Int
+  entryKey         String
+  actorUserId      String
+  createdAt        DateTime         @default(now())
+  releasedAt       DateTime?
   releasedByUserId String?
-  consumedAt DateTime?
-  movement StockMovement?
-  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  product InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
-  serviceOrder ServiceOrder @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  consumedAt       DateTime?
+  movement         StockMovement?
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product          InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+  serviceOrder     ServiceOrder?    @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([orgId, entryKey])
   @@index([orgId, serviceOrderId, releasedAt])
+  @@index([orgId, salesOrderId, releasedAt])
 }
 
 model StockMovement {
-  kitWithdrawalId String?
-  kitWithdrawal InventoryKitWithdrawal? @relation(fields: [kitWithdrawalId, orgId], references: [id, orgId], onDelete: Restrict)
-  reservationId  String? @unique
-  reservation    StockReservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-  id             String           @id @default(uuid())
-  orgId          String
-  productId      String
-  serviceOrderId String?
-  direction      String
-  quantity       Int
-  reason         String
-  actorUserId    String
-  entryKey       String
-  createdAt      DateTime         @default(now())
-  org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  product        InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
-  serviceOrder   ServiceOrder?    @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  shipmentId        String?
+  shipment          Shipment?               @relation(fields: [shipmentId, orgId], references: [id, orgId], onDelete: Restrict)
+  /// Saldo afetado: SELLABLE (onHand) ou DAMAGED (damagedQuantity).
+  bucket            StockBucket             @default(SELLABLE)
+  stockAdjustmentId String?
+  stockAdjustment   StockAdjustment?        @relation(fields: [stockAdjustmentId, orgId], references: [id, orgId], onDelete: Restrict)
+  purchaseReceiptId String?
+  purchaseReceipt   PurchaseReceipt?        @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
+  salesReturnId     String?
+  salesReturn       SalesReturn?            @relation(fields: [salesReturnId, orgId], references: [id, orgId], onDelete: Restrict)
+  salesOrderId      String?
+  salesOrder        SalesOrder?             @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  kitWithdrawalId   String?
+  kitWithdrawal     InventoryKitWithdrawal? @relation(fields: [kitWithdrawalId, orgId], references: [id, orgId], onDelete: Restrict)
+  reservationId     String?                 @unique
+  reservation       StockReservation?       @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  id                String                  @id @default(uuid())
+  orgId             String
+  productId         String
+  serviceOrderId    String?
+  direction         String
+  quantity          Int
+  reason            String
+  actorUserId       String
+  entryKey          String
+  createdAt         DateTime                @default(now())
+  org               Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product           InventoryProduct        @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+  serviceOrder      ServiceOrder?           @relation(fields: [serviceOrderId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([orgId, entryKey])
   @@index([orgId, createdAt])
   @@index([kitWithdrawalId, orgId])
+  @@index([salesOrderId, orgId])
+  @@index([purchaseReceiptId, orgId])
+  @@index([salesReturnId, orgId])
+  @@index([stockAdjustmentId, orgId])
+  @@index([shipmentId, orgId])
 }
 
 model FiscalDraft {
@@ -1586,6 +1762,8 @@ model CatalogService {
   priceCents      Int?
   currency        String
   durationMinutes Int?
+  photoBase64     String?
+  photoHash       String?
   active          Boolean                  @default(true)
   version         Int                      @default(0)
   createdAt       DateTime                 @default(now())
@@ -1703,4 +1881,815 @@ model ServiceQuoteOrder {
   @@unique([serviceOrderId, orgId])
   @@unique([approvalId, orgId, quoteId, quoteVersion])
   @@index([orgId, serviceOrderId])
+}
+
+enum SalesOrderStatus {
+  OPEN
+  FULFILLED
+  CANCELED
+}
+
+/// Pedido de venda de mercadorias (ECOM-07). Compartilha catálogo, estoque e reservas
+/// existentes; não substitui a ordem de serviço.
+model SalesOrder {
+  id                String               @id @default(uuid())
+  orgId             String
+  customerId        String?
+  entryKey          String
+  channel           String               @default("INTERNAL")
+  status            SalesOrderStatus     @default(OPEN)
+  currency          String
+  subtotalCents     Int
+  discountCents     Int                  @default(0)
+  shippingCents     Int                  @default(0)
+  totalCents        Int
+  notes             String?
+  actorUserId       String
+  createdAt         DateTime             @default(now())
+  fulfilledAt       DateTime?
+  fulfilledByUserId String?
+  canceledAt        DateTime?
+  canceledByUserId  String?
+  cancelReason      String?
+  /// ECOM-07: versão para concorrência otimista na edição do pedido aberto.
+  version           Int                  @default(0)
+  edits             SalesOrderEdit[]
+  org               Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer          Customer?            @relation(fields: [customerId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines             SalesOrderLine[]
+  reservations      StockReservation[]
+  movements         StockMovement[]
+  charges           Charge[]
+  returns           SalesReturn[]
+  shipments         Shipment[]
+  /// ECOM-20: sessão de caixa da venda presencial (canal POS). Obrigatória para POS e proibida nos demais (CHECK).
+  cashSessionId     String?
+  cashSession       CashRegisterSession? @relation(fields: [cashSessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  posPayments       PosPayment[]
+  posRefunds        PosRefund[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, status, createdAt])
+  @@index([orgId, status, fulfilledAt])
+  @@index([orgId, createdAt])
+}
+
+/// ECOM-07 — edição de pedido aberto: uma linha por edição confirmada (idempotência pela chave e histórico do que mudou).
+model SalesOrderEdit {
+  id           String       @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  fromVersion  Int
+  toVersion    Int
+  summary      Json
+  actorUserId  String
+  createdAt    DateTime     @default(now())
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder   @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([orgId, entryKey])
+  @@unique([salesOrderId, toVersion])
+  @@index([orgId, salesOrderId])
+}
+
+model SalesOrderLine {
+  id               String                  @id @default(uuid())
+  orgId            String
+  salesOrderId     String
+  productId        String
+  sku              String
+  name             String
+  quantity         Int
+  unitPriceCents   Int
+  unitCostCents    Int
+  totalCents       Int
+  /// Unidades já devolvidas (ECOM-12); CHECK returnedQuantity <= shippedQuantity.
+  returnedQuantity Int                     @default(0)
+  /// Unidades já enviadas (ECOM-11); CHECK shippedQuantity <= quantity.
+  shippedQuantity  Int                     @default(0)
+  /// ECOM-15: categoria vigente do produto no momento da venda (variação herda a do pai), gravada por trigger
+  /// no INSERT e imutável. categoryCaptured=false identifica vendas anteriores ao registro (sem snapshot);
+  /// categoryCaptured=true com categoryId nulo é uma venda nova de produto sem categoria.
+  categoryId       String?
+  categoryCaptured Boolean                 @default(false)
+  /// Integridade de margem: o custo da linha era conhecido na venda (gravado por trigger no INSERT, imutável).
+  /// false = custo desconhecido; a margem dessa linha não é calculada como se o custo fosse zero.
+  unitCostKnown    Boolean                 @default(false)
+  /// ECOM-03: revisão de composição do kit vendida nesta linha (gravada por trigger no INSERT, imutável).
+  /// Reserva, envio, devolução e custo da linha usam esta revisão, nunca a composição atual.
+  kitRevisionId    String?
+  kitRevision      KitCompositionRevision? @relation(fields: [kitRevisionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  category         ProductCategory?        @relation(fields: [categoryId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  shipmentLines    ShipmentLine[]
+  org              Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder       SalesOrder              @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  returnLines      SalesReturnLine[]
+  product          InventoryProduct        @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([salesOrderId, productId])
+  @@unique([id, orgId])
+  @@index([orgId, productId])
+}
+
+/// Fornecedor (ECOM-05).
+model Supplier {
+  id             String            @id @default(uuid())
+  orgId          String
+  name           String
+  document       String?
+  email          String?
+  phone          String?
+  notes          String?
+  active         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  org            Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products       SupplierProduct[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([orgId, document])
+  @@unique([id, orgId])
+  @@index([orgId, active, name])
+}
+
+/// Vínculo fornecedor × SKU: vários fornecedores por produto, com código e prazo próprios.
+model SupplierProduct {
+  id            String           @id @default(uuid())
+  orgId         String
+  supplierId    String
+  productId     String
+  supplierSku   String?
+  leadTimeDays  Int?
+  lastCostCents Int?
+  updatedAt     DateTime         @updatedAt
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier      Supplier         @relation(fields: [supplierId, orgId], references: [id, orgId], onDelete: Cascade)
+  product       InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([supplierId, productId])
+  @@index([orgId, productId])
+}
+
+enum PurchaseOrderStatus {
+  OPEN
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELED
+}
+
+/// Ordem de compra (ECOM-05). Entradas no estoque só acontecem por recebimento.
+model PurchaseOrder {
+  id               String              @id @default(uuid())
+  orgId            String
+  supplierId       String
+  entryKey         String
+  status           PurchaseOrderStatus @default(OPEN)
+  currency         String
+  totalCents       Int
+  expectedAt       DateTime?
+  notes            String?
+  actorUserId      String
+  createdAt        DateTime            @default(now())
+  receivedAt       DateTime?
+  canceledAt       DateTime?
+  canceledByUserId String?
+  cancelReason     String?
+  org              Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  supplier         Supplier            @relation(fields: [supplierId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines            PurchaseOrderLine[]
+  receipts         PurchaseReceipt[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, status, createdAt])
+}
+
+model PurchaseOrderLine {
+  id               String                @id @default(uuid())
+  orgId            String
+  purchaseOrderId  String
+  productId        String
+  sku              String
+  name             String
+  quantityOrdered  Int
+  quantityReceived Int                   @default(0)
+  unitCostCents    Int
+  totalCents       Int
+  org              Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  purchaseOrder    PurchaseOrder         @relation(fields: [purchaseOrderId, orgId], references: [id, orgId], onDelete: Cascade)
+  product          InventoryProduct      @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+  receiptLines     PurchaseReceiptLine[]
+
+  @@unique([purchaseOrderId, productId])
+  @@unique([id, orgId])
+  @@index([orgId, productId])
+}
+
+/// Recebimento (parcial ou total) de uma ordem de compra. Idempotente por entryKey;
+/// a chave de acesso da NF-e, quando informada, é única por empresa (XML repetido não duplica entrada).
+model PurchaseReceipt {
+  id              String                @id @default(uuid())
+  orgId           String
+  purchaseOrderId String
+  entryKey        String
+  invoiceKey      String?
+  valueCents      Int
+  notes           String?
+  actorUserId     String
+  createdAt       DateTime              @default(now())
+  org             Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder         @relation(fields: [purchaseOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines           PurchaseReceiptLine[]
+  movements       StockMovement[]
+  costRevisions   ProductCostRevision[]
+
+  @@unique([orgId, entryKey])
+  @@unique([orgId, invoiceKey])
+  @@unique([id, orgId])
+  @@index([orgId, purchaseOrderId])
+}
+
+model PurchaseReceiptLine {
+  id        String            @id @default(uuid())
+  orgId     String
+  receiptId String
+  lineId    String
+  quantity  Int
+  org       Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  receipt   PurchaseReceipt   @relation(fields: [receiptId, orgId], references: [id, orgId], onDelete: Cascade)
+  line      PurchaseOrderLine @relation(fields: [lineId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([receiptId, lineId])
+}
+
+enum ReturnCondition {
+  SELLABLE
+  DAMAGED
+}
+
+/// Devolução de pedido expedido (ECOM-12). Estoque só retorna para itens vendáveis;
+/// o valor a restituir é registrado e o reembolso segue o fluxo financeiro existente.
+model SalesReturn {
+  id           String            @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  reason       String
+  creditCents  Int
+  currency     String
+  actorUserId  String
+  createdAt    DateTime          @default(now())
+  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder        @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        SalesReturnLine[]
+  movements    StockMovement[]
+  posRefunds   PosRefund[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, salesOrderId])
+  @@index([orgId, createdAt])
+}
+
+model SalesReturnLine {
+  id          String           @id @default(uuid())
+  orgId       String
+  returnId    String
+  orderLineId String
+  productId   String
+  quantity    Int
+  condition   ReturnCondition
+  creditCents Int
+  org         Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesReturn SalesReturn      @relation(fields: [returnId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine   SalesOrderLine   @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+  product     InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([returnId, orderLineId, condition])
+  @@index([orgId, productId])
+}
+
+enum StockBucket {
+  SELLABLE
+  DAMAGED
+}
+
+enum StockAdjustmentKind {
+  COUNT
+  MARK_DAMAGED
+  RESTORE
+  WRITE_OFF
+}
+
+/// Ajuste de estoque (ECOM-04): contagem/inventário, marcação de avaria, recuperação e baixa de avariados.
+/// Cada linha registra saldo anterior e novo; as movimentações correspondentes ficam em StockMovement.
+model StockAdjustment {
+  id          String                @id @default(uuid())
+  orgId       String
+  entryKey    String
+  kind        StockAdjustmentKind
+  reason      String
+  /// SHA-256 do conteúdo da requisição: reenvio com a mesma chave e outro conteúdo é recusado.
+  requestHash String
+  actorUserId String
+  createdAt   DateTime              @default(now())
+  org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  lines       StockAdjustmentLine[]
+  movements   StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, createdAt])
+}
+
+model StockAdjustmentLine {
+  id               String           @id @default(uuid())
+  orgId            String
+  adjustmentId     String
+  productId        String
+  bucket           StockBucket
+  previousQuantity Int
+  newQuantity      Int
+  org              Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  adjustment       StockAdjustment  @relation(fields: [adjustmentId, orgId], references: [id, orgId], onDelete: Cascade)
+  product          InventoryProduct @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([adjustmentId, productId, bucket])
+  @@index([orgId, productId])
+}
+
+/// Importação de produtos por CSV (ECOM-02). Idempotente por entryKey + hash do arquivo; nunca importa saldos.
+model ProductImport {
+  id             String       @id @default(uuid())
+  orgId          String
+  entryKey       String
+  requestHash    String
+  rowCount       Int
+  createdCount   Int
+  unchangedCount Int
+  actorUserId    String
+  createdAt      DateTime     @default(now())
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, createdAt])
+}
+
+/// Envio (ECOM-11): expedição parcial ou total de um pedido de venda. Consome a parte correspondente
+/// das reservas existentes; idempotente por entryKey + hash do conteúdo.
+model Shipment {
+  id           String          @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  carrier      String?
+  trackingCode String?
+  notes        String?
+  actorUserId  String
+  shippedAt    DateTime        @default(now())
+  org          Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder      @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        ShipmentLine[]
+  movements    StockMovement[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, shippedAt])
+  @@index([orgId, salesOrderId])
+}
+
+model ShipmentLine {
+  id          String         @id @default(uuid())
+  orgId       String
+  shipmentId  String
+  orderLineId String
+  quantity    Int
+  org         Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  shipment    Shipment       @relation(fields: [shipmentId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine   SalesOrderLine @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([shipmentId, orderLineId])
+  @@index([orgId, orderLineId])
+}
+
+/// ECOM-06 — origem de uma revisão de preço de venda.
+/// ECOM-03 — origem de uma revisão de composição de kit.
+enum KitCompositionSource {
+  BASELINE
+  CREATED
+  EDIT
+}
+
+/// ECOM-03 — histórico imutável da composição dos kits. A revisão vigente é a de maior versão; InventoryKitComponent
+/// é a cópia materializada dela (verificada no commit por constraint trigger). Vigência carimbada pelo banco.
+model KitCompositionRevision {
+  id              String                            @id @default(uuid())
+  orgId           String
+  kitId           String
+  version         Int
+  source          KitCompositionSource
+  /// Idempotência das edições (nulo em baseline e criação).
+  entryKey        String?
+  requestHash     String?
+  reason          String?
+  actorUserId     String?
+  effectiveAt     DateTime                          @default(now())
+  createdAt       DateTime                          @default(now())
+  org             Organization                      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kit             InventoryProduct                  @relation(fields: [kitId, orgId], references: [id, orgId], onDelete: Restrict)
+  components      KitCompositionRevisionComponent[]
+  salesOrderLines SalesOrderLine[]
+
+  @@unique([kitId, version])
+  @@unique([id, orgId])
+  @@unique([orgId, entryKey])
+  @@index([orgId, kitId, effectiveAt])
+}
+
+model KitCompositionRevisionComponent {
+  orgId       String
+  revisionId  String
+  componentId String
+  quantity    Int
+  org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  revision    KitCompositionRevision @relation(fields: [revisionId, orgId], references: [id, orgId], onDelete: Restrict)
+  component   InventoryProduct       @relation(fields: [componentId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@id([revisionId, componentId])
+  @@index([orgId, componentId])
+}
+
+enum ProductPriceSource {
+  BASELINE
+  CREATED
+  IMPORTED
+  VARIANTS
+  MANUAL_EDIT
+}
+
+/// ECOM-06 — histórico de preço de venda (somente inserção, vigência = momento da gravação, sem retroatividade
+/// nem agendamento). O preço vigente em uma data é o da última revisão com effectiveAt <= data.
+model ProductPriceRevision {
+  id                 String             @id @default(uuid())
+  /// Ordem monotônica de gravação (desempate dentro da mesma transação).
+  sequence           Int                @default(autoincrement())
+  orgId              String
+  productId          String
+  priceCents         Int
+  previousPriceCents Int?
+  source             ProductPriceSource
+  actorUserId        String?
+  reason             String?
+  effectiveAt        DateTime           @default(now())
+  createdAt          DateTime           @default(now())
+  org                Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product            InventoryProduct   @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Cascade)
+
+  @@unique([sequence])
+  @@index([orgId, productId, effectiveAt])
+}
+
+enum ProductCostSource {
+  BASELINE
+  CREATED
+  IMPORTED
+  RECEIPT
+  MANUAL_EDIT
+}
+
+/// ECOM-06 — histórico de custo com vigência (somente inserção). O custo vigente em uma data é o da última
+/// revisão com effectiveAt <= data. Vendas preservam a margem pelo custo gravado na linha do pedido.
+model ProductCostRevision {
+  id                String            @id @default(uuid())
+  /// Ordem monotônica de gravação (desempate dentro da mesma transação).
+  sequence          Int               @default(autoincrement())
+  orgId             String
+  productId         String
+  costCents         Int
+  previousCostCents Int?
+  source            ProductCostSource
+  purchaseReceiptId String?
+  actorUserId       String?
+  reason            String?
+  effectiveAt       DateTime          @default(now())
+  createdAt         DateTime          @default(now())
+  org               Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product           InventoryProduct  @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Cascade)
+  purchaseReceipt   PurchaseReceipt?  @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([sequence])
+  @@index([orgId, productId, effectiveAt])
+  @@index([purchaseReceiptId, orgId])
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementKind {
+  SUPPLY
+  WITHDRAWAL
+  /// ADR 0005 fase 1: estorno compensatório de um suprimento ou sangria (nunca edição/exclusão).
+  REVERSAL
+}
+
+enum PosRefundStatus {
+  /// Pix, cartão, transferência e outros: aguardando confirmação manual (conciliação manual).
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CANCELED
+}
+
+/// ECOM-20 — sessão de caixa do PDV: uma aberta por operador; fechamento com contagem e diferença gravadas e imutáveis.
+model CashRegisterSession {
+  id                String            @id @default(uuid())
+  orgId             String
+  operatorUserId    String
+  status            CashSessionStatus @default(OPEN)
+  currency          String
+  openingCashCents  Int
+  openEntryKey      String
+  openingNotes      String?
+  openedAt          DateTime          @default(now())
+  closedAt          DateTime?
+  closedByUserId    String?
+  expectedCashCents Int?
+  countedCashCents  Int?
+  differenceCents   Int?
+  closingNotes      String?
+  org               Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  movements         CashMovement[]
+  payments          PosPayment[]
+  salesOrders       SalesOrder[]
+  refunds           PosRefund[]
+
+  @@unique([orgId, openEntryKey])
+  @@unique([id, orgId])
+  @@index([orgId, openedAt])
+  @@index([orgId, operatorUserId, status])
+}
+
+/// ECOM-20 — suprimento e sangria da sessão de caixa (imutáveis; somente com a sessão aberta).
+model CashMovement {
+  id                 String              @id @default(uuid())
+  orgId              String
+  sessionId          String
+  kind               CashMovementKind
+  amountCents        Int
+  reason             String
+  actorUserId        String
+  entryKey           String
+  requestHash        String
+  createdAt          DateTime            @default(now())
+  /// ADR 0005 fase 1: lançamento estornado por este (kind = REVERSAL); no máximo um estorno por lançamento.
+  reversesMovementId String?
+  reverses           CashMovement?       @relation("CashMovementReversal", fields: [reversesMovementId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  reversedBy         CashMovement?       @relation("CashMovementReversal")
+  org                Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  session            CashRegisterSession @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@unique([reversesMovementId, orgId])
+  @@index([orgId, sessionId])
+}
+
+/// ECOM-20 — formas de pagamento de uma venda do PDV (soma = total do pedido, verificada no banco). Imutáveis.
+model PosPayment {
+  id            String              @id @default(uuid())
+  orgId         String
+  sessionId     String
+  salesOrderId  String
+  method        PaymentMethod
+  amountCents   Int
+  /// Dinheiro entregue pelo cliente (somente CASH); troco = entregue − valor.
+  tenderedCents Int?
+  changeCents   Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  session       CashRegisterSession @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  salesOrder    SalesOrder          @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([orgId, sessionId])
+  @@index([salesOrderId, orgId])
+}
+
+/// ADR 0005 fase 1 — reembolso compensatório de venda do PDV, sempre ligado a uma devolução registrada. Imutável; o
+/// único passo permitido é PENDING_CONFIRMATION → CONFIRMED | CANCELED (Pix/cartão: conciliação manual).
+model PosRefund {
+  id                 String               @id @default(uuid())
+  orgId              String
+  salesOrderId       String
+  salesReturnId      String
+  /// Somente dinheiro: sessão de caixa aberta de onde o dinheiro sai.
+  sessionId          String?
+  method             PaymentMethod
+  amountCents        Int
+  status             PosRefundStatus
+  reason             String
+  entryKey           String
+  requestHash        String
+  authorizedByUserId String
+  createdAt          DateTime             @default(now())
+  confirmedAt        DateTime?
+  confirmedByUserId  String?
+  confirmationRef    String?
+  canceledAt         DateTime?
+  canceledByUserId   String?
+  cancelReason       String?
+  org                Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder         SalesOrder           @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  salesReturn        SalesReturn          @relation(fields: [salesReturnId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+  session            CashRegisterSession? @relation(fields: [sessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, salesOrderId])
+  @@index([orgId, status, createdAt])
+  @@index([orgId, sessionId])
+}
+
+enum ReceiptOrigin {
+  CHARGES
+  POS
+}
+
+enum ReceiptSourceType {
+  /// Payment (quitação de Charge).
+  CHARGE_PAYMENT
+  /// PaymentRefund (estorno confirmado pelo provedor) — débito em refundedAt.
+  CHARGE_REFUND
+  /// PaymentRefund revertido — crédito em reversedAt.
+  CHARGE_REFUND_REVERSAL
+  /// PosPayment (recebimento no caixa).
+  POS_PAYMENT
+  /// PosRefund confirmado (dinheiro na hora; demais formas na confirmação manual).
+  POS_REFUND
+}
+
+enum ReceiptEntryKind {
+  RECEIPT
+  REFUND
+  REFUND_REVERSAL
+}
+
+enum ReceiptRecordedVia {
+  LIVE
+  BACKFILL
+}
+
+enum ReceiptSettlementStatus {
+  ACTIVE
+  VOIDED
+}
+
+enum LedgerKpiSource {
+  LEGACY
+  LEDGER
+}
+
+/// ADR 0005 fase 2 — razão único de recebimentos. Uma entrada imutável por documento de origem (único), gravada na
+/// mesma transação do documento por trigger (ou por backfill verificado). Valores sempre positivos; o sinal vem do tipo.
+model FinancialReceiptEntry {
+  id            String              @id @default(uuid())
+  orgId         String
+  origin        ReceiptOrigin
+  sourceType    ReceiptSourceType
+  sourceId      String
+  kind          ReceiptEntryKind
+  method        PaymentMethod
+  amountCents   Int
+  currency      String
+  occurredAt    DateTime
+  recordedAt    DateTime            @default(now())
+  recordedVia   ReceiptRecordedVia
+  chargeId      String?
+  salesOrderId  String?
+  cashSessionId String?
+  org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  settlements   ReceiptSettlement[]
+
+  @@unique([orgId, sourceType, sourceId])
+  @@unique([id, orgId])
+  @@index([orgId, occurredAt])
+  @@index([orgId, origin, kind, occurredAt])
+}
+
+/// ADR 0005 fase 2 — liquidação manual de recebimento Pix/cartão/transferência/outro: taxa e valor líquido creditado.
+/// Imutável; correção por anulação (ACTIVE → VOIDED, uma vez) e nova liquidação. No máximo uma ativa por entrada.
+/// §31 — limites (em dias) dos alertas financeiros da empresa. Sem linha = padrão (7 dias para liquidação, 3 para reembolso pendente).
+model FinancialAlertSetting {
+  orgId                 String       @id
+  settlementOverdueDays Int          @default(7)
+  pendingRefundDays     Int          @default(3)
+  updatedAt             DateTime     @default(now()) @updatedAt
+  updatedByUserId       String
+  org                   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// §32 (AUD-24) — relatório financeiro periódico por empresa (frequência, horário local, conteúdo). Só configuração.
+model FinancialReportSchedule {
+  orgId              String                     @id
+  enabled            Boolean                    @default(false)
+  frequency          String                     @default("WEEKLY")
+  hourLocal          Int                        @default(8)
+  weekday            Int?
+  monthDay           Int?
+  includeSummary     Boolean                    @default(true)
+  includeAlerts      Boolean                    @default(true)
+  includeDiagnostics Boolean                    @default(true)
+  skipWhenEmpty      Boolean                    @default(false)
+  activeSince        DateTime?
+  updatedAt          DateTime                   @default(now()) @updatedAt
+  updatedByUserId    String
+  org                Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  recipients         FinancialReportRecipient[]
+}
+
+/// §32 — destinatários (ADMIN/MANAGER ativos da própria empresa) e preferências de canal por pessoa.
+model FinancialReportRecipient {
+  orgId           String
+  userId          String
+  inApp           Boolean                 @default(true)
+  email           Boolean                 @default(false)
+  immediateAlerts Boolean                 @default(true)
+  createdAt       DateTime                @default(now())
+  schedule        FinancialReportSchedule @relation(fields: [orgId], references: [orgId], onDelete: Cascade)
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, userId])
+  @@index([userId])
+}
+
+/// §32 — conteúdo congelado de cada relatório (um por período), para que reenvios e repetições sejam idênticos.
+model FinancialReportRun {
+  id          String                    @id @default(uuid())
+  orgId       String
+  periodKey   String
+  kind        String
+  periodStart DateTime?
+  periodEnd   DateTime?
+  content     Json
+  createdAt   DateTime                  @default(now())
+  org         Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries  FinancialReportDelivery[]
+
+  @@unique([orgId, periodKey])
+  @@index([orgId, createdAt])
+}
+
+/// §32 — registro de entrega por destinatário e canal (idempotente: no máximo um por período, pessoa e canal).
+model FinancialReportDelivery {
+  id             String             @id @default(uuid())
+  orgId          String
+  runId          String
+  userId         String
+  channel        String
+  status         String
+  notificationId String?
+  createdAt      DateTime           @default(now())
+  run            FinancialReportRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, userId, channel])
+  @@index([orgId, createdAt])
+}
+
+model ReceiptSettlement {
+  id             String                  @id @default(uuid())
+  orgId          String
+  entryId        String
+  grossCents     Int
+  feeCents       Int
+  netCents       Int
+  settledAt      DateTime
+  reference      String?
+  status         ReceiptSettlementStatus @default(ACTIVE)
+  entryKey       String
+  requestHash    String
+  actorUserId    String
+  createdAt      DateTime                @default(now())
+  voidedAt       DateTime?
+  voidedByUserId String?
+  voidReason     String?
+  org            Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  entry          FinancialReceiptEntry   @relation(fields: [entryId, orgId], references: [id, orgId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([orgId, entryKey])
+  @@index([orgId, settledAt])
+  @@index([orgId, entryId])
+}
+
+/// ADR 0005 fase 2 — fonte dos KPIs financeiros por empresa. Só muda para LEDGER com conciliação integral sem
+/// divergências (instantâneo guardado); volta para LEGACY a qualquer momento (rollback sem perda de dados).
+model FinancialLedgerSetting {
+  orgId                  String          @id
+  kpiSource              LedgerKpiSource @default(LEGACY)
+  switchedAt             DateTime        @default(now())
+  switchedByUserId       String
+  reconciliationSnapshot Json?
+  org                    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
 }

@@ -168,6 +168,70 @@ describe("customers output contracts", () => {
     });
   });
 
+  it("aceita o total gasto pela autoridade financeira, com outras moedas à parte (§30)", async () => {
+    const spending = { source: "LEGACY", currency: "BRL", reconciled: true, otherCurrencies: [{ currency: "USD", receivedCents: 7000, refundedCents: 0, netCents: 7000 }] };
+    respond({ success: true, data: { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: 800, spending } });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).resolves.toMatchObject({ totalSpentCents: 800, spending });
+  });
+
+  it("aceita o workspace redigido pela API para quem não lê o Financeiro (§37, G7)", async () => {
+    const redacted = { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: null, financialDataRestricted: true };
+    respond({ success: true, data: redacted });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).resolves.toEqual({ ...redacted, customer });
+  });
+
+  it.each([
+    ["financialDataRestricted false", { financialDataRestricted: false }],
+    ["total gasto textual", { totalSpentCents: "800" }],
+  ])("rejeita workspace com %s (§37)", async (_label, extra) => {
+    respond({ success: true, data: { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges: [], timeline: [], totalSpentCents: 0, ...extra } });
+    await expect(appRouter.createCaller(context).customers.workspace({ id: customerId })).rejects.toBeTruthy();
+  });
+
+  it("aceita o resumo operacional sem o valor vencido para quem não lê o Financeiro (§37)", async () => {
+    const item = operationalSummary.customers[0];
+    const redacted = {
+      ...operationalSummary,
+      financialDataRestricted: true,
+      customers: [{ ...item, breakdown: [...item.breakdown, { code: "HIGH_OVERDUE_AMOUNT", label: "Valor", description: "Valor em atraso", points: 25, value: null, threshold: null }], factors: { overdueCharges: 1, overdueAmountCents: null } }],
+    };
+    respond({ success: true, data: redacted });
+    await expect(appRouter.createCaller(context).customers.operationalSummary()).resolves.toEqual(redacted);
+  });
+
+  it("aceita cobranças com salesOrderId no workspace (formato real da API desde ECOM-13)", async () => {
+    // §29: o schema estrito recusava toda cobrança (a API sempre envia salesOrderId, nulo ou não) e o
+    // centro do cliente mostrava "Não foi possível carregar" para qualquer cliente com cobrança.
+    const charge = (salesOrderId: string | null) => ({
+      id: salesOrderId ? "a1b2c3d4-0000-4000-8000-000000000002" : "a1b2c3d4-0000-4000-8000-000000000001",
+      orgId,
+      customerId,
+      idempotencyKey: null,
+      serviceOrderId: null,
+      salesOrderId,
+      amountCents: 4321,
+      currency: "BRL",
+      status: "PAID",
+      dueDate: "2026-12-01T12:00:00.000Z",
+      paidAt: "2026-12-01T12:00:00.000Z",
+      canceledAt: null,
+      cancellationReason: null,
+      canceledByUserId: null,
+      notes: null,
+      createdAt: "2026-12-01T12:00:00.000Z",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+    });
+    const charges = [charge(null), charge("a1b2c3d4-0000-4000-8000-0000000000aa")];
+    respond({
+      success: true,
+      data: { customer: { ...customer, orgId }, appointments: [], serviceOrders: [], charges, timeline: [], totalSpentCents: 8642 },
+    });
+    const result = await appRouter.createCaller(context).customers.workspace({ id: customerId });
+    expect(result.totalSpentCents).toBe(8642);
+    expect(result.charges.map(c => c.salesOrderId)).toEqual([null, "a1b2c3d4-0000-4000-8000-0000000000aa"]);
+    expect(JSON.stringify(result)).not.toContain(orgId);
+  });
+
   it.each(SERVICE_ORDER_BILLING_TREATMENTS)(
     "aceita O.S. do workspace com billingTreatment %s sem expô-lo",
     async (treatment) => {

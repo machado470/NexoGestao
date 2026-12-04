@@ -320,7 +320,7 @@ export default function EditPersonModal({
             />
           </AppField>
 
-          <AppField label="Cargo / Papel" htmlFor="edit-person-role">
+          <AppField label="Função na equipe" htmlFor="edit-person-role">
             <AppInput
               id="edit-person-role"
               value={formData.role}

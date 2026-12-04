@@ -1,15 +1,21 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 
 type Theme = "light" | "dark";
 
-export function readStoredTheme(defaultTheme: Theme = "light"): Theme {
+function getStoredTheme(): Theme | null {
   try {
     const stored = globalThis.localStorage?.getItem("theme");
-    return stored === "dark" || stored === "light" ? stored : defaultTheme;
+    return stored === "dark" || stored === "light" ? stored : null;
   } catch {
-    return defaultTheme;
+    return null;
   }
 }
+
+export function readStoredTheme(defaultTheme: Theme = "light"): Theme {
+  return getStoredTheme() ?? defaultTheme;
+}
+
+const darkPreference = "(prefers-color-scheme: dark)";
 
 interface ThemeContextType {
   theme: Theme;
@@ -22,6 +28,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 interface ThemeProviderProps {
   children: React.ReactNode;
   defaultTheme?: Theme;
+  followSystem?: boolean;
   switchable?: boolean;
 }
 
@@ -29,26 +36,45 @@ export function ThemeProvider({
   children,
   defaultTheme = "light",
   switchable = true,
+  followSystem = false,
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() =>
-    switchable ? readStoredTheme(defaultTheme) : defaultTheme
+  const [storedTheme, setStoredTheme] = useState(getStoredTheme);
+  const [systemDark, setSystemDark] = useState(
+    () => followSystem && Boolean(globalThis.matchMedia?.(darkPreference).matches)
   );
+  const fallback = systemDark ? "dark" : defaultTheme;
+  const theme = switchable ? storedTheme ?? fallback : defaultTheme;
 
   useEffect(() => {
-    if (switchable) {
-      localStorage.setItem("theme", theme);
-    }
-  }, [theme, switchable]);
+    if (!followSystem || !globalThis.matchMedia) return;
 
-  useEffect(() => {
+    const query = globalThis.matchMedia(darkPreference);
+    const update = () => setSystemDark(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [followSystem]);
+
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
     root.classList.toggle("dark", theme === "dark");
+
+    return () => {
+      delete root.dataset.theme;
+      root.classList.remove("dark");
+    };
   }, [theme]);
 
   const toggleTheme = switchable
     ? () => {
-        setTheme(prev => (prev === "light" ? "dark" : "light"));
+        const nextTheme = theme === "light" ? "dark" : "light";
+        setStoredTheme(nextTheme);
+        try {
+          localStorage.setItem("theme", nextTheme);
+        } catch {
+          // The theme can still change for this session.
+        }
       }
     : undefined;
 

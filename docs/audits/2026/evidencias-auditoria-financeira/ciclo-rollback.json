@@ -1,0 +1,148 @@
+[
+ {
+  "step": "0-depois-da-migracao",
+  "entries": 311,
+  "status": "MATCHED",
+  "totals": {
+   "CHARGES": {
+    "legacy": {
+     "receivedCents": 485300,
+     "refundedCents": 9990
+    },
+    "ledger": {
+     "receivedCents": 485300,
+     "refundedCents": 9990
+    },
+    "matches": true
+   },
+   "POS": {
+    "legacy": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "ledger": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "matches": true
+   }
+  },
+  "issues": []
+ },
+ {
+  "step": "1-kpis-no-razao",
+  "source": "LEDGER"
+ },
+ {
+  "step": "2-rollback-aplicado",
+  "source": "LEGACY",
+  "entries": 311
+ },
+ {
+  "step": "3-pagamento-durante-rollback",
+  "entries": 311,
+  "status": "DIVERGED",
+  "totals": {
+   "CHARGES": {
+    "legacy": {
+     "receivedCents": 489621,
+     "refundedCents": 9990
+    },
+    "ledger": {
+     "receivedCents": 485300,
+     "refundedCents": 9990
+    },
+    "matches": false
+   },
+   "POS": {
+    "legacy": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "ledger": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "matches": true
+   }
+  },
+  "issues": [
+   "CHARGE_PAYMENT_WITHOUT_ENTRY:1"
+  ]
+ },
+ {
+  "step": "4-troca-para-razao-bloqueada",
+  "blocked": true,
+  "source": "LEGACY"
+ },
+ {
+  "step": "5-reativado",
+  "backfill": 1,
+  "entries": 312,
+  "status": "MATCHED",
+  "totals": {
+   "CHARGES": {
+    "legacy": {
+     "receivedCents": 489621,
+     "refundedCents": 9990
+    },
+    "ledger": {
+     "receivedCents": 489621,
+     "refundedCents": 9990
+    },
+    "matches": true
+   },
+   "POS": {
+    "legacy": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "ledger": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "matches": true
+   }
+  },
+  "issues": []
+ },
+ {
+  "step": "6-guardas-e-gatilhos-ativos",
+  "paymentUpdateBlocked": true,
+  "newEntry": "LIVE",
+  "status": "MATCHED",
+  "totals": {
+   "CHARGES": {
+    "legacy": {
+     "receivedCents": 490732,
+     "refundedCents": 9990
+    },
+    "ledger": {
+     "receivedCents": 490732,
+     "refundedCents": 9990
+    },
+    "matches": true
+   },
+   "POS": {
+    "legacy": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "ledger": {
+     "receivedCents": 23670,
+     "refundedCents": 15120
+    },
+    "matches": true
+   }
+  },
+  "issues": []
+ },
+ {
+  "step": "7-backfill-idempotente",
+  "inserted": 0
+ },
+ {
+  "step": "8-kpis-de-volta-ao-razao",
+  "source": "LEDGER"
+ }
+]

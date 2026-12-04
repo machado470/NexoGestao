@@ -19,6 +19,56 @@ import {
   expenseInput,
   expenseSchema,
   healthSchema,
+  salesOrderInput,
+  salesOrderChargeInput,
+  salesReturnInput,
+  costHistorySchema,
+  productUpdateInput,
+  shipmentInput,
+  pickingQueueSchema,
+  kitCostSchema,
+  kitCompositionSchema,
+  technicalSheetSchema,
+  kitCompositionPreviewSchema,
+  kitCompositionInput,
+  salesOrderEditInput,
+  salesOrderEditPreviewSchema,
+  stockAgingInput,
+  stockAgingSchema,
+  priceHistorySchema,
+  productCategoriesSchema,
+  productCategorySchema,
+  productCategoryUpdateInput,
+  productBrandsSchema,
+  productBrandSchema,
+  productBrandUpdateInput,
+  abcLegacyPolicy,
+  abcCategoryView,
+  categoryName,
+  productImportPreviewSchema,
+  productImportResultSchema,
+  variantGenerationInput,
+  restockSchema,
+  commercialInsightsSchema,
+  stockCountInput,
+  stockDamageInput,
+  stockAdjustmentSchema,
+  salesMonitorSchema,
+  supplierInput,
+  supplierSchema,
+  suppliersSchema,
+  supplierProductInput,
+  purchaseStatus,
+  purchaseOrderInput,
+  purchaseOrderSchema,
+  purchaseOrdersSchema,
+  purchaseReceiptInput,
+  salesOrderSchema,
+  salesOrdersSchema,
+  salesOrderStatus,
+  abcMetric,
+  abcDimension,
+  abcSchema,
 } from "../../shared/commerce";
 async function read(ctx: any, path: string) {
   return unwrapNexoApiResponse(
@@ -33,19 +83,28 @@ async function write(ctx: any, path: string, input: unknown) {
     })
   );
 }
+/** ECOM-18: only validated filters are forwarded (never an orgId). */
+function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
+  const params = new URLSearchParams({ days: String(input.days), status: input.status, sort: input.sort, class: input.class });
+  if (input.categoryId) params.set("categoryId", input.categoryId);
+  if (input.brandId) params.set("brandId", input.brandId);
+  return params.toString();
+}
 export const commerceRouter = router({
   products: adminProcedure
     .input(
       z.object({
         page: z.number().int().positive().default(1),
         q: z.string().trim().max(120).default(""),
+        // ECOM-01: includes subcategories (and variants that inherit the parent's category).
+        categoryId: z.string().uuid().optional(),
       })
     )
     .query(async ({ ctx, input }) =>
       productsSchema.parse(
         await read(
           ctx,
-          `products?page=${input.page}&q=${encodeURIComponent(input.q)}`
+          `products?page=${input.page}&q=${encodeURIComponent(input.q)}${input.categoryId ? `&categoryId=${input.categoryId}` : ""}`
         )
       )
     ),
@@ -121,4 +180,329 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input }) =>
       expenseSchema.parse(await write(ctx, "expenses", input))
     ),
+  salesOrders: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        status: salesOrderStatus.optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      salesOrdersSchema.parse(
+        await read(
+          ctx,
+          `sales-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
+        )
+      )
+    ),
+  salesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await read(ctx, `sales-orders/${input.id}`))
+    ),
+  createSalesOrder: adminProcedure
+    .input(salesOrderInput)
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await write(ctx, "sales-orders", input))
+    ),
+  fulfillSalesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${input.id}/fulfill`, {}))
+    ),
+  chargeSalesOrder: adminProcedure
+    .input(salesOrderChargeInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/charge`, input))
+    ),
+  returnSalesOrder: adminProcedure
+    .input(salesReturnInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/returns`, input))
+    ),
+  suppliers: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        q: z.string().trim().max(120).default(""),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      suppliersSchema.parse(
+        await read(ctx, `suppliers?page=${input.page}&q=${encodeURIComponent(input.q)}`)
+      )
+    ),
+  createSupplier: adminProcedure
+    .input(supplierInput)
+    .mutation(async ({ ctx, input }) =>
+      supplierSchema.parse(await write(ctx, "suppliers", input))
+    ),
+  linkSupplierProduct: adminProcedure
+    .input(supplierProductInput)
+    .mutation(async ({ ctx, input: { supplierId, ...input } }) =>
+      z
+        .object({ id: z.string().uuid() })
+        .parse(await write(ctx, `suppliers/${supplierId}/products`, input))
+    ),
+  purchaseOrders: adminProcedure
+    .input(
+      z.object({
+        page: z.number().int().positive().max(100000).default(1),
+        status: purchaseStatus.optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      purchaseOrdersSchema.parse(
+        await read(
+          ctx,
+          `purchase-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
+        )
+      )
+    ),
+  purchaseOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(await read(ctx, `purchase-orders/${input.id}`))
+    ),
+  createPurchaseOrder: adminProcedure
+    .input(purchaseOrderInput)
+    .mutation(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(await write(ctx, "purchase-orders", input))
+    ),
+  receivePurchase: adminProcedure
+    .input(purchaseReceiptInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      purchaseOrderSchema.parse(await write(ctx, `purchase-orders/${id}/receipts`, input))
+    ),
+  cancelPurchase: adminProcedure
+    .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) =>
+      purchaseOrderSchema.parse(
+        await write(ctx, `purchase-orders/${input.id}/cancel`, { reason: input.reason })
+      )
+    ),
+  cancelSalesOrder: adminProcedure
+    .input(z.object({ id: z.string().uuid(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) =>
+      salesOrderSchema.parse(
+        await write(ctx, `sales-orders/${input.id}/cancel`, { reason: input.reason })
+      )
+    ),
+  salesMonitor: adminProcedure.query(async ({ ctx }) =>
+    salesMonitorSchema.parse(await read(ctx, "sales-monitor"))
+  ),
+  stockAdjustments: adminProcedure.query(async ({ ctx }) =>
+    z.array(stockAdjustmentSchema).parse(await read(ctx, "stock-adjustments"))
+  ),
+  countStock: adminProcedure
+    .input(stockCountInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-counts", input))
+    ),
+  adjustDamagedStock: adminProcedure
+    .input(stockDamageInput)
+    .mutation(async ({ ctx, input }) =>
+      stockAdjustmentSchema.parse(await write(ctx, "stock-damage", input))
+    ),
+  insights: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      commercialInsightsSchema.parse(
+        await read(ctx, `insights${input.month ? `?month=${input.month}` : ""}`)
+      )
+    ),
+  restock: adminProcedure
+    .input(
+      z.object({
+        windowDays: z.number().int().min(7).max(180).default(30),
+        reviewDays: z.number().int().min(0).max(90).default(7),
+      })
+    )
+    .query(async ({ ctx, input }) =>
+      restockSchema.parse(
+        await read(ctx, `restock?windowDays=${input.windowDays}&reviewDays=${input.reviewDays}`)
+      )
+    ),
+  previewProductImport: adminProcedure
+    .input(z.object({ csv: z.string().min(1).max(256 * 1024) }))
+    .mutation(async ({ ctx, input }) =>
+      productImportPreviewSchema.parse(await write(ctx, "products/import/preview", input))
+    ),
+  applyProductImport: adminProcedure
+    .input(
+      z.object({
+        csv: z.string().min(1).max(256 * 1024),
+        entryKey: z.string().min(8).max(100),
+        expectedCurrency: z.string().regex(/^[A-Z]{3}$/),
+        previewHash: z.string().regex(/^[a-f0-9]{64}$/),
+      })
+    )
+    .mutation(async ({ ctx, input }) =>
+      productImportResultSchema.parse(await write(ctx, "products/import", input))
+    ),
+  exportProducts: adminProcedure.query(async ({ ctx }) =>
+    z.object({ filename: z.literal("produtos.csv"), csv: z.string() }).parse(await read(ctx, "products/export"))
+  ),
+  generateVariants: adminProcedure
+    .input(variantGenerationInput)
+    .mutation(async ({ ctx, input: { parentId, ...input } }) =>
+      z
+        .object({ parentId: z.string().uuid(), created: z.array(z.string()), unchanged: z.array(z.string()) })
+        .parse(await write(ctx, `products/${encodeURIComponent(parentId)}/variants`, input))
+    ),
+  productCategories: adminProcedure.query(async ({ ctx }) =>
+    productCategoriesSchema.parse(await read(ctx, "product-categories"))
+  ),
+  createProductCategory: adminProcedure
+    .input(z.object({ name: categoryName, parentId: z.string().uuid().optional() }))
+    .mutation(async ({ ctx, input }) =>
+      productCategorySchema.omit({ productCount: true, path: true, depth: true }).parse(await write(ctx, "product-categories", input))
+    ),
+  updateProductCategory: adminProcedure
+    .input(productCategoryUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productCategorySchema
+        .omit({ productCount: true, path: true, depth: true })
+        .parse(await write(ctx, `product-categories/${encodeURIComponent(id)}/edit`, input))
+    ),
+  productBrands: adminProcedure.query(async ({ ctx }) => productBrandsSchema.parse(await read(ctx, "product-brands"))),
+  createProductBrand: adminProcedure
+    .input(z.object({ name: categoryName }))
+    .mutation(async ({ ctx, input }) => productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, "product-brands", input))),
+  updateProductBrand: adminProcedure
+    .input(productBrandUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
+    ),
+  pickingQueue: adminProcedure.query(async ({ ctx }) =>
+    pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
+  ),
+  shipSalesOrder: adminProcedure
+    .input(shipmentInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
+    ),
+  updateProduct: adminProcedure
+    .input(productUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, input))
+    ),
+  priceHistory: adminProcedure
+    .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))
+    .query(async ({ ctx, input }) =>
+      priceHistorySchema.parse(
+        await read(ctx, `products/${encodeURIComponent(input.productId)}/prices${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`)
+      )
+    ),
+  stockAging: adminProcedure.input(stockAgingInput).query(async ({ ctx, input }) =>
+    stockAgingSchema.parse(await read(ctx, `stock-aging?${stockAgingParams(input)}`))
+  ),
+  exportStockAging: adminProcedure.input(stockAgingInput).query(async ({ ctx, input }) =>
+    z
+      .object({ filename: z.string().regex(/^estoque-parado-(30|60|90|180)d\.csv$/), csv: z.string() })
+      .parse(await read(ctx, `stock-aging/export?${stockAgingParams(input)}`))
+  ),
+  previewSalesOrderEdit: adminProcedure
+    .input(salesOrderEditInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderEditPreviewSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit/preview`, input))
+    ),
+  editSalesOrder: adminProcedure
+    .input(salesOrderEditInput.extend({ entryKey: z.string().min(8).max(100) }))
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${encodeURIComponent(id)}/edit`, input))
+    ),
+  kitCost: adminProcedure
+    .input(z.object({ kitId: z.string().uuid(), at: z.string().datetime().optional() }))
+    .query(async ({ ctx, input }) =>
+      kitCostSchema.parse(
+        await read(ctx, `products/${encodeURIComponent(input.kitId)}/kit-cost${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`)
+      )
+    ),
+  technicalSheet: adminProcedure
+    .input(z.object({ productId: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      technicalSheetSchema.parse(await read(ctx, `products/${encodeURIComponent(input.productId)}/technical-sheet`))
+    ),
+  kitComposition: adminProcedure
+    .input(z.object({ kitId: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      kitCompositionSchema.parse(await read(ctx, `products/${encodeURIComponent(input.kitId)}/composition`))
+    ),
+  previewKitComposition: adminProcedure
+    .input(kitCompositionInput)
+    .mutation(async ({ ctx, input: { kitId, ...input } }) =>
+      kitCompositionPreviewSchema.parse(await write(ctx, `products/${encodeURIComponent(kitId)}/composition/preview`, input))
+    ),
+  editKitComposition: adminProcedure
+    .input(
+      kitCompositionInput.extend({
+        entryKey: z.string().min(8).max(100),
+        reason: z.string().trim().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input: { kitId, ...input } }) =>
+      kitCompositionSchema.parse(await write(ctx, `products/${encodeURIComponent(kitId)}/composition`, input))
+    ),
+  costHistory: adminProcedure
+    .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))
+    .query(async ({ ctx, input }) =>
+      costHistorySchema.parse(
+        await read(
+          ctx,
+          `products/${encodeURIComponent(input.productId)}/costs${input.at ? `?at=${encodeURIComponent(input.at)}` : ""}`
+        )
+      )
+    ),
+  exportSalesAbc: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+        metric: abcMetric.default("revenue"),
+        dimension: abcDimension.default("product"),
+        legacyPolicy: abcLegacyPolicy.default("current"),
+        categoryView: abcCategoryView.default("analytic"),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
+      if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
+      // The tree view exists only by category; never forwarded for other dimensions.
+      if (input.dimension === "category" && input.categoryView === "tree") params.set("categoryView", "tree");
+      if (input.month) params.set("month", input.month);
+      return z
+        .object({ filename: z.string().regex(/^curva-abc-(clientes-|categorias-|categorias-arvore-)?\d{4}-\d{2}-(revenue|quantity|margin)\.csv$/), csv: z.string() })
+        .parse(await read(ctx, `sales-orders/abc/export?${params}`));
+    }),
+  salesAbc: adminProcedure
+    .input(
+      z.object({
+        month: z
+          .string()
+          .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+        metric: abcMetric.default("revenue"),
+        dimension: abcDimension.default("product"),
+        legacyPolicy: abcLegacyPolicy.default("current"),
+        categoryView: abcCategoryView.default("analytic"),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const params = new URLSearchParams({ metric: input.metric, dimension: input.dimension });
+      if (input.dimension === "category") params.set("legacyPolicy", input.legacyPolicy);
+      // The tree view exists only by category; never forwarded for other dimensions.
+      if (input.dimension === "category" && input.categoryView === "tree") params.set("categoryView", "tree");
+      if (input.month) params.set("month", input.month);
+      return abcSchema.parse(await read(ctx, `sales-orders/abc?${params}`));
+    }),
 });

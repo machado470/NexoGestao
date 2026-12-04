@@ -13,7 +13,7 @@ export class OrganizationSettingsController {
   constructor(private readonly organizationSettingsService: OrganizationSettingsService) {}
 
   @Get('display-preferences')
-  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'OPERADOR', 'FINANCEIRO', 'CONTRACTOR')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR')
   async getDisplayPreferences(@Request() req) {
     return this.organizationSettingsService.getDisplayPreferences(req.user.orgId);
   }
@@ -32,6 +32,9 @@ export class OrganizationSettingsController {
   @Patch()
   async updateSettings(@Request() req, @Body() updateOrganizationSettingsDto: UpdateOrganizationSettingsDto) {
     const orgId = req.user.orgId;
-    return this.organizationSettingsService.updateOrganizationSettings(orgId, updateOrganizationSettingsDto);
+    return this.organizationSettingsService.updateOrganizationSettings(orgId, updateOrganizationSettingsDto, {
+      userId: req.user.userId ?? null,
+      personId: req.user.personId ?? null,
+    });
   }
 }
