@@ -238,7 +238,7 @@ export function CreateAppointmentModal({
       open={isOpen}
       onOpenChange={nextOpen => (!nextOpen ? handleClose() : undefined)}
       title="Novo Agendamento"
-      description={localeReady ? `Crie o agendamento com horários em ${timezone}.` : "Aguarde a confirmação do fuso da empresa para salvar."}
+      description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
       closeBlocked={createAppointment.isPending}
       footer={
         <>

@@ -19,6 +19,7 @@ import { ConsentBanner } from "@/components/ConsentBanner";
 import { AppBootstrapGuard, type AppBootstrapState } from "./components/AppBootstrapGuard";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { AppLayout } from "./components/AppLayout";
+import { OrganizationLocaleProvider } from "./contexts/OrganizationLocaleContext";
 import { AppStartupFrame } from "./components/AppStartupFrame";
 import { PublicLayout } from "./components/PublicLayout";
 import { AuthLayout } from "./components/AuthLayout";
@@ -46,6 +47,8 @@ import RegisterPage from "./pages/Register";
 const Login = lazy(() => import("./pages/Login"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const AppointmentsPage = lazy(() => import("./pages/AppointmentsPage"));
+const AssignedServiceOrdersPage = lazy(() => import("./pages/AssignedServiceOrdersPage"));
+const assignedOrdersPath = "/service-orders/assigned";
 const ServiceOrdersPage = lazy(() => import("./pages/ServiceOrdersPage"));
 const PeoplePage = lazy(() => import("./pages/PeoplePage"));
 const GovernancePage = lazy(() => import("./pages/GovernancePage"));
@@ -54,6 +57,12 @@ const QuoteApprovalPage = lazy(() => import("./pages/QuoteApprovalPage"));
 const ServiceCatalogPage = lazy(() => import("./pages/ServiceCatalogPage"));
 const InventoryPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.InventoryPage })));
 const FiscalPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FiscalPage })));
+const CommercialInsightsPage = lazy(() => import("./pages/CommercialInsightsPage").then(m => ({ default: m.CommercialInsightsPage })));
+const PickingPage = lazy(() => import("./pages/PickingPage").then(m => ({ default: m.PickingPage })));
+const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
+const FinancialLedgerPage = lazy(() => import("./pages/FinancialLedgerPage").then(m => ({ default: m.FinancialLedgerPage })));
+const PosPage = lazy(() => import("./pages/PosPage").then(m => ({ default: m.PosPage })));
+const SalesOrdersPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.SalesOrdersPage })));
 const FinancialHealthPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FinancialHealthPage })));
 const ServiceAcceptancePage = lazy(() => import('./pages/ServiceAcceptancePage'));
 const FinancesPage = lazy(() => import("./pages/FinancesPage"));
@@ -308,6 +317,7 @@ function ProtectedRoute({
 
   const requiresOnboarding = getRequiresOnboarding(payload);
   const authBranch = resolveProtectedRouteAuthBranch(authState);
+  const contractorRedirect = role === "CONTRACTOR" && !requiredRoles?.includes("CONTRACTOR");
 
   useEffect(() => {
     if (authBranch === "pending_bootstrap") return;
@@ -317,6 +327,11 @@ function ProtectedRoute({
       // eslint-disable-next-line no-console
       console.info("[ROUTER] protected_route_redirect", { from: location, to: "login" });
       navigate(buildLoginRedirectPath(location), { replace: true });
+      return;
+    }
+
+    if (contractorRedirect) {
+      navigate(assignedOrdersPath, { replace: true });
       return;
     }
 
@@ -334,6 +349,7 @@ function ProtectedRoute({
     }
   }, [
     authBranch,
+    contractorRedirect,
     location,
     navigate,
     onboardingOnly,
@@ -363,6 +379,8 @@ function ProtectedRoute({
       <RedirectingScreen message="Sua sessão não está ativa. Você será enviado para o login." />
     );
   }
+
+  if (contractorRedirect) return <RedirectingScreen message="Abrindo suas ordens de serviço." />;
 
   if (requireCompletedOnboarding && requiresOnboarding) {
     return (
@@ -546,6 +564,17 @@ const AppointmentsRoute = lazyProtectedPage(AppointmentsPage, {
   requireCompletedOnboarding: true,
 });
 
+function AssignedServiceOrdersContent() {
+  return (
+    <OrganizationLocaleProvider>
+      <LazyPage component={AssignedServiceOrdersPage} fallback={<FullScreenLoader />} />
+    </OrganizationLocaleProvider>
+  );
+}
+
+function AssignedServiceOrdersRoute() {
+  return <ProtectedRoute component={AssignedServiceOrdersContent} requiredRoles={["CONTRACTOR"]} />;
+}
 const ServiceOrdersRoute = lazyProtectedPage(ServiceOrdersPage, {
   permissions: ["orders:read"],
   requireCompletedOnboarding: true,
@@ -554,6 +583,12 @@ const ServiceOrdersRoute = lazyProtectedPage(ServiceOrdersPage, {
 const QuotesRoute = lazyProtectedPage(QuotesPage, { permissions: ["catalog:read"], requireCompletedOnboarding: true });
 const ServiceCatalogRoute = lazyProtectedPage(ServiceCatalogPage, { permissions: ["catalog:read"], requireCompletedOnboarding: true });
 const InventoryRoute = lazyProtectedPage(InventoryPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const CommercialInsightsRoute = lazyProtectedPage(CommercialInsightsPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const PickingRoute = lazyProtectedPage(PickingPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const PurchasesRoute = lazyProtectedPage(PurchasesPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
+const FinancialLedgerRoute = lazyProtectedPage(FinancialLedgerPage, { permissions: ["finance:read"], requireCompletedOnboarding: true });
+const PosRoute = lazyProtectedPage(PosPage, { permissions: ["pos:operate"], requireCompletedOnboarding: true });
+const SalesOrdersRoute = lazyProtectedPage(SalesOrdersPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const FiscalRoute = lazyProtectedPage(FiscalPage, { permissions: ["fiscal:manage"], requireCompletedOnboarding: true });
 const FinancialHealthRoute = lazyProtectedPage(FinancialHealthPage, { permissions: ["financial-health:read"], requireCompletedOnboarding: true });
 const FinancesRoute = lazyProtectedPage(FinancesPage, {
@@ -655,8 +690,9 @@ function Router() {
       "/customers",
       "/appointments",
       "/service-orders",
-      "/quotes", "/service-catalog", "/inventory", "/fiscal", "/financial-health",
+      "/quotes", "/service-catalog", "/inventory", "/pos", "/sales-orders", "/picking", "/purchases", "/commercial-insights", "/fiscal", "/financial-health",
       "/finances",
+      "/financial-ledger",
       "/people",
       "/governance",
       "/whatsapp",
@@ -725,6 +761,7 @@ function Router() {
       />
       <Route path="/customers" component={CustomersRoute} />
       <Route path="/appointments" component={AppointmentsRoute} />
+      <Route path={assignedOrdersPath} component={AssignedServiceOrdersRoute} />
       <Route path="/service-orders" component={ServiceOrdersRoute} />
       <Route
         path="/finance"
@@ -738,6 +775,12 @@ function Router() {
       <Route path="/quotes" component={QuotesRoute} />
       <Route path="/service-catalog" component={ServiceCatalogRoute} />
       <Route path="/inventory" component={InventoryRoute} />
+      <Route path="/pos" component={PosRoute} />
+      <Route path="/financial-ledger" component={FinancialLedgerRoute} />
+      <Route path="/sales-orders" component={SalesOrdersRoute} />
+      <Route path="/picking" component={PickingRoute} />
+      <Route path="/purchases" component={PurchasesRoute} />
+      <Route path="/commercial-insights" component={CommercialInsightsRoute} />
       <Route path="/fiscal" component={FiscalRoute} />
       <Route path="/financial-health" component={FinancialHealthRoute} />
       <Route path="/finances" component={FinancesRoute} />
@@ -793,6 +836,7 @@ function Router() {
       />
       <Route path="/calendar" component={CalendarRoute} />
       <Route path="/settings" component={SettingsRoute} />
+      <Route path="/settings/access" component={SettingsRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/timeline" component={TimelineRoute} />

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
+import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
@@ -19,7 +20,8 @@ import { UpdateExpenseDto } from './dto/update-expense.dto'
 import { CreateExpenseDto } from './dto/create-expense.dto'
 import { ExpensesQueryDto } from './dto/expenses-query.dto'
 
-@UseGuards(JwtAuthGuard, RolesGuard)
+// §34: o resultado mensal passa a trazer taxas (ADR 0006 B); usuário inativo ou de outra empresa é recusado.
+@UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
 @Controller('expenses')
 export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}

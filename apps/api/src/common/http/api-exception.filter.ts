@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common'
+import { classifyLedgerFailure, ledgerSignals } from '../finance/ledger-signals'
 
 /** Codes are part of the API contract: uppercase identifiers only, never free text. */
 export const SAFE_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/
@@ -27,6 +28,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     // Unexpected errors (Prisma, driver, programming errors) may carry table names, queries or
     // configuration: their text stays in the server log, never in the response.
+    // §30: failures raised by the receipts-ledger triggers are counted for the ledger monitor (no text leaves the server).
+    const ledgerFailure = classifyLedgerFailure(exception)
+    if (ledgerFailure) ledgerSignals.record(ledgerFailure, req?.user?.orgId ?? null)
     if (!isHttp) {
       const name = exception instanceof Error ? exception.name : typeof exception
       this.logger.error(

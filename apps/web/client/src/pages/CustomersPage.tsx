@@ -1069,7 +1069,7 @@ export default function CustomersPage() {
         }}><ArrowLeft className="h-4 w-4" />Voltar aos clientes</Button> : <MobileModuleHeader
           title="Clientes" description="Relacionamentos e próximos atendimentos."
           context={customersQuery.isSuccess ? `${customersQuery.data?.meta.total ?? 0} ${(customersQuery.data?.meta.total ?? 0) === 1 ? "cliente encontrado" : "clientes encontrados"}` : undefined}
-          primaryAction={canCreateCustomer ? <Button className="min-h-11" onClick={openCreateCustomer}>Novo cliente</Button> : undefined}
+          primaryAction={canCreateCustomer ? <Button className="min-h-11" data-create-focus="customer" onClick={openCreateCustomer}>Novo cliente</Button> : undefined}
         />}
       </div>
       <div className="hidden md:block">
@@ -1080,7 +1080,7 @@ export default function CustomersPage() {
         primaryAction={
           <Button
             disabled={!canCreateCustomer}
-            onClick={openCreateCustomer}
+            data-create-focus="customer" onClick={openCreateCustomer}
           >
             Novo cliente
           </Button>
@@ -1381,16 +1381,16 @@ export default function CustomersPage() {
               <div className="hidden min-w-0 md:block">
                 <AppDataTable
                   label="Carteira de clientes"
-                  className="nexo-data-table min-w-[940px] overflow-visible"
+                  className="nexo-data-table min-w-[860px] table-fixed overflow-visible"
                   viewportClassName="max-h-[560px]"
                 >
                   <thead className="sticky top-0 z-10">
                     <tr>
-                      <th scope="col">Cliente</th>
-                      <th scope="col">Contexto / status</th>
-                      <th scope="col">Responsável / atraso</th>
-                      <th scope="col">Próxima ação</th>
-                      <th scope="col">Financeiro</th>
+                      <th scope="col" className="w-[21%]">Cliente</th>
+                      <th scope="col" className="w-[18%]">Contexto / status</th>
+                      <th scope="col" className="w-[15%]">Responsável / atraso</th>
+                      <th scope="col" className="w-[17%]">Próxima ação</th>
+                      <th scope="col" className="w-[13%]">Financeiro</th>
                       <th scope="col" className="text-right">Ações</th>
                     </tr>
                   </thead>
@@ -1406,7 +1406,7 @@ export default function CustomersPage() {
                         )}
                           >
                         <td>
-                          <div className="w-[220px] space-y-1">
+                          <div className="min-w-0 break-words space-y-1">
                             <p className="break-words font-semibold text-[var(--text-primary)]">
                               {String(profile.customer.name ?? "Sem nome")}
                             </p>
@@ -1420,7 +1420,7 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td>
-                          <div className="min-w-[170px] space-y-2 text-xs text-[var(--text-secondary)]">
+                          <div className="min-w-0 break-words space-y-2 text-xs text-[var(--text-secondary)]">
                             <div className="flex flex-wrap gap-2">
                               {renderAuthoritativeCustomerStatus(profile)}
                               <AppStatusBadge
@@ -1438,7 +1438,7 @@ export default function CustomersPage() {
                         </td>
                         <td>
                           {profile.activeServiceOrder ? (
-                            <div className="min-w-[170px] space-y-1 text-xs text-[var(--text-secondary)]">
+                            <div className="min-w-0 break-words space-y-1 text-xs text-[var(--text-secondary)]">
                               <p className="font-medium text-[var(--text-primary)]">
                                 {getServiceOrderResponsibleName(
                                   profile.activeServiceOrder,
@@ -1461,7 +1461,7 @@ export default function CustomersPage() {
                           )}
                         </td>
                         <td>
-                          <div className="min-w-[180px] space-y-1 text-xs text-[var(--text-secondary)]">
+                          <div className="min-w-0 break-words space-y-1 text-xs text-[var(--text-secondary)]">
                             <p className="font-medium text-[var(--text-primary)]">
                               {getAuthoritativeCustomerActionLabel(profile)}
                             </p>
@@ -1489,7 +1489,7 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td>
-                          <div className="min-w-[150px] space-y-2">
+                          <div className="min-w-0 break-words space-y-2">
                             <p className="font-medium text-[var(--text-primary)]">
                               {isChargesUnavailable ? "Consulte o financeiro do cliente" : formatCurrency(profile.pendingCents)}
                             </p>
@@ -1512,9 +1512,10 @@ export default function CustomersPage() {
                           </div>
                         </td>
                         <td onClick={event => event.stopPropagation()}>
-                          <div className="flex min-w-[150px] items-center justify-end gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               size="sm"
+                              className="h-auto min-h-9 max-w-full whitespace-normal text-right"
                               onClick={() =>
                                 runAuthoritativeCustomerAction(profile)
                               }
@@ -1558,7 +1559,7 @@ export default function CustomersPage() {
             <AppPageLoadingState description="Carregando detalhe do cliente..." />
           ) : workspaceQuery.error ? (
             <AppPageErrorState
-              description={workspaceQuery.error.message}
+              description="Não foi possível consultar os dados deste cliente. Tente novamente."
               actionLabel="Tentar novamente"
               onAction={() => void workspaceQuery.refetch()}
             />
@@ -1616,31 +1617,19 @@ export default function CustomersPage() {
               <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="nexo-overline">Hero Executivo do Cliente</p>
-                    <h2 className="mt-0.5 text-2xl font-black uppercase leading-none tracking-tight text-[var(--text-primary)]">
+                    <p className="nexo-overline">Resumo executivo</p>
+                    <h2 className="mt-0.5 break-words text-2xl font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
                       {String(selectedCustomer.name ?? "Cliente")}
                     </h2>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                      <AppStatusBadge
-                        label={`${
-                          selectedProfile.operationalSummary
-                            ?.operationalStatus ?? "Estado indisponível"
-                        } · ${
-                          selectedProfile.operationalSummary?.riskSignal ??
-                          "Sinal operacional indisponível"
-                        }`}
-                        tone={
-                          selectedProfile.operationalSummary &&
-                          ["RISCO", "CRÍTICO"].includes(
-                            selectedProfile.operationalSummary.operationalStatus
-                          )
-                            ? "warning"
-                            : "neutral"
-                        }
-                      />
-                      <span className="truncate text-[var(--text-muted)]">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {selectedOperationalSummary ? (
+                        <AppOperationalStatusBadge status={selectedOperationalSummary.operationalStatus} />
+                      ) : (
+                        <AppStatusBadge label="Estado indisponível" tone="neutral" />
+                      )}
+                      <p className="min-w-0 break-words text-sm text-[var(--text-secondary)]">
                         {selectedProfile.contact}
-                      </span>
+                      </p>
                     </div>
                     <p className="mt-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
                       Sinal principal:{" "}
@@ -1650,21 +1639,8 @@ export default function CustomersPage() {
                       </span>
                     </p>
                   </div>
-                  <div className="min-w-[190px] rounded-lg border border-[var(--warning)]/25 bg-[var(--warning)]/10 px-3 py-2 text-xs">
-                    <p className="nexo-overline">Próxima ação</p>
-                    <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
-                      {selectedRecommendedActionLabel}
-                    </p>
-                    <p className="mt-1 text-[var(--text-muted)]">
-                      Última interação:{" "}
-                      {formatDateTime(
-                        selectedProfile.lastInteractionAt,
-                        "sem registro"
-                      )}
-                    </p>
-                  </div>
                 </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <NexoExecutiveMetric
                     title="Último serviço"
                     value={
@@ -1708,11 +1684,19 @@ export default function CustomersPage() {
                     }
                   />
                   <NexoExecutiveMetric
-                    title="Saldo"
-                    value={formatCurrency(
-                      workspacePendingCents ?? selectedProfile.pendingCents
-                    )}
-                    context={`Vencidas: ${workspaceOverdueCharges.length}`}
+                    title="Saldo pendente"
+                    value={
+                      isChargesUnavailable
+                        ? "Financeiro indisponível"
+                        : formatCurrency(
+                            workspacePendingCents ?? selectedProfile.pendingCents
+                          )
+                    }
+                    context={
+                      isChargesUnavailable
+                        ? "Disponível para quem acessa o Financeiro"
+                        : `Vencidas: ${workspaceOverdueCharges.length}`
+                    }
                     ctaLabel="Cobrar"
                     disabled={!canReadFinance}
                     onClick={() =>
@@ -1720,7 +1704,7 @@ export default function CustomersPage() {
                     }
                   />
                   <NexoExecutiveMetric
-                    title="O.S."
+                    title="O.S. abertas"
                     value={String(workspaceOpenServiceOrders.length)}
                     context={`Total: ${workspaceServiceOrders.length}`}
                     ctaLabel="Abrir O.S."
@@ -1744,7 +1728,7 @@ export default function CustomersPage() {
                     onClick={() => setCreateAppointmentOpen(true)}
                   />
                   <NexoExecutiveMetric
-                    title="Comunicação"
+                    title="Última interação"
                     value={formatDateTime(
                       selectedProfile.lastInteractionAt,
                       "Sem registro"
@@ -1815,7 +1799,7 @@ export default function CustomersPage() {
                       })
                     }
                   >
-                    Ver timeline
+                    Ver histórico
                   </Button>
                 </div>
               </article>
@@ -1955,7 +1939,7 @@ export default function CustomersPage() {
                 <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold md:hidden">Histórico do cliente</summary>
               <div ref={timelineAnchorRef}>
                 <p className="nexo-overline mb-2 hidden md:block">
-                  Evidências e navegação contextual
+                  Histórico do cliente
                 </p>
                 {timelineQuery.isLoading ? (
                   <AppPageLoadingState description="Carregando Timeline do cliente..." />
@@ -1992,6 +1976,7 @@ export default function CustomersPage() {
         open={createOpen && canCreateCustomer}
         onOpenChange={setCreateOpen}
         returnFocusRef={createTriggerRef}
+        returnFocusFallback='[data-create-focus="customer"]'
         onCreated={async created => {
           setCreateOpen(false);
           await customersQuery.refetch();

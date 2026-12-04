@@ -1822,6 +1822,7 @@ export default function WhatsAppPage() {
     retry: false,
   });
   const channelAvailability = whatsappAvailability(healthQuery.isError ? null : healthQuery.data);
+  const isDemoChannel = healthQuery.data?.status === "configured_mock";
   const conversationsQuery = trpc.whatsapp.listConversations.useInfiniteQuery(
     filtersInput,
     {
@@ -2519,6 +2520,7 @@ export default function WhatsAppPage() {
           { context }
         )
       );
+      if (isDemoChannel) toast.success("Mensagem registrada em demonstração.");
       setContent("");
       setComposerMessageTypeOverride(null);
       shouldPromoteVirtualSelectionRef.current = !selectedConversationRecordId;
@@ -2625,7 +2627,9 @@ export default function WhatsAppPage() {
         contextQuery.refetch(),
         conversationDetailsQuery.refetch(),
       ]);
-      toast.success("Template adicionado à fila de envio.");
+      toast.success(
+        isDemoChannel ? "Template registrado em demonstração." : "Template adicionado à fila de envio."
+      );
     } catch (error: any) {
       toast.error(error?.message ?? "Falha ao enviar template.");
     }
@@ -2647,7 +2651,9 @@ export default function WhatsAppPage() {
         conversationsQuery.refetch(),
         contextQuery.refetch(),
       ]);
-      toast.success("Reenvio solicitado com sucesso.");
+      toast.success(
+        isDemoChannel ? "Reenvio registrado em demonstração." : "Reenvio solicitado."
+      );
     } catch (error: any) {
       toast.error(error?.message ?? "Não foi possível reenviar a mensagem.");
     }
@@ -2681,7 +2687,7 @@ export default function WhatsAppPage() {
             </>
           }
         >
-          {channelAvailability.reason ? (
+          {!healthQuery.isLoading && channelAvailability.reason ? (
             <div className="flex flex-col gap-2 text-xs text-[var(--text-secondary)] sm:flex-row sm:items-center sm:justify-between">
               <span role="status">{channelAvailability.reason}</span>
               <Button
@@ -2808,7 +2814,11 @@ export default function WhatsAppPage() {
                 conversation={selectedConversation}
                 onBack={() => setSelectedConversationId(null)}
                 canCompose={canComposeForSelected}
-                composeBlockedReason={!channelAvailability.canSend ? channelAvailability.reason : undefined}
+                composeBlockedReason={
+                  healthQuery.isLoading
+                    ? "Verificando disponibilidade do canal."
+                    : !channelAvailability.canSend ? channelAvailability.reason : undefined
+                }
                 composePlaceholder={composePlaceholder}
                 messages={messages}
                 isLoading={messagesQuery.isLoading || messagesQuery.isFetching}

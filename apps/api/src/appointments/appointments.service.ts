@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   BadRequestException,
   ConflictException,
@@ -15,7 +16,10 @@ import { AutomationService } from '../automation/automation.service'
 import {
   ensureAppointmentTransition,
 } from '../common/domain/state-transitions'
+import { OutboxService } from '../outbox/outbox.service'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
+import { previewAppointmentSeries } from './appointment-series-preview'
+import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
 
 const DEFAULT_DURATION_MIN = 30
 
@@ -34,7 +38,7 @@ function normalizeNotes(v?: string): string | null {
   return s ? s : null
 }
 
-function parseExpectedUpdatedAt(value?: string): Date | null {
+function parseExpectedUpdatedAt(value?: string): Date {
   if (!value) {
     throw new BadRequestException({
       code: 'EXPECTED_UPDATED_AT_REQUIRED',
@@ -126,6 +130,7 @@ export class AppointmentsService {
     private readonly risk: RiskService,
     private readonly automation: AutomationService,
     private readonly idempotency: IdempotencyService,
+    private readonly outbox: OutboxService,
   ) {}
 
   private async enqueueAppointmentWorkflow(params: {
@@ -259,6 +264,307 @@ export class AppointmentsService {
     })
     if (!appt) throw new NotFoundException('Agendamento não encontrado')
     return appt
+  }
+
+  async previewSeries(orgId: string, input: AppointmentSeriesPreviewDto) {
+    return (await this.planSeries(orgId, input)).visits
+  }
+
+  private async planSeries(orgId: string, input: AppointmentSeriesPreviewDto) {
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: orgId }, select: { timezone: true },
+    })
+    if (!organization) throw new NotFoundException('Empresa não encontrada')
+    const startsAt = parseISODate('startsAt', input.startsAt)
+    if (!startsAt) throw new BadRequestException('Informe o início da primeira visita.')
+    const endsAt = parseISODate('endsAt', input.endsAt) ?? addMinutes(startsAt, DEFAULT_DURATION_MIN)
+    const visits = previewAppointmentSeries(startsAt, endsAt, organization.timezone, input.cadence, input.count)
+    const personId = input.assignedToPersonId
+    if (!personId) return { timezone: organization.timezone, visits: visits.map(visit => ({ ...visit, conflict: false })) }
+
+    const person = await this.prisma.person.findFirst({
+      where: { id: personId, orgId }, select: { id: true },
+    })
+    if (!person) throw new BadRequestException('Responsável inválido para esta empresa.')
+    const overlaps = await this.prisma.appointment.findMany({
+      where: {
+        orgId, assignedToPersonId: personId, status: { not: 'CANCELED' },
+        OR: visits.map(visit => ({ startsAt: { lt: visit.endsAt }, endsAt: { gt: visit.startsAt } })),
+      },
+      select: { startsAt: true, endsAt: true },
+    })
+    const planned = visits.map(visit => ({
+      ...visit,
+      conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
+        || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
+    }))
+    return { timezone: organization.timezone, visits: planned }
+  }
+
+  private async publishSeriesTimeline(
+    tx: Prisma.TransactionClient,
+    events: Array<{
+      orgId: string
+      customerId: string
+      appointmentId: string
+      personId: string | null
+      action: 'APPOINTMENT_CREATED' | 'APPOINTMENT_UPDATED' | 'APPOINTMENT_CANCELLED'
+      description: string
+      metadata: Prisma.InputJsonObject
+    }>,
+    actorUserId: string | null,
+  ) {
+    const timeline = await tx.timelineEvent.createManyAndReturn({ data: events })
+    for (const event of timeline) {
+      await this.outbox.enqueue(tx, {
+        orgId: event.orgId,
+        eventType: event.action,
+        aggregateType: 'Appointment',
+        aggregateId: event.appointmentId!,
+        actorId: actorUserId,
+        idempotencyKey: `appointment-series-timeline:${event.id}`,
+        payload: {
+          timelineEventId: event.id,
+          personId: event.personId,
+          description: event.description,
+          metadata: event.metadata ?? null,
+        },
+      })
+    }
+  }
+
+  async createSeries(
+    orgId: string,
+    actor: { userId: string | null; personId: string | null },
+    input: CreateAppointmentSeriesDto,
+    validateQuota: () => Promise<void>,
+  ) {
+    const entryKey = input.entryKey.trim()
+    if (entryKey.length < 8) throw new BadRequestException('Chave de tentativa inválida.')
+    const notes = normalizeNotes(input.notes)
+    const payloadHash = createHash('sha256').update(JSON.stringify([
+      input.customerId, input.assignedToPersonId ?? null, input.startsAt, input.endsAt ?? null,
+      input.cadence, input.count, notes,
+    ])).digest('hex')
+    const key = { orgId_entryKey: { orgId, entryKey } }
+    const select = {
+      id: true, payloadHash: true,
+      visits: { orderBy: { seriesPosition: 'asc' as const }, select: { id: true } },
+    }
+    const response = (series: { id: string; payloadHash: string; visits: Array<{ id: string }> }) => {
+      if (series.payloadHash !== payloadHash) {
+        throw new ConflictException('A chave desta tentativa já foi usada com outros dados.')
+      }
+      return { seriesId: series.id, visitIds: series.visits.map(visit => visit.id) }
+    }
+    const saved = await this.prisma.appointmentSeries.findUnique({ where: key, select })
+    if (saved) return response(saved)
+
+    await validateQuota()
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: input.customerId, orgId }, select: { id: true, name: true },
+    })
+    if (!customer) throw new BadRequestException('Cliente inválido para esta empresa.')
+    const { timezone, visits } = await this.planSeries(orgId, input)
+    if (visits.some(visit => visit.conflict)) {
+      const existing = await this.prisma.appointmentSeries.findUnique({ where: key, select })
+      if (existing) return response(existing)
+      throw new ConflictException('Uma ou mais visitas conflitam com a agenda do responsável.')
+    }
+
+    try {
+      return await this.prisma.$transaction(async tx => {
+        if (input.assignedToPersonId) {
+          // Serialize competing series without blocking the foreign key's key-share lock.
+          const responsible = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "Person"
+            WHERE id = ${input.assignedToPersonId} AND "orgId" = ${orgId}
+            FOR NO KEY UPDATE
+          `
+          if (!responsible.length) throw new BadRequestException('Responsável inválido para esta empresa.')
+        }
+        const series = await tx.appointmentSeries.create({
+          data: { orgId, entryKey, payloadHash, cadence: input.cadence, timezone },
+        })
+        const created = await tx.appointment.createManyAndReturn({
+          data: visits.map(({ startsAt, endsAt }, index) => ({
+            orgId, customerId: customer.id, notes,
+            assignedToPersonId: input.assignedToPersonId ?? null,
+            startsAt, endsAt, seriesId: series.id, seriesPosition: index,
+          })),
+          select: { id: true, seriesPosition: true, startsAt: true },
+        })
+        await this.publishSeriesTimeline(tx, created.map(visit => ({
+            orgId, customerId: customer.id, appointmentId: visit.id, personId: actor.personId,
+            action: 'APPOINTMENT_CREATED', description: `Agendamento criado: ${customer.name}`,
+            metadata: { appointmentId: visit.id, customerId: customer.id, seriesId: series.id, scheduledAt: visit.startsAt.toISOString() },
+          })), actor.userId)
+        await tx.auditEvent.create({
+          data: {
+            orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
+            action: AUDIT_ACTIONS.APPOINTMENT_CREATED, context: 'Série de agendamentos criada',
+            entityType: 'APPOINTMENT_SERIES', entityId: series.id,
+            metadata: { seriesId: series.id, visitCount: created.length, cadence: input.cadence },
+          },
+        })
+        return response({
+          id: series.id, payloadHash,
+          visits: created.sort((a, b) => (a.seriesPosition ?? 0) - (b.seriesPosition ?? 0)),
+        })
+      })
+    } catch (error) {
+      if (isUniqueConflict(error)) {
+        const existing = await this.prisma.appointmentSeries.findUnique({ where: key, select })
+        if (existing) return response(existing)
+      }
+      if (isOverlapDbViolation(error)) {
+        throw new ConflictException('Uma ou mais visitas conflitam com a agenda do responsável.')
+      }
+      throw error
+    }
+  }
+
+  private async lockFollowingVisits(
+    tx: Prisma.TransactionClient, orgId: string, id: string, expectedUpdatedAt: Date, now: Date,
+  ) {
+    const candidate = await tx.appointment.findFirst({
+      where: { id, orgId }, select: { seriesId: true },
+    })
+    if (!candidate?.seriesId) throw new NotFoundException('Visita recorrente não encontrada.')
+    const seriesId = candidate.seriesId
+    const [series] = await tx.$queryRaw<Array<{ cadence: 'WEEKLY' | 'BIWEEKLY'; timezone: string }>>`
+      SELECT cadence, timezone FROM "AppointmentSeries"
+      WHERE id = ${seriesId} AND "orgId" = ${orgId} FOR UPDATE
+    `
+    if (!series) throw new NotFoundException('Série não encontrada.')
+    const anchor = await tx.appointment.findFirst({
+      where: { id, orgId, seriesId, startsAt: { gte: now }, status: { in: ['SCHEDULED', 'CONFIRMED'] } },
+    })
+    if (!anchor || anchor.seriesPosition === null || anchor.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+      throw new ConflictException('A visita foi alterada ou encerrada. Recarregue a agenda.')
+    }
+    const position = anchor.seriesPosition
+    const visits = await tx.appointment.findMany({
+      where: {
+        orgId, seriesId, seriesPosition: { gte: position }, startsAt: { gte: now },
+        status: { in: ['SCHEDULED', 'CONFIRMED'] },
+      },
+      orderBy: { seriesPosition: 'asc' },
+    })
+    if (!visits.some(visit => visit.id === id)) {
+      throw new ConflictException('A visita foi alterada ou encerrada. Recarregue a agenda.')
+    }
+    return { seriesId, series, position, visits }
+  }
+
+  async cancelSeries(
+    orgId: string,
+    id: string,
+    actor: { userId: string | null; personId: string | null },
+    version: string,
+  ) {
+    const expectedUpdatedAt = parseExpectedUpdatedAt(version)
+    return this.prisma.$transaction(async tx => {
+      const { seriesId, visits } = await this.lockFollowingVisits(tx, orgId, id, expectedUpdatedAt, new Date())
+      for (const visit of visits) {
+        const changed = await tx.appointment.updateMany({
+          where: { id: visit.id, orgId, status: visit.status, updatedAt: visit.id === id ? expectedUpdatedAt : visit.updatedAt },
+          data: { status: 'CANCELED' },
+        })
+        if (changed.count !== 1) throw new ConflictException('Uma visita mudou. Recarregue a agenda.')
+      }
+
+      const visitIds = visits.map(visit => visit.id)
+      await this.publishSeriesTimeline(tx, visits.map(visit => ({
+        orgId, customerId: visit.customerId, appointmentId: visit.id, personId: actor.personId,
+        action: 'APPOINTMENT_CANCELLED', description: 'Visita cancelada em série',
+        metadata: {
+          seriesId, appointmentId: visit.id, customerId: visit.customerId,
+          scheduledAt: visit.startsAt.toISOString(), previousStatus: visit.status, nextStatus: 'CANCELED',
+        },
+      })), actor.userId)
+      await tx.auditEvent.create({
+        data: {
+          orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
+          action: AUDIT_ACTIONS.APPOINTMENT_UPDATED, context: 'Próximas visitas canceladas',
+          entityType: 'APPOINTMENT_SERIES', entityId: seriesId,
+          metadata: { seriesId, visitIds },
+        },
+      })
+      return { seriesId, visitIds }
+    })
+  }
+
+  async rescheduleSeries(
+    orgId: string,
+    id: string,
+    actor: { userId: string | null; personId: string | null },
+    input: RescheduleAppointmentSeriesDto,
+  ) {
+    const now = new Date()
+    const startsAt = parseISODate('startsAt', input.startsAt)
+    const endsAt = parseISODate('endsAt', input.endsAt)
+    const expectedUpdatedAt = parseExpectedUpdatedAt(input.expectedUpdatedAt)
+    if (!startsAt || !endsAt || endsAt <= startsAt || startsAt < now) {
+      throw new BadRequestException('Informe um novo horário futuro e uma duração válida.')
+    }
+
+    try {
+      return await this.prisma.$transaction(async tx => {
+        const { seriesId, series, position, visits } = await this.lockFollowingVisits(tx, orgId, id, expectedUpdatedAt, now)
+        const span = (visits.at(-1)?.seriesPosition ?? position) - position + 1
+        const dates = span === 1 ? [{ startsAt, endsAt }]
+          : previewAppointmentSeries(startsAt, endsAt, series.timezone, series.cadence, span)
+
+        const responsibleIds = [...new Set(visits.flatMap(visit => visit.assignedToPersonId ? [visit.assignedToPersonId] : []))].sort()
+        for (const personId of responsibleIds) {
+          await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
+        }
+
+        // Remove the old intervals from the exclusion constraint within this transaction.
+        // Each visit retains its assigned person when its final interval is written.
+        for (const visit of visits) {
+          const result = await tx.appointment.updateMany({
+            where: { id: visit.id, orgId, updatedAt: visit.id === id ? expectedUpdatedAt : visit.updatedAt },
+            data: { assignedToPersonId: null },
+          })
+          if (result.count !== 1) throw new ConflictException('Uma visita mudou. Recarregue a agenda.')
+        }
+        for (const visit of visits) {
+          const date = dates[visit.seriesPosition! - position]
+          await tx.appointment.update({
+            where: { id: visit.id },
+            data: { ...date, assignedToPersonId: visit.assignedToPersonId },
+          })
+        }
+
+        await this.publishSeriesTimeline(tx, visits.map(visit => ({
+            orgId, customerId: visit.customerId, appointmentId: visit.id, personId: actor.personId,
+            action: 'APPOINTMENT_UPDATED', description: 'Visita reagendada em série',
+            metadata: {
+              seriesId,
+              appointmentId: visit.id,
+              customerId: visit.customerId,
+              previousStartsAt: visit.startsAt.toISOString(),
+              scheduledAt: dates[visit.seriesPosition! - position].startsAt.toISOString(),
+            },
+          })), actor.userId)
+        await tx.auditEvent.create({
+          data: {
+            orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
+            action: AUDIT_ACTIONS.APPOINTMENT_UPDATED, context: 'Próximas visitas reagendadas',
+            entityType: 'APPOINTMENT_SERIES', entityId: seriesId,
+            metadata: { seriesId, visitIds: visits.map(visit => visit.id) },
+          },
+        })
+        return { seriesId, visitIds: visits.map(visit => visit.id) }
+      })
+    } catch (error) {
+      if (isOverlapDbViolation(error)) {
+        throw new ConflictException('Uma ou mais visitas conflitam com a agenda do responsável.')
+      }
+      throw error
+    }
   }
 
   async create(params: {

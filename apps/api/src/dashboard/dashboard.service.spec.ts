@@ -132,9 +132,15 @@ describe('DashboardService', () => {
     })
 
     it('deve calcular comparação real contra a janela equivalente da semana anterior', async () => {
-      mockPrisma.payment.aggregate
-        .mockResolvedValueOnce({ _sum: { amountCents: 15000 } })
-        .mockResolvedValueOnce({ _sum: { amountCents: 10000 } })
+      // §30: received amounts come from the financial authority; the current week answers 15000, the previous 10000.
+      const now = Date.now()
+      mockPrisma.$queryRaw.mockImplementation(async (sql: any) => {
+        if (!(sql?.strings ?? []).join(' ').includes('GROUP BY 1, 2, 3')) return [{ amountCents: 0n }]
+        const [gte] = (sql.values ?? []).filter((v: unknown) => v instanceof Date)
+        if (!gte) return []
+        const received = now - gte.getTime() <= 8 * 24 * 3600 * 1000 ? 15000n : 10000n
+        return [{ month: '', origin: 'CHARGES', currency: 'BRL', received, refunded: 0n }]
+      })
       mockPrisma.serviceOrder.count
         .mockResolvedValueOnce(0)
         .mockResolvedValueOnce(0)
@@ -154,6 +160,7 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce(1)
 
       const result = await service.getMetrics('org-1')
+      mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
 
       expect(result.comparison).toEqual({
         revenueReceivedPct: 50,
@@ -209,6 +216,26 @@ describe('DashboardService', () => {
       expect(result).toHaveProperty('todayServices')
       expect(result).toHaveProperty('customersWithPending')
       expect(result).toHaveProperty('operationalQueue')
+    })
+
+    it('§31: "hoje" dos alertas é o dia do fuso da empresa, não o do servidor', async () => {
+      const { dayBoundsIn } = jest.requireActual('../common/finance/receipt-ledger')
+      ;(mockPrisma as any).organization = { findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Tokyo' }) }
+      try {
+        mockPrisma.serviceOrder.findMany.mockResolvedValue([])
+        mockPrisma.charge.findMany.mockResolvedValue([])
+        mockPrisma.appointment.findMany.mockResolvedValue([])
+        mockPrisma.customer.findMany.mockResolvedValue([])
+        await service.getAlerts('org-tz')
+        const today = dayBoundsIn(new Date(), 'Asia/Tokyo')
+        const todayQuery = mockPrisma.appointment.findMany.mock.calls[0][0]
+        expect(todayQuery.where.startsAt).toEqual({ gte: today.start, lte: new Date(today.end.getTime() - 1) })
+        // Tokyo midnight is 15:00 UTC — never the server's 00:00.
+        expect(today.start.getUTCHours()).toBe(15)
+        expect((mockPrisma as any).organization.findUnique).toHaveBeenCalledWith({ where: { id: 'org-tz' }, select: { timezone: true } })
+      } finally {
+        delete (mockPrisma as any).organization
+      }
     })
 
     it('deve expor fila transversal leve com itens reais, prioridade explícita e tenant isolado', async () => {
@@ -350,17 +377,23 @@ describe('DashboardService', () => {
     })
   })
   it('invalidates a cached financial snapshot when a refund appears in the shared ledger', async () => {
-    mockPrisma.payment.aggregate.mockResolvedValue({_sum:{amountCents:1000}})
-    mockPrisma.charge.aggregate.mockResolvedValue({_sum:{amountCents:1000}})
-    expect((await service.getMetrics('org-1')).netWeeklyRevenueInCents).toBe(1000)
+    // §30: receipts come from the financial authority (documents and ledger read in parallel).
+    let refunded = 0n
+    mockPrisma.$queryRaw.mockImplementation(async (sql: any) =>
+      (sql?.strings ?? []).join(' ').includes('GROUP BY 1, 2, 3')
+        ? [{ month: '', origin: 'CHARGES', currency: 'BRL', received: 1000n, refunded }]
+        : [{ amountCents: 0n }])
+    const first = await service.getMetrics('org-1')
+    expect(first.netWeeklyRevenueInCents).toBe(1000)
+    expect(first.financialAuthority).toEqual({ source: 'LEGACY', currency: 'BRL', reconciled: true, otherCurrencies: [] })
     mockPrisma.paymentRefund.count.mockResolvedValue(1)
-    mockPrisma.$queryRaw.mockResolvedValue([{amountCents:300n}])
-    const refreshed=await service.getMetrics('org-1')
+    refunded = 300n
+    const refreshed = await service.getMetrics('org-1')
     expect(refreshed.weeklyRevenueInCents).toBe(1000)
     expect(refreshed.netWeeklyRevenueInCents).toBe(700)
     expect(refreshed.paidRevenueInCents).toBe(700)
     mockPrisma.paymentRefund.count.mockResolvedValue(0)
-    mockPrisma.$queryRaw.mockResolvedValue([{amountCents:0n}])
+    mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
   })
 
 })

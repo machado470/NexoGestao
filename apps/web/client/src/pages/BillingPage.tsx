@@ -1,3 +1,4 @@
+import { AccountNavigation } from "@/components/AccountNavigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMemo, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
@@ -8,6 +9,8 @@ import {
   AppAlert,
   AppAlertDescription,
   AppAlertTitle,
+  AppField,
+  AppSelect,
   AppPageShell,
   AppSectionCard,
   AppStatusBadge,
@@ -108,6 +111,14 @@ export default function BillingPage() {
   const status = parseStatus(statusQuery.data?.status);
   const currentPlanName = parsePlanName(statusQuery.data?.plan);
   const currentPlan = catalog.find(plan => plan.name === currentPlanName) ?? null;
+  const [comparisonName, setComparisonName] = useState("");
+  const comparisonOptions = catalog.filter(plan => plan.name !== currentPlanName);
+  const currentPlanIndex = catalog.findIndex(plan => plan.name === currentPlanName);
+  const comparisonPlan = comparisonOptions.find(plan => plan.name === comparisonName)
+    ?? catalog[currentPlanIndex + 1] ?? comparisonOptions[0];
+  const comparisonKeys = currentPlan && comparisonPlan
+    ? [...new Set([...Object.keys(currentPlan.quotas), ...Object.keys(comparisonPlan.quotas)])]
+    : [];
   const checkoutOptions = catalog.filter(plan =>
     CHECKOUT_PLANS.includes(plan.name)
   );
@@ -178,7 +189,7 @@ export default function BillingPage() {
             variant="outline"
             onClick={refresh}
             disabled={
-              statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching
+              availabilityQuery.isFetching || statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching
             }
           >
             <RefreshCw className="mr-2 size-4" aria-hidden="true" />
@@ -198,6 +209,8 @@ export default function BillingPage() {
         }
       />
 
+      <AccountNavigation current="/billing" />
+
       {!availability || availability.status !== "available" ? (
         <AppAlert role="status">
           <AppAlertTitle>{availability?.status === "simulation" ? "Contratação em demonstração" : "Contratação online indisponível"}</AppAlertTitle>
@@ -209,7 +222,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Assinatura atual"
-        subtitle="Estado retornado pelo serviço de assinatura e preço vigente do catálogo comercial."
+        subtitle="Consulte o status, o preço e o período da sua assinatura."
       >
         {statusQuery.isLoading ? (
           <AppPageLoadingState
@@ -278,7 +291,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Uso e limites"
-        subtitle="Métricas calculadas no backend para a organização autenticada."
+        subtitle="Veja quanto sua empresa já usou dos limites do plano."
       >
         {limitsQuery.isLoading ? (
           <AppPageLoadingState title="Carregando uso e limites" />
@@ -310,6 +323,47 @@ export default function BillingPage() {
         )}
       </AppSectionBlock>
 
+      {currentPlan && comparisonPlan && !plansQuery.isError && !statusQuery.isError ? (
+        <AppSectionBlock title="Comparar planos">
+          <div className="mb-4 max-w-xs">
+            <AppField label="Comparar com" htmlFor="billing-comparison">
+              <AppSelect
+                id="billing-comparison"
+                value={comparisonPlan.name}
+                onValueChange={setComparisonName}
+                options={comparisonOptions.map(plan => ({ value: plan.name, label: plan.displayName }))}
+              />
+            </AppField>
+          </div>
+          <table aria-label="Comparação de planos" className="w-full table-fixed break-words text-left text-xs sm:text-sm">
+            <thead className="border-b text-[var(--text-primary)]">
+              <tr>
+                <th scope="col" className="w-[30%] px-1 py-2 sm:px-2">Recurso</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">Seu uso</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">{currentPlan.displayName} (atual)</th>
+                <th scope="col" className="px-1 py-2 sm:px-2">
+                  {comparisonPlan.displayName}
+                  <div className="font-normal">{formatPlanPrice(comparisonPlan.priceCents)} · {formatPlanPeriod(comparisonPlan.billingInterval)}</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {comparisonKeys.map(key => {
+                const used = limitsQuery.isError ? undefined : usage.find(([metric]) => metric === key)?.[1].used;
+                return (
+                  <tr key={key}>
+                    <th scope="row" className="px-1 py-2 font-medium sm:px-2">{USAGE_LABELS[key] ?? key}</th>
+                    <td className="px-1 py-2 sm:px-2">{typeof used === "number" ? used.toLocaleString("pt-BR") : "—"}</td>
+                    <td className="px-1 py-2 sm:px-2">{formatPlanQuota(currentPlan.quotas[key])}</td>
+                    <td className="px-1 py-2 sm:px-2">{formatPlanQuota(comparisonPlan.quotas[key])}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </AppSectionBlock>
+      ) : null}
+
       <AppAlert>
         <AppAlertTitle>Disponibilidade de automações</AppAlertTitle>
         <AppAlertDescription>{CONFIGURABLE_AUTOMATION_NOTICE}</AppAlertDescription>
@@ -317,7 +371,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Planos disponíveis"
-        subtitle="Checkout e cancelamento são executados pelo backend com a organização derivada da sessão autenticada."
+        subtitle="Compare preços e limites antes de escolher um plano."
       >
         {plansQuery.isLoading ? (
           <AppPageLoadingState title="Carregando opções de plano" />

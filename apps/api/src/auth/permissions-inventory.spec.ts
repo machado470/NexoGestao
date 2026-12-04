@@ -1,0 +1,69 @@
+import { join } from 'path'
+import { permissionsInventory } from './permissions-inventory'
+import { FINANCE_READER_ROLES } from './finance-roles'
+
+/**
+ * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
+ * papel ou guarda aparece na fotografia (`__snapshots__`) e precisa ser revista; as regras abaixo não podem quebrar.
+ */
+const CANONICAL = ['ADMIN', 'CONTRACTOR', 'MANAGER', 'STAFF', 'VIEWER']
+// Rotas sem login: autenticação, saúde, catálogo público de planos, primeiro administrador e webhooks assinados.
+const PUBLIC = [
+  'GET /auth/google', 'GET /auth/google/callback', 'GET /auth/google/status', 'GET /billing/plans', 'GET /health',
+  'GET /health/liveness', 'GET /health/readiness', 'POST /auth/accept-invite', 'POST /auth/forgot-password',
+  'POST /auth/google/bff-login', 'POST /auth/login', 'POST /auth/register', 'POST /auth/resend-email-verification',
+  'POST /auth/reset-password', 'POST /auth/verify-email', 'POST /billing/webhook', 'POST /bootstrap/first-admin',
+  'POST /payments/webhook/stripe',
+  // §36: customer-facing approval links (token in the body, @Public, throttled) — found once every controller file is scanned.
+  'POST /quote-approval/respond', 'POST /quote-approval/view', 'POST /service-acceptance/respond', 'POST /service-acceptance/view',
+]
+const FINANCE_PREFIXES = ['finance', 'expenses', 'launches', 'payments']
+
+describe('API permissions inventory (§35)', () => {
+  const inventory = permissionsInventory(join(__dirname, '..'))
+  const isJwt = (guards: string[]) => guards.includes('JwtAuthGuard')
+
+  it('covers every controller route', () => {
+    expect(inventory.length).toBeGreaterThan(250)
+    expect(new Set(inventory.map((r) => `${r.route}|${r.controller}`)).size).toBe(inventory.length)
+  })
+
+  it('only canonical roles exist (no OPERADOR/FINANCEIRO or any other alias)', () => {
+    const used = new Set(inventory.flatMap((r) => r.roles))
+    expect([...used].filter((role) => !CANONICAL.includes(role))).toEqual([])
+  })
+
+  it('declared roles are enforced: a route with @Roles has RolesGuard (unless it lists every role)', () => {
+    const decorative = inventory.filter((r) => r.roles.length && r.roles.length < CANONICAL.length && !r.guards.includes('RolesGuard'))
+    expect(decorative.map((r) => r.route)).toEqual([])
+  })
+
+  it('only the known public routes skip authentication', () => {
+    const open = inventory.filter((r) => !isJwt(r.guards))
+    expect(open.map((r) => r.route).filter((route) => !PUBLIC.includes(route))).toEqual([])
+    expect(inventory.filter((r) => PUBLIC.includes(r.route)).every((r) => !r.roles.length)).toBe(true)
+  })
+
+  it('financial routes (finance, expenses, launches, payments) are only for finance readers (ADMIN/MANAGER)', () => {
+    const financial = inventory.filter((r) => FINANCE_PREFIXES.includes(r.route.split(' /')[1].split('/')[0]) && !PUBLIC.includes(r.route))
+    expect(financial.length).toBeGreaterThan(25)
+    const wide = financial.filter((r) => !r.roles.length || r.roles.some((role) => !FINANCE_READER_ROLES.has(role)) || !isJwt(r.guards) || !r.guards.includes('RolesGuard'))
+    expect(wide.map((r) => `${r.route} ${r.roles.join(',')}`)).toEqual([])
+  })
+
+  it('governance reads match /governance/* (§34): CONTRACTOR never reads governance or executive reports', () => {
+    const gov = inventory.filter((r) => /^GET \/(governance|reports)(\/|$)/.test(r.route))
+    expect(gov.length).toBeGreaterThan(5)
+    expect(gov.filter((r) => !r.roles.length || r.roles.includes('CONTRACTOR')).map((r) => r.route)).toEqual([])
+  })
+
+  it('customer data (§37): /customers/* and /risk/customers/* declare roles and never include CONTRACTOR', () => {
+    const customer = inventory.filter((r) => /^[A-Z]+ \/(customers|risk\/customers)(\/|$)/.test(r.route))
+    expect(customer.length).toBeGreaterThan(8)
+    expect(customer.filter((r) => !r.roles.length || r.roles.includes('CONTRACTOR') || !r.guards.includes('RolesGuard')).map((r) => r.route)).toEqual([])
+  })
+
+  it('matches the reviewed inventory snapshot', () => {
+    expect(inventory.map((r) => `${r.route} | ${r.roles.join(',') || '-'} | ${r.guards.join(',') || '-'}`)).toMatchSnapshot()
+  })
+})

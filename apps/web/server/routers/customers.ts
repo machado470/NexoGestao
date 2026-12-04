@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   serviceOrderBillingTreatmentSchema,
@@ -77,6 +78,8 @@ const workspaceAppointmentSchema = z
     customerId: z.string().uuid(),
     assignedToPersonId: optionalId,
     idempotencyKey: z.string().nullable(),
+    seriesId: z.string().uuid().nullable().optional(),
+    seriesPosition: z.number().int().min(0).max(11).nullable().optional(),
     startsAt: z.string().datetime(),
     endsAt: z.string().datetime(),
     status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]),
@@ -117,6 +120,7 @@ const workspaceChargeSchema = z
     customerId: z.string().uuid(),
     idempotencyKey: z.string().nullable(),
     serviceOrderId: optionalId,
+    salesOrderId: optionalId.optional(),
     amountCents: z.number().int(),
     currency: z.string(),
     status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
@@ -153,7 +157,11 @@ const customerWorkspaceOutputSchema = z
     serviceOrders: z.array(workspaceServiceOrderSchema),
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
-    totalSpentCents: z.number().int().nonnegative(),
+    // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
+    // §37 (G7): null, with no charges and no spending, for readers outside ADMIN/MANAGER (financialDataRestricted).
+    totalSpentCents: z.number().int().nullable(),
+    spending: financialAuthorityInfoSchema.optional(),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -176,8 +184,9 @@ const customerOperationalBreakdownSchema = z
     label: z.string(),
     description: z.string(),
     points: z.number(),
-    value: z.number(),
-    threshold: z.number().optional(),
+    // §37: amount factors (overdue amount in cents) arrive as null outside ADMIN/MANAGER.
+    value: z.number().nullable(),
+    threshold: z.number().nullable().optional(),
   })
   .strict();
 
@@ -218,6 +227,7 @@ const customersOperationalSummarySchema = z
       })
       .strict(),
     customers: z.array(customerOperationalSummaryItemSchema),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 

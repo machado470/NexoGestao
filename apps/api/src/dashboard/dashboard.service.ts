@@ -1,10 +1,13 @@
 import { BILLABLE_TREATMENTS } from '../common/billing-treatment'
-import { refundedAmount } from '../common/finance/refunded-amount'
+import { monthIn, safeTimeZone, weekStartsIn, dayBoundsIn } from '../common/finance/receipt-ledger'
+import { receiptsAuthority, receiptsAuthorityByMonth, organizationCurrency } from '../common/finance/receipts-authority'
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { MemoryCacheService } from '../common/cache/memory-cache.service'
 import { GovernanceReadService } from '../governance/governance-read.service'
 import type { ExecutivePipelineContract, ExecutivePipelineStage } from './executive-pipeline.contract'
+
+import { readDashboardHistory, type DashboardHistoryDays } from './dashboard-history'
 
 const CACHE_TTL_METRICS = 300_000 // 5 minutos
 const CACHE_TTL_CHARTS = 900_000 // 15 minutos
@@ -80,8 +83,15 @@ export class DashboardService {
   private async cachedFinancialRead<T>(orgId: string, key: string, load: () => Promise<T>, ttl: number): Promise<T> {
     // Refund rows are append-only. A shared DB revision invalidates financial
     // snapshots in every API replica without retaining a cache key per refund.
-    const [rows, reversed] = await Promise.all([this.prisma.paymentRefund.count({ where: { orgId } }), this.prisma.paymentRefund.count({ where: { orgId, reversedAt: { not: null } } })])
-    const revision = `${rows}:${reversed}`
+    // §29: receipts of every origin (charges, refunds, POS) invalidate the snapshot through the ledger entry count.
+    // §30: switching the KPI authority (LEGACY ↔ LEDGER) also invalidates the snapshot.
+    const [rows, reversed, receipts, setting] = await Promise.all([
+      this.prisma.paymentRefund.count({ where: { orgId } }),
+      this.prisma.paymentRefund.count({ where: { orgId, reversedAt: { not: null } } }),
+      this.prisma.financialReceiptEntry?.count?.({ where: { orgId } }) ?? Promise.resolve(0),
+      this.prisma.financialLedgerSetting?.findUnique?.({ where: { orgId }, select: { kpiSource: true, switchedAt: true } }) ?? Promise.resolve(null),
+    ])
+    const revision = `${rows}:${reversed}:${receipts}:${setting?.kpiSource ?? 'LEGACY'}:${setting?.switchedAt?.toISOString?.() ?? '-'}`
     const cached = this.cache.get<{ revision: string; value: T }>(key)
     if (cached && cached.revision !== revision) this.cache.delete(key)
     const snapshot = await this.cache.getOrSet(key, async () => ({ revision, value: await load() }), ttl)
@@ -94,18 +104,20 @@ export class DashboardService {
 
   private async fetchMetrics(orgId: string) {
     const now = new Date()
-    const startOfWeek = new Date(now)
-    startOfWeek.setDate(now.getDate() - now.getDay())
-    startOfWeek.setHours(0, 0, 0, 0)
-    const startOfPreviousWeek = new Date(startOfWeek)
-    startOfPreviousWeek.setDate(startOfPreviousWeek.getDate() - 7)
-    const endOfPreviousComparablePeriod = new Date(now)
-    endOfPreviousComparablePeriod.setDate(endOfPreviousComparablePeriod.getDate() - 7)
+    // §30 (R1): week boundaries in the organization's timezone (they followed the server's timezone).
+    const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
+    const weeks = weekStartsIn(now, safeTimeZone(org?.timezone))
+    const startOfWeek = weeks.current
+    const startOfPreviousWeek = weeks.previous
+    const endOfPreviousComparablePeriod = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
     const currentPeriod = { gte: startOfWeek, lte: now }
     const previousPeriod = {
       gte: startOfPreviousWeek,
       lte: endOfPreviousComparablePeriod,
     }
+    // §30 (R2): charge amounts are only added within the organization's currency (no conversion exists).
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
 
     // Executa as consultas em lotes menores para não sobrecarregar a conexão com o banco
     const batch1 = await Promise.all([
@@ -122,15 +134,11 @@ export class DashboardService {
           dueDate: { lt: now },
         },
       }),
-      this.prisma.payment.aggregate({
-        where: { orgId, paidAt: currentPeriod },
-        _sum: { amountCents: true },
-      }),
     ])
 
     const batch2 = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId, status: { in: ['PENDING', 'OVERDUE'] } },
+        where: { orgId, status: { in: ['PENDING', 'OVERDUE'] }, ...inCurrency },
         _sum: { amountCents: true },
       }),
       this.prisma.serviceOrder.count({
@@ -147,11 +155,7 @@ export class DashboardService {
 
     const batch3 = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId },
-        _sum: { amountCents: true },
-      }),
-      this.prisma.charge.aggregate({
-        where: { orgId, status: 'PAID' },
+        where: { orgId, ...inCurrency },
         _sum: { amountCents: true },
       }),
       this.governanceRead.getAutoScore(orgId),
@@ -162,10 +166,6 @@ export class DashboardService {
 
     const comparisonBatch = await Promise.all([
       this.prisma.payment.count({ where: { orgId, paidAt: currentPeriod } }),
-      this.prisma.payment.aggregate({
-        where: { orgId, paidAt: previousPeriod },
-        _sum: { amountCents: true },
-      }),
       this.prisma.serviceOrder.count({
         where: { orgId, status: 'DONE', finishedAt: currentPeriod },
       }),
@@ -194,16 +194,21 @@ export class DashboardService {
       }),
     ])
 
-    const [totalCustomers, createdCustomers, totalServiceOrders, openServiceOrders, overdueServiceOrders, weeklyRevenueAgg] = batch1
+    const [totalCustomers, createdCustomers, totalServiceOrders, openServiceOrders, overdueServiceOrders] = batch1
     const [pendingPaymentsAgg, inProgressOrders, completedOrders, riskTickets, chargesGenerated] = batch2
-    const [totalRevenue, paidRevenue, autoScore, failedMessagesCount, customersNoResponseCount, ignoredChargesCount] = batch3
-    const [paymentsReceivedCount, previousRevenueAgg, currentCompletedOrders, previousCompletedOrders, currentOverdueCharges, previousOverdueCharges, currentFailedMessages, previousFailedMessages] = comparisonBatch
+    const [totalRevenue, autoScore, failedMessagesCount, customersNoResponseCount, ignoredChargesCount] = batch3
+    const [paymentsReceivedCount, currentCompletedOrders, previousCompletedOrders, currentOverdueCharges, previousOverdueCharges, currentFailedMessages, previousFailedMessages] = comparisonBatch
 
-    const [weeklyRefunds, previousRefunds, totalRefunds] = await Promise.all([
-      refundedAmount(this.prisma, { orgId, paidAt: currentPeriod }),
-      refundedAmount(this.prisma, { orgId, paidAt: previousPeriod }),
-      refundedAmount(this.prisma, { orgId }),
+    // §30 (R5): money received comes from the organization's financial authority (documents or receipts ledger, the
+    // KPI source chosen by an ADMIN after a clean reconciliation), read in parallel against the other source.
+    const end = (lte: Date) => new Date(lte.getTime() + 1)
+    const [week, previous, all] = await Promise.all([
+      receiptsAuthority(this.prisma, orgId, { period: { gte: currentPeriod.gte, lt: end(currentPeriod.lte) } }),
+      receiptsAuthority(this.prisma, orgId, { period: { gte: previousPeriod.gte, lt: end(previousPeriod.lte) } }),
+      receiptsAuthority(this.prisma, orgId),
     ])
+    const weeklyRefunds = week.refundedCents
+    const weeklyReceived = week.receivedCents
     // Reutiliza valores já calculados para evitar redundância
     const delayedOrders = overdueServiceOrders
     const pendingRevenue = pendingPaymentsAgg
@@ -214,15 +219,13 @@ export class DashboardService {
       totalServiceOrders,
       openServiceOrders,
       overdueServiceOrders,
-      weeklyRevenueInCents: weeklyRevenueAgg._sum.amountCents ?? 0,
+      weeklyRevenueInCents: weeklyReceived,
       refundedWeeklyAmountInCents: weeklyRefunds,
-      netWeeklyRevenueInCents: (weeklyRevenueAgg._sum.amountCents ?? 0) - weeklyRefunds,
+      netWeeklyRevenueInCents: weeklyReceived - weeklyRefunds,
+      posNetWeeklyRevenueInCents: week.byOrigin.POS.netCents,
       paymentsReceivedCount,
       comparison: {
-        revenueReceivedPct: calculatePercentageChange(
-          (weeklyRevenueAgg._sum.amountCents ?? 0) - weeklyRefunds,
-          (previousRevenueAgg._sum.amountCents ?? 0) - previousRefunds,
-        ),
+        revenueReceivedPct: calculatePercentageChange(week.netCents, previous.netCents),
         completedServiceOrdersPct: calculatePercentageChange(
           currentCompletedOrders,
           previousCompletedOrders,
@@ -243,10 +246,19 @@ export class DashboardService {
       chargesGenerated,
       delayedOrders,
       riskTickets,
-      totalRevenueInCents: totalRevenue._sum.amountCents ?? 0,
-      paidRevenueInCents: (paidRevenue._sum.amountCents ?? 0) - totalRefunds,
+      // Charges issued (not receipts) plus POS received, in the organization's currency.
+      totalRevenueInCents: (totalRevenue._sum.amountCents ?? 0) + all.byOrigin.POS.receivedCents,
+      // Net received of every origin (was: amount of PAID charges, which ignored partial payments).
+      paidRevenueInCents: all.netCents,
+      posNetRevenueInCents: all.byOrigin.POS.netCents,
       pendingRevenueInCents: pendingRevenue._sum.amountCents ?? 0,
       governance: autoScore,
+      financialAuthority: {
+        source: all.source,
+        currency: all.currency,
+        reconciled: [week, previous, all].some((t) => t.reconciled === false) ? false : all.reconciled,
+        otherCurrencies: all.otherCurrencies,
+      },
       whatsappSignals: {
         failedMessages: failedMessagesCount,
         customersNoResponse: customersNoResponseCount,
@@ -265,10 +277,11 @@ export class DashboardService {
 
   private async fetchAlerts(orgId: string) {
     const now = new Date()
-    const todayStart = new Date(now)
-    todayStart.setHours(0, 0, 0, 0)
-    const todayEnd = new Date(now)
-    todayEnd.setHours(23, 59, 59, 999)
+    // §31: "today" is the organization's calendar day (it followed the server's timezone), [start, end).
+    const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
+    const today = dayBoundsIn(now, safeTimeZone(org?.timezone))
+    const todayStart = today.start
+    const todayEnd = new Date(today.end.getTime() - 1)
     const unconfirmedAppointmentWindowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000)
 
     const [
@@ -538,6 +551,10 @@ export class DashboardService {
     }
   }
 
+  getHistory(orgId: string, days: DashboardHistoryDays, includeFinance: boolean) {
+    return readDashboardHistory(this.prisma, orgId, days, includeFinance)
+  }
+
   async getRevenueData(orgId: string) {
     return this.cachedFinancialRead(
       orgId, `dashboard:revenue:${orgId}`,
@@ -546,61 +563,34 @@ export class DashboardService {
     )
   }
 
+  /**
+   * Last 12 months of received revenue. §29: months follow the organization's timezone and the payment date
+   * (paidAt — the chart used createdAt and the server's timezone), and POS receipts are included.
+   * §30: read from the organization's financial authority (documents or receipts ledger).
+   */
   private async fetchRevenueData(orgId: string) {
-    const now = new Date()
-    const months: Array<{ month: string; date: Date; revenue: number }> = []
-
-    for (let i = 11; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      const month = date.toLocaleDateString('pt-BR', {
-        month: 'short',
-        year: '2-digit',
-      })
-      months.push({ month, date, revenue: 0 })
-    }
-
-    const payments = await this.prisma.payment.findMany({
-      where: {
-        orgId,
-        createdAt: { gte: new Date(now.getFullYear(), now.getMonth() - 11, 1) },
-      },
-      select: { amountCents: true, createdAt: true },
+    const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
+    const timeZone = safeTimeZone(org?.timezone)
+    const current = monthIn(new Date(), timeZone)
+    const [cy, cm] = current.split('-').map(Number)
+    const months = Array.from({ length: 12 }, (_, k) => {
+      const d = new Date(Date.UTC(cy, cm - 1 - (11 - k), 15))
+      return {
+        key: d.toISOString().slice(0, 7),
+        month: d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+      }
     })
-
-    for (const payment of payments) {
-      const paymentMonth = new Date(
-        payment.createdAt.getFullYear(),
-        payment.createdAt.getMonth(),
-        1,
-      )
-
-      const monthIndex = months.findIndex(
-        entry =>
-          entry.date.getFullYear() === paymentMonth.getFullYear() &&
-          entry.date.getMonth() === paymentMonth.getMonth(),
-      )
-
-      if (monthIndex !== -1) {
-        months[monthIndex].revenue += payment.amountCents
+    // §30 (R5/R2): received and refunded per month from the financial authority, in the organization's currency only.
+    const authority = await receiptsAuthorityByMonth(this.prisma, orgId, timeZone)
+    return months.map(({ key, month }) => {
+      const m = authority.months.get(key)
+      return {
+        month,
+        revenue: (m?.receivedCents ?? 0) / 100,
+        refunded: (m?.refundedCents ?? 0) / 100,
+        netRevenue: (m?.netCents ?? 0) / 100,
       }
-    }
-
-    const refunds = await this.prisma.paymentRefund.findMany({ where: { orgId, OR: [{ refundedAt: { gte: new Date(now.getFullYear(), now.getMonth() - 11, 1) } }, { reversedAt: { gte: new Date(now.getFullYear(), now.getMonth() - 11, 1) } }] } })
-    const refundMonths = new Map<string, number>()
-    for (const refund of refunds) {
-      const key = `${refund.refundedAt.getFullYear()}-${refund.refundedAt.getMonth()}`
-      refundMonths.set(key, (refundMonths.get(key) ?? 0) + refund.amountCents)
-      if (refund.reversedAt) {
-        const reversedKey = `${refund.reversedAt.getFullYear()}-${refund.reversedAt.getMonth()}`
-        refundMonths.set(reversedKey, (refundMonths.get(reversedKey) ?? 0) - refund.amountCents)
-      }
-    }
-    return months.map(entry => ({
-      month: entry.month,
-      revenue: entry.revenue / 100,
-      refunded: (refundMonths.get(`${entry.date.getFullYear()}-${entry.date.getMonth()}`) ?? 0) / 100,
-      netRevenue: (entry.revenue - (refundMonths.get(`${entry.date.getFullYear()}-${entry.date.getMonth()}`) ?? 0)) / 100,
-    }))
+    })
   }
 
   async getCustomerGrowth(orgId: string) {

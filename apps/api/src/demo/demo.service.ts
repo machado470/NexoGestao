@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { ConflictException, Injectable } from '@nestjs/common'
 import { ChargeStatus, OperationalStateValue } from '@prisma/client'
 import { CustomersService } from '../customers/customers.service'
 import { AppointmentsService } from '../appointments/appointments.service'
@@ -9,6 +9,8 @@ import { WhatsAppService } from '../whatsapp/whatsapp.service'
 import { RiskService } from '../risk/risk.service'
 import { EnforcementEngineService } from '../governance/enforcement-engine.service'
 import { GovernanceRunService } from '../governance/governance-run.service'
+
+const DEMO_SCOPE = 'DEMO_BOOTSTRAP'
 
 @Injectable()
 export class DemoService {
@@ -24,7 +26,55 @@ export class DemoService {
     private readonly governanceRun: GovernanceRunService,
   ) {}
 
+  /**
+   * §38 (AUD-02) — the demonstration writes into the organization itself: customers, service orders, charges and a PAID
+   * charge (a real receipt in the ledger and in the monthly result). Mandatory rule: historical results are preserved, so
+   * it only runs in an organization without financial records, once (concurrent clicks: the unique idempotency record lets
+   * one through). If the generation fails before writing any financial record the reservation is released for a retry.
+   */
   async bootstrapLiveEnvironment(params: {
+    orgId: string
+    actorUserId: string | null
+    actorPersonId: string | null
+  }) {
+    const history = await this.financialHistory(params.orgId)
+    if (history) {
+      throw new ConflictException({ code: 'DEMO_REQUIRES_EMPTY_ORGANIZATION', message: 'A demonstração só pode ser gerada em empresa sem movimento financeiro: ela lança cobranças e um recebimento fictícios no resultado do mês.' })
+    }
+    try {
+      await this.prisma.idempotencyRecord.create({ data: { orgId: params.orgId, scope: DEMO_SCOPE, key: 'live', payloadHash: 'demo' } })
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new ConflictException({ code: 'DEMO_ALREADY_GENERATED', message: 'A demonstração já foi gerada (ou está em andamento) para esta empresa.' })
+      }
+      throw error
+    }
+    try {
+      const result = await this.generate(params)
+      await this.prisma.idempotencyRecord.updateMany({ where: { orgId: params.orgId, scope: DEMO_SCOPE, key: 'live' }, data: { status: 'COMPLETED' } })
+      return result
+    } catch (error) {
+      if (!(await this.financialHistory(params.orgId))) {
+        await this.prisma.idempotencyRecord.deleteMany({ where: { orgId: params.orgId, scope: DEMO_SCOPE, key: 'live' } })
+      } else {
+        await this.prisma.idempotencyRecord.updateMany({ where: { orgId: params.orgId, scope: DEMO_SCOPE, key: 'live' }, data: { status: 'FAILED', errorCode: 'PARTIAL' } })
+      }
+      throw error
+    }
+  }
+
+  /** Whether the organization already has any financial record (charge, payment, ledger entry, expense or POS sale). */
+  private async financialHistory(orgId: string) {
+    const [charges, payments, entries, expenses] = await Promise.all([
+      this.prisma.charge.count({ where: { orgId }, take: 1 } as any),
+      this.prisma.payment.count({ where: { orgId }, take: 1 } as any),
+      this.prisma.financialReceiptEntry.count({ where: { orgId }, take: 1 } as any),
+      this.prisma.expense.count({ where: { orgId }, take: 1 } as any),
+    ])
+    return charges + payments + entries + expenses > 0
+  }
+
+  private async generate(params: {
     orgId: string
     actorUserId: string | null
     actorPersonId: string | null

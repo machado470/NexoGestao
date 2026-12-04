@@ -39,6 +39,10 @@ import {
   User,
   Users,
   X,
+  ShoppingCart,
+  Truck,
+  ChartNoAxesColumn,
+  PackageOpen,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -262,7 +266,29 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["finance:read"],
         },
         {
+          id: "financial-ledger",
+          label: "Razão e conciliação",
+          route: "/financial-ledger",
+          icon: DollarSign,
+          permissions: ["finance:read"],
+        },
+        {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
+        },
+        {
+          id: "pos", label: "PDV (caixa)", route: "/pos", icon: ShoppingCart, permissions: ["pos:operate"],
+        },
+        {
+          id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
+        },
+        {
+          id: "picking", label: "Separação e envio", route: "/picking", icon: PackageOpen, permissions: ["inventory:manage"],
+        },
+        {
+          id: "purchases", label: "Compras", route: "/purchases", icon: Truck, permissions: ["inventory:manage"],
+        },
+        {
+          id: "commercial-insights", label: "Indicadores comerciais", route: "/commercial-insights", icon: ChartNoAxesColumn, permissions: ["inventory:manage"],
         },
         {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
@@ -341,6 +367,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           label: "Configurações",
           route: "/settings",
           icon: Settings,
+          requiredRoles: ["ADMIN"],
         },
       ],
     },

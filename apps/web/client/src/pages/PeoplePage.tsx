@@ -362,10 +362,17 @@ export default function PeoplePage() {
       <div className={`${mobile.listClass} space-y-3`}>
       <AppOperationalHeader
         title="Equipe"
-        description="Disponibilidade, capacidade e recomendações oficiais para gerir responsáveis sem reconstruir decisões no navegador."
+        description="Consulte funções na equipe, disponibilidade e capacidade para atribuir atendimentos."
         density="compact"
         primaryAction={
           <Button onClick={() => setCreateOpen(true)}>Nova pessoa</Button>
+        }
+        secondaryActions={
+          role === "ADMIN" ? (
+            <Button variant="outline" onClick={() => navigate("/settings/access")}>
+              Gerenciar convites e acessos
+            </Button>
+          ) : undefined
         }
         contextChips={
           <>

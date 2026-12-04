@@ -1,0 +1,917 @@
+# NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
+
+**Versão:** 2.2 — expansão estratégica integrada (01/12/2026); preserva V2.1 (30/11/2026)  
+**Data-base:** 28/11/2026  
+**Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
+**Responsável pelas decisões:** proprietário do Nexo Gestão  
+**Repositório:** `machado470/NexoGestao`  
+**Base técnica consultada:** main `5161945663e46eff843125067293a2a3beb9cd29`, PR #1213, consultada em 28/11/2026. Revalidar a main antes de executar.
+
+## 1. Missão, foco e regras de execução
+
+Transformar o Nexo em um SaaS de gestão confiável, sustentável e comercialmente validado, com inteligência operacional baseada em dados reais. O primeiro público recomendado é o de pequenas empresas prestadoras de serviços (manutenção, assistência técnica e serviços de campo). Validar esse recorte com entrevistas; não antecipar expansão para e-commerce ou outros segmentos sem demanda comprovada.
+
+**Ciclo central:** cliente → catálogo/orçamento versionado → aprovação → agenda → ordem de serviço → execução com evidências, materiais e checklist → aceite → cobrança → recebimento → resultado financeiro → garantia/retorno. Cada vínculo deve preservar organização, moeda, autoria e histórico.
+
+**Diretrizes permanentes**
+
+- Preservar a arquitetura React/Vite/TypeScript → BFF tRPC → NestJS/Prisma → PostgreSQL, com Redis para filas/controles e Railway para hospedagem. A API é autoridade das regras de negócio, autorização, limites e métricas; o BFF valida contratos; a interface não decide permissões nem inventa resultados.
+- Preservar funcionalidades e padrões visuais aprovados; auditar antes de substituir. Dados de demonstração devem ser explicitamente fictícios, isolados e nunca misturados aos dados de uma empresa real.
+- Não autorizar cobranças reais, contratação de APIs pagas ou alterações de produção sem decisão explícita do proprietário. Usar sandbox, simulação identificada ou gratuidade compatível durante o desenvolvimento. Não vender como disponível algo apenas simulado.
+- Segurança, isolamento de empresas, integridade financeira, acesso aos próprios dados e recuperação de falhas são requisitos comuns a todos os planos.
+- Trabalhar em branches e PRs pequenos, com evidências, testes, revisão e possibilidade de rollback; manter docs e migrações compatíveis. Não expor segredos nem dados reais em logs, PRs, testes ou IA.
+- Priorizar entrega de valor e segurança antes de novas funcionalidades. Não usar quantidade de código, PRs ou itens marcados como medida de prontidão comercial.
+
+## 2. Diagnóstico de partida
+
+| Frente | Situação conhecida | Decisão |
+|---|---|---|
+| Arquitetura e módulos | Implementações substanciais em clientes, agenda, orçamento, O.S., financeiro, estoque, equipe, auditoria e regras operacionais | Consolidar e validar ponta a ponta |
+| Vínculos operacionais | Evidências no repositório de conversão de orçamento, agenda vinculada à O.S., pagamento manual testado, reservas/consumo de materiais, kits e unidades fracionárias, recorrência e auditoria transacional | Verificar cenários completos, falhas e versão atual |
+| Segurança | Autenticação, revalidação de sessão e papéis, escopo por empresa, rate limiting, webhooks e auditoria implementados em diferentes áreas | Nova revisão transversal e testes adversariais autorizados; não declarar invulnerabilidade |
+| Backup e desempenho | Scripts e ensaios locais documentados; validação operacional de produção não confirmada | Testar restauração, alertas, retenção, carga representativa e recuperação |
+| Comercial | Catálogo padrão Free/Basic/Pro/Enterprise; preços padrão no código de R$ 0/99/199/399; estrutura de assinaturas/Stripe e alguns limites | Aproveitar mecanismos atuais; novas regras e preços ainda não implementados |
+| Integrações | Fiscal em preparação; estado real de WhatsApp, e-mail e Stripe depende de configuração/validação | Manter bloqueios; validar antes de ofertar |
+| Visual | Revisão consultiva de páginas em 28/11 | Executar melhorias dirigidas, não redesenho indiscriminado |
+| Negócio | Posicionamento, planos e piloto propostos | Validar mercado, custos, operação, formalização e suporte |
+
+O histórico de carga local registrou 8.676 respostas HTTP 200, sem erros no ensaio, até 20 clientes HTTP concorrentes, com 110,16 requisições/s e p95 de 319,18 ms na etapa de maior carga. Era leitura local, em uma organização; não representa capacidade comercial, usuários reais simultâneos ou desempenho da versão atual. Não usar esses dados para prometer SLA.
+
+## 3. Cronograma executivo e dependências
+
+Estimativa de planejamento, não compromisso de prazo. Considera um proprietário conduzindo desenvolvimento com agentes de código, aproximadamente 10–15 horas focadas por semana, acesso ao ambiente e sem descoberta de bloqueador estrutural. As janelas se sobrepõem apenas em atividades independentes; não pressupõem equipes paralelas. Feriados, limites de ferramentas, disponibilidade pessoal, correções, fornecedores e validações podem deslocar datas. Reestimar após a Fase 01.
+
+| Fase | Janela indicativa | Meta/entrega |
+|---|---|---|
+| 01. Auditoria e mercado | Semanas 1–2 · 30/11–13/12 | Inventário, riscos, lacunas, recorte e critérios de aceitação |
+| 02. Consolidação técnica | Semanas 3–5 · 14/12–03/01 | Bloqueadores críticos corrigidos, contratos e recuperação comprovados |
+| 03. Experiência visual | Semanas 4–8 · 21/12–24/01 | Páginas prioritárias revisadas com dados reais e responsividade |
+| 04. Evolução funcional | Semanas 6–10 · 04/01–07/02 | Jornada de prestadores validada e lacunas essenciais tratadas |
+| 05. Comercial sem cobrança | Semanas 8–12 · 18/01–21/02 | Planos, trial, limites, concessões e assinaturas em homologação |
+| 06. Preparação empresarial | Semanas 1–13 · 30/11–28/02 | Mercado, orçamento, jurídico, suporte e operação básica |
+| 07. Segurança e estabilidade | Semanas 11–15 · 08/02–14/03 | Testes adversariais, carga, regressão e decisão de piloto |
+| 08. Piloto e lançamento | Semanas 16–20 · 15/03–18/04 | Piloto controlado e, se aprovado, primeiro cliente pagante |
+| 09. Retenção e evolução | Semanas 21–26 · 19/04–30/05 | Acompanhamento de receita, uso, suporte e próxima evolução |
+
+**Metas temporais:** em 30 dias, diagnóstico e correções de maior risco em andamento; em 60 dias, evolução visual prioritária e fluxo essencial em consolidação; em 90 dias, estrutura comercial de testes e preparação operacional avançadas; em 4–5 meses, piloto e possível primeira assinatura real; em 6 meses, versão comercial inicial estabilizada, se os critérios forem atingidos. Não significa concluir toda a lista de expansão em seis meses. Se o ritmo real for menor ou surgirem falhas graves, prever 7–9 meses ou replanejar conforme evidências. Nenhum prazo prevalece sobre segurança ou integridade de dados.
+
+## 4. Fases: execução, metas e critérios de saída
+
+### Fase 01 — Auditoria técnica e validação de mercado
+
+1. Conferir main, branches abertas, CI, deploy ativo, documentação e histórico de PRs; registrar baseline e ambientes.
+2. Inventariar páginas, rotas, BFF, API, Prisma, filas, migrações, testes, permissões, recursos comerciais e integrações. Classificar cada capacidade: comprovada localmente, comprovada em homologação/produção, parcial, simulada, ausente ou não verificada.
+3. Auditar contratos API/BFF, autenticação, autorização por organização e função, entradas, idempotência, concorrência, dependências, segredos, logs e exposição pública. Não editar código durante o diagnóstico.
+4. Conferir custos e consumo Railway, PG, Redis, storage, observabilidade, backups; medir baseline de desempenho.
+5. Mapear 3–5 concorrentes comparáveis, preços, limites, suporte, pontos fortes/fracos. Entrevistar 5–10 prestadores (meta inicial), registrar problemas recorrentes, ferramentas atuais e disposição de pagar, sem prometer recursos futuros.
+6. Criar backlog único P0 (bloqueador), P1 (pré-piloto), P2 (pós-lançamento), com evidência, dependências, estimativa, responsável e aceite.
+
+**Saída:** inventário rastreável, relatório técnico e comercial, lista de bloqueadores, recorte de lançamento e cronograma reestimado aprovados. Nenhuma correção sem escopo definido.
+
+### Fase 02 — Consolidação técnica
+
+1. Corrigir P0/P1 de segurança, regressões e divergências de contratos; reproduzir antes e testar depois.
+2. Validar consistência de transações, concorrência, idempotência, outbox/filas, falhas e reversões entre O.S., agenda, estoque, cobrança e financeiro.
+3. Revisar deploy, health/readiness, segredos, acesso a PG/Redis, capacidade e logs com dados sensíveis redigidos. Definir ambiente de homologação isolado.
+4. Configurar/validar backup criptografado, retenção, cópia separada e alertas. Realizar restauração isolada; medir RPO (perda máxima tolerada de dados) e RTO (tempo de recuperação). Alvos iniciais a validar: RPO de até 24h, RTO de até 4h; ajustar para risco e orçamento antes de prometer.
+5. Documentar deploy/rollback, migrações, resposta a incidentes, recuperação de credenciais e continuidade caso o proprietário esteja indisponível. Definir acesso emergencial seguro e auditado, sem compartilhar senhas.
+
+**Saída:** riscos bloqueadores tratados, testes e CI verdes, restauração comprovada, runbooks e monitoramento mínimo definidos. Não considerar backup validado apenas porque um arquivo foi gerado.
+
+### Fase 03 — Experiência visual e funcional por página
+
+Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preservar a identidade Premium e componentes aprovados. Validar tema claro/escuro, teclado/foco, contraste, estados de carregamento/erro/vazio, mobile físico quando possível e breakpoints de 320/390/768/1024/1280/1440/1920 px.
+
+| Área | Direção de melhoria e aceite |
+|---|---|
+| Dashboard | Preservar Primeiros passos e atalhos cadastrar cliente, novo agendamento e nova O.S.; compactar Operação de hoje; indicadores navegáveis de faturamento, despesas, recebíveis, saldo registrado, agenda e O.S.; gráficos reais por período; alertas acionáveis. Empresa vazia exibe zeros/ausência honestos, sem números artificiais. Diferenciar caixa, competência, resultado e saldo bancário. |
+| Clientes | Simplificar Resumo Executivo e uniformizar cores; preservar Carteira operacional e Decisão e próxima ação; priorizar contato, pendências e histórico. |
+| Agendamentos e Calendário | Preservar organização aprovada; refinar recorrência, reagendamento, capacidade e vínculos, sem duplicar fluxos. |
+| Orçamentos | Explicar etapas rascunho → envio/aprovação → conversão; destacar ação atual, versão e condições. |
+| Catálogo | Preservar composição; avaliar imagens privadas/otimizadas e custo de armazenamento. |
+| Ordens de Serviço | Preservar estrutura aprovada; validar fotos, checklist, materiais, aceite e garantia sem redesenho desnecessário. |
+| Financeiro | Reorganizar espaço e métricas operacionais, filtros, recibos, cobranças, recebimentos, correções e estados de erro. |
+| Saúde Financeira | Preservar referência estratégica; revisar vínculo com Financeiro, despesas, contas a pagar, tendências, origem e semântica das métricas. |
+| Estoque | Preservar simplicidade, pai/variante e matérias-primas; revisar histórico, ajustes, reservas, consumo e alertas. |
+| Notas fiscais | Diferenciar preparação de emissão autorizada; nunca aparentar integração ativa sem evidência. |
+| WhatsApp | Preservar layout aprovado, mostrar capacidade real e indisponibilidade; não simular envio como real. |
+| Timeline | Compactar, agrupar e avaliar paginação/filtros no servidor; preservar rastreabilidade. |
+| Equipe/Pessoas | Clareza de papéis, convites, atribuições, agenda e permissões; administração sem confundir papel interno com plano comercial. |
+| Auditoria | Padronizar com Perfil, Configurações e Planos; facilitar filtros, exportação autorizada e compreensão do histórico. |
+| Perfil/Configurações/Planos | Preservar referências visuais, revisar sessões, dados da empresa, integrações e gestão de planos. |
+| Onboarding | Atualizar a identidade visual antiga (azul legado) para os tokens Premium vigentes, respeitando os temas; simplificar o fluxo por etapas, remover redundâncias e priorizar mobile-first. Preservar a opção de pular e as regras de negócio existentes. |
+| Login/Site/Contato | Revisar cadastro/recuperação e teclado/cookies; promessas coerentes, contato rastreável e CTA gratuito. |
+| Governança/cockpit | Linguagem de problema, impacto e ação; preservar regras do backend, falhas acionáveis e recuperação segura. |
+
+**Onboarding — refinamento Premium desktop e mobile (planejado):**
+
+- No desktop, compactar blocos e melhorar a hierarquia entre progresso, instrução e ação principal; evitar informações duplicadas e cores legadas fora dos tokens oficiais.
+- No celular, adotar uma coluna, conteúdo curto, destaque da etapa atual e ação principal acessível sem sobreposição com teclado ou banner de cookies; resumir etapas concluídas sem perder a referência de progresso. Não depender de hover.
+- Preservar as quatro etapas atuais, a opção de pular, o progresso persistido e as validações existentes; não criar registros nem avançar sem confirmação de sucesso. Separar dados de demonstração dos dados reais.
+- Aceite: validar a jornada completa e a retomada em desktop e mobile, temas claro/escuro, contraste, foco, carregamento, erro e ausência de rolagem horizontal nos breakpoints da Fase 03; anexar evidências ao PR. Nenhuma mudança de domínio ou implementação é autorizada por este registro.
+
+#### Evolução do Dashboard modular e Design System — direção aprovada em 28/11/2026
+
+**Escopo:** modernizar a rota existente `/executive-dashboard` e o componente `MobileHome`, aproveitando a organização visual do painel profissional do Instagram como referência de hierarquia, cards modulares, abas e atalhos, sem copiar identidade, cores ou navegação da plataforma. A interface permanece orientada à decisão operacional do Nexo. Esta é uma decisão de planejamento, não uma entrega implementada.
+
+**Hierarquia proposta:**
+1. Próxima melhor ação: recomendação contextual do backend, com ação navegável.
+2. Atenção imediata: riscos e pendências acionáveis, preservando severidade e estados de indisponibilidade.
+3. Resumo empresarial: cards de tamanhos proporcionais à prioridade, números legíveis, recebimentos, O.S. abertas e clientes quando houver contrato oficial e permissão.
+4. Ferramentas: atalhos contextuais para módulos existentes, filtrados conforme papéis e direitos de acesso.
+5. Abas Visão geral, Desempenho e Atividade: separar operação cotidiana, gráficos reais por período e histórico; não duplicar a sidebar, filas ou fluxos já existentes. Preservar Primeiros passos para empresas vazias.
+
+**Integração:** manter `ExecutiveDashboard.tsx`, `MobileHome`, AppLayout, rotas e contratos existentes. Reutilizar `/finances`, `/customers`, `/service-orders`, `/calendar`, `/whatsapp`, `/people`, `/timeline` e demais destinos autorizados; preservar filtros existentes e validar os destinos antes de conectar cards. Não criar novo dashboard, duplicar consultas, calcular regras financeiras no frontend ou alterar permissões. Gráficos e comparações somente com séries reais e períodos disponíveis no contrato; ausência de dados não equivale a zero.
+
+**Design System:** evoluir componentes reutilizáveis para cards de indicadores, alertas, atalhos, abas e gráficos, aproveitando tokens e padrões atuais; cantos arredondados, contraste acessível, tipografia hierárquica, cores semânticas e densidade adaptada à largura útil. Sidebar preservada no desktop; no mobile, navegação por toque, sem menus duplicados. Validar todos os temas suportados.
+
+**Sequência:** (a) revalidar achados NEXO-017 e corrigir P0 antes de reformular a apresentação; (b) inventariar componentes e contratos e produzir protótipo Figma mobile/desktop para aprovação; (c) implementar em PRs pequenos no dashboard existente, com regressão funcional e visual; (d) após aceite, reutilizar os componentes em Financeiro, Clientes e demais áreas adequadas. Vincular ao P12 do Plano Mestre do Produto, sem alterar sua prioridade nem a janela indicativa da Fase 03.
+
+**Aceite:** testar 320/390/768/1024/1280/1440/1920 px, sidebar expandida/recolhida quando aplicável, temas, teclado e foco, contraste WCAG AA, navegação e permissões, estados carregando/vazio/erro/parcial, ausência de overflow e texto truncado indevidamente, e integridade dos dados. Evidências antes/depois e aprovação visual do proprietário; não marcar concluído até validação. Protótipos com dados fictícios identificados; nenhuma alteração de API, cobrança ou produção autorizada por esta decisão.
+
+Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
+
+**Saída:** páginas prioritárias aprovadas visualmente pelo proprietário; sem regressão de fluxos, dados falsos, erros técnicos expostos ou problemas críticos de acessibilidade; evidências de desktop/mobile e temas anexadas aos PRs.
+
+### Fase 04 — Evolução funcional e migração
+
+1. Validar a jornada integral de prestador; conservar as entregas já feitas e corrigir lacunas necessárias, incluindo evidências privadas, checklist, aceite com link expirável/revogável (não assinatura digital), retorno e cobertura, orçamento versionado e conversão única.
+2. Revisar catálogo, múltiplos endereços/equipamentos, serviços, adicionais aprovados e recorrência; priorizar apenas o necessário para o público inicial.
+3. Estoque: manutenção de cadastro, compras/fornecedores, reservas versus consumo, devolução/liberação, ajustes justificados, custos e histórico; garantir que repetição não duplique baixas.
+4. Financeiro: recibos, estornos/correções, categorias e despesas, contas a pagar, histórico/exportação e margens quando dados suficientes; conciliar valores por moeda. Conciliação bancária, previsão e comissões avançadas podem ficar para depois.
+5. Importação de clientes e produtos por CSV/XLSX: modelo de arquivo, prévia, mapeamento, validação, duplicados, relatório de erros, limites, idempotência, escopo de empresa e auditoria. Não importar saldos ou estoque sem regras de abertura e conferência. Testar exportação e portabilidade.
+6. Fotos/documentos: privacidade, limite, retenção e custo; avaliar object storage privado antes de escalar (fotos pequenas em PG eram a solução inicial documentada). Não prometer offline ou sincronização antes de validar.
+
+**Saída:** empresa fictícia percorre atendimento até recebimento, incluindo cancelamento, falha, estoque e retorno, com valores e registros reconciliados; importação prioritária demonstrável. Pendências não essenciais ficam explícitas no roadmap.
+
+### Fase 05 — Estrutura comercial, sem cobrança real
+
+Aproveitar o catálogo de planos, assinaturas e controles existentes. Auditar antes de alterar schema, regras ou preços. Valores e limites abaixo são hipóteses comerciais, não configuração aprovada em produção.
+
+| Recurso | Free | Basic | Pro | Enterprise |
+|---|---:|---:|---:|---:|
+| Mensalidade proposta | R$ 0 | R$ 129,90 | R$ 249,90 | R$ 449,90 |
+| Usuários ativos incluídos | 1 | 2 | 5 | 15 |
+| Clientes ativos | 10 | A dimensionar | A dimensionar | A dimensionar |
+| Produtos ativos | 10 | A dimensionar | A dimensionar | A dimensionar |
+| O.S. criadas por mês | 5 | A dimensionar | A dimensionar | A dimensionar |
+| Agenda, catálogo e orçamentos | Limitados | Essenciais | Avançados | Avançados |
+| Financeiro e relatórios | Experimentação | Essenciais | Avançados | Gerenciais |
+| Estoque | Experimentação | Básico | Kits, variantes e materiais | Avançado, limites maiores |
+| Equipe e governança | Individual | Básica | Gestão de equipe | Governança avançada |
+| Inteligência operacional | Básica | Essencial | Avançada | Avançada |
+| Automações | Não | Conforme catálogo validado | Limitadas quando disponíveis | Avançadas quando disponíveis |
+| APIs pagas | Não | Somente oferta validada/franquia | Somente oferta validada/franquia | Somente oferta validada/franquia |
+| Suporte | Autoajuda | Padrão | Padrão | Prioritário, prazo a definir |
+| Segurança, backup e acesso aos próprios dados | Sim | Sim | Sim | Sim |
+
+**Jornada:** cadastro gratuito sem cartão → onboarding → uso Free → ativação opcional de teste Pro de 15 dias, uma vez por empresa elegível → decisão consciente de contratar ou voltar ao Free. Não há cobrança automática no fim do teste. O trial é um direito temporário, não um quinto plano. Sem APIs externas pagas no Free ou no trial.
+
+**Promoção Cliente Fundador:** proposta de até cinco empresas no Basic por R$ 79,90/mês durante seis meses a partir da contratação, implantação inicial e suporte direto com escopo definido; preço regular proposto de R$ 129,90 depois, divulgado antes da adesão. Não é plano separado nem acesso Pro ilimitado. Validar capacidade de suporte e custos antes de ofertar; prazo promocional de cada cliente não se confunde com os seis meses do cronograma de desenvolvimento.
+
+**Passos técnicos:**
+
+1. Fonte única do catálogo e direitos comerciais no backend; versionar preços/ofertas, quotas, consumo e datas; validar coerência com BFF, UI e Stripe. Preço contratado não muda retroativamente por edição de catálogo. Papéis/permissões continuam independentes do plano.
+2. Definir contagem de usuários/entidades ativas e eventos mensais, janela e timezone da quota, tratamento de arquivamento, convites, limites de arquivos e API. Aplicar atomicamente no servidor inclusive via importação, jobs e chamadas concorrentes; interface explica limite e próxima ação. Limites pagos somente após medir custos e uso; sem promessa de ilimitado.
+3. Persistir início/fim do trial no servidor, expiração independente da sessão/relógio do navegador, aviso antes do término e antiabuso (verificação de conta, rate limiting, sinais proporcionais e minimização de dados). Não impedir empresas legítimas sem recurso de revisão.
+4. Downgrade/expiração: manter leitura/exportação dos próprios registros existentes; bloquear novas operações excedentes, permitir encerramento seguro de obrigações já iniciadas segundo matriz aprovada; não apagar registros para forçar upgrade. Definir retenção, arquivamento, exclusão solicitada e obrigações legais em política transparente.
+5. Testar contratação, recusa, pagamento pendente, renovação, upgrade/downgrade, inadimplência, cancelamento, reativação, estorno, webhooks atrasados/duplicados e divergência de provedor. Estados de assinatura e concessões auditáveis; nenhuma ativação por mera resposta do frontend. Definir aviso, carência, proporcionalidade e acesso após cancelamento com revisão jurídica antes de lançar.
+6. Separar ambientes: desenvolvimento com organizações de teste; homologação com empresas fictícias de cada plano e Stripe sandbox; produção com cobrança comercial bloqueada até aprovação. Empresa do proprietário pode ter concessão gratuita de recursos internos, por organização, auditada, revogável e controlada pelo backend. Não é bypass de autorização, isolamento, quotas de segurança ou liberação de consumo externo.
+7. Testar todos os planos, inclusive tentativas de contornar limites por API, concorrência e mudança de papel; reconciliar estados comerciais e registros. Preparar comparação pública de planos sem promessas de funcionalidades ausentes.
+
+**Saída:** matriz de direitos e limites aprovada; testes de todos os estados comerciais e segurança; Free e trial demonstráveis; proprietário continua utilizando sem mensalidade; pagamentos reais e APIs pagas continuam bloqueados.
+
+### Fase 06 — Preparação empresarial e operação
+
+1. Validar posicionamento com entrevistas e demonstrações; definir proposta de valor, canal de aquisição, política de suporte e perfil do cliente ideal. Produzir landing page, demonstração guiada, FAQ e materiais de venda sem alegações falsas.
+2. Consultar contador e profissional jurídico para formalização, regime tributário, contratos, termos, privacidade/LGPD, tratamento de dados, direitos dos titulares, subprocessadores, retenção e faturamento das próprias assinaturas. Não confundir nota da mensalidade do Nexo com emissão fiscal para empresas clientes.
+3. Estabelecer teto mensal de despesas, reserva inicial, responsável e regra de autorização para qualquer novo gasto. Medir custos Railway, banco, Redis, storage, backups, e-mail, suporte, taxas, tributos e consumo por organização. Separar custo fixo, variável, Free/trial e pagantes; incluir tempo de atendimento e contingência.
+4. Consolidar, sem duplicar o cockpit existente, administração da plataforma: empresas, assinaturas, trials, consumo, disponibilidade, incidentes, suporte e indicadores comerciais. Privilégio mínimo, autenticação reforçada e trilha de auditoria. Não expor conteúdo de clientes desnecessariamente.
+5. Preparar suporte básico: canal identificado, registro de chamados, classificação, respostas, escalonamento e comunicação de incidentes. Criar ajuda contextual e guias; metas de atendimento internas, sem prometer SLA inviável.
+6. Preparar fornecedores e testar integrações conforme a tabela abaixo. Validar fluxo real de recuperação de acesso e e-mail antes de aceitar clientes, com opção gratuita segura quando viável. Qualquer custo inevitável de validação requer aprovação prévia; se não aprovado, adiar a oferta correspondente.
+
+| Integração | Agora | Antes de ofertar comercialmente | Modelo de custo |
+|---|---|---|---|
+| Stripe | Sandbox e webhooks de teste, cobrança real bloqueada | Credenciais protegidas, eventos reais controlados e reconciliação com autorização | Taxas de pagamento/assinatura conforme contrato |
+| WhatsApp | Sandbox gratuito ou simulação explícita | Envio, recebimento, retry, consentimento, limites e status reais | Franquias/pacotes; nunca ilimitado sem análise |
+| E-mail | Testes gratuitos/simulação | Entrega real, domínio autenticado, recuperação/convite e expiração | Limites, custo por volume |
+| Fiscal | Preparação e homologação quando gratuita | Provedor, requisitos tributários, autorização, XML/PDF, rejeição/cancelamento e consulta antes de retry | Franquia ou cobrança por emissão, conforme custos |
+| Storage e demais APIs | Limites internos e alternativa gratuita quando segura | Privacidade, capacidade, monitoramento e autorização de gastos | Pacotes/limites ou preço embutido conforme margem |
+
+**Saída:** orçamento e reserva aprovados, plano jurídico/fiscal revisado por profissionais, suporte e runbooks mínimos, fornecedores avaliados, catálogo comercial honesto e regras de privacidade demonstráveis.
+
+### Fase 07 — Segurança, qualidade e capacidade
+
+1. Revisar e testar autenticação, recuperação, revogação de sessão, MFA (prioridade para proprietário/admin), papéis, escopo de empresa em rotas, BFF, API, arquivos, exports, jobs, SSE e integrações. Testar empresa A tentando acessar B em ambiente isolado com dados fictícios; nenhum acesso indevido é aceitável.
+2. Auditoria de dependências e segredos, exposição de infraestrutura, logs, webhooks, entradas, rate limits, abuse e concorrência. Pentest autorizado em homologação; não atacar produção ou terceiros sem autorização e escopo. Corrigir achados e retestar.
+3. Exercitar falhas: timeout, sessão expirada, internet lenta, fila indisponível, evento duplicado, indisponibilidade PG/Redis, backup corrompido, recuperação e rollback. Preservar dados, valores e ações únicas; exibir falhas de forma clara.
+4. Testes progressivos de carga em infraestrutura representativa: baseline, 50/100/250/500 usuários virtuais, somente subir se o estágio anterior atender critérios. Misturar leituras e gravações realistas, organizações diferentes, perfis, jobs e limites; incluir carga sustentada e recuperação. Não confundir VUs, RPS e pessoas reais; interromper em saturação, erro de integridade ou orçamento excedido.
+5. Definir antes do ensaio metas internas por operação: por exemplo, p95 de leitura até 500 ms, p95 de escrita até 1 s, erros inesperados abaixo de 1%, zero duplicação/vazamento/perda de dados; observar p99, CPU, RAM, conexões, filas e custo. Esses alvos são preliminares, dependem de endpoint e ambiente e não são SLA. O teto de 500 VUs é investigação de escala, não obrigação de lançamento se a capacidade do piloto for suficiente e houver plano de expansão.
+6. CI com testes unitários, integração real PG/Redis, contratos, E2E, regressão visual e acessibilidade; testar deploy/rollback em homologação, migrações e compatibilidade. Validar navegador e dispositivos físicos relevantes. Aprovação humana de mudanças de risco.
+
+**Saída:** zero vulnerabilidades críticas/altas exploráveis sem tratamento, zero falhas de isolamento/integridade, restauração e rollback comprovados, carga suficiente para o piloto medida com margem, relatórios com evidências. Riscos residuais documentados, aceitos explicitamente quando não bloqueadores. Não declarar segurança absoluta.
+
+### Fase 08 — Piloto, vendas e lançamento
+
+1. Ensaio integral com empresa fictícia, perfis e dados sintéticos; testar ciclo de serviços, financeiro, estoque, plano, suporte e falhas. Definir capacidade inicial com evidências.
+2. Selecionar 3–5 empresas piloto alinhadas ao público; explicar limites e condições, combinar suporte e feedback, preparar migração e consentimentos. Usar dados reais somente após autorização, preparação de privacidade, backup e segurança.
+3. Conduzir piloto controlado, medir ativação (primeiro cliente, orçamento/O.S. e primeira operação concluída), erros, tempo de atendimento, custo e satisfação. Corrigir bloqueadores e repetir testes. Não confundir demonstração com operação real.
+4. Validar preços e margem de contribuição; aprovar oferta Fundador, Free/trial e planos, contratos, canais e cobranças. Ativar somente integrações necessárias, validadas e autorizadas; autorização para cobrança real é decisão separada.
+5. Após aceite dos critérios de lançamento, contratar primeiro cliente pagante, emitir comprovantes/documentos próprios pertinentes e reconciliar a assinatura. Monitorar intensivamente; expansão gradual, sem abertura irrestrita antes de comprovar capacidade.
+
+**Saída:** piloto aprovado, primeiro cliente pagante como meta (não garantia), fluxo real reconciliado, riscos controlados e suporte funcionando. Se não houver adesão, revisar público, proposta, preço e onboarding, não apenas adicionar código.
+
+### Fase 09 — Retenção, inteligência e crescimento
+
+1. Acompanhar uso, clientes inativos, satisfação, chamados e cancelamentos com respeito à privacidade. Entender motivos de abandono; melhorar onboarding e demonstração de valor.
+2. Monitorar MRR, conversão, custo de aquisição, custo por empresa, margem por plano, churn e receita líquida de expansão. Separar receita de assinatura, adicionais e pagamentos processados para clientes.
+3. Consolidar recomendações de próxima ação, alertas de estoque, agenda e recebíveis, saúde financeira e indicadores operacionais com origem verificável. Não criar heurísticas financeiras na UI; recomendações explicáveis e ações automatizadas com autorização, limites e auditoria.
+4. Priorizar expansão por demanda e retorno: integrações reais adicionais, automações configuráveis, multiunidades, conciliação, IA assistiva e e-commerce. Não pressupor que funcionalidades futuras estejam liberadas.
+5. Reinvestir receita após provisionar impostos, custos, suporte e reserva. Reavaliar preço, quotas, capacidade e roadmap mensalmente; proteger clientes existentes ao alterar ofertas.
+
+**Saída ao fim do horizonte:** relatório de operação comercial, custos, segurança, satisfação e roadmap seguinte. Meta indicativa: converter e acompanhar até cinco fundadores se houver interesse e capacidade. Crescimento e inteligência são trabalho contínuo, sem data definitiva de conclusão.
+
+## 5. Portões de aprovação e escopo mínimo de lançamento
+
+| Portão | Pré-requisito | Decisão |
+|---|---|---|
+| G1 — Diagnóstico | Baseline, inventário, riscos P0/P1, escopo e prazos revistos | Aprovar execução das correções |
+| G2 — Consolidação | Contratos, integridade, restauração e operação mínima comprovados | Aprovar evolução e homologação |
+| G3 — Produto | Jornada essencial, visual prioritário, permissões e planos em teste | Aprovar ensaios finais |
+| G4 — Piloto | Segurança, capacidade, privacidade, suporte, orçamento e recuperação aprovados | Autorizar piloto restrito |
+| G5 — Comercial | Piloto aprovado, preços e contratos validados, integrações essenciais comprovadas | Autorizar explicitamente cobranças reais |
+| G6 — Expansão | Métricas reais de retenção, margem, capacidade e satisfação | Aprovar próximo ciclo de crescimento |
+
+Checklist obrigatório antes do primeiro cliente pagante:
+
+- [ ] Cadastro, recuperação de acesso e onboarding reais validados; empresa vazia funciona corretamente.
+- [ ] Jornada cliente → orçamento → O.S. → cobrança → recebimento validada com dados consistentes, incluindo estoque quando aplicável.
+- [ ] Isolamento, permissões e segurança validados; nenhum risco crítico ou alto explorável sem tratamento.
+- [ ] Backup/restauração, deploy/rollback, monitoramento e resposta a incidentes comprovados.
+- [ ] Interface essencial responsiva e acessível, sem erros bloqueadores ou promessas enganosas.
+- [ ] Catálogo de planos, quotas no servidor, trial, mudança de plano e cancelamento testados.
+- [ ] Política de privacidade, contratos, faturamento próprio, suporte e custos revisados.
+- [ ] Somente integrações necessárias e ofertadas com funcionamento real comprovado; demais indisponíveis de forma explícita.
+- [ ] Piloto aprovado pelo proprietário, com evidências e pendências não bloqueadoras registradas.
+- [ ] Autorização explícita para pagamentos e gastos comerciais reais.
+
+**Não são bloqueadores automáticos:** e-commerce, aplicativo nativo, automações genéricas avançadas, IA, offline completo, expansão multiunidades, conciliação avançada, emissão fiscal para clientes ou WhatsApp pago quando não fizerem parte da oferta inicial. Reclassificar se forem essenciais ao público escolhido ou exigidos para cumprir obrigação legal. E-mail de acesso e a capacidade de cobrar/faturar a própria assinatura não podem ser confundidos com integrações opcionais dos clientes.
+
+## 6. Metas e indicadores do negócio
+
+| Indicador | Como medir | Meta inicial ou decisão |
+|---|---|---|
+| Descoberta | Entrevistas com empresas do público inicial | 5–10 na auditoria; confirmar necessidades recorrentes |
+| Ativação | Cadastros que concluíram primeira ação relevante / cadastros elegíveis | Medir por coorte; estabelecer baseline no piloto |
+| Trial | Empresas elegíveis que ativaram teste e chegaram a uma operação completa | Medir utilização e custo em 15 dias |
+| Conversão | Novos pagantes / empresas elegíveis da coorte observada | Validar no piloto; sem percentual inventado |
+| Receita recorrente (MRR) | Mensalidade recorrente efetiva, descontadas promoções; excluir taxas avulsas e dinheiro processado para clientes | Primeiro pagante; até cinco fundadores conforme demanda |
+| Custo por empresa | Infraestrutura atribuída + consumo variável + atendimento, distinguindo Free/trial e pagantes | Medir antes da oferta pública; definir teto sustentável |
+| Margem | Receita menos custos atribuídos, tributos, taxas e provisões; separar contribuição de resultado total | Contribuição positiva por plano pago como alvo; não confundir com lucro da empresa |
+| Retenção | Cancelamentos e renovações por coorte, motivos e utilização | Medir após lançamento; analisar mensalmente |
+| Qualidade | Erros inesperados, latência, chamados, incidentes, recuperação | Metas internas da Fase 07; ajustar por evidências |
+
+Cinco clientes Fundadores a R$ 79,90 representariam R$ 399,50/mês de receita bruta recorrente durante a promoção, caso todos contratassem. Não é previsão de venda, lucro ou garantia de cobertura de custos. A margem depende dos custos medidos, impostos, taxas e suporte. Não contratar integrações com base apenas em receita hipotética.
+
+**Regra financeira:** calcular ponto de equilíbrio considerando custo fixo mensal, custo total dos gratuitos/trials e margem de contribuição média por pagante. Se a margem de contribuição for nula ou negativa, corrigir a oferta antes de escalar. Separar caixa da empresa e despesas pessoais; não comprometer despesas essenciais para financiar crescimento.
+
+## 7. Governança de execução e atualização do plano
+
+- Usar o Plano Mestre como documento de direção e um backlog rastreável para tarefas menores. Cada tarefa registra ID, fase, prioridade, dependências, escopo, critérios de aceite, estado, evidência, PR/commit e data de revisão.
+- Estados sugeridos: não auditado, planejado, em andamento, bloqueado, em revisão, validado localmente, validado em homologação, aprovado para produção. Não marcar concluído apenas porque código foi gerado ou teste simulado passou.
+- Revisão semanal: resultados, horas disponíveis, custos, riscos, bloqueios, próximos 1–3 objetivos. Reestimar datas quando necessário; reservar tempo para correções e manutenção.
+- Em cada PR: declarar escopo, preservar comportamento aprovado, testar sucesso e falha, revisar segurança e regressões, documentar limitações e rollback. Proibir publicação automática de segredos e alterações comerciais não autorizadas.
+- Em cada mudança de fase: registrar evidências, pendências, decisão humana e nova previsão. Quando a capacidade de trabalho for limitada, reduzir escopo não essencial, nunca controles de integridade e segurança.
+
+## 8. Primeira ordem de trabalho para Codex/Claude
+
+1. Conferir o repositório local `~/projects/NexoGestao`, estado do Git, main/remoto, branches e alterações não versionadas; não descartar trabalho existente.
+2. Procurar documentos mestres vigentes e referências cruzadas; comparar este documento com o plano de evolução de 19/11 e documentos posteriores. Preservar histórico e decisões aprovadas; se houver divergência, registrar e solicitar decisão. Não sobrescrever um documento existente sem leitura e comparação.
+3. Propor a inclusão/atualização de `docs/product/PLANO_MESTRE_NEXO.md` em branch documental separada, com links para o histórico e demais documentos. O caminho é sugestão, pois não foi encontrado um arquivo pelo nome PLANO_MESTRE na busca consultada; confirmar localmente.
+4. Apresentar diff documental e solicitar aprovação antes do commit/push/PR. Não alterar código de produção, configurações, preços, assinaturas ou serviços externos nessa entrega.
+5. Depois de aprovada a documentação, iniciar Fase 01 somente leitura. Entregar diagnóstico com evidências e proposta de PRs por prioridade; aguardar aprovação do primeiro escopo de correção.
+
+## 9. Referências e limites desta versão
+
+Referências consultadas nesta conversa (base técnica fixada quando possível):
+
+- [Plano de evolução de 19/11/2026](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/product/PLANO_EVOLUCAO_NEXO_2026_11.md)
+- [Estado do projeto](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/PROJECT_STATE.md) — documento histórico, revalidar a atualidade.
+- [Auditoria de segurança](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/security-audit-remediation.md)
+- [Ensaios de capacidade](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/docs/audits/2026/2026-11-11-capacity-corrections.md)
+- [Catálogo comercial padrão](https://github.com/machado470/NexoGestao/blob/5161945663e46eff843125067293a2a3beb9cd29/apps/api/src/common/commercial/default-plan-definitions.ts)
+- [Reservas e consumo de materiais — PR #1196](https://github.com/machado470/NexoGestao/pull/1196)
+- Revisão visual e decisões comerciais da conversa de 28/11/2026.
+
+**Decisões pendentes:** aprovação formal de preços, limites pagos, prazo promocional, recorte de piloto, orçamento, metas de desempenho, privacidade/retenção, fornecedores e autorização comercial. As datas, limites e metas propostos são estimativas, não obrigações nem evidências de implementação. A busca do nome do Plano Mestre não retornou resultado; isso não prova ausência de documento equivalente. Não houve alteração de código, commit, push, deploy, novo ensaio técnico, compra de API ou cobrança real nesta elaboração.
+
+**Princípio final:** construir → consolidar → validar → comercializar → reinvestir → expandir. O lançamento depende de evidência, não do calendário.
+
+
+## 10. Expansão comercial, e-commerce e logística — decisão de 30/11/2026
+
+**Estado:** escopo de planejamento aprovado pelo proprietário em 30/11/2026; implementação não autorizada por este documento. Referências funcionais: telas de ERP Olist e Central do Vendedor Shopee analisadas em conversa. Manter experiência, identidade Premium, arquitetura, isolamento e contratos próprios do Nexo; não copiar marcas ou layouts. Reutilizar módulos existentes. A expansão não altera automaticamente preços, cronograma, escopo mínimo do piloto ou portões G1–G6. Validar demanda e capacidade antes de cada incremento. Vincular a P09/P12 e aos novos P13–P15 do Plano Mestre do Produto.
+
+### 10.1 Auditoria preliminar somente leitura (E0)
+
+Baseline examinada: commit [8b20e081](https://github.com/machado470/NexoGestao/commit/8b20e081cd31c3f45309103ac296a416ae81f99d). Evidências de presença de código não equivalem a aprovação operacional; testes foram inspecionados, não executados. Inventário integral, estado do deploy, alterações locais e cobertura de API/UX ainda precisam ser revalidados antes de implementar.
+
+| Capacidade | Evidência e classificação preliminar | Ação |
+|---|---|---|
+| Produtos, SKU e famílias | Prisma InventoryProduct: SIMPLE, PARENT, VARIANT, KIT, RAW_MATERIAL; SKU único por orgId, barcode, parentId, preço/custo em centavos, moeda, mínimo e saldo. API/BFF/UI de criação e busca existentes. | Reutilizar entidade; ampliar cadastro, edição, atributos e metadados sem duplicar catálogo. |
+| Kits | InventoryKitComponent, InventoryKitWithdrawal; cálculo de disponibilidade pelo componente mais escasso descontando reservas; baixa com chave idempotente. | Preservar regras; ampliar composição/edição, custos históricos, reserva e cancelamento de vendas. |
+| Estoque | StockMovement, StockReservation; reserva, liberação e consumo vinculados à ServiceOrder; unidades fracionárias de matéria-prima em milésimos. | Generalizar origem comercial com migrações compatíveis e contratos explícitos; avaliar depósitos, inventário e rastreabilidade. Não criar estoque paralelo. |
+| Compras, pedidos, canais | Não localizados modelos específicos de Supplier, Warehouse, PurchaseOrder, SalesOrder ou Marketplace no schema inspecionado. | Auditar nomes alternativos e fluxos antes de abrir novos modelos; provável desenvolvimento novo. |
+| Financeiro | Charge, Payment, PaymentRefund, Expense; cobrança ligada opcionalmente a O.S., idempotência e Outbox existentes. | Reutilizar autoridades financeiras; definir origem de venda, parcelas, repasses, estornos e conciliação. Separar dinheiro do cliente de assinatura SaaS. |
+| Fiscal | FiscalDraft com vínculo a cliente/O.S.; preparação, não evidência de emissão autorizada. | Expandir por provedor e tipo documental, sob homologação e validação fiscal. |
+| Dashboard | Contratos API/BFF de métricas, pagamentos e comparação semanal, alertas e fluxo de serviços. | Reusar componentes e métricas verificáveis; incluir read models de venda, ABC e monitor ao vivo sem estimar no frontend. |
+| Testes | commerce.postgres.spec.ts contém casos de isolamento, idempotência, concorrência, estoque não negativo, reserva, consumo, kits, moeda e frações. | Executar em ambiente isolado e acrescentar regressões do novo ciclo de mercadorias. |
+
+Evidências fixadas: [schema Prisma](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/prisma/schema.prisma), [serviço Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/api/src/commerce/commerce.service.ts), [testes PostgreSQL](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/api/src/commerce/commerce.postgres.spec.ts), [BFF Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/server/routers/commerce.ts), [páginas Commerce](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/client/src/pages/CommercePages.tsx), [BFF Dashboard](https://github.com/machado470/NexoGestao/blob/8b20e081cd31c3f45309103ac296a416ae81f99d/apps/web/server/routers/dashboard.ts).
+
+### 10.2 Backlog de capacidades (22 frentes)
+
+IDs ECOM-01–22 são referências de planejamento, não tickets implementados. Etapas e prioridades são propostas sujeitas à auditoria E0 e revisão de capacidade. Recursos opcionais devem ser configuráveis por segmento e direitos do plano, sem reduzir controles de segurança.
+
+| ID | Frente e requisitos |
+|---|---|
+| ECOM-01 | Catálogo: tipos simples, pai/filho, kit, matéria-prima; SKU, GTIN/EAN, unidade, imagem, marca/categoria, preço normal/promocional, status, peso líquido/bruto, dimensões, volumes, embalagem, localização, prazo de preparação, mínimo/máximo, sob encomenda; busca/paginação/filtros e colunas configuráveis. Abas geral, complementar, ficha técnica, anúncios, variações, custos e adicionais; modo básico/avançado. |
+| ECOM-02 | Conteúdo e variações: descrição, imagens ordenáveis, vídeo/link, tags, SEO, ficha técnica e atributos customizados; geração de combinações, edição individual em painel lateral e em massa; SKU, GTIN, preço, custo, imagem, peso e estoque por filho; herança explícita do pai. Importação/exportação CSV com prévia, validação e relatório de falhas. |
+| ECOM-03 | Kits e insumos: SKU e preço próprios, composição por SKU e quantidade/unidade, custo pela soma de componentes, atualização sugerida de peso/preço; disponibilidade virtual pelo componente limitante, reserva/consumo atômicos e reversões; kit montado somente com transformação explícita e sem duplicar saldo. Prevenir ciclos. Unidades fracionárias e conversões exatas. |
+| ECOM-04 | Estoque: físico, reservado e disponível por empresa/depósito; entradas/saídas, ajustes com motivo, transferências, inventário/contagem e divergências, mínimo/máximo, bloqueios e histórico; distinguir estoque vendável de avariado, quarentena e trânsito. |
+| ECOM-05 | Compras e fornecedores: cadastro, múltiplos fornecedores por SKU, código do fornecedor, prazos/condições, ordem de compra, aprovações, recebimento parcial/total, conferência e vínculo com XML/contas a pagar; não duplicar entrada. |
+| ECOM-06 | Custos e preços: histórico com vigência, saldo anterior/atual, impostos recuperáveis quando aplicáveis, custo de aquisição/médio, preço, margem e markup distintos, taxas/frete e promoções por canal; atualização em massa auditada, alerta de preço abaixo do custo; não reescrever margem histórica. |
+| ECOM-07 | Pedidos de venda de mercadorias: origem, cliente, linhas de SKU, descontos, frete, moeda, pagamento, status, reserva, fulfillment parcial, cancelamento e vínculo financeiro. Não confundir O.S. com pedido; compartilhar catálogo, estoque e financeiro. |
+| ECOM-08 | Anúncios e canais: vários anúncios por SKU/canal/conta, identificadores externos de anúncio e variação, mapeamento manual/assistido, publicação/edição quando API permitir, status e preços por canal, estoque central compartilhado. Distinguir anúncio de produto e campanha publicitária. |
+| ECOM-09 | Conectores: avaliar Shopee, Mercado Livre, TikTok Shop, Amazon e outros por demanda, documentação, aprovação, escopos e custo. Ingestão de pedidos, sincronização de preço/estoque, webhooks autenticados, deduplicação, limites, retry/backoff, reconciliação/polling e fila de falhas; segredos criptografados, revogação, isolamento por conta/org, histórico e reprocessamento autorizado. |
+| ECOM-10 | Fiscal: entrada XML com deduplicação, conferência e vínculo com compra; saída NF-e/NFC-e/NFS-e conforme operação, DANFE e XML, rejeição, consulta, cancelamento, devolução e contingência quando aplicável; NCM, CEST, origem, unidade tributável, conversão, IPI e demais campos exigidos, regras versionadas para IBS/CBS. Validar com contador/provedor e documentação oficial vigente; nunca exibir emissão simulada como autorizada. |
+| ECOM-11 | Logística: fila de separação, leitura de código de barras, conferência, embalagem, checkout, etiquetas, transportadora, rastreio, prazo de despacho, entregas parciais, prova de envio e tratamento de exceções. |
+| ECOM-12 | Pós-venda: troca, devolução parcial/total, motivo, inspeção, retorno ao estoque apenas se vendável, estorno/reembolso e documento fiscal pertinente; perguntas, mensagens e atendimento por canal quando suportados. |
+| ECOM-13 | Financeiro e conciliação: contas a pagar/receber, baixa manual, parcelas, descontos, taxas, comissões, frete, repasses esperados/reais, chargeback e divergência por pedido; preservar moeda, eventos de reversão, competência/caixa e trilha de auditoria. |
+| ECOM-14 | Monitor de vendas ao vivo para empresas clientes: faturamento, pedidos, unidades, compradores, ticket médio, metas, ranking top 5, comparação horária hoje/ontem, filtro período/canal/status, horário da última atualização, modo TV e alertas opcionais. Visitantes, cliques e conversão somente se autorizados e fornecidos pelo canal; mostrar indisponibilidade e defasagem. |
+| ECOM-15 | Curva ABC para empresas clientes: contribuição acumulada A até referência de 80%, B próximos 15%, C últimos 5%; ordenar por contribuição decrescente, limites configuráveis e política explícita de item de fronteira, empates, devoluções, zero e valores negativos. Dimensões produto, SKU, anúncio, categoria, serviço, cliente, marketplace; filtros e métrica selecionável (faturamento, quantidade ou margem), detalhamento e exportação. Nunca somar anúncio e SKU como vendas distintas. |
+| ECOM-16 | Dashboard comercial configurável: área de faturamento e ticket médio, rosca por canal, mapa agregado por UF, ranking de produtos, barras por horário, vendas x devoluções, funil CRM, metas, tendências, comparações equivalentes, filtros, drill-down e exportação; visão geral e detalhes. Usar dados reais, preservar identidade/tokens e mobile/desktop, acessibilidade e estados de vazio/erro. |
+| ECOM-17 | Central analítica e publicidade: impressões, visitantes, cliques, CTR, conversão, fontes de tráfego, campanhas, investimento, CPA/ROAS e atribuição quando API fornecer dados; não inventar dados ausentes nem misturar períodos/métodos de atribuição. |
+| ECOM-18 | Rentabilidade e reposição: margem de contribuição por SKU/canal, custo, taxas, frete, tributos, publicidade, devoluções e estoque parado; cobertura, giro, ruptura, lead time e sugestões de compra explicáveis; compras automáticas apenas com autorização e controles. |
+| ECOM-19 | Rastreabilidade/WMS: lotes, validade, séries, endereço físico, FEFO quando aplicável, recebimento e picking por depósito, inventário e auditoria; implementação conforme segmento. |
+| ECOM-20 | PDV e CRM comercial: venda presencial e caixa com abertura/fechamento/sangria/suprimento, formas de pagamento, comissões, oportunidade e pós-venda. Reutilizar clientes e financeiro; NFC-e somente homologada; offline como decisão futura com reconciliação. |
+| ECOM-21 | Central de automações e saúde das integrações: status por conector, último sucesso, atraso, divergências, fila, falhas acionáveis, retries e reprocessamento seguro; regras de alerta, permissões, limitação de volume e auditoria. |
+| ECOM-22 | Governança transversal: controles por plano e função, LGPD, dados/arquivos e exports autorizados, isolamento, logs redigidos, observabilidade, backup/restauração, rate limit, idempotência, concorrência, migrações não destrutivas, rollout e rollback; testes de contrato/E2E/visual/acessibilidade/carga. |
+
+### 10.3 Ordem de execução e critérios de saída
+
+- **E0 — Inventário e desenho (Fase 01):** confrontar ECOM-01–22 com main atual, código local, schema, migrations, API/BFF/UI, contratos, testes, rotas e documentação. Classificar por evidência (existente, parcial, novo provável, não verificado), dependência, prioridade, esforço e risco. Validar regras de reserva e baixa, financeiro, integrações e mercado. Entregar matriz e ADRs necessários; não editar código antes de aprovação do lote.
+- **E1 — Base comercial:** após G2 e autorização de escopo, completar catálogo/estoque/custos (01–06), pedidos internos (07) e vínculos financeiros (13) sem integrar canais pagos. Implementar indicadores internos e ABC/monitor (14–16) quando a origem de vendas for confiável. Aceite: ciclo compra → recebimento → estoque → venda → reserva/baixa → cobrança/recebimento → cancelamento/devolução com valores e saldos reconciliados; jornada de serviços preservada.
+- **E2 — E-commerce integrado:** após validar demanda e contratos, priorizar um marketplace piloto, 08–12, conciliação, métricas de canal e central de saúde (21); homologar fiscal e logística, 14–17 conforme dados disponíveis. Aceite: pedido externo entra uma vez; último SKU não é vendido duas vezes internamente; eventos duplicados/perdidos são reconciliados; falha parcial não gera nova cobrança ou baixa; despacho e devolução rastreáveis. Risco de overselling externo residual deve ser explicitado e mitigado (latência, buffer e reconciliação).
+- **E3 — Escala e inteligência:** após G6 ou aprovação específica, 18–20 e expansão de canais/automação, conforme demanda, custos e retorno. ECOM-22 é transversal a todas as etapas. Sem data de entrega prometida; reestimar depois de E0, preservando lançamento de prestadores. Não contratar APIs, emitir documentos reais ou realizar cobrança real sem aprovação específica.
+
+### 10.4 Cenários mínimos de QA e definição de pronto
+
+1. SKU repetido na mesma empresa rejeitado; outra empresa isolada em API/BFF/arquivos/filas/export.
+2. Produto pai não movimenta indevidamente saldo do filho; atributos e edição preservam identidade dos SKUs.
+3. Última unidade com duas vendas concorrentes e uma reserva de O.S.: no máximo uma alocação válida; estoque não negativo.
+4. Kit com componente insuficiente falha integralmente; cancelamento libera exatamente uma vez; estoque montado e virtual não duplicam unidades.
+5. Recebimento parcial e XML repetido não duplicam entrada/custo/contas a pagar.
+6. Pedido externo repetido, fora de ordem ou perdido: deduplicação, retry e reconciliação preservam pedido e valores.
+7. Cobrança/baixa/estorno parcial e taxas do canal reconciliam sem misturar assinatura SaaS, moedas, caixa e competência.
+8. Fiscal em homologação: rejeição/timeout/consulta/retry/cancelamento sem duplicar documento; sem emissão real não autorizada.
+9. ABC, dashboard e monitor usam a mesma origem, período/status/moeda definidos, não duplicam vendas; métricas indisponíveis e última atualização são explícitas.
+10. Expedição parcial/devolução, permissões, auditoria, falha de fila, restauração, rollback, regressão da jornada de serviços e responsividade aprovados com evidências.
+
+Nenhuma capacidade é considerada entregue por constar no planejamento. Cada PR precisa de escopo, aceite, testes executados, evidência, impacto, migração/rollback, permissões e revisão. Não incluir fotos com dados operacionais de terceiros no repositório. A atualização de 30/11 é documental; não constitui auditoria integral, execução de testes, validação das APIs, compra, cobrança, deploy ou alteração de código.
+
+### 10.5 Registro de execução — 30/11/2026
+
+Primeiro lote executado na branch `claude/nexogestao-plano-mestre-v2-j88nvq` com baseline, auditoria E0 dirigida e evidências em [docs/audits/2026/2026-11-30-e0-matriz-execucao.md](../audits/2026/2026-11-30-e0-matriz-execucao.md).
+
+| Item | Estado | Observação |
+|---|---|---|
+| E0 baseline (typecheck, API, Web, PostgreSQL, isolamento real, audit de dependências) | Validado localmente | Todos verdes antes e depois do lote |
+| ECOM-07 Pedidos de venda (reserva, expedição, cancelamento) | Validado localmente | Reutiliza `StockReservation`/`StockMovement`; migração aditiva; cenário QA 3 e 4 da §10.4 cobertos por teste PostgreSQL |
+| ECOM-15 Curva ABC por produto | Validado localmente | Origem = pedidos expedidos; cenário QA 9 parcialmente coberto (sem monitor/dashboard ainda) |
+| ECOM-13 Cobrança a partir do pedido de venda | Validado localmente | Via `FinanceService.createCharge`; no máximo uma cobrança ativa por pedido (índice parcial); sem processamento de pagamento |
+| Aprovação visual do proprietário e homologação | Pendente | Não implantado; sem merge |
+
+PR #1246 mergeada na `main` (`2a7f6fa`).
+
+**Lote de 30/11/2026** (branch `claude/plano-mestre-ecom05-ecom12`, detalhes nas §6–7 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
+| ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
+| ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
+| ECOM-04 Contagem, avariados e ajustes | Validado localmente | Mesma autoridade (`onHand` vendável, `damagedQuantity` avariado); ajustes nunca descobrem reservas; contagem com concorrência otimista; devoluções avariadas entram no saldo de avariados |
+| ECOM-16 Indicadores comerciais (prévia `/commercial-insights`) | Validado localmente · **aguarda aprovação visual** | Registradas, expedidas, recebidas e devolvidas por datas próprias; série diária real; estoque vendável × avariado; ABC. Não altera o `/executive-dashboard` |
+| ECOM-18 Sugestão de reposição explicável | Validado localmente | Demanda real por saídas de venda/O.S./kit líquidas de devoluções; prazo do fornecedor ativo; compras abertas descontadas; fórmula por item; nunca compra automaticamente |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Detalhes e evidências: §9–11 da matriz. Validação final após o último commit de código: typecheck, build, 103 migrações do zero sem drift, API 232 suítes/2007 testes, Web 1482 testes, integração real 36 suítes/247 testes.
+
+PR #1247 mergeada na `main` (`a11ad4f`). Dependem de decisão do proprietário: integração dos indicadores ao `/executive-dashboard`, ADR de contas a pagar, marketplace piloto (ECOM-08/09) e provedor fiscal (ECOM-10).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom02-ecom11`, detalhes nas §12–13 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-02 Variações por atributos e importação/exportação CSV | Validado localmente | Prévia obrigatória, tudo-ou-nada, só produtos novos e nunca saldos; exportação protegida contra injeção de fórmulas; combinações idempotentes |
+| ECOM-11 Fila de separação e envios parciais | Validado localmente | Caminho único de envio sobre as reservas existentes (divisão da reserva no envio parcial); soma das reservas ativas = reservado; cancelamento bloqueado após envio; devolução limitada ao enviado |
+| ECOM-01 Edição de produto e situação ativa/inativa | Validado localmente | SKU/tipo/saldos imutáveis; versão para concorrência; auditoria na mesma transação; inativação bloqueada com reservas, compras abertas ou variações ativas; inativos fora de novas operações |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 106 migrações do zero sem drift, API 234 suítes/2022 testes, Web 1485 testes, integração real 36 suítes/247 testes.
+
+PR #1248 mergeada na `main` (`24e009c`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-ecom06-ecom19`, detalhes nas §15–16 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-06 Histórico de custo com vigência | Validado localmente | Somente inserção; integrado a cadastro, importação, variações, edição e recebimento; constraint trigger impede mudar custo sem histórico; margens históricas preservadas pelo custo gravado na venda |
+| ECOM-19 Endereço físico por SKU e rota de separação | Validado localmente | Sem depósitos antes do ADR; edição auditada; CSV; rota em ordem natural com kits expandidos |
+| ECOM-15 Exportação CSV da curva ABC | Validado localmente | Mesmo cálculo da tela; fórmulas neutralizadas; erro visível em falha |
+| ECOM-15 Curva ABC por cliente | Validado localmente | Linha "sem cliente identificado" separada e sem classe; conciliação cliente × produto nas 3 métricas; agregação em SQL (≈18 ms para 6.000 linhas); CSV por dimensão |
+| ECOM-21 Saúde da Outbox por empresa | Validado localmente | Somente leitura no Cockpit Operacional; interrompidos, atrasados, tentativas, último sucesso; filtros; payload nunca lido e erros sanitizados; ADMIN e isolamento |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código (detalhes nas §18–19 da matriz): typecheck, build, 109 migrações do zero sem drift, API 242 suítes/2065 testes, Web 1503 testes, integração real 36 suítes/247 testes.
+
+PR #1250 mergeada na `main` (`7bc4244`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-catalog-categories-dimensions`, detalhes na §20 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-01 Categorias de produto | Validado localmente | Lista plana por empresa, nome único sem acento/caixa, criação idempotente, versão e auditoria, sem exclusão; FK composta impede categoria de outra empresa; CSV pelo nome |
+| ECOM-01/11 Peso e dimensões | Validado localmente | Gramas e milímetros com CHECKs no banco (dimensões todas ou nenhuma); kg/cm na tela; estimativa de pacote na separação, sem inventar dados nem chamar transportadora |
+| ECOM-15 Curva ABC por categoria | Validado localmente | Mesmo `classifyAbc`; variação herda a categoria do pai; "Produtos sem categoria" à parte e conciliação com o total por produto |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 110 migrações do zero sem drift, API 243 suítes/2074 testes, Web 1509 testes, integração real 36 suítes/247 testes.
+
+PR #1251 mergeada na `main` (`3b1cef1`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-catalog-form-brand`, detalhes na §21 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-15 Categoria gravada na venda | Validado localmente | Trigger grava e imutabiliza a categoria da época; sem preenchimento retroativo; vendas antigas sem registro separadas das vendas novas sem categoria (estimadas pela categoria atual ou em linha própria); conciliação mantida |
+| ECOM-01 Marca de produto | Validado localmente | Mesmo padrão das categorias (serviço base compartilhado), FK composta, auditoria, CSV pelo nome |
+| ECOM-01 Formulário de novo produto | Validado localmente | Categoria, marca e embalagem opcionais; padrão de SKU do formulário corrigido (era ignorado pelo navegador) |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 112 migrações do zero sem drift, API 245 suítes/2081 testes, Web 1512 testes, integração real 36 suítes/247 testes.
+
+PR #1252 mergeada na `main` (`030933f`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-kit-cost-price-history-stock-aging`, detalhes na §22 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-03 Custo calculado dos kits | Validado localmente | Derivado da composição pela autoridade de custos; zero ≠ desconhecido; kit incompleto sinalizado; venda de kit passa a gravar o custo da época (antes gravava 0) |
+| ECOM-06 Histórico de preços com vigência | Validado localmente | Somente inserção com guardas no banco, vigência carimbada pelo banco (sem retroatividade), 5 caminhos integrados, consulta por data sem inventar histórico |
+| ECOM-18 Estoque parado | Validado localmente | Parado × sem vendas × recém-cadastrado; valor imobilizado só com custo conhecido; regras sem dupla contagem; filtros, ordenação e CSV |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 113 migrações do zero sem drift, API 248 suítes/2098 testes, Web 1516 testes, integração real 36 suítes/247 testes.
+
+PR #1253 mergeada na `main` (`a9a6143`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-order-edit-category-tree-product-content`, detalhes na §23 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Integridade das margens (correção) | Validado localmente | Custo desconhecido nunca vira zero: indicador gravado na venda por trigger, imutável; kits só conhecidos com todos os componentes; registros antigos marcados só com evidência; margem conhecida + parte desconhecida informada e conciliada |
+| ECOM-07 Edição de pedidos abertos | Validado localmente | Prévia, versão, idempotência, reservas ajustadas atomicamente (kits por componente), snapshots preservados; bloqueada após envio ou com cobrança ativa |
+| ECOM-01 Hierarquia de categorias | Validado localmente | Até 5 níveis, sem ciclos (inclusive sob concorrência), inativação definida, caminho completo, filtro com subcategorias, ABC sem dupla contagem |
+| ECOM-02 Conteúdo e ficha técnica | Validado localmente | Texto simples com limites no banco, ficha técnica ordenada separada dos atributos de variação, CSV compatível, formulário progressivo |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 117 migrações do zero sem drift, API 252 suítes/2124 testes, Web 1526 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (independente de aprovações pendentes): alteração controlada da composição de kits (com histórico de custo), consolidação hierárquica opcional e explicitamente separada na curva ABC por categoria, e herança de ficha técnica do pai para as variações na exibição. Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
+
+PR #1254 mergeada na `main` (`910bf75`).
+
+**Lote de 01/12/2026** (branch `claude/plano-mestre-kit-revisions-abc-tree-spec-inheritance`, detalhes na §24 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-03 Composição versionada dos kits | Validado localmente | Revisões imutáveis com vigência do banco e baseline só por evidência; cada venda presa à revisão que reservou (cancelamento, expedição parcial, devolução, separação, edição de pedido, estoque parado); custo histórico pela revisão vigente; concorrência e idempotência; somente componentes simples, sem kits aninhados |
+| ECOM-15 ABC hierárquica | Validado localmente | Visão em árvore opcional pela hierarquia atual (declarada como não histórica), próprio × consolidado, classe só nas principais, conciliação nas três métricas; visão analítica e CSV analítico intactos |
+| ECOM-02 Herança da ficha técnica | Validado localmente | Ficha efetiva da variação calculada na leitura (pai como base, sobrescrita por nome canônico, restauração), sem cópia; atributos de variação, SKUs e CSV intactos |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: typecheck, build, 118 migrações do zero sem drift, API 256 suítes/2146 testes, Web 1535 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§25): início do PDV nativo (ECOM-20) sobre a autoridade existente de pedidos de venda — sessão de caixa por operador (abertura, sangria, suprimento e fechamento com conferência), venda presencial como pedido com canal `POS` reservando e baixando estoque na finalização (kits pela revisão vigente, custo e categoria registrados como hoje), pagamentos múltiplos ligados ao financeiro existente, idempotência por venda e trilha de auditoria; sem NFC-e, sem TEF/maquininha e sem modo offline (decisões futuras com homologação). Continuam dependendo do proprietário: aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto, provedor fiscal e regras de promoção/preço por canal.
+
+PR #1255 mergeada na `main` (`cfe0b9b`).
+
+**Lote de 01/12/2026** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §25 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-20 PDV nativo — caixa por operador | Validado localmente | Abertura com fundo de troco, suprimento, sangria (nunca negativa, inclusive em corrida) e fechamento cego; esperado e diferença calculados e conferidos pelo banco; sessão fechada imutável; papéis operador × supervisor |
+| ECOM-20 PDV nativo — venda presencial | Validado localmente | Pedido de venda canal POS reservado, expedido e pago na mesma transação (verificado no commit), pagamentos múltiplos com troco, idempotência, preço/desconto só para supervisor; aparece em pedidos, indicadores e curva ABC |
+| Integração do PDV ao financeiro | Bloqueado (ADR) | `Charge` exige cliente e pagamento único igual ao valor; recebimentos ficam no caixa até a decisão |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 119 migrações do zero sem drift, API 257 suítes/2153 testes, Web 1542 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§26): completar o PDV sem dependências externas — estorno/cancelamento de venda no caixa (devolução com reembolso lançado na sessão e estoque pela rotina de devolução existente), seleção/cadastro rápido de cliente na tela, comprovante imprimível não fiscal e relatório por operador/período; em paralelo, ADR do financeiro do PDV (recebimentos como pagamentos sem cobrança ou cobrança com cliente opcional). Continuam dependendo do proprietário: NFC-e (provedor fiscal), TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADR de contas a pagar, ADR de depósitos, limite de produtos por plano, fornecedor de frete, armazenamento de imagens, marketplace piloto e regras de promoção/preço por canal.
+
+PR #1256 mergeada na `main` (`197196e`).
+
+**Lote de 01/12/2026 — §26** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §26 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| ECOM-20 Cliente opcional no PDV | Validado localmente | Somente clientes ativos da empresa, dados mínimos (nome e final do telefone), conferido no replay |
+| ECOM-20 Comprovante não fiscal | Validado localmente | Só dados gravados, leitura pura, posse por sessão, impressão em bobina de 80 mm |
+| Autoridade financeira única | Validado localmente | Venda do PDV nunca recebe cobrança (serviço + trigger); demais pedidos inalterados |
+| ADR 0005 — integração financeira do PDV | Proposta, aguardando aprovação | Venda anônima, múltiplas formas, conciliação, reembolsos e estornos; mudanças no financeiro bloqueadas até a decisão |
+| Correção de datas dos registros | Concluída | Datas de §6–§25 e dos lotes deste registro corrigidas pelo histórico do Git (UTC); pastas de migração mantidas (identificadores de ordem) |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 120 migrações do zero sem drift, API 257 suítes/2156 testes, Web 1545 testes, integração real 36 suítes/247 testes.
+
+Próximo lote recomendado (§27): depende da decisão sobre a ADR 0005. **Se aprovada a Fase 1:** reembolso de venda do PDV no caixa vinculado à devolução existente (uma devolução → no máximo um reembolso, dinheiro saindo de sessão aberta, Pix/cartão como pendente de confirmação), estorno de lançamento de caixa por compensação e leitura dos recebimentos do PDV nos relatórios do Financeiro. **Independente da ADR:** cadastro rápido de cliente no PDV, dados da empresa no comprovante e relatório de caixa por operador/período. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+PR #1257 mergeada na `main` (`bd437ee`). **ADR 0005 aceita pelo proprietário: opção C em duas fases; autorizada somente a fase 1.**
+
+**Lote de 01/12/2026 — §27** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §27 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Recebidos do PDV no Financeiro e no resultado mensal | Validado localmente | Composição somente leitura por origem (cobranças × PDV); reembolsos pendentes informados e não deduzidos; sem dupla contagem; `Charge`/`Payment` intactos |
+| Reembolsos compensatórios | Validado localmente | ADMIN/MANAGER; ligados à devolução; ≤ valor devolvido e ≤ pago na forma; dinheiro só de caixa aberto; Pix/cartão com confirmação manual |
+| Estornos de lançamento de caixa | Validado localmente | Compensação única de suprimento/sangria em caixa aberto, mesmo valor, nunca negativo |
+| Falha intermitente `privacy-exports` | Corrigida | Ciclo do agendador de execução aguardado no desligamento; investigação na §27 |
+| Carteira do Financeiro com cobrança de pedido | Corrigida | Contrato do BFF aceita `salesOrderId` (defeito anterior, exposto na validação) |
+| ADR 0005 fase 2 | Não iniciada | Razão de recebimentos, backfill e conciliação com adquirentes aguardam novo lote |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 121 migrações do zero sem drift, API 259 suítes/2165 testes, Web 1551 testes, integração real 36 suítes/247 testes (2 execuções).
+
+Próximo lote recomendado (§28), sem iniciar a fase 2 da ADR 0005: relatório de caixa por operador/período com reembolsos e estornos, dados da empresa no comprovante (e comprovante de reembolso), cadastro rápido de cliente no PDV e alertas de reembolsos pendentes antigos. A fase 2 (razão de recebimentos e conciliação) depende de autorização explícita. Continuam dependendo do proprietário: NFC-e, TEF/maquininha, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+PR #1258 mergeada na `main` (`9b87cc4`). **Fase 2 da ADR 0005 autorizada pelo proprietário.**
+
+**Lote de 01/12/2026 — §28** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §28 da matriz):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Razão único de recebimentos | Validado localmente | Entrada imutável por documento (cobranças, estornos, PDV), na mesma transação, verificada no banco; sem duplicidade |
+| Backfill verificado | Validado localmente | Idempotente, só com documentos verificados; `nexo_dev` 1/1 e base de testes 40/40 empresas conciliadas |
+| Conciliação paralela e troca dos KPIs | Validado localmente | KPIs só passam ao razão por ADMIN com conciliação integral sem divergência; divergência bloqueia e é auditada; rollback imediato para os documentos |
+| Liquidação manual Pix/cartão e taxas | Validado localmente | Taxa, líquido, data do crédito e referência; uma ativa por recebimento; anulação auditada |
+| Relatório bruto × recebido × reembolsos × taxas × líquido | Validado localmente | Por origem e moeda, tela `/financial-ledger` |
+| Conciliação automática com adquirentes | Não iniciada | Exige integração externa e decisão do proprietário |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação |
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift, API 260 suítes/2171 testes, Web 1559 testes, integração real 36 suítes/247 testes (2 execuções).
+
+Próximo lote recomendado (§29): consolidar o uso do razão — migrar para ele, também com conciliação prévia, os indicadores do dashboard executivo e o total gasto por cliente; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período. Dependem do proprietário: conciliação automática com adquirentes (integração externa), NFC-e, TEF, modo offline, aprovação visual de `/commercial-insights`, ADRs de contas a pagar e depósitos, limite de produtos por plano, frete, imagens, marketplace piloto e promoções por canal.
+
+
+PR #1259 mergeada na `main` (`faa5526`); V2.2 documental integrada pela PR #1260 (`2a9f657`).
+
+**Lote de 02/12/2026 — §29: auditoria financeira ponta a ponta e endurecimento** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §29 da matriz e no [relatório da auditoria](../audits/2026/2026-12-02-auditoria-financeira-e2e.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Auditoria dos PRs #1256–#1259 | Validado localmente | O.S., pedido de venda, PDV anônimo, pagamento misto, devoluções, reembolsos, estornos, liquidação, concorrência, replays e isolamento em PostgreSQL real; 0 P0, 1 P1, 6 P2 — todos corrigidos com teste de regressão |
+| Integridade do razão | Validado localmente | Entradas únicas, na mesma transação, imutáveis; backfill idempotente; conciliação também por forma de pagamento e moeda |
+| Migração com histórico e rollback | Validado localmente | 24 meses fictícios: 311 entradas de backfill, MATCHED em 25 meses; rollback sem perda e reativação ensaiados, scripts versionados |
+| Fuso da empresa | Corrigido | Receita por mês (documentos, razão, PDV), mês corrente e gráfico do painel no fuso da empresa (antes UTC/servidor) |
+| Painel executivo e total gasto (AUD-20) | Parcial — corrigido | Passam a incluir o PDV e coincidem com o razão enquanto a conciliação estiver MATCHED; leitura direta pela chave do razão segue como próximo passo |
+| Taxas e líquido (AUD-22) | Validado localmente | Bruto × recebido × reembolsos × taxas × líquido por origem e moeda testado; resultado mensal segue sem deduzir taxas (decisão contábil pendente) |
+| Centro do cliente | Corrigido (P1) | Voltava "Não foi possível carregar" para qualquer cliente com cobrança (contrato do BFF sem `salesOrderId`) |
+| Monitor comercial (AUD-21) e diagnósticos (AUD-33) | Sem alteração | Riscos P3 documentados no relatório |
+| Aprovação visual e homologação | Pendente | Sem merge e sem implantação; critérios de prontidão no relatório |
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 261 suítes/2179 testes, Web 1562 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED.
+
+Próximo lote recomendado (§30): ler o painel executivo e o total gasto pela chave do razão (com conciliação prévia), alinhar as janelas semanais ao fuso da empresa, alerta de conciliação divergente e de recebimentos não liquidados, exportação CSV do razão e das liquidações para o contador e relatório de caixa por operador/período. Dependem do proprietário: homologação com cópia anonimizada e os critérios de prontidão do relatório, conciliação automática com adquirentes, NFC-e, TEF, modo offline e os demais itens já listados.
+
+PR #1261 mergeada na `main` (`8ea207c`).
+
+**Lote de 02/12/2026 — §30: estabilização financeira e preparação para produção** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §30 da matriz e no [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| R1 — semana no fuso da empresa | Corrigido | Painel executivo: semana de domingo 00:00 local (seguro no horário de verão) |
+| R2 — moedas | Corrigido | Só a moeda da empresa é somada; outras moedas à parte, sem conversão, com aviso na tela |
+| R5 — painel e total gasto pela autoridade (AUD-20) | Validado localmente | Painel, total gasto, Financeiro e resultado mensal leem a fonte escolhida (documentos ou razão) e comparam com a outra em paralelo; valores idênticos nas duas fontes em PostgreSQL real; divergência sinalizada, nunca troca automática |
+| R6 — vendas × recebimentos (AUD-21) | Preservado | Pedido faturado e não pago não altera recebimentos (teste) |
+| Monitor do razão | Validado localmente | Gatilhos de gravação/guarda, conciliação e falhas de gravação; verificação a cada 30 min; alerta e resolução auditados só na mudança de estado; ciclo com os scripts de rollback/reativação ensaiado |
+| Rollback e histórico | Preservado | Fonte dos KPIs volta aos documentos de imediato; scripts versionados; nenhum registro financeiro apagado ou alterado; sem migração nova |
+| R3/R4 — adquirentes | Dependência externa | Conciliação automática de extratos/repasses e taxas de estorno exigem integração e decisão do proprietário |
+| Homologação e produção | Pendente | Checklist pronto; sem merge e sem implantação |
+
+Mudança de semântica: `paidRevenueInCents` do painel passa a ser recebido líquido (antes: valor das cobranças PAID).
+
+Validação após o último commit de código: lint, typecheck, build, 122 migrações do zero sem drift (4 bancos), API 265 suítes/2202 testes, Web 169 arquivos/1567 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador: 60 combinações sem rolagem horizontal nem erros, valores iguais aos da §29.
+
+Próximo lote recomendado (§31): executar o checklist em homologação com cópia anonimizada; exportação CSV do razão e das liquidações para o contador; alerta de recebimentos não liquidados há mais de N dias e de reembolsos pendentes antigos; relatório de caixa por operador/período; janela "hoje" dos alertas do painel no fuso da empresa. Dependem do proprietário: homologação e aprovação visual, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline e os demais itens já listados.
+
+PR #1262 mergeada na `main` (`250be3c`).
+
+**Lote de 02/12/2026 — §31: relatórios financeiros e consolidação operacional** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §31 da matriz e na seção 9 do [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| CSV do razão e das liquidações para o contador (AUD-24) | Validado localmente | Mês ou intervalo (até 366 dias), data no fuso da empresa, valor com sinal, liquidação/taxa/líquido; soma = líquido do razão; à prova de fórmulas; lotes por chave; limite de 50.000 linhas; exportação auditada |
+| Alertas de liquidação atrasada e reembolso pendente | Validado localmente | Limites por empresa (padrão 7 e 3 dias, 1–365 garantido no banco), editáveis só por ADMIN, mudança auditada; valores por moeda |
+| Relatório de caixa por operador e período (ECOM-20) | Validado localmente | Vendas, formas, troco, suprimentos/sangrias, estornos, reembolsos em dinheiro e das vendas, esperado/contado/diferença; por moeda, operador e sessão (paginado); conferência com o razão; CSV auditado |
+| Alertas "hoje" do painel no fuso da empresa | Corrigido | Resíduo da §30 |
+| Autoridade, moedas e histórico | Preservado | Relatórios só leem; nada convertido entre moedas; nenhum registro financeiro alterado (migração nova só para os limites de alerta) |
+| Ensaio de homologação sintético | Validado localmente | Banco isolado, 30.000 pagamentos e 60 sessões fictícias: CSV em ~3 s conferido com o razão, isolamento, alertas iguais à contagem direta, diferenças de caixa exatas, MATCHED |
+| Homologação e produção | Bloqueado | Aguardam aprovação explícita do proprietário |
+
+Validação após o último commit de código: lint, typecheck, build, 123 migrações do zero sem drift (4 bancos), API 267 suítes/2216 testes, Web 170 arquivos/1573 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador sem rolagem horizontal nem erros (320/390/1440 px, claro/escuro).
+
+Próximo lote recomendado (§32): executar o checklist em homologação com cópia anonimizada (após aprovação); envio periódico dos arquivos e alertas (e-mail/notificação, com preferências — AUD-24 completo); diagnósticos alinhados às regras do razão (AUD-33); tratamento contábil das taxas no resultado mensal (AUD-22, decisão do proprietário). Dependem do proprietário: homologação e aprovação visual, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
+
+PR #1263 mergeada na `main` (`9d07fc2`).
+
+**Lote de 02/12/2026 — §32: automação financeira e consolidação dos diagnósticos** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §32 da matriz e na seção 10 do [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Relatórios financeiros agendados (AUD-24) | Validado localmente | Diário/semanal/mensal no fuso da empresa, conteúdo configurável, destinatários ADMIN/MANAGER com preferências por canal; enfileirado na Outbox existente e entregue por consumidor interno (nunca webhook) como notificação no app; idempotente por período, conteúdo congelado entre tentativas, sem envio retroativo |
+| Alertas imediatos do razão | Validado localmente | Transição do monitor (§30) notifica só quem optou, na mesma transação da auditoria |
+| E-mail | Desligado | Porta de envio com implementação desligada; preferência registrada como `EMAIL_DISABLED`; nada sai do sistema |
+| Diagnósticos pela autoridade de recebimentos (AUD-33) | Validado localmente | Divergência de conciliação, gravação desligada/falhas, liquidações atrasadas e reembolsos pendentes nos diagnósticos e sinais operacionais, por moeda e por empresa |
+| Taxas no resultado mensal (AUD-22) | Proposta | [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md): opções A–D, recomendação B; **nenhuma regra alterada**, aguarda decisão do proprietário |
+| Registros e contratos | Preservado | Migração nova só cria agenda, destinatários, execuções e entregas; nenhum registro financeiro ou contrato existente alterado (campos novos são aditivos) |
+| Homologação e produção | Bloqueado | Aguardam aprovação explícita do proprietário |
+
+Validação após o último commit de código: lint, typecheck, build, 124 migrações do zero sem drift (4 bancos), API 269 suítes/2234 testes, Web 171 arquivos/1577 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador sem rolagem horizontal nem erros (320/390/1440 px, claro/escuro).
+
+Próximo lote recomendado (§33): decisão do proprietário sobre a ADR 0006 e, se aprovada, implementação aditiva das taxas no resultado; correção do acúmulo de taxas anuladas no resumo do razão; papéis de `/internal/operational-signals`; executar o checklist em homologação com cópia anonimizada (após aprovação). Dependem do proprietário: homologação e aprovação visual, provedor de e-mail, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
+
+PR #1264 mergeada na `main` (`07a5eff`).
+
+**Lote de 03/12/2026 — §33: taxas anuladas no razão, permissões dos sinais operacionais e revisão da ADR 0006** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §33 da matriz e na seção 11 do [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Taxas anuladas no resumo do razão | Corrigido | Anulação vira lançamento inverso no mês da anulação; meses passados não mudam mais; campos aditivos; sem mês = liquidações ativas (como antes) |
+| Arquivo de liquidações do contador | Corrigido | Colunas de efeito com sinal no fim e linhas de anulação de outro período; soma = taxas do resumo do mês |
+| Permissões de `/internal/operational-signals` | Corrigido | Papéis explícitos (mesmo conjunto efetivo); sinais financeiros só para ADMIN/MANAGER (antes STAFF/VIEWER viam valores); empresa só da sessão; a nota da §32 ("só ADMIN") estava errada |
+| ADR 0006 (AUD-22) | Proposta revisada | Consequências práticas da opção B medidas em ensaio; **resultado mensal inalterado** até aprovação |
+| Regressões financeiras | Verificado | Suítes completas, integração real, conciliação, ensaio sintético (6.000 recebimentos, 600 anulações) e bancos locais sem mudança de meses |
+| Autoridade financeira e registros | Preservado | Sem migração; nenhum registro alterado; nenhuma mudança de fonte de KPI |
+| Homologação e produção | Bloqueado | Critérios C1–C8 e roteiro 11.1–11.11 prontos; aguardam aprovação explícita |
+
+Validação após o último commit de código: lint, typecheck, build, 124 migrações do zero sem drift (4 bancos), API 270 suítes/2239 testes, Web 171 arquivos/1578 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; navegador sem rolagem horizontal nem erros (320/390/1440 px, claro/escuro).
+
+Próximo lote recomendado (§34): decisão do proprietário sobre a ADR 0006 e, se aprovada, implementação aditiva das taxas no resultado mensal; revisão dos aliases `OPERADOR`/`FINANCEIRO` em `/dashboard/*` e `/governance/*` (dados financeiros por papel); roteiro da seção 11 em homologação após aprovação. Dependem do proprietário: homologação e aprovação visual, provedor de e-mail, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
+
+PR #1265 mergeada na `main` (`40a817c`).
+
+**Lote de 02/12/2026 — §34: permissões do painel e da governança, aliases de papéis e ADR 0006 opção B** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §34 da matriz e na seção 12 do [checklist de homologação e produção](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md)):
+
+| Item | Estado | Observação |
+|---|---|---|
+| Permissões de `/dashboard/*` | Corrigido | STAFF/VIEWER recebiam valores financeiros pela API (a tela só escondia); agora os valores vêm `null` com `financialDataRestricted`; relatórios ADMIN com usuário ativo |
+| Permissões de `/governance/*` | Corrigido | Leitura tinha só JWT (CONTRACTOR e inativos liam); agora papéis explícitos e usuário ativo da empresa; ações de cobrança só ADMIN/MANAGER (STAFF disparava lembretes) |
+| Aliases `OPERADOR`/`FINANCEIRO` | Removidos | Investigados em todo o backend; nenhuma rota os exige; tokens com esses papéis recebem 403; `Person.role` (cargo) não é afetado |
+| ADR 0006 (AUD-22) | **Aceita (opção B) e implementada** | Decisão do proprietário: taxas pela data da liquidação; resultado depois de taxas como indicador principal, preservando o anterior; anulação como lançamento inverso no mês da anulação; estornos/chargebacks e fechamento contábil formal para etapas futuras |
+| Resultado mensal | Implementado | Campos aditivos (`feesMonth`, `feesByOrigin`, `netMonthlyResultAfterFees`…); mesmo cálculo do resumo do razão (função única); só moeda da empresa; tela do razão com depois/antes de taxas |
+| Painel executivo e Financeiro | Preservado | Sem mudança de números |
+| Autoridade financeira e registros | Preservado | Sem migração; nenhum registro alterado; nenhuma mudança de fonte de KPI |
+| Homologação e produção | Bloqueado | Roteiro da seção 12 pronto; aguarda aprovação explícita |
+
+Validação após o último commit de código: lint, typecheck, build, 124 migrações do zero sem drift (4 bancos), API 272 suítes/2262 testes, Web 172 arquivos/1589 testes, integração real 36 suítes/247 testes (2 execuções), conciliação dos bancos locais 41/41 MATCHED; ensaio sintético (4.650 recebimentos, 450 anulações) com meses passados idênticos e resultado = razão; navegador sem rolagem horizontal nem erros (320/390/1440 px, claro/escuro) e STAFF sem valores no painel.
+
+Próximo lote recomendado (§35): roteiro das seções 11 e 12 em homologação após aprovação de implantação; decisão sobre estornos/chargebacks (R4) e fechamento de mês formal; revisão de integrações externas que usassem papéis `OPERADOR`/`FINANCEIRO`. Dependem do proprietário: homologação e aprovação visual, provedor de e-mail, conciliação automática com adquirentes (R3/R4), NFC-e, TEF, modo offline.
+
+PR #1266 mergeada na `main` (`e5fd413`).
+
+**Lote de 02/12/2026 — §35: histórico das despesas recorrentes, moedas no resultado mensal, permissões e proposta de chargeback/fechamento** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §35 da matriz, seção 13 do [checklist](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md) e [ADR 0007](../architecture/adr/0007-chargebacks-and-monthly-closing.md))
+
+| Item | Estado | Observação |
+|---|---|---|
+| Despesa recorrente encerrada | Corrigido | Antes sumia de todos os meses; agora conta até o mês do encerramento (`endedAt`, migração aditiva); reativar encerrada → 409 |
+| Despesas em outra moeda | Corrigido (R2) | Fora do resultado em BRL, mostradas à parte; única diferença histórica medida nos bancos locais |
+| Relatórios executivos | Corrigido | Sem CONTRACTOR; usuário ativo |
+| Inventário de permissões | Implementado | 287 rotas verificadas automaticamente (papéis canônicos, rotas financeiras só ADMIN/MANAGER) |
+| Aliases `OPERADOR`/`FINANCEIRO` | Compatível | Nunca existiram no banco; sessão confere o papel persistido |
+| Chargeback (R4) e fechamento mensal | **Proposta** (ADR 0007) | Medido: estornos, anulações e arquivamento não mudam meses encerrados; lançamentos retroativos e fuso mudam. 6 decisões pendentes |
+| Homologação | Procedimento pronto | Fotografia/comparação de meses (`financial-month-snapshot.js`); implantação bloqueada até aprovação |
+
+Próximo lote recomendado (§36): decisões da ADR 0007 (chargeback, fechamento, G3–G6) e execução da seção 13 do checklist em homologação após aprovação.
+
+PR #1267 mergeada na `main` (`78b82aa`).
+
+**Lote de 02/12/2026 — §36: lacunas G1–G6 da ADR 0007 (correções seguras)** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §36 da matriz, seção 14 do [checklist](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md) e [ADR 0007](../architecture/adr/0007-chargebacks-and-monthly-closing.md), que **continua proposta**)
+
+| Item | Estado | Observação |
+|---|---|---|
+| G1 Chargeback | Registrado, **sem efeito contábil** | Webhook `charge.dispute.*` grava a contestação (migração aditiva, idempotente, concorrente); aviso nos alertas do razão. Lançar a perda depende da decisão 1 |
+| G2 Lançamentos retroativos / fuso | Detectados | Auditoria antes/depois de despesas; relatório "Lançamentos que alteram meses anteriores". Fechamento depende da decisão 2 |
+| G3 Saúde financeira | Comparada | Resultado oficial e diferenças com causa ao lado dos números próprios; unificar depende da decisão 3 |
+| G4 Estorno integral sem liquidação | Marcado | Alerta mostra o estornado; regra de encerramento depende da decisão 4 |
+| G5 Recorrentes antigas | Medidas | Contagem no resultado mensal e script de simulação; preencher depende da decisão 5 |
+| G6 Linha do tempo | **Resolvido** | Valores só para ADMIN/MANAGER (regra da §34) |
+| G7 Workspace do cliente | Novo achado | Valores para STAFF/VIEWER; decisão 7 |
+| Inventário de permissões | Corrigido | 402 rotas (antes lia só `*.controller.ts`: 287); nenhuma rota mudou de papel |
+| Histórico | Preservado | Fotografias `main` × branch: 533 empresa-mês, 0 diferenças; 41/41 MATCHED |
+
+Validação: lint, typecheck, build, 126 migrações do zero sem drift (4 bancos), API 278 suítes/2300 testes, Web 172 arquivos/1594 testes, integração real 36 suítes/247 testes (2 execuções), ensaios sintéticos 33–35 `ok: true`.
+
+Próximo lote recomendado (§37): decisões 1–5 e 7 da ADR 0007 e seção 14 do checklist em homologação após aprovação.
+
+PR #1268 mergeada na `main` (`25caf71`).
+
+**Lote de 02/12/2026 — §37: exposição financeira entre papéis (G7), preparação da ADR 0007 e AUD-35/39** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §37 da matriz, seção 15 do [checklist](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md) e [ADR 0007](../architecture/adr/0007-chargebacks-and-monthly-closing.md), que **continua proposta**)
+
+| Item | Estado | Observação |
+|---|---|---|
+| G7 Workspace do cliente | **Corrigido** | Regra já aprovada na §34: STAFF/VIEWER/CONTRACTOR sem cobranças, total gasto e valores da linha do tempo; tela mostra "Financeiro indisponível" |
+| Auditoria das 402 rotas | **6 vazamentos corrigidos** | Resumo operacional e risco do cliente, OS (valor da cobrança), saldo na tela, guarda de papel nos procedimentos financeiros do BFF; risco do cliente sem CONTRACTOR e 404 entre empresas |
+| Permissões pendentes | P1–P6 | Contagens de cobranças, preços de OS/orçamento, linha do tempo e risco de pessoas para CONTRACTOR, plano/assinatura, notificações antigas: decisão do proprietário |
+| ADR 0007 decisões 1–5 | Preparadas, **não ativadas** | Contratos puros, simulações e testes em PostgreSQL; análise de impacto nos bancos locais; recuperação das recorrentes antigas só com relatório aprovado (fingerprint) e aprovação explícita |
+| AUD-35 Sentry | **Concluído** | Eventos sem credenciais, corpo, dados pessoais, valores e e-mail |
+| AUD-39 BFF × API | **Concluído** | Toda chamada do BFF existe no inventário; financeiras só ADMIN/MANAGER |
+| Histórico | Preservado | Fotografias `main` × branch: 533 empresa-mês, 0 diferenças; 41/41 MATCHED |
+
+Validação: lint, typecheck, build, Prisma válido (126 migrações, sem drift), API 283 suítes/2326 testes, Web 173 arquivos/1606 testes, integração real 36 suítes/247 testes (2 execuções), ensaios sintéticos 33–35 `ok: true`.
+
+Próximo lote recomendado (§38): decisões 1–5 da ADR 0007 e P1–P6; seções 14–15 do checklist em homologação após aprovação.
+
+PR #1269 mergeada na `main` (`8844db0`).
+
+**Lote de 02/12/2026 — §38: matriz de acesso P1–P6, proposta definitiva da ADR 0007 e prontidão para lançamento** (branch `claude/nexogestao-plano-mestre-v2-j88nvq`, detalhes na §38 da matriz, seção 16 do [checklist de homologação](../audits/2026/2026-12-02-checklist-homologacao-producao-financeiro.md), [matriz de acesso por papel](../audits/2026/2026-12-02-matriz-acesso-por-papel.md) e [checklist do primeiro cliente pagante](../audits/2026/2026-12-02-checklist-lancamento-primeiro-cliente.md))
+
+| Item | Estado | Observação |
+|---|---|---|
+| P1–P6 | **Proposta com contratos e testes** | Quatro classes de dado (financeiro, comercial, operacional, administrativo); exposição atual medida nos controladores reais; nenhuma permissão alterada |
+| ADR 0007 | **Proposta definitiva** | Decisões 1–5 (+1b, 1c, 2b) com recomendação, alternativas e plano de ativação; concorrência, reprocessamento, falha parcial, reversões, isolamento e histórico validados; contrato de fechamento corrigido; `ADR0007_RULES_ACTIVE = false` |
+| Prontidão para lançamento | **Classificada** | Todas as pendências do Plano classificadas; bloqueadores B1–B8 e decisões D1–D6 para o primeiro cliente pagante |
+| Correções desbloqueadas | **Aplicadas** | `POST /exceptions` só ADMIN; demonstração só em empresa sem movimento (AUD-02, parcial); e-mail fora do log |
+| Histórico | Preservado | Fotografias `main` × branch: 611 meses por empresa, 0 diferenças; 47/47 MATCHED |
+
+Validação: lint, typecheck, build, Prisma válido (126 migrações, sem drift em 3 bancos), API 287 suítes/2350 testes, Web 173 arquivos/1606 testes, integração real 36 suítes/247 testes (2 execuções), ensaios sintéticos 33–35 `ok: true`.
+
+Próximo lote recomendado (§39): implementar as decisões aprovadas (D1–D3) e preparar a homologação controlada (D5), executando as seções 13–16 do checklist.
+
+## 11. Expansão estratégica e continuidade — decisão de 01/12/2026 (V2.2)
+
+Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano Mestre existente, sem reiniciar o desenvolvimento, interromper lotes ativos ou autorizar antecipadamente a implementação de novas funcionalidades. A seção 10, a matriz ECOM-01–22, os IDs históricos, as ADRs e os critérios de saída das fases 01–09 permanecem válidos. Esta seção complementa, não substitui, o plano; não constitui outro roadmap concorrente.
+
+### 11.1 Base, rastreabilidade e reconciliação
+
+- Origem: dez rodadas de auditoria estática de 01/12/2026, referência histórica `faa5526`, com 50 achados (AUD-01–50). O inventário inicial relatou 2.289 arquivos e 54 diretórios de módulos de API; esses números são históricos, não uma medição atual.
+- Os achados incluem riscos, lacunas, dependências, restrições deliberadas e estruturas reaproveitáveis; não equivalem a 50 bugs confirmados. Revalidar cada item na main atual e nos PRs em curso, com referência ao arquivo/linha, teste, PR e SHA antes de abrir trabalho de implementação. Não inferir funcionamento em produção pela mera presença de código.
+- Fonte de continuidade: §10.5 e [matriz ECOM](../audits/2026/2026-11-30-e0-matriz-execucao.md). Na base documental consultada, §28 já registra razão único, backfill conciliado e liquidação manual; §29 recomenda migração dos KPIs do dashboard e do total gasto pelo cliente, exportação e alertas. AUD-20–22 e AUD-33 devem ser reconciliados com esse avanço, não reimplementados em paralelo.
+- Para cada AUD/EXP registrar: estado (a revalidar, já coberto, parcial, confirmado, planejado, bloqueado, em andamento, validado localmente, homologado ou aprovado para produção), prioridade P0–P3 justificada, fase/ECOM/ADR/PR relacionada, dependências, evidência e próximo passo. Quando duplicado, vincular ao ID canônico, sem apagar o registro histórico. P0 confirmado (exposição indevida, perda/corrupção financeira ou isolamento comprometido) exige contenção e decisão explícita de repriorização.
+- A auditoria histórica é evidência de investigação, não de testes novos. As prioridades abaixo são propostas condicionadas à confirmação; nenhuma ativação de APIs, migração, merge ou deploy fica autorizada por esta aprovação documental.
+
+### 11.2 Matriz de achados históricos (AUD-01–50)
+
+| ID | Registro histórico | Encaminhamento inicial (a revalidar) |
+|---|---|---|
+| AUD-01 | Automações genéricas desativadas | F09; preservar bloqueio até governança e testes |
+| AUD-02 | Isolamento do sandbox de demonstração não garantido | F07/F08; testar isolamento antes de abrir piloto. **§38: confirmado — a demonstração grava cobrança paga e envia WhatsApp dentro da empresa real; agora só roda em empresa sem movimento financeiro, uma vez (testes em PostgreSQL). Demo em empresa separada e sem envio externo: decisão D3 (bloqueador B3)** |
+| AUD-03 | Despesas sem vínculo estruturado com fornecedor | F04; cruzar ECOM-05 e ADR de contas a pagar |
+| AUD-04 | Código original do NexoAgent recuperado | Reaproveitar na F09; verificar aderência atual |
+| AUD-05 | Telemetria global bloqueada deliberadamente | F07; manter restrição, privacidade por desenho. **§38: aviso de e-mail não enviado deixou de registrar o endereço no log** |
+| AUD-06 | Configurações com valores fixos | F02/F05; verificar fontes canônicas |
+| AUD-07 | Central de pendências limitada | F03/F04; reaproveitar componentes |
+| AUD-08 | Painel administrativo completo não confirmado | F05/F06; mapear capacidades existentes |
+| AUD-09 | Funil SaaS sem visão consolidada | F05/F06; indicadores reais de aquisição/ativação |
+| AUD-10 | Executor de ações com escopo limitado | F07/F09; não ampliar antes dos controles |
+| AUD-11 | Busca global incompleta | F03; resultados com escopo e autorização |
+| AUD-12 | Autenticação interna em modo de observação | F02/F07; confirmar modo e cobertura |
+| AUD-13 | Procedimentos de privacidade pendentes | F06/F07; revisar retenção, exportação e acesso |
+| AUD-14 | Motor de aprendizagem reaproveitável | F04/F06; base da Academia |
+| AUD-15 | Divergência no período de teste planejado | F05; catálogo canônico e decisão comercial |
+| AUD-16 | Endereço único/textual do cliente | F04; modelar múltiplos locais com migração segura |
+| AUD-17 | Field sem roteirização/offline confirmados | F04/F09; validar demanda e dependências |
+| AUD-18 | Repasses financeiros por empresa não confirmados | F05/F09; ECOM-13, parceiro autorizado |
+| AUD-19 | Gestão completa de contratos não localizada | F04/F09; aproveitar recorrência |
+| AUD-20 | Dashboard e total gasto pelo cliente usam fonte antiga | §29/ECOM-13/16; conciliação e troca controlada. **§30: leem a autoridade escolhida com conciliação paralela** |
+| AUD-21 | Monitor comercial mede pedidos, não necessariamente recebimentos | ECOM-14/16; rotular conceitos e reconciliar |
+| AUD-22 | Resultado mensal não deduz separadamente taxas | §28/29, ECOM-13; testar líquido por origem/moeda. **§31: taxa e líquido de cada liquidação nos CSV do contador (ativas e anuladas); dedução no resultado mensal segue como decisão contábil. §32: proposta [ADR 0006](../architecture/adr/0006-fees-in-monthly-financial-result.md) (opções A–D, recomendação B, achado das anulações); nenhuma regra alterada até a decisão. §33: achado das anulações corrigido no razão e no CSV; consequências práticas da opção B medidas; resultado mensal segue sem taxas. §34: ADR 0006 aceita (opção B, decisão do proprietário) e implementada: resultado mensal com taxas pela data da liquidação, anulação como lançamento inverso e "resultado depois de taxas" como indicador principal, preservando o anterior; chargebacks e fechamento formal adiados §35: despesas em outra moeda fora do resultado (R2); despesa recorrente encerrada preserva meses anteriores; chargeback e fechamento mensal propostos na ADR 0007 §36: contestações do Stripe registradas sem efeito contábil; relatório de lançamentos retroativos; decisões de chargeback e fechamento seguem pendentes §37: contratos e simulações de chargeback C e fechamento B preparados sem ativação** |
+| AUD-23 | Previsão completa de caixa não localizada | F04/F09; depende de dados e contas a pagar |
+| AUD-24 | Relatórios periódicos automatizados não confirmados | F09; dados canônicos e preferências. **§31: CSV canônicos do razão, das liquidações e do caixa (auditados, conferidos com o razão) e alertas configuráveis; envio automático periódico ainda pendente. §32: relatórios agendados e alertas imediatos com frequência, destinatários e preferências, pela Outbox e notificações internas (idempotentes, conteúdo congelado, sem envio retroativo); e-mail desligado até haver provedor aprovado** |
+| AUD-25 | Identidade administrativa ausente no WhatsApp | F07/F09; bloquear comandos privilegiados sem autenticação |
+| AUD-26 | Transcrição de áudio não localizada | F09; somente após canal autorizado e orçamento |
+| AUD-27 | Recepção Z-API bloqueada por segurança | F07; manter bloqueio até validação do provedor |
+| AUD-28 | Concorrência no executor WhatsApp exige testes | F07; idempotência e execução única |
+| AUD-29 | Reagendamento WhatsApp contorna serviço oficial | F02/F07; validar e centralizar regras da agenda |
+| AUD-30 | Integração inicial com IA encontrada | F09; revisar e aproveitar adaptador/rotas existentes |
+| AUD-31 | Compatibilidade modelo/provedor de IA | F09; configuração, mocks, orçamento e aprovação |
+| AUD-32 | IA sem consultas oficiais e controles específicos confirmados | F07/F09; ferramentas autorizadas, limites e privacidade |
+| AUD-33 | Diagnósticos precisam acompanhar novas regras financeiras | §28/29, F02/F07; atualizar após reconciliação. **§31: alertas de liquidação atrasada e reembolso pendente leem o razão/documentos canônicos; alertas diários do painel no fuso da empresa; demais diagnósticos pendentes. §32: diagnósticos e sinais operacionais leem a autoridade de recebimentos (divergência, gravação, liquidações atrasadas, reembolsos pendentes). §33: sinais financeiros restritos a ADMIN/MANAGER, papéis explícitos. §34: painel e governança com o mesmo critério (valores financeiros só para ADMIN/MANAGER; governança exige usuário ativo); aliases de papéis removidos §35: saúde financeira com a mesma regra de recorrência do resultado mensal; divergência restante proposta como G3 na ADR 0007 §36: saúde financeira mostra o resultado oficial e as diferenças com causa (G3); alertas marcam estorno integral (G4) e contestações abertas (G1) §37: impacto da autoridade única medido por empresa-mês (decisão 3)** |
+| AUD-34 | Backup externo automático em produção não comprovado | F07; evidência de restauração e alertas. **§38: bloqueador B2 (homologação)** |
+| AUD-35 | Sanitização do monitoramento externo a revisar | F07; minimizar dados e testar redaction. **§37: concluído — Sentry sem corpo, cookies, cabeçalhos de credencial/IP, dados pessoais, valores, tokens em URL e e-mail; testes de minimização** |
+| AUD-36 | Área do cliente retorna dados financeiros a perfis sem módulo financeiro | F07; validar política e acesso direto, priorizar se indevido. **§37: corrigido (G7) — workspace, resumo operacional e risco do cliente e OS sem valores fora de ADMIN/MANAGER; testes em PostgreSQL real; contagens/estados pendentes (P1)** |
+| AUD-37 | Menu WhatsApp diverge da autorização da API | F03/F07; matriz unificada |
+| AUD-38 | Diferenças de permissões frontend/backend | F02/F07; API autoridade, testes de perfis. **§34: o painel escondia valores na tela mas a API os enviava a STAFF/VIEWER — agora a API redige; aliases removidos do `RolesGuard` §35: inventário automático de papéis das 287 rotas; relatórios executivos sem CONTRACTOR §36: linha do tempo sem valores fora de ADMIN/MANAGER (G6); inventário lê todos os controladores (402 rotas); workspace do cliente registrado como G7 §37: G7 corrigido; risco do cliente sem CONTRACTOR; procedimentos financeiros do BFF com guarda de papel; P1–P6 pendentes §38: matriz de acesso por classe de dado com contratos e testes (P1–P6 aguardam aprovação); `POST /exceptions` só ADMIN** |
+| AUD-39 | BFF mantém rotas de diagnóstico bloqueadas na API | F02/F07; revisar contratos, preservar bloqueios. **§37: teste de contrato — toda chamada do BFF existe no inventário de 402 rotas; chamadas financeiras só a rotas ADMIN/MANAGER; bloqueios preservados** |
+| AUD-40 | Área integrada do cliente incompleta | F03/F04; CRM, vendas, orçamento e comunicação |
+| AUD-41 | Onboarding voltado a empresas de serviços | F04/F06; jornada comércio sem prejudicar serviços |
+| AUD-42 | Indicação sem vínculo com cadastro de empresa | F05; atribuição auditável |
+| AUD-43 | Convite e recuperação dependem de provedor de e-mail | F05/F08; simulação e aprovação de ativação. **§38: classificado como bloqueador B1 do primeiro cliente pagante (integração externa)** |
+| AUD-44 | Importação de produtos não contempla saldos | F04; ECOM-02/04, prévia e movimento auditável |
+| AUD-45 | Usuário vinculado a uma organização | F04/F07/F09; arquitetura multiempresa e ADR |
+| AUD-46 | Disponibilização segura da chave de webhook não confirmada | F07/ECOM-21; escopo, rotação e segredo sem logs |
+| AUD-47 | Escopo e privacidade de payloads de webhook | F07/ECOM-21; minimização e testes |
+| AUD-48 | Emissão fiscal real indisponível | ECOM-10; dependência contador/provedor homologado |
+| AUD-49 | Logística sem integração automática confirmada | ECOM-11; provedor e aprovação |
+| AUD-50 | Marketplaces/publicidade dependem de APIs externas | ECOM-08/09/17; piloto e autorização de custos |
+
+### 11.3 Backlog estratégico integrado (EXP-01–10)
+
+| ID | Frente e escopo | Reaproveitamento / condição de saída |
+|---|---|---|
+| EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
+| EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação |
+| EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
+| EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
+| EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
+| EXP-07 | Portal Nexo: acompanhamento de pedidos, serviços, garantias e pagamentos, vitrine, catálogo/estoque, fidelidade e relacionamento | F04/F09; links de aceite e CRM; escopos por consumidor, dados mínimos e expiração/revogação |
+| EXP-08 | Raio-X e automações: relatórios diário/semanal, previsão de caixa, clientes inativos, metas, simuladores de preços/margens/ponto de equilíbrio, automação supervisionada e benchmarks autorizados | F09; razão, ABC, reposição, monitor e notificações; métricas com fonte/período, simulações rotuladas, nenhuma ação automática sensível |
+| EXP-09 | Nexo Field e gestão avançada: prestadores, aplicativo, localização, rotas, offline, comissões, metas, contratos/reajustes, contador, multiempresa e aprovações | F04/F07/F09; OS e recorrência existentes; ADRs quando necessário, autorização, conflitos de sincronização e testes de segregação |
+| EXP-10 | Nexo Connect/Nexo Pay: marketplaces, bancos, adquirentes, frete/etiquetas, NF-e/NFC-e/NFS-e, TEF, API pública, portal de desenvolvedores e extensões | §10/F09; Outbox/webhooks e ECOM existentes; sandbox, escopos, parceiro homologado, decisão fiscal/comercial e aprovação explícita de custos |
+
+A lista é backlog de produto, não promessa comercial nem declaração de funcionalidades disponíveis. Os nomes são rótulos de trabalho, não novos repositórios ou serviços obrigatórios. Preferir módulos do monorepo e reutilizar a autoridade da API.
+
+### 11.4 Sequência de execução incremental e portões
+
+A ordem abaixo organiza dependências dentro das fases 01–09 existentes, sem renumerá-las nem iniciar um calendário paralelo. A implementação de cada lote exige aprovação conforme as regras vigentes.
+
+| Onda | Ordem e dependências | Critério de passagem |
+|---|---|---|
+| C0 — Continuidade | Preservar §10.5, PRs ativos, matriz ECOM e ADRs; seguir próximo lote vigente (§31 após a §30) | HEAD e PRs revalidados; sem duplicidade ou conflito de escopo |
+| C1 — Reconciliação e segurança | Mapear AUD-01–50; priorizar autorização/isolamento, integridade financeira, concorrência, privacidade e backup | Evidências por ID, riscos críticos tratados ou contidos, testes e rollback |
+| C2 — Consolidação interna | Contratos API/BFF, indicadores canônicos, suporte e administração essenciais | Jornadas atuais preservadas, autorização e evidências de homologação |
+| C3 — Experiência e implantação | Menu, dashboard, pendências, busca, onboarding e importações | Aprovação visual, testes responsivos/acessibilidade e migração segura |
+| C4 — Luma | Chat autenticado, consultas somente leitura, ferramentas oficiais e Luma Engenharia | Avaliação de precisão e segurança, isolamento, fontes e limites de custo |
+| C5 — NexoAgent | Consultas por WhatsApp; depois comandos em texto; áudio e ações só após portão próprio | Identidade vinculada, confirmação, idempotência, concorrência, auditoria e revogação |
+| C6 — Inteligência | Raio-X, relatórios, previsões e automações supervisionadas | KPIs conciliados, premissas transparentes, controle humano e monitoramento |
+| C7 — Expansão operacional | Academia, Sandbox, Portal, Field, contratos, comissões e multiempresa | Demanda validada; ADRs, testes de isolamento e jornadas de ponta a ponta |
+| C8 — Ecossistema externo | Connect, Pay, fiscal, bancos, logística e marketplaces | Aprovações comerciais/fiscais, orçamento, sandbox homologado e plano de desligamento |
+
+Trabalhos independentes podem avançar dentro do plano quando não disputarem os mesmos arquivos/regras e não desviarem capacidade do lote prioritário. Não é necessário concluir todos os 50 achados antes de seguir o lote atual; riscos críticos confirmados são exceção tratada por decisão explícita.
+
+### 11.5 Regras de implementação e acompanhamento
+
+- Um único Plano Mestre, uma fila de execução rastreável e lotes pequenos. Não abrir PRs de implementação EXP concorrentes sem conciliar escopo com os ativos. A matriz ECOM permanece a autoridade do progresso comercial; a matriz AUD acima preserva a origem estratégica.
+- Antes de cada lote: ler §10.5, §11 e matriz atual, consultar PRs ativos, confirmar SHA, deduplicar, registrar dependências e propor critérios de aceite. Após cada lote: atualizar matriz pertinente e registro de execução, evidências, limitações, rollback e próximo passo.
+- Reutilizar autenticação, RBAC, serviços de domínio, razão de recebimentos, Outbox, timeline, auditoria, diagnósticos e componentes visuais. A IA não escreve diretamente no banco nem contorna a API; não confiar em texto recebido como autorização. Ações sensíveis exigem confirmação e política de permissão no servidor.
+- Testar lint, typecheck, build, unidade/contrato e integração real conforme impacto, migrações do zero e drift quando houver schema, isolamento entre empresas, concorrência/idempotência, regressões e homologação visual quando aplicável. Não confundir teste simulado com validação real.
+- Preservar gates de lançamento do §5 e autorizações anteriores; nenhuma API paga, cobrança real, ativação de provedor, mudança em produção, merge ou deploy por esta atualização. Preços, trial, ADRs pendentes, escopo fiscal e conectores continuam sujeitos à decisão do proprietário.
+- O próximo lote de código continua o vigente em §10.5. A reconciliação AUD-01–50 pode começar em leitura, após identificar o HEAD/PRs atuais, e deve resultar em mapeamento de cobertura e prioridade; não alterar status sem evidência.
+
+### 11.6 Registro inicial da expansão
+
+01/12/2026 — proprietário aprovou adicionar a expansão ao Plano Mestre existente, preservando continuidade. Inventário histórico e 50 achados registrados nesta seção; EXP-01–10 são propostas organizadas por dependência. Reconciliação individual, prioridades finais, implementação, testes, homologação e ativações permanecem pendentes. A atualização é exclusivamente documental.
+
+### 11.7 Registro da execução §39 (02/12/2026)
+
+Branch `codex/plano-mestre-v2-2-lote39`, baseada na `main` confirmada em `6a9968e` (#1270 / §38). O lote acrescenta provas automatizadas e seguras para desbloquear partes de B1, B2 e B6, sem ativar ADR 0007 ou P1-P6 e sem criar migrações.
+
+- **B1:** testes usam provedor de e-mail simulado (fetch substituído, sem rede) para entrega/ativação de convite em PostgreSQL descartável; os testes de autenticação extraem do e-mail simulado os tokens de verificação e recuperação e os submetem aos fluxos de confirmação/troca de senha.
+- **B2:** CI passa a executar o ensaio de backup e restauração PostgreSQL da fase 2.4 e o teste financeiro PostgreSQL de desligamento/reativação de gatilhos, backfill, alerta e resolução em `stabilization_test`; o E2E também verifica readiness, conciliação e monitor do razão e testa o retorno de KPIs para LEGACY numa organização fictícia, preservando a contagem de entradas. A recuperação de PostgreSQL/Redis e o smoke de Compose seguem nos seus roteiros de CI existentes.
+- **B3:** mantidos os testes PostgreSQL existentes da demonstração, sem criar dados em organizações reais. A preparação de um ambiente de demonstração isolado continua pendente.
+- **B6:** o E2E real combina aprovação de orçamento, conversão repetida sem O.S. duplicada, vínculo com agendamento, conclusão, cobrança BRL única, baixa manual PIX idempotente, saldo zero, MATCHED e monitor OK.
+- **Desktop/mobile:** inspeção estática confirmou que o onboarding existente usa breakpoints responsivos e contrato de tema. A validação visual no navegador/celular e a aprovação do proprietário não foram executadas neste ambiente.
+
+**Validação:** `git diff --check` sem apontamentos. Lint, typecheck, build, Prisma e suítes não foram executados localmente: esta cópia Windows não dispõe de pnpm/Corepack/dependências e não representa um nome de arquivo Linux versionado com `*`. A [CI da PR #1271](https://github.com/machado470/NexoGestao/actions/runs/47024301316) aprovou lint, typecheck, build, Prisma, testes unitários, integração e segurança. A PR foi integrada em `a4383055` em 03/12/2026. Não houve acesso a banco externo, provedor real, cobrança, implantação ou alteração de dados financeiros históricos. Sem migração nova.
+
+**Bloqueadores restantes:** executar rollback de release e observar a entrega de alertas em homologação controlada; executar o [roteiro de demonstração isolada](../audits/2026/2026-12-03-roteiro-demonstracao-isolada.md) e registrar a aprovação visual em desktop e celular. Detalhes e próximos passos na [matriz §39](../audits/2026/2026-11-30-e0-matriz-execucao.md).
+
+### 11.8 Homologação da jornada financeira do §39 (03/12/2026)
+
+Na homologação existente do Railway, o cliente fictício **QA Fase 01 - Cliente 291126** teve um orçamento de **R$ 250,00 BRL** aprovado por link. Após a reativação do plano de teste, a conversão gerou uma única O.S. O agendamento foi vinculado e a execução concluída. O Financeiro exibiu uma única cobrança e um lançamento manual de teste como PIX, com status **Paga** e saldo **R$ 0,00**. O razão conciliou os R$ 250,00 BRL, com 8 de 8 gatilhos ativos.
+
+| Registro | Identificador confirmado |
+|---|---|
+| Cliente | `cd14cc84-7d60-47ba-b77b-9860445faaa3` |
+| O.S. | `650cf740-264c-4b6e-9799-35cfd9f6e1cf` |
+| Agendamento | `aad2eebe-7219-4ed9-863f-e06c9940cd9c` |
+
+Os IDs de orçamento, cobrança e pagamento não ficaram visíveis na interface. A baixa foi um registro manual fictício, sem transferência real.
+
+A listagem inicialmente exibia “O.S.: Não vinculada”, embora a O.S. reconhecesse a cobrança e a baixa. A [PR #1273](https://github.com/machado470/NexoGestao/pull/1273) corrigiu a leitura do título da O.S. O Railway concluiu o deploy web do commit `0bd1c59` na homologação (`c1c19a7b-1b66-4438-a5bc-d5093e82c7b2`). A conferência no navegador confirmou o título na cobrança e a busca pelo título e pelo ID.
+
+Esta evidência cobre a jornada manual B6. A validação visual do onboarding, o ensaio de rollback de release com alertas e a preparação de uma empresa de demonstração separada continuam pendentes.
+
+### 11.9 Evidências parciais do B2 no QA-Lote39 (04/12/2026)
+
+| Verificação | Evidência | Resultado |
+|---|---|---|
+| Retorno de versão do web | Em `qa-lote39`, o web voltou de `1f630ae` para `d8e7cbe` por um novo deploy da branch `qa/b2-web-baseline`. O deploy `3f6a254e-942c-48d7-bf88-192fa55d02d8` chegou a `SUCCESS` em 35 s. API, PostgreSQL e Redis permaneceram saudáveis. | Retorno por novo deploy comprovado. A ação nativa de rollback do Railway não foi exercitada. |
+| Alertas de build | Os dois avisos de falha inicial de build da API e do web chegaram por e-mail. Após o ajuste dos Dockerfiles e das conexões internas do QA, os serviços chegaram a `SUCCESS`. | Entrega do alerta de infraestrutura comprovada. |
+| Backup lógico e restauração na CI | O [ensaio com PostgreSQL descartável](https://github.com/machado470/NexoGestao/actions/runs/47239928231/job/144728616748) verificou SHA-256 e concluiu a restauração em cerca de 3 s. | Evidência da CI. O tempo não mede a recuperação do banco do QA. |
+| Backup e restauração do banco do QA | O Railway recusou o backup manual por exigir workspace Pro. A recuperação para um ponto no tempo estava desativada. | Pendente. Executar backup lógico via conexão privada, restaurar em banco descartável e cronometrar até validar migrações, relações e dados de teste. |
+| Alerta da aplicação | Projeto Nest.js criado no Sentry. API do QA configurada e deploy `53769e80-c310-40d0-9e12-37547b6f8a79` em `SUCCESS`. O [evento sintético do SDK](https://nexogestao.sentry.io/issues/7882712017/events/d32223353152440e88bdf08c13fbdd08/) apareceu em `qa-lote39`, com o e-mail fictício removido pelo sanitizador da aplicação. | Ingestão e minimização verificadas por teste isolado. O deploy de teste `b7526959-2b01-4422-af1d-c73fc04a9086` gerou uma exceção sintética no processo Nest.js da API, com guarda exclusiva do QA. O e-mail `NODE-NESTJS-2` chegou às 13:25 BRT em 04/12/2026. O deploy normal `39e08bd7-5d85-4336-9d83-622ac8fe605f` voltou a `SUCCESS`, com o monitoramento ativo e o código de teste fora do serviço. |
+
+O B2 continua aberto. O B3 segue dependente da decisão D3 sobre a empresa de demonstração isolada.

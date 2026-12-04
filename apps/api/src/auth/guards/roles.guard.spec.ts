@@ -7,27 +7,23 @@ const context = (role?: string) => ({
   switchToHttp: () => ({ getRequest: () => ({ user: role === undefined ? {} : { role } }) }),
 }) as any
 
-describe('RolesGuard canonical role separation and legacy read aliases', () => {
+describe('RolesGuard canonical role separation (§34: no aliases)', () => {
   const guardFor = (requiredRoles: string[]) => new RolesGuard({ getAllAndOverride: jest.fn().mockReturnValue(requiredRoles) } as any)
 
+  // §34 — the former aliases no longer widen a route: a route naming them grants nothing but ADMIN, and a session can
+  // never carry them (they are not UserRole values).
   it.each([
     ['MANAGER', ['OPERADOR']],
     ['STAFF', ['OPERADOR']],
     ['VIEWER', ['FINANCEIRO']],
-  ])('%s satisfaz %s', (role, requiredRoles) => {
-    expect(guardFor(requiredRoles).canActivate(context(role))).toBe(true)
-  })
-
-  it.each([
-    ['ADMIN', ['OPERADOR']],
-    ['ADMIN', ['FINANCEIRO']],
-    ['ADMIN', ['OPERADOR', 'FINANCEIRO']],
-  ])('ADMIN satisfaz o conjunto %j', (role, requiredRoles) => {
-    expect(guardFor(requiredRoles).canActivate(context(role))).toBe(true)
+    ['OPERADOR', ['MANAGER', 'STAFF', 'VIEWER']],
+    ['FINANCEIRO', ['MANAGER', 'STAFF', 'VIEWER']],
+  ])('%s não satisfaz %j', (role, requiredRoles) => {
+    expect(() => guardFor(requiredRoles).canActivate(context(role))).toThrow(ForbiddenException)
   })
 
   it.each([undefined, 'UNKNOWN'])('rejeita role ausente ou desconhecida: %s', (role) => {
-    expect(() => guardFor(['OPERADOR']).canActivate(context(role))).toThrow(ForbiddenException)
+    expect(() => guardFor(['MANAGER']).canActivate(context(role))).toThrow(ForbiddenException)
   })
 
   it.each(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER'])('enforces the declared canonical role for %s without widening it', role => {

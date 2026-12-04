@@ -1,0 +1,61 @@
+{
+  "base": "main 25caf71 (antes) × branch §37 (depois)",
+  "data": "bancos locais com dados fictícios",
+  "months": [
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "fields": [
+    "month",
+    "currency",
+    "totalRevenueMonth",
+    "refundedAmountMonth",
+    "netRevenueMonth",
+    "totalExpensesMonth",
+    "totalFixedExpensesMonth",
+    "totalVariableExpensesMonth",
+    "netMonthlyResult",
+    "feesMonth",
+    "feesBreakdown",
+    "feesOtherCurrencies",
+    "netMonthlyResultAfterFees",
+    "expensesByCategory",
+    "expensesOtherCurrencies",
+    "otherCurrencies",
+    "kpiSource",
+    "ledgerFees"
+  ],
+  "perDatabase": {
+    "postgres": {
+      "organizations": 40,
+      "orgMonths": 520
+    },
+    "nexo_dev": {
+      "organizations": 1,
+      "orgMonths": 13
+    },
+    "integ_clean": {
+      "organizations": 0,
+      "orgMonths": 0
+    }
+  },
+  "orgMonths": 533,
+  "differences": 0,
+  "items": [],
+  "reconciliationAfter": {
+    "MATCHED": 41
+  },
+  "ok": true,
+  "generatedAt": "2026-12-02"
+}

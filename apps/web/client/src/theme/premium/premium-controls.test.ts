@@ -26,7 +26,7 @@ const central = [
   "components/MobileHome.tsx",
   "components/MobileUpcomingAppointment.tsx",
   "components/MainLayout.tsx",
-  "pages/ExecutiveDashboard.tsx",
+  "components/DashboardPendingChart.tsx",
 ];
 
 describe("Premium controls (PR 3): flag OFF keeps today's colours", () => {

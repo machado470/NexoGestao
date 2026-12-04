@@ -1,5 +1,6 @@
 import { BILLABLE_TREATMENTS } from '../common/billing-treatment'
-import { Injectable } from '@nestjs/common'
+import { Injectable, Optional } from '@nestjs/common'
+import { FinancialDiagnosticsService } from '../finance/financial-diagnostics'
 import { ChargeStatus, Prisma, ServiceOrderStatus, WhatsAppMessageStatus } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -23,7 +24,10 @@ export type OperationalDiagnosticFinding = {
 
 @Injectable()
 export class OperationalDiagnosticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly financial?: FinancialDiagnosticsService,
+  ) {}
 
   async runForOrg(orgId: string, limit = 100) {
     const safeLimit = Math.max(1, Math.min(limit, 200))
@@ -33,6 +37,15 @@ export class OperationalDiagnosticsService {
     const add = (finding: Omit<OperationalDiagnosticFinding, 'id' | 'detectedAt'>) => {
       if (findings.length >= safeLimit) return
       findings.push({ ...finding, id: `${finding.code}:${finding.entityId}`, detectedAt })
+    }
+
+    // §32 (AUD-33): financial findings from the canonical receipts authority (ledger recording, reconciliation,
+    // receipts awaiting settlement, pending POS refunds) come first — they are few and the most consequential.
+    if (this.financial) {
+      const fin = await this.financial.run(orgId)
+      for (const f of fin.findings) {
+        add({ severity: f.severity, area: 'FINANCE', code: f.code, title: f.title, description: f.description, entityType: f.entityType, entityId: f.entityId, orgId, suggestedAction: f.suggestedAction, metadata: { ...f.metadata, count: f.count, authority: 'RECEIPTS_LEDGER' } })
+      }
     }
 
     const [paidWithoutPayment, paymentWithoutPaidCharge, overdueWithoutTimeline, completedWithoutCharge, completedWithoutTimeline, stuckMessages, failedWithoutRetry, deliveredWithoutProviderId, criticalTimelineWithoutEntity, criticalTimelineWithoutMetadata, latestRiskSnapshot, latestGovernanceRun] = await Promise.all([

@@ -1,5 +1,7 @@
 # NexoGestão — Checklist de SaaS pronto para clientes pagantes
 
+> **Substituído em 02/12/2026 (§38)** por [2026-12-02-checklist-lancamento-primeiro-cliente.md](2026-12-02-checklist-lancamento-primeiro-cliente.md). Este arquivo está desatualizado (por exemplo, os papéis OPERADOR/FINANCEIRO foram removidos na §34) e fica só como histórico.
+
 ## 1) Multi-tenancy seguro
 - [x] `PrismaService` força `orgId` em models multi-tenant para leituras/escritas.
 - [x] `TenantAccessGuard` global valida token vs `x-org-id` vs payload de mutação.

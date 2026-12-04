@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
   countUnreadOperationalNotifications,
@@ -146,10 +147,13 @@ const dashboardMetricsSchema = z
     totalServiceOrders: nonnegativeInteger,
     openServiceOrders: nonnegativeInteger,
     overdueServiceOrders: nonnegativeInteger,
-    weeklyRevenueInCents: nonnegativeInteger,
-    refundedWeeklyAmountInCents: z.number().int().optional(),
-    netWeeklyRevenueInCents: z.number().int().optional(),
-    paymentsReceivedCount: nonnegativeInteger,
+    // §34: amounts are null for roles without finance access (STAFF/VIEWER), with financialDataRestricted: true.
+    weeklyRevenueInCents: nonnegativeInteger.nullable(),
+    refundedWeeklyAmountInCents: z.number().int().nullable().optional(),
+    netWeeklyRevenueInCents: z.number().int().nullable().optional(),
+    // §29: POS receipts included in revenue, with their own share (net of confirmed refunds).
+    posNetWeeklyRevenueInCents: z.number().int().nullable().optional(),
+    paymentsReceivedCount: nonnegativeInteger.nullable(),
     comparison: z
       .object({
         revenueReceivedPct: z.number().nullable(),
@@ -158,16 +162,17 @@ const dashboardMetricsSchema = z
         failedMessagesPct: z.number().nullable(),
       })
       .strict(),
-    pendingPaymentsInCents: nonnegativeInteger,
+    pendingPaymentsInCents: nonnegativeInteger.nullable(),
     inProgressOrders: nonnegativeInteger,
     completedOrders: nonnegativeInteger,
     completedServices: nonnegativeInteger,
-    chargesGenerated: nonnegativeInteger,
+    chargesGenerated: nonnegativeInteger.nullable(),
     delayedOrders: nonnegativeInteger,
     riskTickets: nonnegativeInteger,
-    totalRevenueInCents: nonnegativeInteger,
-    paidRevenueInCents: nonnegativeInteger,
-    pendingRevenueInCents: nonnegativeInteger,
+    totalRevenueInCents: nonnegativeInteger.nullable(),
+    paidRevenueInCents: nonnegativeInteger.nullable(),
+    posNetRevenueInCents: z.number().int().nullable().optional(),
+    pendingRevenueInCents: nonnegativeInteger.nullable(),
     governance: z
       .object({
         score: z.number().nullable(),
@@ -191,9 +196,12 @@ const dashboardMetricsSchema = z
       .object({
         failedMessages: nonnegativeInteger,
         customersNoResponse: nonnegativeInteger,
-        ignoredCharges: nonnegativeInteger,
+        ignoredCharges: nonnegativeInteger.nullable(),
       })
       .strict(),
+    // §30: which authority produced the receipts KPIs, whether the parallel read matched, and other currencies (R2/R5).
+    financialAuthority: financialAuthorityInfoSchema.optional(),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -257,7 +265,8 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
     todayServices: z
       .object({
         count: nonnegativeInteger,
@@ -291,7 +300,8 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
     doneOrdersWithoutCharge: z
       .object({
         count: nonnegativeInteger,
@@ -311,7 +321,10 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
+    // §34: null for roles without finance access.
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -409,6 +422,20 @@ export const dashboardRouter = router({
     });
     return dashboardAlertsSchema.parse(unwrapNexoApiResponse(raw));
   }),
+
+  history: protectedProcedure
+    .input(z.object({ days: z.enum(["30", "60", "90"]) }))
+    .query(async ({ ctx, input }) => {
+      const raw = await nexoFetch<unknown>(ctx, `/dashboard/history?days=${input.days}`, {
+        method: "GET",
+      });
+      return z.array(z.object({
+        week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        receivedCents: z.number().int().nonnegative().nullable(),
+        appointments: nonnegativeInteger,
+        completedOrders: nonnegativeInteger,
+      })).parse(unwrapNexoApiResponse(raw));
+    }),
 
   executivePipeline: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<unknown>(ctx, `/dashboard/executive-pipeline`, {

@@ -575,8 +575,28 @@ export function NexoExecutiveMetric(props: {
   onClick: () => void;
   disabled?: boolean;
   icon?: ReactNode;
+  compact?: boolean;
   className?: string;
 }) {
+  if (props.compact) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={props.disabled}
+        onClick={props.onClick}
+        className={cn("h-auto min-h-20 w-full min-w-0 items-start justify-start gap-3 whitespace-normal bg-[var(--surface-elevated)] px-3 py-2 text-left", props.className)}
+      >
+        {props.icon ? <span aria-hidden="true" className="mt-1 shrink-0">{props.icon}</span> : null}
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="block text-xs text-[var(--text-secondary)]">{props.title}</span>
+          <strong className="block text-lg font-bold tabular-nums">{props.value}</strong>
+          <span className="block text-xs font-normal text-[var(--text-secondary)]">{props.context}</span>
+        </span>
+        <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0" />
+      </Button>
+    );
+  }
   return (
     <AppSectionCard
       className={cn("flex h-full flex-col gap-2", props.className)}

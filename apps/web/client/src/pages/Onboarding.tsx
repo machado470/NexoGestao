@@ -269,6 +269,8 @@ function OnboardingJourney() {
     charge: progress.serviceOrder,
   } as const;
 
+  const currentStep = STEP_META.find(step => !progress[step.key] && canRun[step.key]);
+
   const completedCount = useMemo(
     () => Object.values(progress).filter(Boolean).length,
     [progress]
@@ -339,7 +341,7 @@ function OnboardingJourney() {
 
   return (
     <div className={`nexo-app nexo-app-shell app-root min-h-screen text-[var(--text-primary)] ${theme === "dark" ? "dark" : ""}`} data-theme={theme}>
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:space-y-6 sm:p-6">
       <nav aria-label="Opções da demonstração" className="flex flex-wrap items-center justify-between gap-3">
         <span className="font-semibold">NexoGestão · Primeiros passos</span>
         <div className="flex flex-wrap gap-2">
@@ -355,9 +357,9 @@ function OnboardingJourney() {
           <Button type="button" variant="outline" disabled={statusQuery.isFetching} onClick={() => void statusQuery.refetch()}>Consultar progresso</Button>
         </AppInfoCard>
       ) : null}
-      <section className="relative overflow-hidden rounded-[1.8rem] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6 py-6 shadow-[var(--app-shadow-soft)]">
+      <section className="relative overflow-hidden rounded-[1.8rem] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-4 py-4 sm:px-6 sm:py-6 shadow-[var(--app-shadow-soft)]">
 
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <div className="mb-4 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[var(--nx-brand-text,var(--accent-primary))]" />
@@ -365,23 +367,27 @@ function OnboardingJourney() {
             </div>
 
             <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] md:text-4xl">
-              Entregue o primeiro valor em 4 passos guiados
+              Conheça o NexoGestão em quatro etapas
             </h1>
 
             <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--text-secondary)]">
-              O produto conduz automaticamente o caminho oficial: cliente → agendamento
-              → serviço concluído → cobrança gerada.
+              Cadastre um cliente, agende um atendimento, conclua o serviço e gere uma cobrança.
             </p>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">Esta demonstração é opcional. Você pode pular e cadastrar seus dados depois no painel.</p>
           </div>
 
-          <div className="min-w-[220px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+          <div className="min-w-0 rounded-2xl lg:min-w-[220px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
             <div className="flex items-center justify-between text-sm">
               <span className="font-medium text-[var(--text-secondary)]">Progresso</span>
               <span className="font-semibold text-[var(--text-primary)]">{percent}%</span>
             </div>
 
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-base)]">
+            <div
+              role="progressbar"
+              aria-label="Progresso da demonstração"
+              aria-valuenow={percent}
+              className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-base)]"
+            >
               <div className="h-full rounded-full bg-[var(--accent-primary)] transition-all" style={{ width: `${percent}%` }} />
             </div>
 
@@ -423,10 +429,10 @@ function OnboardingJourney() {
 
       <AppSectionCard variant="action" className="p-4">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--nx-brand-text,var(--accent-primary))]">
-          Quer impressionar em 30 segundos?
+          Dados de demonstração
         </p>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Preencha dados reais de demo instantaneamente (clientes, agenda, O.S., cobrança, pagamento, timeline e governança).
+          Gere registros de demonstração para explorar os módulos do sistema.
         </p>
         <Button className="mt-3" variant="secondary" disabled={isGenerating} onClick={async () => {
           track("cta_click", { screen: "onboarding", ctaId: "generate_demo_data" });
@@ -450,7 +456,7 @@ function OnboardingJourney() {
             setDegradedMessage("Se o WhatsApp estiver em fila, continue o onboarding normalmente: o envio será processado em background.");
           } catch (e) {
             setError((e as Error).message);
-            setSeedFallback("A geração automática de dados falhou. Continue pela jornada manual abaixo: ela possui permite tentar novamente. Você também pode pular a demonstração e continuar no painel.");
+            setSeedFallback("A geração automática de dados falhou. Continue pela jornada manual abaixo: você pode tentar novamente em cada etapa. Você também pode pular a demonstração e continuar no painel.");
             setFlowMessage(null);
           }
         }}>
@@ -458,8 +464,8 @@ function OnboardingJourney() {
         </Button>
       </AppSectionCard>
 
-      <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="space-y-3">
+      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)] xl:gap-6">
+        <aside aria-label="Etapas da demonstração" className="grid content-start gap-2 min-[420px]:grid-cols-2 xl:grid-cols-1 xl:gap-3">
           {STEP_META.map((step, index) => {
             const Icon = step.icon;
             const done = progress[step.key];
@@ -469,10 +475,10 @@ function OnboardingJourney() {
               <AppSectionCard
                 key={step.key}
                 variant={done ? "success" : enabled ? "action" : "context"}
-                className="p-4 transition-colors"
+                className="p-2 transition-colors xl:p-4"
               >
                 <div className="flex items-start gap-3">
-                  <div className="nexo-icon-tile mt-0.5">
+                  <div className="nexo-icon-tile mt-0.5 hidden xl:flex">
                     {done ? (
                       <CheckCircle2 className="h-5 w-5" />
                     ) : (
@@ -480,7 +486,7 @@ function OnboardingJourney() {
                     )}
                   </div>
 
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1" aria-current={step.key === currentStep?.key ? "step" : undefined}>
                     <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       Etapa {index + 1}
                     </span>
@@ -489,7 +495,7 @@ function OnboardingJourney() {
                       {step.title}
                     </h3>
 
-                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                    <p className="mt-1 hidden text-sm text-[var(--text-secondary)] xl:block">
                       {step.description}
                     </p>
 
@@ -507,9 +513,9 @@ function OnboardingJourney() {
           })}
         </aside>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           <div ref={node => { stepRefs.current.customer = node; }}>
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">1. Criar cliente</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">Cadastre um cliente e mostre onde a receita começa.</p>
             <div className="mt-4 grid gap-4">
@@ -538,7 +544,7 @@ function OnboardingJourney() {
           </div>
 
           <div ref={node => { stepRefs.current.appointment = node; }}>
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">2. Criar agendamento</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">Marque o atendimento e mostre previsibilidade de operação.</p>
             <AppInput className="mt-4 w-full" aria-label="Observação do agendamento" value={appointmentNotes} onChange={(e) => setAppointmentNotes(e.target.value)} placeholder="Observação do agendamento" />
@@ -570,7 +576,7 @@ function OnboardingJourney() {
           </div>
 
           <div ref={node => { stepRefs.current.serviceOrder = node; }}>
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">3. Concluir serviço</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">Escolha o responsável para criar, iniciar e concluir a O.S. na sequência operacional.</p>
             <AppInput className="mt-4 w-full" aria-label="Título da ordem de serviço" value={serviceOrderTitle} onChange={(e) => setServiceOrderTitle(e.target.value)} placeholder="Título da ordem de serviço" />
@@ -616,7 +622,7 @@ function OnboardingJourney() {
           </div>
 
           <div ref={node => { stepRefs.current.charge = node; }}>
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">4. Gerar cobrança</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">Mostre dinheiro em potencial pronto para entrar no caixa.</p>
             <AppInput className="mt-4 w-full" aria-label="Valor da cobrança" inputMode="decimal" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} placeholder="Valor da cobrança" />
@@ -647,7 +653,7 @@ function OnboardingJourney() {
           </AppSectionCard>
           </div>
 
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold">Primeiro valor entregue</h2>

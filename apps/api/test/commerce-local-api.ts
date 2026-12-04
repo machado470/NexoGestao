@@ -7,9 +7,14 @@ import { Test } from "@nestjs/testing";
 import { ValidationPipe, UnauthorizedException } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "crypto";
+import { json } from "express";
 import { writeFileSync } from "fs";
 import { CommerceController } from "../src/commerce/commerce.controller";
 import { CommerceService } from "../src/commerce/commerce.service";
+import { ServiceOrdersService } from "../src/service-orders/service-orders.service";
+import { ExecutionService } from "../src/execution/execution.service";
+import { FinanceService } from "../src/finance/finance.service";
+import { IdempotencyService } from "../src/common/idempotency/idempotency.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { JwtAuthGuard } from "../src/auth/jwt-auth.guard";
 import { ConfigService } from '@nestjs/config';
@@ -111,6 +116,81 @@ async function main() {
       forbidNonWhitelisted: true,
     }),
   );
+  const requestContext = { requestId: "browser-audit", correlationId: "browser-audit" };
+  const metrics = { increment: () => undefined };
+  const finance = new FinanceService(
+    db as any,
+    { send: async () => undefined } as any,
+    { log: async () => undefined, logInTransaction: async () => ({ id: randomUUID() }) } as any,
+    { track: () => undefined } as any,
+    requestContext as any,
+    new IdempotencyService(db as any, requestContext as any, metrics as any),
+    metrics as any,
+    { log: () => undefined } as any,
+    { enqueue: async () => undefined } as any,
+  );
+  app.getHttpAdapter().getInstance().post("/audit/payment", json(), async (req, res) => {
+    if (req.headers["x-audit-org"] !== orgId || req.headers["x-audit-role"] !== "MANAGER") {
+      return res.status(403).json({ message: "Acesso inválido" });
+    }
+    try {
+      const { chargeId, amountCents, method, idempotencyKey } = req.body;
+      const result = await finance.payCharge({
+        orgId, actorUserId: actor, chargeId, amountCents, method, idempotencyKey,
+      });
+      return res.json(result);
+    } catch (error) {
+      return res.status(400).json({ message: error instanceof Error ? error.message : "Falha no pagamento" });
+    }
+  });
+  const execution = new ExecutionService(
+    db as any,
+    { log: async () => undefined } as any,
+    { log: async () => undefined } as any,
+    requestContext as any,
+    metrics as any,
+    finance,
+  );
+  app.getHttpAdapter().getInstance().post("/audit/execution/:operation", json(), async (req, res) => {
+    if (req.headers["x-audit-org"] !== orgId || req.headers["x-audit-role"] !== "MANAGER") {
+      return res.status(403).json({ message: "Acesso inválido" });
+    }
+    const { operation } = req.params;
+    const { serviceOrderId, executionId } = req.body;
+    try {
+      if (operation === "start") return res.json(await execution.start({ orgId, serviceOrderId }));
+      if (operation === "listByServiceOrder") return res.json(await execution.listByServiceOrder(orgId, serviceOrderId));
+      if (operation === "complete") return res.json(await execution.complete({ orgId, executionId }));
+      return res.sendStatus(404);
+    } catch (error) {
+      return res.status(400).json({ message: error instanceof Error ? error.message : "Falha na execução" });
+    }
+  });
+  const serviceOrders = new ServiceOrdersService(
+    db as any,
+    { log: async () => undefined } as any,
+    { log: async () => undefined } as any,
+    { syncAndLogStateChange: async () => undefined } as any,
+    finance,
+    {} as any, {} as any, {} as any, {} as any, {} as any,
+    new IdempotencyService(db as any, requestContext as any, metrics as any),
+    {} as any, {} as any,
+  );
+  app.getHttpAdapter().getInstance().patch("/audit/service-orders/:id/appointment", json(), async (req, res) => {
+    if (req.headers["x-audit-org"] !== orgId || req.headers["x-audit-role"] !== "MANAGER") {
+      return res.status(403).json({ message: "Acesso inválido" });
+    }
+    try {
+      const { appointmentId, expectedUpdatedAt } = req.body;
+      const result = await serviceOrders.update({
+        orgId, id: req.params.id, updatedBy: actor, personId: null,
+        data: { appointmentId, expectedUpdatedAt },
+      });
+      return res.json(result);
+    } catch (error) {
+      return res.status(400).json({ message: error instanceof Error ? error.message : "Falha no vínculo" });
+    }
+  });
   await app.listen(55440, "127.0.0.1");
   writeFileSync(
     "/dev/shm/nexo-commerce-fixture.json",
@@ -140,6 +220,7 @@ async function main() {
     await db.charge.deleteMany({ where });
     await db.expense.deleteMany({ where });
     await db.serviceOrder.deleteMany({ where });
+    await db.appointment.deleteMany({ where });
     await db.customer.deleteMany({ where });
     await db.user.deleteMany({ where });
     await db.organization.delete({ where: { id: orgId } });
