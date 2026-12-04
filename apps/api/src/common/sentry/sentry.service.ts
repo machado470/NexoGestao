@@ -44,6 +44,15 @@ export class SentryService implements OnModuleInit {
 
       this.sentry = Sentry
       this.initialized = true
+      if (
+        process.env.RAILWAY_ENVIRONMENT_ID === '4404d464-ae93-4c54-9e1e-a7d10b6331f1' &&
+        this.config.get<string>('SENTRY_ENVIRONMENT') === 'qa-lote39'
+      ) {
+        Sentry.withScope((scope) => {
+          scope.setTag('test', 'b2-railway-runtime')
+          Sentry.captureException(new Error('NexoGestao B2 QA Railway runtime 20261204'))
+        })
+      }
       this.logger.log(`[BOOT] Sentry inicializado (env: ${this.config.get('SENTRY_ENVIRONMENT', 'production')})`)
     } catch (err) {
       this.logger.warn(`[OPTIONAL][WARN-LOCAL] Falha ao inicializar Sentry: ${err.message}`)
