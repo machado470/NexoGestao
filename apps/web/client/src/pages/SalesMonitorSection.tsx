@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
@@ -15,7 +18,7 @@ function Tile({ label, value, detail }: { label: string; value: string; detail: 
   return (
     <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
       <p className={muted}>{label}</p>
-      <p className="truncate text-2xl font-semibold tabular-nums" title={value}>
+      <p className="sales-monitor-value truncate text-2xl font-semibold tabular-nums" title={value}>
         {value}
       </p>
       <p className="text-xs text-[var(--text-muted)]">{detail}</p>
@@ -41,7 +44,7 @@ function HourlyChart({ data }: { data: SalesMonitor }) {
       </figcaption>
       <div className="relative">
         <span className="absolute right-0 top-0 text-[10px] text-[var(--text-muted)]">{money(max, data.currency)}</span>
-        <div className="flex h-36 items-end gap-px border-b border-[var(--border-subtle)] pt-4" role="list" aria-label="Faturamento por hora, hoje e ontem">
+        <div className="sales-monitor-bars flex h-36 items-end gap-px border-b border-[var(--border-subtle)] pt-4" role="list" aria-label="Faturamento por hora, hoje e ontem">
           {data.hourly.map(h => {
             const future = h.hour > data.currentHour;
             const label = `${String(h.hour).padStart(2, "0")}h: hoje ${future ? "ainda não ocorreu" : `${money(h.todayRevenueCents, data.currency)} em ${h.todayOrders} pedido(s)`}; ontem ${money(h.yesterdayRevenueCents, data.currency)} em ${h.yesterdayOrders} pedido(s)`;
@@ -115,6 +118,7 @@ function HourlyChart({ data }: { data: SalesMonitor }) {
 
 /** ECOM-14 — monitor de vendas do dia; atualiza a cada minuto e mostra a hora da última consulta. */
 export function SalesMonitorSection() {
+  const [tvOpen, setTvOpen] = useState(false);
   const { timezone } = useOrganizationLocale();
   const monitor = trpc.commerce.salesMonitor.useQuery(undefined, {
     ...transientReadOptions,
@@ -122,72 +126,101 @@ export function SalesMonitorSection() {
     refetchIntervalInBackground: false,
   });
   const data = monitor.data;
+  const updatedAt = data ? (
+    <p className={muted} role="status">
+      Atualizado às{" "}
+      {formatOrganizationDate(data.generatedAt, timezone, "—", { timeStyle: "short" })} · atualiza a cada minuto
+    </p>
+  ) : null;
+  const content = (
+    <ReadState query={monitor}>
+      {data ? (
+        <>
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+            <Tile label="Faturamento" value={money(data.today.revenueCents, data.currency)} detail={pct(data.comparison.revenuePct)} />
+            <Tile label="Pedidos" value={integer.format(data.today.orders)} detail={pct(data.comparison.ordersPct)} />
+            <Tile
+              label="Ticket médio"
+              value={data.today.averageTicketCents === null ? "—" : money(data.today.averageTicketCents, data.currency)}
+              detail={data.today.averageTicketCents === null ? "sem pedidos hoje" : "por pedido"}
+            />
+            <Tile
+              label="Unidades vendidas"
+              value={integer.format(data.today.units)}
+              detail={`${data.today.identifiedBuyers} comprador(es) identificado(s) · ${data.today.anonymousOrders} sem cliente`}
+            />
+          </div>
+          <HourlyChart data={data} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <h3 className="text-sm font-medium">Mais vendidos hoje</h3>
+              {data.topProducts.length ? (
+                <ol className="space-y-1 text-sm">
+                  {data.topProducts.map(p => (
+                    <li key={p.productId} className="flex min-w-0 justify-between gap-2">
+                      <span className="min-w-0 truncate" title={p.name}>
+                        {p.rank}. {p.name} <span className="text-[var(--text-muted)]">· {p.units} un.</span>
+                      </span>
+                      <span className="tabular-nums">{money(p.revenueCents, data.currency)}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={muted}>Nenhuma venda registrada hoje.</p>
+              )}
+            </div>
+            <div className="min-w-0 space-y-1 text-sm">
+              <h3 className="font-medium">Observações</h3>
+              <p className={muted}>
+                Devoluções hoje: {data.returnsToday.count} · crédito sugerido{" "}
+                {money(data.returnsToday.creditCents, data.currency)} (não abatido acima).
+              </p>
+              {data.excludedOtherCurrencyOrders ? (
+                <p className={muted}>{data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do total.</p>
+              ) : null}
+              <p className={muted}>
+                Origem: pedidos internos não cancelados. Indisponível nesta origem: {data.unavailable.join(", ")}.
+              </p>
+            </div>
+          </div>
+        </>
+      ) : null}
+    </ReadState>
+  );
+
   return (
-    <section aria-labelledby="monitor-title" className={`${panel} space-y-4`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="monitor-title" className="text-lg font-semibold">
-          Vendas de hoje
-        </h2>
-        {data ? (
-          <p className={muted} role="status">
-            Atualizado às{" "}
-            {formatOrganizationDate(data.generatedAt, timezone, "—", { timeStyle: "short" })} · atualiza a cada minuto
-          </p>
-        ) : null}
-      </div>
-      <ReadState query={monitor}>
-        {data ? (
-          <>
-            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-              <Tile label="Faturamento" value={money(data.today.revenueCents, data.currency)} detail={pct(data.comparison.revenuePct)} />
-              <Tile label="Pedidos" value={integer.format(data.today.orders)} detail={pct(data.comparison.ordersPct)} />
-              <Tile
-                label="Ticket médio"
-                value={data.today.averageTicketCents === null ? "—" : money(data.today.averageTicketCents, data.currency)}
-                detail={data.today.averageTicketCents === null ? "sem pedidos hoje" : "por pedido"}
-              />
-              <Tile
-                label="Unidades vendidas"
-                value={integer.format(data.today.units)}
-                detail={`${data.today.identifiedBuyers} comprador(es) identificado(s) · ${data.today.anonymousOrders} sem cliente`}
-              />
-            </div>
-            <HourlyChart data={data} />
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="min-w-0 space-y-2">
-                <h3 className="text-sm font-medium">Mais vendidos hoje</h3>
-                {data.topProducts.length ? (
-                  <ol className="space-y-1 text-sm">
-                    {data.topProducts.map(p => (
-                      <li key={p.productId} className="flex min-w-0 justify-between gap-2">
-                        <span className="min-w-0 truncate" title={p.name}>
-                          {p.rank}. {p.name} <span className="text-[var(--text-muted)]">· {p.units} un.</span>
-                        </span>
-                        <span className="tabular-nums">{money(p.revenueCents, data.currency)}</span>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className={muted}>Nenhuma venda registrada hoje.</p>
-                )}
-              </div>
-              <div className="min-w-0 space-y-1 text-sm">
-                <h3 className="font-medium">Observações</h3>
-                <p className={muted}>
-                  Devoluções hoje: {data.returnsToday.count} · crédito sugerido{" "}
-                  {money(data.returnsToday.creditCents, data.currency)} (não abatido acima).
-                </p>
-                {data.excludedOtherCurrencyOrders ? (
-                  <p className={muted}>{data.excludedOtherCurrencyOrders} pedido(s) em outra moeda fora do total.</p>
-                ) : null}
-                <p className={muted}>
-                  Origem: pedidos internos não cancelados. Indisponível nesta origem: {data.unavailable.join(", ")}.
-                </p>
-              </div>
-            </div>
-          </>
-        ) : null}
-      </ReadState>
-    </section>
+    <Dialog open={tvOpen} onOpenChange={setTvOpen}>
+      <section aria-labelledby="monitor-title" className={`${panel} space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="monitor-title" className="text-lg font-semibold">Vendas de hoje</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            {!tvOpen && updatedAt}
+            <DialogTrigger asChild>
+              <Button variant="outline">Modo TV</Button>
+            </DialogTrigger>
+          </div>
+        </div>
+        {!tvOpen && content}
+      </section>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby="sales-monitor-tv-description"
+        className="inset-0 block h-dvh max-h-none max-w-none translate-x-0 translate-y-0 space-y-6 overflow-y-auto rounded-none border-0 p-4 sm:max-w-none sm:p-8 lg:p-12 lg:[&_.sales-monitor-bars]:h-[clamp(12rem,30vh,26rem)] md:[&_.sales-monitor-value]:text-4xl md:[&_.sales-monitor-value]:whitespace-normal md:[&_.sales-monitor-value]:break-words"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <DialogTitle className="text-2xl md:text-4xl">Vendas de hoje</DialogTitle>
+            <DialogDescription id="sales-monitor-tv-description" className="sr-only">
+              Indicadores do Monitor de Vendas em modo de apresentação.
+            </DialogDescription>
+            {tvOpen && updatedAt}
+          </div>
+          <DialogClose asChild>
+            <Button variant="outline">Sair do modo TV</Button>
+          </DialogClose>
+        </div>
+        {tvOpen && content}
+      </DialogContent>
+    </Dialog>
   );
 }
