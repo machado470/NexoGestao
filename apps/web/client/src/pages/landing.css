@@ -18,8 +18,16 @@
 }
 
 .dark .auth-marketing-shell {
-  background-color: var(--color-slate-950);
-  color: var(--color-slate-100);
+  --field-bg: var(--nx-raised, #18181b);
+  --field-border: var(--nx-line, #26262a);
+  --field-text: var(--nx-text, #f4f4f5);
+  --field-placeholder: var(--nx-text-2, #a1a1aa);
+  --field-disabled-bg: var(--nx-surface, #111113);
+  --field-disabled-text: var(--nx-muted, #8b8b93);
+
+  background-color: var(--nx-bg, #08080a);
+  background-image: none;
+  color: var(--nx-text, #f4f4f5);
 }
 
 body[data-visual-context="landing"] { background-color: #f8f9fb; }
