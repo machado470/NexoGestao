@@ -14,11 +14,13 @@ const pct = (value: number | null) =>
     ? "sem base de comparação"
     : `${value > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value)}% vs. ontem no mesmo horário`;
 
-function Tile({ label, value, detail }: { label: string; value: string; detail: string }) {
+function Tile({ label, value, detail, tv }: { label: string; value: string; detail: string; tv: boolean }) {
   return (
     <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
       <p className={muted}>{label}</p>
-      <p className="sales-monitor-value truncate text-2xl font-semibold tabular-nums" title={value}>
+      <p className={`sales-monitor-value text-2xl font-semibold tabular-nums ${tv ? "break-words" : "truncate"}`}
+        style={tv ? { fontSize: "clamp(1.5rem, 3vw, 3rem)" } : undefined}
+        title={value}>
         {value}
       </p>
       <p className="text-xs text-[var(--text-muted)]">{detail}</p>
@@ -26,7 +28,7 @@ function Tile({ label, value, detail }: { label: string; value: string; detail: 
   );
 }
 
-function HourlyChart({ data }: { data: SalesMonitor }) {
+function HourlyChart({ data, tv }: { data: SalesMonitor; tv: boolean }) {
   const max = Math.max(1, ...data.hourly.flatMap(h => [h.todayRevenueCents, h.yesterdayRevenueCents]));
   const height = (value: number) => (value > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0);
   return (
@@ -44,7 +46,7 @@ function HourlyChart({ data }: { data: SalesMonitor }) {
       </figcaption>
       <div className="relative">
         <span className="absolute right-0 top-0 text-[10px] text-[var(--text-muted)]">{money(max, data.currency)}</span>
-        <div className="sales-monitor-bars flex h-36 items-end gap-px border-b border-[var(--border-subtle)] pt-4" role="list" aria-label="Faturamento por hora, hoje e ontem">
+        <div className="sales-monitor-bars flex h-36 items-end gap-px border-b border-[var(--border-subtle)] pt-4" style={tv ? { height: "clamp(9rem, 30vh, 26rem)" } : undefined} role="list" aria-label="Faturamento por hora, hoje e ontem">
           {data.hourly.map(h => {
             const future = h.hour > data.currentHour;
             const label = `${String(h.hour).padStart(2, "0")}h: hoje ${future ? "ainda não ocorreu" : `${money(h.todayRevenueCents, data.currency)} em ${h.todayOrders} pedido(s)`}; ontem ${money(h.yesterdayRevenueCents, data.currency)} em ${h.yesterdayOrders} pedido(s)`;
@@ -137,20 +139,22 @@ export function SalesMonitorSection() {
       {data ? (
         <>
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-            <Tile label="Faturamento" value={money(data.today.revenueCents, data.currency)} detail={pct(data.comparison.revenuePct)} />
-            <Tile label="Pedidos" value={integer.format(data.today.orders)} detail={pct(data.comparison.ordersPct)} />
+            <Tile tv={tvOpen} label="Faturamento" value={money(data.today.revenueCents, data.currency)} detail={pct(data.comparison.revenuePct)} />
+            <Tile tv={tvOpen} label="Pedidos" value={integer.format(data.today.orders)} detail={pct(data.comparison.ordersPct)} />
             <Tile
+              tv={tvOpen}
               label="Ticket médio"
               value={data.today.averageTicketCents === null ? "—" : money(data.today.averageTicketCents, data.currency)}
               detail={data.today.averageTicketCents === null ? "sem pedidos hoje" : "por pedido"}
             />
             <Tile
+              tv={tvOpen}
               label="Unidades vendidas"
               value={integer.format(data.today.units)}
               detail={`${data.today.identifiedBuyers} comprador(es) identificado(s) · ${data.today.anonymousOrders} sem cliente`}
             />
           </div>
-          <HourlyChart data={data} />
+          <HourlyChart data={data} tv={tvOpen} />
           <div className="grid gap-4 md:grid-cols-2">
             <div className="min-w-0 space-y-2">
               <h3 className="text-sm font-medium">Mais vendidos hoje</h3>
@@ -205,7 +209,8 @@ export function SalesMonitorSection() {
       <DialogContent
         showCloseButton={false}
         aria-describedby="sales-monitor-tv-description"
-        className="inset-0 block h-dvh max-h-none max-w-none translate-x-0 translate-y-0 space-y-6 overflow-y-auto rounded-none border-0 p-4 sm:max-w-none sm:p-8 lg:p-12 lg:[&_.sales-monitor-bars]:h-[clamp(12rem,30vh,26rem)] md:[&_.sales-monitor-value]:text-4xl md:[&_.sales-monitor-value]:whitespace-normal md:[&_.sales-monitor-value]:break-words"
+        style={{ inset: 0, transform: "none", translate: "none", width: "100dvw", height: "100dvh", maxWidth: "none", maxHeight: "none", borderRadius: 0, borderWidth: 0 }}
+        className="block space-y-6 overflow-y-auto p-4 sm:max-w-none sm:p-8 lg:p-12"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-2">
