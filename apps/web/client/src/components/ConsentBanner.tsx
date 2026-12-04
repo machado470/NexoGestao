@@ -138,7 +138,7 @@ export function ConsentBanner() {
       data-consent-placement={placement}
       className={
         isInline
-          ? "relative w-full border-b border-slate-200 bg-white px-4 pb-3 sm:px-5 sm:pb-4 dark:border-slate-700 dark:bg-slate-900"
+          ? "relative w-full border-b border-slate-200 bg-white px-4 pb-3 sm:px-5 sm:pb-4 dark:border-zinc-700 dark:bg-zinc-900"
           : "pointer-events-none fixed right-4 z-50 w-[min(28rem,calc(100vw-2rem))]"
       }
       style={
@@ -152,15 +152,15 @@ export function ConsentBanner() {
         className={
           isInline
             ? "mx-auto max-w-4xl"
-            : "pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-[0_18px_42px_rgba(15,23,42,0.14)] backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/95"
+            : "pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-[0_18px_42px_rgba(15,23,42,0.14)] backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/95"
         }
       >
         <div className="flex items-start justify-between gap-2 sm:gap-4">
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Privacidade e cookies
             </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm dark:text-slate-300">
+            <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm dark:text-zinc-300">
               Usamos cookies essenciais. Você pode escolher quais cookies opcionais aceitar. Consulte a{" "}
               <Link
                 href="/privacidade"
@@ -176,7 +176,7 @@ export function ConsentBanner() {
             type="button"
             onClick={handleRejectOptional}
             disabled={isSubmitting}
-            className="shrink-0 rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-orange-500 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-orange-500 dark:text-zinc-300 dark:hover:bg-zinc-800"
             aria-label="Fechar banner de cookies"
           >
             <X className="size-4" />
@@ -185,7 +185,7 @@ export function ConsentBanner() {
 
         {isCustomizing ? (
           <div className={isInline ? "mt-4 grid gap-2 sm:grid-cols-3" : "mt-4 grid gap-2"}>
-            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
               <input
                 type="checkbox"
                 checked
@@ -194,7 +194,7 @@ export function ConsentBanner() {
               />
               Essenciais (obrigatório)
             </label>
-            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
               <input
                 type="checkbox"
                 checked={preferences.analytics}
@@ -208,7 +208,7 @@ export function ConsentBanner() {
               />
               Analytics e performance
             </label>
-            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <label className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
               <input
                 type="checkbox"
                 checked={preferences.marketing}

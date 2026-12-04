@@ -258,10 +258,10 @@ function LoginForm() {
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-slate-200 dark:border-slate-700" />
+            <span className="w-full border-t border-slate-200 dark:border-zinc-700" />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <span className="bg-white px-2 text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
               ou continue com e-mail
             </span>
           </div>
@@ -313,7 +313,7 @@ function LoginForm() {
               className="pl-9"
             />
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
             Use o acesso corporativo da sua empresa para manter o histórico
             operacional centralizado.
           </p>
@@ -373,12 +373,12 @@ function LoginForm() {
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link href="/register" className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100">
+          <Link href="/register" className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
             Criar conta
           </Link>
           <Link
             href="/forgot-password"
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
+            className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100"
           >
             Esqueci minha senha
           </Link>
