@@ -903,3 +903,15 @@ Os IDs de orçamento, cobrança e pagamento não ficaram visíveis na interface.
 A listagem inicialmente exibia “O.S.: Não vinculada”, embora a O.S. reconhecesse a cobrança e a baixa. A [PR #1273](https://github.com/machado470/NexoGestao/pull/1273) corrigiu a leitura do título da O.S. O Railway concluiu o deploy web do commit `0bd1c59` na homologação (`c1c19a7b-1b66-4438-a5bc-d5093e82c7b2`). A conferência no navegador confirmou o título na cobrança e a busca pelo título e pelo ID.
 
 Esta evidência cobre a jornada manual B6. A validação visual do onboarding, o ensaio de rollback de release com alertas e a preparação de uma empresa de demonstração separada continuam pendentes.
+
+### 11.9 Evidências parciais do B2 no QA-Lote39 (04/12/2026)
+
+| Verificação | Evidência | Resultado |
+|---|---|---|
+| Retorno de versão do web | Em `qa-lote39`, o web voltou de `1f630ae` para `d8e7cbe` por um novo deploy da branch `qa/b2-web-baseline`. O deploy `3f6a254e-942c-48d7-bf88-192fa55d02d8` chegou a `SUCCESS` em 35 s. API, PostgreSQL e Redis permaneceram saudáveis. | Retorno por novo deploy comprovado. A ação nativa de rollback do Railway não foi exercitada. |
+| Alertas de build | Os dois avisos de falha inicial de build da API e do web chegaram por e-mail. Após o ajuste dos Dockerfiles e das conexões internas do QA, os serviços chegaram a `SUCCESS`. | Entrega do alerta de infraestrutura comprovada. |
+| Backup lógico e restauração na CI | O [ensaio com PostgreSQL descartável](https://github.com/machado470/NexoGestao/actions/runs/47239928231/job/144728616748) verificou SHA-256 e concluiu a restauração em cerca de 3 s. | Evidência da CI. O tempo não mede a recuperação do banco do QA. |
+| Backup e restauração do banco do QA | O Railway recusou o backup manual por exigir workspace Pro. A recuperação para um ponto no tempo estava desativada. | Pendente. Executar backup lógico via conexão privada, restaurar em banco descartável e cronometrar até validar migrações, relações e dados de teste. |
+| Alerta da aplicação | API e web do QA estavam sem DSN do Sentry. | Pendente. Usar projeto Sentry de teste e conferir a chegada de evento sintético identificado como `qa-lote39`, sem dados de clientes. |
+
+O B2 continua aberto. O B3 segue dependente da decisão D3 sobre a empresa de demonstração isolada.
