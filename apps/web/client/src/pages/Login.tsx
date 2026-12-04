@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Loader2, LockKeyhole, Mail } from "lucide-react";
 
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,6 +108,14 @@ function getSafeRedirectParam(): string | null {
 }
 
 export default function Login() {
+  return (
+    <ThemeProvider followSystem>
+      <LoginForm />
+    </ThemeProvider>
+  );
+}
+
+function LoginForm() {
   usePageMeta({
     title: "NexoGestão | Entrar",
     description:
@@ -249,17 +258,17 @@ export default function Login() {
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-slate-200" />
+            <span className="w-full border-t border-slate-200 dark:border-slate-700" />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-slate-500">
+            <span className="bg-white px-2 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
               ou continue com e-mail
             </span>
           </div>
         </div>
 
         {postRegisterBanner ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             {postRegisterBanner}
           </div>
         ) : null}
@@ -304,7 +313,7 @@ export default function Login() {
               className="pl-9"
             />
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Use o acesso corporativo da sua empresa para manter o histórico
             operacional centralizado.
           </p>
@@ -315,14 +324,14 @@ export default function Login() {
             ref={errorRef}
             id="login-error"
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
           >
             {errorText}
           </div>
         ) : null}
 
         {resendSuccessMessage ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             {resendSuccessMessage}
           </div>
         ) : null}
@@ -364,12 +373,12 @@ export default function Login() {
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link href="/register" className="text-slate-600 hover:text-slate-900">
+          <Link href="/register" className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100">
             Criar conta
           </Link>
           <Link
             href="/forgot-password"
-            className="text-slate-600 hover:text-slate-900"
+            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
           >
             Esqueci minha senha
           </Link>
