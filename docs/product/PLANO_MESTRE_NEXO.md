@@ -915,3 +915,11 @@ Esta evidência cobre a jornada manual B6. A validação visual do onboarding, o
 | Alerta da aplicação | Projeto Nest.js criado no Sentry. API do QA configurada e deploy `53769e80-c310-40d0-9e12-37547b6f8a79` em `SUCCESS`. O [evento sintético do SDK](https://nexogestao.sentry.io/issues/7882712017/events/d32223353152440e88bdf08c13fbdd08/) apareceu em `qa-lote39`, com o e-mail fictício removido pelo sanitizador da aplicação. | Ingestão e minimização verificadas por teste isolado. O deploy de teste `b7526959-2b01-4422-af1d-c73fc04a9086` gerou uma exceção sintética no processo Nest.js da API, com guarda exclusiva do QA. O e-mail `NODE-NESTJS-2` chegou às 13:25 BRT em 04/12/2026. O deploy normal `39e08bd7-5d85-4336-9d83-622ac8fe605f` voltou a `SUCCESS`, com o monitoramento ativo e o código de teste fora do serviço. |
 
 O B2 continua aberto. O B3 segue dependente da decisão D3 sobre a empresa de demonstração isolada.
+
+### 11.10 Validação de Timeline, WhatsApp e retorno das ações de O.S. (05/12/2026)
+
+| Frente | Evidência | Pendência |
+|---|---|---|
+| Timeline por registro | A [PR #1192](https://github.com/machado470/NexoGestao/pull/1192) foi publicada no web de homologação em `69826b1`. Na sessão autenticada, o cliente fictício QA Fase 01 da §11.8 abriu 18 eventos e sua O.S. abriu 10. O atalho **Ver Timeline geral** retornou à visão geral a partir do histórico do cliente. | — |
+| WhatsApp, filtro **Não lidas** | No mesmo ambiente, o controle alternou para ativo. A caixa continha zero conversas e o envio estava desativado. | Validar o filtro com conversas fictícias lidas e não lidas em ambiente isolado. |
+| NEXO-001, confirmação de ações de O.S. | A [PR #1283](https://github.com/machado470/NexoGestao/pull/1283) preserva a confirmação de início, conclusão e geração de cobrança quando a leitura posterior falha. Passaram 10 testes existentes, 10 cenários simulados e a checagem TypeScript. O web de homologação publicou `b61a48a` no deploy `b2c37c90-919e-4e2e-ba61-91432af193a4` com status `SUCCESS`. A O.S. fictícia já concluída abriu com as ações **Iniciar** e **Concluir** desabilitadas. | Validar a confirmação na interface com a mutação bem-sucedida e uma falha de leitura induzida em ambiente isolado. |
