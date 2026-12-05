@@ -665,7 +665,7 @@ export default function ServiceOrdersPage() {
 
   // Contract guard: utils.executions.listByServiceOrder.invalidate({ serviceOrderId: orderId })
   // Contract guard: utils.timeline.listByServiceOrder.invalidate({ serviceOrderId: orderId })
-  async function refreshEverything(orderId?: string) {
+  async function refreshEverything(orderId?: string, throwOnError = false) {
     await Promise.all([
       utils.serviceOrders.list.invalidate(),
       utils.serviceOrders.page.invalidate(),
@@ -685,10 +685,10 @@ export default function ServiceOrdersPage() {
       utils.finance.charges.stats.invalidate(),
     ]);
     await Promise.all([
-      serviceOrdersQuery.refetch(),
-      ...(canReadFinance ? [chargesQuery.refetch()] : []),
-      appointmentsQuery.refetch(),
-      timelineQuery.refetch(),
+      serviceOrdersQuery.refetch({ throwOnError }),
+      ...(canReadFinance ? [chargesQuery.refetch({ throwOnError })] : []),
+      appointmentsQuery.refetch({ throwOnError }),
+      timelineQuery.refetch({ throwOnError }),
     ]);
   }
 
@@ -699,14 +699,22 @@ export default function ServiceOrdersPage() {
       );
       return;
     }
+    let actionConfirmed = false;
     try {
       setPendingAction({ orderId, type: "start" });
       setActionFeedback("Iniciando O.S...");
       await startExecutionMutation.mutateAsync({ serviceOrderId: orderId });
+      actionConfirmed = true;
       setActionFeedback("O.S. iniciada com sucesso.");
       toast.success("O.S. iniciada.");
-      await refreshEverything(orderId);
+      await refreshEverything(orderId, true);
     } catch (error) {
+      if (actionConfirmed) {
+        const message = "O.S. iniciada. Atualize a tela para conferir os dados.";
+        setActionFeedback(message);
+        toast.warning(message);
+        return;
+      }
       const message =
         error instanceof Error
           ? error.message
@@ -725,6 +733,7 @@ export default function ServiceOrdersPage() {
       );
       return;
     }
+    let actionConfirmed = false;
     try {
       setPendingAction({ orderId, type: "complete" });
       setActionFeedback("Concluindo O.S...");
@@ -758,7 +767,9 @@ export default function ServiceOrdersPage() {
         executionId: String(execution.id),
         ...(outcomeSummary ? { notes: outcomeSummary } : {}),
       });
-      await refreshEverything(orderId);
+      actionConfirmed = true;
+      toast.success("O.S. concluída.");
+      await refreshEverything(orderId, true);
       const updated = normalizeObjectPayload<any>(
         await utils.serviceOrders.getById.fetch({ id: orderId })
       );
@@ -770,8 +781,13 @@ export default function ServiceOrdersPage() {
           ? "O.S. concluída e cobrança já vinculada automaticamente."
           : "O.S. concluída. Cobrança não foi gerada automaticamente."
       );
-      toast.success("O.S. concluída.");
     } catch (error) {
+      if (actionConfirmed) {
+        const message = "O.S. concluída. Atualize a tela para conferir os dados.";
+        setActionFeedback(message);
+        toast.warning(message);
+        return;
+      }
       const message =
         error instanceof Error
           ? error.message
@@ -828,14 +844,22 @@ export default function ServiceOrdersPage() {
       );
       return;
     }
+    let actionConfirmed = false;
     try {
       setPendingAction({ orderId, type: "charge" });
       setActionFeedback("Gerando cobrança...");
       await generateChargeMutation.mutateAsync({ id: orderId });
+      actionConfirmed = true;
       setActionFeedback("Cobrança gerada com sucesso.");
       toast.success("Cobrança gerada.");
-      await refreshEverything(orderId);
+      await refreshEverything(orderId, true);
     } catch (error) {
+      if (actionConfirmed) {
+        const message = "Cobrança gerada. Atualize a tela para conferir os dados.";
+        setActionFeedback(message);
+        toast.warning(message);
+        return;
+      }
       const message =
         error instanceof Error
           ? error.message
