@@ -1,3 +1,4 @@
+import { isPremiumSkinEnabled, premiumSkinAttribute, useDocumentPremiumSkin } from "@/theme/premium/flag";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { completeOnboardingService } from "@/lib/onboarding-service";
 import { parseMoneyInputToCents } from "@/lib/money-input";
@@ -140,6 +141,8 @@ export default function Onboarding() {
 function OnboardingJourney() {
   const [, navigate] = useLocation();
   const { theme, toggleTheme } = useTheme();
+  const premiumSkin = isPremiumSkinEnabled();
+  useDocumentPremiumSkin(premiumSkin);
   const { track } = useProductAnalytics();
   const { user, isAuthenticated, isInitializing, refresh } = useAuth();
   const utils = trpc.useUtils();
@@ -340,7 +343,7 @@ function OnboardingJourney() {
   }
 
   return (
-    <div className={`nexo-app nexo-app-shell app-root min-h-screen text-[var(--text-primary)] ${theme === "dark" ? "dark" : ""}`} data-theme={theme}>
+    <div className={`nexo-app nexo-app-shell app-root min-h-screen text-[var(--text-primary)] ${theme === "dark" ? "dark" : ""}`} data-theme={theme} data-skin={premiumSkinAttribute(premiumSkin)}>
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:space-y-6 sm:p-6">
       <nav aria-label="Opções da demonstração" className="flex flex-wrap items-center justify-between gap-3">
         <span className="font-semibold">NexoGestão · Primeiros passos</span>
@@ -366,7 +369,7 @@ function OnboardingJourney() {
               <AppStatusBadge label="Demo guiada" tone="accent" className="text-[var(--text-primary)]" />
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] md:text-4xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] md:text-4xl">
               Conheça o NexoGestão em quatro etapas
             </h1>
 
@@ -465,7 +468,7 @@ function OnboardingJourney() {
       </AppSectionCard>
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)] xl:gap-6">
-        <aside aria-label="Etapas da demonstração" className="grid content-start gap-2 min-[420px]:grid-cols-2 xl:grid-cols-1 xl:gap-3">
+        <aside aria-label="Etapas da demonstração" className="hidden content-start gap-3 xl:grid">
           {STEP_META.map((step, index) => {
             const Icon = step.icon;
             const done = progress[step.key];
