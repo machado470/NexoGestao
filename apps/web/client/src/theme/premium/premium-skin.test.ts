@@ -214,11 +214,15 @@ describe("Premium skin flag (default ON)", () => {
     }
   });
 
-  it("is applied by the app shell and startup frame through the flag", () => {
+  it("is applied by the app shell, onboarding and startup frame through the flag", () => {
     const layout = read("client/src/components/MainLayout.tsx");
     expect(layout).toMatch(/const premiumSkin = isPremiumSkinEnabled\(\);/);
     expect(layout).toMatch(/useDocumentPremiumSkin\(premiumSkin\);/);
     expect(layout).toMatch(/data-skin=\{premiumSkinAttribute\(premiumSkin\)\}/);
+    const onboarding = read("client/src/pages/Onboarding.tsx");
+    expect(onboarding).toContain("const premiumSkin = isPremiumSkinEnabled();");
+    expect(onboarding).toContain("useDocumentPremiumSkin(premiumSkin);");
+    expect(onboarding).toContain("data-skin={premiumSkinAttribute(premiumSkin)}");
     const startup = read("client/src/components/AppStartupFrame.tsx");
     expect(startup).toContain("data-skin={premiumSkinAttribute(isPremiumSkinEnabled())}");
     expect(startup).not.toContain("useDocumentPremiumSkin");
@@ -229,6 +233,7 @@ describe("Premium skin flag (default ON)", () => {
       [
         path.join("client", "src", "components", "AppStartupFrame.tsx"),
         path.join("client", "src", "components", "MainLayout.tsx"),
+        path.join("client", "src", "pages", "Onboarding.tsx"),
         path.join("client", "src", "theme", "premium", "flag.ts"),
         path.join("client", "src", "theme", "premium", "premium-overlays.css"),
         path.join("client", "src", "theme", "premium", "premium-shell.css"),
