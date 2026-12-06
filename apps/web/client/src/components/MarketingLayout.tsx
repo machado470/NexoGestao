@@ -92,6 +92,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             aria-label="Ir para página inicial"
           >
             <BrandSignature
+              animated
               className="[&>div:nth-child(2)>p:first-child]:text-slate-900 [&>div:nth-child(2)>p:last-child]:hidden"
               subtitle=""
             />
