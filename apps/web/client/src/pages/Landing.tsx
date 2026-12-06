@@ -25,6 +25,14 @@ import {
 
 import "./landing.css";
 
+const howSteps: ReadonlyArray<readonly [string, string]> = [
+  ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
+  ["Agenda serviço", "Organiza técnico, data e janela de execução."],
+  ["Executa O.S.", "Acompanha status, prioridade e progresso."],
+  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
+  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
+];
+
 const problems = [
   {
     icon: MessageCircle,
@@ -279,9 +287,9 @@ export default function Landing() {
               Como funciona
             </h2>
             <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Acompanhe o serviço da Marina, da aprovação do orçamento à baixa da cobrança.
+              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
             </p>
-            <HowItWorksDemo />
+            <HowItWorksDemo steps={howSteps} />
           </div>
         </section>
 
