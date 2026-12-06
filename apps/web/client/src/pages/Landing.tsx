@@ -5,22 +5,14 @@ import {
 
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { HowItWorksDemo } from "@/components/marketing/HowItWorksDemo";
 import {
   CtaBanner,
 } from "@/components/marketing/MarketingUI";
 
 import { PremiumHero, ConnectedEcosystem } from "./LandingPremium";
 import { UnifiedOperation } from "./UnifiedOperation";
+import { ConnectedJourney } from "./ConnectedJourney";
 import "./landing.css";
-
-const howSteps: ReadonlyArray<readonly [string, string]> = [
-  ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
-  ["Agenda serviço", "Organiza técnico, data e janela de execução."],
-  ["Executa O.S.", "Acompanha status, prioridade e progresso."],
-  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
-  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
-];
 
 export default function Landing() {
   const [, navigate] = useLocation();
@@ -58,18 +50,7 @@ export default function Landing() {
 
         <ConnectedEcosystem />
 
-        <section id="fluxo" className="container scroll-mt-20 lg:scroll-mt-24">
-          <div aria-hidden="true" className="landing-rule" />
-          <div className="py-16 md:py-20">
-            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-              Como funciona
-            </h2>
-            <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
-            </p>
-            <HowItWorksDemo steps={howSteps} />
-          </div>
-        </section>
+        <ConnectedJourney />
 
         <UnifiedOperation />
 
