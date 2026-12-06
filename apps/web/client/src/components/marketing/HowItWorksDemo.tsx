@@ -41,14 +41,14 @@ const demoStates: DemoState[] = [
   {
     label: "Cobrança",
     status: { value: "Concluída", tone: "default" },
-    charge: { value: "R$ 2.450 • enviada", tone: "default" },
-    payment: { value: "Aguardando PIX", tone: "muted" },
+    charge: { value: "R$ 2.450 • registrada", tone: "default" },
+    payment: { value: "Aguardando recebimento", tone: "muted" },
   },
   {
     label: "Pagamento",
     status: { value: "Concluída", tone: "default" },
-    charge: { value: "R$ 2.450 • enviada", tone: "default" },
-    payment: { value: "PIX confirmado", tone: "success" },
+    charge: { value: "R$ 2.450 • registrada", tone: "default" },
+    payment: { value: "Recebimento registrado", tone: "success" },
   },
 ];
 
@@ -135,7 +135,7 @@ function StepDetail({ step }: { step: number }) {
               Pagamento confirmado
             </p>
             <p className="mt-1 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">+ R$ 2.450,00</p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">PIX • há 2 min</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Baixa manual • há 2 min</p>
           </div>
           <span className="chip chip-green">pago</span>
         </div>

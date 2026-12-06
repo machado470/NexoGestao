@@ -27,7 +27,7 @@ const pillars = [
 const principles = [
   "Clareza antes de complexidade: o sistema precisa ser fácil de usar no corre do dia a dia.",
   "Dados confiáveis do primeiro contato até o pagamento.",
-  "Uma experiência simples e consistente, do site ao sistema.",
+  "Orçamentos, agenda, ordens de serviço e cobranças conectados ao histórico da empresa.",
   "Evolução contínua guiada pelo uso real de empresas de serviço.",
 ];
 
