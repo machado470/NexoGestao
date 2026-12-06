@@ -4038,3 +4038,77 @@ html {
   --series-today: #e8772e;
   --series-yesterday: #6f9be8;
 }
+
+/* Páginas públicas e de autenticação no modo escuro (mesma paleta zinc do login). */
+@layer base {
+  .dark body[data-visual-context="landing"],
+  .dark body {
+    background: #08080a;
+    color: #f4f4f5;
+  }
+
+  .dark .nexo-public,
+  .dark .nexo-auth {
+    color-scheme: dark;
+    --bg-page: #08080a;
+    --bg-app: #08080a;
+    --background: #08080a;
+    --foreground: #f4f4f5;
+    --surface-base: #111113;
+    --surface-elevated: #18181b;
+    --bg-surface: #18181b;
+    --bg-card: #18181b;
+    --card-bg: #18181b;
+    --card: #18181b;
+    --card-foreground: #f4f4f5;
+    --popover: #18181b;
+    --popover-foreground: #f4f4f5;
+    --border: #3f3f46;
+    --border-subtle: #27272a;
+    --border-soft: rgba(161, 161, 170, 0.22);
+    --input: #18181b;
+    --text-primary: #f4f4f5;
+    --text-secondary: #d4d4d8;
+    --text-muted: #a1a1aa;
+    --nexo-app-bg: #08080a;
+    --nexo-card-surface: #18181b;
+    --nexo-card-muted: #111113;
+  }
+}
+
+@layer components {
+  .dark .nexo-public .app-card,
+  .dark .nexo-auth .app-card,
+  .dark .public-card,
+  .dark .auth-card {
+    border-color: #27272a;
+    background: #18181b;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .dark .nexo-public
+    :where(input:not([type="checkbox"]):not([type="radio"]), textarea),
+  .dark .nexo-auth
+    :where(input:not([type="checkbox"]):not([type="radio"]), textarea),
+  .dark .nexo-public [data-slot="select-trigger"],
+  .dark .nexo-auth [data-slot="select-trigger"],
+  .dark .nexo-public [data-slot="select-content"],
+  .dark .nexo-auth [data-slot="select-content"] {
+    background: #18181b;
+    border-color: #3f3f46;
+    color: #f4f4f5;
+  }
+
+  .dark .nexo-public .nexo-modal-content,
+  .dark .nexo-auth .nexo-modal-content,
+  .dark .nexo-public .nexo-modal-header,
+  .dark .nexo-auth .nexo-modal-header,
+  .dark .nexo-public .nexo-modal-footer,
+  .dark .nexo-auth .nexo-modal-footer,
+  .dark .nexo-public .nexo-modal-body,
+  .dark .nexo-auth .nexo-modal-body {
+    border-color: #27272a;
+    background: #18181b;
+    color: #d4d4d8;
+  }
+}

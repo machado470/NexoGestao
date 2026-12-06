@@ -112,7 +112,7 @@ export default function ResetPasswordPage() {
     >
       {done ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             Senha redefinida com sucesso.
           </div>
           <Button
@@ -127,7 +127,7 @@ export default function ResetPasswordPage() {
           <div className="space-y-2">
             <Label htmlFor="password">Nova senha</Label>
             <div className="relative">
-              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
               <Input
                 id="password"
                 type="password"
@@ -142,7 +142,7 @@ export default function ResetPasswordPage() {
           <div className="space-y-2">
             <Label htmlFor="confirmPassword">Confirmar nova senha</Label>
             <div className="relative">
-              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
               <Input
                 id="confirmPassword"
                 type="password"
@@ -155,7 +155,7 @@ export default function ResetPasswordPage() {
             </div>
           </div>
           {errorText ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               {errorText}
             </div>
           ) : null}

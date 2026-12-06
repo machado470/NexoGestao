@@ -90,12 +90,12 @@ export default function ConfirmEmailPage() {
       backLabel="Voltar para login"
     >
       {verifyMutation.isPending ? (
-        <div className="flex items-center gap-2 text-sm text-slate-600">
+        <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-zinc-300">
           <Loader2 className="size-4 animate-spin" /> Validando token...
         </div>
       ) : hasError ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
             O link de confirmação é inválido ou expirou. Solicite um novo e-mail
             de verificação.
           </div>
@@ -103,7 +103,7 @@ export default function ConfirmEmailPage() {
           <div className="space-y-2">
             <Label htmlFor="confirm-email-resend">E-mail da conta</Label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
               <Input
                 id="confirm-email-resend"
                 type="email"
@@ -118,12 +118,12 @@ export default function ConfirmEmailPage() {
           </div>
 
           {localError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               {localError}
             </div>
           ) : null}
           {resendMessage ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
               {resendMessage}
             </div>
           ) : null}
@@ -152,7 +152,7 @@ export default function ConfirmEmailPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             E-mail confirmado com sucesso. Você já pode entrar na plataforma.
           </div>
           <Button

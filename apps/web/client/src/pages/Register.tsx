@@ -138,7 +138,7 @@ export default function Register() {
         <div className="space-y-2">
           <Label htmlFor="orgName">Nome da empresa</Label>
           <div className="relative">
-            <Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="orgName"
               placeholder="Ex.: Nexo Serviços"
@@ -154,7 +154,7 @@ export default function Register() {
         <div className="space-y-2">
           <Label htmlFor="adminName">Seu nome</Label>
           <div className="relative">
-            <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="adminName"
               placeholder="Seu nome completo"
@@ -170,7 +170,7 @@ export default function Register() {
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="email"
               type="email"
@@ -188,7 +188,7 @@ export default function Register() {
         <div className="space-y-2">
           <Label htmlFor="password">Senha</Label>
           <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="password"
               type="password"
@@ -206,7 +206,7 @@ export default function Register() {
         <div className="space-y-2">
           <Label htmlFor="confirmPassword">Confirmar senha</Label>
           <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="confirmPassword"
               type="password"
@@ -219,14 +219,14 @@ export default function Register() {
               className="pl-9"
             />
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
             Recomendamos uma senha forte com letras maiúsculas, minúsculas,
             números e símbolo.
           </p>
         </div>
 
         {errorText ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
             {errorText}
           </div>
         ) : null}
@@ -252,7 +252,7 @@ export default function Register() {
           Já tem conta?{" "}
           <Link
             href="/login"
-            className="font-semibold text-slate-700 hover:text-slate-900"
+            className="font-semibold text-slate-700 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             Entrar
           </Link>
