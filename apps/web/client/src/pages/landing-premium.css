@@ -59,7 +59,8 @@
 .lp-eco-copy h2{font-size:clamp(30px,3.1vw,48px);line-height:1.12;margin:20px 0;font-weight:700}
 .lp-eco-copy .lp-primary{margin-top:24px}
 .lp-network{min-width:0}
-.lp-network svg{width:100%;height:auto;overflow:visible}
+.lp-network>svg{width:100%;height:auto;overflow:visible;display:block}
+.lp-network>.lp-network-mobile{display:none}
 .lp-connection{fill:none;stroke:#c76b29;stroke-width:1.7}
 .lp-connection-pulse{fill:none;stroke:#fff0c8;stroke-width:3;stroke-linecap:round;stroke-dasharray:7 93;filter:drop-shadow(0 0 4px #ff8500);animation:lp-connection 2.8s linear infinite}
 .lp-node rect{fill:#1c1a1c;stroke:#554035;stroke-width:1}
@@ -73,5 +74,5 @@
 @keyframes lp-chart-draw{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}}
 @keyframes lp-wave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.82)}}
 @media(max-width:900px){.lp-hero-grid,.lp-eco-grid{grid-template-columns:minmax(0,1fr);min-height:0;padding-block:48px 95px}.lp-stage,.lp-network{width:min(100%,680px);margin-inline:auto}.lp-copy h1{font-size:clamp(42px,9vw,70px)}.lp-eco-grid{padding-block:55px}.lp-benefits{margin-top:22px}}
-@media(max-width:480px){.lp-hero-grid{padding-bottom:65px}.lp-panel{transform:rotateY(-7deg) rotateZ(-3deg)}.lp-actions{gap:8px}.lp-primary,.lp-secondary{font-size:12px;padding:10px 13px}.lp-brand svg{width:9px;height:9px}.lp-satellite{border-radius:7px}.lp-eco-grid{gap:20px}.lp-node text{font-size:13px}.lp-network{overflow-x:auto}.lp-network svg{min-width:480px}}
+@media(max-width:480px){.lp-hero-grid{padding-bottom:65px}.lp-panel{transform:rotateY(-7deg) rotateZ(-3deg)}.lp-actions{gap:8px}.lp-primary,.lp-secondary{font-size:12px;padding:10px 13px}.lp-brand svg{width:9px;height:9px}.lp-satellite{border-radius:7px}.lp-eco-grid{gap:20px}.lp-network>.lp-network-desktop{display:none}.lp-network>.lp-network-mobile{display:block;max-width:100%}.lp-network-mobile .lp-node text{font-size:12.5px}.lp-network-mobile .lp-hub text{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.lp-premium *,.lp-ecosystem *{animation:none!important;transition:none!important}.lp-chart-line{stroke-dashoffset:0}}
