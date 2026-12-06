@@ -169,10 +169,11 @@ describe("CustomersPage operational client center", () => {
   });
 
   it("shows canonical last completed service and next appointment together", () => {
+    expect(source).toContain('return status === "DONE" || status === "COMPLETED";');
     expect(source).toContain(
-      'order => String(order.status ?? "").toUpperCase() === "COMPLETED"'
+      "const lastService = serviceOrders.find(isServiceOrderCompleted)"
     );
-    expect(source).toContain("const lastService = serviceOrders.find(");
+    expect(source).toContain(".filter(isServiceOrderCompleted)");
     expect(source).toContain("lastService,");
     expect(source).not.toContain("lastService: serviceOrders[0]");
     expect(source).toContain('Último serviço:{" "}');

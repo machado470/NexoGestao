@@ -255,6 +255,11 @@ function isServiceOrderOpen(order: ServiceOrder) {
   );
 }
 
+function isServiceOrderCompleted(order: ServiceOrder) {
+  const status = String(order.status ?? "").toUpperCase();
+  return status === "DONE" || status === "COMPLETED";
+}
+
 function isServiceOrderOverdue(order: ServiceOrder) {
   return order.operationalDecision?.isOverdue === true;
 }
@@ -401,9 +406,7 @@ function buildCustomerProfiles(input: {
     const activeServiceOrder =
       serviceOrders.find(isServiceOrderOverdue) ??
       serviceOrders.find(isServiceOrderOpen);
-    const lastService = serviceOrders.find(
-      order => String(order.status ?? "").toUpperCase() === "COMPLETED"
-    );
+    const lastService = serviceOrders.find(isServiceOrderCompleted);
     const hasOpenServiceOrder = Boolean(activeServiceOrder);
     // Keep the API order: this is a factual related appointment, not a
     // browser-inferred "next appointment" or operational recommendation.
@@ -740,7 +743,7 @@ export default function CustomersPage() {
         new Date(String(a.updatedAt ?? a.createdAt ?? 0)).getTime()
     )[0];
   const workspaceLastCompletedServiceOrder = workspaceServiceOrders
-    .filter(order => String(order.status ?? "").toUpperCase() === "COMPLETED")
+    .filter(isServiceOrderCompleted)
     .sort(
       (a, b) =>
         new Date(String(b.updatedAt ?? b.createdAt ?? 0)).getTime() -
