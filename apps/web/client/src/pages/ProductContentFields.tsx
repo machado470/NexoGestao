@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { productImageUrl, type TechnicalSheet } from "@shared/commerce";
+import { catalogPhotoReference, MAX_CATALOG_PHOTO_BYTES, productImageUrl, type TechnicalSheet } from "@shared/commerce";
 
 export function AdvancedProductFields({ children }: { children: ReactNode }) {
   return (
@@ -15,19 +16,88 @@ export function AdvancedProductFields({ children }: { children: ReactNode }) {
   );
 }
 
-export function imageUrlPayload(value: string) {
+function imageUrlPayload(value: string) {
   if (!value.trim()) return null;
   const result = productImageUrl.safeParse(value);
   if (!result.success) throw new Error("Informe um link HTTPS de até 2048 caracteres para a imagem, sem credenciais.");
   return result.data;
 }
 
-export function ProductImageField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function productImagePayload(value: string) {
+  return value.startsWith("data:") ? { photo: value } : { imageUrl: imageUrlPayload(value) };
+}
+
+export function ProductImageField({
+  value, onChange, savedPreview,
+}: { value: string; onChange: (value: string) => void; savedPreview?: string }) {
+  const enabled = trpc.commerce.catalogPhotoEnabled.useQuery(undefined, { staleTime: 60_000 });
+  const inputVersion = useRef(0);
+  const readingInput = useRef<HTMLInputElement | null>(null);
+  const [error, setError] = useState("");
+  const photo = value.startsWith("data:") || catalogPhotoReference(value);
+  const preview = value.startsWith("data:") ? value : photo ? savedPreview : productImageUrl.safeParse(value).data;
+  const update = (next: string) => {
+    inputVersion.current++;
+    readingInput.current?.setCustomValidity("");
+    onChange(next);
+    setError("");
+  };
+  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    readingInput.current?.setCustomValidity("");
+    const version = ++inputVersion.current;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > MAX_CATALOG_PHOTO_BYTES || !file.size) {
+      setError("Escolha uma foto JPEG, PNG ou WebP de até 5 MB.");
+      return;
+    }
+
+    readingInput.current = input;
+    input.setCustomValidity("Aguarde a leitura da foto.");
+    setError("");
+    try {
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      if (version === inputVersion.current) update(data);
+    } catch {
+      if (version === inputVersion.current) setError("Não foi possível ler a foto.");
+    } finally {
+      if (version === inputVersion.current) input.setCustomValidity("");
+    }
+  };
+
   return (
-    <label className="grid min-w-0 gap-1 text-sm font-medium">
-      Link da imagem principal (opcional)
-      <Input type="url" maxLength={2048} value={value} onChange={event => onChange(event.target.value)} placeholder="https://" />
-    </label>
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="text-sm font-medium">Imagem principal (opcional)</legend>
+      {preview ? <img src={preview} alt="Prévia da imagem" referrerPolicy="no-referrer" className="h-24 w-24 rounded-lg object-contain" /> : null}
+      {enabled.data ? (
+        <>
+          <label className="grid min-w-0 gap-1 text-sm">
+            Escolher foto
+            <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm sm:hidden">
+            Tirar foto
+            <Input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={pick} />
+          </label>
+        </>
+      ) : null}
+      {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+      {photo ? (
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => update("")}>Remover foto</Button>
+      ) : (
+        <label className="grid min-w-0 gap-1 text-sm">
+          Link HTTPS
+          <Input type="url" maxLength={2048} value={value} onChange={event => update(event.target.value)} placeholder="https://" />
+        </label>
+      )}
+    </fieldset>
   );
 }
 
