@@ -1,4 +1,5 @@
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { LegalDocument } from "@/components/marketing/LegalDocument";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 import "./landing.css";
@@ -55,38 +56,16 @@ export default function PrivacyPolicy() {
 
   return (
     <MarketingLayout>
-      <section className="container py-14 md:py-20">
-        <div className="mx-auto max-w-4xl">
-          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">BASE LEGAL</p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">Política de Privacidade</h1>
-          <p className="mt-4 text-base text-slate-600 dark:text-zinc-300 md:text-lg">
-            Estrutura oficial de tratamento de dados do NexoGestão para clientes, usuários e visitantes do ambiente
-            público.
-          </p>
-
-          <article className="mt-8 space-y-7 rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_18px_40px_rgba(15,23,42,0.08)] md:p-10">
-            {sections.map(section => (
-              <section key={section.title}>
-                <h2 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">{section.title}</h2>
-                <p className="mt-2 text-sm leading-7 text-slate-600 dark:text-zinc-300 md:text-[15px]">{section.text}</p>
-              </section>
-            ))}
-
-            <section className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-5">
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">Canal de atendimento</h2>
-              <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-                Para dúvidas sobre proteção de dados, entre em contato em{" "}
-                <a className="font-semibold text-slate-900 dark:text-zinc-100" href="mailto:privacy@nexogestao.com.br">
-                  privacy@nexogestao.com.br
-                </a>{" "}
-                ou pela página de contato institucional.
-              </p>
-            </section>
-
-            <p className="border-t border-slate-200 dark:border-zinc-700 pt-6 text-xs text-slate-500 dark:text-zinc-400">Última atualização: 9 de abril de 2026.</p>
-          </article>
-        </div>
-      </section>
+      <LegalDocument
+        title="Política de Privacidade"
+        description="Como o NexoGestão trata os dados de clientes, usuários e visitantes do site."
+        sections={sections}
+        contactTitle="Canal de privacidade"
+        contactLead="Para dúvidas sobre proteção de dados, escreva para"
+        contactEmail="privacy@nexogestao.com.br"
+        updatedAt="9 de abril de 2026"
+        related={{ label: "Termos de Uso", href: "/termos" }}
+      />
     </MarketingLayout>
   );
 }

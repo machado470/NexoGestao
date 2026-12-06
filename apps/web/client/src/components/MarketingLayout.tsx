@@ -1,14 +1,15 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Instagram, Linkedin, Menu, Twitter, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { BrandSignature } from "@/components/BrandSignature";
+import { NexoSymbol } from "@/components/NexoSymbol";
 
 type MarketingLayoutProps = {
   children: ReactNode;
 };
 
 const headerLinks = [
-  { label: "Home", href: "/" },
+  { label: "Início", href: "/" },
   { label: "Produto", href: "/produto" },
   { label: "Funcionalidades", href: "/funcionalidades" },
   { label: "Preços", href: "/precos" },
@@ -19,7 +20,7 @@ const footerGroups = [
   {
     title: "Navegação",
     links: [
-      { label: "Home", href: "/" },
+      { label: "Início", href: "/" },
       { label: "Produto", href: "/produto" },
       { label: "Funcionalidades", href: "/funcionalidades" },
       { label: "Preços", href: "/precos" },
@@ -115,7 +116,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             <Link href="/login" className="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-200 transition hover:bg-slate-100 dark:hover:bg-zinc-800">
               Entrar
             </Link>
-            <Link href="/register" className="rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700">
+            <Link href="/register" className="rounded-xl bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(236,110,47,0.3)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700">
               Começar agora
             </Link>
           </div>
@@ -160,7 +161,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             <Link
               href="/register"
               onClick={closeMobileMenu}
-              className="flex min-h-11 items-center justify-center rounded-lg bg-orange-700 px-3 text-sm font-semibold text-white hover:bg-orange-800"
+              className="flex min-h-11 items-center justify-center rounded-lg bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-3 text-sm font-semibold text-white hover:brightness-110"
             >
               Começar agora
             </Link>
@@ -176,8 +177,16 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
         <div className="container">
           <div className="grid gap-8 border-b border-slate-200 dark:border-zinc-700 pb-8 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div className="space-y-4">
-              <p className="text-lg font-semibold text-slate-900 dark:text-zinc-100">NexoGestão</p>
-              <p className="text-sm text-slate-600 dark:text-zinc-300">Plataforma operacional para empresas de serviço com foco em execução, rastreabilidade e governança.</p>
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-content-center rounded-xl bg-[#120A04]">
+                  <NexoSymbol className="h-[22px] w-[26px]" />
+                </div>
+                <p className="text-lg font-semibold text-slate-900 dark:text-zinc-100">
+                  Nexo<span className="bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] bg-clip-text text-transparent">Gestão</span>
+                </p>
+              </div>
+              <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">Tudo conectado. Tudo sob controle.</p>
+              <p className="text-sm text-slate-600 dark:text-zinc-300">Plataforma operacional para empresas de serviço: atendimento, execução, cobrança e controle no mesmo fluxo.</p>
               <ul className="space-y-2 text-xs text-slate-500 dark:text-zinc-400">
                 {institutionalNotes.map(note => (
                   <li key={note}>• {note}</li>
@@ -203,17 +212,9 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
 
           <div className="mt-6 flex flex-col items-center justify-between gap-3 text-sm text-slate-500 dark:text-zinc-400 sm:flex-row">
             <p>© {year} NexoGestão. Todos os direitos reservados.</p>
-            <div className="flex items-center gap-3">
-              <a href="https://x.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="Twitter" target="_blank" rel="noreferrer">
-                <Twitter className="size-4" />
-              </a>
-              <a href="https://instagram.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="Instagram" target="_blank" rel="noreferrer">
-                <Instagram className="size-4" />
-              </a>
-              <a href="https://linkedin.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="LinkedIn" target="_blank" rel="noreferrer">
-                <Linkedin className="size-4" />
-              </a>
-            </div>
+            <Link href="/contato" className="transition hover:text-slate-900 dark:hover:text-zinc-100">
+              Fale com a gente
+            </Link>
           </div>
         </div>
       </footer>
