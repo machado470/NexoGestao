@@ -32,6 +32,28 @@
 
 body[data-visual-context="landing"] { background-color: #f8f9fb; }
 
+.dark .landing-root:not(.auth-marketing-shell) {
+  --landing-bg: #08080a;
+  --landing-text-primary: #f4f4f5;
+  --landing-text-secondary: #a1a1aa;
+  --landing-surface: rgba(24, 24, 27, 0.95);
+  --landing-border: #27272a;
+
+  background-color: #08080a;
+  color: #f4f4f5;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(124, 58, 237, 0.1), transparent 30%),
+    radial-gradient(circle at 80% 20%, rgba(249, 115, 22, 0.1), transparent 28%);
+}
+
+.dark body[data-visual-context="landing"] { background-color: #08080a; }
+
+.dark .hero-card { box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4); }
+.dark .chip { background: #27272a; color: #d4d4d8; }
+.dark .chip-green { background: rgba(22, 101, 52, 0.35); color: #86efac; }
+.dark .chip-blue { background: rgba(109, 40, 217, 0.3); color: #c4b5fd; }
+.dark .chip-orange { background: rgba(194, 65, 12, 0.3); color: #fdba74; }
+
 .landing-root h1,
 .landing-root h2,
 .landing-root h3,

@@ -23,6 +23,7 @@ import { OrganizationLocaleProvider } from "./contexts/OrganizationLocaleContext
 import { AppStartupFrame } from "./components/AppStartupFrame";
 import { PublicLayout } from "./components/PublicLayout";
 import { AuthLayout } from "./components/AuthLayout";
+import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthServiceGate } from "./components/AuthServiceGate";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import {
@@ -411,9 +412,11 @@ function ProtectedRoute({
 
 function AuthRoute({ component: Component }: { component: ComponentType }) {
   return (
-    <AuthServiceGate>
-      <ConnectedAuthRoute component={Component} />
-    </AuthServiceGate>
+    <ThemeProvider followSystem>
+      <AuthServiceGate>
+        <ConnectedAuthRoute component={Component} />
+      </AuthServiceGate>
+    </ThemeProvider>
   );
 }
 
@@ -457,9 +460,11 @@ function MarketingRoute({
   const [location] = useLocation();
   bootLog("[ROUTER] marketing_route_render", { route: location, component: Component.name || "anonymous" });
   return (
-    <PublicLayout>
-      <Component />
-    </PublicLayout>
+    <ThemeProvider followSystem>
+      <PublicLayout>
+        <Component />
+      </PublicLayout>
+    </ThemeProvider>
   );
 }
 
@@ -875,8 +880,8 @@ function Router() {
       <Route path="/privacidade" component={publicPage(PrivacyPolicy)} />
       <Route path="/terms" component={publicPage(TermsOfService)} />
       <Route path="/termos" component={publicPage(TermsOfService)} />
-      <Route path="/404" component={() => <LazyPage component={NotFound} />} />
-      <Route component={() => <LazyPage component={NotFound} />} />
+      <Route path="/404" component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
+      <Route component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
     </Switch>
   );
 }
