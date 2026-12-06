@@ -19,7 +19,14 @@ import {
 
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { NexoSymbol } from "@/components/NexoSymbol";
+import {
+  CtaBanner,
+  FeatureIcon,
+  StepNumber,
+  brandGradientText,
+  marketingPrimaryButton,
+  marketingSecondaryButton,
+} from "@/components/marketing/MarketingUI";
 
 import "./landing.css";
 
@@ -107,7 +114,7 @@ export default function Landing() {
               </div>
               <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight text-slate-900 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
                 Tudo conectado.
-                <span className="block bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] bg-clip-text text-transparent">
+                <span className={`block ${brandGradientText}`}>
                   Tudo sob controle.
                 </span>
               </h1>
@@ -120,13 +127,13 @@ export default function Landing() {
                 <button
                   type="button"
                   onClick={() => navigate("/register")}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(236,110,47,0.35)] transition hover:brightness-110"
+                  className={marketingPrimaryButton}
                 >
                   Começar avaliação <ArrowRight className="size-4" />
                 </button>
                 <a
                   href="#fluxo"
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
+                  className={marketingSecondaryButton}
                 >
                   Ver como funciona
                 </a>
@@ -269,8 +276,10 @@ export default function Landing() {
                   key={problem.title}
                   className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
                 >
-                  <div className="mb-4 inline-flex rounded-xl bg-slate-100 dark:bg-zinc-800 p-2.5 text-slate-700 dark:text-zinc-200">
-                    <Icon className="size-5" />
+                  <div className="mb-4">
+                    <FeatureIcon>
+                      <Icon className="size-5" />
+                    </FeatureIcon>
                   </div>
                   <h3 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">
                     {problem.title}
@@ -299,9 +308,9 @@ export default function Landing() {
                       key={item.title}
                       className="w-52 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-4"
                     >
-                      <div className="inline-flex rounded-lg bg-slate-100 dark:bg-zinc-800 p-2 text-slate-700 dark:text-zinc-200">
+                      <FeatureIcon>
                         <Icon className="size-4" />
-                      </div>
+                      </FeatureIcon>
                       <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-zinc-100">
                         {item.title}
                       </h3>
@@ -332,9 +341,7 @@ export default function Landing() {
                 key={title}
                 className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
               >
-                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#F3A043] to-[#EA6A2C] font-semibold text-white">
-                  {index + 1}
-                </div>
+                <StepNumber value={index + 1} />
                 <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
                   {title}
                 </h3>
@@ -402,9 +409,9 @@ export default function Landing() {
                   key={title}
                   className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
                 >
-                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-zinc-800 p-2.5 text-slate-700 dark:text-zinc-200">
+                  <FeatureIcon>
                     <Icon className="size-5" />
-                  </div>
+                  </FeatureIcon>
                   <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
                     {title}
                   </h3>
@@ -493,42 +500,13 @@ export default function Landing() {
           </article>
         </section>
 
-        <section className="container pb-16 md:pb-24">
-          <div className="relative overflow-hidden rounded-[2rem] bg-[#0b0603] px-6 py-16 text-center ring-1 ring-white/5 md:py-20">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(192,85,20,0.55),transparent_60%)]"
-            />
-            <div className="relative">
-              <NexoSymbol animated className="mx-auto h-16 w-20 md:h-20 md:w-24" />
-              <h2 className="mx-auto mt-8 max-w-3xl text-3xl font-semibold leading-tight text-white md:text-5xl">
-                Ou você organiza sua operação…
-                <span className="block bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] bg-clip-text text-transparent">
-                  ou continua no improviso.
-                </span>
-              </h2>
-              <p className="mx-auto mt-5 max-w-2xl text-zinc-300">
-                Com o NexoGestão, atendimento, execução, cobrança e controle
-                trabalham na mesma direção.
-              </p>
-              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => navigate("/register")}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-7 py-3 font-semibold text-white shadow-[0_12px_32px_rgba(236,110,47,0.45)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
-                >
-                  Começar avaliação <ArrowRight className="size-4" />
-                </button>
-                <a
-                  href="#fluxo"
-                  className="inline-flex items-center justify-center rounded-full border border-orange-400/50 px-7 py-3 font-semibold text-white transition hover:bg-white/5"
-                >
-                  Ver como funciona
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
+        <CtaBanner
+          title="Ou você organiza sua operação…"
+          highlight="ou continua no improviso."
+          description="Com o NexoGestão, atendimento, execução, cobrança e controle trabalham na mesma direção."
+          primary={{ label: "Começar avaliação", href: "/register" }}
+          secondary={{ label: "Ver como funciona", href: "#fluxo" }}
+        />
       </div>
     </MarketingLayout>
   );

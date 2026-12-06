@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
+import { Check, ChevronDown, Info } from "lucide-react";
 import { Link } from "wouter";
 
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { CtaBanner, PageHero } from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import {
@@ -42,7 +43,7 @@ const PLAN_MARKETING: Record<
   },
   BUSINESS: {
     subtitle: "Escala operacional avançada",
-    cta: "Falar com time comercial",
+    cta: "Falar com o comercial",
     href: "/contato",
   },
 };
@@ -58,7 +59,7 @@ const faqs = [
   ],
   [
     "O que muda no plano mais avançado?",
-    "Os limites e recursos habilitados são exibidos diretamente a partir do catálogo comercial vigente.",
+    "Cada plano mostra acima os limites e recursos incluídos. Compare os cards para ver o que muda de um para o outro.",
   ],
 ];
 
@@ -83,29 +84,27 @@ export default function PricingPage() {
 
   return (
     <MarketingLayout>
-      <section className="container py-14 md:py-20">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">
-            PREÇOS
-          </p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
-            Planos para cada estágio da sua operação
-          </h1>
-          <p className="mt-5 text-lg text-slate-600 dark:text-zinc-300">
-            Escolha um plano simples para começar e faça upgrade quando precisar
-            de mais volume e governança.
-          </p>
-        </div>
-      </section>
+      <PageHero
+        eyebrow="PREÇOS"
+        title="Planos para cada fase"
+        highlight="da sua operação."
+        description="Comece simples e mude de plano quando precisar de mais volume e governança."
+      />
 
       <section className="container pb-16 md:pb-20">
-        <p className="mb-6 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 p-4 text-sm text-slate-700 dark:text-zinc-200">
-          {CONFIGURABLE_AUTOMATION_NOTICE}
+        <p className="mb-6 flex items-start gap-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white/70 dark:bg-zinc-900/70 p-4 text-sm text-slate-600 dark:text-zinc-300">
+          <Info className="mt-0.5 size-4 shrink-0 text-orange-500" aria-hidden="true" />
+          <span>{CONFIGURABLE_AUTOMATION_NOTICE}</span>
         </p>
         {plansQuery.isLoading ? (
-          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center">
-            <p className="text-slate-600 dark:text-zinc-300">Carregando catálogo comercial...</p>
-          </article>
+          <div className="grid gap-5 lg:grid-cols-4" role="status" aria-label="Carregando planos">
+            {[0, 1, 2, 3].map(item => (
+              <div
+                key={item}
+                className="h-96 animate-pulse rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+              />
+            ))}
+          </div>
         ) : plans.length ? (
           <div className="grid gap-5 lg:grid-cols-4">
             {plans.map(plan => {
@@ -123,12 +122,12 @@ export default function PricingPage() {
                   key={plan.name}
                   className={`rounded-3xl border p-6 ${
                     marketing.featured
-                      ? "border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/50 shadow-[0_20px_40px_rgba(249,115,22,0.2)]"
+                      ? "border-orange-300 dark:border-orange-700 bg-orange-50/60 dark:bg-orange-950/40 shadow-[0_20px_40px_rgba(236,110,47,0.22)] ring-1 ring-orange-300/60 dark:ring-orange-700/60"
                       : "border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-[0_12px_30px_rgba(15,23,42,0.05)]"
                   }`}
                 >
                   {marketing.featured ? (
-                    <p className="mb-3 inline-flex rounded-full bg-orange-500 px-3 py-1 text-xs font-semibold text-white">
+                    <p className="mb-3 inline-flex rounded-full bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-3 py-1 text-xs font-semibold text-white">
                       Recomendado
                     </p>
                   ) : null}
@@ -148,7 +147,7 @@ export default function PricingPage() {
                   <ul className="mt-6 space-y-3 text-sm text-slate-700 dark:text-zinc-200">
                     {[...limits, ...features].map(item => (
                       <li key={item} className="flex items-start gap-2">
-                        <Check className="mt-0.5 size-4 text-emerald-500" />
+                        <Check className="mt-0.5 size-4 shrink-0 text-orange-500" aria-hidden="true" />
                         {item}
                       </li>
                     ))}
@@ -158,7 +157,7 @@ export default function PricingPage() {
                     href={marketing.href}
                     className={`mt-6 inline-flex w-full justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                       marketing.featured
-                        ? "bg-orange-500 text-white hover:bg-orange-600"
+                        ? "bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] text-white shadow-[0_10px_24px_rgba(236,110,47,0.3)] hover:brightness-110"
                         : "border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-[var(--surface-base)]"
                     }`}
                   >
@@ -186,46 +185,38 @@ export default function PricingPage() {
           <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
             Perguntas frequentes
           </h2>
-          <div className="mt-6 space-y-5">
+          <div className="mt-6 divide-y divide-slate-100 dark:divide-zinc-800">
             {faqs.map(([question, answer]) => (
-              <div
-                key={question}
-                className="border-b border-slate-100 dark:border-zinc-800 pb-4 last:border-none last:pb-0"
-              >
-                <h3 className="font-semibold text-slate-900 dark:text-zinc-100">{question}</h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">{answer}</p>
-              </div>
+              <details key={question} className="group py-4 first:pt-0 last:pb-0">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-slate-900 dark:text-zinc-100 [&::-webkit-details-marker]:hidden">
+                  <h3>{question}</h3>
+                  <ChevronDown
+                    className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{answer}</p>
+              </details>
             ))}
           </div>
         </article>
       </section>
 
       <section className="container pb-16 md:pb-20">
-        <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-8 md:p-10">
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
-            Transparência comercial
-          </h2>
-          <ul className="mt-4 space-y-3 text-sm text-slate-600 dark:text-zinc-300">
-            {billingNotes.map(note => (
-              <li key={note}>• {note}</li>
-            ))}
-          </ul>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/contato"
-              className="inline-flex items-center justify-center rounded-xl bg-slate-900 dark:bg-zinc-100 px-6 py-3 font-semibold text-white dark:text-zinc-900 transition hover:bg-black dark:hover:bg-white"
-            >
-              Falar com comercial
-            </Link>
-            <Link
-              href="/termos"
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-slate-100 dark:hover:bg-zinc-800"
-            >
-              Ver termos de uso
-            </Link>
-          </div>
-        </article>
+        <ul className="mx-auto max-w-3xl space-y-2 text-center text-xs text-slate-500 dark:text-zinc-400">
+          {billingNotes.map(note => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       </section>
+
+      <CtaBanner
+        title="Ficou alguma dúvida"
+        highlight="sobre os planos?"
+        description="Fale com o comercial para entender qual plano combina com o tamanho da sua operação."
+        primary={{ label: "Falar com o comercial", href: "/contato" }}
+        secondary={{ label: "Ver termos de uso", href: "/termos" }}
+      />
     </MarketingLayout>
   );
 }

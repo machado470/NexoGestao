@@ -2,13 +2,37 @@ import { useCallback, useState, type FormEvent } from "react";
 import { Mail, MessageCircleMore, PhoneCall } from "lucide-react";
 
 import { MarketingLayout } from "@/components/MarketingLayout";
+import {
+  CheckList,
+  FeatureIcon,
+  PageHero,
+  marketingPrimaryButton,
+  marketingSecondaryButton,
+} from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { cn } from "@/lib/utils";
 
 import "./landing.css";
 
+const CONTACT_EMAIL = "contato@nexogestao.com.br";
+
+/**
+ * Link do WhatsApp comercial (ex.: https://wa.me/5511999999999).
+ * Sem a variável configurada, o card mostra "em breve" em vez de um número de exemplo.
+ */
+const WHATSAPP_URL: string | undefined = import.meta.env.VITE_CONTACT_WHATSAPP_URL || undefined;
+
+const inputClass =
+  "mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:border-orange-400 focus:ring-4";
+
+const firstContactSteps = [
+  "Primeiro retorno em até 1 dia útil (horário de Brasília).",
+  "Entendemos o seu fluxo antes de qualquer proposta.",
+  "Assuntos de privacidade e jurídico seguem para os canais certos.",
+];
 
 export default function ContactPage() {
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
 
   const handleRequestDemo = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -21,7 +45,7 @@ export default function ContactPage() {
     const goals = String(form.get("goals") ?? "").trim();
 
     if (!name || !company || !email || !goals) {
-      setStatusMessage("Preencha nome, empresa, email e objetivo para enviar.");
+      setStatus({ tone: "error", text: "Preencha nome, empresa, e-mail e o que você quer organizar para enviar." });
       return;
     }
 
@@ -30,16 +54,16 @@ export default function ContactPage() {
       [
         `Nome: ${name}`,
         `Empresa: ${company}`,
-        `Email: ${email}`,
+        `E-mail: ${email}`,
         `WhatsApp: ${phone || "Não informado"}`,
         "",
-        "Objetivo operacional:",
+        "O que quer organizar primeiro:",
         goals,
       ].join("\n")
     );
 
-    window.location.href = `mailto:contato@nexogestao.com.br?subject=${subject}&body=${body}`;
-    setStatusMessage("Abrimos seu cliente de e-mail para concluir o envio da solicitação.");
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
+    setStatus({ tone: "ok", text: "Abrimos o seu aplicativo de e-mail com a mensagem pronta. É só enviar." });
   }, []);
 
   usePageMeta({
@@ -47,169 +71,147 @@ export default function ContactPage() {
     description:
       "Entre em contato com o time NexoGestão para agendar demonstração e estruturar sua operação.",
   });
+
   return (
     <MarketingLayout>
-      <section className="container py-14 md:py-20">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">
-            CONTATO
-          </p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
-            Fale com a equipe do NexoGestão
-          </h1>
-          <p className="mt-5 text-lg text-slate-600 dark:text-zinc-300">
-            Se você quer organizar sua operação com mais controle, nós te
-            mostramos o melhor próximo passo.
-          </p>
-        </div>
-      </section>
+      <PageHero
+        eyebrow="CONTATO"
+        title="Vamos organizar"
+        highlight="a sua operação?"
+        description="Conte como a sua empresa funciona hoje e mostramos o melhor próximo passo."
+      />
 
       <section className="container pb-16 md:pb-20">
         <div className="grid gap-6 lg:grid-cols-3">
-          <article className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <div className="inline-flex rounded-xl bg-green-50 dark:bg-green-950 p-2.5 text-green-600 dark:text-green-400">
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
+            <FeatureIcon>
               <MessageCircleMore className="size-5" />
-            </div>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">
-              WhatsApp
-            </h2>
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">WhatsApp</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Canal rápido para dúvidas comerciais e agendamento de
-              demonstração.
+              Canal rápido para dúvidas comerciais e para agendar uma demonstração.
             </p>
-            <a
-              href="https://wa.me/5511300000000"
-              className="mt-5 inline-flex rounded-xl bg-slate-900 dark:bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-white dark:text-zinc-900 transition hover:bg-black dark:hover:bg-white"
-            >
-              Abrir WhatsApp
-            </a>
+            {WHATSAPP_URL ? (
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(marketingSecondaryButton, "mt-auto self-start px-4 py-2.5 text-sm")}
+              >
+                Abrir WhatsApp
+              </a>
+            ) : (
+              <p className="mt-auto pt-5 text-sm font-semibold text-slate-500 dark:text-zinc-400">
+                Número comercial em breve. Use o e-mail ou o formulário.
+              </p>
+            )}
           </article>
 
-          <article className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <div className="inline-flex rounded-xl bg-blue-50 dark:bg-blue-950 p-2.5 text-blue-600 dark:text-blue-400">
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
+            <FeatureIcon>
               <Mail className="size-5" />
-            </div>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">Email</h2>
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">E-mail</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
               Para propostas, parcerias e assuntos institucionais.
             </p>
             <a
-              href="mailto:contato@nexogestao.com.br"
-              className="mt-5 inline-flex rounded-xl bg-slate-900 dark:bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-white dark:text-zinc-900 transition hover:bg-black dark:hover:bg-white"
+              href={`mailto:${CONTACT_EMAIL}`}
+              className={cn(marketingSecondaryButton, "mt-5 self-start px-4 py-2.5 text-sm")}
             >
-              Enviar email
+              {CONTACT_EMAIL}
             </a>
           </article>
 
-          <article className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <div className="inline-flex rounded-xl bg-orange-50 dark:bg-orange-950 p-2.5 text-orange-600 dark:text-orange-400">
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
+            <FeatureIcon>
               <PhoneCall className="size-5" />
-            </div>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">
-              Atendimento comercial
-            </h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Segunda a sexta, das 9h às 18h (BRT).
-            </p>
-            <p className="mt-5 text-sm font-semibold text-slate-700 dark:text-zinc-200">
-              Prazo de resposta: até 1 dia útil.
-            </p>
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">Atendimento comercial</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">Segunda a sexta, das 9h às 18h (horário de Brasília).</p>
+            <p className="mt-5 text-sm font-semibold text-slate-700 dark:text-zinc-200">Resposta em até 1 dia útil.</p>
           </article>
         </div>
       </section>
 
       <section className="container pb-16 md:pb-20">
-        <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
-            Solicitar demonstração
-          </h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-            Preencha o formulário e nossa equipe retorna com a melhor
-            configuração para sua operação.
-          </p>
+        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
+            <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">Solicitar demonstração</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
+              Preencha os dados e nossa equipe retorna com a melhor configuração para a sua operação.
+            </p>
 
-          <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={handleRequestDemo}>
-            <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-              Nome
-              <input
-                type="text"
-                name="name"
-                required
-                className="mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:ring-4"
-                placeholder="Seu nome"
-              />
-            </label>
-            <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-              Empresa
-              <input
-                type="text"
-                name="company"
-                required
-                className="mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:ring-4"
-                placeholder="Nome da empresa"
-              />
-            </label>
-            <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-              Email
-              <input
-                type="email"
-                name="email"
-                required
-                className="mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:ring-4"
-                placeholder="voce@empresa.com"
-              />
-            </label>
-            <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-              WhatsApp
-              <input
-                type="tel"
-                name="phone"
-                className="mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:ring-4"
-                placeholder="(11) 99999-9999"
-              />
-            </label>
-            <label className="text-sm font-medium text-slate-700 dark:text-zinc-200 md:col-span-2">
-              O que você quer organizar primeiro?
-              <textarea
-                rows={4}
-                name="goals"
-                required
-                className="mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:ring-4"
-                placeholder="Ex.: atendimento + ordens de serviço + cobrança"
-              />
-            </label>
-            <div className="md:col-span-2">
-              <button
-                type="submit"
-                className="rounded-xl bg-orange-500 px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(249,115,22,0.35)] transition hover:bg-orange-600"
-              >
-                Quero falar com a equipe
-              </button>
-              {statusMessage ? (
-                <p className="mt-3 text-sm text-slate-600 dark:text-zinc-300">{statusMessage}</p>
-              ) : null}
-            </div>
-          </form>
-        </article>
-      </section>
+            <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={handleRequestDemo} noValidate>
+              <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
+                Nome
+                <input type="text" name="name" required autoComplete="name" className={inputClass} placeholder="Seu nome" />
+              </label>
+              <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
+                Empresa
+                <input
+                  type="text"
+                  name="company"
+                  required
+                  autoComplete="organization"
+                  className={inputClass}
+                  placeholder="Nome da empresa"
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
+                E-mail
+                <input
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="email"
+                  className={inputClass}
+                  placeholder="voce@empresa.com"
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
+                WhatsApp <span className="font-normal text-slate-400 dark:text-zinc-500">(opcional)</span>
+                <input type="tel" name="phone" autoComplete="tel" className={inputClass} placeholder="(11) 99999-9999" />
+              </label>
+              <label className="text-sm font-medium text-slate-700 dark:text-zinc-200 md:col-span-2">
+                O que você quer organizar primeiro?
+                <textarea
+                  rows={4}
+                  name="goals"
+                  required
+                  className={inputClass}
+                  placeholder="Ex.: atendimento, ordens de serviço e cobrança"
+                />
+              </label>
+              <div className="md:col-span-2">
+                <button type="submit" className={marketingPrimaryButton}>
+                  Quero falar com a equipe
+                </button>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={cn(
+                    "mt-3 text-sm",
+                    status?.tone === "error"
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-slate-600 dark:text-zinc-300"
+                  )}
+                >
+                  {status?.text}
+                </p>
+              </div>
+            </form>
+          </article>
 
-      <section className="container pb-16 md:pb-20">
-        <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-8 md:p-10">
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
-            Contexto institucional
-          </h2>
-          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 dark:text-zinc-300">
-            O NexoGestão atende empresas de serviço em fase de estruturação e
-            crescimento operacional. Conversas comerciais priorizam diagnóstico
-            de fluxo, clareza de implantação e aderência ao momento da sua
-            operação.
-          </p>
-          <ul className="mt-5 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
-            <li>• Primeiro retorno em até 1 dia útil (BRT).</li>
-            <li>• Alinhamento de escopo antes de qualquer proposta.</li>
-            <li>• Encaminhamento para canais legais e privacidade quando necessário.</li>
-          </ul>
-        </article>
+          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-8 md:p-10">
+            <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">Como é o primeiro contato</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-zinc-300">
+              O NexoGestão atende empresas de serviço em fase de organização e crescimento. A conversa começa pelo
+              diagnóstico do seu fluxo, para a implantação fazer sentido para o seu momento.
+            </p>
+            <CheckList items={firstContactSteps} className="mt-6" />
+          </article>
+        </div>
       </section>
     </MarketingLayout>
   );

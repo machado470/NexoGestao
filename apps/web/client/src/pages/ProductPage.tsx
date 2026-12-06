@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   Calendar,
   CircleDollarSign,
   Clock3,
@@ -8,9 +7,15 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { Link } from "wouter";
-
 import { MarketingLayout } from "@/components/MarketingLayout";
+import {
+  CheckList,
+  CtaBanner,
+  FeatureIcon,
+  MarketingButton,
+  PageHero,
+  StepNumber,
+} from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 import "./landing.css";
@@ -28,7 +33,7 @@ const modules = [
   },
   {
     icon: Wrench,
-    title: "Ordens de Serviço",
+    title: "Ordens de serviço",
     text: "Execução monitorada por status, responsável, SLA e evolução da atividade.",
   },
   {
@@ -63,13 +68,13 @@ const flow = [
     "Define responsável, data e janela com contexto operacional.",
   ],
   [
-    "Ordem de Serviço",
+    "Ordem de serviço",
     "Acompanha progresso, prioridade e validação de execução.",
   ],
   ["Cobrança", "Gera a cobrança sem desconectar do serviço executado."],
   ["Pagamento", "Confirma recebimento e fecha o ciclo com dados confiáveis."],
   [
-    "Timeline + Governança",
+    "Timeline e governança",
     "Consolida rastros para auditoria, melhoria e escala.",
   ],
 ];
@@ -91,8 +96,8 @@ const trustPillars = [
     text: "Eventos críticos ficam documentados para auditoria interna, indicadores e revisões de processo.",
   },
   {
-    title: "Base escalável sem improviso",
-    text: "Adoção progressiva por times e unidades com padrão visual e operacional consistente.",
+    title: "Cresce sem virar bagunça",
+    text: "Implantação por etapas, por equipe ou unidade, mantendo o mesmo padrão de operação.",
   },
 ];
 
@@ -104,34 +109,15 @@ export default function ProductPage() {
   });
   return (
     <MarketingLayout>
-      <section className="container py-14 md:py-20">
-        <div className="mx-auto max-w-4xl text-center">
-          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">
-            PRODUTO
-          </p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
-            Controle sua operação do atendimento ao pagamento
-          </h1>
-          <p className="mt-5 text-lg text-slate-600 dark:text-zinc-300">
-            O NexoGestão conecta clientes, agendamento, execução, cobrança e
-            governança em um fluxo único para operação estruturada de verdade.
-          </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
-              href="/register"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(249,115,22,0.35)] transition hover:bg-orange-600"
-            >
-              Começar agora <ArrowRight className="size-4" />
-            </Link>
-            <Link
-              href="/funcionalidades"
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
-            >
-              Explorar funcionalidades
-            </Link>
-          </div>
-        </div>
-      </section>
+      <PageHero
+        eyebrow="PRODUTO"
+        title="Do atendimento ao pagamento,"
+        highlight="tudo sob controle."
+        description="O NexoGestão conecta clientes, agenda, execução, cobrança e governança em um fluxo único."
+      >
+        <MarketingButton link={{ label: "Começar agora", href: "/register" }} arrow />
+        <MarketingButton link={{ label: "Ver funcionalidades", href: "/funcionalidades" }} variant="secondary" />
+      </PageHero>
 
       <section className="border-y border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20">
         <div className="container">
@@ -150,9 +136,9 @@ export default function ProductPage() {
                   key={module.title}
                   className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
                 >
-                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-zinc-800 p-2.5 text-slate-700 dark:text-zinc-200">
+                  <FeatureIcon>
                     <Icon className="size-5" />
-                  </div>
+                  </FeatureIcon>
                   <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
                     {module.title}
                   </h3>
@@ -174,9 +160,7 @@ export default function ProductPage() {
               key={title}
               className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
             >
-              <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 font-semibold text-white">
-                {index + 1}
-              </div>
+              <StepNumber value={index + 1} />
               <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
                 {title}
               </h3>
@@ -191,41 +175,18 @@ export default function ProductPage() {
           <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
             Benefícios operacionais no dia a dia
           </h2>
-          <div className="mt-6 grid gap-3 md:grid-cols-2">
-            {benefits.map(item => (
-              <div
-                key={item}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4 text-sm text-slate-700 dark:text-zinc-200"
-              >
-                • {item}
-              </div>
-            ))}
-          </div>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/contato"
-              className="inline-flex items-center justify-center rounded-xl bg-slate-900 dark:bg-zinc-100 px-6 py-3 font-semibold text-white dark:text-zinc-900 transition hover:bg-black dark:hover:bg-white"
-            >
-              Solicitar demonstração
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
-            >
-              Começar avaliação
-            </Link>
-          </div>
+          <CheckList items={benefits} className="mt-6 grid gap-3 space-y-0 text-base md:grid-cols-2" />
         </article>
       </section>
 
       <section className="border-t border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20">
         <div className="container">
           <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-            Estrutura para operação com padrão institucional
+            Feito para passar confiança
           </h2>
           <p className="mt-3 max-w-3xl text-slate-600 dark:text-zinc-300">
-            O produto foi desenhado para empresas que precisam transmitir
-            previsibilidade para equipe, liderança e clientes finais.
+            Para a equipe, para a liderança e para o cliente final: cada etapa
+            com dono, status e histórico.
           </p>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {trustPillars.map(item => (
@@ -242,6 +203,15 @@ export default function ProductPage() {
           </div>
         </div>
       </section>
+
+      <CtaBanner
+        className="pt-16 md:pt-20"
+        title="Pronto para sair"
+        highlight="do improviso?"
+        description="Comece a avaliação ou fale com a equipe para uma demonstração guiada."
+        primary={{ label: "Começar avaliação", href: "/register" }}
+        secondary={{ label: "Solicitar demonstração", href: "/contato" }}
+      />
     </MarketingLayout>
   );
 }
