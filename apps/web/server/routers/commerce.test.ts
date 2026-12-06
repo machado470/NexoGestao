@@ -807,6 +807,23 @@ describe("category hierarchy boundary (ECOM-01)", () => {
 
 describe("product content boundary (ECOM-02)", () => {
   const id = "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a";
+  it("preserves the product image URL, allows removal and rejects unsafe schemes", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const imageUrl = "https://cdn.example.com/catalog/photo.jpg";
+    fetch.mockResolvedValueOnce({ ...product, id, version: 1, imageUrl });
+    await expect(caller.updateProduct({ id, expectedVersion: 0, imageUrl })).resolves.toMatchObject({ imageUrl });
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toMatchObject({ imageUrl });
+
+    fetch.mockResolvedValueOnce({ ...product, id, version: 2 });
+    await expect(caller.updateProduct({ id, expectedVersion: 1, imageUrl: null })).resolves.toMatchObject({ imageUrl: null });
+    expect(JSON.parse(fetch.mock.calls[1][2]!.body as string)).toMatchObject({ imageUrl: null });
+
+    for (const url of ["http://cdn.example.com/photo.jpg", "javascript:alert(1)", "https://user:secret@cdn.example.com/photo.jpg"]) {
+      await expect(caller.updateProduct({ id, expectedVersion: 2, imageUrl: url })).rejects.toThrow();
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("forwards content and sheet on edit, allows clearing and validates sizes", async () => {
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({ ...product, id, version: 1, shortDescription: "Resumo", technicalSheet: [{ name: "Tensão", value: "220", unit: "V" }] });

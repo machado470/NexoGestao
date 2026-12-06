@@ -22,6 +22,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   MaxLength,
@@ -178,6 +179,7 @@ export class UpdateProductDto {
   /** ECOM-01: brand id; empty string removes the brand. */
   @IsOptional() @IsString() @Matches(/^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) brandId?: string;
   /** ECOM-02: plain-text content; empty string clears. Size and safety validated by the service. */
+  @IsOptional() @IsUrl({ protocols: ["https"], require_protocol: true, disallow_auth: true }) @MaxLength(2048) imageUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(6000) shortDescription?: string;
   @IsOptional() @IsString() @MaxLength(6000) description?: string;
   @IsOptional() @IsString() @MaxLength(6000) additionalInfo?: string;
@@ -491,10 +493,10 @@ export class ProductCatalogService {
         id: string; sku: string; kind: string; name: string; barcode: string | null; minQuantity: number;
         costCents: number; saleCents: number; active: boolean; version: number; reservedQuantity: number; binLocation: string | null;
         categoryId: string | null; brandId: string | null; weightGrams: number | null; attributes: unknown; technicalSheet: unknown;
-        shortDescription: string | null; description: string | null; additionalInfo: string | null; seoTitle: string | null; seoDescription: string | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
+        imageUrl: string | null; shortDescription: string | null; description: string | null; additionalInfo: string | null; seoTitle: string | null; seoDescription: string | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
       }>>`
         SELECT id, sku, kind, name, barcode, "minQuantity", "costCents", "saleCents", active, version, "reservedQuantity", "binLocation",
-               "categoryId", "brandId", attributes, "technicalSheet", "shortDescription", description, "additionalInfo", "seoTitle", "seoDescription", "weightGrams", "lengthMm", "widthMm", "heightMm"
+               "categoryId", "brandId", attributes, "technicalSheet", "imageUrl", "shortDescription", description, "additionalInfo", "seoTitle", "seoDescription", "weightGrams", "lengthMm", "widthMm", "heightMm"
         FROM "InventoryProduct" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
       `;
       if (!current) throw new NotFoundException("Produto não encontrado nesta empresa.");
@@ -520,6 +522,7 @@ export class ProductCatalogService {
           const value = contentValue(f, input[f]); // undefined = not sent: keep
           return [f, value === undefined ? (current as Record<string, unknown>)[f] : value];
         })),
+        imageUrl: input.imageUrl === undefined ? current.imageUrl : input.imageUrl,
         technicalSheet: input.technicalSheet !== undefined
           ? normalizeSheet(input.technicalSheet, current.attributes && typeof current.attributes === "object" ? Object.keys(current.attributes as object) : []) ?? null
           : (current.technicalSheet ?? null),

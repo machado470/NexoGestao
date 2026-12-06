@@ -6,6 +6,16 @@ const currency = z.string().regex(/^[A-Z]{3}$/);
 const key = z.string().min(8).max(100);
 export const productKind = z.enum(["SIMPLE", "PARENT", "VARIANT", "RAW_MATERIAL"]);
 export const rawMaterialUnit = z.enum(["KG", "L", "M"]);
+export const productImageUrl = z.string().trim().max(2048).refine(value => {
+  if (!/^https:\/\//i.test(value) || /[\s\\]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return Boolean(url.hostname && !url.username && !url.password);
+  } catch {
+    return false;
+  }
+}, "Informe um link HTTPS para a imagem, sem credenciais.");
+
 export const productInput = z.object({
   kind: productKind.optional(),
   rawMaterialUnit: rawMaterialUnit.optional(),
@@ -25,6 +35,7 @@ export const productInput = z.object({
   categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   // ECOM-02: plain-text content and technical sheet (validated again by the API).
+  imageUrl: productImageUrl.nullable().optional(),
   shortDescription: z.string().max(280).optional(),
   description: z.string().max(5000).optional(),
   additionalInfo: z.string().max(2000).optional(),
@@ -60,6 +71,7 @@ export const productSchema = productInput
     binLocation: z.string().nullable().default(null),
     categoryId: z.string().uuid().nullable().default(null),
     brandId: z.string().uuid().nullable().default(null),
+    imageUrl: z.string().nullable().default(null),
     shortDescription: z.string().nullable().default(null),
     description: z.string().nullable().default(null),
     additionalInfo: z.string().nullable().default(null),
@@ -110,7 +122,7 @@ export const productsSchema = z.object({
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
 });
-export const kitInput = productInput.pick({ expectedCurrency: true, sku: true, name: true, saleCents: true })
+export const kitInput = productInput.pick({ expectedCurrency: true, sku: true, name: true, saleCents: true, imageUrl: true })
   .extend({
     components: z.array(z.object({
       sku: productInput.shape.sku,
@@ -920,6 +932,7 @@ export const productUpdateInput = z.object({
   /** Empty string removes the category. */
   categoryId: z.union([z.literal(""), z.string().uuid()]).optional(),
   brandId: z.union([z.literal(""), z.string().uuid()]).optional(),
+  imageUrl: productImageUrl.nullable().optional(),
   shortDescription: z.string().max(280).optional(),
   description: z.string().max(5000).optional(),
   additionalInfo: z.string().max(2000).optional(),

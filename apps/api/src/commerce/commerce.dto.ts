@@ -9,6 +9,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   MaxLength,
@@ -36,6 +37,7 @@ export class ProductDto {
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() brandId?: string;
   /** ECOM-02: plain-text content and technical sheet (validated by the service). */
+  @IsOptional() @IsUrl({ protocols: ["https"], require_protocol: true, disallow_auth: true }) @MaxLength(2048) imageUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(6000) shortDescription?: string;
   @IsOptional() @IsString() @MaxLength(6000) description?: string;
   @IsOptional() @IsString() @MaxLength(6000) additionalInfo?: string;
@@ -53,6 +55,7 @@ export class KitComponentDto {
   @IsInt() @Min(1) @Max(1000000000) quantity!: number;
 }
 export class KitDto {
+  @IsOptional() @IsUrl({ protocols: ["https"], require_protocol: true, disallow_auth: true }) @MaxLength(2048) imageUrl?: string | null;
   @IsString() @Matches(/^[A-Z]{3}$/) expectedCurrency!: string;
   @IsString() @Matches(/^[a-z0-9][a-z0-9._-]{0,63}$/i) sku!: string;
   @IsString() @MinLength(2) @MaxLength(180) name!: string;
