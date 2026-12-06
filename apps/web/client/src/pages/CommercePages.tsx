@@ -53,7 +53,7 @@ import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategor
 import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { KitCompositionButton } from "./KitCompositionEditor";
 import { AbcCategoryTree } from "./AbcCategoryTree";
-import { ContentSection, ProductImageField, imageUrlPayload, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
+import { AdvancedProductFields, ContentSection, ProductImageField, imageUrlPayload, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -847,7 +847,6 @@ export function InventoryPage() {
           value={productForm.values.name}
           onChange={e => productForm.edit("name", e.target.value)}
         />
-        <ProductImageField value={productForm.values.imageUrl} onChange={value => productForm.edit("imageUrl", value)} />
         {productForm.values.kind === "KIT" ? (
           <>
             <Field label={`Preço de venda (${currency ?? "moeda da empresa"})`}
@@ -892,12 +891,6 @@ export function InventoryPage() {
           <p className={muted}>Cada variação terá seu próprio SKU e saldo.</p>
         ) : (
           <>
-            <Field
-              label="Código de barras (opcional)"
-              maxLength={64}
-              value={productForm.values.barcode}
-              onChange={e => productForm.edit("barcode", e.target.value)}
-            />
             {productForm.values.kind === "VARIANT" && (
               <Field
                 label="Variação, como modelo, cor ou voltagem"
@@ -960,28 +953,41 @@ export function InventoryPage() {
                 options={[{ value: "none", label: "Sem marca" }, ...(brands.data ?? []).filter(b => b.active).map(b => ({ value: b.id, label: b.name }))]}
               />
             </label>
-            {productForm.values.kind !== "PARENT" && !materialForm ? (
-              <fieldset className="grid min-w-0 gap-3">
-                <legend className="text-sm font-medium">Embalagem para envio (opcional)</legend>
-                <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={productForm.values.weight} onChange={e => productForm.edit("weight", e.target.value)} />
-                <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-                  <Field label="Comprimento (cm)" inputMode="decimal" value={productForm.values.length} onChange={e => productForm.edit("length", e.target.value)} />
-                  <Field label="Largura (cm)" inputMode="decimal" value={productForm.values.width} onChange={e => productForm.edit("width", e.target.value)} />
-                  <Field label="Altura (cm)" inputMode="decimal" value={productForm.values.height} onChange={e => productForm.edit("height", e.target.value)} />
-                </div>
-              </fieldset>
-            ) : null}
-            <ContentSection
-              values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
-              onChange={(key, value) => productForm.edit(key, value)}
-            />
-            <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
             <p className={muted}>
               O produto inicia sem saldo. Use Entrada para registrar a quantidade
               recebida.
             </p>
           </>
         )}
+        <AdvancedProductFields>
+          <ProductImageField value={productForm.values.imageUrl} onChange={value => productForm.edit("imageUrl", value)} />
+          {productForm.values.kind !== "PARENT" && productForm.values.kind !== "KIT" ? (
+            <>
+              <Field
+                label="Código de barras (opcional)"
+                maxLength={64}
+                value={productForm.values.barcode}
+                onChange={e => productForm.edit("barcode", e.target.value)}
+              />
+              {!materialForm ? (
+                <fieldset className="grid min-w-0 gap-3">
+                  <legend className="text-sm font-medium">Embalagem para envio (opcional)</legend>
+                  <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={productForm.values.weight} onChange={e => productForm.edit("weight", e.target.value)} />
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+                    <Field label="Comprimento (cm)" inputMode="decimal" value={productForm.values.length} onChange={e => productForm.edit("length", e.target.value)} />
+                    <Field label="Largura (cm)" inputMode="decimal" value={productForm.values.width} onChange={e => productForm.edit("width", e.target.value)} />
+                    <Field label="Altura (cm)" inputMode="decimal" value={productForm.values.height} onChange={e => productForm.edit("height", e.target.value)} />
+                  </div>
+                </fieldset>
+              ) : null}
+              <ContentSection
+                values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
+                onChange={(key, value) => productForm.edit(key, value)}
+              />
+              <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
+            </>
+          ) : null}
+        </AdvancedProductFields>
       </Editor>
       <Editor form={kitWithdrawalForm} title="Saída do kit" submitLabel="Confirmar saída">
         <Field label="Quantidade de kits" inputMode="numeric" required

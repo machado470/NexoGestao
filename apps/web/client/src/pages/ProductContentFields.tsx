@@ -1,6 +1,19 @@
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { productImageUrl, type TechnicalSheet } from "@shared/commerce";
+
+export function AdvancedProductFields({ children }: { children: ReactNode }) {
+  return (
+    <details
+      className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3"
+      onInvalidCapture={event => { event.currentTarget.open = true; }}
+    >
+      <summary className="cursor-pointer text-sm font-medium">Avançado</summary>
+      <div className="mt-3 grid min-w-0 gap-3">{children}</div>
+    </details>
+  );
+}
 
 export function imageUrlPayload(value: string) {
   if (!value.trim()) return null;
