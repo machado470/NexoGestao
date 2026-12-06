@@ -63,7 +63,7 @@ export function LegalDocument({
             </ol>
           </nav>
 
-          <article className="space-y-8 rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_18px_40px_rgba(15,23,42,0.08)] md:p-10">
+          <article className="min-w-0 space-y-8 rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.08)] md:p-10">
             {sections.map(section => (
               <section key={section.title} id={sectionId(section.title)} className="scroll-mt-28">
                 <h2 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">{section.title}</h2>
@@ -76,7 +76,7 @@ export function LegalDocument({
               <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
                 {contactLead}{" "}
                 <a
-                  className="font-semibold text-orange-700 dark:text-orange-300 underline-offset-2 hover:underline"
+                  className="break-all font-semibold text-orange-700 dark:text-orange-300 underline-offset-2 hover:underline"
                   href={`mailto:${contactEmail}`}
                 >
                   {contactEmail}

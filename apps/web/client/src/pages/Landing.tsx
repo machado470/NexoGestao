@@ -1,19 +1,10 @@
-import { useState } from "react";
 import { useLocation } from "wouter";
 import {
-  ArrowRight,
   BarChart3,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
   HandCoins,
-  Shield,
   Target,
   TrendingUp,
-  Users,
-  Wrench,
 } from "lucide-react";
 
 import { usePageMeta } from "@/hooks/usePageMeta";
@@ -28,26 +19,12 @@ import {
 import { PremiumHero, ConnectedEcosystem } from "./LandingPremium";
 import "./landing.css";
 
-const flowItems = [
-  { icon: Users, title: "Cliente", subtitle: "Cadastro centralizado" },
-  { icon: Calendar, title: "Agendamento", subtitle: "Agenda com prioridade" },
-  { icon: Wrench, title: "Ordem de serviço", subtitle: "Execução monitorada" },
-  {
-    icon: CircleDollarSign,
-    title: "Cobrança",
-    subtitle: "Fatura sem esquecimento",
-  },
-  { icon: CreditCard, title: "Pagamento", subtitle: "Baixa em tempo real" },
-  { icon: Clock3, title: "Timeline", subtitle: "Rastro operacional" },
-  { icon: Shield, title: "Governança", subtitle: "SLA, NPS e controle" },
-];
-
 const howSteps: ReadonlyArray<readonly [string, string]> = [
   ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
   ["Agenda serviço", "Organiza técnico, data e janela de execução."],
   ["Executa O.S.", "Acompanha status, prioridade e progresso."],
-  ["Gera cobrança", "Cria fatura conectada ao serviço executado."],
-  ["Recebe pagamento", "Confirma recebimento com rastreabilidade."],
+  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
+  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
 ];
 
 const benefits = [
@@ -57,7 +34,7 @@ const benefits = [
   ],
   [
     "Saiba o que está acontecendo",
-    "Timeline e status mostram cada etapa em tempo real.",
+    "Confira o status do serviço e os eventos registrados na timeline.",
   ],
   [
     "Nunca esqueça de cobrar",
@@ -75,7 +52,6 @@ const landingCard =
 
 export default function Landing() {
   const [, navigate] = useLocation();
-  const [selectedFlow, setSelectedFlow] = useState<string | null>(null);
   const benefitsRef = useRevealOnce<HTMLDivElement>();
   usePageMeta({
     title: "NexoGestão | Plataforma operacional para empresas de serviço",
@@ -115,58 +91,10 @@ export default function Landing() {
           <div aria-hidden="true" className="landing-rule" />
           <div className="py-16 md:py-20">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-              O fluxo completo em um único lugar
-            </h2>
-            <div className="landing-snap-row -mx-4 mt-8 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 xl:mx-0 xl:overflow-visible xl:px-0 xl:pb-0">
-              <ol className="flex w-max items-stretch gap-3 xl:grid xl:w-auto xl:grid-cols-7">
-                {flowItems.map((item, index) => {
-                  const Icon = item.icon;
-                  const selected = selectedFlow === item.title;
-                  return (
-                    <li key={item.title} className="flex w-52 shrink-0 xl:w-auto">
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setSelectedFlow(selected ? null : item.title)}
-                        className={`flex w-full flex-col items-start rounded-2xl border p-4 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
-                          selected
-                            ? "border-orange-400 bg-orange-50/70 dark:border-orange-500/60 dark:bg-[#1d1712]"
-                            : "border-slate-200 bg-white hover:border-orange-200 dark:border-[#26262a] dark:bg-[#18181b] dark:hover:border-zinc-600"
-                        }`}
-                      >
-                        <FeatureIcon>
-                          <Icon className="size-4" />
-                        </FeatureIcon>
-                        <span className="mt-3 block text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                          {item.title}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-600 dark:text-zinc-300">
-                          {item.subtitle}
-                        </span>
-                        {index < flowItems.length - 1 ? (
-                          <span aria-hidden="true" className="mt-auto pt-3">
-                            <ArrowRight
-                              className={`size-3 transition-colors ${selected ? "text-orange-500" : "text-slate-400 dark:text-zinc-500"}`}
-                            />
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </div>
-        </section>
-
-        <section className="container">
-          <div aria-hidden="true" className="landing-rule" />
-          <div className="py-16 md:py-20">
-            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
               Como funciona
             </h2>
             <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Cinco passos. Sem complicação. Sua operação flui.
+              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
             </p>
             <HowItWorksDemo steps={howSteps} />
           </div>
@@ -244,17 +172,16 @@ export default function Landing() {
         <section className="container pb-16 md:pb-20">
           <article className="landing-card mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
-              Comece simples. Evolua rápido.
+              Escolha um plano para sua operação
             </h2>
             <p className="mx-auto mt-3 max-w-2xl text-slate-600 dark:text-zinc-300">
-              Começa com o básico e evolui para governança, análises e
-              integrações.
+              Compare recursos e limites de clientes, agendamentos, mensagens e usuários.
             </p>
             <div className="mt-6 grid gap-3 text-left md:grid-cols-3">
               {[
-                "MÊS 1|Início rápido",
-                "MÊS 3|Operação estável",
-                "MÊS 6|Evolução contínua",
+                "ATENDIMENTO|Organize clientes e agenda",
+                "OPERAÇÃO|Acompanhe as ordens de serviço",
+                "FINANCEIRO|Acompanhe cobranças e recebimentos",
               ].map(item => {
                 const [month, title] = item.split("|");
                 return (
@@ -274,11 +201,11 @@ export default function Landing() {
         </section>
 
         <CtaBanner
-          title="Ou você organiza sua operação…"
-          highlight="ou continua no improviso."
+          title="Organize sua equipe"
+          highlight="do atendimento à cobrança."
           description="Com o NexoGestão, atendimento, execução, cobrança e controle trabalham na mesma direção."
           primary={{ label: "Começar avaliação", href: "/register" }}
-          secondary={{ label: "Ver como funciona", href: "#fluxo" }}
+          secondary={{ label: "Comparar planos", href: "/precos" }}
         />
       </div>
     </MarketingLayout>

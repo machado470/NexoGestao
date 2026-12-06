@@ -8,6 +8,7 @@ import { trpc } from "@/lib/trpc";
 import {
   CONFIGURABLE_AUTOMATION_NOTICE,
   formatPlanPrice,
+  formatPlanPeriod,
   formatPlanQuota,
   listEnabledPlanFeatures,
   normalizeBillingPlanCatalog,
@@ -15,6 +16,13 @@ import {
 } from "@/lib/billing-plan-catalog";
 
 import "./landing.css";
+
+const quotaRows = [
+  { key: "customers", label: "Clientes" },
+  { key: "appointments", label: "Agendamentos" },
+  { key: "messages", label: "Mensagens" },
+  { key: "users", label: "Usuários" },
+] as const;
 
 const PLAN_MARKETING: Record<
   BillingPlanName,
@@ -32,13 +40,13 @@ const PLAN_MARKETING: Record<
   },
   STARTER: {
     subtitle: "Para operação em crescimento",
-    cta: "Começar",
-    href: "/register",
+    cta: "Consultar este plano",
+    href: "/contato",
   },
   PRO: {
     subtitle: "Mais controle e governança",
-    cta: "Escolher plano",
-    href: "/register",
+    cta: "Consultar este plano",
+    href: "/contato",
     featured: true,
   },
   BUSINESS: {
@@ -51,11 +59,11 @@ const PLAN_MARKETING: Record<
 const faqs = [
   [
     "Posso trocar de plano depois?",
-    "Sim. Você pode fazer upgrade conforme o volume operacional crescer, sem migrar dados.",
+    "Fale com a equipe para confirmar as opções de troca e as condições do plano desejado.",
   ],
   [
     "Existe fidelidade?",
-    "Não há fidelidade para planos mensais. Você evolui no ritmo da sua operação.",
+    "Confirme as condições de contratação e cancelamento com a equipe antes de escolher um plano.",
   ],
   [
     "O que muda no plano mais avançado?",
@@ -110,12 +118,12 @@ export default function PricingPage() {
             {plans.map(plan => {
               const marketing = PLAN_MARKETING[plan.name];
               const features = listEnabledPlanFeatures(plan.features);
-              const limits = [
-                `Clientes: ${formatPlanQuota(plan.quotas.customers)}`,
-                `Agendamentos: ${formatPlanQuota(plan.quotas.appointments)}`,
-                `Mensagens: ${formatPlanQuota(plan.quotas.messages)}`,
-                `Usuários: ${formatPlanQuota(plan.quotas.users)}`,
-              ];
+              const limits = quotaRows.map(
+                ({ key, label }) => `${label}: ${formatPlanQuota(plan.quotas[key])}`
+              );
+              const href = marketing.href === "/contato"
+                ? `/contato?${new URLSearchParams({ plano: plan.displayName })}#solicitar-demonstracao`
+                : marketing.href;
 
               return (
                 <article
@@ -141,7 +149,7 @@ export default function PricingPage() {
                   </p>
 
                   <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-                    {marketing.subtitle}
+                    {formatPlanPeriod(plan.billingInterval)} · {marketing.subtitle}
                   </p>
 
                   <ul className="mt-6 space-y-3 text-sm text-slate-700 dark:text-zinc-200">
@@ -154,7 +162,7 @@ export default function PricingPage() {
                   </ul>
 
                   <Link
-                    href={marketing.href}
+                    href={href}
                     className={`mt-6 inline-flex w-full justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                       marketing.featured
                         ? "bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] text-white shadow-[0_10px_24px_rgba(236,110,47,0.3)] hover:brightness-110"
@@ -179,6 +187,30 @@ export default function PricingPage() {
           </article>
         )}
       </section>
+
+      {plans.length > 1 && (
+        <section className="container pb-16 md:pb-20" aria-labelledby="comparar-limites">
+          <h2 id="comparar-limites" className="text-2xl font-semibold">Compare os limites dos planos</h2>
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 dark:border-zinc-700">
+            <table className="w-full min-w-max text-left text-sm" aria-labelledby="comparar-limites">
+              <thead className="bg-slate-50 dark:bg-zinc-900">
+                <tr>
+                  <th scope="col" className="p-4">Limite</th>
+                  {plans.map(plan => <th scope="col" className="p-4" key={plan.name}>{plan.displayName}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {quotaRows.map(({ key, label }) => (
+                  <tr className="border-t border-slate-200 dark:border-zinc-700" key={key}>
+                    <th scope="row" className="p-4 font-medium">{label}</th>
+                    {plans.map(plan => <td className="p-4" key={plan.name}>{formatPlanQuota(plan.quotas[key])}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="container pb-16 md:pb-20">
         <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
