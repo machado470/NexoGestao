@@ -16,6 +16,10 @@ export const productImageUrl = z.string().trim().max(2048).refine(value => {
   }
 }, "Informe um link HTTPS para a imagem, sem credenciais.");
 
+export const MAX_CATALOG_PHOTO_BYTES = 5 * 1024 * 1024;
+export const catalogPhotoReference = (value: string | null) =>
+  /^https:\/\/catalog-image\.invalid\/([a-f0-9]{64})$/.exec(value ?? "")?.[1];
+
 export const productInput = z.object({
   kind: productKind.optional(),
   rawMaterialUnit: rawMaterialUnit.optional(),

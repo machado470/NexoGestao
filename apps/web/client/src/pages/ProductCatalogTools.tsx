@@ -9,7 +9,7 @@ import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
 import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
-import { AdvancedProductFields, ContentSection, ProductImageField, imageUrlPayload, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
+import { AdvancedProductFields, ContentSection, ProductImageField, productImagePayload, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
 import { InheritedSheetPanel } from "./InheritedSheetPanel";
 
 const TEMPLATE =
@@ -223,7 +223,7 @@ const NO_CATEGORY = "none";
 const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** ECOM-01 — edita dados de cadastro (nunca SKU, tipo ou saldos); a versão aberta protege contra edição simultânea. */
-export function EditProductButton({ product, onSaved }: { product: Product; onSaved: () => void }) {
+export function EditProductButton({ product, onSaved }: { product: Product & { imagePreviewUrl?: string }; onSaved: () => void }) {
   const update = trpc.commerce.updateProduct.useMutation();
   const parent = product.kind === "PARENT";
   const kit = product.kind === "KIT";
@@ -253,7 +253,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
-      imageUrl: imageUrlPayload(v.imageUrl),
+      ...productImagePayload(v.imageUrl),
       name: text(v.name, 2, "Nome"),
       ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true), binLocation: v.location.trim() }),
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
@@ -359,7 +359,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
               />
             </>
           ) : null}
-          <ProductImageField value={form.values.imageUrl} onChange={value => form.edit("imageUrl", value)} />
+          <ProductImageField value={form.values.imageUrl} savedPreview={form.values.imageUrl === product.imageUrl ? product.imagePreviewUrl : undefined} onChange={value => form.edit("imageUrl", value)} />
           <ContentSection
             values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
             onChange={(key, value) => form.edit(key, value)}
