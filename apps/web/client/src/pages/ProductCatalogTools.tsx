@@ -9,7 +9,7 @@ import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
 import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
-import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
+import { ContentSection, ProductImageField, imageUrlPayload, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
 import { InheritedSheetPanel } from "./InheritedSheetPanel";
 
 const TEMPLATE =
@@ -247,12 +247,13 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const form = useCommerceForm(
     {
       name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "",
-      shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "", sheet: "[]",
+      imageUrl: "", shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "", sheet: "[]",
       category: NO_CATEGORY, brand: NO_CATEGORY, weight: "", length: "", width: "", height: "",
     },
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
+      imageUrl: imageUrlPayload(v.imageUrl),
       name: text(v.name, 2, "Nome"),
       ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true), binLocation: v.location.trim() }),
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
@@ -284,6 +285,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             location: product.binLocation ?? "",
             category: product.categoryId ?? NO_CATEGORY,
             brand: product.brandId ?? NO_CATEGORY,
+            imageUrl: product.imageUrl ?? "",
             shortDescription: product.shortDescription ?? "",
             description: product.description ?? "",
             additionalInfo: product.additionalInfo ?? "",
@@ -344,6 +346,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           Marca
           <AppSelect ariaLabel="Marca do produto" value={form.values.brand} onValueChange={v => form.edit("brand", v)} options={brandOptions} />
         </label>
+        <ProductImageField value={form.values.imageUrl} onChange={value => form.edit("imageUrl", value)} />
         <ContentSection
           values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
           onChange={(key, value) => form.edit(key, value)}

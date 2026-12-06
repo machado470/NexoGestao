@@ -1,6 +1,22 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { TechnicalSheet } from "@shared/commerce";
+import { productImageUrl, type TechnicalSheet } from "@shared/commerce";
+
+export function imageUrlPayload(value: string) {
+  if (!value.trim()) return null;
+  const result = productImageUrl.safeParse(value);
+  if (!result.success) throw new Error("Informe um link HTTPS de até 2048 caracteres para a imagem, sem credenciais.");
+  return result.data;
+}
+
+export function ProductImageField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="grid min-w-0 gap-1 text-sm font-medium">
+      Link da imagem principal (opcional)
+      <Input type="url" maxLength={2048} value={value} onChange={event => onChange(event.target.value)} placeholder="https://" />
+    </label>
+  );
+}
 
 const muted = "text-sm text-[var(--text-muted)]";
 const area = "min-h-20 w-full min-w-0 rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-2";

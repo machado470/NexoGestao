@@ -1549,6 +1549,7 @@ model InventoryProduct {
   brandId               String?
   brand                 ProductBrand?                     @relation(fields: [brandId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   /// ECOM-02: conteúdo comercial em texto simples (sem HTML) e SEO opcional.
+  imageUrl              String?                           @db.VarChar(2048)
   shortDescription      String?
   description           String?
   additionalInfo        String?

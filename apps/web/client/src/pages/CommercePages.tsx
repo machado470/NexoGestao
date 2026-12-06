@@ -53,7 +53,7 @@ import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategor
 import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { KitCompositionButton } from "./KitCompositionEditor";
 import { AbcCategoryTree } from "./AbcCategoryTree";
-import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
+import { ContentSection, ProductImageField, imageUrlPayload, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -401,6 +401,7 @@ export function InventoryPage() {
     width: "",
     height: "",
     // ECOM-02: optional content and technical sheet.
+    imageUrl: "",
     shortDescription: "",
     description: "",
     additionalInfo: "",
@@ -412,12 +413,14 @@ export function InventoryPage() {
   const productForm = useCommerceForm(
     productDefaults,
     v => {
+      const imageUrl = imageUrlPayload(v.imageUrl) ?? undefined;
       if (v.kind === "KIT") {
         const rows: { sku: string; quantity: string }[] = JSON.parse(v.components);
         return {
           expectedCurrency: requiredCurrency(currency),
           sku: v.sku.trim().toUpperCase(),
           name: text(v.name, 2, "Nome do kit"),
+          imageUrl,
           saleCents: amount(v.sale, true),
           components: rows.map(row => ({
             sku: text(row.sku, 1, "SKU do componente").toUpperCase(),
@@ -431,6 +434,7 @@ export function InventoryPage() {
         expectedCurrency: requiredCurrency(currency),
         sku: v.sku.trim().toUpperCase(),
         name: text(v.name, 2, "Nome do produto"),
+        imageUrl,
         parentSku: kind === "VARIANT" ? v.parentSku.trim().toUpperCase() : undefined,
         barcode: kind === "PARENT" ? undefined : v.barcode.trim() || undefined,
         variant: kind === "VARIANT" ? text(v.variant, 1, "Variação") : undefined,
@@ -591,6 +595,12 @@ export function InventoryPage() {
               <div className="grid gap-3 @min-[34rem]:grid-cols-2 @min-[52rem]:grid-cols-3">
                 {products.data?.items.map(p => (
                   <article key={p.id} className={`${panel} space-y-3`}>
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+                        className="h-24 w-24 rounded-lg object-contain"
+                        onError={event => { event.currentTarget.style.display = "none"; }}
+                        onLoad={event => { event.currentTarget.style.display = ""; }} />
+                    ) : null}
                     <div>
                       <p className="break-words text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                         {p.sku}
@@ -837,6 +847,7 @@ export function InventoryPage() {
           value={productForm.values.name}
           onChange={e => productForm.edit("name", e.target.value)}
         />
+        <ProductImageField value={productForm.values.imageUrl} onChange={value => productForm.edit("imageUrl", value)} />
         {productForm.values.kind === "KIT" ? (
           <>
             <Field label={`Preço de venda (${currency ?? "moeda da empresa"})`}
