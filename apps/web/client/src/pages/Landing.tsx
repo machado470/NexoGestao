@@ -25,14 +25,6 @@ import {
 
 import "./landing.css";
 
-const howSteps: ReadonlyArray<readonly [string, string]> = [
-  ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
-  ["Agenda serviço", "Organiza técnico, data e janela de execução."],
-  ["Executa O.S.", "Acompanha status, prioridade e progresso."],
-  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
-  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
-];
-
 const problems = [
   {
     icon: MessageCircle,
@@ -136,45 +128,96 @@ export default function Landing() {
               </ul>
             </div>
 
-            <figure className="hero-workflow rounded-3xl border p-4 sm:p-6">
-              <figcaption className="text-sm font-medium text-slate-600 dark:text-zinc-300">
-                Exemplo de atendimento
-              </figcaption>
-              <ol className="hero-handoff mt-5 grid grid-cols-3 gap-1 text-center sm:gap-3">
-                {[
-                  { initials: "MR", role: "Cliente", action: "Solicita o serviço" },
-                  { initials: "JP", role: "Atendimento", action: "Agenda a visita" },
-                  { initials: "RL", role: "Técnico", action: "Conclui a O.S." },
-                ].map(({ initials, role, action }) => (
-                  <li key={role} className="relative min-w-0">
-                    <span aria-hidden="true" className="hero-avatar mx-auto grid size-11 place-items-center rounded-full border text-sm font-semibold">
-                      {initials}
-                    </span>
-                    <p className="mt-2 break-words text-sm font-semibold">{role}</p>
-                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{action}</p>
-                  </li>
-                ))}
-              </ol>
-              <article className="hero-work-order mt-6 rounded-2xl border p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold">Ordem de Serviço #1847</h2>
-                  <span className="chip chip-orange">Concluída</span>
-                </div>
-                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-                  Marina Rodrigues · Manutenção · Técnico Rafael Lima
-                </p>
-                <div aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700">
-                  <div className="hero-progress-fill h-full rounded-full bg-orange-500" />
-                </div>
-                <div className="hero-receipt mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--landing-border)] pt-4 text-sm">
-                  <span className="flex items-center gap-2 font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-                    Recebimento registrado
-                  </span>
-                  <span className="font-semibold">R$ 2.450,00</span>
+            <div className="hero-stage">
+              <article data-journey="1" className="hero-card top-0 left-0 w-60">
+                <p className="label">Cliente</p>
+                <p className="title">Marina Rodrigues</p>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="chip chip-green">cliente ativo</span>
+                  <span className="chip">12 serviços</span>
                 </div>
               </article>
-            </figure>
+
+              <article data-journey="2" className="hero-card top-8 right-0 w-64">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="title text-base">Agendamento</p>
+                  <span className="chip chip-blue">Hoje</span>
+                </div>
+                <ul className="space-y-2 text-sm text-slate-600 dark:text-zinc-300">
+                  <li>09:00 • Vistoria inicial</li>
+                  <li>11:30 • Execução técnica</li>
+                  <li>15:00 • Fechamento e validação</li>
+                </ul>
+              </article>
+
+              <article data-journey="3" className="hero-card top-40 left-10 w-80">
+                <p className="title">Ordem de Serviço #1847</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
+                  <p>
+                    Status:{" "}
+                    <span className="font-medium text-orange-600 dark:text-orange-400">
+                      Em execução
+                    </span>
+                  </p>
+                  <p>Tipo: Manutenção</p>
+                  <p>Técnico: Rafael Lima</p>
+                  <p>Prioridade: Alta</p>
+                </div>
+                <div className="mt-4">
+                  <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
+                    <span>Progresso</span>
+                    <span>65%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-700">
+                    <div className="hero-progress-fill h-2 w-[65%] rounded-full bg-orange-500" />
+                  </div>
+                </div>
+              </article>
+
+              <article data-journey="4" className="hero-card top-64 right-10 w-56">
+                <p className="title">Cobrança</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
+                  R$ 2.450
+                </p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Vencimento: 14/04</p>
+                <span className="chip chip-orange mt-3">Fatura enviada</span>
+              </article>
+
+              <article data-journey="5" className="hero-card hero-card-paid top-96 left-0 w-56">
+                <p className="title">Pagamento confirmado</p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Baixa manual • há 2 min</p>
+                <p className="hero-paid-amount mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
+                  + R$ 2.450,00
+                </p>
+              </article>
+
+              <article data-journey="6" className="hero-card top-[22rem] right-0 w-60">
+                <p className="title">Timeline</p>
+                <ul className="mt-2 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
+                  <li>• OS criada</li>
+                  <li>• Técnico alocado</li>
+                  <li>• Pagamento recebido</li>
+                </ul>
+              </article>
+
+              <article data-journey="7" className="hero-card bottom-0 left-24 w-64">
+                <p className="title">Governança / SLA</p>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
+                    <p className="font-semibold text-orange-600 dark:text-orange-400">97%</p>
+                    <p className="text-slate-500 dark:text-zinc-400">SLA</p>
+                  </div>
+                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
+                    <p className="font-semibold text-orange-600 dark:text-orange-400">74</p>
+                    <p className="text-slate-500 dark:text-zinc-400">NPS</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-2">
+                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">2h12</p>
+                    <p className="text-slate-500 dark:text-zinc-400">Tempo médio</p>
+                  </div>
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
@@ -236,9 +279,9 @@ export default function Landing() {
               Como funciona
             </h2>
             <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
+              Acompanhe o serviço da Marina, da aprovação do orçamento à baixa da cobrança.
             </p>
-            <HowItWorksDemo steps={howSteps} />
+            <HowItWorksDemo />
           </div>
         </section>
 
