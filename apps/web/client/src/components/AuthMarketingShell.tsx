@@ -45,6 +45,7 @@ export function AuthMarketingShell({
               <div>
                 <button type="button" onClick={() => navigate("/")} className="flex items-center gap-3">
                   <BrandSignature
+                    animated
                     subtitle="operação centralizada de verdade"
                     className="[&>div:nth-child(2)>p:first-child]:text-slate-900 [&>div:nth-child(2)>p:last-child]:text-slate-500 dark:[&>div:nth-child(2)>p:first-child]:text-zinc-100 dark:[&>div:nth-child(2)>p:last-child]:text-zinc-400"
                   />
