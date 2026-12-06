@@ -12,6 +12,7 @@ import {
 import { PremiumHero, ConnectedEcosystem } from "./LandingPremium";
 import { UnifiedOperation } from "./UnifiedOperation";
 import { ConnectedJourney } from "./ConnectedJourney";
+import { ModularPlans } from "./ModularPlans";
 import "./landing.css";
 
 export default function Landing() {
@@ -100,36 +101,7 @@ export default function Landing() {
           </article>
         </section>
 
-        <section className="container pb-16 md:pb-20">
-          <article className="landing-card mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
-            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
-              Escolha um plano para sua operação
-            </h2>
-            <p className="mx-auto mt-3 max-w-2xl text-slate-600 dark:text-zinc-300">
-              Compare recursos e limites de clientes, agendamentos, mensagens e usuários.
-            </p>
-            <div className="mt-6 grid gap-3 text-left md:grid-cols-3">
-              {[
-                "ATENDIMENTO|Organize clientes e agenda",
-                "OPERAÇÃO|Acompanhe as ordens de serviço",
-                "FINANCEIRO|Acompanhe cobranças e recebimentos",
-              ].map(item => {
-                const [month, title] = item.split("|");
-                return (
-                  <div
-                    key={item}
-                    className="landing-card-inset rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4"
-                  >
-                    <p className="text-xs font-semibold tracking-[0.12em] text-orange-600 dark:text-orange-400">
-                      {month}
-                    </p>
-                    <p className="mt-2 font-semibold text-slate-900 dark:text-zinc-100">{title}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </article>
-        </section>
+        <ModularPlans />
 
         <CtaBanner
           title="Organize sua equipe"
