@@ -76,6 +76,65 @@ body[data-visual-context="landing"] { background-color: #f8f9fb; }
   animation: fadeUp 0.6s ease both;
 }
 
+/*
+ * Jornada da abertura (Cliente → Agendamento → O.S. → Cobrança → Pagamento).
+ * A entrada anima só `opacity` e `translate` — a propriedade individual, para
+ * não brigar com o `transform` da flutuação — e roda uma vez, em ~1 s.
+ * O estado final é o estilo estático: sem animação, os cards já aparecem
+ * completos (barra em 65%, pagamento em verde).
+ */
+.hero-card[data-journey] {
+  animation:
+    heroJourneyIn 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--journey-delay, 0ms) both,
+    floatY var(--float-duration, 7s) ease-in-out calc(var(--journey-delay, 0ms) + 1.4s) infinite;
+}
+
+.hero-card[data-journey="1"] { --journey-delay: 0ms; --float-duration: 6s; }
+.hero-card[data-journey="2"] { --journey-delay: 120ms; --float-duration: 7.5s; }
+.hero-card[data-journey="3"] { --journey-delay: 240ms; --float-duration: 8s; }
+.hero-card[data-journey="4"] { --journey-delay: 420ms; --float-duration: 6.8s; }
+.hero-card[data-journey="5"] { --journey-delay: 560ms; --float-duration: 7.5s; }
+.hero-card[data-journey="6"],
+.hero-card[data-journey="7"] { --journey-delay: 640ms; --float-duration: 6s; }
+.hero-card[data-journey="7"] { --float-duration: 8s; }
+
+.hero-progress-fill {
+  transform-origin: left center;
+  animation: heroProgress 420ms cubic-bezier(0.33, 1, 0.68, 1) 300ms both;
+}
+
+.hero-card.hero-card-paid[data-journey] {
+  border-color: rgba(16, 185, 129, 0.45);
+  animation:
+    heroJourneyIn 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--journey-delay, 0ms) both,
+    heroPaid 260ms ease-out 760ms both,
+    floatY var(--float-duration, 7s) ease-in-out calc(var(--journey-delay, 0ms) + 1.4s) infinite;
+}
+
+.hero-paid-amount {
+  animation: heroPaidAmount 260ms ease-out 760ms both;
+}
+
+@keyframes heroJourneyIn {
+  from { opacity: 0; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes heroProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes heroPaid {
+  from { border-color: var(--landing-border); }
+  to { border-color: rgba(16, 185, 129, 0.45); }
+}
+
+@keyframes heroPaidAmount {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
 .hero-card .title {
   color: var(--landing-text-primary);
   font-weight: 600;
@@ -134,10 +193,234 @@ body[data-visual-context="landing"] { background-color: #f8f9fb; }
     width: 100% !important;
     animation: fadeUp 0.6s ease both;
   }
+
+  /* Empilhados, os cards só fazem a entrada em sequência — sem flutuar. */
+  .hero-card[data-journey] {
+    animation: heroJourneyIn 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--journey-delay, 0ms) both;
+  }
+
+  .hero-card.hero-card-paid[data-journey] {
+    animation:
+      heroJourneyIn 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--journey-delay, 0ms) both,
+      heroPaid 260ms ease-out 760ms both;
+  }
 }
 
 @media (max-width: 640px) {
   .hero-stage {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------------ *
+ * Landing pública (`/`) — fundo contínuo e motion.
+ * Tudo abaixo fica sob `.landing-home`, aplicada só por <MarketingLayout
+ * variant="home">, para não alterar as demais páginas públicas.
+ * Referências: base #0B0B0D; cards #18181B (= --nx-raised escuro);
+ * rodapé #111113 (= --nx-surface escuro); linhas #26262A (= --nx-line).
+ * ------------------------------------------------------------------------ */
+
+.landing-root.landing-home {
+  --landing-card: #ffffff;
+  --landing-card-border: #e2e8f0;
+  --landing-rule: rgba(15, 23, 42, 0.1);
+  --landing-glow: rgba(240, 149, 61, 0.16);
+  --landing-glow-soft: rgba(236, 110, 47, 0.07);
+
+  background-image: none;
+}
+
+.dark .landing-root.landing-home {
+  --landing-bg: #0b0b0d;
+  --landing-surface: var(--nx-raised, #18181b);
+  --landing-border: var(--nx-line, #26262a);
+  --landing-card: var(--nx-raised, #18181b);
+  --landing-card-border: var(--nx-line, #26262a);
+  --landing-rule: rgba(255, 255, 255, 0.08);
+  --landing-glow: rgba(240, 149, 61, 0.2);
+  --landing-glow-soft: rgba(236, 110, 47, 0.08);
+
+  background-color: var(--landing-bg);
+  background-image: none;
+}
+
+/* Brilho âmbar atrás dos cards da abertura; some antes da faixa seguinte. */
+.landing-home .landing-hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.landing-home .landing-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 34% 46% at 76% 50%, var(--landing-glow), transparent 72%),
+    radial-gradient(ellipse 52% 60% at 70% 46%, var(--landing-glow-soft), transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 94%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 94%);
+}
+
+@media (max-width: 1024px) {
+  .landing-home .landing-hero::before {
+    background:
+      radial-gradient(ellipse 70% 30% at 50% 68%, var(--landing-glow), transparent 72%),
+      radial-gradient(ellipse 90% 40% at 50% 64%, var(--landing-glow-soft), transparent 78%);
+  }
+}
+
+/* Linha discreta entre trechos. */
+.landing-home .landing-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--landing-rule) 18%, var(--landing-rule) 82%, transparent);
+}
+
+/* Cards em grafite sobre a base contínua. */
+.landing-home .landing-card {
+  border-color: var(--landing-card-border);
+  background-color: var(--landing-card);
+}
+
+.dark .landing-home .landing-card .landing-card-inset {
+  border-color: var(--landing-card-border);
+  background-color: #111113;
+}
+
+/* Painel de destaque: grafite com um toque âmbar (antes azul-marinho). */
+.landing-home .landing-highlight {
+  border: 1px solid #26262a;
+  background:
+    radial-gradient(ellipse 60% 70% at 100% 0%, rgba(240, 149, 61, 0.16), transparent 62%),
+    radial-gradient(ellipse 40% 50% at 0% 100%, rgba(236, 110, 47, 0.06), transparent 70%),
+    #18181b;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+/* Cabeçalho e rodapé acompanhando a base. */
+.dark .landing-home .marketing-header {
+  background-color: rgba(11, 11, 13, 0.92);
+}
+
+.dark .landing-home .marketing-footer {
+  border-top: 1px solid #1f1f23;
+  background-color: var(--nx-surface, #111113);
+}
+
+/* Destaque do menu: sublinhado curto que entra no hover/foco e marca a rota atual. */
+.landing-home .marketing-nav a {
+  position: relative;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.landing-home .marketing-nav a::after {
+  content: "";
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.2rem;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f0953d, #ec6e2f);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+.landing-home .marketing-nav a:hover::after,
+.landing-home .marketing-nav a:focus-visible::after,
+.landing-home .marketing-nav a[aria-current="page"]::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.dark .landing-home .marketing-nav a[aria-current="page"] {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Seta dos CTAs: resposta curta no hover e no foco. */
+.landing-home .cta-arrow {
+  transition: translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-home :is(a, button):is(:hover, :focus-visible) > .cta-arrow {
+  translate: 4px 0;
+}
+
+/*
+ * Entrada por grupo (problemas e benefícios). O conteúdo é visível por
+ * padrão; o hook useRevealOnce só marca "pending" grupos abaixo da dobra,
+ * com JS e sem preferência por movimento reduzido.
+ */
+.landing-home [data-reveal="pending"] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.landing-home [data-reveal="shown"] {
+  animation: nexo-section-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Troca de estado do painel da demonstração. */
+.landing-home .demo-swap {
+  animation: nexo-section-reveal 220ms ease-out both;
+}
+
+/* Linhas de rolagem com encaixe (fluxo e passos em telas estreitas). */
+.landing-home .landing-snap-row {
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 1rem;
+  scrollbar-width: thin;
+}
+
+@media (min-width: 640px) {
+  .landing-home .landing-snap-row {
+    scroll-padding-inline: 1.5rem;
+  }
+}
+
+.landing-home .landing-snap-row > :not(ol),
+.landing-home .landing-snap-row > ol > li {
+  scroll-snap-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card,
+  .hero-card[data-journey],
+  .hero-card.hero-card-paid[data-journey],
+  .hero-progress-fill,
+  .hero-paid-amount,
+  .landing-home [data-reveal],
+  .landing-home .demo-swap {
+    animation: none !important;
+  }
+
+  .landing-home [data-reveal="pending"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .landing-home .cta-arrow,
+  .landing-home .marketing-nav a,
+  .landing-home .marketing-nav a::after {
+    transition: none !important;
+  }
+
+  .landing-home .landing-snap-row {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  .landing-home [data-reveal="pending"] {
+    opacity: 1;
+    transform: none;
   }
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowRight,
@@ -18,11 +19,12 @@ import {
 } from "lucide-react";
 
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { useRevealOnce } from "@/hooks/useRevealOnce";
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { HowItWorksDemo } from "@/components/marketing/HowItWorksDemo";
 import {
   CtaBanner,
   FeatureIcon,
-  StepNumber,
   brandGradientText,
   marketingPrimaryButton,
   marketingSecondaryButton,
@@ -44,7 +46,7 @@ const flowItems = [
   { icon: Shield, title: "Governança", subtitle: "SLA, NPS e controle" },
 ];
 
-const howSteps = [
+const howSteps: ReadonlyArray<readonly [string, string]> = [
   ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
   ["Agenda serviço", "Organiza técnico, data e janela de execução."],
   ["Executa O.S.", "Acompanha status, prioridade e progresso."],
@@ -94,8 +96,15 @@ const benefits = [
   ],
 ];
 
+/** Card grafite sobre a base contínua (cores finais em landing.css). */
+const landingCard =
+  "landing-card rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900";
+
 export default function Landing() {
   const [, navigate] = useLocation();
+  const [selectedFlow, setSelectedFlow] = useState<string | null>(null);
+  const problemsRef = useRevealOnce<HTMLDivElement>();
+  const benefitsRef = useRevealOnce<HTMLDivElement>();
   usePageMeta({
     title: "NexoGestão | Plataforma operacional para empresas de serviço",
     description:
@@ -103,11 +112,11 @@ export default function Landing() {
   });
 
   return (
-    <MarketingLayout>
+    <MarketingLayout variant="home">
       <div>
-        <section className="container py-14 md:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
-            <div className="animate-fade-up">
+        <section className="landing-hero">
+          <div className="container grid items-center gap-10 py-14 md:py-20 lg:grid-cols-2">
+            <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 dark:border-orange-800 bg-white/80 dark:bg-zinc-900/80 px-3 py-1 text-xs font-semibold tracking-[0.12em] text-slate-700 dark:text-zinc-200">
                 <span className="h-2 w-2 rounded-full bg-orange-500" />{" "}
                 GESTÃO PARA EMPRESAS DE SERVIÇO
@@ -129,7 +138,7 @@ export default function Landing() {
                   onClick={() => navigate("/register")}
                   className={marketingPrimaryButton}
                 >
-                  Começar avaliação <ArrowRight className="size-4" />
+                  Começar avaliação <ArrowRight className="cta-arrow size-4" aria-hidden="true" />
                 </button>
                 <a
                   href="#fluxo"
@@ -150,7 +159,7 @@ export default function Landing() {
             </div>
 
             <div className="hero-stage">
-              <article className="hero-card float-a top-0 left-0 w-60">
+              <article data-journey="1" className="hero-card top-0 left-0 w-60">
                 <p className="label">Cliente</p>
                 <p className="title">Marina Rodrigues</p>
                 <div className="mt-3 flex items-center justify-between">
@@ -159,7 +168,7 @@ export default function Landing() {
                 </div>
               </article>
 
-              <article className="hero-card float-b top-8 right-0 w-64">
+              <article data-journey="2" className="hero-card top-8 right-0 w-64">
                 <div className="mb-3 flex items-center justify-between">
                   <p className="title text-base">Agendamento</p>
                   <span className="chip chip-blue">Hoje</span>
@@ -171,7 +180,7 @@ export default function Landing() {
                 </ul>
               </article>
 
-              <article className="hero-card float-c top-40 left-10 w-80">
+              <article data-journey="3" className="hero-card top-40 left-10 w-80">
                 <p className="title">Ordem de Serviço #1847</p>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
                   <p>
@@ -190,12 +199,12 @@ export default function Landing() {
                     <span>65%</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-700">
-                    <div className="h-2 w-[65%] rounded-full bg-orange-500" />
+                    <div className="hero-progress-fill h-2 w-[65%] rounded-full bg-orange-500" />
                   </div>
                 </div>
               </article>
 
-              <article className="hero-card float-d top-64 right-10 w-56">
+              <article data-journey="4" className="hero-card top-64 right-10 w-56">
                 <p className="title">Cobrança</p>
                 <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
                   R$ 2.450
@@ -204,15 +213,15 @@ export default function Landing() {
                 <span className="chip chip-orange mt-3">Fatura enviada</span>
               </article>
 
-              <article className="hero-card float-b top-96 left-0 w-56">
+              <article data-journey="5" className="hero-card hero-card-paid top-96 left-0 w-56">
                 <p className="title">Pagamento confirmado</p>
                 <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">PIX • há 2 min</p>
-                <p className="mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
+                <p className="hero-paid-amount mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
                   + R$ 2.450,00
                 </p>
               </article>
 
-              <article className="hero-card float-a top-[22rem] right-0 w-60">
+              <article data-journey="6" className="hero-card top-[22rem] right-0 w-60">
                 <p className="title">Timeline</p>
                 <ul className="mt-2 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
                   <li>• OS criada</li>
@@ -221,7 +230,7 @@ export default function Landing() {
                 </ul>
               </article>
 
-              <article className="hero-card float-c bottom-0 left-24 w-64">
+              <article data-journey="7" className="hero-card bottom-0 left-24 w-64">
                 <p className="title">Governança / SLA</p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
                   <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
@@ -242,8 +251,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="border-y border-[var(--border-subtle)] bg-white/70 dark:bg-zinc-900/70 py-10">
-          <div className="container grid gap-6 text-center md:grid-cols-3">
+        <section className="container">
+          <div aria-hidden="true" className="landing-rule" />
+          <div className="grid gap-6 py-10 text-center md:grid-cols-3">
             {[
               ["UM SÓ LUGAR", "Do contato ao pagamento"],
               ["HISTÓRICO COMPLETO", "Cada etapa registrada"],
@@ -259,6 +269,7 @@ export default function Landing() {
               </div>
             ))}
           </div>
+          <div aria-hidden="true" className="landing-rule" />
         </section>
 
         <section className="container py-16 md:py-20">
@@ -268,13 +279,13 @@ export default function Landing() {
           <p className="mt-3 max-w-3xl text-slate-600 dark:text-zinc-300">
             Enquanto tenta manter tudo junto, informações críticas se perdem.
           </p>
-          <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div ref={problemsRef} className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {problems.map(problem => {
               const Icon = problem.icon;
               return (
                 <article
                   key={problem.title}
-                  className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
+                  className={`${landingCard} p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]`}
                 >
                   <div className="mb-4">
                     <FeatureIcon>
@@ -291,124 +302,77 @@ export default function Landing() {
           </div>
         </section>
 
-        <section
-          id="fluxo"
-          className="border-y border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20"
-        >
-          <div className="container">
+        <section id="fluxo" className="container scroll-mt-20 lg:scroll-mt-24">
+          <div aria-hidden="true" className="landing-rule" />
+          <div className="py-16 md:py-20">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
               O fluxo completo em um único lugar
             </h2>
-            <div className="mt-8 overflow-x-auto pb-2">
-              <div className="flex min-w-max items-stretch gap-3 pr-2">
+            <div className="landing-snap-row -mx-4 mt-8 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 xl:mx-0 xl:overflow-visible xl:px-0 xl:pb-0">
+              <ol className="flex w-max items-stretch gap-3 xl:grid xl:w-auto xl:grid-cols-7">
                 {flowItems.map((item, index) => {
                   const Icon = item.icon;
+                  const selected = selectedFlow === item.title;
                   return (
-                    <article
-                      key={item.title}
-                      className="w-52 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-4"
-                    >
-                      <FeatureIcon>
-                        <Icon className="size-4" />
-                      </FeatureIcon>
-                      <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                        {item.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">
-                        {item.subtitle}
-                      </p>
-                      {index < flowItems.length - 1 ? (
-                        <ArrowRight className="mt-3 size-3 text-slate-400 dark:text-zinc-500" />
-                      ) : null}
-                    </article>
+                    <li key={item.title} className="flex w-52 shrink-0 xl:w-auto">
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedFlow(selected ? null : item.title)}
+                        className={`flex w-full flex-col items-start rounded-2xl border p-4 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
+                          selected
+                            ? "border-orange-400 bg-orange-50/70 dark:border-orange-500/60 dark:bg-[#1d1712]"
+                            : "border-slate-200 bg-white hover:border-orange-200 dark:border-[#26262a] dark:bg-[#18181b] dark:hover:border-zinc-600"
+                        }`}
+                      >
+                        <FeatureIcon>
+                          <Icon className="size-4" />
+                        </FeatureIcon>
+                        <span className="mt-3 block text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                          {item.title}
+                        </span>
+                        <span className="mt-1 block text-xs text-slate-600 dark:text-zinc-300">
+                          {item.subtitle}
+                        </span>
+                        {index < flowItems.length - 1 ? (
+                          <span aria-hidden="true" className="mt-auto pt-3">
+                            <ArrowRight
+                              className={`size-3 transition-colors ${selected ? "text-orange-500" : "text-slate-400 dark:text-zinc-500"}`}
+                            />
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
                   );
                 })}
-              </div>
+              </ol>
             </div>
           </div>
         </section>
 
-        <section className="container py-16 md:py-20">
-          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-            Como funciona
-          </h2>
-          <p className="mt-3 text-slate-600 dark:text-zinc-300">
-            Cinco passos. Sem complicação. Sua operação flui.
-          </p>
-          <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-            {howSteps.map(([title, text], index) => (
-              <article
-                key={title}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
-              >
-                <StepNumber value={index + 1} />
-                <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
-                  {title}
-                </h3>
-                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{text}</p>
-              </article>
-            ))}
+        <section className="container">
+          <div aria-hidden="true" className="landing-rule" />
+          <div className="py-16 md:py-20">
+            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
+              Como funciona
+            </h2>
+            <p className="mt-3 text-slate-600 dark:text-zinc-300">
+              Cinco passos. Sem complicação. Sua operação flui.
+            </p>
+            <HowItWorksDemo steps={howSteps} />
           </div>
-        </section>
-
-        <section className="container pb-16 md:pb-20">
-          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-8">
-            <div className="border-b border-slate-200 dark:border-zinc-700 pb-5">
-              <h3 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">
-                Marina Rodrigues — OS #1847
-              </h3>
-              <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
-                Manutenção preventiva • 08/04/2026 • 09:00
-              </p>
-            </div>
-            <div className="mt-5 grid gap-4 md:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500 dark:text-zinc-400">STATUS</p>
-                <p className="mt-1 text-lg font-semibold text-blue-600 dark:text-blue-400">
-                  Em execução
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500 dark:text-zinc-400">COBRANÇA</p>
-                <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
-                  R$ 2.450 • enviada
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500 dark:text-zinc-400">PAGAMENTO</p>
-                <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-                  PIX confirmado
-                </p>
-              </div>
-            </div>
-            <div className="mt-6 rounded-2xl border border-orange-100 dark:border-orange-900 bg-orange-50/50 dark:bg-orange-950/40 p-5">
-              <p className="mb-4 text-sm font-semibold text-orange-700 dark:text-orange-200">
-                Timeline operacional
-              </p>
-              <div className="space-y-3 text-sm text-slate-700 dark:text-zinc-200">
-                <p>• Ordem criada</p>
-                <p>• Técnico alocado</p>
-                <p>• Chegada no local</p>
-                <p>• Execução completa</p>
-                <p>• Pagamento recebido</p>
-              </div>
-            </div>
-          </article>
         </section>
 
         <section className="container pb-16 md:pb-20">
           <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
             Benefícios reais. Visíveis todos os dias.
           </h2>
-          <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div ref={benefitsRef} className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {benefits.map(([title, text], i) => {
               const icons = [Target, BarChart3, HandCoins, TrendingUp];
               const Icon = icons[i];
               return (
-                <article
-                  key={title}
-                  className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
-                >
+                <article key={title} className={`${landingCard} p-5`}>
                   <FeatureIcon>
                     <Icon className="size-5" />
                   </FeatureIcon>
@@ -423,13 +387,13 @@ export default function Landing() {
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <article className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-black p-8 text-white ring-1 ring-transparent dark:ring-zinc-800 shadow-[0_20px_50px_rgba(2,6,23,0.45)] md:p-10">
+          <article className="landing-highlight rounded-3xl p-8 text-white md:p-10">
             <div className="grid gap-8 lg:grid-cols-2">
               <div>
                 <h2 className="text-3xl font-semibold md:text-4xl">
                   Não é só gestão. É operação estruturada.
                 </h2>
-                <p className="mt-4 text-slate-300">
+                <p className="mt-4 text-zinc-300">
                   O NexoGestão não só guarda dados: ele organiza o fluxo real da
                   operação, do primeiro atendimento até os indicadores da gestão.
                 </p>
@@ -441,7 +405,7 @@ export default function Landing() {
                   ].map(line => (
                     <div
                       key={line}
-                      className="flex items-start gap-2 text-sm text-slate-200"
+                      className="flex items-start gap-2 text-sm text-zinc-200"
                     >
                       <CheckCircle2 className="mt-0.5 size-4 text-emerald-400" />
                       {line}
@@ -457,10 +421,10 @@ export default function Landing() {
                 ].map(([card, text]) => (
                   <div
                     key={card}
-                    className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur"
+                    className="rounded-2xl border border-white/10 bg-white/[0.04] p-4"
                   >
                     <p className="font-semibold">{card}</p>
-                    <p className="mt-1 text-sm text-slate-300">{text}</p>
+                    <p className="mt-1 text-sm text-zinc-300">{text}</p>
                   </div>
                 ))}
               </div>
@@ -469,7 +433,7 @@ export default function Landing() {
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <article className="mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
+          <article className="landing-card mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
               Comece simples. Evolua rápido.
             </h2>
@@ -487,7 +451,7 @@ export default function Landing() {
                 return (
                   <div
                     key={item}
-                    className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4"
+                    className="landing-card-inset rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4"
                   >
                     <p className="text-xs font-semibold tracking-[0.12em] text-orange-600 dark:text-orange-400">
                       {month}
