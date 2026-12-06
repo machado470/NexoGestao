@@ -1,14 +1,10 @@
 import { useLocation } from "wouter";
 import {
-  ArrowRight,
   BarChart3,
   CheckCircle2,
-  FileSpreadsheet,
   HandCoins,
-  MessageCircle,
   Target,
   TrendingUp,
-  Wrench,
 } from "lucide-react";
 
 import { usePageMeta } from "@/hooks/usePageMeta";
@@ -18,11 +14,9 @@ import { HowItWorksDemo } from "@/components/marketing/HowItWorksDemo";
 import {
   CtaBanner,
   FeatureIcon,
-  brandGradientText,
-  marketingPrimaryButton,
-  marketingSecondaryButton,
 } from "@/components/marketing/MarketingUI";
 
+import { PremiumHero, ConnectedEcosystem } from "./LandingPremium";
 import "./landing.css";
 
 const howSteps: ReadonlyArray<readonly [string, string]> = [
@@ -31,29 +25,6 @@ const howSteps: ReadonlyArray<readonly [string, string]> = [
   ["Executa O.S.", "Acompanha status, prioridade e progresso."],
   ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
   ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
-];
-
-const problems = [
-  {
-    icon: MessageCircle,
-    title: "Mensagens no WhatsApp",
-    text: "Atendimento e decisão ficam em conversas perdidas e sem histórico operacional.",
-  },
-  {
-    icon: FileSpreadsheet,
-    title: "Planilhas desorganizadas",
-    text: "Dados críticos ficam espalhados, duplicados e difíceis de confiar.",
-  },
-  {
-    icon: Wrench,
-    title: "Operação no improviso",
-    text: "Sem fluxo claro, prazos estouram e a execução perde consistência.",
-  },
-  {
-    icon: HandCoins,
-    title: "Cobrança esquecida",
-    text: "Serviço executado sem cobrança no tempo certo vira perda de caixa.",
-  },
 ];
 
 const benefits = [
@@ -81,7 +52,6 @@ const landingCard =
 
 export default function Landing() {
   const [, navigate] = useLocation();
-  const problemsRef = useRevealOnce<HTMLDivElement>();
   const benefitsRef = useRevealOnce<HTMLDivElement>();
   usePageMeta({
     title: "NexoGestão | Plataforma operacional para empresas de serviço",
@@ -92,142 +62,7 @@ export default function Landing() {
   return (
     <MarketingLayout variant="home">
       <div>
-        <section className="landing-hero">
-          <div className="container grid items-center gap-10 py-14 md:py-20 lg:grid-cols-2">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 dark:border-orange-800 bg-white/80 dark:bg-zinc-900/80 px-3 py-1 text-xs font-semibold tracking-[0.12em] text-slate-700 dark:text-zinc-200">
-                <span className="h-2 w-2 rounded-full bg-orange-500" />{" "}
-                GESTÃO PARA EMPRESAS DE SERVIÇO
-              </div>
-              <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight text-slate-900 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
-                Tudo conectado.
-                <span className={`block ${brandGradientText}`}>
-                  Tudo sob controle.
-                </span>
-              </h1>
-              <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-zinc-300">
-                Cliente, agenda, ordem de serviço, cobrança e pagamento no mesmo
-                fluxo. Sem planilha solta, sem conversa perdida, sem improviso.
-              </p>
-
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => navigate("/register")}
-                  className={marketingPrimaryButton}
-                >
-                  Começar avaliação <ArrowRight className="cta-arrow size-4" aria-hidden="true" />
-                </button>
-                <a
-                  href="#fluxo"
-                  className={marketingSecondaryButton}
-                >
-                  Ver como funciona
-                </a>
-              </div>
-
-              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-slate-600 dark:text-zinc-300">
-                {["Avaliação sem cartão", "Configuração em minutos", "Seus dados protegidos"].map(item => (
-                  <li key={item} className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-orange-500" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="hero-stage">
-              <article data-journey="1" className="hero-card top-0 left-0 w-60">
-                <p className="label">Cliente</p>
-                <p className="title">Marina Rodrigues</p>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="chip chip-green">cliente ativo</span>
-                  <span className="chip">12 serviços</span>
-                </div>
-              </article>
-
-              <article data-journey="2" className="hero-card top-8 right-0 w-64">
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="title text-base">Agendamento</p>
-                  <span className="chip chip-blue">Hoje</span>
-                </div>
-                <ul className="space-y-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <li>09:00 • Vistoria inicial</li>
-                  <li>11:30 • Execução técnica</li>
-                  <li>15:00 • Fechamento e validação</li>
-                </ul>
-              </article>
-
-              <article data-journey="3" className="hero-card top-40 left-10 w-80">
-                <p className="title">Ordem de Serviço #1847</p>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <p>
-                    Status:{" "}
-                    <span className="font-medium text-orange-600 dark:text-orange-400">
-                      Em execução
-                    </span>
-                  </p>
-                  <p>Tipo: Manutenção</p>
-                  <p>Técnico: Rafael Lima</p>
-                  <p>Prioridade: Alta</p>
-                </div>
-                <div className="mt-4">
-                  <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
-                    <span>Progresso</span>
-                    <span>65%</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-700">
-                    <div className="hero-progress-fill h-2 w-[65%] rounded-full bg-orange-500" />
-                  </div>
-                </div>
-              </article>
-
-              <article data-journey="4" className="hero-card top-64 right-10 w-56">
-                <p className="title">Cobrança</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
-                  R$ 2.450
-                </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Vencimento: 14/04</p>
-                <span className="chip chip-orange mt-3">Fatura enviada</span>
-              </article>
-
-              <article data-journey="5" className="hero-card hero-card-paid top-96 left-0 w-56">
-                <p className="title">Pagamento confirmado</p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Baixa manual • há 2 min</p>
-                <p className="hero-paid-amount mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
-                  + R$ 2.450,00
-                </p>
-              </article>
-
-              <article data-journey="6" className="hero-card top-[22rem] right-0 w-60">
-                <p className="title">Timeline</p>
-                <ul className="mt-2 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <li>• OS criada</li>
-                  <li>• Técnico alocado</li>
-                  <li>• Pagamento recebido</li>
-                </ul>
-              </article>
-
-              <article data-journey="7" className="hero-card bottom-0 left-24 w-64">
-                <p className="title">Governança / SLA</p>
-                <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
-                    <p className="font-semibold text-orange-600 dark:text-orange-400">97%</p>
-                    <p className="text-slate-500 dark:text-zinc-400">SLA</p>
-                  </div>
-                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
-                    <p className="font-semibold text-orange-600 dark:text-orange-400">74</p>
-                    <p className="text-slate-500 dark:text-zinc-400">NPS</p>
-                  </div>
-                  <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-2">
-                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">2h12</p>
-                    <p className="text-slate-500 dark:text-zinc-400">Tempo médio</p>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
+        <PremiumHero onStart={() => navigate("/register")} />
 
         <section className="container">
           <div aria-hidden="true" className="landing-rule" />
@@ -250,35 +85,7 @@ export default function Landing() {
           <div aria-hidden="true" className="landing-rule" />
         </section>
 
-        <section className="container py-16 md:py-20">
-          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-            Sua operação está espalhada — e você sabe disso.
-          </h2>
-          <p className="mt-3 max-w-3xl text-slate-600 dark:text-zinc-300">
-            Enquanto tenta manter tudo junto, informações críticas se perdem.
-          </p>
-          <div ref={problemsRef} className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {problems.map(problem => {
-              const Icon = problem.icon;
-              return (
-                <article
-                  key={problem.title}
-                  className={`${landingCard} p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]`}
-                >
-                  <div className="mb-4">
-                    <FeatureIcon>
-                      <Icon className="size-5" />
-                    </FeatureIcon>
-                  </div>
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">
-                    {problem.title}
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{problem.text}</p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <ConnectedEcosystem />
 
         <section id="fluxo" className="container scroll-mt-20 lg:scroll-mt-24">
           <div aria-hidden="true" className="landing-rule" />
