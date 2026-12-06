@@ -19,13 +19,14 @@ import {
 
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { NexoSymbol } from "@/components/NexoSymbol";
 
 import "./landing.css";
 
 const flowItems = [
   { icon: Users, title: "Cliente", subtitle: "Cadastro centralizado" },
   { icon: Calendar, title: "Agendamento", subtitle: "Agenda com prioridade" },
-  { icon: Wrench, title: "Ordem Serviço", subtitle: "Execução monitorada" },
+  { icon: Wrench, title: "Ordem de serviço", subtitle: "Execução monitorada" },
   {
     icon: CircleDollarSign,
     title: "Cobrança",
@@ -102,21 +103,24 @@ export default function Landing() {
             <div className="animate-fade-up">
               <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 dark:border-orange-800 bg-white/80 dark:bg-zinc-900/80 px-3 py-1 text-xs font-semibold tracking-[0.12em] text-slate-700 dark:text-zinc-200">
                 <span className="h-2 w-2 rounded-full bg-orange-500" />{" "}
-                PLATAFORMA OPERACIONAL
+                GESTÃO PARA EMPRESAS DE SERVIÇO
               </div>
-              <h1 className="mt-5 text-4xl font-semibold leading-tight text-slate-900 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
-                Pare de operar no improviso.
+              <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight text-slate-900 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
+                Tudo conectado.
+                <span className="block bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] bg-clip-text text-transparent">
+                  Tudo sob controle.
+                </span>
               </h1>
               <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-zinc-300">
-                Organize atendimento, execução, cobrança e controle em um fluxo
-                único.
+                Cliente, agenda, ordem de serviço, cobrança e pagamento no mesmo
+                fluxo. Sem planilha solta, sem conversa perdida, sem improviso.
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => navigate("/register")}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(249,115,22,0.35)] transition hover:bg-orange-600"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(236,110,47,0.35)] transition hover:brightness-110"
                 >
                   Começar avaliação <ArrowRight className="size-4" />
                 </button>
@@ -128,21 +132,14 @@ export default function Landing() {
                 </a>
               </div>
 
-              <div className="mt-8 flex items-center gap-4">
-                <div className="flex -space-x-3">
-                  {["A", "B", "C", "D"].map(i => (
-                    <div
-                      key={i}
-                      className="grid h-10 w-10 place-content-center rounded-full border-2 border-[#f8f9fb] dark:border-zinc-950 bg-gradient-to-br from-slate-200 dark:from-zinc-800 to-slate-300 text-xs font-bold text-slate-600 dark:text-zinc-300"
-                    >
-                      {i}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-sm font-medium text-slate-600 dark:text-zinc-300">
-                  Usado por +320 empresas de serviço
-                </p>
-              </div>
+              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-slate-600 dark:text-zinc-300">
+                {["Avaliação sem cartão", "Configuração em minutos", "Seus dados protegidos"].map(item => (
+                  <li key={item} className="flex items-center gap-2">
+                    <CheckCircle2 className="size-4 text-orange-500" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="hero-stage">
@@ -172,7 +169,7 @@ export default function Landing() {
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
                   <p>
                     Status:{" "}
-                    <span className="font-medium text-violet-600 dark:text-violet-400">
+                    <span className="font-medium text-orange-600 dark:text-orange-400">
                       Em execução
                     </span>
                   </p>
@@ -220,12 +217,12 @@ export default function Landing() {
               <article className="hero-card float-c bottom-0 left-24 w-64">
                 <p className="title">Governança / SLA</p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950 p-2">
-                    <p className="font-semibold text-violet-600 dark:text-violet-400">97%</p>
+                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
+                    <p className="font-semibold text-orange-600 dark:text-orange-400">97%</p>
                     <p className="text-slate-500 dark:text-zinc-400">SLA</p>
                   </div>
-                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950 p-2">
-                    <p className="font-semibold text-violet-600 dark:text-violet-400">74</p>
+                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
+                    <p className="font-semibold text-orange-600 dark:text-orange-400">74</p>
                     <p className="text-slate-500 dark:text-zinc-400">NPS</p>
                   </div>
                   <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-2">
@@ -241,15 +238,15 @@ export default function Landing() {
         <section className="border-y border-[var(--border-subtle)] bg-white/70 dark:bg-zinc-900/70 py-10">
           <div className="container grid gap-6 text-center md:grid-cols-3">
             {[
-              ["O.S. PROCESSADAS", "1.2M+"],
-              ["VALOR EM COBRANÇAS", "R$ 450M+"],
-              ["EXECUÇÃO NO PRAZO", "94%"],
+              ["UM SÓ LUGAR", "Do contato ao pagamento"],
+              ["HISTÓRICO COMPLETO", "Cada etapa registrada"],
+              ["COBRANÇA EM DIA", "Nasce do serviço feito"],
             ].map(([label, value]) => (
               <div key={label}>
-                <p className="text-xs font-semibold tracking-[0.14em] text-slate-500 dark:text-zinc-400">
+                <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">
                   {label}
                 </p>
-                <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-zinc-100">
+                <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
                   {value}
                 </p>
               </div>
@@ -335,7 +332,7 @@ export default function Landing() {
                 key={title}
                 className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
               >
-                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 font-semibold text-white">
+                <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#F3A043] to-[#EA6A2C] font-semibold text-white">
                   {index + 1}
                 </div>
                 <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
@@ -377,8 +374,8 @@ export default function Landing() {
                 </p>
               </div>
             </div>
-            <div className="mt-6 rounded-2xl border border-violet-100 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/50 p-5">
-              <p className="mb-4 text-sm font-semibold text-violet-700 dark:text-violet-200">
+            <div className="mt-6 rounded-2xl border border-orange-100 dark:border-orange-900 bg-orange-50/50 dark:bg-orange-950/40 p-5">
+              <p className="mb-4 text-sm font-semibold text-orange-700 dark:text-orange-200">
                 Timeline operacional
               </p>
               <div className="space-y-3 text-sm text-slate-700 dark:text-zinc-200">
@@ -426,14 +423,14 @@ export default function Landing() {
                   Não é só gestão. É operação estruturada.
                 </h2>
                 <p className="mt-4 text-slate-300">
-                  O sistema não só guarda dados, organiza fluxo operacional real
-                  do primeiro atendimento até a governança executiva.
+                  O NexoGestão não só guarda dados: ele organiza o fluxo real da
+                  operação, do primeiro atendimento até os indicadores da gestão.
                 </p>
                 <div className="mt-6 space-y-3">
                   {[
-                    "fluxo real cliente → agendamento → execução → cobrança → pagamento",
-                    "controle total com timeline, status, SLA e governança",
-                    "sem integração macarrônica",
+                    "Cliente → agendamento → execução → cobrança → pagamento",
+                    "Controle com timeline, status, SLA e governança",
+                    "Tudo num sistema só, sem gambiarra entre ferramentas",
                   ].map(line => (
                     <div
                       key={line}
@@ -447,19 +444,16 @@ export default function Landing() {
               </div>
               <div className="grid gap-3">
                 {[
-                  "Operação + Dados",
-                  "Velocidade Operacional",
-                  "Escala Sem Improviso",
-                ].map(card => (
+                  ["Operação e dados juntos", "Os painéis mostram o que está acontecendo, não o que alguém lembrou de anotar."],
+                  ["Mais velocidade", "Menos tempo procurando informação, mais tempo atendendo."],
+                  ["Crescer sem improviso", "Processos claros que continuam funcionando com mais clientes e equipe."],
+                ].map(([card, text]) => (
                   <div
                     key={card}
-                    className="rounded-2xl border border-white/10 bg-white/5 dark:bg-zinc-900/5 p-4 backdrop-blur"
+                    className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur"
                   >
                     <p className="font-semibold">{card}</p>
-                    <p className="mt-1 text-sm text-slate-300">
-                      Painéis conectados com execução real, menos ruído e mais
-                      decisão.
-                    </p>
+                    <p className="mt-1 text-sm text-slate-300">{text}</p>
                   </div>
                 ))}
               </div>
@@ -478,9 +472,9 @@ export default function Landing() {
             </p>
             <div className="mt-6 grid gap-3 text-left md:grid-cols-3">
               {[
-                "MONTH 1|Início rápido",
-                "MONTH 3|Operação estável",
-                "MONTH 6|Evolução contínua",
+                "MÊS 1|Início rápido",
+                "MÊS 3|Operação estável",
+                "MÊS 6|Evolução contínua",
               ].map(item => {
                 const [month, title] = item.split("|");
                 return (
@@ -499,31 +493,39 @@ export default function Landing() {
           </article>
         </section>
 
-        <section className="border-y border-[var(--border-subtle)] bg-white dark:bg-zinc-900 py-16 text-center md:py-20">
-          <div className="container">
-            <h2 className="mx-auto max-w-4xl text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
-              Ou você organiza sua operação… ou continua no improviso.
-            </h2>
-            <p className="mx-auto mt-5 max-w-3xl text-slate-600 dark:text-zinc-300">
-              Sem fluxo operacional único, sua equipe se perde, o cliente sente,
-              a cobrança atrasa e o crescimento trava. Com o NexoGestão,
-              atendimento, execução, cobrança e controle trabalham na mesma
-              direção.
-            </p>
-            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => navigate("/register")}
-                className="rounded-xl bg-orange-500 px-6 py-3 font-semibold text-white shadow-[0_12px_28px_rgba(249,115,22,0.35)] transition hover:bg-orange-600"
-              >
-                Começar avaliação
-              </button>
-              <a
-                href="#fluxo"
-                className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
-              >
-                Ver como funciona
-              </a>
+        <section className="container pb-16 md:pb-24">
+          <div className="relative overflow-hidden rounded-[2rem] bg-[#0b0603] px-6 py-16 text-center ring-1 ring-white/5 md:py-20">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(192,85,20,0.55),transparent_60%)]"
+            />
+            <div className="relative">
+              <NexoSymbol animated className="mx-auto h-16 w-20 md:h-20 md:w-24" />
+              <h2 className="mx-auto mt-8 max-w-3xl text-3xl font-semibold leading-tight text-white md:text-5xl">
+                Ou você organiza sua operação…
+                <span className="block bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] bg-clip-text text-transparent">
+                  ou continua no improviso.
+                </span>
+              </h2>
+              <p className="mx-auto mt-5 max-w-2xl text-zinc-300">
+                Com o NexoGestão, atendimento, execução, cobrança e controle
+                trabalham na mesma direção.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => navigate("/register")}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-7 py-3 font-semibold text-white shadow-[0_12px_32px_rgba(236,110,47,0.45)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+                >
+                  Começar avaliação <ArrowRight className="size-4" />
+                </button>
+                <a
+                  href="#fluxo"
+                  className="inline-flex items-center justify-center rounded-full border border-orange-400/50 px-7 py-3 font-semibold text-white transition hover:bg-white/5"
+                >
+                  Ver como funciona
+                </a>
+              </div>
             </div>
           </div>
         </section>
