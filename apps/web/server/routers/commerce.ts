@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { catalogPhotoEnabled, storeCatalogPhoto, withCatalogPhotoPreviews } from "../catalogPhotos";
-import type { TrpcContext } from "../_core/context";
 import { adminProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
@@ -95,11 +94,6 @@ function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
 }
 const photoInput = z.string().max(Math.ceil(MAX_CATALOG_PHOTO_BYTES / 3) * 4 + 32).optional();
 
-async function catalogProductPayload<T extends { photo?: string; imageUrl?: string | null }>(ctx: TrpcContext, input: T) {
-  const { photo, ...payload } = input;
-  return photo ? { ...payload, imageUrl: await storeCatalogPhoto(ctx, photo) } : payload;
-}
-
 export const commerceRouter = router({
   catalogPhotoEnabled: adminProcedure.query(() => catalogPhotoEnabled()),
   products: adminProcedure
@@ -119,11 +113,11 @@ export const commerceRouter = router({
     }),
   createProduct: adminProcedure
     .input(productInput.extend({ photo: photoInput }))
-    .mutation(async ({ ctx, input }) =>
-      productSchema.parse(await write(ctx, "products", await catalogProductPayload(ctx, input)))
+    .mutation(async ({ ctx, input: { photo, ...input } }) =>
+      productSchema.parse(await write(ctx, "products", { ...input, imageUrl: photo ? await storeCatalogPhoto(ctx, photo) : input.imageUrl }))
     ),
-  createKit: adminProcedure.input(kitInput.extend({ photo: photoInput })).mutation(async ({ ctx, input }) =>
-    productSchema.parse(await write(ctx, "kits", await catalogProductPayload(ctx, input)))
+  createKit: adminProcedure.input(kitInput.extend({ photo: photoInput })).mutation(async ({ ctx, input: { photo, ...input } }) =>
+    productSchema.parse(await write(ctx, "kits", { ...input, imageUrl: photo ? await storeCatalogPhoto(ctx, photo) : input.imageUrl }))
   ),
   withdrawKit: adminProcedure.input(kitWithdrawalInput).mutation(async ({ ctx, input: { kitId, ...input } }) =>
     z.object({ id: z.string() }).parse(await write(ctx, `kits/${encodeURIComponent(kitId)}/withdrawals`, input))
@@ -400,8 +394,8 @@ export const commerceRouter = router({
     ),
   updateProduct: adminProcedure
     .input(productUpdateInput.extend({ photo: photoInput }))
-    .mutation(async ({ ctx, input: { id, ...input } }) =>
-      productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, await catalogProductPayload(ctx, input)))
+    .mutation(async ({ ctx, input: { id, photo, ...input } }) =>
+      productSchema.parse(await write(ctx, `products/${encodeURIComponent(id)}/edit`, { ...input, imageUrl: photo ? await storeCatalogPhoto(ctx, photo) : input.imageUrl }))
     ),
   priceHistory: adminProcedure
     .input(z.object({ productId: z.string().uuid(), at: z.string().datetime().optional() }))
