@@ -147,7 +147,7 @@ export function CtaBanner({
               link={primary}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F0953D] to-[#EC6E2F] px-7 py-3 font-semibold text-white shadow-[0_12px_32px_rgba(236,110,47,0.45)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
             >
-              {primary.label} <ArrowRight className="size-4" aria-hidden="true" />
+              {primary.label} <ArrowRight className="cta-arrow size-4" aria-hidden="true" />
             </CtaAnchor>
             {secondary ? (
               <CtaAnchor

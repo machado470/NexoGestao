@@ -6,6 +6,8 @@ import { NexoSymbol } from "@/components/NexoSymbol";
 
 type MarketingLayoutProps = {
   children: ReactNode;
+  /** "home" aplica o fundo contínuo e o motion exclusivos da landing pública (`/`). */
+  variant?: "default" | "home";
 };
 
 const headerLinks = [
@@ -49,7 +51,7 @@ const institutionalNotes = [
   "Atendimento comercial e suporte institucional em dias úteis, horário BRT.",
 ];
 
-export function MarketingLayout({ children }: MarketingLayoutProps) {
+export function MarketingLayout({ children, variant = "default" }: MarketingLayoutProps) {
   const [location, navigate] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -67,7 +69,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
-    <div className="nexo-public landing-root min-h-screen">
+    <div className={`nexo-public landing-root min-h-screen${variant === "home" ? " landing-home" : ""}`}>
       <a
         href="#public-main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white dark:focus:bg-zinc-900 focus:px-4 focus:py-3 focus:text-slate-900 dark:focus:text-zinc-100 focus:outline-2 focus:outline-orange-700"
@@ -75,7 +77,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
         Pular para o conteúdo
       </a>
       <header
-        className="sticky top-0 z-50 border-b border-[var(--border-subtle)] bg-[#f8f9fb]/95 dark:bg-zinc-950/95 backdrop-blur-sm"
+        className="marketing-header sticky top-0 z-50 border-b border-[var(--border-subtle)] bg-[#f8f9fb]/95 dark:bg-zinc-950/95 backdrop-blur-sm"
         onKeyDown={event => {
           if (event.key !== "Escape" || !mobileMenuOpen) return;
           closeMobileMenu();
@@ -99,7 +101,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             />
           </button>
 
-          <nav className="hidden items-center gap-6 lg:flex" aria-label="Menu principal">
+          <nav className="marketing-nav hidden items-center gap-6 lg:flex" aria-label="Menu principal">
             {headerLinks.map(item => (
               <Link
                 key={item.label}
@@ -173,7 +175,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
         {children}
       </main>
 
-      <footer className="bg-white dark:bg-zinc-900 py-12">
+      <footer className="marketing-footer bg-white dark:bg-zinc-900 py-12">
         <div className="container">
           <div className="grid gap-8 border-b border-slate-200 dark:border-zinc-700 pb-8 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div className="space-y-4">
