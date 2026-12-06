@@ -1,58 +1,21 @@
 import { useLocation } from "wouter";
 import {
-  BarChart3,
   CheckCircle2,
-  HandCoins,
-  Target,
-  TrendingUp,
 } from "lucide-react";
 
 import { usePageMeta } from "@/hooks/usePageMeta";
-import { useRevealOnce } from "@/hooks/useRevealOnce";
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { HowItWorksDemo } from "@/components/marketing/HowItWorksDemo";
 import {
   CtaBanner,
-  FeatureIcon,
 } from "@/components/marketing/MarketingUI";
 
 import { PremiumHero, ConnectedEcosystem } from "./LandingPremium";
+import { UnifiedOperation } from "./UnifiedOperation";
+import { ConnectedJourney } from "./ConnectedJourney";
 import "./landing.css";
-
-const howSteps: ReadonlyArray<readonly [string, string]> = [
-  ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
-  ["Agenda serviço", "Organiza técnico, data e janela de execução."],
-  ["Executa O.S.", "Acompanha status, prioridade e progresso."],
-  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
-  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
-];
-
-const benefits = [
-  [
-    "Pare de perder informação",
-    "Cliente, atendimento e execução ficam no mesmo fluxo.",
-  ],
-  [
-    "Saiba o que está acontecendo",
-    "Confira o status do serviço e os eventos registrados na timeline.",
-  ],
-  [
-    "Nunca esqueça de cobrar",
-    "Cobrança nasce do serviço executado com rastreio.",
-  ],
-  [
-    "Escale com controle",
-    "Governança e indicadores sustentam crescimento sem caos.",
-  ],
-];
-
-/** Card grafite sobre a base contínua (cores finais em landing.css). */
-const landingCard =
-  "landing-card rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900";
 
 export default function Landing() {
   const [, navigate] = useLocation();
-  const benefitsRef = useRevealOnce<HTMLDivElement>();
   usePageMeta({
     title: "NexoGestão | Plataforma operacional para empresas de serviço",
     description:
@@ -87,41 +50,9 @@ export default function Landing() {
 
         <ConnectedEcosystem />
 
-        <section id="fluxo" className="container scroll-mt-20 lg:scroll-mt-24">
-          <div aria-hidden="true" className="landing-rule" />
-          <div className="py-16 md:py-20">
-            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-              Como funciona
-            </h2>
-            <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
-            </p>
-            <HowItWorksDemo steps={howSteps} />
-          </div>
-        </section>
+        <ConnectedJourney />
 
-        <section className="container pb-16 md:pb-20">
-          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-            Benefícios reais. Visíveis todos os dias.
-          </h2>
-          <div ref={benefitsRef} className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {benefits.map(([title, text], i) => {
-              const icons = [Target, BarChart3, HandCoins, TrendingUp];
-              const Icon = icons[i];
-              return (
-                <article key={title} className={`${landingCard} p-5`}>
-                  <FeatureIcon>
-                    <Icon className="size-5" />
-                  </FeatureIcon>
-                  <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
-                    {title}
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{text}</p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <UnifiedOperation />
 
         <section className="container pb-16 md:pb-20">
           <article className="landing-highlight rounded-3xl p-8 text-white md:p-10">
