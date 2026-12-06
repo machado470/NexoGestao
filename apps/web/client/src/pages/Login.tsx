@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Loader2, LockKeyhole, Mail } from "lucide-react";
 
-import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,11 +107,7 @@ function getSafeRedirectParam(): string | null {
 }
 
 export default function Login() {
-  return (
-    <ThemeProvider followSystem>
-      <LoginForm />
-    </ThemeProvider>
-  );
+  return <LoginForm />;
 }
 
 function LoginForm() {

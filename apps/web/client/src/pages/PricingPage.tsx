@@ -85,13 +85,13 @@ export default function PricingPage() {
     <MarketingLayout>
       <section className="container py-14 md:py-20">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600">
+          <p className="text-xs font-semibold tracking-[0.14em] text-orange-600 dark:text-orange-400">
             PREÇOS
           </p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900 md:text-5xl">
+          <h1 className="mt-4 text-4xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
             Planos para cada estágio da sua operação
           </h1>
-          <p className="mt-5 text-lg text-slate-600">
+          <p className="mt-5 text-lg text-slate-600 dark:text-zinc-300">
             Escolha um plano simples para começar e faça upgrade quando precisar
             de mais volume e governança.
           </p>
@@ -99,12 +99,12 @@ export default function PricingPage() {
       </section>
 
       <section className="container pb-16 md:pb-20">
-        <p className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+        <p className="mb-6 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950 p-4 text-sm text-slate-700 dark:text-zinc-200">
           {CONFIGURABLE_AUTOMATION_NOTICE}
         </p>
         {plansQuery.isLoading ? (
-          <article className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
-            <p className="text-slate-600">Carregando catálogo comercial...</p>
+          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center">
+            <p className="text-slate-600 dark:text-zinc-300">Carregando catálogo comercial...</p>
           </article>
         ) : plans.length ? (
           <div className="grid gap-5 lg:grid-cols-4">
@@ -123,8 +123,8 @@ export default function PricingPage() {
                   key={plan.name}
                   className={`rounded-3xl border p-6 ${
                     marketing.featured
-                      ? "border-orange-300 bg-orange-50/50 shadow-[0_20px_40px_rgba(249,115,22,0.2)]"
-                      : "border-slate-200 bg-white shadow-[0_12px_30px_rgba(15,23,42,0.05)]"
+                      ? "border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/50 shadow-[0_20px_40px_rgba(249,115,22,0.2)]"
+                      : "border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-[0_12px_30px_rgba(15,23,42,0.05)]"
                   }`}
                 >
                   {marketing.featured ? (
@@ -133,19 +133,19 @@ export default function PricingPage() {
                     </p>
                   ) : null}
 
-                  <h2 className="text-2xl font-semibold text-slate-900">
+                  <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
                     {plan.displayName}
                   </h2>
 
-                  <p className="mt-2 text-3xl font-semibold text-slate-900">
+                  <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-zinc-100">
                     {formatPlanPrice(plan.priceCents)}
                   </p>
 
-                  <p className="mt-2 text-sm text-slate-600">
+                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
                     {marketing.subtitle}
                   </p>
 
-                  <ul className="mt-6 space-y-3 text-sm text-slate-700">
+                  <ul className="mt-6 space-y-3 text-sm text-slate-700 dark:text-zinc-200">
                     {[...limits, ...features].map(item => (
                       <li key={item} className="flex items-start gap-2">
                         <Check className="mt-0.5 size-4 text-emerald-500" />
@@ -159,7 +159,7 @@ export default function PricingPage() {
                     className={`mt-6 inline-flex w-full justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                       marketing.featured
                         ? "bg-orange-500 text-white hover:bg-orange-600"
-                        : "border border-slate-200 bg-white text-slate-700 hover:bg-[var(--surface-base)]"
+                        : "border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-[var(--surface-base)]"
                     }`}
                   >
                     {marketing.cta}
@@ -169,11 +169,11 @@ export default function PricingPage() {
             })}
           </div>
         ) : (
-          <article className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
-            <h2 className="text-xl font-semibold text-slate-900">
+          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center">
+            <h2 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">
               Catálogo comercial indisponível
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
               Não exibimos preços ou limites locais como fallback. Tente
               novamente mais tarde.
             </p>
@@ -182,18 +182,18 @@ export default function PricingPage() {
       </section>
 
       <section className="container pb-16 md:pb-20">
-        <article className="rounded-3xl border border-slate-200 bg-white p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
-          <h2 className="text-2xl font-semibold text-slate-900">
+        <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
+          <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
             Perguntas frequentes
           </h2>
           <div className="mt-6 space-y-5">
             {faqs.map(([question, answer]) => (
               <div
                 key={question}
-                className="border-b border-slate-100 pb-4 last:border-none last:pb-0"
+                className="border-b border-slate-100 dark:border-zinc-800 pb-4 last:border-none last:pb-0"
               >
-                <h3 className="font-semibold text-slate-900">{question}</h3>
-                <p className="mt-1 text-sm text-slate-600">{answer}</p>
+                <h3 className="font-semibold text-slate-900 dark:text-zinc-100">{question}</h3>
+                <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">{answer}</p>
               </div>
             ))}
           </div>
@@ -201,11 +201,11 @@ export default function PricingPage() {
       </section>
 
       <section className="container pb-16 md:pb-20">
-        <article className="rounded-3xl border border-slate-200 bg-[var(--surface-base)] p-8 md:p-10">
-          <h2 className="text-2xl font-semibold text-slate-900">
+        <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-8 md:p-10">
+          <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">
             Transparência comercial
           </h2>
-          <ul className="mt-4 space-y-3 text-sm text-slate-600">
+          <ul className="mt-4 space-y-3 text-sm text-slate-600 dark:text-zinc-300">
             {billingNotes.map(note => (
               <li key={note}>• {note}</li>
             ))}
@@ -213,13 +213,13 @@ export default function PricingPage() {
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/contato"
-              className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white transition hover:bg-black"
+              className="inline-flex items-center justify-center rounded-xl bg-slate-900 dark:bg-zinc-100 px-6 py-3 font-semibold text-white dark:text-zinc-900 transition hover:bg-black dark:hover:bg-white"
             >
               Falar com comercial
             </Link>
             <Link
               href="/termos"
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-100"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-slate-100 dark:hover:bg-zinc-800"
             >
               Ver termos de uso
             </Link>

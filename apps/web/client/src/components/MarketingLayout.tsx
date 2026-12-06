@@ -69,12 +69,12 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
     <div className="nexo-public landing-root min-h-screen">
       <a
         href="#public-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-slate-900 focus:outline-2 focus:outline-orange-700"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white dark:focus:bg-zinc-900 focus:px-4 focus:py-3 focus:text-slate-900 dark:focus:text-zinc-100 focus:outline-2 focus:outline-orange-700"
       >
         Pular para o conteúdo
       </a>
       <header
-        className="sticky top-0 z-50 border-b border-[var(--border-subtle)] bg-[#f8f9fb]/95 backdrop-blur-sm"
+        className="sticky top-0 z-50 border-b border-[var(--border-subtle)] bg-[#f8f9fb]/95 dark:bg-zinc-950/95 backdrop-blur-sm"
         onKeyDown={event => {
           if (event.key !== "Escape" || !mobileMenuOpen) return;
           closeMobileMenu();
@@ -93,7 +93,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
           >
             <BrandSignature
               animated
-              className="[&>div:nth-child(2)>p:first-child]:text-slate-900 [&>div:nth-child(2)>p:last-child]:hidden"
+              className="[&>div:nth-child(2)>p:first-child]:text-slate-900 dark:[&>div:nth-child(2)>p:first-child]:text-zinc-100 [&>div:nth-child(2)>p:last-child]:hidden"
               subtitle=""
             />
           </button>
@@ -104,7 +104,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
                 key={item.label}
                 href={item.href}
                 aria-current={location === item.href ? "page" : undefined}
-                className={`rounded-md px-2 py-2 text-sm font-medium transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 ${location === item.href ? "bg-slate-200/65 text-slate-900" : "text-slate-600"}`}
+                className={`rounded-md px-2 py-2 text-sm font-medium transition-colors hover:text-slate-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 ${location === item.href ? "bg-slate-200/65 dark:bg-zinc-700/65 text-slate-900 dark:text-zinc-100" : "text-slate-600 dark:text-zinc-300"}`}
               >
                 {item.label}
               </Link>
@@ -112,7 +112,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
           </nav>
 
           <div className="hidden items-center gap-3 lg:flex">
-            <Link href="/login" className="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100">
+            <Link href="/login" className="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-200 transition hover:bg-slate-100 dark:hover:bg-zinc-800">
               Entrar
             </Link>
             <Link href="/register" className="rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700">
@@ -123,7 +123,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
           <button
             type="button"
             ref={mobileMenuButton}
-            className="inline-flex size-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 lg:hidden"
+            className="inline-flex size-11 items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 lg:hidden"
             onClick={() => setMobileMenuOpen(prev => !prev)}
             aria-label={mobileMenuOpen ? "Fechar menu" : "Abrir menu"}
             aria-expanded={mobileMenuOpen}
@@ -136,7 +136,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
         <div
           id="public-mobile-menu"
           hidden={!mobileMenuOpen}
-          className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-slate-200 bg-white lg:hidden"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 lg:hidden"
         >
           <nav className="container flex flex-col gap-1 py-3" aria-label="Menu mobile">
             {headerLinks.map(item => (
@@ -145,7 +145,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
                 href={item.href}
                 onClick={closeMobileMenu}
                 aria-current={location === item.href ? "page" : undefined}
-                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 aria-[current=page]:bg-slate-100 aria-[current=page]:text-slate-900"
+                className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-slate-700 dark:text-zinc-200 transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800 aria-[current=page]:bg-slate-100 aria-[current=page]:text-slate-900 dark:aria-[current=page]:bg-zinc-800 dark:aria-[current=page]:text-zinc-100"
               >
                 {item.label}
               </Link>
@@ -153,7 +153,7 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             <Link
               href="/login"
               onClick={closeMobileMenu}
-              className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700"
+              className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-slate-200 dark:border-zinc-700 px-3 text-sm font-medium text-slate-700 dark:text-zinc-200"
             >
               Entrar
             </Link>
@@ -172,13 +172,13 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
         {children}
       </main>
 
-      <footer className="bg-white py-12">
+      <footer className="bg-white dark:bg-zinc-900 py-12">
         <div className="container">
-          <div className="grid gap-8 border-b border-slate-200 pb-8 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
+          <div className="grid gap-8 border-b border-slate-200 dark:border-zinc-700 pb-8 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div className="space-y-4">
-              <p className="text-lg font-semibold text-slate-900">NexoGestão</p>
-              <p className="text-sm text-slate-600">Plataforma operacional para empresas de serviço com foco em execução, rastreabilidade e governança.</p>
-              <ul className="space-y-2 text-xs text-slate-500">
+              <p className="text-lg font-semibold text-slate-900 dark:text-zinc-100">NexoGestão</p>
+              <p className="text-sm text-slate-600 dark:text-zinc-300">Plataforma operacional para empresas de serviço com foco em execução, rastreabilidade e governança.</p>
+              <ul className="space-y-2 text-xs text-slate-500 dark:text-zinc-400">
                 {institutionalNotes.map(note => (
                   <li key={note}>• {note}</li>
                 ))}
@@ -187,11 +187,11 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
 
             {footerGroups.map(group => (
               <div key={group.title}>
-                <p className="font-semibold text-slate-900">{group.title}</p>
-                <ul className="mt-3 space-y-2 text-sm text-slate-600">
+                <p className="font-semibold text-slate-900 dark:text-zinc-100">{group.title}</p>
+                <ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
                   {group.links.map(link => (
                     <li key={link.label}>
-                      <Link href={link.href} className="transition hover:text-slate-900">
+                      <Link href={link.href} className="transition hover:text-slate-900 dark:hover:text-zinc-100">
                         {link.label}
                       </Link>
                     </li>
@@ -201,16 +201,16 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
             ))}
           </div>
 
-          <div className="mt-6 flex flex-col items-center justify-between gap-3 text-sm text-slate-500 sm:flex-row">
+          <div className="mt-6 flex flex-col items-center justify-between gap-3 text-sm text-slate-500 dark:text-zinc-400 sm:flex-row">
             <p>© {year} NexoGestão. Todos os direitos reservados.</p>
             <div className="flex items-center gap-3">
-              <a href="https://x.com" className="rounded-md p-1 transition hover:bg-slate-100" aria-label="Twitter" target="_blank" rel="noreferrer">
+              <a href="https://x.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="Twitter" target="_blank" rel="noreferrer">
                 <Twitter className="size-4" />
               </a>
-              <a href="https://instagram.com" className="rounded-md p-1 transition hover:bg-slate-100" aria-label="Instagram" target="_blank" rel="noreferrer">
+              <a href="https://instagram.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="Instagram" target="_blank" rel="noreferrer">
                 <Instagram className="size-4" />
               </a>
-              <a href="https://linkedin.com" className="rounded-md p-1 transition hover:bg-slate-100" aria-label="LinkedIn" target="_blank" rel="noreferrer">
+              <a href="https://linkedin.com" className="rounded-md p-1 transition hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label="LinkedIn" target="_blank" rel="noreferrer">
                 <Linkedin className="size-4" />
               </a>
             </div>

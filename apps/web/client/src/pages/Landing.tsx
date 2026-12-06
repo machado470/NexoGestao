@@ -100,14 +100,14 @@ export default function Landing() {
         <section className="container py-14 md:py-20">
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div className="animate-fade-up">
-              <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/80 px-3 py-1 text-xs font-semibold tracking-[0.12em] text-slate-700">
+              <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 dark:border-orange-800 bg-white/80 dark:bg-zinc-900/80 px-3 py-1 text-xs font-semibold tracking-[0.12em] text-slate-700 dark:text-zinc-200">
                 <span className="h-2 w-2 rounded-full bg-orange-500" />{" "}
                 PLATAFORMA OPERACIONAL
               </div>
-              <h1 className="mt-5 text-4xl font-semibold leading-tight text-slate-900 sm:text-5xl lg:text-6xl">
+              <h1 className="mt-5 text-4xl font-semibold leading-tight text-slate-900 dark:text-zinc-100 sm:text-5xl lg:text-6xl">
                 Pare de operar no improviso.
               </h1>
-              <p className="mt-5 max-w-xl text-lg text-slate-600">
+              <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-zinc-300">
                 Organize atendimento, execução, cobrança e controle em um fluxo
                 único.
               </p>
@@ -122,7 +122,7 @@ export default function Landing() {
                 </button>
                 <a
                   href="#fluxo"
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-[var(--surface-base)]"
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
                 >
                   Ver como funciona
                 </a>
@@ -133,13 +133,13 @@ export default function Landing() {
                   {["A", "B", "C", "D"].map(i => (
                     <div
                       key={i}
-                      className="grid h-10 w-10 place-content-center rounded-full border-2 border-[#f8f9fb] bg-gradient-to-br from-slate-200 to-slate-300 text-xs font-bold text-slate-600"
+                      className="grid h-10 w-10 place-content-center rounded-full border-2 border-[#f8f9fb] dark:border-zinc-950 bg-gradient-to-br from-slate-200 dark:from-zinc-800 to-slate-300 text-xs font-bold text-slate-600 dark:text-zinc-300"
                     >
                       {i}
                     </div>
                   ))}
                 </div>
-                <p className="text-sm font-medium text-slate-600">
+                <p className="text-sm font-medium text-slate-600 dark:text-zinc-300">
                   Usado por +320 empresas de serviço
                 </p>
               </div>
@@ -160,7 +160,7 @@ export default function Landing() {
                   <p className="title text-base">Agendamento</p>
                   <span className="chip chip-blue">Hoje</span>
                 </div>
-                <ul className="space-y-2 text-sm text-slate-600">
+                <ul className="space-y-2 text-sm text-slate-600 dark:text-zinc-300">
                   <li>09:00 • Vistoria inicial</li>
                   <li>11:30 • Execução técnica</li>
                   <li>15:00 • Fechamento e validação</li>
@@ -169,10 +169,10 @@ export default function Landing() {
 
               <article className="hero-card float-c top-40 left-10 w-80">
                 <p className="title">Ordem de Serviço #1847</p>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600">
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
                   <p>
                     Status:{" "}
-                    <span className="font-medium text-violet-600">
+                    <span className="font-medium text-violet-600 dark:text-violet-400">
                       Em execução
                     </span>
                   </p>
@@ -181,11 +181,11 @@ export default function Landing() {
                   <p>Prioridade: Alta</p>
                 </div>
                 <div className="mt-4">
-                  <div className="mb-1 flex justify-between text-xs text-slate-500">
+                  <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
                     <span>Progresso</span>
                     <span>65%</span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-200">
+                  <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-700">
                     <div className="h-2 w-[65%] rounded-full bg-orange-500" />
                   </div>
                 </div>
@@ -193,24 +193,24 @@ export default function Landing() {
 
               <article className="hero-card float-d top-64 right-10 w-56">
                 <p className="title">Cobrança</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900">
+                <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
                   R$ 2.450
                 </p>
-                <p className="mt-1 text-sm text-slate-500">Vencimento: 14/04</p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Vencimento: 14/04</p>
                 <span className="chip chip-orange mt-3">Fatura enviada</span>
               </article>
 
               <article className="hero-card float-b top-96 left-0 w-56">
                 <p className="title">Pagamento confirmado</p>
-                <p className="mt-1 text-sm text-slate-500">PIX • há 2 min</p>
-                <p className="mt-3 font-semibold text-emerald-600">
+                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">PIX • há 2 min</p>
+                <p className="mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
                   + R$ 2.450,00
                 </p>
               </article>
 
               <article className="hero-card float-a top-[22rem] right-0 w-60">
                 <p className="title">Timeline</p>
-                <ul className="mt-2 space-y-2 text-sm text-slate-600">
+                <ul className="mt-2 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
                   <li>• OS criada</li>
                   <li>• Técnico alocado</li>
                   <li>• Pagamento recebido</li>
@@ -220,17 +220,17 @@ export default function Landing() {
               <article className="hero-card float-c bottom-0 left-24 w-64">
                 <p className="title">Governança / SLA</p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                  <div className="rounded-lg bg-violet-50 p-2">
-                    <p className="font-semibold text-violet-600">97%</p>
-                    <p className="text-slate-500">SLA</p>
+                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950 p-2">
+                    <p className="font-semibold text-violet-600 dark:text-violet-400">97%</p>
+                    <p className="text-slate-500 dark:text-zinc-400">SLA</p>
                   </div>
-                  <div className="rounded-lg bg-violet-50 p-2">
-                    <p className="font-semibold text-violet-600">74</p>
-                    <p className="text-slate-500">NPS</p>
+                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950 p-2">
+                    <p className="font-semibold text-violet-600 dark:text-violet-400">74</p>
+                    <p className="text-slate-500 dark:text-zinc-400">NPS</p>
                   </div>
-                  <div className="rounded-lg bg-emerald-50 p-2">
-                    <p className="font-semibold text-emerald-600">2h12</p>
-                    <p className="text-slate-500">Tempo médio</p>
+                  <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-2">
+                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">2h12</p>
+                    <p className="text-slate-500 dark:text-zinc-400">Tempo médio</p>
                   </div>
                 </div>
               </article>
@@ -238,7 +238,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="border-y border-[var(--border-subtle)] bg-white/70 py-10">
+        <section className="border-y border-[var(--border-subtle)] bg-white/70 dark:bg-zinc-900/70 py-10">
           <div className="container grid gap-6 text-center md:grid-cols-3">
             {[
               ["O.S. PROCESSADAS", "1.2M+"],
@@ -246,10 +246,10 @@ export default function Landing() {
               ["EXECUÇÃO NO PRAZO", "94%"],
             ].map(([label, value]) => (
               <div key={label}>
-                <p className="text-xs font-semibold tracking-[0.14em] text-slate-500">
+                <p className="text-xs font-semibold tracking-[0.14em] text-slate-500 dark:text-zinc-400">
                   {label}
                 </p>
-                <p className="mt-2 text-3xl font-semibold text-slate-900">
+                <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-zinc-100">
                   {value}
                 </p>
               </div>
@@ -258,10 +258,10 @@ export default function Landing() {
         </section>
 
         <section className="container py-16 md:py-20">
-          <h2 className="text-3xl font-semibold text-slate-900 md:text-4xl">
+          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
             Sua operação está espalhada — e você sabe disso.
           </h2>
-          <p className="mt-3 max-w-3xl text-slate-600">
+          <p className="mt-3 max-w-3xl text-slate-600 dark:text-zinc-300">
             Enquanto tenta manter tudo junto, informações críticas se perdem.
           </p>
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -270,15 +270,15 @@ export default function Landing() {
               return (
                 <article
                   key={problem.title}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
+                  className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
                 >
-                  <div className="mb-4 inline-flex rounded-xl bg-slate-100 p-2.5 text-slate-700">
+                  <div className="mb-4 inline-flex rounded-xl bg-slate-100 dark:bg-zinc-800 p-2.5 text-slate-700 dark:text-zinc-200">
                     <Icon className="size-5" />
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-900">
+                  <h3 className="text-lg font-semibold text-slate-900 dark:text-zinc-100">
                     {problem.title}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600">{problem.text}</p>
+                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{problem.text}</p>
                 </article>
               );
             })}
@@ -287,10 +287,10 @@ export default function Landing() {
 
         <section
           id="fluxo"
-          className="border-y border-[var(--border-subtle)] bg-white/80 py-16 md:py-20"
+          className="border-y border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20"
         >
           <div className="container">
-            <h2 className="text-3xl font-semibold text-slate-900 md:text-4xl">
+            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
               O fluxo completo em um único lugar
             </h2>
             <div className="mt-8 overflow-x-auto pb-2">
@@ -300,19 +300,19 @@ export default function Landing() {
                   return (
                     <article
                       key={item.title}
-                      className="w-52 rounded-2xl border border-slate-200 bg-white p-4"
+                      className="w-52 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-4"
                     >
-                      <div className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-700">
+                      <div className="inline-flex rounded-lg bg-slate-100 dark:bg-zinc-800 p-2 text-slate-700 dark:text-zinc-200">
                         <Icon className="size-4" />
                       </div>
-                      <h3 className="mt-3 text-sm font-semibold text-slate-900">
+                      <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-zinc-100">
                         {item.title}
                       </h3>
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">
                         {item.subtitle}
                       </p>
                       {index < flowItems.length - 1 ? (
-                        <ArrowRight className="mt-3 size-3 text-slate-400" />
+                        <ArrowRight className="mt-3 size-3 text-slate-400 dark:text-zinc-500" />
                       ) : null}
                     </article>
                   );
@@ -323,65 +323,65 @@ export default function Landing() {
         </section>
 
         <section className="container py-16 md:py-20">
-          <h2 className="text-3xl font-semibold text-slate-900 md:text-4xl">
+          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
             Como funciona
           </h2>
-          <p className="mt-3 text-slate-600">
+          <p className="mt-3 text-slate-600 dark:text-zinc-300">
             Cinco passos. Sem complicação. Sua operação flui.
           </p>
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             {howSteps.map(([title, text], index) => (
               <article
                 key={title}
-                className="rounded-2xl border border-slate-200 bg-white p-5"
+                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
               >
                 <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 font-semibold text-white">
                   {index + 1}
                 </div>
-                <h3 className="mt-3 text-base font-semibold text-slate-900">
+                <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
                   {title}
                 </h3>
-                <p className="mt-2 text-sm text-slate-600">{text}</p>
+                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{text}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-8">
-            <div className="border-b border-slate-200 pb-5">
-              <h3 className="text-xl font-semibold text-slate-900">
+          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-8">
+            <div className="border-b border-slate-200 dark:border-zinc-700 pb-5">
+              <h3 className="text-xl font-semibold text-slate-900 dark:text-zinc-100">
                 Marina Rodrigues — OS #1847
               </h3>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
                 Manutenção preventiva • 08/04/2026 • 09:00
               </p>
             </div>
             <div className="mt-5 grid gap-4 md:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500">STATUS</p>
-                <p className="mt-1 text-lg font-semibold text-blue-600">
+              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
+                <p className="text-xs text-slate-500 dark:text-zinc-400">STATUS</p>
+                <p className="mt-1 text-lg font-semibold text-blue-600 dark:text-blue-400">
                   Em execução
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500">COBRANÇA</p>
-                <p className="mt-1 text-lg font-semibold text-slate-900">
+              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
+                <p className="text-xs text-slate-500 dark:text-zinc-400">COBRANÇA</p>
+                <p className="mt-1 text-lg font-semibold text-slate-900 dark:text-zinc-100">
                   R$ 2.450 • enviada
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-[var(--surface-base)] p-4">
-                <p className="text-xs text-slate-500">PAGAMENTO</p>
-                <p className="mt-1 text-lg font-semibold text-emerald-600">
+              <div className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4">
+                <p className="text-xs text-slate-500 dark:text-zinc-400">PAGAMENTO</p>
+                <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">
                   PIX confirmado
                 </p>
               </div>
             </div>
-            <div className="mt-6 rounded-2xl border border-violet-100 bg-violet-50/50 p-5">
-              <p className="mb-4 text-sm font-semibold text-violet-700">
+            <div className="mt-6 rounded-2xl border border-violet-100 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/50 p-5">
+              <p className="mb-4 text-sm font-semibold text-violet-700 dark:text-violet-200">
                 Timeline operacional
               </p>
-              <div className="space-y-3 text-sm text-slate-700">
+              <div className="space-y-3 text-sm text-slate-700 dark:text-zinc-200">
                 <p>• Ordem criada</p>
                 <p>• Técnico alocado</p>
                 <p>• Chegada no local</p>
@@ -393,7 +393,7 @@ export default function Landing() {
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <h2 className="text-3xl font-semibold text-slate-900 md:text-4xl">
+          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
             Benefícios reais. Visíveis todos os dias.
           </h2>
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -403,15 +403,15 @@ export default function Landing() {
               return (
                 <article
                   key={title}
-                  className="rounded-2xl border border-slate-200 bg-white p-5"
+                  className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
                 >
-                  <div className="inline-flex rounded-xl bg-slate-100 p-2.5 text-slate-700">
+                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-zinc-800 p-2.5 text-slate-700 dark:text-zinc-200">
                     <Icon className="size-5" />
                   </div>
-                  <h3 className="mt-4 text-lg font-semibold text-slate-900">
+                  <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
                     {title}
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600">{text}</p>
+                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{text}</p>
                 </article>
               );
             })}
@@ -419,7 +419,7 @@ export default function Landing() {
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <article className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-black p-8 text-white shadow-[0_20px_50px_rgba(2,6,23,0.45)] md:p-10">
+          <article className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-black p-8 text-white ring-1 ring-transparent dark:ring-zinc-800 shadow-[0_20px_50px_rgba(2,6,23,0.45)] md:p-10">
             <div className="grid gap-8 lg:grid-cols-2">
               <div>
                 <h2 className="text-3xl font-semibold md:text-4xl">
@@ -453,7 +453,7 @@ export default function Landing() {
                 ].map(card => (
                   <div
                     key={card}
-                    className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur"
+                    className="rounded-2xl border border-white/10 bg-white/5 dark:bg-zinc-900/5 p-4 backdrop-blur"
                   >
                     <p className="font-semibold">{card}</p>
                     <p className="mt-1 text-sm text-slate-300">
@@ -468,11 +468,11 @@ export default function Landing() {
         </section>
 
         <section className="container pb-16 md:pb-20">
-          <article className="mx-auto max-w-4xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
-            <h2 className="text-3xl font-semibold text-slate-900">
+          <article className="mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
+            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
               Comece simples. Evolua rápido.
             </h2>
-            <p className="mx-auto mt-3 max-w-2xl text-slate-600">
+            <p className="mx-auto mt-3 max-w-2xl text-slate-600 dark:text-zinc-300">
               Começa com o básico e evolui para governança, análises e
               integrações.
             </p>
@@ -486,12 +486,12 @@ export default function Landing() {
                 return (
                   <div
                     key={item}
-                    className="rounded-2xl border border-slate-200 bg-[var(--surface-base)] p-4"
+                    className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-4"
                   >
-                    <p className="text-xs font-semibold tracking-[0.12em] text-orange-600">
+                    <p className="text-xs font-semibold tracking-[0.12em] text-orange-600 dark:text-orange-400">
                       {month}
                     </p>
-                    <p className="mt-2 font-semibold text-slate-900">{title}</p>
+                    <p className="mt-2 font-semibold text-slate-900 dark:text-zinc-100">{title}</p>
                   </div>
                 );
               })}
@@ -499,12 +499,12 @@ export default function Landing() {
           </article>
         </section>
 
-        <section className="border-y border-[var(--border-subtle)] bg-white py-16 text-center md:py-20">
+        <section className="border-y border-[var(--border-subtle)] bg-white dark:bg-zinc-900 py-16 text-center md:py-20">
           <div className="container">
-            <h2 className="mx-auto max-w-4xl text-3xl font-semibold text-slate-900 md:text-5xl">
+            <h2 className="mx-auto max-w-4xl text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-5xl">
               Ou você organiza sua operação… ou continua no improviso.
             </h2>
-            <p className="mx-auto mt-5 max-w-3xl text-slate-600">
+            <p className="mx-auto mt-5 max-w-3xl text-slate-600 dark:text-zinc-300">
               Sem fluxo operacional único, sua equipe se perde, o cliente sente,
               a cobrança atrasa e o crescimento trava. Com o NexoGestão,
               atendimento, execução, cobrança e controle trabalham na mesma
@@ -520,7 +520,7 @@ export default function Landing() {
               </button>
               <a
                 href="#fluxo"
-                className="rounded-xl border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-[var(--surface-base)]"
+                className="rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-6 py-3 font-semibold text-slate-700 dark:text-zinc-200 transition hover:bg-[var(--surface-base)]"
               >
                 Ver como funciona
               </a>
