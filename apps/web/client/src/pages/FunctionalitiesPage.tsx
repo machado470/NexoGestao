@@ -28,6 +28,11 @@ const features = [
     text: "Planejamento por horário, prioridade e responsável para evitar conflito na execução.",
   },
   {
+    icon: FileBarChart2,
+    title: "Orçamentos e catálogo de serviços",
+    text: "Organize os serviços e envie orçamentos por link para aprovação do cliente.",
+  },
+  {
     icon: Wrench,
     title: "Ordens de serviço",
     text: "Abertura, execução e conclusão com status e responsáveis claros.",
@@ -35,7 +40,7 @@ const features = [
   {
     icon: HandCoins,
     title: "Financeiro",
-    text: "Cobranças e recebimentos ligados ao serviço, para não deixar dinheiro na mesa.",
+    text: "Acompanhe cobranças de serviços, registre recebimentos e consulte saldos.",
   },
   {
     icon: Clock3,
@@ -50,7 +55,7 @@ const features = [
   {
     icon: MessageCircle,
     title: "WhatsApp",
-    text: "Comunicação integrada à operação, com o histórico junto do cliente.",
+    text: "Quando o canal está configurado, acompanhe conversas e o histórico de atendimento.",
   },
   {
     icon: FileBarChart2,

@@ -64,6 +64,10 @@ const flow = [
     "Recebe a solicitação e centraliza dados e histórico no cadastro.",
   ],
   [
+    "Orçamento",
+    "Monte uma proposta e envie o link de aprovação ao cliente.",
+  ],
+  [
     "Agendamento",
     "Define responsável, data e janela com contexto operacional.",
   ],
@@ -72,7 +76,7 @@ const flow = [
     "Acompanha progresso, prioridade e validação de execução.",
   ],
   ["Cobrança", "Gera a cobrança sem desconectar do serviço executado."],
-  ["Pagamento", "Confirma recebimento e fecha o ciclo com dados confiáveis."],
+  ["Pagamento", "Registra a baixa manual e acompanha o saldo da cobrança."],
   [
     "Timeline e governança",
     "Consolida rastros para auditoria, melhoria e escala.",

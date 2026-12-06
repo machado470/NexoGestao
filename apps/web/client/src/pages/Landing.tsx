@@ -1,20 +1,13 @@
-import { useState } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowRight,
   BarChart3,
-  Calendar,
   CheckCircle2,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
   FileSpreadsheet,
   HandCoins,
   MessageCircle,
-  Shield,
   Target,
   TrendingUp,
-  Users,
   Wrench,
 } from "lucide-react";
 
@@ -32,26 +25,12 @@ import {
 
 import "./landing.css";
 
-const flowItems = [
-  { icon: Users, title: "Cliente", subtitle: "Cadastro centralizado" },
-  { icon: Calendar, title: "Agendamento", subtitle: "Agenda com prioridade" },
-  { icon: Wrench, title: "Ordem de serviço", subtitle: "Execução monitorada" },
-  {
-    icon: CircleDollarSign,
-    title: "Cobrança",
-    subtitle: "Fatura sem esquecimento",
-  },
-  { icon: CreditCard, title: "Pagamento", subtitle: "Baixa em tempo real" },
-  { icon: Clock3, title: "Timeline", subtitle: "Rastro operacional" },
-  { icon: Shield, title: "Governança", subtitle: "SLA, NPS e controle" },
-];
-
 const howSteps: ReadonlyArray<readonly [string, string]> = [
   ["Recebe cliente", "Centraliza contato e histórico do atendimento."],
   ["Agenda serviço", "Organiza técnico, data e janela de execução."],
   ["Executa O.S.", "Acompanha status, prioridade e progresso."],
-  ["Gera cobrança", "Cria fatura conectada ao serviço executado."],
-  ["Recebe pagamento", "Confirma recebimento com rastreabilidade."],
+  ["Gera cobrança", "Vincula a cobrança ao serviço executado."],
+  ["Recebe pagamento", "Registra o recebimento e acompanha o saldo."],
 ];
 
 const problems = [
@@ -84,7 +63,7 @@ const benefits = [
   ],
   [
     "Saiba o que está acontecendo",
-    "Timeline e status mostram cada etapa em tempo real.",
+    "Confira o status do serviço e os eventos registrados na timeline.",
   ],
   [
     "Nunca esqueça de cobrar",
@@ -102,7 +81,6 @@ const landingCard =
 
 export default function Landing() {
   const [, navigate] = useLocation();
-  const [selectedFlow, setSelectedFlow] = useState<string | null>(null);
   const problemsRef = useRevealOnce<HTMLDivElement>();
   const benefitsRef = useRevealOnce<HTMLDivElement>();
   usePageMeta({
@@ -158,96 +136,45 @@ export default function Landing() {
               </ul>
             </div>
 
-            <div className="hero-stage">
-              <article data-journey="1" className="hero-card top-0 left-0 w-60">
-                <p className="label">Cliente</p>
-                <p className="title">Marina Rodrigues</p>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="chip chip-green">cliente ativo</span>
-                  <span className="chip">12 serviços</span>
-                </div>
-              </article>
-
-              <article data-journey="2" className="hero-card top-8 right-0 w-64">
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="title text-base">Agendamento</p>
-                  <span className="chip chip-blue">Hoje</span>
-                </div>
-                <ul className="space-y-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <li>09:00 • Vistoria inicial</li>
-                  <li>11:30 • Execução técnica</li>
-                  <li>15:00 • Fechamento e validação</li>
-                </ul>
-              </article>
-
-              <article data-journey="3" className="hero-card top-40 left-10 w-80">
-                <p className="title">Ordem de Serviço #1847</p>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <p>
-                    Status:{" "}
-                    <span className="font-medium text-orange-600 dark:text-orange-400">
-                      Em execução
+            <figure className="hero-workflow rounded-3xl border p-4 sm:p-6">
+              <figcaption className="text-sm font-medium text-slate-600 dark:text-zinc-300">
+                Exemplo de atendimento
+              </figcaption>
+              <ol className="hero-handoff mt-5 grid grid-cols-3 gap-1 text-center sm:gap-3">
+                {[
+                  { initials: "MR", role: "Cliente", action: "Solicita o serviço" },
+                  { initials: "JP", role: "Atendimento", action: "Agenda a visita" },
+                  { initials: "RL", role: "Técnico", action: "Conclui a O.S." },
+                ].map(({ initials, role, action }) => (
+                  <li key={role} className="relative min-w-0">
+                    <span aria-hidden="true" className="hero-avatar mx-auto grid size-11 place-items-center rounded-full border text-sm font-semibold">
+                      {initials}
                     </span>
-                  </p>
-                  <p>Tipo: Manutenção</p>
-                  <p>Técnico: Rafael Lima</p>
-                  <p>Prioridade: Alta</p>
+                    <p className="mt-2 break-words text-sm font-semibold">{role}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{action}</p>
+                  </li>
+                ))}
+              </ol>
+              <article className="hero-work-order mt-6 rounded-2xl border p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-semibold">Ordem de Serviço #1847</h2>
+                  <span className="chip chip-orange">Concluída</span>
                 </div>
-                <div className="mt-4">
-                  <div className="mb-1 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
-                    <span>Progresso</span>
-                    <span>65%</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-700">
-                    <div className="hero-progress-fill h-2 w-[65%] rounded-full bg-orange-500" />
-                  </div>
-                </div>
-              </article>
-
-              <article data-journey="4" className="hero-card top-64 right-10 w-56">
-                <p className="title">Cobrança</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100">
-                  R$ 2.450
+                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
+                  Marina Rodrigues · Manutenção · Técnico Rafael Lima
                 </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">Vencimento: 14/04</p>
-                <span className="chip chip-orange mt-3">Fatura enviada</span>
-              </article>
-
-              <article data-journey="5" className="hero-card hero-card-paid top-96 left-0 w-56">
-                <p className="title">Pagamento confirmado</p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">PIX • há 2 min</p>
-                <p className="hero-paid-amount mt-3 font-semibold text-emerald-600 dark:text-emerald-400">
-                  + R$ 2.450,00
-                </p>
-              </article>
-
-              <article data-journey="6" className="hero-card top-[22rem] right-0 w-60">
-                <p className="title">Timeline</p>
-                <ul className="mt-2 space-y-2 text-sm text-slate-600 dark:text-zinc-300">
-                  <li>• OS criada</li>
-                  <li>• Técnico alocado</li>
-                  <li>• Pagamento recebido</li>
-                </ul>
-              </article>
-
-              <article data-journey="7" className="hero-card bottom-0 left-24 w-64">
-                <p className="title">Governança / SLA</p>
-                <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
-                    <p className="font-semibold text-orange-600 dark:text-orange-400">97%</p>
-                    <p className="text-slate-500 dark:text-zinc-400">SLA</p>
-                  </div>
-                  <div className="rounded-lg bg-orange-50 dark:bg-orange-950 p-2">
-                    <p className="font-semibold text-orange-600 dark:text-orange-400">74</p>
-                    <p className="text-slate-500 dark:text-zinc-400">NPS</p>
-                  </div>
-                  <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-2">
-                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">2h12</p>
-                    <p className="text-slate-500 dark:text-zinc-400">Tempo médio</p>
-                  </div>
+                <div aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-700">
+                  <div className="hero-progress-fill h-full rounded-full bg-orange-500" />
+                </div>
+                <div className="hero-receipt mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--landing-border)] pt-4 text-sm">
+                  <span className="flex items-center gap-2 font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+                    Recebimento registrado
+                  </span>
+                  <span className="font-semibold">R$ 2.450,00</span>
                 </div>
               </article>
-            </div>
+            </figure>
           </div>
         </section>
 
@@ -306,58 +233,10 @@ export default function Landing() {
           <div aria-hidden="true" className="landing-rule" />
           <div className="py-16 md:py-20">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-              O fluxo completo em um único lugar
-            </h2>
-            <div className="landing-snap-row -mx-4 mt-8 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 xl:mx-0 xl:overflow-visible xl:px-0 xl:pb-0">
-              <ol className="flex w-max items-stretch gap-3 xl:grid xl:w-auto xl:grid-cols-7">
-                {flowItems.map((item, index) => {
-                  const Icon = item.icon;
-                  const selected = selectedFlow === item.title;
-                  return (
-                    <li key={item.title} className="flex w-52 shrink-0 xl:w-auto">
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setSelectedFlow(selected ? null : item.title)}
-                        className={`flex w-full flex-col items-start rounded-2xl border p-4 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
-                          selected
-                            ? "border-orange-400 bg-orange-50/70 dark:border-orange-500/60 dark:bg-[#1d1712]"
-                            : "border-slate-200 bg-white hover:border-orange-200 dark:border-[#26262a] dark:bg-[#18181b] dark:hover:border-zinc-600"
-                        }`}
-                      >
-                        <FeatureIcon>
-                          <Icon className="size-4" />
-                        </FeatureIcon>
-                        <span className="mt-3 block text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                          {item.title}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-600 dark:text-zinc-300">
-                          {item.subtitle}
-                        </span>
-                        {index < flowItems.length - 1 ? (
-                          <span aria-hidden="true" className="mt-auto pt-3">
-                            <ArrowRight
-                              className={`size-3 transition-colors ${selected ? "text-orange-500" : "text-slate-400 dark:text-zinc-500"}`}
-                            />
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </div>
-        </section>
-
-        <section className="container">
-          <div aria-hidden="true" className="landing-rule" />
-          <div className="py-16 md:py-20">
-            <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
               Como funciona
             </h2>
             <p className="mt-3 text-slate-600 dark:text-zinc-300">
-              Cinco passos. Sem complicação. Sua operação flui.
+              Escolha uma etapa para acompanhar uma ordem de serviço fictícia, do atendimento ao recebimento.
             </p>
             <HowItWorksDemo steps={howSteps} />
           </div>
@@ -435,17 +314,16 @@ export default function Landing() {
         <section className="container pb-16 md:pb-20">
           <article className="landing-card mx-auto max-w-4xl rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 text-center shadow-[0_15px_40px_rgba(15,23,42,0.06)]">
             <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
-              Comece simples. Evolua rápido.
+              Escolha um plano para sua operação
             </h2>
             <p className="mx-auto mt-3 max-w-2xl text-slate-600 dark:text-zinc-300">
-              Começa com o básico e evolui para governança, análises e
-              integrações.
+              Compare recursos e limites de clientes, agendamentos, mensagens e usuários.
             </p>
             <div className="mt-6 grid gap-3 text-left md:grid-cols-3">
               {[
-                "MÊS 1|Início rápido",
-                "MÊS 3|Operação estável",
-                "MÊS 6|Evolução contínua",
+                "ATENDIMENTO|Organize clientes e agenda",
+                "OPERAÇÃO|Acompanhe as ordens de serviço",
+                "FINANCEIRO|Acompanhe cobranças e recebimentos",
               ].map(item => {
                 const [month, title] = item.split("|");
                 return (
@@ -465,11 +343,11 @@ export default function Landing() {
         </section>
 
         <CtaBanner
-          title="Ou você organiza sua operação…"
-          highlight="ou continua no improviso."
+          title="Organize sua equipe"
+          highlight="do atendimento à cobrança."
           description="Com o NexoGestão, atendimento, execução, cobrança e controle trabalham na mesma direção."
           primary={{ label: "Começar avaliação", href: "/register" }}
-          secondary={{ label: "Ver como funciona", href: "#fluxo" }}
+          secondary={{ label: "Comparar planos", href: "/precos" }}
         />
       </div>
     </MarketingLayout>

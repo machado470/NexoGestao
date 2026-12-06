@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from "react";
+import { useSearch } from "wouter";
 import { Mail, MessageCircleMore, PhoneCall } from "lucide-react";
 
 import { MarketingLayout } from "@/components/MarketingLayout";
@@ -26,12 +27,14 @@ const inputClass =
   "mt-1 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2.5 text-slate-900 dark:text-zinc-100 outline-none ring-orange-500/20 transition focus:border-orange-400 focus:ring-4";
 
 const firstContactSteps = [
-  "Primeiro retorno em até 1 dia útil (horário de Brasília).",
+  "Use o formulário para preparar um e-mail de solicitação de demonstração.",
   "Entendemos o seu fluxo antes de qualquer proposta.",
   "Assuntos de privacidade e jurídico seguem para os canais certos.",
 ];
 
 export default function ContactPage() {
+  const search = useSearch();
+  const plan = new URLSearchParams(search).get("plano")?.replace(/\s+/g, " ").trim().slice(0, 80);
   const [status, setStatus] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
 
   const handleRequestDemo = useCallback((event: FormEvent<HTMLFormElement>) => {
@@ -49,12 +52,15 @@ export default function ContactPage() {
       return;
     }
 
-    const subject = encodeURIComponent(`Solicitação de demonstração - ${company}`);
+    const subject = encodeURIComponent(plan
+      ? `Consulta comercial sobre ${plan} - ${company}`
+      : `Solicitação de demonstração - ${company}`);
     const body = encodeURIComponent(
       [
         `Nome: ${name}`,
         `Empresa: ${company}`,
         `E-mail: ${email}`,
+        ...(plan ? [`Plano de interesse: ${plan}`] : []),
         `WhatsApp: ${phone || "Não informado"}`,
         "",
         "O que quer organizar primeiro:",
@@ -64,7 +70,7 @@ export default function ContactPage() {
 
     window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
     setStatus({ tone: "ok", text: "Abrimos o seu aplicativo de e-mail com a mensagem pronta. É só enviar." });
-  }, []);
+  }, [plan]);
 
   usePageMeta({
     title: "NexoGestão | Contato",
@@ -136,13 +142,14 @@ export default function ContactPage() {
 
       <section className="container pb-16 md:pb-20">
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
-            <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">Solicitar demonstração</h2>
+          <article id="solicitar-demonstracao" className="scroll-mt-24 rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
+            <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">{plan ? "Consultar plano" : "Solicitar demonstração"}</h2>
+            {plan && <p className="mt-2 break-words text-sm font-medium">Plano de interesse · {plan}</p>}
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Preencha os dados e nossa equipe retorna com a melhor configuração para a sua operação.
+              Preencha os dados para preparar a mensagem no seu aplicativo de e-mail. Revise e envie por lá.
             </p>
 
-            <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={handleRequestDemo} noValidate>
+            <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={handleRequestDemo}>
               <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
                 Nome
                 <input type="text" name="name" required autoComplete="name" className={inputClass} placeholder="Seu nome" />
@@ -185,7 +192,7 @@ export default function ContactPage() {
               </label>
               <div className="md:col-span-2">
                 <button type="submit" className={marketingPrimaryButton}>
-                  Quero falar com a equipe
+                  {plan ? "Preparar e-mail de consulta" : "Preparar e-mail de demonstração"}
                 </button>
                 <p
                   role="status"
