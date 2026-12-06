@@ -133,12 +133,12 @@ describe('DashboardService', () => {
 
     it('deve calcular comparação real contra a janela equivalente da semana anterior', async () => {
       // §30: received amounts come from the financial authority; the current week answers 15000, the previous 10000.
-      const now = Date.now()
+      const receipts = new Map([['2026-11-29T00:00:00.000Z', 15000n], ['2026-11-22T00:00:00.000Z', 10000n]])
       mockPrisma.$queryRaw.mockImplementation(async (sql: any) => {
         if (!(sql?.strings ?? []).join(' ').includes('GROUP BY 1, 2, 3')) return [{ amountCents: 0n }]
         const [gte] = (sql.values ?? []).filter((v: unknown) => v instanceof Date)
-        if (!gte) return []
-        const received = now - gte.getTime() <= 8 * 24 * 3600 * 1000 ? 15000n : 10000n
+        const received = gte && receipts.get(gte.toISOString())
+        if (received === undefined) return []
         return [{ month: '', origin: 'CHARGES', currency: 'BRL', received, refunded: 0n }]
       })
       mockPrisma.serviceOrder.count
@@ -159,8 +159,11 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce(2)
         .mockResolvedValueOnce(1)
 
-      const result = await service.getMetrics('org-1')
-      mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
+      jest.useFakeTimers({ now: new Date('2026-12-05T12:00:00.000Z') })
+      const result = await service.getMetrics('org-1').finally(() => {
+        jest.useRealTimers()
+        mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
+      })
 
       expect(result.comparison).toEqual({
         revenueReceivedPct: 50,
