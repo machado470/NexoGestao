@@ -7,9 +7,9 @@ import { FINANCE_READER_ROLES } from './finance-roles'
  * papel ou guarda aparece na fotografia (`__snapshots__`) e precisa ser revista; as regras abaixo não podem quebrar.
  */
 const CANONICAL = ['ADMIN', 'CONTRACTOR', 'MANAGER', 'STAFF', 'VIEWER']
-// Rotas sem login: autenticação, saúde, catálogo público de planos, primeiro administrador e webhooks assinados.
+// Rotas sem login: autenticação, saúde, catálogos públicos de planos e módulos, primeiro administrador e webhooks assinados.
 const PUBLIC = [
-  'GET /auth/google', 'GET /auth/google/callback', 'GET /auth/google/status', 'GET /billing/plans', 'GET /health',
+  'GET /auth/google', 'GET /auth/google/callback', 'GET /auth/google/status', 'GET /billing/catalog', 'GET /billing/plans', 'GET /health',
   'GET /health/liveness', 'GET /health/readiness', 'POST /auth/accept-invite', 'POST /auth/forgot-password',
   'POST /auth/google/bff-login', 'POST /auth/login', 'POST /auth/register', 'POST /auth/resend-email-verification',
   'POST /auth/reset-password', 'POST /auth/verify-email', 'POST /billing/webhook', 'POST /bootstrap/first-admin',

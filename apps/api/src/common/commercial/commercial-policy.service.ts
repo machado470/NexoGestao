@@ -3,6 +3,7 @@ import { PlanName, Prisma, SubscriptionStatus } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { TenantOperationsService } from '../tenant-ops/tenant-ops.service'
 import { CommercialDecision, subscriptionAccess } from './subscription-access'
+import { listDefaultPlanDefinitions } from './default-plan-definitions'
 export type { CommercialDecision } from './subscription-access'
 
 export type CommercialMeterKey =
@@ -31,68 +32,17 @@ export function isCommercialBlocked(
 
 @Injectable()
 export class CommercialPolicyService {
-  private readonly defaultPolicies: Record<PlanName, PlanPolicy> = {
-    FREE: {
-      displayName: 'Free',
-      limits: {
-        automation_executions: 200,
-        message_sends: 300,
-        finance_critical_actions: 100,
-        configurable_automations: 3,
+  /** Fallback derivado da definição oficial dos planos (sem segunda cópia de limites ou nomes). */
+  private readonly defaultPolicies = Object.fromEntries(
+    listDefaultPlanDefinitions().map((definition) => [
+      definition.name,
+      {
+        displayName: definition.displayName,
+        limits: definition.limitsJson as unknown as Record<CommercialMeterKey, number>,
+        features: definition.featuresJson as unknown as Record<CommercialFeatureKey, boolean>,
       },
-      features: {
-        advanced_automation: false,
-        premium_integrations: false,
-        high_limits: false,
-        priority_support: false,
-      },
-    },
-    STARTER: {
-      displayName: 'Basic',
-      limits: {
-        automation_executions: 2_500,
-        message_sends: 2_000,
-        finance_critical_actions: 800,
-        configurable_automations: 20,
-      },
-      features: {
-        advanced_automation: false,
-        premium_integrations: false,
-        high_limits: false,
-        priority_support: false,
-      },
-    },
-    PRO: {
-      displayName: 'Pro',
-      limits: {
-        automation_executions: 15_000,
-        message_sends: 8_000,
-        finance_critical_actions: 4_000,
-        configurable_automations: 100,
-      },
-      features: {
-        advanced_automation: true,
-        premium_integrations: true,
-        high_limits: true,
-        priority_support: false,
-      },
-    },
-    BUSINESS: {
-      displayName: 'Enterprise',
-      limits: {
-        automation_executions: 100_000,
-        message_sends: 50_000,
-        finance_critical_actions: 20_000,
-        configurable_automations: 1_000,
-      },
-      features: {
-        advanced_automation: true,
-        premium_integrations: true,
-        high_limits: true,
-        priority_support: true,
-      },
-    },
-  }
+    ]),
+  ) as Record<PlanName, PlanPolicy>
 
   constructor(
     private readonly prisma: PrismaService,

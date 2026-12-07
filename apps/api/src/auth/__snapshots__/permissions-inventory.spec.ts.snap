@@ -34,6 +34,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /auth/organization/members | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "GET /automation/rules | ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
   "GET /billing/availability | - | JwtAuthGuard",
+  "GET /billing/catalog | - | -",
   "GET /billing/limits | - | JwtAuthGuard",
   "GET /billing/plans | - | -",
   "GET /billing/status | - | JwtAuthGuard",
