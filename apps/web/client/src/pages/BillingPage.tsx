@@ -1,3 +1,4 @@
+import { PersonalizedPlan } from "@/components/marketing/PersonalizedPlan";
 import { AccountNavigation } from "@/components/AccountNavigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMemo, useState } from "react";
@@ -455,6 +456,8 @@ export default function BillingPage() {
           </div>
         ) : null}
       </AppSectionBlock>
+
+      {canManage ? <AppSectionBlock title="Plano personalizado"><PersonalizedPlan /></AppSectionBlock> : null}
 
       <ConfirmModal
         open={checkoutPlan !== null}

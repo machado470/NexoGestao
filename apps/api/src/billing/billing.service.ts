@@ -161,6 +161,15 @@ export class BillingService {
       )
     }
 
+    // Never open a checkout priced differently from the official catalog.
+    const catalogPlan = await this.prisma.plan.findUnique({ where: { name: normalizedPlanName as PlanName } })
+    const providerPrice = await this.stripe.prices.retrieve(priceId)
+    if (!catalogPlan || !providerPrice.active || providerPrice.currency !== 'brl' ||
+        providerPrice.unit_amount !== catalogPlan.priceCents ||
+        providerPrice.recurring?.interval !== 'month' || providerPrice.recurring.interval_count !== 1) {
+      throw new ServiceUnavailableException('Preço de contratação ainda não homologado. Fale com o comercial.')
+    }
+
     const session = await this.stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: [{ price: priceId, quantity: 1 }],
