@@ -1,10 +1,11 @@
 import { Building2, Compass, ShieldCheck } from "lucide-react";
 
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { CheckList, CtaBanner, FeatureIcon, PageHero } from "@/components/marketing/MarketingUI";
+import { CheckList, CtaBanner, FeatureIcon } from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 import "./landing.css";
+import { AboutManifesto } from "./WebsiteV2";
 
 const pillars = [
   {
@@ -40,21 +41,16 @@ export default function About() {
 
   return (
     <MarketingLayout>
-      <PageHero
-        eyebrow="SOBRE"
-        title="Operação organizada para"
-        highlight="empresas de serviço."
-        description="Criamos o NexoGestão para tirar a operação do improviso: menos retrabalho, mais previsibilidade e o serviço feito ligado ao dinheiro que entra."
-      />
+      <AboutManifesto />
 
       <section className="container pb-16 md:pb-20">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="webv2-editorial-grid grid gap-6 md:grid-cols-3">
           {pillars.map(item => {
             const Icon = item.icon;
             return (
               <article
                 key={item.title}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
+                className="webv2-editorial-item"
               >
                 <FeatureIcon>
                   <Icon className="size-5" />
