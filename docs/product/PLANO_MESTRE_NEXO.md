@@ -1,6 +1,6 @@
 # NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
 
-**Versão:** 2.2 — expansão estratégica integrada (01/12/2026); preserva V2.1 (30/11/2026)  
+**Versão:** 2.3 — frente Nexo Modular (07/12/2026, §12); preserva V2.2 (01/12/2026) e V2.1 (30/11/2026)  
 **Data-base:** 28/11/2026  
 **Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
 **Responsável pelas decisões:** proprietário do Nexo Gestão  
@@ -147,6 +147,8 @@ Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando 
 ### Fase 05 — Estrutura comercial, sem cobrança real
 
 Aproveitar o catálogo de planos, assinaturas e controles existentes. Auditar antes de alterar schema, regras ou preços. Valores e limites abaixo são hipóteses comerciais, não configuração aprovada em produção.
+
+> **Substituído em 07/12/2026:** os nomes, preços e limites desta tabela foram revistos pela política de lançamento (`docs/product/POLITICA_COMERCIAL_LANCAMENTO_V1.md`) e pela frente Nexo Modular (§12). Mantida apenas como histórico.
 
 | Recurso | Free | Basic | Pro | Enterprise |
 |---|---:|---:|---:|---:|
@@ -923,3 +925,68 @@ O B2 continua aberto. O B3 segue dependente da decisão D3 sobre a empresa de de
 | Timeline por registro | A [PR #1192](https://github.com/machado470/NexoGestao/pull/1192) foi publicada no web de homologação em `69826b1`. Na sessão autenticada, o cliente fictício QA Fase 01 da §11.8 abriu 18 eventos e sua O.S. abriu 10. O atalho **Ver Timeline geral** retornou à visão geral a partir do histórico do cliente. | — |
 | WhatsApp, filtro **Não lidas** | No mesmo ambiente, o controle alternou para ativo. A caixa continha zero conversas e o envio estava desativado. | Chromium local a 390 e 1280 px, com API simulada. O filtro mostrou 2 de 4 conversas fictícias, excluindo a lida e a sem contagem. Funcionou com busca, status, prioridade e responsável. Ao desativar, a conversa lida voltou à lista. |
 | NEXO-001, confirmação de ações de O.S. | A [PR #1283](https://github.com/machado470/NexoGestao/pull/1283) preserva a confirmação de início, conclusão e geração de cobrança quando a leitura posterior falha. Passaram 10 testes existentes, 10 cenários simulados e a checagem TypeScript. O web de homologação publicou `b61a48a` no deploy `b2c37c90-919e-4e2e-ba61-91432af193a4` com status `SUCCESS`. A O.S. fictícia já concluída abriu com as ações **Iniciar** e **Concluir** desabilitadas. | Chromium local a 390 px, com API simulada. Iniciar, concluir e gerar cobrança mantiveram a confirmação e exibiram o aviso para atualizar a tela quando a leitura falhou. Houve uma solicitação de escrita simulada por ação. |
+
+## 12. Nexo Modular — arquitetura comercial V2 (07/12/2026)
+
+Objetivo: transformar o NexoGestão numa plataforma modular, comercialmente sustentável, em que cada empresa contrata exatamente as áreas de que precisa, sem criar um segundo sistema comercial. Base: `main` em `d8da7f7`, após as PRs #1307, #1308 e #1309.
+
+### 12.1 Modelo comercial proposto
+
+| Oferta | Mensalidade proposta |
+|---|---:|
+| Free | R$ 0,00 |
+| Starter | R$ 79,90 |
+| Pro | R$ 139,90 |
+| Business | R$ 299,90 |
+| Personalizado (Nexo Core + módulos) | a partir de R$ 39,90 |
+
+Nexo Core (R$ 39,90, obrigatório no personalizado): dois usuários, infraestrutura, segurança e autenticação, configurações da empresa, permissões, isolamento de dados, auditoria interna e acesso à plataforma. Usuário adicional: R$ 9,90.
+
+Módulos propostos: Comercial e CRM R$ 19,90 · Gestão de serviços R$ 24,90 · Financeiro R$ 29,90 · Estoque e produtos R$ 24,90 · Compras e fornecedores R$ 19,90 · E-commerce R$ 39,90 · Gestão de equipe R$ 19,90 · Inteligência empresarial R$ 29,90 · Governança avançada R$ 24,90 · WhatsApp R$ 19,90 (tarifas de mensagens à parte).
+
+Diretrizes: avaliação de 15 dias com cartão opcional; nenhuma cobrança sem autorização; contratar, ampliar e reduzir módulos; dados de módulos desativados preservados; nenhuma API tarifada ilimitada. Todos os valores são **propostas** até a auditoria econômica (MOD-08).
+
+### 12.2 Lotes
+
+| Lote | Escopo | Depende de | Saída |
+|---|---|---|---|
+| MOD-01 | Auditoria comercial, matriz por módulo e plano | — | `docs/product/NEXO_MODULAR_MOD01_AUDITORIA.md` |
+| MOD-02a | Catálogo modular oficial versionado no backend, API pública e configurador sem preços fixos | MOD-01 | Catálogo `proposal` servido pela API |
+| MOD-02b | Persistência do catálogo (versões, vigência, histórico de preços, descontos) e fim do `upsert` de preços no boot | MOD-02a | Catálogo no banco com migração controlada |
+| MOD-03 | Itens de assinatura e direitos efetivos (assinatura ∩ módulos ∩ adicionais ∩ permissões ∩ overrides) validados no backend; troca da política `LEGACY_FULL_ACCESS` por nova `migrationKey` sem retirar direitos | MOD-02b estabilizado e homologado, conferência de preços | Bloqueio por API e URL, sem perda de dados |
+| MOD-04 | Quotas mensais × cumulativas, medição de armazenamento, limites propostos com migração | MOD-03 | Limites aprovados e aplicados sem reduzir direitos existentes |
+| MOD-05 | Meu Nexo: assinatura, módulos, consumo, simulação, faturas, histórico | MOD-03, MOD-04 | Autoatendimento sem cobrança real |
+| MOD-06 | Sidebar, dashboard, busca e navegação por módulo | MOD-03 | Interface dinâmica |
+| MOD-07 | Administração comercial com permissões, auditoria e publicação controlada | MOD-02b | Reajustes sem deploy |
+| MOD-08 | Auditoria econômica (custos reais, margem, ponto de equilíbrio) | MOD-01 | Preços validados |
+| MOD-09 | Adicionais de consumo com medição, limites e alertas | MOD-04, MOD-08 | Consumo protegido |
+| MOD-10 | Stripe multi-itens, proração, webhooks idempotentes, conciliação | MOD-03, MOD-08 | Fluxo completo em modo teste |
+| MOD-11 | Configurador e comparador públicos com o catálogo oficial | MOD-02a, D5 | Página de preços sincronizada |
+| MOD-12 | Segurança e homologação ponta a ponta | todos | Relatório de homologação |
+
+### 12.3 Decisões de arquitetura (adotadas como proposta em 07/12/2026)
+
+| Decisão | Conteúdo | Onde está |
+|---|---|---|
+| D1 | Cadastro básico de clientes no Nexo Core; recursos avançados (orçamentos, indicações, funil) no CRM. | Catálogo `2026-12-07.modular-v2` |
+| D2 | Vendas e PDV como módulo próprio (pedidos, caixa, separação, expedição, devoluções, monitor); exige Estoque e produtos; cobrança do pedido usa o Financeiro, se contratado. Preço a definir. | Catálogo; auditoria de dependências no doc MOD-02b |
+| D3 | Gestão fiscal (documentos, sem emissão) separada da emissão fiscal tarifada por consumo. | Módulo `gestao_fiscal` (parcial) + adicional `emissao_fiscal` (indisponível) |
+| D4 | Direitos das assinaturas existentes preservados; migração versionada; sem bloqueio retroativo nem cobrança automática. | Snapshot imutável `LEGACY_FULL_ACCESS`, `migrationKey MOD-02b/2026-12-07` |
+| D5 | Matriz de composição dos planos tradicionais com o Core (segurança fundamental) em todos; não publicada nem aplicada até validação. | `planComposition` interna, `validated: false` |
+
+Os valores de Vendas e PDV e de Gestão fiscal não foram definidos e dependem do MOD-08.
+
+### 12.4 Regras de execução
+
+Lotes pequenos e PRs independentes; sem segundo sistema de assinatura; sem serviços novos no Railway, APIs pagas ou cobranças reais; Stripe somente em modo teste; nada anunciado antes de estar disponível; nenhuma assinatura alterada sem política de migração; testes, build, lint, typecheck e validações de segurança em cada lote; sem merge ou deploy sem aprovação.
+
+### 12.5 Registro de execução
+
+| Data | Lote | Resultado |
+|---|---|---|
+| 07/12/2026 | MOD-01 | [PR #1310](https://github.com/machado470/NexoGestao/pull/1310), em revisão. Achado principal: `PlansService` grava os preços do código no banco a cada boot, então o deploy da #1308 trocou os valores persistidos sem migração (verificar homologação e Stripe). Nenhum plano restringe áreas hoje; quotas usam valores antigos e contagens cumulativas. |
+| 07/12/2026 | MOD-02a | [PR #1311](https://github.com/machado470/NexoGestao/pull/1311), em revisão. Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
+| 07/12/2026 | MOD-02a (CI) | O primeiro CI da #1311 falhou no typecheck da API (narrowing sem `strictNullChecks`); corrigido em `4d6bfa1`, todos os jobs verdes. |
+| 07/12/2026 | MOD-02b | [PR #1312](https://github.com/machado470/NexoGestao/pull/1312), empilhada sobre a #1311, em revisão. Catálogo persistente e versionado (migração `20261221090000`), histórico de preços, descontos, estados de publicação, snapshots imutáveis das assinaturas, fim da sobrescrita de preços no boot. Detalhes: `docs/product/NEXO_MODULAR_MOD02B_CATALOGO_PERSISTENTE.md`. |
+| 07/12/2026 | Pendência | Preços de homologação e Stripe de teste **não verificados** (sem acesso à homologação nesta sessão). Executar `pnpm commercial:verify-prices` (somente leitura) antes do MOD-03. |
+
