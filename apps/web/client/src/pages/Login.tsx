@@ -170,7 +170,10 @@ function LoginForm() {
     try {
       await login(normalizedEmail, password);
       const target = getSafeRedirectParam();
-      if (target && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(target)) { try { sessionStorage.setItem("nexo:billing-intent", target); } catch {} }
+      try {
+        sessionStorage.removeItem("nexo:billing-intent");
+        if (target && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(target) && redirectTo === "/onboarding") sessionStorage.setItem("nexo:billing-intent", target);
+      } catch {}
       navigate(target || redirectTo || "/executive-dashboard");
     } catch (err) {
       const normalizedError = normalizeErrorMessage(err);
