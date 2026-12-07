@@ -11,14 +11,11 @@ import { MarketingLayout } from "@/components/MarketingLayout";
 import {
   CheckList,
   CtaBanner,
-  FeatureIcon,
-  MarketingButton,
-  PageHero,
-  StepNumber,
 } from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 import "./landing.css";
+import { ProductHero, ProductShowcase, ProductFlow } from "./WebsiteV2";
 
 const modules = [
   {
@@ -113,68 +110,11 @@ export default function ProductPage() {
   });
   return (
     <MarketingLayout>
-      <PageHero
-        eyebrow="PRODUTO"
-        title="Do atendimento ao pagamento,"
-        highlight="tudo sob controle."
-        description="O NexoGestão conecta clientes, agenda, execução, cobrança e governança em um fluxo único."
-      >
-        <MarketingButton link={{ label: "Começar agora", href: "/register" }} arrow />
-        <MarketingButton link={{ label: "Ver funcionalidades", href: "/funcionalidades" }} variant="secondary" />
-      </PageHero>
+      <ProductHero />
+      <ProductShowcase items={modules} />
+      <ProductFlow steps={flow} />
 
-      <section className="border-y border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20">
-        <div className="container">
-          <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-            Módulos integrados do sistema
-          </h2>
-          <p className="mt-3 max-w-3xl text-slate-600 dark:text-zinc-300">
-            Cada módulo resolve uma etapa crítica do serviço, sem ilhas de
-            informação.
-          </p>
-          <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {modules.map(module => {
-              const Icon = module.icon;
-              return (
-                <article
-                  key={module.title}
-                  className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
-                >
-                  <FeatureIcon>
-                    <Icon className="size-5" />
-                  </FeatureIcon>
-                  <h3 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
-                    {module.title}
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{module.text}</p>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <section className="container py-16 md:py-20">
-        <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
-          Fluxo do produto, ponta a ponta
-        </h2>
-        <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flow.map(([title, text], index) => (
-            <article
-              key={title}
-              className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
-            >
-              <StepNumber value={index + 1} />
-              <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-zinc-100">
-                {title}
-              </h3>
-              <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="container pb-16 md:pb-20">
+      <section className="container webv2-section">
         <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
           <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100">
             Benefícios operacionais no dia a dia
@@ -183,7 +123,7 @@ export default function ProductPage() {
         </article>
       </section>
 
-      <section className="border-t border-[var(--border-subtle)] bg-white/80 dark:bg-zinc-900/80 py-16 md:py-20">
+      <section className="webv2-trust py-16 md:py-20">
         <div className="container">
           <h2 className="text-3xl font-semibold text-slate-900 dark:text-zinc-100 md:text-4xl">
             Feito para passar confiança
@@ -192,11 +132,11 @@ export default function ProductPage() {
             Para a equipe, para a liderança e para o cliente final: cada etapa
             com dono, status e histórico.
           </p>
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
+          <div className="webv2-editorial-grid mt-8 grid gap-6 md:grid-cols-3">
             {trustPillars.map(item => (
               <article
                 key={item.title}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5"
+                className="webv2-editorial-item"
               >
                 <h3 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
                   {item.title}
