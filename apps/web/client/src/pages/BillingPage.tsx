@@ -28,6 +28,7 @@ import {
   formatPlanPrice,
   formatPlanPeriod,
   formatPlanQuota,
+  listEnabledPlanFeatures,
   normalizeBillingPlanCatalog,
   type BillingPlanName,
 } from "@/lib/billing-plan-catalog";
@@ -383,7 +384,7 @@ export default function BillingPage() {
 
       <AppSectionBlock
         title="Planos disponíveis"
-        subtitle="Compare preços e limites antes de escolher um plano."
+        subtitle="Compare preços e limites oficiais. Consumo de serviços externos depende das condições comerciais e da disponibilidade da integração."
       >
         {plansQuery.isLoading ? (
           <AppPageLoadingState title="Carregando opções de plano" />
@@ -413,6 +414,7 @@ export default function BillingPage() {
                     {formatPlanPrice(plan.priceCents)}
                   </p>
                   <p className="text-xs text-[var(--text-muted)]">{formatPlanPeriod(plan.billingInterval)}</p>
+                  {listEnabledPlanFeatures(plan.features).length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--text-secondary)]">{listEnabledPlanFeatures(plan.features).map(feature => <li key={feature}>{feature}</li>)}</ul>}
                   {Object.keys(plan.quotas).length > 0 ? (
                     <dl className="mt-3 divide-y divide-border text-sm">
                       {Object.entries(plan.quotas).map(([key, limit]) => (

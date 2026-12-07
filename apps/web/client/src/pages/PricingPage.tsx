@@ -20,7 +20,8 @@ import "./landing.css";
 const quotaRows = [
   { key: "customers", label: "Clientes" },
   { key: "appointments", label: "Agendamentos" },
-  { key: "messages", label: "Mensagens" },
+  { key: "serviceOrders", label: "Ordens de serviço" },
+  { key: "messages", label: "Mensagens (limite operacional)" },
   { key: "users", label: "Usuários" },
 ] as const;
 
@@ -194,6 +195,7 @@ export default function PricingPage() {
       {plans.length > 1 && (
         <section className="container pb-16 md:pb-20" aria-labelledby="comparar-limites">
           <h2 id="comparar-limites" className="text-2xl font-semibold">Compare os limites dos planos</h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">Os limites exibidos são os retornados pelo catálogo oficial. Não representam uma franquia mensal de serviços externos. Consulte as condições de integrações e consumo antes da contratação.</p>
           <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 dark:border-zinc-700">
             <table className="w-full min-w-max text-left text-sm" aria-labelledby="comparar-limites">
               <thead className="bg-slate-50 dark:bg-zinc-900">
