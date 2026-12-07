@@ -169,7 +169,9 @@ function LoginForm() {
 
     try {
       await login(normalizedEmail, password);
-      navigate(getSafeRedirectParam() || redirectTo || "/executive-dashboard");
+      const target = getSafeRedirectParam();
+      if (target && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(target)) { try { sessionStorage.setItem("nexo:billing-intent", target); } catch {} }
+      navigate(target || redirectTo || "/executive-dashboard");
     } catch (err) {
       const normalizedError = normalizeErrorMessage(err);
       const normalizedLower = normalizedError.toLowerCase();
@@ -368,7 +370,7 @@ function LoginForm() {
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link href="/register" className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
+          <Link href={getSafeRedirectParam()?.match(/^\/billing\?plan=(STARTER|PRO|BUSINESS)$/) ? `/register?${new URLSearchParams({redirect:getSafeRedirectParam()!})}` : "/register"} className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
             Criar conta
           </Link>
           <Link
