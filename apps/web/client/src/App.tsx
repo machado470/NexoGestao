@@ -412,7 +412,7 @@ function ProtectedRoute({
 
 function AuthRoute({ component: Component }: { component: ComponentType }) {
   return (
-    <ThemeProvider followSystem>
+    <ThemeProvider defaultTheme="dark" switchable={false}>
       <AuthServiceGate>
         <ConnectedAuthRoute component={Component} />
       </AuthServiceGate>
