@@ -985,8 +985,8 @@ Lotes pequenos e PRs independentes; sem segundo sistema de assinatura; sem servi
 | Data | Lote | Resultado |
 |---|---|---|
 | 07/12/2026 | MOD-01 | [PR #1310](https://github.com/machado470/NexoGestao/pull/1310), em revisão. Achado principal: `PlansService` grava os preços do código no banco a cada boot, então o deploy da #1308 trocou os valores persistidos sem migração (verificar homologação e Stripe). Nenhum plano restringe áreas hoje; quotas usam valores antigos e contagens cumulativas. |
+| 07/12/2026 | MOD-02a | [PR #1311](https://github.com/machado470/NexoGestao/pull/1311), em revisão. Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
 | 07/12/2026 | MOD-02a (CI) | O primeiro CI da #1311 falhou no typecheck da API (narrowing sem `strictNullChecks`); corrigido em `4d6bfa1`, todos os jobs verdes. |
 | 07/12/2026 | MOD-02b | [PR #1312](https://github.com/machado470/NexoGestao/pull/1312), empilhada sobre a #1311, em revisão. Catálogo persistente e versionado (migração `20261221090000`), histórico de preços, descontos, estados de publicação, snapshots imutáveis das assinaturas, fim da sobrescrita de preços no boot. Detalhes: `docs/product/NEXO_MODULAR_MOD02B_CATALOGO_PERSISTENTE.md`. |
 | 07/12/2026 | Pendência | Preços de homologação e Stripe de teste **não verificados** (sem acesso à homologação nesta sessão). Executar `pnpm commercial:verify-prices` (somente leitura) antes do MOD-03. |
-| 07/12/2026 | MOD-02a Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
 
