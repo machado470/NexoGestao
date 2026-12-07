@@ -42,18 +42,18 @@ const PLAN_MARKETING: Record<
   },
   STARTER: {
     subtitle: "Para operação em crescimento",
-    cta: "Consultar este plano",
+    cta: "Contratar plano",
     href: "/contato",
   },
   PRO: {
     subtitle: "Mais controle e governança",
-    cta: "Consultar este plano",
+    cta: "Contratar plano",
     href: "/contato",
     featured: true,
   },
   BUSINESS: {
     subtitle: "Escala operacional avançada",
-    cta: "Falar com o comercial",
+    cta: "Contratar plano",
     href: "/contato",
   },
 };
@@ -140,7 +140,7 @@ export default function PricingPage() {
                 ({ key, label }) => `${label}: ${formatPlanQuota(plan.quotas[key])}`
               );
               const href = marketing.href === "/contato"
-                ? `/contato?${new URLSearchParams({ plano: plan.displayName })}#solicitar-demonstracao`
+                ? `/billing?${new URLSearchParams({ plan: plan.name })}`
                 : marketing.href;
 
               return (
