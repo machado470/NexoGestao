@@ -953,7 +953,7 @@ Diretrizes: avaliação de 15 dias com cartão opcional; nenhuma cobrança sem a
 | MOD-01 | Auditoria comercial, matriz por módulo e plano | — | `docs/product/NEXO_MODULAR_MOD01_AUDITORIA.md` |
 | MOD-02a | Catálogo modular oficial versionado no backend, API pública e configurador sem preços fixos | MOD-01 | Catálogo `proposal` servido pela API |
 | MOD-02b | Persistência do catálogo (versões, vigência, histórico de preços, descontos) e fim do `upsert` de preços no boot | MOD-02a | Catálogo no banco com migração controlada |
-| MOD-03 | Itens de assinatura e direitos efetivos (assinatura ∩ módulos ∩ adicionais ∩ permissões ∩ overrides) validados no backend | MOD-02b, D1, D4 | Bloqueio por API e URL, sem perda de dados |
+| MOD-03 | Itens de assinatura e direitos efetivos (assinatura ∩ módulos ∩ adicionais ∩ permissões ∩ overrides) validados no backend; troca da política `LEGACY_FULL_ACCESS` por nova `migrationKey` sem retirar direitos | MOD-02b estabilizado e homologado, conferência de preços | Bloqueio por API e URL, sem perda de dados |
 | MOD-04 | Quotas mensais × cumulativas, medição de armazenamento, limites propostos com migração | MOD-03 | Limites aprovados e aplicados sem reduzir direitos existentes |
 | MOD-05 | Meu Nexo: assinatura, módulos, consumo, simulação, faturas, histórico | MOD-03, MOD-04 | Autoatendimento sem cobrança real |
 | MOD-06 | Sidebar, dashboard, busca e navegação por módulo | MOD-03 | Interface dinâmica |
@@ -964,9 +964,17 @@ Diretrizes: avaliação de 15 dias com cartão opcional; nenhuma cobrança sem a
 | MOD-11 | Configurador e comparador públicos com o catálogo oficial | MOD-02a, D5 | Página de preços sincronizada |
 | MOD-12 | Segurança e homologação ponta a ponta | todos | Relatório de homologação |
 
-### 12.3 Decisões pendentes
+### 12.3 Decisões de arquitetura (adotadas como proposta em 07/12/2026)
 
-D1 cadastro de clientes no Core ou no CRM · D2 PDV, pedidos e expedição como módulo próprio · D3 notas fiscais como adicional de consumo · D4 migração das assinaturas atuais para o modelo por módulo · D5 módulos incluídos em cada plano tradicional. Detalhes na auditoria MOD-01.
+| Decisão | Conteúdo | Onde está |
+|---|---|---|
+| D1 | Cadastro básico de clientes no Nexo Core; recursos avançados (orçamentos, indicações, funil) no CRM. | Catálogo `2026-12-07.modular-v2` |
+| D2 | Vendas e PDV como módulo próprio (pedidos, caixa, separação, expedição, devoluções, monitor); exige Estoque e produtos; cobrança do pedido usa o Financeiro, se contratado. Preço a definir. | Catálogo; auditoria de dependências no doc MOD-02b |
+| D3 | Gestão fiscal (documentos, sem emissão) separada da emissão fiscal tarifada por consumo. | Módulo `gestao_fiscal` (parcial) + adicional `emissao_fiscal` (indisponível) |
+| D4 | Direitos das assinaturas existentes preservados; migração versionada; sem bloqueio retroativo nem cobrança automática. | Snapshot imutável `LEGACY_FULL_ACCESS`, `migrationKey MOD-02b/2026-12-07` |
+| D5 | Matriz de composição dos planos tradicionais com o Core (segurança fundamental) em todos; não publicada nem aplicada até validação. | `planComposition` interna, `validated: false` |
+
+Os valores de Vendas e PDV e de Gestão fiscal não foram definidos e dependem do MOD-08.
 
 ### 12.4 Regras de execução
 
@@ -977,5 +985,8 @@ Lotes pequenos e PRs independentes; sem segundo sistema de assinatura; sem servi
 | Data | Lote | Resultado |
 |---|---|---|
 | 07/12/2026 | MOD-01 | [PR #1310](https://github.com/machado470/NexoGestao/pull/1310), em revisão. Achado principal: `PlansService` grava os preços do código no banco a cada boot, então o deploy da #1308 trocou os valores persistidos sem migração (verificar homologação e Stripe). Nenhum plano restringe áreas hoje; quotas usam valores antigos e contagens cumulativas. |
-| 07/12/2026 | MOD-02a | [PR #1311](https://github.com/machado470/NexoGestao/pull/1311), em revisão. Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
+| 07/12/2026 | MOD-02a (CI) | O primeiro CI da #1311 falhou no typecheck da API (narrowing sem `strictNullChecks`); corrigido em `4d6bfa1`, todos os jobs verdes. |
+| 07/12/2026 | MOD-02b | [PR #1312](https://github.com/machado470/NexoGestao/pull/1312), empilhada sobre a #1311, em revisão. Catálogo persistente e versionado (migração `20261221090000`), histórico de preços, descontos, estados de publicação, snapshots imutáveis das assinaturas, fim da sobrescrita de preços no boot. Detalhes: `docs/product/NEXO_MODULAR_MOD02B_CATALOGO_PERSISTENTE.md`. |
+| 07/12/2026 | Pendência | Preços de homologação e Stripe de teste **não verificados** (sem acesso à homologação nesta sessão). Executar `pnpm commercial:verify-prices` (somente leitura) antes do MOD-03. |
+| 07/12/2026 | MOD-02a Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
 

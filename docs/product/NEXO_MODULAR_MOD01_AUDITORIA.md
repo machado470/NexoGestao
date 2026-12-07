@@ -56,7 +56,7 @@ Levantamento a partir das rotas de `apps/web/client/src/App.tsx`, do menu em `Ma
 | Financeiro | Cobranças e pagamentos (`/finance`, `Charge`, `Payment`, disputas, reembolsos), despesas, faturas, lançamentos (`Launch`), razão e conciliação (`/financial-ledger`), saúde financeira, alertas e relatórios programados. | Disponível; pagamentos integrados dependem de provedor. | — |
 | Estoque e produtos | `/inventory`, `InventoryProduct`, categorias, marcas, kits e revisões, reservas, movimentações, ajustes, importação, histórico de preço e custo. | Disponível | — |
 | Compras e fornecedores | `/purchases`, `Supplier`, `SupplierProduct`, `PurchaseOrder`, recebimentos. | Disponível | Estoque e produtos (recebimento movimenta estoque). |
-| E-commerce | Nenhuma loja virtual, vitrine, carrinho ou integração com marketplace no código. | **Indisponível** | Estoque e produtos; Financeiro (quando existir). |
+| E-commerce | Nenhuma loja virtual, anúncio ou integração com marketplace (ECOM-08/09/17 do Plano Mestre não implementados). O ciclo interno de mercadorias existe e foi para Vendas e PDV. | **Indisponível** | Vendas e PDV; Financeiro. |
 | Gestão de equipe | `/people`, `Person`, atribuições, trilhas, avaliações, disponibilidade e exceções. | Disponível | — |
 | Inteligência empresarial | `/executive-dashboard`, `/commercial-insights` (curva ABC), relatórios, risco. | **Parcial:** a profundidade dos indicadores depende dos módulos ativos; o dashboard executivo "new" ainda está em evolução. | Nenhuma obrigatória; os indicadores se limitam aos módulos contratados. |
 | Governança avançada | `/governance`, `GovernanceRun`, `RiskSnapshot`, ações corretivas, motor de enforcement. | Disponível | Gestão de equipe (o motor de governança lê `Person`, trilhas e avaliações). |
@@ -67,8 +67,8 @@ Levantamento a partir das rotas de `apps/web/client/src/App.tsx`, do menu em `Ma
 | Funcionalidade | Evidência | Recomendação |
 |---|---|---|
 | Cadastro de clientes | `Customer` é usado por serviços, financeiro, orçamentos, WhatsApp e fiscal. | **D1:** decidir se o cadastro básico fica no Core (recomendado) e o CRM cobre orçamentos, indicações e o futuro funil. Caso contrário, quase todo cliente seria obrigado a contratar o CRM. |
-| PDV e caixa | `/pos`, `CashRegisterSession`, `CashMovement`, `PosPayment`, `PosRefund`. | **D2:** criar módulo "Vendas e PDV" ou incluir em Estoque. Hoje não está em nenhum módulo. |
-| Pedidos de venda, separação, expedição e devoluções | `/sales-orders`, `/picking`, `SalesOrder*`, `Shipment*`, `SalesReturn*`. | **D2:** mesma decisão. Não confundir com E-commerce, que não existe. |
+| PDV e caixa | `/pos`, `CashRegisterSession`, `CashMovement`, `PosPayment`, `PosRefund` (ECOM-20, validado localmente). | **D2 adotada:** módulo "Vendas e PDV". |
+| Pedidos de venda, separação, expedição e devoluções | `/sales-orders`, `/picking`, `SalesOrder*`, `Shipment*`, `SalesReturn*` (ECOM-07, 11, 12, 14, validados localmente). | **D2 adotada:** "Vendas e PDV", que exige Estoque e produtos. Reconciliação completa no doc MOD-02b. |
 | Notas fiscais | `/fiscal`, `FiscalDraft` (rascunho, sem emissão por provedor). | **D3:** tratar como adicional de consumo (MOD-09, "documentos fiscais") com emissão via provedor contratado. Hoje é **parcial/provedor externo**. |
 | Automações configuráveis | `automation.service.ts` responde 503; medidor `configurable_automations` indisponível. | Não vender. Manter fora do catálogo até existir. |
 | Webhooks e integrações | `WebhookEndpoint`, `WebhookDelivery`. | Encaixar em "Integrações premium" (MOD-09). |
@@ -123,7 +123,9 @@ A última linha é o ponto central para o MOD-03: hoje nenhum plano restringe á
 | WhatsApp e fiscal com custo variável | Margem negativa por consumo. | Separar tarifas como consumo com limite e autorização (MOD-09). |
 | Preço modular sem validação econômica | Margem abaixo da meta de 70%. | Catálogo publicado como `proposal`; aprovação depende do MOD-08. |
 
-## 8. Decisões pendentes do proprietário
+## 8. Decisões
+
+Adotadas como proposta em 07/12/2026 — ver Plano Mestre §12.3. Texto original da pendência:
 
 - **D1:** cadastro de clientes no Core ou no CRM.
 - **D2:** PDV, pedidos de venda e expedição como módulo próprio ("Vendas e PDV") ou dentro de Estoque.
