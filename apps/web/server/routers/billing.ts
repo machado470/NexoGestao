@@ -12,6 +12,15 @@ export const billingRouter = router({
     return unwrapNexoApiResponse(raw) ?? [];
   }),
 
+  // Catálogo modular oficial (Nexo Core, módulos e adicionais). Público.
+  catalog: publicProcedure.query(async ({ ctx }) => {
+    const raw = await nexoPublicFetch<unknown>(ctx.req, "/billing/catalog", {
+      method: "GET",
+    });
+
+    return unwrapNexoApiResponse(raw) ?? null;
+  }),
+
   availability: protectedProcedure
     .output(z.object({ status: z.enum(["disabled", "simulation", "available", "unavailable"]), checkoutPlans: z.array(z.enum(["STARTER", "PRO", "BUSINESS"])), cancellationAvailable: z.boolean() }).strict())
     .query(async ({ ctx }) => {

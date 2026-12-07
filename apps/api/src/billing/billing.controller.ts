@@ -20,6 +20,7 @@ import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Public } from '../auth/decorators/public.decorator'
 import { CreateCheckoutSessionDto } from './dto/create-checkout-session.dto'
+import { getCommercialCatalog, toPublicCommercialCatalog } from '../common/commercial/commercial-catalog'
 
 
 @Controller('billing')
@@ -107,6 +108,14 @@ export class BillingController {
   @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
   async getPlans() {
     return this.billingService.getPlanCatalog()
+  }
+
+  /** Catálogo modular (Nexo Core, módulos e adicionais). Público, sem contexto de tenant. */
+  @Public()
+  @Get('catalog')
+  @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
+  getModularCatalog() {
+    return toPublicCommercialCatalog(getCommercialCatalog())
   }
 
   /*

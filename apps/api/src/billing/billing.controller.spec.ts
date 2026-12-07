@@ -103,4 +103,12 @@ describe('BillingController authorization', () => {
 
     expect(billing.getPlanCatalog).toHaveBeenCalledTimes(1)
   })
+
+  it('expõe o catálogo modular público sem autenticação e sem histórico interno', async () => {
+    const response = await request(app.getHttpServer()).get('/billing/catalog').expect(200)
+
+    expect(response.body).toMatchObject({ status: 'proposal', currency: 'BRL', core: { priceCents: 3990, includedUsers: 2 } })
+    expect(response.body.modules).toHaveLength(10)
+    expect(JSON.stringify(response.body)).not.toContain('priceHistory')
+  })
 })
