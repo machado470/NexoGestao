@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { nexoFetch } from "../_core/nexoClient";
+import { nexoFetch, nexoPublicFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 
 export const billingRouter = router({
   plans: publicProcedure.query(async ({ ctx }) => {
-    const raw = await nexoFetch<any>(ctx.req, "/billing/plans", {
+    const raw = await nexoPublicFetch<any>(ctx.req, "/billing/plans", {
       method: "GET",
     });
 
