@@ -430,7 +430,8 @@ export function quoteCustomPlan(
   }
 
   const selection = resolveModuleSelection(catalog, input.modules)
-  if (!selection.ok) return selection
+  // `in` narrowing: the API compiles without strictNullChecks, where `!selection.ok` does not narrow.
+  if ('reasonCode' in selection) return selection
 
   const lines: CustomPlanQuoteLine[] = [
     {

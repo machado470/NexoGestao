@@ -83,7 +83,7 @@ describe('catálogo comercial modular', () => {
   it('calcula a estimativa com Core, módulos e usuários adicionais em centavos', () => {
     const quote = quoteCustomPlan(catalog, { modules: ['gestao_servicos', 'financeiro', 'financeiro'], users: 4 })
     expect(quote).toMatchObject({ ok: true, totalCents: 3990 + 2490 + 2990 + 2 * 990, users: 4 })
-    if (quote.ok) {
+    if ('lines' in quote) {
       expect(quote.lines.map(line => [line.id, line.quantity, line.totalCents])).toEqual([
         ['core', 1, 3990],
         ['gestao_servicos', 1, 2490],
