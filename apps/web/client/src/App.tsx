@@ -460,7 +460,7 @@ function MarketingRoute({
   const [location] = useLocation();
   bootLog("[ROUTER] marketing_route_render", { route: location, component: Component.name || "anonymous" });
   return (
-    <ThemeProvider followSystem>
+    <ThemeProvider defaultTheme="dark" switchable={false}>
       <PublicLayout>
         <Component />
       </PublicLayout>

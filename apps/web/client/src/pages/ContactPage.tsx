@@ -88,59 +88,6 @@ export default function ContactPage() {
       />
 
       <section className="container pb-16 md:pb-20">
-        <div className="grid gap-6 lg:grid-cols-3">
-          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <FeatureIcon>
-              <MessageCircleMore className="size-5" />
-            </FeatureIcon>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">WhatsApp</h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Canal rápido para dúvidas comerciais e para agendar uma demonstração.
-            </p>
-            {WHATSAPP_URL ? (
-              <a
-                href={WHATSAPP_URL}
-                target="_blank"
-                rel="noreferrer"
-                className={cn(marketingSecondaryButton, "mt-auto self-start px-4 py-2.5 text-sm")}
-              >
-                Abrir WhatsApp
-              </a>
-            ) : (
-              <p className="mt-auto pt-5 text-sm font-semibold text-slate-500 dark:text-zinc-400">
-                Número comercial em breve. Use o e-mail ou o formulário.
-              </p>
-            )}
-          </article>
-
-          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <FeatureIcon>
-              <Mail className="size-5" />
-            </FeatureIcon>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">E-mail</h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Para propostas, parcerias e assuntos institucionais.
-            </p>
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className={cn(marketingSecondaryButton, "mt-5 self-start px-4 py-2.5 text-sm")}
-            >
-              {CONTACT_EMAIL}
-            </a>
-          </article>
-
-          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6">
-            <FeatureIcon>
-              <PhoneCall className="size-5" />
-            </FeatureIcon>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">Atendimento comercial</h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">Segunda a sexta, das 9h às 18h (horário de Brasília).</p>
-            <p className="mt-5 text-sm font-semibold text-slate-700 dark:text-zinc-200">Resposta em até 1 dia útil.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="container pb-16 md:pb-20">
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <article id="solicitar-demonstracao" className="scroll-mt-24 rounded-3xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-8 shadow-[0_20px_45px_rgba(15,23,42,0.08)] md:p-10">
             <h2 className="text-2xl font-semibold text-slate-900 dark:text-zinc-100">{plan ? "Consultar plano" : "Solicitar demonstração"}</h2>
@@ -220,6 +167,59 @@ export default function ContactPage() {
           </article>
         </div>
       </section>
+      <section className="container webv2-contact-channels pb-16 md:pb-20">
+        <div className="grid gap-6 lg:grid-cols-3">
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5">
+            <FeatureIcon>
+              <MessageCircleMore className="size-5" />
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">WhatsApp</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
+              Canal rápido para dúvidas comerciais e para agendar uma demonstração.
+            </p>
+            {WHATSAPP_URL ? (
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(marketingSecondaryButton, "mt-auto self-start px-4 py-2.5 text-sm")}
+              >
+                Abrir WhatsApp
+              </a>
+            ) : (
+              <p className="mt-auto pt-5 text-sm font-semibold text-slate-500 dark:text-zinc-400">
+                Número comercial em breve. Use o e-mail ou o formulário.
+              </p>
+            )}
+          </article>
+
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5">
+            <FeatureIcon>
+              <Mail className="size-5" />
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">E-mail</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
+              Para propostas, parcerias e assuntos institucionais.
+            </p>
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className={cn(marketingSecondaryButton, "mt-5 self-start px-4 py-2.5 text-sm")}
+            >
+              {CONTACT_EMAIL}
+            </a>
+          </article>
+
+          <article className="flex flex-col rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5">
+            <FeatureIcon>
+              <PhoneCall className="size-5" />
+            </FeatureIcon>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-zinc-100">Atendimento comercial</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">Segunda a sexta, das 9h às 18h (horário de Brasília).</p>
+            <p className="mt-5 text-sm font-semibold text-slate-700 dark:text-zinc-200">Resposta em até 1 dia útil.</p>
+          </article>
+        </div>
+      </section>
+
     </MarketingLayout>
   );
 }

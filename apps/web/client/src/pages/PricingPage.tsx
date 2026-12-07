@@ -99,7 +99,7 @@ export default function PricingPage() {
         description="Comece simples e mude de plano quando precisar de mais volume e governança."
       />
 
-      <section className="container pb-16 md:pb-20">
+      <section className="container webv2-pricing pb-16 md:pb-20">
         <p className="mb-6 flex items-start gap-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white/70 dark:bg-zinc-900/70 p-4 text-sm text-slate-600 dark:text-zinc-300">
           <Info className="mt-0.5 size-4 shrink-0 text-orange-500" aria-hidden="true" />
           <span>{CONFIGURABLE_AUTOMATION_NOTICE}</span>
@@ -181,9 +181,12 @@ export default function PricingPage() {
               Catálogo comercial indisponível
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Não exibimos preços ou limites locais como fallback. Tente
-              novamente mais tarde.
+              Não conseguimos carregar os planos oficiais neste momento. Tente novamente ou fale com nossa equipe.
             </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <button type="button" disabled={plansQuery.isFetching} onClick={() => void plansQuery.refetch()} className="rounded-xl border border-orange-500/50 px-5 py-3 font-semibold text-orange-300 disabled:opacity-50">{plansQuery.isFetching ? "Carregando..." : "Tentar novamente"}</button>
+              <Link href="/contato" className="rounded-xl border border-zinc-700 px-5 py-3 font-semibold">Falar com o comercial</Link>
+            </div>
           </article>
         )}
       </section>

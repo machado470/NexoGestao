@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Menu, X } from "lucide-react";
 import { BrandSignature } from "@/components/BrandSignature";
 import { NexoSymbol } from "@/components/NexoSymbol";
+import "../pages/website-v2.css";
 
 type MarketingLayoutProps = {
   children: ReactNode;
@@ -69,7 +70,7 @@ export function MarketingLayout({ children, variant = "default" }: MarketingLayo
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
-    <div className={`nexo-public landing-root min-h-screen${variant === "home" ? " landing-home" : ""}`}>
+    <div className={`nexo-public landing-root min-h-screen${variant === "home" ? " landing-home" : " website-v2"}`}>
       <a
         href="#public-main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white dark:focus:bg-zinc-900 focus:px-4 focus:py-3 focus:text-slate-900 dark:focus:text-zinc-100 focus:outline-2 focus:outline-orange-700"
