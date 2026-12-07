@@ -1,7 +1,7 @@
 import { PersonalizedPlan } from "@/components/marketing/PersonalizedPlan";
 import { AccountNavigation } from "@/components/AccountNavigation";
 import { useAuth } from "@/contexts/AuthContext";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -93,7 +93,6 @@ export default function BillingPage() {
     const name = new URLSearchParams(window.location.search).get("plan");
     return name === "STARTER" || name === "PRO" || name === "BUSINESS" ? name : null;
   });
-  useEffect(() => { if (requestedPlan) { try { sessionStorage.removeItem("nexo:billing-intent"); } catch {} } }, [requestedPlan]);
   const [cancelOpen, setCancelOpen] = useState(false);
   const availabilityQuery = trpc.billing.availability.useQuery(undefined, { retry: false });
   const availability = availabilityQuery.isError ? undefined : availabilityQuery.data;
