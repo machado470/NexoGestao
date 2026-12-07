@@ -1184,6 +1184,7 @@ model Plan {
   featuresJson  Json?
   createdAt     DateTime       @default(now())
   subscriptions Subscription[]
+  commercialSnapshots SubscriptionCommercialSnapshot[]
 }
 
 model Subscription {
@@ -1203,6 +1204,111 @@ model Subscription {
   org    Organization   @relation(fields: [orgId], references: [id])
   plan   Plan           @relation(fields: [planId], references: [id])
   events BillingEvent[]
+  commercialSnapshots SubscriptionCommercialSnapshot[]
+}
+
+/// Nexo Modular (MOD-02b): estados de publicação de uma versão do catálogo comercial.
+enum CommercialCatalogStatus {
+  DRAFT
+  PROPOSAL
+  PUBLISHED
+  RETIRED
+}
+
+enum CommercialItemKind {
+  PLAN
+  CORE
+  MODULE
+  ADDON
+}
+
+enum CommercialPriceSource {
+  CATALOG_VERSION
+  PLAN_BASELINE
+  PLAN_UPDATE
+}
+
+/// Versão do catálogo comercial. Conteúdo (definitionJson/contentHash) imutável fora de DRAFT;
+/// transições de estado, vigência e exclusão controladas por trigger. No máximo uma versão
+/// PUBLISHED sem fim de vigência (índice parcial na migração).
+model CommercialCatalogVersion {
+  id             String                           @id @default(dbgenerated("gen_random_uuid()"))
+  version        String                           @unique
+  status         CommercialCatalogStatus          @default(DRAFT)
+  definitionJson Json
+  contentHash    String
+  effectiveFrom  DateTime?                        @db.Timestamptz(6)
+  effectiveUntil DateTime?                        @db.Timestamptz(6)
+  publishedAt    DateTime?                        @db.Timestamptz(6)
+  retiredAt      DateTime?                        @db.Timestamptz(6)
+  notes          String?
+  createdAt      DateTime                         @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime                         @default(now()) @updatedAt @db.Timestamptz(6)
+  priceRevisions CommercialPriceRevision[]
+  discounts      CommercialDiscount[]
+  snapshots      SubscriptionCommercialSnapshot[]
+
+  @@index([status, effectiveFrom])
+}
+
+/// Histórico de preços: somente inserção. Itens de versão entram enquanto a versão é DRAFT;
+/// mudanças em Plan.priceCents geram PLAN_UPDATE automaticamente (trigger).
+model CommercialPriceRevision {
+  id                  String                    @id @default(dbgenerated("gen_random_uuid()"))
+  catalogVersionId    String?
+  itemKind            CommercialItemKind
+  itemKey             String
+  amountCents         Int?
+  previousAmountCents Int?
+  currency            String                    @default("BRL")
+  source              CommercialPriceSource
+  recordedAt          DateTime                  @default(now()) @db.Timestamptz(6)
+  catalogVersion      CommercialCatalogVersion? @relation(fields: [catalogVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogVersionId, itemKind, itemKey])
+  @@index([itemKind, itemKey, recordedAt])
+}
+
+/// Descontos de uma versão do catálogo; somente inserção enquanto a versão é DRAFT.
+model CommercialDiscount {
+  id               String                   @id @default(dbgenerated("gen_random_uuid()"))
+  catalogVersionId String
+  code             String
+  name             String
+  percentOffBps    Int
+  appliesTo        String[]
+  validFrom        DateTime?                @db.Timestamptz(6)
+  validUntil       DateTime?                @db.Timestamptz(6)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+  catalogVersion   CommercialCatalogVersion @relation(fields: [catalogVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogVersionId, code])
+}
+
+/// Condições comerciais vigentes quando a assinatura foi criada ou mudou de plano. Gravado pelo
+/// banco (trigger em Subscription) e imutável: preserva preço, limites e direitos contratados.
+model SubscriptionCommercialSnapshot {
+  id                String                    @id @default(dbgenerated("gen_random_uuid()"))
+  subscriptionId    String
+  orgId             String
+  planId            String
+  planName          PlanName
+  planDisplayName   String
+  priceCents        Int
+  currency          String                    @default("BRL")
+  limitsJson        Json?
+  featuresJson      Json?
+  catalogVersionId  String?
+  entitlementPolicy String
+  migrationKey      String
+  reason            String
+  capturedAt        DateTime                  @default(now()) @db.Timestamptz(6)
+  subscription      Subscription              @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan              Plan                      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  catalogVersion    CommercialCatalogVersion? @relation(fields: [catalogVersionId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId, capturedAt])
+  @@index([orgId, capturedAt])
 }
 
 model TenantFeatureOverride {
