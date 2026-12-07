@@ -1,17 +1,18 @@
 /**
- * Catálogo comercial modular oficial (Nexo Modular, MOD-02a).
+ * Definição do catálogo comercial modular (Nexo Modular).
  *
- * Fonte única dos preços do plano personalizado: Nexo Core, módulos e
- * adicionais. Os planos tradicionais continuam em `default-plan-definitions`
- * (persistidos em `Plan`) até a persistência do catálogo (MOD-02b).
+ * MOD-02a: fonte única do Nexo Core, módulos, adicionais e composição dos
+ * planos. MOD-02b: esta definição é a semente da primeira versão persistida
+ * (`CommercialCatalogVersion`); a API passa a ler o catálogo do banco, com
+ * vigência, estados de publicação e histórico de preços. Mudar o conteúdo
+ * aqui exige uma nova versão — a migração e o teste de integridade comparam
+ * o JSON canônico.
  *
- * Status `proposal`: os valores ainda dependem da auditoria econômica
- * (MOD-08). Nada aqui ativa módulo, altera assinatura ou gera cobrança.
- * Sem dependências externas, para que API, testes e scripts usem a mesma
- * definição.
+ * Valores em estado de proposta: nada aqui ativa módulo, altera assinatura ou
+ * gera cobrança. Sem dependências externas.
  */
 
-export type CommercialCatalogStatus = 'proposal' | 'active' | 'retired'
+export type CommercialCatalogStatus = 'draft' | 'proposal' | 'published' | 'retired'
 
 /**
  * - available: rotas, dados, API e tela existem.
@@ -27,6 +28,8 @@ export type CommercialModuleId =
   | 'financeiro'
   | 'estoque_produtos'
   | 'compras_fornecedores'
+  | 'vendas_pdv'
+  | 'gestao_fiscal'
   | 'ecommerce'
   | 'gestao_equipe'
   | 'inteligencia_empresarial'
@@ -36,21 +39,14 @@ export type CommercialModuleId =
 export type CommercialAddonId =
   | 'usuario_adicional'
   | 'creditos_whatsapp'
-  | 'documentos_fiscais'
+  | 'emissao_fiscal'
   | 'armazenamento_adicional'
   | 'empresa_adicional'
   | 'integracoes_premium'
   | 'creditos_ia'
   | 'implantacao_assistida'
 
-export type CommercialPriceRevision = {
-  catalogVersion: string
-  amountCents: number
-  /** Data (AAAA-MM-DD, BRT) em que o valor foi proposto ou passou a valer. */
-  since: string
-  status: CommercialCatalogStatus
-  source: string
-}
+export type TraditionalPlanCode = 'FREE' | 'STARTER' | 'PRO' | 'BUSINESS'
 
 export type CommercialCoreDefinition = {
   id: 'core'
@@ -59,14 +55,14 @@ export type CommercialCoreDefinition = {
   priceCents: number
   includedUsers: number
   includes: readonly string[]
-  priceHistory: readonly CommercialPriceRevision[]
 }
 
 export type CommercialModuleDefinition = {
   id: CommercialModuleId
   name: string
   description: string
-  priceCents: number
+  /** `null` = preço ainda não definido; o módulo não pode ser selecionado. */
+  priceCents: number | null
   availability: CommercialAvailability
   availabilityNote?: string
   /** Módulos que precisam estar contratados para este funcionar. */
@@ -75,58 +71,46 @@ export type CommercialModuleDefinition = {
   includes: readonly string[]
   /** Custos que não estão no valor mensal do módulo. */
   excludedCosts?: string
-  priceHistory: readonly CommercialPriceRevision[]
 }
 
 export type CommercialAddonDefinition = {
   id: CommercialAddonId
   name: string
   unit: string
+  /** Recorrente (mensal) ou consumo (por uso, sempre com limite e autorização). */
+  billing: 'recurring' | 'usage'
   /** `null` enquanto o valor não foi definido. */
   priceCents: number | null
   availability: CommercialAvailability
-  availabilityNote?: string
-  priceHistory: readonly CommercialPriceRevision[]
 }
 
-export type CommercialDiscountDefinition = {
-  id: string
-  name: string
-  percentOff: number
-  appliesTo: readonly (CommercialModuleId | 'core')[]
-  status: CommercialCatalogStatus
+/**
+ * Composição proposta dos planos tradicionais (D5). Interna: não é publicada
+ * nem aplicada até a validação (MOD-03/MOD-08). O Nexo Core — segurança,
+ * isolamento, permissões e auditoria — está em todos os planos.
+ */
+export type TraditionalPlanComposition = {
+  plan: TraditionalPlanCode
+  modules: readonly CommercialModuleId[]
+  validated: false
 }
 
 export type CommercialCatalog = {
   version: string
-  status: CommercialCatalogStatus
   currency: 'BRL'
   billingInterval: 'month'
   trialDays: number
   core: CommercialCoreDefinition
   modules: readonly CommercialModuleDefinition[]
   addons: readonly CommercialAddonDefinition[]
-  discounts: readonly CommercialDiscountDefinition[]
+  planComposition: readonly TraditionalPlanComposition[]
   users: { min: number; max: number }
 }
 
 export const COMMERCIAL_CATALOG_VERSION = '2026-12-07.modular-v2'
 
-const PROPOSAL_SOURCE = 'Nexo Modular V2 — proposta comercial de 06/12/2026, sujeita ao MOD-08'
-
-const proposed = (amountCents: number): readonly CommercialPriceRevision[] => [
-  {
-    catalogVersion: COMMERCIAL_CATALOG_VERSION,
-    amountCents,
-    since: '2026-12-06',
-    status: 'proposal',
-    source: PROPOSAL_SOURCE,
-  },
-]
-
 const CATALOG: CommercialCatalog = {
   version: COMMERCIAL_CATALOG_VERSION,
-  status: 'proposal',
   currency: 'BRL',
   billingInterval: 'month',
   trialDays: 15,
@@ -145,20 +129,19 @@ const CATALOG: CommercialCatalog = {
       'Isolamento de dados',
       'Auditoria interna',
       'Acesso à plataforma',
+      'Cadastro básico de clientes',
     ],
-    priceHistory: proposed(3990),
   },
   modules: [
     {
       id: 'comercial_crm',
       name: 'Comercial e CRM',
-      description: 'Clientes, orçamentos e indicações.',
+      description: 'Orçamentos, indicações e relacionamento com clientes.',
       priceCents: 1990,
       availability: 'partial',
       availabilityNote: 'Funil de oportunidades e leads ainda não disponível.',
       requires: [],
-      includes: ['/customers', '/quotes', '/referrals'],
-      priceHistory: proposed(1990),
+      includes: ['/quotes', '/referrals'],
     },
     {
       id: 'gestao_servicos',
@@ -168,7 +151,6 @@ const CATALOG: CommercialCatalog = {
       availability: 'available',
       requires: [],
       includes: ['/appointments', '/calendar', '/service-orders', '/service-catalog'],
-      priceHistory: proposed(2490),
     },
     {
       id: 'financeiro',
@@ -179,17 +161,15 @@ const CATALOG: CommercialCatalog = {
       availabilityNote: 'Pagamentos integrados dependem de provedor configurado.',
       requires: [],
       includes: ['/finance', '/expenses', '/invoices', '/financial-ledger', '/financial-health'],
-      priceHistory: proposed(2990),
     },
     {
       id: 'estoque_produtos',
       name: 'Estoque e produtos',
-      description: 'Produtos, categorias, kits, movimentações e histórico de preço e custo.',
+      description: 'Produtos, variações, kits, contagens, movimentações e histórico de preço e custo.',
       priceCents: 2490,
       availability: 'available',
       requires: [],
       includes: ['/inventory'],
-      priceHistory: proposed(2490),
     },
     {
       id: 'compras_fornecedores',
@@ -199,18 +179,36 @@ const CATALOG: CommercialCatalog = {
       availability: 'available',
       requires: ['estoque_produtos'],
       includes: ['/purchases'],
-      priceHistory: proposed(1990),
+    },
+    {
+      id: 'vendas_pdv',
+      name: 'Vendas e PDV',
+      description: 'Pedidos de venda, caixa, separação, expedição, devoluções e monitor de vendas.',
+      priceCents: null,
+      availability: 'available',
+      availabilityNote: 'Validado em ambiente local; homologação pendente. Cobrança do pedido usa o Financeiro, se contratado.',
+      requires: ['estoque_produtos'],
+      includes: ['/sales-orders', '/pos', '/picking'],
+    },
+    {
+      id: 'gestao_fiscal',
+      name: 'Gestão fiscal',
+      description: 'Organização de documentos fiscais: rascunhos e notas de entrada vinculadas às compras.',
+      priceCents: null,
+      availability: 'partial',
+      availabilityNote: 'Sem emissão: a emissão por provedor é cobrada por consumo, à parte.',
+      requires: [],
+      includes: ['/fiscal'],
     },
     {
       id: 'ecommerce',
       name: 'E-commerce',
-      description: 'Loja virtual e integração com marketplaces.',
+      description: 'Anúncios e integração com marketplaces e lojas virtuais.',
       priceCents: 3990,
       availability: 'unavailable',
-      availabilityNote: 'Em preparação. Ainda não há loja virtual nem integração com marketplaces.',
-      requires: ['estoque_produtos', 'financeiro'],
+      availabilityNote: 'Em preparação. Ainda não há anúncios, canais nem integração com marketplaces.',
+      requires: ['vendas_pdv', 'financeiro'],
       includes: [],
-      priceHistory: proposed(3990),
     },
     {
       id: 'gestao_equipe',
@@ -220,7 +218,6 @@ const CATALOG: CommercialCatalog = {
       availability: 'available',
       requires: [],
       includes: ['/people'],
-      priceHistory: proposed(1990),
     },
     {
       id: 'inteligencia_empresarial',
@@ -231,7 +228,6 @@ const CATALOG: CommercialCatalog = {
       availabilityNote: 'Os indicadores se limitam aos módulos contratados.',
       requires: [],
       includes: ['/executive-dashboard', '/commercial-insights'],
-      priceHistory: proposed(2990),
     },
     {
       id: 'governanca_avancada',
@@ -241,7 +237,6 @@ const CATALOG: CommercialCatalog = {
       availability: 'available',
       requires: ['gestao_equipe'],
       includes: ['/governance'],
-      priceHistory: proposed(2490),
     },
     {
       id: 'whatsapp',
@@ -253,27 +248,42 @@ const CATALOG: CommercialCatalog = {
       excludedCosts: 'Tarifas das mensagens cobradas à parte, conforme o provedor.',
       requires: [],
       includes: ['/whatsapp'],
-      priceHistory: proposed(1990),
     },
   ],
   addons: [
-    {
-      id: 'usuario_adicional',
-      name: 'Usuário adicional',
-      unit: 'usuário/mês',
-      priceCents: 990,
-      availability: 'available',
-      priceHistory: proposed(990),
-    },
-    { id: 'creditos_whatsapp', name: 'Créditos de WhatsApp', unit: 'pacote', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'documentos_fiscais', name: 'Documentos fiscais', unit: 'documento', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'armazenamento_adicional', name: 'Armazenamento adicional', unit: 'GB/mês', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'empresa_adicional', name: 'Empresa adicional', unit: 'empresa/mês', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'integracoes_premium', name: 'Integrações premium', unit: 'integração/mês', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'creditos_ia', name: 'Créditos de inteligência artificial', unit: 'pacote', priceCents: null, availability: 'unavailable', priceHistory: [] },
-    { id: 'implantacao_assistida', name: 'Implantação assistida', unit: 'projeto', priceCents: null, availability: 'unavailable', priceHistory: [] },
+    { id: 'usuario_adicional', name: 'Usuário adicional', unit: 'usuário/mês', billing: 'recurring', priceCents: 990, availability: 'available' },
+    { id: 'creditos_whatsapp', name: 'Créditos de WhatsApp', unit: 'pacote', billing: 'usage', priceCents: null, availability: 'unavailable' },
+    { id: 'emissao_fiscal', name: 'Emissão fiscal', unit: 'documento', billing: 'usage', priceCents: null, availability: 'unavailable' },
+    { id: 'armazenamento_adicional', name: 'Armazenamento adicional', unit: 'GB/mês', billing: 'recurring', priceCents: null, availability: 'unavailable' },
+    { id: 'empresa_adicional', name: 'Empresa adicional', unit: 'empresa/mês', billing: 'recurring', priceCents: null, availability: 'unavailable' },
+    { id: 'integracoes_premium', name: 'Integrações premium', unit: 'integração/mês', billing: 'recurring', priceCents: null, availability: 'unavailable' },
+    { id: 'creditos_ia', name: 'Créditos de inteligência artificial', unit: 'pacote', billing: 'usage', priceCents: null, availability: 'unavailable' },
+    { id: 'implantacao_assistida', name: 'Implantação assistida', unit: 'projeto', billing: 'usage', priceCents: null, availability: 'unavailable' },
   ],
-  discounts: [],
+  planComposition: [
+    { plan: 'FREE', modules: ['comercial_crm', 'gestao_servicos'], validated: false },
+    {
+      plan: 'STARTER',
+      modules: ['comercial_crm', 'gestao_servicos', 'financeiro', 'estoque_produtos', 'gestao_equipe'],
+      validated: false,
+    },
+    {
+      plan: 'PRO',
+      modules: [
+        'comercial_crm', 'gestao_servicos', 'financeiro', 'estoque_produtos', 'compras_fornecedores',
+        'vendas_pdv', 'gestao_fiscal', 'gestao_equipe', 'inteligencia_empresarial', 'whatsapp',
+      ],
+      validated: false,
+    },
+    {
+      plan: 'BUSINESS',
+      modules: [
+        'comercial_crm', 'gestao_servicos', 'financeiro', 'estoque_produtos', 'compras_fornecedores',
+        'vendas_pdv', 'gestao_fiscal', 'gestao_equipe', 'inteligencia_empresarial', 'governanca_avancada', 'whatsapp',
+      ],
+      validated: false,
+    },
+  ],
   users: { min: 2, max: 100 },
 }
 
@@ -287,34 +297,57 @@ function deepFreeze<T>(value: T): T {
 
 deepFreeze(CATALOG)
 
+/** Definição semente (código). Em execução, prefira o catálogo vigente do banco (`CommercialCatalogService`). */
 export function getCommercialCatalog(): CommercialCatalog {
   return CATALOG
+}
+
+/** JSON com chaves ordenadas: mesma saída para o objeto do código e para o JSONB lido do banco. */
+export function canonicalCatalogJson(value: unknown): string {
+  const sort = (input: unknown): unknown => {
+    if (Array.isArray(input)) return input.map(sort)
+    if (input && typeof input === 'object') {
+      return Object.fromEntries(
+        Object.keys(input as Record<string, unknown>)
+          .sort()
+          .filter(key => (input as Record<string, unknown>)[key] !== undefined)
+          .map(key => [key, sort((input as Record<string, unknown>)[key])]),
+      )
+    }
+    return input
+  }
+  return JSON.stringify(sort(value))
 }
 
 const isPositiveCents = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
+/** Módulo pode entrar numa seleção: tem preço definido e não está indisponível. */
+export function isSellableModule(module: CommercialModuleDefinition): boolean {
+  return module.availability !== 'unavailable' && module.priceCents !== null
+}
+
 /** Retorna os problemas estruturais do catálogo (lista vazia = válido). */
 export function validateCommercialCatalog(catalog: CommercialCatalog): string[] {
+  if (!catalog || typeof catalog !== 'object' || !catalog.core || !Array.isArray(catalog.modules)) {
+    return ['catálogo: estrutura inválida']
+  }
   const errors: string[] = []
   const moduleIds = new Set<string>()
 
+  if (!catalog.version) errors.push('versão ausente')
   if (!isPositiveCents(catalog.core.priceCents)) errors.push('core: preço inválido')
   if (!Number.isSafeInteger(catalog.core.includedUsers) || catalog.core.includedUsers < 1) {
     errors.push('core: usuários incluídos inválidos')
   }
-  if (catalog.users.min !== catalog.core.includedUsers || catalog.users.max < catalog.users.min) {
+  if (!catalog.users || catalog.users.min !== catalog.core.includedUsers || catalog.users.max < catalog.users.min) {
     errors.push('users: faixa incompatível com o Core')
   }
 
   for (const module of catalog.modules) {
     if (moduleIds.has(module.id)) errors.push(`${module.id}: id duplicado`)
     moduleIds.add(module.id)
-    if (!isPositiveCents(module.priceCents)) errors.push(`${module.id}: preço inválido`)
-    const current = module.priceHistory[module.priceHistory.length - 1]
-    if (!current || current.amountCents !== module.priceCents) {
-      errors.push(`${module.id}: histórico não corresponde ao preço atual`)
-    }
+    if (module.priceCents !== null && !isPositiveCents(module.priceCents)) errors.push(`${module.id}: preço inválido`)
   }
 
   for (const module of catalog.modules) {
@@ -341,12 +374,24 @@ export function validateCommercialCatalog(catalog: CommercialCatalog): string[] 
   for (const module of catalog.modules) visit(module.id, [])
 
   const addonIds = new Set<string>()
-  for (const addon of catalog.addons) {
+  for (const addon of catalog.addons ?? []) {
     if (addonIds.has(addon.id)) errors.push(`${addon.id}: id duplicado`)
     addonIds.add(addon.id)
-    const sellable = addon.availability !== 'unavailable'
-    if (sellable && !isPositiveCents(addon.priceCents)) errors.push(`${addon.id}: adicional à venda sem preço`)
+    if (addon.availability !== 'unavailable' && !isPositiveCents(addon.priceCents)) errors.push(`${addon.id}: adicional à venda sem preço`)
     if (addon.priceCents !== null && !isPositiveCents(addon.priceCents)) errors.push(`${addon.id}: preço inválido`)
+  }
+
+  const plans = new Set<string>()
+  for (const composition of catalog.planComposition ?? []) {
+    if (plans.has(composition.plan)) errors.push(`${composition.plan}: composição duplicada`)
+    plans.add(composition.plan)
+    for (const id of composition.modules) {
+      const module = byId.get(id)
+      if (!module) errors.push(`${composition.plan}: módulo inexistente ${id}`)
+      for (const dependency of module?.requires ?? []) {
+        if (!composition.modules.includes(dependency)) errors.push(`${composition.plan}: ${id} exige ${dependency}`)
+      }
+    }
   }
 
   return errors
@@ -361,7 +406,7 @@ export type ModuleSelectionResult =
     }
   | { ok: false; reasonCode: 'unknown_module' | 'module_unavailable'; moduleId: string }
 
-/** Completa a seleção com as dependências obrigatórias e recusa módulos inexistentes ou indisponíveis. */
+/** Completa a seleção com as dependências obrigatórias e recusa módulos inexistentes ou não vendáveis. */
 export function resolveModuleSelection(
   catalog: CommercialCatalog,
   requested: readonly string[],
@@ -373,7 +418,7 @@ export function resolveModuleSelection(
   for (const id of requested) {
     const module = byId.get(id)
     if (!module) return { ok: false, reasonCode: 'unknown_module', moduleId: id }
-    if (module.availability === 'unavailable') return { ok: false, reasonCode: 'module_unavailable', moduleId: id }
+    if (!isSellableModule(module)) return { ok: false, reasonCode: 'module_unavailable', moduleId: id }
     selected.add(module.id)
   }
 
@@ -383,7 +428,7 @@ export function resolveModuleSelection(
     for (const dependency of current.requires) {
       if (selected.has(dependency)) continue
       const required = byId.get(dependency) as CommercialModuleDefinition
-      if (required.availability === 'unavailable') {
+      if (!isSellableModule(required)) {
         return { ok: false, reasonCode: 'module_unavailable', moduleId: dependency }
       }
       selected.add(dependency)
@@ -412,7 +457,6 @@ export type CustomPlanQuote =
   | {
       ok: true
       catalogVersion: string
-      catalogStatus: CommercialCatalogStatus
       lines: CustomPlanQuoteLine[]
       totalCents: number
       users: number
@@ -446,7 +490,8 @@ export function quoteCustomPlan(
 
   for (const id of selection.modules) {
     const module = catalog.modules.find(item => item.id === id) as CommercialModuleDefinition
-    lines.push({ kind: 'module', id, name: module.name, quantity: 1, unitCents: module.priceCents, totalCents: module.priceCents })
+    const price = module.priceCents as number
+    lines.push({ kind: 'module', id, name: module.name, quantity: 1, unitCents: price, totalCents: price })
   }
 
   const extraUsers = input.users - catalog.core.includedUsers
@@ -465,7 +510,6 @@ export function quoteCustomPlan(
   return {
     ok: true,
     catalogVersion: catalog.version,
-    catalogStatus: catalog.status,
     lines,
     totalCents: lines.reduce((sum, line) => sum + line.totalCents, 0),
     users: input.users,
@@ -473,11 +517,11 @@ export function quoteCustomPlan(
   }
 }
 
-/** Visão pública: sem histórico de preços nem fontes internas. */
-export function toPublicCommercialCatalog(catalog: CommercialCatalog) {
+/** Visão pública: sem composição interna dos planos nem rotas. */
+export function toPublicCommercialCatalog(catalog: CommercialCatalog, status: CommercialCatalogStatus) {
   return {
     version: catalog.version,
-    status: catalog.status,
+    status,
     currency: catalog.currency,
     billingInterval: catalog.billingInterval,
     trialDays: catalog.trialDays,
@@ -504,6 +548,7 @@ export function toPublicCommercialCatalog(catalog: CommercialCatalog) {
       id: addon.id,
       name: addon.name,
       unit: addon.unit,
+      billing: addon.billing,
       priceCents: addon.priceCents,
       availability: addon.availability,
     })),

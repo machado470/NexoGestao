@@ -26,19 +26,17 @@ export class PlansService implements OnModuleInit {
 
     try {
       for (const plan of plans) {
+        // Só cria planos ausentes (instalação nova). Nunca sobrescreve preço, nome,
+        // limites ou features persistidos: mudanças comerciais passam pelo catálogo
+        // versionado (MOD-02b) e ficam no histórico de preços.
         await this.prisma.plan.upsert({
           where: { name: plan.name },
-          update: {
-            displayName: plan.displayName,
-            priceCents: plan.priceCents,
-            limitsJson: plan.limitsJson,
-            featuresJson: plan.featuresJson,
-          },
+          update: {},
           create: buildDefaultPlanCreateData(plan.name),
         })
       }
 
-      this.logger.log('Planos padrão verificados com sucesso')
+      this.logger.log('Planos padrão verificados (somente criação de ausentes)')
     } catch (error) {
       this.logger.error(
         `Falha ao criar planos padrão: ${

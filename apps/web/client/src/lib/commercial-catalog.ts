@@ -10,7 +10,8 @@ export type CatalogModule = {
   id: string;
   name: string;
   description: string;
-  priceCents: number;
+  /** `null` = preço ainda não definido pelo catálogo oficial. */
+  priceCents: number | null;
   availability: CatalogAvailability;
   availabilityNote: string | null;
   requires: string[];
@@ -19,7 +20,7 @@ export type CatalogModule = {
 
 export type ModularCatalog = {
   version: string;
-  status: "proposal" | "active" | "retired";
+  status: "proposal" | "published";
   core: { name: string; priceCents: number; includedUsers: number; includes: string[] };
   modules: CatalogModule[];
   users: { min: number; max: number };
@@ -46,14 +47,15 @@ export function normalizeModularCatalog(value: unknown): ModularCatalog | null {
   const status = raw.status;
 
   if (!corePrice || !Number.isSafeInteger(includedUsers) || includedUsers < 1) return null;
-  if (status !== "proposal" && status !== "active" && status !== "retired") return null;
+  // Só proposta ou publicação vigente chegam ao site; qualquer outro estado não é exibido.
+  if (status !== "proposal" && status !== "published") return null;
 
   const modules = (Array.isArray(raw.modules) ? raw.modules : []).flatMap(item => {
     const module = asObject(item);
     const id = text(module.id);
-    const price = cents(module.priceCents);
+    const price = module.priceCents === null ? null : cents(module.priceCents);
     const availability = module.availability as CatalogAvailability;
-    if (!id || !price || !text(module.name) || !AVAILABILITY.has(availability)) return [];
+    if (!id || (price === null && module.priceCents !== null) || !text(module.name) || !AVAILABILITY.has(availability)) return [];
     return [
       {
         id,
@@ -94,7 +96,8 @@ export function normalizeModularCatalog(value: unknown): ModularCatalog | null {
   };
 }
 
-export const isSelectableModule = (module: CatalogModule) => module.availability !== "unavailable";
+export const isSelectableModule = (module: CatalogModule) =>
+  module.availability !== "unavailable" && module.priceCents !== null;
 
 /** Adiciona um módulo e, automaticamente, as dependências obrigatórias dele. */
 export function selectWithDependencies(catalog: ModularCatalog, selected: string[], moduleId: string): string[] {
@@ -118,7 +121,7 @@ export function requiredBy(catalog: ModularCatalog, selected: string[], moduleId
 export function estimateMonthlyCents(catalog: ModularCatalog, selected: string[], users: number): number {
   const modules = catalog.modules
     .filter(module => selected.includes(module.id))
-    .reduce((sum, module) => sum + module.priceCents, 0);
+    .reduce((sum, module) => sum + (module.priceCents ?? 0), 0);
   const extraUsers = Math.max(0, users - catalog.core.includedUsers);
   return catalog.core.priceCents + modules + extraUsers * (catalog.extraUserCents ?? 0);
 }
