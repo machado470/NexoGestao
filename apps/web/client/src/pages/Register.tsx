@@ -91,6 +91,8 @@ export default function Register() {
         "provider_unavailable";
 
       const params = new URLSearchParams();
+      const redirect = new URLSearchParams(window.location.search).get("redirect");
+      if (redirect && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(redirect)) params.set("redirect",redirect);
       params.set("email", email);
       params.set("registered", "1");
       params.set("verification", String(emailVerificationStatus));
@@ -251,7 +253,7 @@ export default function Register() {
         <div className="text-center text-sm">
           Já tem conta?{" "}
           <Link
-            href="/login"
+            href={(() => { const redirect = new URLSearchParams(window.location.search).get("redirect"); return redirect && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(redirect) ? `/login?${new URLSearchParams({redirect})}` : "/login"; })()}
             className="font-semibold text-slate-700 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             Entrar
