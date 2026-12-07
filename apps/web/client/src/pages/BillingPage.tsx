@@ -89,6 +89,10 @@ export default function BillingPage() {
   const { role } = useAuth();
   const canManage = role === "ADMIN";
   const [checkoutPlan, setCheckoutPlan] = useState<BillingPlanName | null>(null);
+  const [requestedPlan] = useState(() => {
+    const name = new URLSearchParams(window.location.search).get("plan");
+    return name === "STARTER" || name === "PRO" || name === "BUSINESS" ? name : null;
+  });
   const [cancelOpen, setCancelOpen] = useState(false);
   const availabilityQuery = trpc.billing.availability.useQuery(undefined, { retry: false });
   const availability = availabilityQuery.isError ? undefined : availabilityQuery.data;
@@ -204,6 +208,7 @@ export default function BillingPage() {
       />
 
       <AccountNavigation current="/billing" />
+      {requestedPlan && <AppAlert><AppAlertTitle>Plano selecionado: {catalog.find(p=>p.name===requestedPlan)?.displayName ?? requestedPlan}</AppAlertTitle><AppAlertDescription>Confira o preço oficial abaixo e confirme a contratação quando o checkout estiver disponível.</AppAlertDescription></AppAlert>}
 
       {!availability || availability.status !== "available" ? (
         <AppAlert role="status">
@@ -400,7 +405,7 @@ export default function BillingPage() {
             {checkoutOptions.map(plan => (
               <AppSectionCard
                 key={plan.name}
-                className="flex min-w-0 flex-col justify-between gap-4 p-4"
+                className={"flex min-w-0 flex-col justify-between gap-4 p-4 "+(requestedPlan===plan.name?"ring-2 ring-orange-500":"")}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -434,7 +439,7 @@ export default function BillingPage() {
                   onClick={() => setCheckoutPlan(plan.name)}
                 >
                   <ExternalLink className="mr-2 size-4" aria-hidden="true" />
-                  {plan.name === currentPlanName && (status === "ACTIVE" || status === "TRIALING") ? "Plano atual" : !canCheckout(plan.name) ? "Contratação indisponível" : "Escolher plano"}
+                  {plan.name === currentPlanName && (status === "ACTIVE" || status === "TRIALING") ? "Plano atual" : !canCheckout(plan.name) ? "Contratação indisponível" : "Contratar plano"}
                 </Button>
               </AppSectionCard>
             ))}
