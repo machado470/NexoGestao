@@ -303,7 +303,9 @@ function OnboardingJourney() {
       if (!status || status.requiresOnboarding) throw new Error("Não foi possível liberar o painel. Tente novamente.");
       if (storageKey) localStorage.removeItem(storageKey);
       await refresh();
-      navigate("/executive-dashboard");
+      let target = "/executive-dashboard";
+      try { const intent = sessionStorage.getItem("nexo:billing-intent"); if (intent && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(intent)) target = intent; } catch {}
+      navigate(target);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -318,7 +320,9 @@ function OnboardingJourney() {
         localStorage.removeItem(storageKey);
       }
       await refresh();
-      navigate("/executive-dashboard");
+      let target = "/executive-dashboard";
+      try { const intent = sessionStorage.getItem("nexo:billing-intent"); if (intent && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(intent)) target = intent; } catch {}
+      navigate(target);
     } catch (e) {
       setError((e as Error).message);
     }
