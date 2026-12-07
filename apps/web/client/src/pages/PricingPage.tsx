@@ -140,7 +140,7 @@ export default function PricingPage() {
                 ({ key, label }) => `${label}: ${formatPlanQuota(plan.quotas[key])}`
               );
               const href = marketing.href === "/contato"
-                ? `/billing?${new URLSearchParams({ plan: plan.name })}`
+                ? `/login?${new URLSearchParams({ redirect: `/billing?plan=${plan.name}` })}`
                 : marketing.href;
 
               return (
