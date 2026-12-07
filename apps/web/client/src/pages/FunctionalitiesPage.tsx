@@ -11,10 +11,11 @@ import {
 } from "lucide-react";
 
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { CheckList, CtaBanner, FeatureIcon, PageHero } from "@/components/marketing/MarketingUI";
+import { CheckList, CtaBanner, PageHero } from "@/components/marketing/MarketingUI";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 import "./landing.css";
+import { FeatureCatalog } from "./WebsiteV2";
 
 const features = [
   {
@@ -93,34 +94,7 @@ export default function FunctionalitiesPage() {
         description="Cada recurso resolve uma dor específica, sem quebrar o fluxo do atendimento ao pagamento."
       />
 
-      <section className="container pb-16 md:pb-20">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {features.map(feature => {
-            const Icon = feature.icon;
-            return (
-              <article
-                key={feature.title}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <FeatureIcon>
-                    <Icon className="size-5" />
-                  </FeatureIcon>
-                  {feature.soon ? (
-                    <span className="rounded-full border border-slate-200 dark:border-zinc-700 px-2.5 py-0.5 text-xs font-semibold text-slate-500 dark:text-zinc-400">
-                      Em breve
-                    </span>
-                  ) : null}
-                </div>
-                <h2 className="mt-4 text-lg font-semibold text-slate-900 dark:text-zinc-100">
-                  {feature.title}
-                </h2>
-                <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">{feature.text}</p>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+      <FeatureCatalog items={features} />
 
       <section className="container pb-16 md:pb-20">
         <article className="rounded-3xl border border-slate-200 dark:border-zinc-700 bg-[var(--surface-base)] p-8 md:p-10">
