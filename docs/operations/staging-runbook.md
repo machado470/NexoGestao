@@ -10,6 +10,8 @@ supersedes:
 
 # Runbook de staging
 
+> **Homologação no Railway (08/12/2026):** os serviços `api` e `web` do projeto `NexoGestao-homologacao-stripe` recebem deploy automático a cada push na `main`, com Wait for CI. Não dispare deploy manual para simular o automático. Ver `docs/operations/railway-deploy-policy.md`. O fluxo Compose abaixo é o ambiente de staging local/autogerido.
+
 O ambiente de staging é descrito por `docker-compose.staging.yml`, `.env.staging.example` e `dev/deploy-staging.sh`. Esses artefatos executáveis prevalecem sobre este resumo.
 
 ## Deploy e verificação

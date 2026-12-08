@@ -4,6 +4,7 @@
 
 - `REPOSITORY_DEPLOY_AUTHORITY = COMPOSE`: Compose é a autoridade estática versionada.
 - `ACTUAL_PRODUCTION_PLATFORM = NOT_VERIFIED`: Railway permanece alvo concorrente/não canônico; `railway.json` não prova a plataforma real.
+- Railway (08/12/2026): os serviços de produção `@nexogestao/api` e `@nexogestao/web` existem e recebem deploy (último: `e84109a`, 07/12/2026). O deploy é **manual, mediante aprovação do proprietário**, sem gatilho de branch. Ver `docs/operations/railway-deploy-policy.md`. A decisão de autoridade Compose × Railway continua pendente.
 - `DR_OWNER = NOT_ASSIGNED`; RPO = `NOT_DEFINED`; RTO = `NOT_DEFINED`.
 - backup/restore local = `PROVED_IN_DISPOSABLE_INFRASTRUCTURE`.
 - runner agendado = `IMPLEMENTED_NOT_PROVED_IN_PRODUCTION`; cron instalado = `NOT_PROVED`.
@@ -11,6 +12,7 @@
 
 ## Pré-deploy, deploy, migration e smoke
 
+0. No Railway: confirmar que o commit já está homologado (deploy `SUCCESS` na homologação) e que o proprietário aprovou esta versão. Não religar o deploy automático de produção.
 1. Designar aprovadores e janela (`DECISION_REQUIRED`), confirmar rollback e preservar backup anterior.
 2. Validar fora do Git as variáveis exigidas. Renderizar e revisar `docker compose config`.
 3. Executar o fluxo Compose aprovado (`NOT_PROVED` na produção real).

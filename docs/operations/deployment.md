@@ -40,6 +40,15 @@ origem do web/BFF; apontar uma variável para a API Nest diretamente não
 substitui esse serviço. O destino e a URL pública da implantação completa
 ainda precisam ser definidos. O build normal mantém a autenticação real.
 
+### Railway: quando cada ambiente recebe deploy
+
+A política de deploy é definida em `docs/operations/railway-deploy-policy.md`, aprovada em 08/12/2026:
+
+- homologação com deploy automático na `main` e Wait for CI;
+- produção com deploy manual, mediante aprovação do proprietário.
+
+Esse documento também registra a configuração validada dos quatro serviços e por que o Wait for CI depende do gatilho de deploy.
+
 ### Railway: API e web/BFF no mesmo projeto
 
 Os serviços detectados pelo Railway precisam de configurações separadas. Em
