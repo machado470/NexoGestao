@@ -64,14 +64,16 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 
 ### PR 2 — A2 e A5: GV-1 (só depois da aprovação de GV-1)
 
+> Análise técnica detalhada, com medições no inventário real: `docs/product/NEXO_MODULAR_PR2_GV1_ANALISE.md`.
+
 | Item | Conteúdo |
 |---|---|
 | Branch sugerida | `claude/mod-gv1-route-rules` |
-| Arquivos | `commercial-entitlements.ts` (`COMMERCIAL_AREA_RULES`), `commercial-entitlements.spec.ts`, `permissions-inventory.spec.ts` (fotografia) |
+| Arquivos | `commercial-entitlements.ts` (`COMMERCIAL_AREA_RULES`), `commercial-entitlements.spec.ts`, `permissions-inventory.spec.ts` (testes explícitos; a fotografia §35 registra papéis e guardas, não áreas, e **não muda**) |
 | Mudança | Duas regras mais específicas, **antes** de `/governance` e `/risk` (a primeira regra que casa vence): `/governance/operational-state` → `core` e `/risk/explain/person` → `gestao_equipe`. Rotinas, motor de risco, ações corretivas e a tela Governança continuam em `governanca_avancada`. |
-| Testes | `classifyRoutePath` para as duas subrotas e para vizinhas que **não** mudam (`/governance/runs`, `/governance/runs/latest`, `/risk/customers/...`). Papéis por área (`buildAreaRoles`) iguais aos de antes nas outras áreas. Fotografia do inventário atualizada e revisada. |
+| Testes | `classifyRoutePath` para as duas subrotas e para vizinhas que **não** mudam (`/governance/runs`, `/governance/runs/latest`, `/risk/customers/...`). Papéis por área (`buildAreaRoles`) iguais aos de antes nas outras áreas. Fotografia do §35 inalterada; as duas reclassificações ficam fixadas por teste explícito do inventário. |
 | Compatibilidade | Muda só a classificação comercial, usada na projeção e no relatório. Papéis e guardas atuais da API não mudam. **Efeito esperado no relatório:** nenhum plano perde o painel por causa da Governança. |
-| Critérios de aceitação | **Classificação:** `classifyRoutePath` devolve `core` para `/governance/operational-state` e `gestao_equipe` para `/risk/explain/person/:id`. Nenhuma outra rota muda de área; a diferença da fotografia do inventário tem exatamente essas duas rotas.<br>**Papéis:** papéis e guardas da API iguais (os testes §34 e §37 verdes).<br>**Projeção:** a projeção de um tenant FREE inclui o estado operacional no Core.<br>**Checks:** verdes. |
+| Critérios de aceitação | **Classificação:** `classifyRoutePath` devolve `core` para `/governance/operational-state` e `gestao_equipe` para `/risk/explain/person/:id`. Nenhuma outra rota muda de área: o teste do inventário lista exatamente essas duas rotas; fotografia do §35 inalterada.<br>**Papéis:** papéis e guardas da API iguais (os testes §34 e §37 verdes).<br>**Projeção:** a projeção de um tenant FREE inclui o estado operacional no Core.<br>**Checks:** verdes. |
 
 ### PR 3 — A1 e A8: DB-1 (depois da aprovação de DB-1 e da PR 2)
 
