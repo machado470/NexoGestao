@@ -50,7 +50,7 @@
 | Web (lógica, tela e rota) | `client/src/pages/CommercialCatalogAdminPage.test.tsx` (16) | Publicação desligada bloqueia tudo, em todo estado. Regras de publicar e retirar por estado e integridade. Validação de motivo e vigência igual à da API. Confirmação, classificação de erros e de preços, formato BRL. **Acessibilidade:** legenda e cabeçalhos das tabelas, região rolável nomeada, rótulos ligados aos campos, `legend`, `aria-pressed`, `role="note"`/`alert`. **Responsividade:** tabela rolável dentro da própria região e botão de largura total no celular. Rota protegida, fora do menu, sem `fetch` direto. |
 | Contrato BFF → API | `server/bff-api-routes.contract.test.ts` | As quatro rotas novas resolvidas contra os controladores da API (rota, método, acesso, campos do corpo). |
 | Visual (Playwright, CSS compilado) | captura em 375 px e 1280 px | Em 375 px a página não tem rolagem horizontal (`scrollWidth` = 375). As tabelas rolam dentro da própria região. Corrigidos durante a verificação: um texto `sr-only` escapava da região rolável e quebras ruins na versão, nos selos e no nome da variável. |
-| API (sem mudança) | `src/commercial`, inventário de permissões, catálogo | 69 testes unitários aprovados. Integração real em PostgreSQL: ver o registro no Plano Mestre. |
+| API (sem mudança) | `src/commercial`, inventário de permissões, catálogo | 69 testes unitários aprovados. Integração real em PostgreSQL (6 suítes comerciais: catálogo, direitos, medidor, assinatura, isolamento do relatório de impacto e da visão da plataforma): **47 aprovados**. |
 | Suítes completas do web | vitest | **1.653 aprovados** (179 arquivos), `typecheck`, lint do Operating System e `build`. |
 
 ## 5. Fora deste lote
