@@ -145,6 +145,32 @@ describeRealIntegration('Catálogo comercial persistente / PostgreSQL real', () 
     expect((await service.getCurrent()).catalog.version).not.toBe(winner)
   })
 
+  it('MOD-07a: publicação e retirada decididas gravam a auditoria na mesma transação', async () => {
+    const proposal = versionOf('audit')
+    const registered = await service.registerProposal(proposal)
+    created.push(proposal.version)
+    const decision = { orgId, actorUserId: `user-${qa}`, reason: 'Publicação de teste auditada (QA)' }
+
+    // Hash diferente do revisado: nada muda e nada é auditado.
+    await expect(service.publish(proposal.version, new Date(), new Date(), { expectedContentHash: 'f'.repeat(64), decision })).rejects.toBeInstanceOf(ConflictException)
+    expect((await prisma.commercialCatalogVersion.findUniqueOrThrow({ where: { version: proposal.version } })).status).toBe('PROPOSAL')
+
+    // Falha ao auditar (organização inexistente): a publicação é desfeita junto.
+    await expect(
+      service.publish(proposal.version, new Date(), new Date(), { expectedContentHash: registered.contentHash, decision: { ...decision, orgId: randomUUID() } }),
+    ).rejects.toThrow()
+    expect((await prisma.commercialCatalogVersion.findUniqueOrThrow({ where: { version: proposal.version } })).status).toBe('PROPOSAL')
+
+    const published = await service.publish(proposal.version, new Date(Date.now() - 1000), new Date(), { expectedContentHash: registered.contentHash, decision })
+    await service.retire(proposal.version, new Date(), { expectedContentHash: registered.contentHash, decision })
+
+    const events = await prisma.auditEvent.findMany({ where: { orgId, entityId: published.id }, orderBy: { createdAt: 'asc' } })
+    expect(events.map(event => event.action)).toEqual(['COMMERCIAL_CATALOG_PUBLISHED', 'COMMERCIAL_CATALOG_RETIRED'])
+    expect(events[0]).toMatchObject({ actorUserId: decision.actorUserId, entityType: 'CommercialCatalogVersion', context: decision.reason })
+    expect(events[0].metadata).toMatchObject({ version: proposal.version, contentHash: registered.contentHash, scope: 'platform' })
+    await prisma.auditEvent.deleteMany({ where: { orgId } })
+  })
+
   it('rascunho pode ser excluído com seus itens (cascata permitida)', async () => {
     const draft = await prisma.commercialCatalogVersion.create({
       data: { version: `qa-${qa}-draft`, status: 'DRAFT', definitionJson: {}, contentHash: 'a'.repeat(64) },

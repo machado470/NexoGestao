@@ -41,6 +41,10 @@ export const AUDIT_ACTIONS = {
   // Manual administrative runs (C8 PR3-3B-7)
   MANUAL_EXECUTION_RUNNER_RUN: 'MANUAL_EXECUTION_RUNNER_RUN',
   MANUAL_OPERATIONAL_STATE_RUN: 'MANUAL_OPERATIONAL_STATE_RUN',
+
+  // Nexo Modular, MOD-07a: platform decisions on the commercial catalog (written in the same transaction)
+  COMMERCIAL_CATALOG_PUBLISHED: 'COMMERCIAL_CATALOG_PUBLISHED',
+  COMMERCIAL_CATALOG_RETIRED: 'COMMERCIAL_CATALOG_RETIRED',
 } as const
 
 export type AuditAction =

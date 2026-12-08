@@ -957,7 +957,8 @@ Diretrizes: avaliação de 15 dias com cartão opcional; nenhuma cobrança sem a
 | MOD-04 | Quotas mensais × cumulativas, medição de armazenamento, limites propostos com migração | MOD-03 | Limites aprovados e aplicados sem reduzir direitos existentes |
 | MOD-05 | Meu Nexo: assinatura, módulos, consumo, simulação, faturas, histórico | MOD-03, MOD-04 | Autoatendimento sem cobrança real |
 | MOD-06 | Sidebar, dashboard, busca e navegação por módulo | MOD-03 | Interface dinâmica |
-| MOD-07 | Administração comercial com permissões, auditoria e publicação controlada | MOD-02b | Reajustes sem deploy |
+| MOD-07a | API administrativa da plataforma: versões, integridade, diferenças de preço, histórico, publicação e retirada controladas e auditadas | MOD-02b | Publicação desligada por padrão; decisão auditada na mesma transação |
+| MOD-07b | Tela de administração comercial (operadores da plataforma) sobre a API do MOD-07a | MOD-07a | Reajustes sem deploy |
 | MOD-08 | Auditoria econômica (custos reais, margem, ponto de equilíbrio) | MOD-01 | Preços validados |
 | MOD-09 | Adicionais de consumo com medição, limites e alertas | MOD-04, MOD-08 | Consumo protegido |
 | MOD-10 | Stripe multi-itens, proração, webhooks idempotentes, conciliação | MOD-03, MOD-08 | Fluxo completo em modo teste |
@@ -989,4 +990,26 @@ Lotes pequenos e PRs independentes; sem segundo sistema de assinatura; sem servi
 | 07/12/2026 | MOD-02a (CI) | O primeiro CI da #1311 falhou no typecheck da API (narrowing sem `strictNullChecks`); corrigido em `4d6bfa1`, todos os jobs verdes. |
 | 07/12/2026 | MOD-02b | [PR #1312](https://github.com/machado470/NexoGestao/pull/1312), empilhada sobre a #1311, em revisão. Catálogo persistente e versionado (migração `20261221090000`), histórico de preços, descontos, estados de publicação, snapshots imutáveis das assinaturas, fim da sobrescrita de preços no boot. Detalhes: `docs/product/NEXO_MODULAR_MOD02B_CATALOGO_PERSISTENTE.md`. |
 | 07/12/2026 | Pendência | Preços de homologação e Stripe de teste **não verificados** (sem acesso à homologação nesta sessão). Executar `pnpm commercial:verify-prices` (somente leitura) antes do MOD-03. |
+| 07/12/2026 | Merge | #1310, #1312 e #1311 mergeadas na `main` (`e84109a`, 16:20 UTC). |
+| 08/12/2026 | Deploy (Railway) | Produção recebeu `e84109a` automaticamente às 16:21 UTC de 07/12, **antes** de a homologação receber a mesma versão. A homologação continua em `74ae48c` (06/12), sem o MOD-02b. A ordem será corrigida pelo próximo merge. Detalhes: `docs/operations/railway-deploy-policy.md`. |
+| 08/12/2026 | Política de deploy | Aprovada a política permanente: homologação com deploy automático na `main` e Wait for CI; produção manual, mediante aprovação do proprietário. Causa do Wait for CI "não persistir": nenhum serviço tinha gatilho de deploy, e o Wait for CI (`checkSuites`) só existe no gatilho. Correção: gatilhos criados pela API do Railway só na homologação (`api` e `web`, branch `main`, `checkSuites: true`, 4 workflows reconhecidos). Produção sem gatilho e sem alteração. Nenhum deploy disparado. Ver §13. |
+| 08/12/2026 | Próximo lote | MOD-03 segue bloqueado (MOD-02b não homologado; conferência de preços pendente). MOD-11 bloqueado por D5. **MOD-07a** desbloqueado e iniciado: API administrativa do catálogo, com publicação desligada por padrão e auditoria atômica. Documento: `docs/product/NEXO_MODULAR_MOD07A_ADMINISTRACAO_COMERCIAL.md`. O merge deste lote valida também o deploy automático da homologação. |
+
+## 13. Política de deploy no Railway — decisão de 08/12/2026
+
+Fonte de verdade: `docs/operations/railway-deploy-policy.md`.
+
+| Ambiente | Deploy | Condição |
+|---|---|---|
+| Homologação (`api`, `web`) | Automático a cada push na `main` | Wait for CI: espera todos os workflows do GitHub Actions do commit e pula o deploy se algum falhar. |
+| Produção (`@nexogestao/api`, `@nexogestao/web`) | Manual | Aprovação explícita do proprietário, com a versão já homologada. Sem gatilho de branch. |
+
+Regras permanentes:
+
+- toda versão passa pela homologação antes da produção;
+- religar o deploy automático em produção é mudança desta política;
+- nenhum agente cria serviços ou ambientes, nem altera variáveis, bancos ou volumes no Railway;
+- o merge na `main` é a forma de levar uma versão à homologação: não se dispara deploy manual para simular o automático.
+
+Validação pendente: o próximo merge autorizado deve gerar deploy `WAITING` → `SUCCESS` dos dois serviços da homologação, sem deploy na produção. Registrar ids e horários em §12.5.
 
