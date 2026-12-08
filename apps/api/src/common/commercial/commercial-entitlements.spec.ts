@@ -7,6 +7,7 @@ import {
   LEGACY_FULL_ACCESS,
   buildAreaRoles,
   classifyRoutePath,
+  commercialGuardApplies,
   moduleRoleAccess,
   resolveEntitlements,
 } from './commercial-entitlements'
@@ -181,5 +182,44 @@ describe('MOD-03a: direito comercial ∩ papel', () => {
     expect(moduleRoleAccess(services, 'VIEWER', areaRoles).role).toBe(true)
     const withContractor = buildAreaRoles([{ path: '/service-orders/:id', roles: ['CONTRACTOR', 'STAFF'] }])
     expect(moduleRoleAccess(services, 'CONTRACTOR', withContractor).role).toBe(true)
+  })
+})
+
+describe('A7: rotas sem sessão nunca recebem guarda de módulo (commercialGuardApplies)', () => {
+  it('rota sem sessão nunca é elegível, mesmo caindo em área de módulo', () => {
+    for (const path of ['/payments/webhook/stripe', '/quote-approval/respond', '/service-acceptance/view', '/whatsapp/webhook']) {
+      const decision = commercialGuardApplies({ path, authenticated: false })
+      expect(decision.applies).toBe(false)
+      expect(decision.reason).toBe('unauthenticated')
+      expect(decision.area).not.toBe('core')
+    }
+  })
+
+  it('rota sem sessão do Core também é recusada pelo motivo de autenticação', () => {
+    expect(commercialGuardApplies({ path: '/auth/login', authenticated: false })).toEqual({ applies: false, area: 'core', reason: 'unauthenticated' })
+  })
+
+  it('rota autenticada do Core nunca é elegível', () => {
+    for (const path of ['/me', '/customers/1', '/admin/commercial/catalog', '/dashboard/kpis', '/billing/plans']) {
+      expect(commercialGuardApplies({ path, authenticated: true })).toEqual({ applies: false, area: 'core', reason: 'core' })
+    }
+  })
+
+  it('rota autenticada de módulo é elegível, com a área do módulo', () => {
+    expect(commercialGuardApplies({ path: '/finance/charges', authenticated: true })).toEqual({ applies: true, area: 'financeiro', reason: 'module' })
+    expect(commercialGuardApplies({ path: '/governance/runs', authenticated: true })).toEqual({ applies: true, area: 'governanca_avancada', reason: 'module' })
+    expect(commercialGuardApplies({ path: '/commerce/pos/sessions', authenticated: true })).toEqual({ applies: true, area: 'vendas_pdv', reason: 'module' })
+  })
+
+  it('rota não classificada não é elegível', () => {
+    expect(commercialGuardApplies({ path: '/rota-inexistente', authenticated: true })).toEqual({ applies: false, area: null, reason: 'unclassified' })
+  })
+
+  it('valor de autenticação ausente ou inválido é tratado como sem sessão (falha fechada para a guarda)', () => {
+    expect(commercialGuardApplies({ path: '/finance/charges', authenticated: undefined as unknown as boolean }).applies).toBe(false)
+  })
+
+  it('nada é aplicado: o interruptor continua desligado', () => {
+    expect(COMMERCIAL_ENTITLEMENTS_ENFORCED).toBe(false)
   })
 })

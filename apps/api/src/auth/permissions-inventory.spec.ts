@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { permissionsInventory, routeMetadataInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
-import { buildAreaRoles, classifyRoutePath, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
+import { buildAreaRoles, classifyRoutePath, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -95,6 +95,50 @@ describe('API permissions inventory (§35)', () => {
     const onlyAuthenticated = buildAreaRoles(routes.filter((r) => r.authenticated))
     const serialize = (m: ReturnType<typeof buildAreaRoles>) => JSON.stringify([...m].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
     expect(serialize(areaRoles)).toBe(serialize(onlyAuthenticated))
+  })
+
+  describe('A7: guarda comercial por módulo só em rota autenticada de módulo (commercialGuardApplies)', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+
+    it('autenticação: nenhuma rota sem sessão é elegível, e as conhecidas (webhooks, links de clientes, WhatsApp) estão cobertas', () => {
+      const unauthenticated = routes.filter((r) => !r.authenticated)
+      expect(unauthenticated.filter((r) => commercialGuardApplies(r).applies).map((r) => r.route)).toEqual([])
+      expect(unauthenticated.every((r) => commercialGuardApplies(r).reason === 'unauthenticated')).toBe(true)
+      const names = unauthenticated.map((r) => r.route)
+      expect(names).toEqual(expect.arrayContaining([
+        'POST /payments/webhook/stripe', 'POST /billing/webhook',
+        'POST /quote-approval/respond', 'POST /quote-approval/view', 'POST /service-acceptance/respond', 'POST /service-acceptance/view',
+      ]))
+      expect(names.some((r) => / \/whatsapp\//.test(r))).toBe(true)
+      // Toda rota @Public() fica fora, qualquer que seja a área de módulo em que caia.
+      expect(routes.filter((r) => r.isPublic && commercialGuardApplies(r).applies)).toEqual([])
+    })
+
+    it('autenticação: toda rota elegível exige sessão (JwtAuthGuard) e não é @Public', () => {
+      const eligible = routes.filter((r) => commercialGuardApplies(r).applies)
+      expect(eligible.length).toBeGreaterThan(0)
+      expect(eligible.filter((r) => !r.authenticated || r.isPublic || !r.guards.includes('JwtAuthGuard')).map((r) => r.route)).toEqual([])
+    })
+
+    it('autorização: rotas da plataforma (PlatformAdminGuard), /admin e o restante do Core nunca são elegíveis', () => {
+      const platform = routes.filter((r) => r.guards.includes('PlatformAdminGuard'))
+      expect(platform.length).toBeGreaterThan(0)
+      expect(platform.filter((r) => commercialGuardApplies(r).applies).map((r) => r.route)).toEqual([])
+      const core = routes.filter((r) => r.authenticated && classifyRoutePath(r.path) === 'core')
+      expect(core.every((r) => commercialGuardApplies(r).reason === 'core')).toBe(true)
+    })
+
+    it('autorização: a guarda comercial não muda o RBAC — os papéis por módulo são os das rotas elegíveis', () => {
+      const serialize = (m: ReturnType<typeof buildAreaRoles>) => JSON.stringify([...m].filter(([k]) => k !== 'core').map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
+      const eligibleOnly = buildAreaRoles(routes.filter((r) => commercialGuardApplies(r).applies))
+      expect(serialize(eligibleOnly)).toBe(serialize(buildAreaRoles(routes)))
+    })
+
+    it('regressão: toda rota tem decisão, nenhuma não classificada, e as razões são só as quatro previstas', () => {
+      const reasons = new Set(routes.map((r) => commercialGuardApplies(r).reason))
+      expect(routes.filter((r) => commercialGuardApplies(r).reason === 'unclassified').map((r) => r.route)).toEqual([])
+      expect([...reasons].every((reason) => ['unauthenticated', 'core', 'module'].includes(reason))).toBe(true)
+    })
   })
 
   it('financial routes (finance, expenses, launches, payments) are only for finance readers (ADMIN/MANAGER)', () => {
