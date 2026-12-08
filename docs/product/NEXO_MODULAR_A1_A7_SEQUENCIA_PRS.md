@@ -89,6 +89,8 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 
 ### PR 4 — A3: FI-1 (depois da aprovação de FI-1)
 
+> Análise técnica, com medições no inventário real e decisões pendentes: `docs/product/NEXO_MODULAR_PR4_FI1_ANALISE.md`.
+
 | Item | Conteúdo |
 |---|---|
 | Branch sugerida | `claude/mod-fi1-service-charge-rules` |
