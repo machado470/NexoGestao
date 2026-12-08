@@ -98,6 +98,47 @@ Quem destrava é o proprietário, de uma de duas formas:
 - **Rotas sem sessão** (webhooks, callbacks, links de cliente) ficam fora de qualquer guarda de módulo.
 - **`/finance`:** o catálogo lista `/finance`, que é redirecionamento; a página é `/finances` (ver MOD-06a).
 
+## 4.2 Isolamento multi-tenant do relatório de impacto (P2 do Codex na #1316)
+
+**Defeito:** nas rotas HTTP da plataforma, o `OrgContextInterceptor` grava a organização do operador no CLS. O middleware do `PrismaService` então troca todo filtro `orgId` (inclusive `orgId: { in: [...] }`) pela organização do operador. Efeitos:
+
+- o lote do relatório tratava as assinaturas das outras organizações como inexistentes (FREE);
+- os overrides e snapshots dessas organizações eram descartados;
+- o detalhe `GET /admin/commercial/tenants/:orgId/entitlements` mostrava os dados da organização do operador.
+
+O script e os testes de integração usavam `PrismaClient` direto e não pegavam isso.
+
+**Correção:**
+
+1. **Contexto explícito de leitura entre organizações.** `@PlatformCrossTenantRead()` (`PlatformCrossTenantReadInterceptor`) grava `platformCrossTenantRead` no CLS. Só as três rotas de projeção da plataforma o usam. O interceptor confere de novo a allowlist (`isPlatformAdminUser`, a mesma regra do `PlatformAdminGuard`) e falha fechado.
+2. **O middleware só libera leituras** (`findMany`, `findFirst`, `findUnique`, `count`, `aggregate`, `groupBy`) com a marca. **Escritas continuam presas** à organização da sessão.
+3. **Falha fechada no serviço:**
+   - `projectionImpact`, `projectionImpactSummary` e `resolveForPlatform` recusam (403) uma requisição HTTP sem a marca, em vez de devolver números errados;
+   - `resolve` recusa outra organização no escopo do tenant.
+
+   Fora de HTTP (script, jobs), não há escopo de tenant.
+4. **Inventário (§35):** toda rota com o interceptor precisa ser `GET`, autenticada, `ADMIN` e com `PlatformAdminGuard`, e a lista é exatamente a das três rotas de projeção.
+
+**Teste HTTP real** (`test/integration/commercial-impact-tenant-scope-http.integration.spec.ts`): PostgreSQL, `PrismaService`, `OrgContextInterceptor` global, `TenantAccessInterceptor` e JWT real. Organizações:
+
+- A: operador, STARTER, override `module:whatsapp`;
+- B: PRO, override `module:governanca_avancada`, snapshot do trigger;
+- C: sem assinatura.
+
+O que o teste prova:
+
+- **o defeito:** o lote sem o contexto devolve B como FREE, e com o contexto, PRO;
+- relatório paginado e resumo iguais ao banco (planos de todas as organizações);
+- detalhe de B com plano, política do snapshot e override de B, sem o override de A;
+- nada gravado, nem assinatura para C;
+- escrita com a leitura liberada atinge só A;
+- o tenant continua vendo só a própria organização, e `?orgId` de outra recebe 403;
+- a marca não vaza para a requisição seguinte;
+- ADMIN de organização, STAFF, anônimo e allowlist vazia são recusados;
+- o decorador sem o guarda falha fechado.
+
+Com o middleware anterior, 4 dos 9 testes falham.
+
 ## 5. O que não muda
 
 - Nenhum cliente perde acesso. `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`, e não há guarda de módulo registrada.

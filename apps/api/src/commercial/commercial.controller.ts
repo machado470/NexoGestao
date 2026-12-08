@@ -4,6 +4,7 @@ import { Roles } from '../auth/decorators/roles.decorator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { PlatformAdminGuard } from '../auth/guards/platform-admin.guard'
+import { PlatformCrossTenantRead } from '../auth/guards/platform-cross-tenant-read.interceptor'
 import { AllowCrossTenantParam } from '../common/guards/tenant-access.guard'
 import { CommercialPolicyService, commercialUsagePeriod } from '../common/commercial/commercial-policy.service'
 import { CommercialEntitlementsService } from '../common/commercial/commercial-entitlements.service'
@@ -65,13 +66,15 @@ export class AdminCommercialController {
   /** MOD-03a: direitos completos de uma organização, com a projeção pela composição proposta (D5). */
   @Get('tenants/:orgId/entitlements')
   @Roles('ADMIN')
+  @PlatformCrossTenantRead()
   async getTenantEntitlements(@Param('orgId') orgId: string) {
-    return { ok: true, data: await this.entitlements.resolve(orgId) }
+    return { ok: true, data: await this.entitlements.resolveForPlatform(orgId) }
   }
 
   /** MOD-03a: quem perderia quais módulos se a composição proposta fosse aplicada (planejamento D4), paginado. */
   @Get('entitlements/impact')
   @Roles('ADMIN')
+  @PlatformCrossTenantRead()
   async getEntitlementsImpact(@Query() query: EntitlementImpactQueryDto) {
     return { ok: true, data: await this.entitlements.projectionImpact({ limit: query.limit, cursor: query.cursor }) }
   }
@@ -79,6 +82,7 @@ export class AdminCommercialController {
   /** MOD-03a: resumo do impacto em todas as organizações (por plano e por módulo), sem lista nominal. */
   @Get('entitlements/impact/summary')
   @Roles('ADMIN')
+  @PlatformCrossTenantRead()
   async getEntitlementsImpactSummary() {
     return { ok: true, data: await this.entitlements.projectionImpactSummary() }
   }
