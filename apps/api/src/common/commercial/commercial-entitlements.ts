@@ -227,6 +227,32 @@ export function resolveEntitlements(input: EntitlementInput): ResolvedEntitlemen
 }
 
 /**
+ * A7 — onde uma futura guarda comercial por módulo (MOD-03b) poderia atuar. Regra única, consultada
+ * pela guarda quando ela existir, para não haver segunda implementação:
+ *
+ * - rota **sem sessão de usuário** (`@Public()`, webhooks da Stripe, callbacks do WhatsApp, links de
+ *   aprovação e aceite do cliente) **nunca** recebe guarda de módulo: não há organização autenticada
+ *   cujo direito comercial se possa avaliar, e bloquear um webhook perderia eventos de pagamento;
+ * - rota do **Nexo Core** nunca recebe guarda de módulo;
+ * - rota **não classificada** também não (o inventário §35 garante que não exista nenhuma);
+ * - só rota **autenticada de módulo** é elegível, e ainda assim nada é bloqueado enquanto
+ *   `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`.
+ *
+ * Função pura, sem efeito em execução: nenhuma guarda a usa hoje.
+ */
+export type CommercialGuardDecision =
+  | { applies: false; area: CommercialArea | null; reason: 'unauthenticated' | 'core' | 'unclassified' }
+  | { applies: true; area: CommercialModuleId; reason: 'module' }
+
+export function commercialGuardApplies(route: { path: string; authenticated: boolean }): CommercialGuardDecision {
+  const area = classifyRoutePath(route.path)
+  if (route.authenticated !== true) return { applies: false, area, reason: 'unauthenticated' }
+  if (!area) return { applies: false, area: null, reason: 'unclassified' }
+  if (area === 'core') return { applies: false, area, reason: 'core' }
+  return { applies: true, area, reason: 'module' }
+}
+
+/**
  * Papéis com ao menos uma rota de cada área, lidos do RBAC existente. Rota sem `@Roles` vale para
  * todo papel autenticado **exceto CONTRACTOR**: o `JwtAuthGuard` só admite CONTRACTOR onde ele é
  * listado explicitamente.
