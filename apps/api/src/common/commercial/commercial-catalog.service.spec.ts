@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common'
+import { BadRequestException, ConflictException } from '@nestjs/common'
 import { canonicalCatalogJson, getCommercialCatalog } from './commercial-catalog'
 import { CommercialCatalogService, catalogContentHash, diffCatalogPrices } from './commercial-catalog.service'
 
@@ -166,6 +166,27 @@ describe('CommercialCatalogService — decisões auditadas (MOD-07a)', () => {
     await withTx(again).retire(seed.version, now, { decision })
     expect(again.commercialCatalogVersion.update).not.toHaveBeenCalled()
     expect(again.auditEvent.create).not.toHaveBeenCalled()
+  })
+
+  it('regressão (Codex P2): chamador interno não grava decisão com justificativa vazia ou curta após normalizar', async () => {
+    for (const reason of [' '.repeat(12), '\n\t  \n\t  ', '  curto     ']) {
+      const client = tx(row())
+      await expect(
+        withTx(client).publish(seed.version, new Date('2027-01-01T00:00:00Z'), new Date(), { decision: { ...decision, reason } }),
+      ).rejects.toBeInstanceOf(BadRequestException)
+      await expect(withTx(client).retire(seed.version, new Date(), { decision: { ...decision, reason } })).rejects.toBeInstanceOf(BadRequestException)
+      expect(client.$queryRaw).not.toHaveBeenCalled()
+      expect(client.commercialCatalogVersion.update).not.toHaveBeenCalled()
+      expect(client.auditEvent.create).not.toHaveBeenCalled()
+    }
+  })
+
+  it('regressão (Codex P2): grava a justificativa normalizada', async () => {
+    const client = tx(row())
+    await withTx(client).publish(seed.version, new Date('2027-01-01T00:00:00Z'), new Date(), {
+      decision: { ...decision, reason: '  Aprovado   pelo\n proprietário  ' },
+    })
+    expect(client.auditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ context: 'Aprovado pelo proprietário' }) })
   })
 
   it('sem decisão (uso interno existente), não grava auditoria', async () => {

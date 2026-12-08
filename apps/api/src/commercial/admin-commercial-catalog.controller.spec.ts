@@ -158,6 +158,27 @@ describe('MOD-07a: /admin/commercial/catalog', () => {
       expect(catalog.publish).not.toHaveBeenCalled()
     })
 
+    it('regressão (Codex P2): justificativa só com espaços ou completada com espaços é recusada', async () => {
+      process.env[COMMERCIAL_CATALOG_PUBLISHING_ENV] = 'true'
+      await post('/versions/v1/publish', { ...validPublish(), reason: ' '.repeat(10) }).expect(400)
+      await post('/versions/v1/publish', { ...validPublish(), reason: '\t\n'.repeat(8) }).expect(400)
+      await post('/versions/v1/publish', { ...validPublish(), reason: '   ok      ' }).expect(400)
+      await post('/versions/v1/publish', { ...validPublish(), reason: 'a  b  c  d  e' }).expect(400)
+      await post('/versions/v1/retire', { contentHash: HASH, reason: '          ' }).expect(400)
+      await post('/versions/v1/retire', { contentHash: HASH, reason: ' curto    ' }).expect(400)
+      expect(catalog.publish).not.toHaveBeenCalled()
+      expect(catalog.retire).not.toHaveBeenCalled()
+    })
+
+    it('regressão (Codex P2): o motivo auditado é o valor normalizado que passou pela validação', async () => {
+      process.env[COMMERCIAL_CATALOG_PUBLISHING_ENV] = 'true'
+      await post('/versions/v1/publish', { ...validPublish(), reason: '   Aprovado   pelo\n proprietário   ' }).expect(200)
+      expect(catalog.publish).toHaveBeenCalledWith('v1', expect.any(Date), expect.any(Date), expect.objectContaining({
+        decision: expect.objectContaining({ reason: 'Aprovado pelo proprietário' }),
+      }))
+      await post('/versions/v1/retire', { contentHash: HASH, reason: 'x'.repeat(505).replace(/^/, '  ') }).expect(400)
+    })
+
     it('ligadas: retira com decisão auditada', async () => {
       process.env[COMMERCIAL_CATALOG_PUBLISHING_ENV] = 'true'
       await post('/versions/v1/retire', { contentHash: HASH, reason: 'Encerramento solicitado pelo proprietário' }).expect(200)

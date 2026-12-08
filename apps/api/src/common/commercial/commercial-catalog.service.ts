@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { CommercialCatalogVersion, Prisma } from '@prisma/client'
 import { createHash } from 'crypto'
 import { AUDIT_ACTIONS } from '../../audit/audit.actions'
@@ -32,6 +32,14 @@ export const COMMERCIAL_CATALOG_AUDIT_ACTIONS = {
 } as const
 
 /** Quem decidiu e por quê. Gravado em `AuditEvent` na mesma transação da mudança de estado. */
+export const COMMERCIAL_DECISION_REASON_MIN_LENGTH = 10
+export const COMMERCIAL_DECISION_REASON_MAX_LENGTH = 500
+
+/** Colapsa espaços internos e remove os das pontas. É o valor validado e o valor auditado. */
+export function normalizeDecisionReason(value: unknown): unknown {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : value
+}
+
 export type CommercialCatalogDecision = {
   orgId: string
   actorUserId: string
@@ -207,6 +215,7 @@ export class CommercialCatalogService {
     if (!(effectiveFrom instanceof Date) || Number.isNaN(effectiveFrom.getTime())) {
       throw new ConflictException('Início de vigência inválido')
     }
+    const decision = this.normalizeDecision(options.decision)
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::int AS "locked" FROM pg_advisory_xact_lock(hashtextextended(${PUBLISH_LOCK}, 0))`
       const target = await tx.commercialCatalogVersion.findUnique({ where: { version } })
@@ -228,8 +237,8 @@ export class CommercialCatalogService {
         where: { id: target.id },
         data: { status: 'PUBLISHED', effectiveFrom, publishedAt: now },
       })
-      if (options.decision) {
-        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.PUBLISHED, published.id, options.decision, {
+      if (decision) {
+        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.PUBLISHED, published.id, decision, {
           version,
           contentHash: target.contentHash,
           effectiveFrom: effectiveFrom.toISOString(),
@@ -242,6 +251,7 @@ export class CommercialCatalogService {
 
   /** Retira uma versão. Uma publicação em vigor tem a vigência encerrada em `now`. */
   async retire(version: string, now = new Date(), options: CommercialCatalogWriteOptions = {}) {
+    const decision = this.normalizeDecision(options.decision)
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::int AS "locked" FROM pg_advisory_xact_lock(hashtextextended(${PUBLISH_LOCK}, 0))`
       const target = await tx.commercialCatalogVersion.findUnique({ where: { version } })
@@ -256,8 +266,8 @@ export class CommercialCatalogService {
         where: { id: target.id },
         data: { status: 'RETIRED', retiredAt: now, ...(closeAt ? { effectiveUntil: closeAt } : {}) },
       })
-      if (options.decision) {
-        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.RETIRED, retired.id, options.decision, {
+      if (decision) {
+        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.RETIRED, retired.id, decision, {
           version,
           contentHash: target.contentHash,
           previousStatus: target.status,
@@ -324,6 +334,20 @@ export class CommercialCatalogService {
       createdAt: row.createdAt,
       integrity,
     }
+  }
+
+  /**
+   * A justificativa auditada precisa ter conteúdo real. Conferido antes de qualquer escrita,
+   * para que nenhum chamador (HTTP ou interno) grave uma decisão vazia ou só com espaços.
+   */
+  private normalizeDecision(decision?: CommercialCatalogDecision): CommercialCatalogDecision | undefined {
+    if (!decision) return undefined
+    const normalized = normalizeDecisionReason(decision.reason)
+    const reason = typeof normalized === 'string' ? normalized : ''
+    if (reason.length < COMMERCIAL_DECISION_REASON_MIN_LENGTH) {
+      throw new BadRequestException(`Explique o motivo em pelo menos ${COMMERCIAL_DECISION_REASON_MIN_LENGTH} caracteres.`)
+    }
+    return { ...decision, reason }
   }
 
   private assertExpectedHash(target: Pick<CommercialCatalogVersion, 'version' | 'contentHash'>, expected?: string) {
