@@ -1,6 +1,7 @@
 import { join } from 'path'
 import { permissionsInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
+import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -49,6 +50,20 @@ describe('API permissions inventory (§35)', () => {
     expect(routes.length).toBe(5)
     const weak = routes.filter((r) => !isJwt(r.guards) || !r.guards.includes('PlatformAdminGuard') || !r.guards.includes('ActiveUserGuard') || r.roles.join(',') !== 'ADMIN')
     expect(weak.map((r) => r.route)).toEqual([])
+  })
+
+  it('MOD-03a: every API route belongs to a commercial area (Nexo Core or a catalog module)', () => {
+    const unclassified = inventory.filter((r) => !classifyRoutePath(r.route.split(' ')[1]))
+    expect(unclassified.map((r) => r.route)).toEqual([])
+  })
+
+  it('MOD-03a: entitlement projection is platform-only; the tenant view needs a session and takes no organization parameter', () => {
+    const admin = inventory.filter((r) => /^GET \/admin\/commercial\/(tenants\/:orgId\/entitlements|entitlements\/impact)$/.test(r.route))
+    expect(admin).toHaveLength(2)
+    expect(admin.filter((r) => !r.guards.includes('PlatformAdminGuard') || r.roles.join(',') !== 'ADMIN').map((r) => r.route)).toEqual([])
+    const tenant = inventory.filter((r) => r.route === 'GET /commercial/entitlements')
+    expect(tenant).toHaveLength(1)
+    expect(isJwt(tenant[0].guards)).toBe(true)
   })
 
   it('financial routes (finance, expenses, launches, payments) are only for finance readers (ADMIN/MANAGER)', () => {

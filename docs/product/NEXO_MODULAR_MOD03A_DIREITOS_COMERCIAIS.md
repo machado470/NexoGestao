@@ -1,0 +1,74 @@
+# Nexo Modular — MOD-03a: fundação dos direitos comerciais
+
+**Data:** 08/12/2026 (BRT)
+**Base:** `main` em `3a0dbef` (merge da PR #1314), homologada: deploys `05aa2cfc…` (api) e `21373596…` (web) com `SUCCESS`.
+**Migração:** nenhuma. **Restrições comerciais aplicadas:** nenhuma.
+
+## 1. Escopo
+
+O MOD-03 foi dividido em dois lotes:
+
+| Lote | Escopo | Efeito sobre clientes |
+|---|---|---|
+| **MOD-03a** (este) | Classificação de toda rota da API por área comercial. Cálculo de direitos (módulos, capacidades do plano, situação da assinatura, overrides e política de migração). Direito efetivo = comercial ∩ papel. Leitura para a organização e para a plataforma, incluindo a projeção da composição proposta. | **Nenhum.** Todo módulo existente continua liberado (`LEGACY_FULL_ACCESS`). |
+| MOD-03b | Itens de assinatura, nova `migrationKey` que troca a política legada com a equivalência aprovada (D4/D5), guarda de API e de URL ligada por decisão do proprietário. | Só depois de aprovação explícita. |
+
+## 2. O que foi reaproveitado (sem segundo sistema)
+
+| Peça existente | Uso no MOD-03a |
+|---|---|
+| `CommercialPolicyService.getContext` | Assinatura, plano, capacidades (`featuresJson`), limites (`limitsJson`) e overrides. Ganhou o modo `readOnly`: sem assinatura, resolve o FREE em memória **sem gravar**. O padrão (criar FREE) não mudou. |
+| `subscriptionAccess` | Admissão pela situação da assinatura (ACTIVE, TRIALING válido; PAST_DUE, SUSPENDED, CANCELED e trial expirado recusados). Só é **reportada**, não aplicada a módulos. |
+| `CommercialCatalogService.getCurrent` (MOD-02b) | Módulos, disponibilidade, dependências e composição dos planos (D5), da versão vigente no banco. |
+| `SubscriptionCommercialSnapshot` (MOD-02b) | Política de direitos (`LEGACY_FULL_ACCESS`, `MOD-02b/2026-12-07`) do snapshot mais recente da organização. |
+| `TenantFeatureOverride` | Overrides de módulo com a chave `module:<id>`, na mesma tabela e na mesma rota de administração. `getContext` ignora chaves desconhecidas, então não há efeito colateral nas features. |
+| RBAC (`@Roles`, `RolesGuard`, `JwtAuthGuard`) | Papéis por área lidos dos metadados reais das rotas (`controllerRoutes`, extraído do inventário §35). Rota sem `@Roles` vale para todo papel **exceto CONTRACTOR**, como no `JwtAuthGuard`. |
+| `PlatformAdminGuard` | Projeção e impacto só para operadores da plataforma. |
+
+## 3. Implementação
+
+- **`commercial-entitlements.ts`** (função pura):
+  - `COMMERCIAL_AREA_RULES` / `classifyRoutePath`: cada rota pertence ao **Core** ou a um dos 11 módulos com rotas, seguindo D1 (clientes no Core), D2 (Vendas e PDV) e D3 (fiscal). O prefixo mais específico vence em `/commerce`.
+  - `resolveEntitlements`: devolve o **efetivo** (com a política legada, todo módulo existente concedido; módulos `unavailable` não têm o que conceder) e o **projetado** (composição do plano + overrides + fecho de dependências). Também lista `projectedLosses` (o que a composição proposta tiraria).
+  - Uma política desconhecida é marcada `supported: false` e **preserva** o acesso.
+  - `buildAreaRoles` / `moduleRoleAccess`: direito comercial ∩ papel.
+  - `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`.
+- **`CommercialEntitlementsService`**: monta o registro de papéis por área no boot (`DiscoveryService`) e avisa se alguma rota ficar sem área. Oferece `resolve(orgId)`, `forTenant(orgId, role)` e `projectionImpact()`, todos somente leitura.
+- **Rotas:**
+
+| Rota | Quem | O que devolve |
+|---|---|---|
+| `GET /commercial/entitlements` | Sessão da própria organização (mesmas regras de `/commercial/context`: CONTRACTOR sem acesso; organização vinda da sessão; `orgId`/`x-org-id` divergentes recusados) | Política, admissão, plano (capacidades e limites) e, por módulo: `granted`, `roleAllowed`, `allowed`. **Sem projeção nem composição** (D5 não publicada). |
+| `GET /admin/commercial/tenants/:orgId/entitlements` | Operador da plataforma | Resolução completa, com projeção. |
+| `GET /admin/commercial/entitlements/impact` | Operador da plataforma | Por organização e por módulo: quem perderia o quê se a composição proposta fosse aplicada. Insumo da política de migração D4. |
+
+## 4. Testes e evidências (08/12/2026)
+
+| Camada | Arquivo | Resultado |
+|---|---|---|
+| Unidade (pura) | `commercial-entitlements.spec.ts` | 20 testes: classificação; legado preserva tudo nos 4 planos; projeção, perdas, overrides, dependências transitivas; política padrão e desconhecida; admissão; papel ∩ comercial; CONTRACTOR. |
+| Unidade (serviço) | `commercial-entitlements.service.spec.ts`, `commercial-policy.service.spec.ts` | Modo `readOnly` não cria assinatura (o padrão continua criando); a visão do tenant não expõe projeção; compatibilidade nos 4 planos; impacto; rotas sem área. |
+| Autorização / isolamento HTTP | `commercial-entitlements.http.spec.ts`, `platform-admin-http.spec.ts` | JWT real + `TenantAccessInterceptor`: a própria organização só; `?orgId=` e `x-org-id` de outra organização → 403; CONTRACTOR → 403 (regra existente); anônimo/forjado → 401. ADMIN de organização, MANAGER e ex-operador → 403 nas rotas de projeção e impacto; allowlist vazia bloqueia todos. |
+| Inventário (§35) | `permissions-inventory.spec.ts` | **Toda rota da API classificada numa área** (regra nova, quebra se uma rota futura ficar sem área). As 3 rotas novas estão no inventário revisado, e as de projeção são só da plataforma. Refatoração de `controllerRoutes` sem mudar a fotografia. |
+| Integração (PostgreSQL 16 real) | `test/integration/commercial-entitlements-postgres.integration.spec.ts` | Política lida do snapshot criado pelo trigger do MOD-02b. Organização sem assinatura: nenhuma assinatura criada. Isolamento de overrides entre organizações. Impacto sem nenhuma escrita (contagens de assinaturas, snapshots e overrides iguais). |
+| Suítes completas | API unitária e integração real (PostgreSQL + Redis), incluindo isolamento multi-tenant (`canonical-operational-workflow`) | Unitária: **2.140 aprovados**, 280 ignorados, 0 falhas. Integração real: **260 aprovados**, 33 ignorados, 0 falhas. `pnpm typecheck` e `nest build` sem erros. |
+| Boot real | `node dist/main.js` com PostgreSQL e Redis locais | A API subiu sem aviso de rota sem área. As rotas novas respondem 401 sem sessão. |
+
+## 5. O que não muda
+
+- Nenhum cliente perde acesso. `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`, e não há guarda de módulo registrada.
+- Sem migração. `Plan`, `Subscription`, snapshots, preços e Stripe não foram alterados. Os endpoints não gravam.
+- A conciliação de preços da Stripe (homologação: banco 99/199/399 × Stripe de teste PRO R$ 1,00; STARTER/BUSINESS sem `price`) **continua como tarefa separada**, por decisão do proprietário.
+
+## 6. Próximos passos
+
+1. **MOD-03b:**
+   - itens de assinatura;
+   - nova `migrationKey` com a equivalência aprovada (D4/D5);
+   - guarda de API usando `classifyRoutePath` + `resolveEntitlements` + `moduleRoleAccess`;
+   - guarda de URL no web.
+
+   Depende de: validação da composição D5 e da política de migração D4 pelo proprietário, usando o relatório `GET /admin/commercial/entitlements/impact` da homologação; e da aprovação para ligar a aplicação.
+2. **MOD-06** (sidebar e navegação por módulo) pode consumir `GET /commercial/entitlements` desde já, sem esconder nada enquanto todos os módulos estiverem concedidos.
+3. **MOD-04** (quotas) continua dependendo do MOD-03.
+4. **Tarefa separada:** conciliação de preços banco × Stripe na homologação e conferência equivalente na produção.

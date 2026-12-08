@@ -91,3 +91,27 @@ describe('CommercialPolicyService', () => {
     }
   })
 })
+
+describe('CommercialPolicyService.getContext — modo somente leitura (MOD-03a)', () => {
+  const freePlan = { id: 'plan-free', name: PlanName.FREE, displayName: 'Free', priceCents: 0, limitsJson: null, featuresJson: null }
+  const prisma = () => ({
+    subscription: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
+    plan: { findUnique: jest.fn().mockResolvedValue(freePlan) },
+    tenantFeatureOverride: { findMany: jest.fn().mockResolvedValue([]) },
+  })
+
+  it('sem assinatura, resolve o FREE em memória e não grava nada', async () => {
+    const db = prisma()
+    const context = await new CommercialPolicyService(db as any, new TenantOperationsService()).getContext('org-x', undefined, { readOnly: true })
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+    expect(context.planName).toBe(PlanName.FREE)
+    expect(context.subscription).toMatchObject({ id: '', orgId: 'org-x', status: SubscriptionStatus.ACTIVE })
+  })
+
+  it('o comportamento padrão continua criando a assinatura FREE (compatibilidade)', async () => {
+    const db = prisma()
+    db.subscription.upsert.mockResolvedValue({ id: 'sub-new', orgId: 'org-x', status: SubscriptionStatus.ACTIVE, currentPeriodEnd: new Date(), plan: freePlan })
+    await new CommercialPolicyService(db as any, new TenantOperationsService()).getContext('org-x')
+    expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
+  })
+})

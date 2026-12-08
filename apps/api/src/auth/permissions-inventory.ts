@@ -27,6 +27,31 @@ const guardNames = (target: object): string[] =>
     // Passport's AuthGuard('strategy') is a mixin with a random hexadecimal name per process.
     .map((g) => { const name = g?.name ?? String(g); return /^[0-9a-f]{12,}$/.test(name) ? 'PassportAuthGuard' : name })
 
+/**
+ * Rotas de um controlador a partir dos metadados do Nest (método, caminho, papéis, guardas).
+ * Compartilhado pelo inventário (§35) e pelo registro de áreas comerciais em tempo de execução (MOD-03a).
+ */
+export function controllerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): Array<RouteEntry & { path: string }> {
+  const out: Array<RouteEntry & { path: string }> = []
+  const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
+  const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
+  const classGuards = guardNames(ctrl)
+  for (const key of Object.getOwnPropertyNames(ctrl.prototype)) {
+    const handler = ctrl.prototype[key]
+    if (key === 'constructor' || typeof handler !== 'function') continue
+    const method = Reflect.getMetadata(METHOD_METADATA, handler)
+    if (method === undefined) continue
+    const paths = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, handler) ?? '')
+    const roles: string[] = Reflect.getMetadata(ROLES_KEY, handler) ?? classRoles
+    const guards = [...new Set([...classGuards, ...guardNames(handler as object)])]
+    for (const b of base) for (const p of paths) {
+      const path = `/${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
+      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort() })
+    }
+  }
+  return out
+}
+
 export function permissionsInventory(srcDir: string): RouteEntry[] {
   const out: RouteEntry[] = []
   for (const file of files(srcDir).sort()) {
@@ -35,22 +60,7 @@ export function permissionsInventory(srcDir: string): RouteEntry[] {
       if (typeof exported !== 'function' || Reflect.getMetadata(PATH_METADATA, exported) === undefined) continue
       const ctrl = exported as { name: string; prototype: Record<string, unknown> }
       if (!Reflect.hasMetadata('__controller__', ctrl) && !Reflect.hasMetadata(PATH_METADATA, ctrl)) continue
-      const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
-      const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
-      const classGuards = guardNames(ctrl)
-      for (const key of Object.getOwnPropertyNames(ctrl.prototype)) {
-        const handler = ctrl.prototype[key]
-        if (key === 'constructor' || typeof handler !== 'function') continue
-        const method = Reflect.getMetadata(METHOD_METADATA, handler)
-        if (method === undefined) continue
-        const paths = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, handler) ?? '')
-        const roles: string[] = Reflect.getMetadata(ROLES_KEY, handler) ?? classRoles
-        const guards = [...new Set([...classGuards, ...guardNames(handler)])]
-        for (const b of base) for (const p of paths) {
-          const route = `${RequestMethod[method]} /${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
-          out.push({ route, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort() })
-        }
-      }
+      for (const { route, controller, roles, guards } of controllerRoutes(ctrl)) out.push({ route, controller, roles, guards })
     }
   }
   return out.sort((a, b) => a.route.localeCompare(b.route) || a.controller.localeCompare(b.controller))
