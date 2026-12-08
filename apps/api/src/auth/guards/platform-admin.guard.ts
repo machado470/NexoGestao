@@ -20,6 +20,13 @@ export function platformAdminUserIds(env: NodeJS.ProcessEnv = process.env): Set<
   )
 }
 
+/** Same rule as the guard: active session user, role ADMIN and listed in the allowlist. */
+export function isPlatformAdminUser(user: unknown): boolean {
+  const candidate = user as { userId?: unknown; role?: unknown } | null | undefined
+  const userId = typeof candidate?.userId === 'string' ? candidate.userId : undefined
+  return Boolean(userId && candidate?.role === 'ADMIN' && platformAdminUserIds().has(userId))
+}
+
 /**
  * Cross-tenant (platform) administration guard.
  *
@@ -33,10 +40,7 @@ export function platformAdminUserIds(env: NodeJS.ProcessEnv = process.env): Set<
 @Injectable()
 export class PlatformAdminGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const user = context.switchToHttp().getRequest()?.user
-    const userId = typeof user?.userId === 'string' ? user.userId : undefined
-
-    if (!userId || user?.role !== 'ADMIN' || !platformAdminUserIds().has(userId)) {
+    if (!isPlatformAdminUser(context.switchToHttp().getRequest()?.user)) {
       throw new ForbiddenException('Acesso restrito à administração da plataforma.')
     }
 

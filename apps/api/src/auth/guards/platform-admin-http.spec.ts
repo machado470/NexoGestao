@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { ClsModule } from 'nestjs-cls'
 import request from 'supertest'
 import { JwtAuthGuard } from './jwt-auth.guard'
 import { RolesGuard } from './roles.guard'
@@ -35,7 +36,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
   }
   const entitlements = {
     forTenant: jest.fn().mockResolvedValue({ modules: [] }),
-    resolve: jest.fn().mockImplementation(async (orgId: string) => ({ orgId, projectedLosses: [] })),
+    resolveForPlatform: jest.fn().mockImplementation(async (orgId: string) => ({ orgId, projectedLosses: [] })),
     projectionImpact: jest.fn().mockResolvedValue({ tenantCount: 2, tenants: [] }),
     projectionImpactSummary: jest.fn().mockResolvedValue({ tenantCount: 2, byPlan: {} }),
   }
@@ -49,6 +50,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
+      imports: [ClsModule.forRoot({ global: true, middleware: { mount: true } })],
       controllers: [CommercialController, AdminCommercialController, PlansController],
       providers: [RolesGuard, PlatformAdminGuard,
         { provide: CommercialPolicyService, useValue: commercial },
@@ -98,7 +100,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
       }
       await http().get('/admin/commercial/entitlements/impact').set(as(user)).expect(403)
       await http().get('/admin/commercial/entitlements/impact/summary').set(as(user)).expect(403)
-      expect(entitlements.resolve).not.toHaveBeenCalled()
+      expect(entitlements.resolveForPlatform).not.toHaveBeenCalled()
       expect(entitlements.projectionImpact).not.toHaveBeenCalled()
       expect(entitlements.projectionImpactSummary).not.toHaveBeenCalled()
     })

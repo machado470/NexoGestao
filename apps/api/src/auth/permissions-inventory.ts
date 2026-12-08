@@ -1,6 +1,6 @@
 import 'reflect-metadata'
 import { RequestMethod } from '@nestjs/common'
-import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants'
+import { GUARDS_METADATA, INTERCEPTORS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants'
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
 import { ROLES_KEY } from './decorators/roles.decorator'
@@ -28,6 +28,9 @@ const guardNames = (target: object): string[] =>
     // Passport's AuthGuard('strategy') is a mixin with a random hexadecimal name per process.
     .map((g) => { const name = g?.name ?? String(g); return /^[0-9a-f]{12,}$/.test(name) ? 'PassportAuthGuard' : name })
 
+const interceptorNames = (target: object): string[] =>
+  ((Reflect.getMetadata(INTERCEPTORS_METADATA, target) ?? []) as Array<{ name?: string }>).map((i) => i?.name ?? String(i))
+
 /**
  * Rotas de um controlador a partir dos metadados do Nest (método, caminho, papéis, guardas).
  * Compartilhado pelo inventário (§35) e pelo registro de áreas comerciais em tempo de execução (MOD-03a).
@@ -38,6 +41,8 @@ export type RouteMetadata = RouteEntry & {
   isPublic: boolean
   /** Exige sessão de usuário: `JwtAuthGuard` presente e rota não pública (o guard não é global). */
   authenticated: boolean
+  /** Interceptores da classe e do método (ex.: `PlatformCrossTenantReadInterceptor`). */
+  interceptors: string[]
 }
 
 export function controllerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): RouteMetadata[] {
@@ -46,6 +51,7 @@ export function controllerRoutes(ctrl: { name: string; prototype: Record<string,
   const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
   const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
   const classGuards = guardNames(ctrl)
+  const classInterceptors = interceptorNames(ctrl)
   for (const key of Object.getOwnPropertyNames(ctrl.prototype)) {
     const handler = ctrl.prototype[key]
     if (key === 'constructor' || typeof handler !== 'function') continue
@@ -56,9 +62,10 @@ export function controllerRoutes(ctrl: { name: string; prototype: Record<string,
     const guards = [...new Set([...classGuards, ...guardNames(handler as object)])]
     const isPublic = classPublic || Reflect.getMetadata(IS_PUBLIC_KEY, handler) === true
     const authenticated = !isPublic && guards.includes('JwtAuthGuard')
+    const interceptors = [...new Set([...classInterceptors, ...interceptorNames(handler as object)])].sort()
     for (const b of base) for (const p of paths) {
       const path = `/${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
-      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort(), isPublic, authenticated })
+      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort(), isPublic, authenticated, interceptors })
     }
   }
   return out

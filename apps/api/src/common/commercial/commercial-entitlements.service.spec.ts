@@ -12,7 +12,7 @@ const context = (planName: string) => ({
   featureOverrides: [],
 })
 
-function build(plans: Record<string, string>, snapshots: Record<string, unknown> = {}) {
+function build(plans: Record<string, string>, snapshots: Record<string, unknown> = {}, cls?: unknown) {
   const policy = {
     getContext: jest.fn(async (orgId: string) => context(plans[orgId])),
     getContextsReadOnly: jest.fn(async (orgIds: string[]) => new Map(orgIds.map((id) => [id, context(plans[id])]))),
@@ -30,7 +30,7 @@ function build(plans: Record<string, string>, snapshots: Record<string, unknown>
     },
   }
   const catalogService = { getCurrent: jest.fn(async () => ({ catalog, status: 'proposal', source: 'database' })) }
-  const service = new CommercialEntitlementsService(prisma as any, policy as any, catalogService as any)
+  const service = new CommercialEntitlementsService(prisma as any, policy as any, catalogService as any, undefined, cls as any)
   service.registerRoutes([
     { path: '/finance/charges', roles: ['ADMIN', 'MANAGER'] },
     { path: '/service-orders', roles: [] },
@@ -136,5 +136,35 @@ describe('CommercialEntitlementsService (MOD-03a)', () => {
   it('registra rotas sem área comercial para diagnóstico', () => {
     const { service } = build({})
     expect(service.unclassifiedRoutes()).toEqual(['GET /rota-nova'])
+  })
+
+  describe('escopo multi-tenant (P2 da #1316)', () => {
+    const httpScope = (values: Record<string, unknown>) => ({ isActive: () => true, get: (key: string) => values[key] })
+
+    it('em requisição HTTP sem o contexto da plataforma, as leituras entre organizações falham fechadas', async () => {
+      const { service, policy } = build({ a: 'FREE', b: 'PRO' }, {}, httpScope({ isHttpRequest: true, orgId: 'a' }))
+      await expect(service.projectionImpact()).rejects.toThrow('Leitura entre organizações')
+      await expect(service.projectionImpactSummary()).rejects.toThrow('Leitura entre organizações')
+      await expect(service.resolveForPlatform('b')).rejects.toThrow('Leitura entre organizações')
+      await expect(service.resolve('b')).rejects.toThrow('outra organização')
+      expect(policy.getContextsReadOnly).not.toHaveBeenCalled()
+      expect(policy.getContext).not.toHaveBeenCalled()
+    })
+
+    it('a própria organização continua resolvida no escopo do tenant', async () => {
+      const { service } = build({ a: 'FREE' }, {}, httpScope({ isHttpRequest: true, orgId: 'a' }))
+      await expect(service.forTenant('a', 'ADMIN')).resolves.toMatchObject({ plan: { code: 'FREE' } })
+    })
+
+    it('com o contexto da plataforma, lê qualquer organização', async () => {
+      const { service } = build({ a: 'FREE', b: 'PRO' }, {}, httpScope({ isHttpRequest: true, orgId: 'a', platformCrossTenantRead: true }))
+      await expect(service.resolveForPlatform('b')).resolves.toMatchObject({ plan: { code: 'PRO' } })
+      await expect(service.projectionImpactSummary()).resolves.toMatchObject({ tenantCount: 2 })
+    })
+
+    it('fora de HTTP (scripts e jobs) não há escopo de tenant no Prisma', async () => {
+      const { service } = build({ a: 'FREE', b: 'PRO' }, {}, { isActive: () => false, get: () => undefined })
+      await expect(service.projectionImpactSummary()).resolves.toMatchObject({ tenantCount: 2 })
+    })
   })
 })

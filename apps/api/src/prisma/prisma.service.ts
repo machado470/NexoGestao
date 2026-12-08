@@ -7,6 +7,7 @@ import {
 import { Prisma, PrismaClient } from '@prisma/client'
 import { ClsService } from 'nestjs-cls'
 import { applySessionRevocation } from './session-revocation'
+import { isPlatformCrossTenantRead } from './tenant-scope'
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
@@ -47,6 +48,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
       applySessionRevocation(params)
 
       if (!isOrgScopedModel || !orgId) {
+        return next(params)
+      }
+
+      // Leitura entre organizações só no contexto autorizado da plataforma (ver tenant-scope.ts).
+      if (isPlatformCrossTenantRead(this.cls, params.action)) {
         return next(params)
       }
 

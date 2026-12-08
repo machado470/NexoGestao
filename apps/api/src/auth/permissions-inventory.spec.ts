@@ -66,6 +66,17 @@ describe('API permissions inventory (§35)', () => {
     expect(isJwt(tenant[0].guards)).toBe(true)
   })
 
+  it('P2 da #1316: leitura entre organizações só em rota da plataforma, e as rotas de projeção a usam', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+    const crossTenant = routes.filter((r) => r.interceptors.includes('PlatformCrossTenantReadInterceptor'))
+    expect(crossTenant.filter((r) => !r.guards.includes('PlatformAdminGuard') || !r.authenticated || r.roles.join(',') !== 'ADMIN' || !r.route.startsWith('GET ')).map((r) => r.route)).toEqual([])
+    expect(crossTenant.map((r) => r.route).sort()).toEqual([
+      'GET /admin/commercial/entitlements/impact',
+      'GET /admin/commercial/entitlements/impact/summary',
+      'GET /admin/commercial/tenants/:orgId/entitlements',
+    ])
+  })
+
   it('MOD-03a (Codex P2 na #1315): rotas sem sessão (@Public, webhooks, links de clientes) não dão permissão a papel nenhum', () => {
     const routes = routeMetadataInventory(join(__dirname, '..'))
     const unauthenticated = routes.filter((r) => !r.authenticated)

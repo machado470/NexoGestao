@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core'
 import { JwtService } from '@nestjs/jwt'
 import { PassportModule } from '@nestjs/passport'
 import { Test } from '@nestjs/testing'
+import { ClsModule } from 'nestjs-cls'
 import request from 'supertest'
 import { JwtStrategy } from '../auth/jwt.strategy'
 import { PLATFORM_ADMIN_USER_IDS_ENV } from '../auth/guards/platform-admin.guard'
@@ -30,7 +31,7 @@ const token = (u: U) => jwt.sign({ sub: u.id, orgId: u.orgId, role: u.role, pers
 
 const entitlements = {
   forTenant: jest.fn(async (orgId: string, role: string) => ({ orgId, role, modules: [] })),
-  resolve: jest.fn(async (orgId: string) => ({ orgId, projectedLosses: [] })),
+  resolveForPlatform: jest.fn(async (orgId: string) => ({ orgId, projectedLosses: [] })),
   projectionImpact: jest.fn(async () => ({ tenantCount: 2, tenants: [] })),
   projectionImpactSummary: jest.fn(async () => ({ tenantCount: 2, byPlan: {} })),
 }
@@ -42,7 +43,7 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRET
     const module = await Test.createTestingModule({
-      imports: [PassportModule],
+      imports: [PassportModule, ClsModule.forRoot({ global: true, middleware: { mount: true } })],
       controllers: [CommercialController, AdminCommercialController],
       providers: [
         JwtStrategy,
@@ -123,7 +124,7 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
   describe('visão da plataforma (projeção e impacto)', () => {
     it('operador da plataforma lê qualquer organização e o impacto', async () => {
       await get('/admin/commercial/tenants/org-b/entitlements', users.platform).expect(200)
-      expect(entitlements.resolve).toHaveBeenCalledWith('org-b')
+      expect(entitlements.resolveForPlatform).toHaveBeenCalledWith('org-b')
       await get('/admin/commercial/entitlements/impact', users.platform).expect(200)
       expect(entitlements.projectionImpact).toHaveBeenCalledWith({ limit: undefined, cursor: undefined })
       await get('/admin/commercial/entitlements/impact/summary', users.platform).expect(200)
@@ -147,7 +148,7 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
       await get('/admin/commercial/entitlements/impact/summary', users.adminA).expect(403)
       await get('/admin/commercial/entitlements/impact/summary', users.staffB).expect(403)
       await get('/admin/commercial/entitlements/impact/summary').expect(401)
-      expect(entitlements.resolve).not.toHaveBeenCalled()
+      expect(entitlements.resolveForPlatform).not.toHaveBeenCalled()
       expect(entitlements.projectionImpact).not.toHaveBeenCalled()
       expect(entitlements.projectionImpactSummary).not.toHaveBeenCalled()
     })
