@@ -139,6 +139,20 @@ O que o teste prova:
 
 Com o middleware anterior, 4 dos 9 testes falham.
 
+## 4.3 Visão comercial da plataforma (`GET /admin/commercial/tenants`)
+
+A rota tinha o mesmo defeito de escopo, com um agravante: não estava em modo de leitura. Sob o escopo do tenant, toda organização aparecia com a assinatura, as capacidades e o consumo do operador. Se o operador não tivesse assinatura, `ensureDefaultSubscription` criava uma.
+
+Correção, reaproveitando a #1317:
+- `@PlatformCrossTenantRead()` na rota;
+- `assertPlatformCrossTenantRead` (agora em `prisma/tenant-scope.ts`, compartilhado) no serviço;
+- contexto por `getContextsReadOnly`;
+- consumo em lote (`readUsageBatch`, uma consulta agrupada por fonte e mesmas regras de `readUsage`).
+
+Nenhuma assinatura é criada. O formato da resposta não mudou.
+
+Teste: `test/integration/commercial-admin-tenants-scope-http.integration.spec.ts`. Com o código anterior, 4 dos 5 falham.
+
 ## 5. O que não muda
 
 - Nenhum cliente perde acesso. `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`, e não há guarda de módulo registrada.
