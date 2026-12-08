@@ -102,23 +102,24 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Item | Conteúdo |
 |---|---|
 | Branch sugerida | `claude/mod-a6-catalog-proposal-v3` |
-| Arquivos | `commercial-catalog.ts` (nova definição, por exemplo `2026-12-xx.modular-v3`), migração Prisma nova que registra a versão como **`PROPOSAL`** (mesmo formato de `20261221090000_commercial_catalog_persistence`), testes do catálogo e do web |
-| Mudança | Os `includes` ficam assim: Financeiro com `/finances`, mantendo `/finance` como apelido; Core com a tela básica de DB-1; Inteligência empresarial com `/executive-dashboard`; Gestão de serviços com a cobrança da OS. **Preços idênticos** aos da versão atual. A versão `modular-v2` continua sendo a lida até uma publicação. |
-| Autorização extra | A migração roda no `preDeploy`: grava uma linha `PROPOSAL` no banco da homologação no deploy automático e, **na produção, no próximo deploy da produção**. Não muda nada para clientes, mas é uma escrita de dados. **Exige autorização explícita do proprietário para o merge.** Publicar a proposta é outra decisão, com `COMMERCIAL_CATALOG_PUBLISHING_ENABLED` e a tela MOD-07b. |
+| Arquivos | `commercial-catalog.ts` (nova definição, por exemplo `2026-12-xx.modular-v3`), migração Prisma nova que registra a versão como **`DRAFT`**, e **não** como `PROPOSAL` (ver "Isolamento do fallback"); teste de integração do `getCurrent`; testes do catálogo e do web |
+| Mudança | Os `includes` ficam assim: Financeiro com `/finances`, mantendo `/finance` como apelido; Core com a tela básica de DB-1; Inteligência empresarial com `/executive-dashboard`; Gestão de serviços com a cobrança da OS. **Preços idênticos** aos da versão atual. A versão `modular-v2` continua sendo a lida até uma publicação autorizada. |
+| Isolamento do fallback (P2 do Codex na #1322) | **Problema:** sem versão `PUBLISHED`, `CommercialCatalogService.getCurrent()` devolve a **`PROPOSAL` mais recente** (`orderBy createdAt desc`). Hoje a `modular-v2` é `PROPOSAL` e a publicação está desligada. Uma v3 gravada como `PROPOSAL` passaria a ser o catálogo de `GET /v1/billing/catalog`, do configurador e da projeção de direitos **sem publicação**.<br>**Regra adotada:** a PR 5 grava a v3 só como **`DRAFT`**. O fallback ignora `DRAFT` (só lê `PUBLISHED` e `PROPOSAL`). O rascunho aparece na tela MOD-07b com o rótulo "Rascunho", e o banco permite `DRAFT → PROPOSAL → PUBLISHED` (gatilho da migração `20261221090000`).<br>**Promoção:** a v3 só passa a `PROPOSAL` dentro da decisão de publicação autorizada, com `COMMERCIAL_CATALOG_PUBLISHING_ENABLED` e aprovação do proprietário, numa transação que promove e publica. Isso fica fora da PR 5 e exige sua própria PR e aprovação. Enquanto não houver publicação, nenhuma PR promove outra versão a `PROPOSAL`.<br>**Alternativa descartada:** mudar o fallback para "a `PROPOSAL` mais antiga". Isso altera a semântica de leitura do MOD-02b sem necessidade. |
+| Autorização extra | A migração roda no `preDeploy`: grava uma linha `DRAFT` no banco da homologação no deploy automático e, **na produção, no próximo deploy da produção**. Não muda nada para clientes, mas é uma escrita de dados. **Exige autorização explícita do proprietário para o merge.** Publicar a proposta é outra decisão, com `COMMERCIAL_CATALOG_PUBLISHING_ENABLED` e a tela MOD-07b. |
 | Testes | `validateCommercialCatalog` sem erros. Diferença de preços igual a zero (mesmo cálculo da tela MOD-07b). Teste de migração na base descartável. Apelidos do web conferidos contra as rotas do `App.tsx`. |
 | Compatibilidade | Nenhuma: a versão em vigor não muda. |
-| Critérios de aceitação | **Integridade:** a proposta passa em `validateCommercialCatalog` e o hash confere.<br>**Preços:** diferença de preços igual a zero para todos os itens.<br>**Versão em vigor:** depois do deploy na homologação, `GET /v1/billing/catalog` continua devolvendo `modular-v2` como versão em vigor, e a proposta aparece só na tela MOD-07b.<br>**Migração:** a migração é idempotente e não toca `Plan`, assinaturas nem Stripe.<br>**Autorização:** há autorização explícita do proprietário antes do merge.<br>**Checks:** verdes. |
+| Critérios de aceitação | **Integridade:** a proposta passa em `validateCommercialCatalog` e o hash confere.<br>**Preços:** diferença de preços igual a zero para todos os itens.<br>**Versão em vigor:** teste de integração em PostgreSQL real com `modular-v2` em `PROPOSAL` e a v3 em `DRAFT`, em que `getCurrent()` devolve `modular-v2`. Depois do deploy na homologação, `GET /v1/billing/catalog` continua devolvendo `2026-12-07.modular-v2` com `status: proposal`, e a v3 aparece só na tela MOD-07b como "Rascunho". **Nenhum** `UPDATE ... SET status = 'PROPOSAL'` na migração.<br>**Migração:** a migração é idempotente e não toca `Plan`, assinaturas nem Stripe.<br>**Autorização:** há autorização explícita do proprietário antes do merge.<br>**Checks:** verdes. |
 
-### PR 6 — R6: medição de uso por módulo no mesmo relatório (depois das PRs 2 a 4)
+### PR 6 — R6: medição de uso por módulo e acesso às funcionalidades críticas no mesmo relatório (depois das PRs 2 a 4)
 
 | Item | Conteúdo |
 |---|---|
 | Branch sugerida | `claude/mod-r6-usage-in-impact-report` |
 | Arquivos | `commercial-entitlements.service.ts` (uma etapa a mais por página do relatório), `entitlements-impact.mjs` (flag `--usage`), `commercial-entitlements-postgres.integration.spec.ts` |
-| Mudança | Para cada organização da página, contagem **em lote** dos registros recentes (90 dias) das tabelas principais de cada módulo. Exemplos: OS e agendamentos para serviços; cobranças para o ciclo FI-1; despesas e lançamentos para o financeiro; produtos e movimentações para o estoque; pessoas para a equipe; execuções de governança. Mostra quem **perderia um módulo que usa** e alimenta D4 (clientes sazonais e sem histórico, §5.1 da matriz). **Sem segundo relatório** e sem rota nova. |
+| Mudança | Para cada organização da página, contagem **em lote** dos registros recentes (90 dias) das tabelas principais de cada módulo. Exemplos: OS e agendamentos para serviços; cobranças para o ciclo FI-1; despesas e lançamentos para o financeiro; produtos e movimentações para o estoque; pessoas para a equipe; execuções de governança. Acrescenta a seção `featureAccess` (seção 4): funcionalidades críticas → rota representativa → área → concedida ou não, por plano e por organização. Fica **separada** de `projectedLosses`, que não muda. Mostra quem **perderia um módulo que usa** e alimenta D4 (clientes sazonais e sem histórico, §5.1 da matriz). **Sem segundo relatório** e sem rota nova. |
 | Testes | Integração em PostgreSQL real: contagens conferidas, transação `READ ONLY` mantida e paginação sem N+1 (uma consulta por tabela por página). |
 | Compatibilidade | Só leitura. O resumo atual não muda quando `--usage` não é passado. |
-| Critérios de aceitação | **Compatibilidade:** sem `--usage`, a saída é igual à atual, com teste de comparação.<br>**Uso:** com `--usage`, as contagens conferem em PostgreSQL real.<br>**Somente leitura:** a transação continua `READ ONLY`.<br>**Consultas:** número de consultas por página constante.<br>**Checks:** verdes. |
+| Critérios de aceitação | **Compatibilidade:** sem `--usage`, a saída é igual à atual, com teste de comparação.<br>**Funcionalidades críticas:** `featureAccess` existe ao lado de `projectedLosses`, sem alterá-lo. Teste unitário: num FREE sem overrides, as funcionalidades críticas ficam mantidas depois das PRs 2 a 4, e `projectedLosses` continua com 9 módulos.<br>**Uso:** com `--usage`, as contagens conferem em PostgreSQL real.<br>**Somente leitura:** a transação continua `READ ONLY`.<br>**Consultas:** número de consultas por página constante.<br>**Checks:** verdes. |
 
 ## 4. Ordem e paralelismo
 
@@ -148,9 +149,26 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 - A 5 espera a 3 e a 4: os `includes` refletem as duas.
 - A 6 espera a 2 e a 4: as áreas precisam estar estáveis.
 
-**Depois da sequência:** o relatório de impacto é rodado de novo pela O1, com `--usage`. As perdas projetadas devem cair para:
-- FREE: 9 módulos menos o painel, o estado operacional e a cobrança, que passam a não contar mais como perda;
-- STARTER: só módulos não contratados;
-- PRO: só a Governança avançada.
+**Depois da sequência:** o relatório de impacto é rodado de novo pela O1, com `--usage`.
+
+**Perdas de módulo não mudam** (P2 do Codex na #1322). `projectedLosses` vem de `resolveEntitlements()`: é a lista de módulos concedidos hoje e ausentes da `planComposition` proposta. Ela não considera a classificação de rotas nem os `includes` do catálogo. Como Financeiro, Inteligência empresarial e Governança continuam fora do FREE, as contagens esperadas continuam **FREE 9, STARTER 6, PRO 1 e BUSINESS 0**. Uma queda nesses números seria sinal de erro, não de sucesso das PRs.
+
+**O que muda é o acesso efetivo às funcionalidades críticas.** A PR 6 acrescenta ao mesmo relatório uma seção `featureAccess`, com:
+- uma lista fixa e versionada de funcionalidades críticas. Cada uma tem uma rota representativa da API, classificada por `classifyRoutePath`. Exemplos: tela inicial básica, estado operacional, explicação de risco em Pessoas, emissão, consulta e recebimento de cobrança da OS;
+- se a área dessa rota está concedida na projeção de cada plano;
+- a contagem de organizações que **perderiam** cada funcionalidade.
+
+Resultado esperado depois das PRs 2 a 4:
+
+| Funcionalidade | FREE | STARTER | PRO | BUSINESS |
+|---|---|---|---|---|
+| Tela inicial e estado operacional | mantida | mantida | mantida | mantida |
+| Cobrança da OS e recebimento | mantida | mantida | mantida | mantida |
+| Explicação de risco em Pessoas (STARTER e PRO, que têm Gestão de equipe) | — | mantida | mantida | mantida |
+| Financeiro completo, painel executivo e Governança avançada | continuam como perdas de módulo | — | — | — |
+
+O critério de aprovação do MOD-03b/06b usa as duas medidas, cada uma com o seu esperado:
+- **perdas de módulo:** inalteradas;
+- **funcionalidades críticas:** nenhuma perdida.
 
 Esse segundo relatório é a base para a aprovação de aplicar o MOD-03b/06b. **Os dois continuam bloqueados até lá.**
