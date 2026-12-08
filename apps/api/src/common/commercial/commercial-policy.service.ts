@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Optional } from '@nestjs/common'
+import { ClsService } from 'nestjs-cls'
+import { assertPlatformCrossTenantRead } from '../../prisma/tenant-scope'
 import { PlanName, Prisma, SubscriptionStatus } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { TenantOperationsService } from '../tenant-ops/tenant-ops.service'
@@ -47,6 +49,7 @@ export class CommercialPolicyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantOps: TenantOperationsService,
+    @Optional() private readonly cls?: ClsService,
   ) {}
 
   /**
@@ -177,52 +180,55 @@ export class CommercialPolicyService {
     return { allowed: true, limit, used }
   }
 
+  /**
+   * Visão comercial de todas as organizações (plataforma). Somente leitura: organização sem
+   * assinatura aparece com o FREE em memória, **nada é criado**. Em HTTP, exige o contexto
+   * autorizado da plataforma (`@PlatformCrossTenantRead()`); sem ele, o Prisma prenderia as
+   * consultas à organização do operador. Número fixo de consultas, qualquer que seja o total.
+   */
   async getAdminTenantCommercialOverview() {
+    assertPlatformCrossTenantRead(this.cls)
     const tenants = await this.prisma.organization.findMany({
-      include: {
-        subscription: {
-          include: { plan: true },
-        },
-      },
+      select: { id: true, name: true, slug: true },
       orderBy: { createdAt: 'asc' },
     })
+    const orgIds = tenants.map((tenant) => tenant.id)
+    const [contexts, usageByOrg] = await Promise.all([
+      this.getContextsReadOnly(orgIds),
+      this.readUsageBatch(this.prisma, orgIds),
+    ])
+    const meterAvailability = { configurable_automations: Boolean((this.prisma as any).automationRule?.count) }
+    const usagePeriod = commercialUsagePeriod()
 
-    const items = await Promise.all(
-      tenants.map(async (tenant) => {
-        const context = await this.getContext(tenant.id)
-        const usage = {
-          automation_executions: await this.readUsage(this.prisma, tenant.id, 'automation_executions'),
-          message_sends: await this.readUsage(this.prisma, tenant.id, 'message_sends'),
-          finance_critical_actions: await this.readUsage(this.prisma, tenant.id, 'finance_critical_actions'),
-          configurable_automations: await this.readUsage(this.prisma, tenant.id, 'configurable_automations'),
-        }
+    const items = tenants.map((tenant) => {
+      const context = contexts.get(tenant.id)!
+      const usage = usageByOrg.get(tenant.id)!
 
-        const nearLimit = Object.entries(context.limits).some(([key, value]) => {
-          const current = usage[key as CommercialMeterKey] ?? 0
-          return Number(value) > 0 && current / Number(value) >= 0.8
-        })
+      const nearLimit = Object.entries(context.limits).some(([key, value]) => {
+        const current = usage[key as CommercialMeterKey] ?? 0
+        return Number(value) > 0 && current / Number(value) >= 0.8
+      })
 
-        const commerciallyBlocked = !subscriptionAccess(context.subscription).allowed
+      const commerciallyBlocked = !subscriptionAccess(context.subscription).allowed
 
-        return {
-          tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-          subscription: {
-            status: context.subscription.status,
-            currentPeriodStart: context.subscription.currentPeriodStart,
-            currentPeriodEnd: context.subscription.currentPeriodEnd,
-            plan: context.planDisplayName,
-            planCode: context.planName,
-          },
-          limits: context.limits,
-          usage,
-          features: context.features,
-          nearLimit,
-          commerciallyBlocked,
-          usagePeriod: commercialUsagePeriod(),
-          meterAvailability: { configurable_automations: Boolean((this.prisma as any).automationRule?.count) },
-        }
-      }),
-    )
+      return {
+        tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+        subscription: {
+          status: context.subscription.status,
+          currentPeriodStart: context.subscription.currentPeriodStart,
+          currentPeriodEnd: context.subscription.currentPeriodEnd,
+          plan: context.planDisplayName,
+          planCode: context.planName,
+        },
+        limits: context.limits,
+        usage,
+        features: context.features,
+        nearLimit,
+        commerciallyBlocked,
+        usagePeriod,
+        meterAvailability,
+      }
+    })
 
     return {
       tenantCount: items.length,
@@ -230,6 +236,41 @@ export class CommercialPolicyService {
       blockedTenants: items.filter((item) => item.commerciallyBlocked).length,
       tenants: items,
     }
+  }
+
+  /**
+   * Mesmo consumo de `readUsage`, para várias organizações de uma vez (uma consulta por fonte,
+   * agrupada por organização). Organizações sem registros ficam com zero.
+   */
+  private async readUsageBatch(database: Prisma.TransactionClient, orgIds: readonly string[]): Promise<Map<string, Record<CommercialMeterKey, number>>> {
+    const usage = new Map<string, Record<CommercialMeterKey, number>>(
+      orgIds.map((orgId) => [orgId, { automation_executions: 0, message_sends: 0, finance_critical_actions: 0, configurable_automations: 0 }]),
+    )
+    if (!orgIds.length) return usage
+    const period = commercialUsagePeriod(), createdAt = { gte: period.start, lt: period.end }
+    const orgId = { in: [...orgIds] }
+    const add = (meter: CommercialMeterKey, rows: Array<{ orgId: string; _count: { _all: number } }>) => {
+      for (const row of rows) {
+        const current = usage.get(row.orgId)
+        if (current) current[meter] += row._count._all
+      }
+    }
+    const db = database as any
+    const [messages, charges, payments, executionEvents, automationExecutions, automationRules] = await Promise.all([
+      db.whatsAppMessage.groupBy({ by: ['orgId'], where: { orgId, direction: 'OUTBOUND', createdAt }, _count: { _all: true } }),
+      db.charge.groupBy({ by: ['orgId'], where: { orgId, createdAt }, _count: { _all: true } }),
+      db.payment.groupBy({ by: ['orgId'], where: { orgId, createdAt, OR: [{ externalRef: null }, { NOT: { externalRef: { startsWith: 'stripe:' } } }] }, _count: { _all: true } }),
+      db.timelineEvent.groupBy({ by: ['orgId'], where: { orgId, action: 'EXECUTION_EVENT', createdAt, metadata: { path: ['eventType'], equals: 'EXECUTION_STARTED' } }, _count: { _all: true } }),
+      db.automationExecution?.groupBy ? db.automationExecution.groupBy({ by: ['orgId'], where: { orgId, createdAt }, _count: { _all: true } }) : [],
+      db.automationRule?.groupBy ? db.automationRule.groupBy({ by: ['orgId'], where: { orgId }, _count: { _all: true } }) : [],
+    ])
+    add('message_sends', messages)
+    add('finance_critical_actions', charges)
+    add('finance_critical_actions', payments)
+    add('automation_executions', executionEvents)
+    add('automation_executions', automationExecutions)
+    add('configurable_automations', automationRules)
+    return usage
   }
 
   async upsertFeatureOverride(

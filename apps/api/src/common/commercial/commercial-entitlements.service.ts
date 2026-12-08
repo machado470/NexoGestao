@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common'
 import { DiscoveryService } from '@nestjs/core'
 import { ClsService } from 'nestjs-cls'
-import { PLATFORM_CROSS_TENANT_READ } from '../../prisma/tenant-scope'
+import { assertPlatformCrossTenantRead, requestTenantScope } from '../../prisma/tenant-scope'
 import { controllerRoutes } from '../../auth/permissions-inventory'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CommercialCatalogService } from './commercial-catalog.service'
@@ -40,27 +40,6 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
     @Optional() private readonly cls?: ClsService,
   ) {}
 
-  /**
-   * Escopo da requisição HTTP atual. Fora de HTTP (scripts, jobs, testes com `PrismaClient`)
-   * não há escopo de organização no Prisma.
-   */
-  private requestScope(): { http: false } | { http: true; orgId: string | undefined; crossTenantRead: boolean } {
-    if (!this.cls?.isActive() || this.cls.get('isHttpRequest') !== true) return { http: false }
-    return { http: true, orgId: this.cls.get('orgId'), crossTenantRead: this.cls.get(PLATFORM_CROSS_TENANT_READ) === true }
-  }
-
-  /**
-   * Leituras entre organizações exigem o contexto autorizado da plataforma
-   * (`@PlatformCrossTenantRead()`). Sem ele, o Prisma prenderia as consultas à organização da
-   * sessão e o relatório sairia errado em silêncio: falha fechada.
-   */
-  private assertCrossTenantRead() {
-    const scope = this.requestScope()
-    if (scope.http && !scope.crossTenantRead) {
-      throw new ForbiddenException('Leitura entre organizações restrita à administração da plataforma.')
-    }
-  }
-
   onApplicationBootstrap() {
     if (!this.discovery) return
     const routes = this.discovery
@@ -86,7 +65,7 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
 
   /** Direitos completos (efetivo + projeção). Só para a plataforma: a projeção usa a composição interna D5. */
   async resolve(orgId: string, now = new Date()): Promise<ResolvedEntitlements> {
-    const scope = this.requestScope()
+    const scope = requestTenantScope(this.cls)
     if (scope.http && !scope.crossTenantRead && scope.orgId !== orgId) {
       throw new ForbiddenException('Direitos de outra organização restritos à administração da plataforma.')
     }
@@ -104,7 +83,7 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
 
   /** Direitos completos de qualquer organização, no contexto autorizado da plataforma. */
   async resolveForPlatform(orgId: string, now = new Date()): Promise<ResolvedEntitlements> {
-    this.assertCrossTenantRead()
+    assertPlatformCrossTenantRead(this.cls)
     return this.resolve(orgId, now)
   }
 
@@ -141,7 +120,7 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
    * overrides, snapshots e catálogo), qualquer que seja o tamanho da página.
    */
   async projectionImpact(options: { limit?: number; cursor?: string } = {}, now = new Date()) {
-    this.assertCrossTenantRead()
+    assertPlatformCrossTenantRead(this.cls)
     const limit = clampImpactLimit(options.limit)
     const [catalog, organizations] = await Promise.all([
       this.catalog.getCurrent(now),
@@ -168,7 +147,7 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
    * módulo. Percorre as páginas em sequência (memória constante); só leitura.
    */
   async projectionImpactSummary(now = new Date()) {
-    this.assertCrossTenantRead()
+    assertPlatformCrossTenantRead(this.cls)
     const catalog = await this.catalog.getCurrent(now)
     const summary = emptyImpactSummary()
     let cursor: string | undefined
