@@ -1,0 +1,105 @@
+---
+status: current
+owner: nexogestao
+last_reviewed: 2026-12-08
+source_of_truth: true
+---
+
+# Railway: política de deploy e configuração validada
+
+Fonte de verdade para **quando** cada ambiente do Railway recebe deploy. Como construir e configurar os serviços continua em `docs/operations/deployment.md`.
+
+## 1. Política permanente (aprovada em 08/12/2026)
+
+| Ambiente | Serviços | Deploy | Condição |
+|---|---|---|---|
+| **Homologação** | `api`, `web` | **Automático** a cada push na `main` | **Wait for CI** ligado: o deploy espera todos os workflows do GitHub Actions do commit e é pulado se algum falhar. |
+| **Produção** | `@nexogestao/api`, `@nexogestao/web` | **Manual** | Só com aprovação explícita do proprietário, depois de a mesma versão estar homologada. Sem gatilho de branch. |
+
+Regras:
+
+1. Toda mudança chega primeiro à homologação. Produção só recebe um commit que já passou pela homologação.
+2. Produção não tem gatilho de deploy. Reativar o deploy automático em produção é mudança desta política e exige decisão do proprietário registrada aqui.
+3. O deploy manual de produção é feito pelo proprietário, ou por quem ele autorizar para aquela versão, com o commit homologado. Antes: backup e plano de retorno (`docs/operations/production-runbook.md`), migrations revisadas e conferência dos workflows do commit.
+4. Os quatro serviços ficam ligados ao repositório `machado470/NexoGestao`, branch `main`.
+5. Nenhum agente ou automação cria serviços, projetos ou ambientes, nem altera variáveis, bancos ou volumes como parte de deploy.
+
+## 2. Como funciona no Railway (causa do problema de 08/12/2026)
+
+No Railway, o deploy automático e o **Wait for CI** não são opções soltas do serviço. Os dois vivem num **gatilho de deploy** (`DeploymentTrigger`), que liga serviço, ambiente, repositório e branch:
+
+- **existe gatilho** → deploy automático ligado;
+- **`checkSuites: true` no gatilho** → Wait for CI ligado;
+- **sem gatilho** → deploy automático desligado, e o Wait for CI **não tem onde ser salvo**.
+
+**Problema:** no painel, o Wait for CI "não permanecia habilitado" na homologação.
+
+**Causa:** em 08/12/2026, nenhum dos quatro serviços tinha gatilho. Em produção isso era o desejado. Na homologação, o deploy automático estava desligado, e a opção Wait for CI ficava sem gatilho para ser gravada. Não havia alterações pendentes de aplicação no painel em nenhum dos dois ambientes. As permissões do app do GitHub não eram a causa.
+
+**Correção:** criação do gatilho, pela API do Railway (`deploymentTriggerCreate`), só nos dois serviços da homologação. Valores: branch `main`, provedor `github`, repositório `machado470/NexoGestao` e `checkSuites: true`. Produção não foi alterada, e nenhum deploy foi disparado.
+
+**Diagnóstico futuro:** se o Wait for CI "sumir" de novo, confira primeiro se o gatilho existe. O deploy automático desligado no painel remove o gatilho e, com ele, o Wait for CI. Ao religar o deploy automático, ligue o Wait for CI outra vez e confira.
+
+## 3. Configuração validada em 08/12/2026
+
+Lida pela API GraphQL do Railway depois da correção, numa consulta nova. O estado ficou persistido, sem alterações pendentes nos dois ambientes.
+
+| Ambiente (projeto) | Serviço | Repositório / branch | Gatilho | Deploy automático | Wait for CI |
+|---|---|---|---|---|---|
+| Produção (`brilliant-kindness`, ambiente `production`) | `@nexogestao/api` | `machado470/NexoGestao` / `main` | nenhum | desligado | não se aplica |
+| Produção | `@nexogestao/web` | `machado470/NexoGestao` / `main` | nenhum | desligado | não se aplica |
+| Homologação (`NexoGestao-homologacao-stripe`, ambiente `homologacao`) | `api` | `machado470/NexoGestao` / `main` | `cef3f7fa-9239-4ba5-b57b-0df620018b86` | **ligado** | **ligado** (`checkSuites: true`) |
+| Homologação | `web` | `machado470/NexoGestao` / `main` | `172418fb-fb58-4572-9972-17a1477523dc` | **ligado** | **ligado** (`checkSuites: true`) |
+
+O Railway reconhece **4 workflows** que rodam em push na `main` (`validCheckSuites: 4`):
+
+- `ci`;
+- `api-docker`;
+- `pages`;
+- `Production Compose validation`.
+
+No commit `e84109a`, os quatro concluíram com sucesso. Checks de outros apps (Netlify, Vercel, Claude) são ignorados pelo Railway.
+
+### Versões em execução em 08/12/2026
+
+| Ambiente | Commit | Deploy | Observação |
+|---|---|---|---|
+| Produção (api e web) | `e84109a` | 07/12/2026 16:21 UTC, `SUCCESS` | Deploy automático feito **antes** da remoção do gatilho de produção. Inclui MOD-02a/02b e a migração `20261221090000`. |
+| Homologação (api e web) | `74ae48c` | 06/12/2026 14:03 UTC, `SUCCESS` | **Atrás da produção**: não tem MOD-02a/02b. O próximo merge na `main` a atualiza. |
+
+Isso inverteu a ordem prevista: o MOD-02b chegou à produção sem passar pela homologação. O próximo merge autorizado na `main` corrige a ordem e também valida o deploy automático com Wait for CI (seção 4).
+
+### Observações sem ação nesta etapa
+
+- Os quatro serviços estão com `railwayConfigFile` vazio. Dockerfile, comandos e healthcheck vêm da configuração do ambiente no Railway, não de `apps/*/railway.json` (que `deployment.md` recomenda). O Dockerfile e o caminho do healthcheck coincidem. Os comandos de start e pre-deploy usam caminhos absolutos (`/app/...`, `pnpm --dir /app ...`), e o `healthcheckTimeout` dos arquivos não aparece na configuração do ambiente. Unificar é decisão à parte.
+- Na produção, os serviços têm watch paths (`/apps/api/**` e `/apps/web/**`). Na homologação, não têm: qualquer commit na `main` reconstrói os dois.
+
+## 4. Validação do deploy automático (próximo merge autorizado)
+
+Depois do próximo merge na `main`:
+
+1. Os workflows do commit começam. Na homologação, os deploys de `api` e `web` aparecem como `WAITING` enquanto o CI roda.
+2. Com os quatro workflows verdes, os dois deploys seguem para `BUILDING` → `DEPLOYING` → `SUCCESS`, com o commit do merge. Se algum workflow falhar, os deploys são pulados (`SKIPPED`), e isso também comprova que a espera funciona.
+3. A API da homologação aplica as migrações pendentes no pre-deploy (`20261221090000`, do MOD-02b).
+4. Produção **não** recebe deploy: o último deploy continua sendo o de `e84109a`.
+5. Registre no Plano Mestre (§12.5) os ids dos deploys, os horários e o resultado.
+
+Consulta somente leitura para conferir (API GraphQL do Railway, token de conta fora do Git):
+
+```graphql
+query ($p: String!, $e: String!, $s: String!) {
+  deploymentTriggers(projectId: $p, environmentId: $e, serviceId: $s) {
+    edges { node { id branch checkSuites validCheckSuites repository } }
+  }
+  deployments(first: 3, input: { serviceId: $s, environmentId: $e }) {
+    edges { node { id status createdAt meta } }
+  }
+}
+```
+
+## 5. O que não fazer
+
+- Não criar serviços, projetos ou ambientes no Railway para contornar o gatilho.
+- Não religar o deploy automático em produção para "testar".
+- Não disparar deploy manual na homologação para simular o automático: a validação é o merge.
+- Não registrar tokens, URLs de banco ou chaves neste repositório.

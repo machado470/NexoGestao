@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { CommercialCatalogVersion, Prisma } from '@prisma/client'
 import { createHash } from 'crypto'
+import { AUDIT_ACTIONS } from '../../audit/audit.actions'
 import { PrismaService } from '../../prisma/prisma.service'
 import {
   CommercialCatalog,
@@ -24,6 +25,67 @@ export function catalogContentHash(definition: unknown): string {
 }
 
 const PUBLISH_LOCK = 'commercial-catalog:publish'
+
+export const COMMERCIAL_CATALOG_AUDIT_ACTIONS = {
+  PUBLISHED: AUDIT_ACTIONS.COMMERCIAL_CATALOG_PUBLISHED,
+  RETIRED: AUDIT_ACTIONS.COMMERCIAL_CATALOG_RETIRED,
+} as const
+
+/** Quem decidiu e por quê. Gravado em `AuditEvent` na mesma transação da mudança de estado. */
+export type CommercialCatalogDecision = {
+  orgId: string
+  actorUserId: string
+  actorPersonId?: string | null
+  reason: string
+}
+
+export type CommercialCatalogWriteOptions = {
+  /** Hash do conteúdo revisado. Se divergir do persistido, nada é gravado. */
+  expectedContentHash?: string
+  decision?: CommercialCatalogDecision
+}
+
+export type CommercialCatalogPriceChange = {
+  itemKind: 'CORE' | 'MODULE' | 'ADDON'
+  itemKey: string
+  name: string
+  currentCents: number | null
+  proposedCents: number | null
+}
+
+type VersionRow = Pick<
+  CommercialCatalogVersion,
+  'version' | 'status' | 'contentHash' | 'definitionJson' | 'effectiveFrom' | 'effectiveUntil' | 'publishedAt' | 'retiredAt' | 'notes' | 'createdAt'
+>
+
+function priceItems(catalog: CommercialCatalog): Map<string, Omit<CommercialCatalogPriceChange, 'currentCents' | 'proposedCents'> & { cents: number | null }> {
+  const items = new Map<string, Omit<CommercialCatalogPriceChange, 'currentCents' | 'proposedCents'> & { cents: number | null }>()
+  items.set(`CORE:${catalog.core.id}`, { itemKind: 'CORE', itemKey: catalog.core.id, name: catalog.core.name, cents: catalog.core.priceCents })
+  for (const module of catalog.modules) {
+    items.set(`MODULE:${module.id}`, { itemKind: 'MODULE', itemKey: module.id, name: module.name, cents: module.priceCents })
+  }
+  for (const addon of catalog.addons) {
+    items.set(`ADDON:${addon.id}`, { itemKind: 'ADDON', itemKey: addon.id, name: addon.name, cents: addon.priceCents })
+  }
+  return items
+}
+
+/** Itens cujo preço muda (ou que entram/saem) entre o catálogo vigente e o proposto. */
+export function diffCatalogPrices(current: CommercialCatalog, proposed: CommercialCatalog): CommercialCatalogPriceChange[] {
+  const before = priceItems(current)
+  const after = priceItems(proposed)
+  const changes: CommercialCatalogPriceChange[] = []
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const a = before.get(key)
+    const b = after.get(key)
+    const currentCents = a ? a.cents : null
+    const proposedCents = b ? b.cents : null
+    if (a && b && currentCents === proposedCents) continue
+    const ref = (b ?? a)!
+    changes.push({ itemKind: ref.itemKind, itemKey: ref.itemKey, name: ref.name, currentCents, proposedCents })
+  }
+  return changes
+}
 
 /**
  * Catálogo comercial persistente (Nexo Modular, MOD-02b).
@@ -141,7 +203,7 @@ export class CommercialCatalogService {
    * publicação em aberto. Serializado por advisory lock; o índice parcial do
    * banco garante, mesmo sem o lock, uma única publicação em aberto.
    */
-  async publish(version: string, effectiveFrom: Date, now = new Date()) {
+  async publish(version: string, effectiveFrom: Date, now = new Date(), options: CommercialCatalogWriteOptions = {}) {
     if (!(effectiveFrom instanceof Date) || Number.isNaN(effectiveFrom.getTime())) {
       throw new ConflictException('Início de vigência inválido')
     }
@@ -152,6 +214,7 @@ export class CommercialCatalogService {
       if (target.status !== 'PROPOSAL') {
         throw new ConflictException(`Somente propostas podem ser publicadas (versão ${version} está em ${target.status})`)
       }
+      this.assertExpectedHash(target, options.expectedContentHash)
       this.verify(target)
 
       const open = await tx.commercialCatalogVersion.findFirst({ where: { status: 'PUBLISHED', effectiveUntil: null } })
@@ -161,28 +224,134 @@ export class CommercialCatalogService {
         }
         await tx.commercialCatalogVersion.update({ where: { id: open.id }, data: { effectiveUntil: effectiveFrom } })
       }
-      return tx.commercialCatalogVersion.update({
+      const published = await tx.commercialCatalogVersion.update({
         where: { id: target.id },
         data: { status: 'PUBLISHED', effectiveFrom, publishedAt: now },
       })
+      if (options.decision) {
+        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.PUBLISHED, published.id, options.decision, {
+          version,
+          contentHash: target.contentHash,
+          effectiveFrom: effectiveFrom.toISOString(),
+          supersededVersion: open?.version ?? null,
+        })
+      }
+      return published
     })
   }
 
   /** Retira uma versão. Uma publicação em vigor tem a vigência encerrada em `now`. */
-  async retire(version: string, now = new Date()) {
+  async retire(version: string, now = new Date(), options: CommercialCatalogWriteOptions = {}) {
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::int AS "locked" FROM pg_advisory_xact_lock(hashtextextended(${PUBLISH_LOCK}, 0))`
       const target = await tx.commercialCatalogVersion.findUnique({ where: { version } })
       if (!target) throw new NotFoundException(`Versão ${version} do catálogo não encontrada`)
+      this.assertExpectedHash(target, options.expectedContentHash)
       if (target.status === 'RETIRED') return target
       const closeAt =
         target.status === 'PUBLISHED' && !target.effectiveUntil
           ? new Date(Math.max(now.getTime(), (target.effectiveFrom?.getTime() ?? 0) + 1))
           : undefined
-      return tx.commercialCatalogVersion.update({
+      const retired = await tx.commercialCatalogVersion.update({
         where: { id: target.id },
         data: { status: 'RETIRED', retiredAt: now, ...(closeAt ? { effectiveUntil: closeAt } : {}) },
       })
+      if (options.decision) {
+        await this.recordDecision(tx, COMMERCIAL_CATALOG_AUDIT_ACTIONS.RETIRED, retired.id, options.decision, {
+          version,
+          contentHash: target.contentHash,
+          previousStatus: target.status,
+          effectiveUntil: closeAt?.toISOString() ?? target.effectiveUntil?.toISOString() ?? null,
+        })
+      }
+      return retired
+    })
+  }
+
+  /**
+   * Visão administrativa (MOD-07a): todas as versões, do mais recente ao mais
+   * antigo, com a integridade de cada uma conferida. Somente leitura.
+   */
+  async listVersions() {
+    const rows = await this.prisma.commercialCatalogVersion.findMany({ orderBy: { createdAt: 'desc' } })
+    return rows.map(row => this.describe(row))
+  }
+
+  /** Uma versão com definição, integridade, histórico de preços e diferenças frente ao catálogo vigente. */
+  async getVersionDetail(version: string, now = new Date()) {
+    const row = await this.prisma.commercialCatalogVersion.findUnique({
+      where: { version },
+      include: { priceRevisions: { orderBy: { recordedAt: 'asc' } } },
+    })
+    if (!row) throw new NotFoundException(`Versão ${version} do catálogo não encontrada`)
+    const current = await this.getCurrent(now)
+    const summary = this.describe(row)
+    let priceChanges: CommercialCatalogPriceChange[] | null = null
+    if (summary.integrity.ok) {
+      priceChanges = diffCatalogPrices(current.catalog, row.definitionJson as unknown as CommercialCatalog)
+    }
+    return {
+      ...summary,
+      definition: row.definitionJson,
+      priceRevisions: row.priceRevisions.map(revision => ({
+        itemKind: revision.itemKind,
+        itemKey: revision.itemKey,
+        amountCents: revision.amountCents,
+        source: revision.source,
+        recordedAt: revision.recordedAt,
+      })),
+      comparedWith: { version: current.catalog.version, status: current.status, source: current.source },
+      priceChanges,
+    }
+  }
+
+  private describe(row: VersionRow) {
+    let integrity: { ok: true } | { ok: false; error: string } = { ok: true }
+    try {
+      this.verify(row)
+    } catch (error) {
+      integrity = { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+    return {
+      version: row.version,
+      status: row.status,
+      contentHash: row.contentHash,
+      effectiveFrom: row.effectiveFrom,
+      effectiveUntil: row.effectiveUntil,
+      publishedAt: row.publishedAt,
+      retiredAt: row.retiredAt,
+      notes: row.notes,
+      createdAt: row.createdAt,
+      integrity,
+    }
+  }
+
+  private assertExpectedHash(target: Pick<CommercialCatalogVersion, 'version' | 'contentHash'>, expected?: string) {
+    if (expected !== undefined && expected !== target.contentHash) {
+      throw new ConflictException(
+        `O conteúdo da versão ${target.version} não é o revisado (hash divergente). Recarregue e revise antes de decidir.`,
+      )
+    }
+  }
+
+  private async recordDecision(
+    tx: Prisma.TransactionClient,
+    action: string,
+    entityId: string,
+    decision: CommercialCatalogDecision,
+    metadata: Record<string, unknown>,
+  ) {
+    await tx.auditEvent.create({
+      data: {
+        orgId: decision.orgId,
+        action,
+        actorUserId: decision.actorUserId,
+        actorPersonId: decision.actorPersonId ?? null,
+        entityType: 'CommercialCatalogVersion',
+        entityId,
+        context: decision.reason,
+        metadata: { ...metadata, scope: 'platform' } as Prisma.InputJsonValue,
+      },
     })
   }
 

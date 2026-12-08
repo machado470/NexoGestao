@@ -44,6 +44,13 @@ describe('API permissions inventory (§35)', () => {
     expect(inventory.filter((r) => PUBLIC.includes(r.route)).every((r) => !r.roles.length)).toBe(true)
   })
 
+  it('commercial catalog administration (MOD-07a) is platform-only: every route needs a session, ADMIN and the platform allowlist', () => {
+    const routes = inventory.filter((r) => r.route.includes(' /admin/commercial/catalog'))
+    expect(routes.length).toBe(5)
+    const weak = routes.filter((r) => !isJwt(r.guards) || !r.guards.includes('PlatformAdminGuard') || !r.guards.includes('ActiveUserGuard') || r.roles.join(',') !== 'ADMIN')
+    expect(weak.map((r) => r.route)).toEqual([])
+  })
+
   it('financial routes (finance, expenses, launches, payments) are only for finance readers (ADMIN/MANAGER)', () => {
     const financial = inventory.filter((r) => FINANCE_PREFIXES.includes(r.route.split(' /')[1].split('/')[0]) && !PUBLIC.includes(r.route))
     expect(financial.length).toBeGreaterThan(25)
