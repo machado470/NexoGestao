@@ -37,6 +37,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
     forTenant: jest.fn().mockResolvedValue({ modules: [] }),
     resolve: jest.fn().mockImplementation(async (orgId: string) => ({ orgId, projectedLosses: [] })),
     projectionImpact: jest.fn().mockResolvedValue({ tenantCount: 2, tenants: [] }),
+    projectionImpactSummary: jest.fn().mockResolvedValue({ tenantCount: 2, byPlan: {} }),
   }
   const plans = {
     createPlan: jest.fn().mockResolvedValue({ id: 'plan', name: 'PRO' }),
@@ -96,8 +97,10 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
         await http().get(`/admin/commercial/tenants/${orgId}/entitlements`).set(as(user)).expect(403)
       }
       await http().get('/admin/commercial/entitlements/impact').set(as(user)).expect(403)
+      await http().get('/admin/commercial/entitlements/impact/summary').set(as(user)).expect(403)
       expect(entitlements.resolve).not.toHaveBeenCalled()
       expect(entitlements.projectionImpact).not.toHaveBeenCalled()
+      expect(entitlements.projectionImpactSummary).not.toHaveBeenCalled()
     })
 
     it('cannot create global plans', async () => {
@@ -109,6 +112,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
   it('denies a listed user who is no longer ADMIN', async () => {
     await http().get('/admin/commercial/tenants').set(as('demotedPlatform')).expect(403)
     await http().get('/admin/commercial/entitlements/impact').set(as('demotedPlatform')).expect(403)
+    await http().get('/admin/commercial/entitlements/impact/summary').set(as('demotedPlatform')).expect(403)
     await http().post('/plans').set(as('demotedPlatform')).send({ name: 'PRO', priceCents: 1 }).expect(403)
     expect(commercial.getAdminTenantCommercialOverview).not.toHaveBeenCalled()
     expect(plans.createPlan).not.toHaveBeenCalled()

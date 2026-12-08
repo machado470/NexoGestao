@@ -63,6 +63,46 @@ export class CommercialPolicyService {
         ? await this.virtualDefaultSubscription(orgId, database)
         : await this.ensureDefaultSubscription(orgId, database))
 
+    const overrides = await database.tenantFeatureOverride.findMany({
+      where: { orgId },
+    })
+
+    return this.buildContext(subscription, overrides)
+  }
+
+  /**
+   * Contextos de várias organizações com número fixo de consultas (assinaturas, overrides e,
+   * se faltar assinatura, o plano FREE uma vez). Sempre somente leitura: organização sem
+   * assinatura recebe o FREE em memória, como `getContext(..., { readOnly: true })`.
+   */
+  async getContextsReadOnly(orgIds: readonly string[], database: Prisma.TransactionClient = this.prisma) {
+    const contexts = new Map<string, ReturnType<CommercialPolicyService['buildContext']>>()
+    if (!orgIds.length) return contexts
+    const ids = [...new Set(orgIds)]
+    const [subscriptions, overrides] = await Promise.all([
+      database.subscription.findMany({ where: { orgId: { in: ids } }, include: { plan: true } }),
+      database.tenantFeatureOverride.findMany({ where: { orgId: { in: ids } } }),
+    ])
+    const subscriptionByOrg = new Map(subscriptions.map((subscription) => [subscription.orgId, subscription]))
+    const overridesByOrg = new Map<string, typeof overrides>()
+    for (const override of overrides) {
+      const list = overridesByOrg.get(override.orgId) ?? []
+      list.push(override)
+      overridesByOrg.set(override.orgId, list)
+    }
+    const missing = ids.filter((orgId) => !subscriptionByOrg.has(orgId))
+    const freePlan = missing.length ? await this.findFreePlan(database) : null
+    for (const orgId of ids) {
+      const subscription = subscriptionByOrg.get(orgId) ?? this.virtualSubscription(orgId, freePlan!)
+      contexts.set(orgId, this.buildContext(subscription, overridesByOrg.get(orgId) ?? []))
+    }
+    return contexts
+  }
+
+  private buildContext(
+    subscription: Prisma.SubscriptionGetPayload<{ include: { plan: true } }>,
+    overrides: Prisma.TenantFeatureOverrideGetPayload<object>[],
+  ) {
     const planName = subscription.plan.name
     const defaultPolicy = this.defaultPolicies[planName]
 
@@ -75,10 +115,6 @@ export class CommercialPolicyService {
       subscription.plan.featuresJson,
       defaultPolicy.features,
     )
-
-    const overrides = await database.tenantFeatureOverride.findMany({
-      where: { orgId },
-    })
 
     const effectiveFeatures = { ...planFeatures }
     for (const item of overrides) {
@@ -291,11 +327,19 @@ export class CommercialPolicyService {
     return output as Record<T, boolean>
   }
 
-  private async virtualDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {
+  private async findFreePlan(database: Prisma.TransactionClient) {
     const freePlan = await database.plan.findUnique({ where: { name: PlanName.FREE } })
     if (!freePlan) {
       throw new Error('Plano FREE não encontrado. Inicialização de planos é obrigatória.')
     }
+    return freePlan
+  }
+
+  private async virtualDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {
+    return this.virtualSubscription(orgId, await this.findFreePlan(database))
+  }
+
+  private virtualSubscription(orgId: string, freePlan: Prisma.PlanGetPayload<object>) {
     const now = new Date()
     const periodEnd = new Date(now)
     periodEnd.setMonth(periodEnd.getMonth() + 1)

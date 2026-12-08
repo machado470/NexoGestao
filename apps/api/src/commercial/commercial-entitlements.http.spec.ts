@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common'
+import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Reflector } from '@nestjs/core'
 import { JwtService } from '@nestjs/jwt'
@@ -32,6 +32,7 @@ const entitlements = {
   forTenant: jest.fn(async (orgId: string, role: string) => ({ orgId, role, modules: [] })),
   resolve: jest.fn(async (orgId: string) => ({ orgId, projectedLosses: [] })),
   projectionImpact: jest.fn(async () => ({ tenantCount: 2, tenants: [] })),
+  projectionImpactSummary: jest.fn(async () => ({ tenantCount: 2, byPlan: {} })),
 }
 
 describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements', () => {
@@ -60,6 +61,8 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
     app = module.createNestApplication()
     // Mesmo interceptor global de isolamento registrado no AppModule.
     app.useGlobalInterceptors(new TenantAccessInterceptor(new Reflector()))
+    // Mesmas opções do ValidationPipe global de main.ts.
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: true } }))
     await app.init()
   })
 
@@ -122,7 +125,18 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
       await get('/admin/commercial/tenants/org-b/entitlements', users.platform).expect(200)
       expect(entitlements.resolve).toHaveBeenCalledWith('org-b')
       await get('/admin/commercial/entitlements/impact', users.platform).expect(200)
-      expect(entitlements.projectionImpact).toHaveBeenCalled()
+      expect(entitlements.projectionImpact).toHaveBeenCalledWith({ limit: undefined, cursor: undefined })
+      await get('/admin/commercial/entitlements/impact/summary', users.platform).expect(200)
+      expect(entitlements.projectionImpactSummary).toHaveBeenCalled()
+    })
+
+    it('impacto paginado: limite e cursor validados', async () => {
+      await get('/admin/commercial/entitlements/impact?limit=50&cursor=org-b', users.platform).expect(200)
+      expect(entitlements.projectionImpact).toHaveBeenLastCalledWith({ limit: 50, cursor: 'org-b' })
+      for (const query of ['limit=0', 'limit=501', 'limit=abc', `cursor=${'x'.repeat(65)}`, 'outro=1']) {
+        await get(`/admin/commercial/entitlements/impact?${query}`, users.platform).expect(400)
+      }
+      expect(entitlements.projectionImpact).toHaveBeenCalledTimes(1)
     })
 
     it('ADMIN de organização e outros papéis não veem projeção de ninguém, nem da própria organização', async () => {
@@ -130,13 +144,18 @@ describe('MOD-03a: /commercial/entitlements e /admin/commercial/.../entitlements
       await get('/admin/commercial/tenants/org-a/entitlements', users.staffB).expect(403)
       await get('/admin/commercial/entitlements/impact', users.adminA).expect(403)
       await get('/admin/commercial/entitlements/impact').expect(401)
+      await get('/admin/commercial/entitlements/impact/summary', users.adminA).expect(403)
+      await get('/admin/commercial/entitlements/impact/summary', users.staffB).expect(403)
+      await get('/admin/commercial/entitlements/impact/summary').expect(401)
       expect(entitlements.resolve).not.toHaveBeenCalled()
       expect(entitlements.projectionImpact).not.toHaveBeenCalled()
+      expect(entitlements.projectionImpactSummary).not.toHaveBeenCalled()
     })
 
     it('lista vazia de operadores bloqueia a plataforma inteira', async () => {
       process.env[PLATFORM_ADMIN_USER_IDS_ENV] = ''
       await get('/admin/commercial/entitlements/impact', users.platform).expect(403)
+      await get('/admin/commercial/entitlements/impact/summary', users.platform).expect(403)
     })
   })
 })

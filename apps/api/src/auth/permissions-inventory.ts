@@ -4,6 +4,7 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
 import { ROLES_KEY } from './decorators/roles.decorator'
+import { IS_PUBLIC_KEY } from './decorators/public.decorator'
 
 /**
  * §35 (§36: todos os arquivos com controladores, não só `*.controller.ts`) — inventário de permissões de todas as rotas HTTP da API, lido dos metadados reais dos controladores (as mesmas
@@ -31,8 +32,17 @@ const guardNames = (target: object): string[] =>
  * Rotas de um controlador a partir dos metadados do Nest (método, caminho, papéis, guardas).
  * Compartilhado pelo inventário (§35) e pelo registro de áreas comerciais em tempo de execução (MOD-03a).
  */
-export function controllerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): Array<RouteEntry & { path: string }> {
-  const out: Array<RouteEntry & { path: string }> = []
+export type RouteMetadata = RouteEntry & {
+  path: string
+  /** `@Public()` no método ou na classe: sem sessão de usuário (callbacks de provedores, links de clientes). */
+  isPublic: boolean
+  /** Exige sessão de usuário: `JwtAuthGuard` presente e rota não pública (o guard não é global). */
+  authenticated: boolean
+}
+
+export function controllerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): RouteMetadata[] {
+  const out: RouteMetadata[] = []
+  const classPublic = Reflect.getMetadata(IS_PUBLIC_KEY, ctrl) === true
   const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
   const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
   const classGuards = guardNames(ctrl)
@@ -44,9 +54,26 @@ export function controllerRoutes(ctrl: { name: string; prototype: Record<string,
     const paths = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, handler) ?? '')
     const roles: string[] = Reflect.getMetadata(ROLES_KEY, handler) ?? classRoles
     const guards = [...new Set([...classGuards, ...guardNames(handler as object)])]
+    const isPublic = classPublic || Reflect.getMetadata(IS_PUBLIC_KEY, handler) === true
+    const authenticated = !isPublic && guards.includes('JwtAuthGuard')
     for (const b of base) for (const p of paths) {
       const path = `/${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
-      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort() })
+      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort(), isPublic, authenticated })
+    }
+  }
+  return out
+}
+
+/** Metadados completos de todas as rotas (inclui `isPublic`/`authenticated`). */
+export function routeMetadataInventory(srcDir: string): RouteMetadata[] {
+  const out: RouteMetadata[] = []
+  for (const file of files(srcDir).sort()) {
+    const mod = require(file)
+    for (const exported of Object.values(mod)) {
+      if (typeof exported !== 'function' || Reflect.getMetadata(PATH_METADATA, exported) === undefined) continue
+      const ctrl = exported as { name: string; prototype: Record<string, unknown> }
+      if (!Reflect.hasMetadata('__controller__', ctrl) && !Reflect.hasMetadata(PATH_METADATA, ctrl)) continue
+      out.push(...controllerRoutes(ctrl))
     }
   }
   return out

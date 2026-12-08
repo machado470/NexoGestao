@@ -18,6 +18,7 @@
     "whatsapp:provision-account": "tsx scripts/provision-whatsapp-provider-account.ts",
     "db:smoke:operational-actions": "node scripts/check-operational-actions-db.mjs",
     "commercial:verify-prices": "node scripts/commercial/verify-plan-prices.mjs",
+    "commercial:entitlements-impact": "node scripts/commercial/entitlements-impact.mjs",
     "smoke:operational-actions:diagnostics": "node scripts/smoke-operational-actions-diagnostics.mjs",
     "ci:preflight": "pnpm test:security:dependencies && pnpm prisma:check && pnpm -r typecheck && pnpm -s build && pnpm --filter ./apps/api test && pnpm --filter ./apps/web test",
     "build": "turbo run build",

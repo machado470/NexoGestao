@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common'
 import { Org } from '../auth/decorators/org.decorator'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
@@ -9,6 +9,7 @@ import { CommercialPolicyService, commercialUsagePeriod } from '../common/commer
 import { CommercialEntitlementsService } from '../common/commercial/commercial-entitlements.service'
 import { User } from '../auth/decorators/user.decorator'
 import { UpsertFeatureOverrideDto } from './dto/upsert-feature-override.dto'
+import { EntitlementImpactQueryDto } from './dto/entitlement-impact-query.dto'
 
 @UseGuards(JwtAuthGuard)
 @Controller('commercial')
@@ -68,11 +69,18 @@ export class AdminCommercialController {
     return { ok: true, data: await this.entitlements.resolve(orgId) }
   }
 
-  /** MOD-03a: quem perderia quais módulos se a composição proposta fosse aplicada (planejamento D4). */
+  /** MOD-03a: quem perderia quais módulos se a composição proposta fosse aplicada (planejamento D4), paginado. */
   @Get('entitlements/impact')
   @Roles('ADMIN')
-  async getEntitlementsImpact() {
-    return { ok: true, data: await this.entitlements.projectionImpact() }
+  async getEntitlementsImpact(@Query() query: EntitlementImpactQueryDto) {
+    return { ok: true, data: await this.entitlements.projectionImpact({ limit: query.limit, cursor: query.cursor }) }
+  }
+
+  /** MOD-03a: resumo do impacto em todas as organizações (por plano e por módulo), sem lista nominal. */
+  @Get('entitlements/impact/summary')
+  @Roles('ADMIN')
+  async getEntitlementsImpactSummary() {
+    return { ok: true, data: await this.entitlements.projectionImpactSummary() }
   }
 
   @Get('tenants')

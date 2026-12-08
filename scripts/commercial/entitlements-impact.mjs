@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+/**
+ * Nexo Modular (MOD-03a) — relatório SOMENTE LEITURA do impacto da composição proposta (D5)
+ * nos direitos atuais das organizações. Insumo das decisões D4 (migração) e D5 (composição).
+ *
+ * Reaproveita o serviço compilado da API (`CommercialEntitlementsService`), o mesmo de
+ * `GET /admin/commercial/entitlements/impact/summary`, sem segunda implementação.
+ *
+ * Garantia de leitura: tudo roda numa transação `READ ONLY` do PostgreSQL; qualquer escrita
+ * seria recusada pelo próprio banco. Nada é aplicado a clientes (`enforcement.active = false`).
+ *
+ * Uso (dentro do container da API, onde `apps/api/dist` existe):
+ *   node scripts/commercial/entitlements-impact.mjs            # resumo por plano e módulo
+ *   node scripts/commercial/entitlements-impact.mjs --tenants  # + lista por organização (id, plano, perdas; sem nomes)
+ *
+ * Requer DATABASE_URL. Saída: JSON. Código 2 se faltar configuração ou a API não estiver compilada.
+ */
+import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const dist = path.join(root, 'apps', 'api', 'dist', 'common')
+if (!process.env.DATABASE_URL) {
+  console.error('[impacto] DATABASE_URL ausente.')
+  process.exit(2)
+}
+if (!existsSync(path.join(dist, 'commercial', 'commercial-entitlements.service.js'))) {
+  console.error('[impacto] API não compilada (apps/api/dist). Rode `pnpm --filter ./apps/api build` ou use o container da API.')
+  process.exit(2)
+}
+
+const require = createRequire(path.join(root, 'apps', 'api', 'package.json'))
+const { PrismaClient } = require('@prisma/client')
+const { CommercialEntitlementsService } = require(path.join(dist, 'commercial', 'commercial-entitlements.service.js'))
+const { CommercialPolicyService } = require(path.join(dist, 'commercial', 'commercial-policy.service.js'))
+const { CommercialCatalogService } = require(path.join(dist, 'commercial', 'commercial-catalog.service.js'))
+const { TenantOperationsService } = require(path.join(dist, 'tenant-ops', 'tenant-ops.service.js'))
+
+const withTenants = process.argv.includes('--tenants')
+const prisma = new PrismaClient()
+
+try {
+  const report = await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY')
+      const catalog = new CommercialCatalogService(tx)
+      const service = new CommercialEntitlementsService(tx, new CommercialPolicyService(tx, new TenantOperationsService()), catalog)
+      const current = await catalog.getCurrent()
+      const summary = await service.projectionImpactSummary()
+      let tenants
+      if (withTenants) {
+        tenants = []
+        let cursor
+        do {
+          const page = await service.projectionImpact({ limit: 500, cursor })
+          tenants.push(...page.tenants.map(({ orgId, plan, policy, projectedLosses }) => ({ orgId, plan, policy, projectedLosses })))
+          cursor = page.page.nextCursor ?? undefined
+        } while (cursor)
+      }
+      return {
+        generatedAt: new Date().toISOString(),
+        readOnly: true,
+        catalog: { version: current.catalog.version, status: current.status, source: current.source },
+        ...summary,
+        ...(tenants ? { tenants } : {}),
+      }
+    },
+    { timeout: 300_000, maxWait: 30_000 },
+  )
+  console.log(JSON.stringify(report, null, 2))
+} catch (error) {
+  console.error(`[impacto] Falha: ${error instanceof Error ? error.message : String(error)}`)
+  process.exitCode = 1
+} finally {
+  await prisma.$disconnect()
+}
