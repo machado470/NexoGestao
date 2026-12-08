@@ -66,6 +66,8 @@ Além do `requires` do catálogo, a leitura do código mostrou acoplamentos que 
 
 ## 4. Pontos específicos: Dashboard, Finanças e Governança
 
+> **Recomendações prioritárias: DB-1, FI-1 e GV-1.** Estado: **pendentes de aprovação formal do proprietário.** Sem elas, a composição D5 não pode ser aplicada sem quebrar a tela inicial, o painel e a cobrança das ordens de serviço (A1, A2, A3). Nada foi implementado; a ordem de implementação proposta está na seção 9.
+
 ### 4.1 Dashboard
 
 | Alternativa | Descrição | Prós | Contras |
@@ -107,6 +109,38 @@ Correção independente da alternativa escolhida: nova versão do catálogo com 
 3. a aplicação é por `migrationKey` nova, versionada e reversível (volta ao `LEGACY_FULL_ACCESS` sem perda de dados);
 4. sem cobrança automática nem mudança de preço ou assinatura na Stripe.
 
+
+### 5.1 Complementos da D4
+
+O critério "uso nos últimos 90 dias" da recomendação M-C não cobre bem todos os perfis. Tratamento proposto:
+
+| Perfil | Problema | Tratamento proposto |
+|---|---|---|
+| **Clientes novos** (assinatura criada depois da virada da `migrationKey`) | Não têm direitos legados a preservar. | Entram direto na composição do plano, sem overrides de legado. O teste grátis (`trialDays: 15`) segue a composição do plano escolhido. Quem assinou **antes** da virada é cliente existente, mesmo que ainda esteja no teste. |
+| **Clientes sazonais** (uso concentrado em alguns meses: fim de ano, safra, temporada) | Uma janela de 90 dias pode não ver uso real e retirar um módulo que voltará a ser usado. | Janela de uso de **12 meses** para decidir a preservação, em vez de 90 dias. Um único mês com uso no período preserva o módulo. |
+| **Clientes sem histórico suficiente** (conta com menos de 12 meses, ou menos de 90 dias) | Ausência de uso não prova que o módulo é dispensável: a implantação pode estar em andamento. | **Legado mantido até a conta completar a janela de observação** (12 meses ou o prazo aprovado). A decisão sobre o módulo é tomada quando a janela fecha, com o aviso prévio da M-B. |
+| **Clientes com dados no módulo, mas sem uso recente** (ex.: notas, estoque ou lançamentos antigos) | Bloquear a tela esconde os dados do cliente. | Retirar o módulo **nunca apaga dados**. A recomendação é manter **leitura e exportação** dos dados do módulo retirado. Isso entra como requisito do MOD-03b. |
+| **Clientes inadimplentes, suspensos ou cancelados** | A preservação não pode virar direito novo. | A admissão pela situação da assinatura (`subscriptionAccess`) continua valendo à frente dos overrides. O override preserva o módulo, não reativa a conta. |
+| **Troca de plano** | Um override permanente se acumula com o plano novo. | Em **upgrade**, o override de um módulo que o plano novo já inclui é encerrado. Em **downgrade**, os overrides de legado **não** são recriados; vale a composição do plano escolhido, com o aviso prévio. |
+
+#### Impacto financeiro dos overrides permanentes
+
+Os overrides **não reduzem a receita atual**: os clientes já pagam o preço do plano e já têm acesso total. O custo é **valor de tabela não faturado** (oportunidade de upgrade) e manutenção. Referência por cliente, somando o preço avulso dos módulos que a composição tiraria (catálogo `2026-12-07.modular-v2`; Vendas e PDV e Gestão fiscal ainda sem preço, fora da soma):
+
+| Plano | Módulos preservados no pior caso | Valor de tabela mensal por cliente (máximo) |
+|---|---|---|
+| FREE | Financeiro, Estoque, Compras, Vendas e PDV, Fiscal, Equipe, Inteligência, Governança, WhatsApp | R$ 169,30 |
+| STARTER | Compras, Vendas e PDV, Fiscal, Inteligência, Governança, WhatsApp | R$ 94,60 |
+| PRO | Governança | R$ 24,90 |
+| BUSINESS | nenhum | R$ 0,00 |
+
+**Fórmula para a decisão:** impacto mensal = Σ (clientes com override do módulo × preço avulso do módulo). Os números reais dependem do relatório de impacto com a medição de uso (R6).
+
+**Recomendações:**
+1. Override de legado **com data de revisão** (ex.: 12 meses), em vez de perpétuo. Na revisão, o módulo vira oferta de upgrade com aviso prévio, nunca bloqueio imediato.
+2. O relatório do MOD-03b deve somar esse valor por plano e por módulo, sem nomes de clientes.
+3. Os overrides são registrados com motivo e `migrationKey` na tabela existente (`TenantFeatureOverride`, chave `module:<id>`), sem tabela nova.
+
 ## 6. Riscos e recomendações
 
 | # | Risco | Probabilidade | Impacto | Mitigação |
@@ -130,7 +164,7 @@ Infraestrutura conferida em 08/12/2026, só leitura:
 | Opção | O que o proprietário faz | Garantia de leitura | Efeitos colaterais | Avaliação |
 |---|---|---|---|---|
 | **O1: shell no container da API** | Registra uma chave SSH na própria conta Railway e roda `railway ssh` no serviço `api` da homologação. Depois: `cd /app && node scripts/commercial/entitlements-impact.mjs` (e `--tenants` para a lista por organização, sem nomes). | **Transação `READ ONLY` do PostgreSQL**: o banco recusa qualquer escrita. | Nenhum no ambiente: sem variável, sem deploy, sem serviço novo. A chave fica na conta do proprietário. | **Recomendada.** Mais forte garantia de leitura, zero mudança no serviço. |
-| O2: rota HTTP da plataforma | Coloca o **próprio** id de usuário da homologação em `PLATFORM_ADMIN_USER_IDS` do serviço `api` (só homologação) e chama `GET /v1/admin/commercial/entitlements/impact/summary` com a sessão. | Leitura pela rota, com `@PlatformCrossTenantRead` (só leituras liberadas) e sem criar assinatura. | Mudar a variável gera um **redeploy** da API da homologação. Hoje não há tela para a rota, então a chamada exige um token de sessão. | Boa, e **também destrava a validação autenticada da tela MOD-07b**. Exige mudança de variável, que só o proprietário pode fazer. |
+| O2: rota HTTP da plataforma (procedimento em `docs/operations/homologacao-platform-admin-allowlist.md`) | Coloca o **próprio** id de usuário da homologação em `PLATFORM_ADMIN_USER_IDS` do serviço `api` (só homologação) e chama `GET /v1/admin/commercial/entitlements/impact/summary` com a sessão. | Leitura pela rota, com `@PlatformCrossTenantRead` (só leituras liberadas) e sem criar assinatura. | Mudar a variável gera um **redeploy** da API da homologação. Hoje não há tela para a rota, então a chamada exige um token de sessão. | Boa, e **também destrava a validação autenticada da tela MOD-07b**. Exige mudança de variável, que só o proprietário pode fazer. |
 | O3: proxy TCP no Postgres | Expõe o banco para conexão externa. | Depende de quem conecta. | Expõe o banco à internet e exige credenciais. | **Rejeitada.** |
 | O4: alterar comando de início ou pré-deploy | Roda o script num deploy. | Depende. | Altera a configuração do serviço e faz deploy. | **Rejeitada** (fora das regras). |
 
@@ -144,7 +178,31 @@ Nenhuma opção cria serviço no Railway, nem muda preços, Stripe ou assinatura
 - [ ] **D5, Governança:** GV-1 (recomendada), GV-2 ou GV-3.
 - [ ] **D5, composição:** manter a matriz da seção 2 com os ajustes acima, ou indicar mudanças por plano.
 - [ ] **D4:** M-C + M-B (recomendada), M-A ou M-B. Na M-B, definir o prazo de aviso.
+- [ ] **D4, complementos (§5.1):** janela de uso (12 meses recomendados), legado até completar a janela para contas novas, leitura e exportação dos dados de módulo retirado, overrides com data de revisão.
 - [ ] **R6:** autorizar a medição de uso por módulo no relatório (somente leitura).
 - [ ] **Nova versão do catálogo** com os ajustes aprovados, como proposta, pelo fluxo MOD-07a/07b. A publicação continua desligada até nova aprovação.
 
 Com essas aprovações e o relatório validado, o MOD-03b pode ser planejado. **Até lá, MOD-03b e MOD-06b continuam bloqueados.**
+
+## 9. Ordem de implementação das correções A1–A7 (depois das aprovações)
+
+**Princípio:** nenhuma arquitetura nova. Toda correção reaproveita:
+- `COMMERCIAL_AREA_RULES` e `classifyRoutePath`, a classificação de rotas da API;
+- o `includes` do catálogo por nova versão (MOD-07a/07b) e `commercial-navigation.ts`, o web;
+- o inventário §35, com testes de rota;
+- `TenantFeatureOverride` (`module:<id>`), para exceções.
+
+Nenhuma etapa liga restrição: `COMMERCIAL_ENTITLEMENTS_ENFORCED` e `COMMERCIAL_NAVIGATION_HIDES_ITEMS` continuam `false` até o MOD-03b ser aprovado.
+
+| Ordem | Correção | Depende de | Onde | O que muda | Prova |
+|---|---|---|---|---|---|
+| 0 | Relatório de impacto executado e validado; DB-1, FI-1, GV-1 e D4 aprovadas | Proprietário | — | Nada no código. | Registro da aprovação no Plano Mestre. |
+| 1 | **A7: rotas sem sessão** | — (já tratado no MOD-03a) | Inventário §35 | Regra nova: rota `@Public()` ou sem `JwtAuthGuard` nunca recebe guarda de módulo. Fixa a premissa antes de qualquer guarda existir. | Teste de inventário que falha se uma rota sem sessão ganhar área de módulo guardada. |
+| 2 | **A2 e A5: GV-1** | Aprovação GV-1 | `COMMERCIAL_AREA_RULES` | Duas regras mais específicas **antes** de `/governance` e `/risk`: `/governance/operational-state` → `core`; `/risk/explain/person` → `gestao_equipe`. | `classifyRoutePath` (unitário), fotografia do inventário, papéis por área. O painel não depende mais do módulo Governança. |
+| 3 | **A1 e A8: DB-1** | Aprovação DB-1; etapa 2 | Web (`App.tsx`, `AuthContext`, menu) e catálogo | Tela inicial básica no Core, montada com os procedimentos que já existem (`dashboard.kpis`, alertas e `operationalState`), **sem novo BFF**. O redirecionamento pós-login aponta para ela. `/executive-dashboard` fica no módulo. As rotas `/dashboard` e `/analytics` da API continuam Core. | Teste de rota no `App.tsx`, `commercial-navigation` classificando a tela nova como `core`, e o painel executivo como `inteligencia_empresarial`. |
+| 4 | **A3: FI-1** | Aprovação FI-1 | `COMMERCIAL_AREA_RULES` e web | Regra específica para a cobrança da OS e o registro do recebimento (`/finance/charges` e o pagamento da cobrança), classificados em `gestao_servicos` **antes** de `/finance`. Estatísticas, receita por mês, despesas, lançamentos, faturas, razão e saúde financeira continuam em `financeiro`. | Teste de classificação por subrota e teste de papéis por área. O fluxo OS → cobrança → recebimento é testado sem o módulo Financeiro na projeção. |
+| 5 | **A6: `/finances` no catálogo**, junto com os `includes` de DB-1 e FI-1 | Etapas 3 e 4 | Nova **proposta** de catálogo (migração ou serviço revisado em PR) | `includes` corrigidos. Os apelidos do web continuam como compatibilidade. A proposta fica em `PROPOSAL`; **publicar depende de outra aprovação** (`COMMERCIAL_CATALOG_PUBLISHING_ENABLED`). | Integridade e diferença de preços na tela MOD-07b (nenhuma mudança de preço). Teste de apelidos contra o `App.tsx`. |
+| 6 | **Medição de uso por módulo (R6)** | Etapas 2 a 4 (áreas estáveis) | `CommercialEntitlementsService` e o script de impacto | Contagem de registros recentes por área, em lote, só leitura, no mesmo relatório paginado. **Sem segundo relatório.** | Integração em PostgreSQL real, com contagens iguais antes e depois. |
+| 7 | MOD-03b e MOD-06b | Tudo acima e aprovação para aplicar | — | Fora deste plano. | — |
+
+Cada etapa de 1 a 6 é **uma PR pequena e independente**, sem efeito para o cliente, e reversível com a reversão do commit.
