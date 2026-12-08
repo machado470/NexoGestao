@@ -9,6 +9,7 @@ vi.mock("@/lib/trpc", () => {
 });
 
 import {
+  CatalogItemsTable,
   CatalogVersionsTable,
   DecisionPanel,
   PriceChangesTable,
@@ -17,6 +18,7 @@ import {
 import {
   PUBLISHING_DISABLED_TEXT,
   catalogErrorKind,
+  catalogHistoryItems,
   catalogOverviewStats,
   decisionAvailability,
   decisionConfirmation,
@@ -184,5 +186,47 @@ describe("rota e superfície", () => {
     expect(layout).not.toContain("/admin/commercial-catalog");
     expect(page).not.toMatch(/\bfetch\(|trpc\.billing|from ["'][^"']*stripe/i);
     expect(page).toContain("trpc.commercialCatalogAdmin.");
+  });
+});
+
+describe("histórico por item, independente de mudança de preço (Codex P2, #1319)", () => {
+  const definition = {
+    core: { id: "core", name: "Nexo Core", priceCents: 9900 },
+    modules: [
+      { id: "financeiro", name: "Financeiro", priceCents: 4900, availability: "available" },
+      { id: "gestao_fiscal", name: "Gestão fiscal", priceCents: null, availability: "external_provider" },
+    ],
+    addons: [{ id: "creditos_ia", name: "Créditos de IA", unit: "pacote", billing: "usage", priceCents: 1500, availability: "partial" }],
+  };
+  const revisions = [
+    { itemKind: "PLAN" as const, itemKey: "PRO", amountCents: 19900 },
+    { itemKind: "MODULE" as const, itemKey: "financeiro", amountCents: 4900 },
+  ];
+
+  it("lista planos, Core, todos os módulos e adicionais, mesmo sem nenhuma diferença de preço", () => {
+    const items = catalogHistoryItems(definition, revisions);
+    expect(items.map(i => `${i.itemKind}:${i.itemKey}`)).toEqual(["PLAN:PRO", "CORE:core", "MODULE:financeiro", "MODULE:gestao_fiscal", "ADDON:creditos_ia"]);
+    expect(items.find(i => i.itemKey === "gestao_fiscal")).toMatchObject({ priceCents: null, detail: "depende de terceiro" });
+    expect(items.find(i => i.itemKey === "creditos_ia")?.detail).toBe("por uso · pacote");
+  });
+
+  it("definição ilegível: só os planos gravados; sem itens, a tela explica", () => {
+    expect(catalogHistoryItems(null, revisions).map(i => i.itemKind)).toEqual(["PLAN"]);
+    expect(renderToStaticMarkup(<CatalogItemsTable items={[]} onHistory={() => {}} />)).toContain("não pôde ser lida");
+  });
+
+  it("versão vigente (comparação vazia): cada módulo e adicional tem botão de histórico acessível", () => {
+    const html = renderToStaticMarkup(<CatalogItemsTable items={catalogHistoryItems(definition, revisions)} onHistory={() => {}} />);
+    for (const name of ["Plano PRO", "Nexo Core", "Financeiro", "Gestão fiscal", "Créditos de IA"]) {
+      expect(html).toContain(`aria-label="Histórico de preço de ${name}"`);
+    }
+    expect(html).toContain('aria-label="Itens e preços desta versão"');
+    expect(html).toContain("<caption");
+    expect(html).toContain("Sem preço definido");
+  });
+
+  it("a tela monta a lista de itens a partir da definição, não da comparação", () => {
+    const page = readFileSync(resolve(__dirname, "CommercialCatalogAdminPage.tsx"), "utf8");
+    expect(page).toContain("catalogHistoryItems(detail.definition, detail.priceRevisions)");
   });
 });

@@ -20,6 +20,7 @@ import {
   DECISION_REASON_MAX,
   ITEM_KIND_LABEL,
   catalogErrorKind,
+  catalogHistoryItems,
   catalogOverviewStats,
   decisionAvailability,
   decisionConfirmation,
@@ -33,6 +34,7 @@ import {
   shortHash,
   validateDecisionForm,
   type CatalogDecisionKind,
+  type CatalogHistoryItem,
   type CatalogPriceChange,
   type CatalogVersionSummary,
   type DecisionFormErrors,
@@ -174,6 +176,44 @@ export function PriceChangesTable({
               </tr>
             );
           })}
+        </tbody>
+      </table>
+    </AppTableViewport>
+  );
+}
+
+export function CatalogItemsTable({ items, onHistory }: { items: readonly CatalogHistoryItem[]; onHistory: (item: PriceItemRef) => void }) {
+  if (!items.length) {
+    return <p className="text-sm text-[var(--text-secondary)]">Itens indisponíveis: a definição desta versão não pôde ser lida.</p>;
+  }
+  return (
+    <AppTableViewport label="Itens e preços desta versão" className="relative">
+      <table className="nexo-data-table w-full min-w-[560px] text-sm">
+        <caption className="sr-only">Planos, Core, módulos e adicionais desta versão, com acesso ao histórico de preço de cada item</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="text-left">Item</th>
+            <th scope="col" className="text-right">Preço nesta versão</th>
+            <th scope="col" className="text-right"><span className="sr-only">Histórico</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={`${item.itemKind}:${item.itemKey}`}>
+              <th scope="row" className="whitespace-nowrap text-left font-medium text-[var(--text-primary)]">
+                {item.name}
+                <span className="block text-xs font-normal text-[var(--text-secondary)]">
+                  {ITEM_KIND_LABEL[item.itemKind]} · {item.itemKey}{item.detail ? ` · ${item.detail}` : ""}
+                </span>
+              </th>
+              <td className="whitespace-nowrap text-right">{formatCents(item.priceCents)}</td>
+              <td className="text-right">
+                <Button type="button" size="sm" variant="ghost" onClick={() => onHistory(item)} aria-label={`Histórico de preço de ${item.name}`}>
+                  <History aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </AppTableViewport>
@@ -389,6 +429,10 @@ function VersionDetail({ version, publishingEnabled, onChanged }: { version: str
 
       <AppSectionBlock title="Comparação de preços" subtitle={`Frente ao catálogo vigente: ${detail.comparedWith.version} (${detail.comparedWith.source === "database" ? "banco" : "semente do código"}).`}>
         <PriceChangesTable changes={detail.priceChanges} comparedWith={detail.comparedWith.version} onHistory={setHistoryItem} />
+      </AppSectionBlock>
+
+      <AppSectionBlock title="Itens e preços" subtitle="Todos os itens desta versão. O histórico de cada um fica disponível mesmo sem mudança de preço.">
+        <CatalogItemsTable items={catalogHistoryItems(detail.definition, detail.priceRevisions)} onHistory={setHistoryItem} />
       </AppSectionBlock>
 
       {historyItem ? <PriceHistoryPanel item={historyItem} onClose={() => setHistoryItem(null)} /> : null}

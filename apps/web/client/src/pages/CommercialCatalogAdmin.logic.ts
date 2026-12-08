@@ -224,3 +224,51 @@ export function catalogOverviewStats(versions: readonly CatalogVersionSummary[])
     integrityFailures: versions.filter(v => !v.integrity.ok).length,
   };
 }
+
+export type CatalogItemKind = "PLAN" | "CORE" | "MODULE" | "ADDON";
+
+export type CatalogHistoryItem = {
+  itemKind: CatalogItemKind;
+  itemKey: string;
+  name: string;
+  priceCents: number | null;
+  detail: string | null;
+};
+
+type DefinitionForItems = {
+  core: { id: string; name: string; priceCents: number | null };
+  modules: ReadonlyArray<{ id: string; name: string; priceCents: number | null; availability: string }>;
+  addons: ReadonlyArray<{ id: string; name: string; unit: string; billing: string; priceCents: number | null; availability: string }>;
+} | null;
+
+const AVAILABILITY_LABEL: Record<string, string> = {
+  available: "disponível",
+  partial: "parcial",
+  unavailable: "indisponível",
+  external_provider: "depende de terceiro",
+};
+
+/**
+ * Todos os itens com preço da versão, para abrir o histórico de qualquer um, mudando ou não de preço
+ * (apontamento do Codex na #1319). Planos tradicionais vêm das revisões gravadas com a versão.
+ */
+export function catalogHistoryItems(
+  definition: DefinitionForItems,
+  priceRevisions: ReadonlyArray<{ itemKind: CatalogItemKind; itemKey: string; amountCents: number | null }>,
+): CatalogHistoryItem[] {
+  const items: CatalogHistoryItem[] = [];
+  for (const revision of priceRevisions) {
+    if (revision.itemKind !== "PLAN") continue;
+    items.push({ itemKind: "PLAN", itemKey: revision.itemKey, name: `Plano ${revision.itemKey}`, priceCents: revision.amountCents, detail: "plano tradicional" });
+  }
+  if (definition) {
+    items.push({ itemKind: "CORE", itemKey: definition.core.id, name: definition.core.name, priceCents: definition.core.priceCents, detail: null });
+    for (const module of definition.modules) {
+      items.push({ itemKind: "MODULE", itemKey: module.id, name: module.name, priceCents: module.priceCents, detail: AVAILABILITY_LABEL[module.availability] ?? module.availability });
+    }
+    for (const addon of definition.addons) {
+      items.push({ itemKind: "ADDON", itemKey: addon.id, name: addon.name, priceCents: addon.priceCents, detail: `${addon.billing === "usage" ? "por uso" : "mensal"} · ${addon.unit}` });
+    }
+  }
+  return items;
+}
