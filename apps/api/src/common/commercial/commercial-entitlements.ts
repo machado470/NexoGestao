@@ -82,6 +82,11 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   { prefix: '/assessments', area: 'gestao_equipe' },
   { prefix: '/exceptions', area: 'gestao_equipe' },
 
+  // GV-1 (aprovada pelo proprietário em 08/12/2026; ver GV1_RULE_PREFIXES): duas leituras usadas fora da Governança avançada.
+  // Precisam vir ANTES de `/governance` e `/risk` (a primeira regra que casa vence). Só a área
+  // comercial muda: rota, papéis, guardas e resposta continuam os mesmos.
+  { prefix: '/governance/operational-state', area: 'core' }, // estado operacional (painel inicial, A2)
+  { prefix: '/risk/explain/person', area: 'gestao_equipe' }, // explicação de risco de pessoa da equipe (A5)
   // Governança avançada (motor de risco e ações corretivas).
   { prefix: '/governance', area: 'governanca_avancada' },
   { prefix: '/risk', area: 'governanca_avancada' },
@@ -102,10 +107,18 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   ].map((prefix) => ({ prefix, area: 'core' as const })),
 ]
 
+/** Prefixos introduzidos pela GV-1 (aprovada em 08/12/2026). Os testes provam que só eles mudaram áreas. */
+export const GV1_RULE_PREFIXES = ['/governance/operational-state', '/risk/explain/person'] as const
+
 /** Área comercial de um caminho (`/commerce/pos/sessions` → `vendas_pdv`). `null` = não classificado. */
 export function classifyRoutePath(path: string): CommercialArea | null {
+  return classifyRoutePathWith(COMMERCIAL_AREA_RULES, path)
+}
+
+/** Mesma classificação sobre um conjunto de regras dado (usado para provar o efeito de uma mudança de regras). */
+export function classifyRoutePathWith(rules: ReadonlyArray<{ prefix: string; area: CommercialArea }>, path: string): CommercialArea | null {
   const normalized = `/${String(path ?? '').split('?')[0].replace(/^\/+|\/+$/g, '')}`
-  for (const rule of COMMERCIAL_AREA_RULES) {
+  for (const rule of rules) {
     if (normalized === rule.prefix || normalized.startsWith(`${rule.prefix}/`)) return rule.area
   }
   return null

@@ -7,7 +7,9 @@ import {
   LEGACY_FULL_ACCESS,
   buildAreaRoles,
   classifyRoutePath,
+  classifyRoutePathWith,
   commercialGuardApplies,
+  GV1_RULE_PREFIXES,
   moduleRoleAccess,
   resolveEntitlements,
 } from './commercial-entitlements'
@@ -221,5 +223,49 @@ describe('A7: rotas sem sessão nunca recebem guarda de módulo (commercialGuard
 
   it('nada é aplicado: o interruptor continua desligado', () => {
     expect(COMMERCIAL_ENTITLEMENTS_ENFORCED).toBe(false)
+  })
+})
+
+describe('GV-1 (aprovada em 08/12/2026): estado operacional no Core e explicação de risco em Gestão de equipe', () => {
+  it('as duas rotas autorizadas mudam de área', () => {
+    expect(classifyRoutePath('/governance/operational-state')).toBe('core')
+    expect(classifyRoutePath('/risk/explain/person/:personId')).toBe('gestao_equipe')
+    expect(classifyRoutePath('/risk/explain/person/p1')).toBe('gestao_equipe')
+  })
+
+  it('as vizinhas continuam em Governança avançada', () => {
+    for (const path of [
+      '/governance/summary', '/governance/runs', '/governance/runs/latest', '/governance/auto-score', '/governance/actions/execute',
+      '/risk/people/:personId', '/risk/customers/:customerId', '/corrective-actions/person/:personId', '/corrective-actions/:id/resolve',
+      '/corrective-actions/person/:personId/reassess',
+    ]) {
+      expect([path, classifyRoutePath(path)]).toEqual([path, 'governanca_avancada'])
+    }
+  })
+
+  it('compara por segmento: prefixos parecidos não herdam a nova área', () => {
+    expect(classifyRoutePath('/governance/operational-state-x')).toBe('governanca_avancada')
+    expect(classifyRoutePath('/risk/explain')).toBe('governanca_avancada')
+    expect(classifyRoutePath('/risk/explain/personas')).toBe('governanca_avancada')
+  })
+
+  it('as regras da GV-1 vêm antes das regras gerais de /governance e /risk (a primeira que casa vence)', () => {
+    const index = (prefix: string) => COMMERCIAL_AREA_RULES.findIndex((rule) => rule.prefix === prefix)
+    expect(index('/governance/operational-state')).toBeGreaterThanOrEqual(0)
+    expect(index('/governance/operational-state')).toBeLessThan(index('/governance'))
+    expect(index('/risk/explain/person')).toBeGreaterThanOrEqual(0)
+    expect(index('/risk/explain/person')).toBeLessThan(index('/risk'))
+    expect(GV1_RULE_PREFIXES).toEqual(['/governance/operational-state', '/risk/explain/person'])
+  })
+
+  it('sem as regras da GV-1, a classificação volta à anterior (Governança avançada)', () => {
+    const before = COMMERCIAL_AREA_RULES.filter((rule) => !(GV1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+    expect(classifyRoutePathWith(before, '/governance/operational-state')).toBe('governanca_avancada')
+    expect(classifyRoutePathWith(before, '/risk/explain/person/p1')).toBe('governanca_avancada')
+  })
+
+  it('guarda (A7): estado operacional nunca recebe guarda de módulo; explicação de risco é do módulo de equipe', () => {
+    expect(commercialGuardApplies({ path: '/governance/operational-state', authenticated: true })).toEqual({ applies: false, area: 'core', reason: 'core' })
+    expect(commercialGuardApplies({ path: '/risk/explain/person/:personId', authenticated: true })).toEqual({ applies: true, area: 'gestao_equipe', reason: 'module' })
   })
 })

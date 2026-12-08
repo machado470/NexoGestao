@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { permissionsInventory, routeMetadataInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
-import { buildAreaRoles, classifyRoutePath, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
+import { COMMERCIAL_AREA_RULES, GV1_RULE_PREFIXES, buildAreaRoles, classifyRoutePath, classifyRoutePathWith, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -138,6 +138,64 @@ describe('API permissions inventory (§35)', () => {
       const reasons = new Set(routes.map((r) => commercialGuardApplies(r).reason))
       expect(routes.filter((r) => commercialGuardApplies(r).reason === 'unclassified').map((r) => r.route)).toEqual([])
       expect([...reasons].every((reason) => ['unauthenticated', 'core', 'module'].includes(reason))).toBe(true)
+    })
+  })
+
+  describe('GV-1 (aprovada em 08/12/2026): só as duas rotas autorizadas mudam de área', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+    const rulesBefore = COMMERCIAL_AREA_RULES.filter((rule) => !(GV1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+
+    it('a diferença entre a classificação anterior e a atual, sobre TODAS as rotas reais, é exatamente a autorizada', () => {
+      const changed = routes
+        .filter((r) => classifyRoutePathWith(rulesBefore, r.path) !== classifyRoutePath(r.path))
+        .map((r) => `${r.route}: ${classifyRoutePathWith(rulesBefore, r.path)} -> ${classifyRoutePath(r.path)}`)
+        .sort()
+      expect(changed).toEqual([
+        'GET /governance/operational-state: governanca_avancada -> core',
+        'GET /risk/explain/person/:personId: governanca_avancada -> gestao_equipe',
+      ])
+    })
+
+    it('papéis e guardas das duas rotas continuam os mesmos (RBAC intacto)', () => {
+      const pick = (route: string) => inventory.filter((r) => r.route === route).map((r) => `${r.roles.join(',')} | ${r.guards.join(',')}`)
+      expect(pick('GET /governance/operational-state')).toEqual(['ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard'])
+      expect(pick('GET /risk/explain/person/:personId')).toEqual(['ADMIN,MANAGER | JwtAuthGuard,RolesGuard'])
+    })
+
+    it('papéis por área (buildAreaRoles) são iguais antes e depois da GV-1', () => {
+      const areaRolesWith = (rules: typeof COMMERCIAL_AREA_RULES) => {
+        const areas = new Map<string, { anyRole: boolean; roles: Set<string> }>()
+        for (const r of routes) {
+          if (!r.authenticated) continue
+          const area = classifyRoutePathWith(rules, r.path)
+          if (!area) continue
+          const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }
+          if (!r.roles.length) entry.anyRole = true
+          r.roles.forEach((role) => entry.roles.add(role))
+          areas.set(area, entry)
+        }
+        return JSON.stringify([...areas].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
+      }
+      expect(areaRolesWith(rulesBefore)).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
+      // e o cálculo de produção (buildAreaRoles) é o mesmo cálculo com as regras atuais
+      const current = JSON.stringify([...buildAreaRoles(routes)].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
+      expect(current).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
+    })
+
+    it('Governança avançada continua com o restante de /governance, /risk e /corrective-actions', () => {
+      const governance = routes.filter((r) => classifyRoutePath(r.path) === 'governanca_avancada').map((r) => r.route).sort()
+      expect(governance).toEqual([
+        'GET /corrective-actions/person/:personId',
+        'GET /governance/auto-score',
+        'GET /governance/runs',
+        'GET /governance/runs/latest',
+        'GET /governance/summary',
+        'GET /risk/customers/:customerId',
+        'GET /risk/people/:personId',
+        'POST /corrective-actions/:id/resolve',
+        'POST /corrective-actions/person/:personId/reassess',
+        'POST /governance/actions/execute',
+      ])
     })
   })
 
