@@ -1,7 +1,7 @@
 import { join } from 'path'
-import { permissionsInventory } from './permissions-inventory'
+import { permissionsInventory, routeMetadataInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
-import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
+import { buildAreaRoles, classifyRoutePath, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -58,12 +58,31 @@ describe('API permissions inventory (§35)', () => {
   })
 
   it('MOD-03a: entitlement projection is platform-only; the tenant view needs a session and takes no organization parameter', () => {
-    const admin = inventory.filter((r) => /^GET \/admin\/commercial\/(tenants\/:orgId\/entitlements|entitlements\/impact)$/.test(r.route))
-    expect(admin).toHaveLength(2)
+    const admin = inventory.filter((r) => /^GET \/admin\/commercial\/(tenants\/:orgId\/entitlements|entitlements\/impact(\/summary)?)$/.test(r.route))
+    expect(admin).toHaveLength(3)
     expect(admin.filter((r) => !r.guards.includes('PlatformAdminGuard') || r.roles.join(',') !== 'ADMIN').map((r) => r.route)).toEqual([])
     const tenant = inventory.filter((r) => r.route === 'GET /commercial/entitlements')
     expect(tenant).toHaveLength(1)
     expect(isJwt(tenant[0].guards)).toBe(true)
+  })
+
+  it('MOD-03a (Codex P2 na #1315): rotas sem sessão (@Public, webhooks, links de clientes) não dão permissão a papel nenhum', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+    const unauthenticated = routes.filter((r) => !r.authenticated)
+    // Os callbacks do WhatsApp e o webhook da Stripe são públicos e caem em módulos.
+    expect(unauthenticated.map((r) => r.route)).toEqual(expect.arrayContaining(['POST /payments/webhook/stripe']))
+    expect(unauthenticated.some((r) => r.route.startsWith('POST /whatsapp/') || r.route.startsWith('GET /whatsapp/'))).toBe(true)
+
+    const areaRoles = buildAreaRoles(routes)
+    const granted = (id: string) => ({ id: id as any, effective: { granted: true, source: 'legacy_full_access' as const } })
+    // WhatsApp autenticado é só ADMIN; financeiro é ADMIN/MANAGER.
+    expect(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER'].filter((role) => moduleRoleAccess(granted('whatsapp'), role, areaRoles).role)).toEqual(['ADMIN'])
+    expect(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER'].filter((role) => moduleRoleAccess(granted('financeiro'), role, areaRoles).role)).toEqual(['ADMIN', 'MANAGER'])
+
+    // Invariante: o cálculo com todas as rotas é igual ao cálculo só com as autenticadas.
+    const onlyAuthenticated = buildAreaRoles(routes.filter((r) => r.authenticated))
+    const serialize = (m: ReturnType<typeof buildAreaRoles>) => JSON.stringify([...m].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
+    expect(serialize(areaRoles)).toBe(serialize(onlyAuthenticated))
   })
 
   it('financial routes (finance, expenses, launches, payments) are only for finance readers (ADMIN/MANAGER)', () => {

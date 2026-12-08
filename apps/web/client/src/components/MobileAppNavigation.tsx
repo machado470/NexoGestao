@@ -7,12 +7,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import {
+  navigationCommercialAttributes,
+  type NavigationCommercialInfo,
+} from "@/lib/commercial-navigation";
 
 type Item = {
   id: string;
   label: string;
   route: string;
   icon: ComponentType<{ className?: string }>;
+  commercial?: NavigationCommercialInfo;
 };
 type Section = { id: string; label: string; items: Item[] };
 export function MobileAppNavigation({
@@ -91,6 +96,7 @@ export function MobileAppNavigation({
             <button
               key={item.id}
               type="button"
+              {...navigationCommercialAttributes(item.commercial)}
               onClick={() => onNavigate(item.route)}
               aria-current={active(item) ? "page" : undefined}
             >
@@ -126,6 +132,7 @@ export function MobileAppNavigation({
                     <button
                       key={item.id}
                       type="button"
+                      {...navigationCommercialAttributes(item.commercial)}
                       className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-[var(--accent-soft)]"
                       onClick={() => onNavigate(item.route)}
                     >

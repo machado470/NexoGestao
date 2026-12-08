@@ -124,6 +124,8 @@ export type ModuleEntitlement = {
   id: CommercialModuleId
   name: string
   availability: CommercialAvailability
+  /** Rotas do web que pertencem ao módulo, segundo o catálogo (`includes`). Usadas pela navegação (MOD-06). */
+  routes: readonly string[]
   /** Vale agora. */
   effective: { granted: boolean; source: ModuleGrantSource }
   /** Valeria pela composição proposta (D5). Não aplicado. */
@@ -209,7 +211,8 @@ export function resolveEntitlements(input: EntitlementInput): ResolvedEntitlemen
       : projectedSource
         ? { granted: true, source: projectedSource }
         : { granted: false, source: override === false ? 'override_revoked' : 'not_in_plan' }
-    return { id: module.id, name: module.name, availability: module.availability, effective, projected: projectedGrant, override }
+    const routes = module.includes.filter((item) => item.startsWith('/'))
+    return { id: module.id, name: module.name, availability: module.availability, routes, effective, projected: projectedGrant, override }
   })
 
   return {
@@ -227,12 +230,16 @@ export function resolveEntitlements(input: EntitlementInput): ResolvedEntitlemen
  * Papéis com ao menos uma rota de cada área, lidos do RBAC existente. Rota sem `@Roles` vale para
  * todo papel autenticado **exceto CONTRACTOR**: o `JwtAuthGuard` só admite CONTRACTOR onde ele é
  * listado explicitamente.
+ *
+ * Rotas sem sessão de usuário (`authenticated: false`: `@Public()`, callbacks de provedores, links
+ * de clientes, webhooks) não dão permissão a papel nenhum e ficam fora do cálculo.
  */
 export type AreaRoles = Map<CommercialArea, { anyRole: boolean; roles: Set<string> }>
 
-export function buildAreaRoles(routes: ReadonlyArray<{ path: string; roles: readonly string[] }>): AreaRoles {
+export function buildAreaRoles(routes: ReadonlyArray<{ path: string; roles: readonly string[]; authenticated?: boolean }>): AreaRoles {
   const areas: AreaRoles = new Map()
   for (const route of routes) {
+    if (route.authenticated === false) continue
     const area = classifyRoutePath(route.path)
     if (!area) continue
     const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }

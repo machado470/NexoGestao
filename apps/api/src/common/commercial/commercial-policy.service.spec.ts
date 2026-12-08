@@ -115,3 +115,46 @@ describe('CommercialPolicyService.getContext — modo somente leitura (MOD-03a)'
     expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('CommercialPolicyService.getContextsReadOnly — contexto em lote (MOD-03a, relatório de impacto)', () => {
+  const freePlan = { id: 'plan-free', name: PlanName.FREE, displayName: 'Free', priceCents: 0, limitsJson: null, featuresJson: null }
+  const proPlan = { id: 'plan-pro', name: PlanName.PRO, displayName: 'Pro', priceCents: 19900, limitsJson: null, featuresJson: null }
+  const prisma = () => ({
+    subscription: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([{ id: 'sub-a', orgId: 'a', status: SubscriptionStatus.ACTIVE, currentPeriodEnd: new Date('2099-01-01'), plan: proPlan }]),
+    },
+    plan: { findUnique: jest.fn().mockResolvedValue(freePlan) },
+    tenantFeatureOverride: {
+      findMany: jest.fn().mockResolvedValue([
+        { orgId: 'a', featureKey: 'advanced_automation', enabled: false },
+        { orgId: 'b', featureKey: 'module:financeiro', enabled: true },
+      ]),
+    },
+  })
+
+  it('mesmo resultado de getContext(readOnly) com consultas fixas e sem gravar', async () => {
+    const db = prisma()
+    const service = new CommercialPolicyService(db as any, new TenantOperationsService())
+    const contexts = await service.getContextsReadOnly(['a', 'b', 'a'])
+    expect(db.subscription.findMany).toHaveBeenCalledTimes(1)
+    expect(db.tenantFeatureOverride.findMany).toHaveBeenCalledTimes(1)
+    expect(db.plan.findUnique).toHaveBeenCalledTimes(1)
+    expect(db.subscription.findUnique).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+    expect(contexts.get('a')).toMatchObject({ planName: PlanName.PRO, features: expect.objectContaining({ advanced_automation: false }) })
+    expect(contexts.get('a')!.featureOverrides).toHaveLength(1)
+    expect(contexts.get('b')).toMatchObject({ planName: PlanName.FREE, subscription: { id: '', orgId: 'b' } })
+    expect(contexts.get('b')!.featureOverrides).toEqual([{ orgId: 'b', featureKey: 'module:financeiro', enabled: true }])
+  })
+
+  it('não consulta o plano FREE quando todas têm assinatura; lista vazia não consulta nada', async () => {
+    const db = prisma()
+    const service = new CommercialPolicyService(db as any, new TenantOperationsService())
+    await service.getContextsReadOnly(['a'])
+    expect(db.plan.findUnique).not.toHaveBeenCalled()
+    expect((await service.getContextsReadOnly([])).size).toBe(0)
+    expect(db.subscription.findMany).toHaveBeenCalledTimes(1)
+  })
+})

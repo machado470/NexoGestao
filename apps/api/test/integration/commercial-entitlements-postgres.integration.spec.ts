@@ -69,11 +69,36 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
     expect(JSON.stringify(tenantView)).not.toContain(orgWithPlan)
   })
 
-  it('o impacto é somente leitura: assinaturas, snapshots e overrides ficam iguais', async () => {
+  it('o impacto é somente leitura e paginado: assinaturas, snapshots e overrides ficam iguais', async () => {
     const counts = async () => Promise.all([prisma.subscription.count(), prisma.subscriptionCommercialSnapshot.count(), prisma.tenantFeatureOverride.count()])
     const before = await counts()
-    const impact = await service.projectionImpact()
+    const tenants: Array<{ orgId: string; projectedLosses: string[]; plan: string; policy: string }> = []
+    let cursor: string | undefined
+    do {
+      const page = await service.projectionImpact({ limit: 2, cursor })
+      tenants.push(...page.tenants)
+      cursor = page.page.nextCursor ?? undefined
+    } while (cursor)
+    const summary = await service.projectionImpactSummary()
     expect(await counts()).toEqual(before)
-    expect(impact.tenants.find((t) => t.orgId === orgWithout)!.projectedLosses.length).toBeGreaterThan(0)
+    expect(new Set(tenants.map((t) => t.orgId)).size).toBe(tenants.length)
+    expect(tenants.length).toBe(await prisma.organization.count())
+    expect(summary.tenantCount).toBe(tenants.length)
+    expect(summary.tenantsWithProjectedLosses).toBe(tenants.filter((t) => t.projectedLosses.length).length)
+    expect(tenants.find((t) => t.orgId === orgWithout)!.projectedLosses.length).toBeGreaterThan(0)
+  })
+
+  it('o lote do relatório dá o mesmo resultado que a resolução individual', async () => {
+    const tenants: Array<{ orgId: string; projectedLosses: string[]; plan: string; policy: string }> = []
+    let cursor: string | undefined
+    do {
+      const page = await service.projectionImpact({ limit: 500, cursor })
+      tenants.push(...page.tenants)
+      cursor = page.page.nextCursor ?? undefined
+    } while (cursor)
+    for (const orgId of [orgWithPlan, orgWithout]) {
+      const single = await service.resolve(orgId)
+      expect(tenants.find((t) => t.orgId === orgId)).toMatchObject({ plan: single.plan.code, policy: single.policy.key, projectedLosses: single.projectedLosses })
+    }
   })
 })

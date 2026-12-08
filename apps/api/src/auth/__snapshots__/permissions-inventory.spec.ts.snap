@@ -16,6 +16,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /admin/commercial/catalog/price-history/:itemKind/:itemKey | ADMIN | ActiveUserGuard,JwtAuthGuard,PlatformAdminGuard,RolesGuard",
   "GET /admin/commercial/catalog/versions/:version | ADMIN | ActiveUserGuard,JwtAuthGuard,PlatformAdminGuard,RolesGuard",
   "GET /admin/commercial/entitlements/impact | ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
+  "GET /admin/commercial/entitlements/impact/summary | ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
   "GET /admin/commercial/tenants | ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
   "GET /admin/commercial/tenants/:orgId/entitlements | ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
   "GET /admin/overview | ADMIN | JwtAuthGuard,RolesGuard",

@@ -1,7 +1,24 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { nexoFetch, nexoPublicFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
+
+const tenantEntitlementsSchema = z.object({
+  enforcement: z.object({ active: z.boolean() }),
+  policy: z.object({ key: z.string() }),
+  catalogVersion: z.string(),
+  plan: z.object({ code: z.string(), name: z.string() }),
+  modules: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    availability: z.string(),
+    routes: z.array(z.string()),
+    granted: z.boolean(),
+    roleAllowed: z.boolean(),
+    allowed: z.boolean(),
+  })),
+});
 
 export const billingRouter = router({
   plans: publicProcedure.query(async ({ ctx }) => {
@@ -26,6 +43,21 @@ export const billingRouter = router({
     .query(async ({ ctx }) => {
       const raw = await nexoFetch<unknown>(ctx.req, "/billing/availability", { method: "GET" });
       return unwrapNexoApiResponse(raw);
+    }),
+
+  // MOD-06a: direitos comerciais efetivos da organização (MOD-03a), para a navegação modular.
+  // Só leitura. Papel sem leitura (CONTRACTOR, regra da API) recebe `null`: a navegação segue
+  // apenas o RBAC, sem ocultar nada.
+  entitlements: protectedProcedure
+    .output(tenantEntitlementsSchema.nullable())
+    .query(async ({ ctx }) => {
+      try {
+        const raw = await nexoFetch<unknown>(ctx.req, "/commercial/entitlements", { method: "GET" });
+        return tenantEntitlementsSchema.parse(unwrapNexoApiResponse(raw));
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === "FORBIDDEN") return null;
+        throw error;
+      }
     }),
 
   status: protectedProcedure.query(async ({ ctx }) => {
