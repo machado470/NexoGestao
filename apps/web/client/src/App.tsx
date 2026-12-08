@@ -73,6 +73,7 @@ const WhatsAppWebhookRecoveryPage = lazy(() => import("./pages/WhatsAppWebhookRe
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const IpDiagnosticPage = lazy(() => import("./pages/IpDiagnosticPage"));
+const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogAdminPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
 const AuditPage = lazy(() => import("./pages/AuditPage"));
@@ -628,6 +629,11 @@ const IpDiagnosticRoute = lazyProtectedPage(IpDiagnosticPage, {
   requiredRoles: ["ADMIN"],
 });
 
+// MOD-07b: same rule. The ADMIN role only filters the screen; the API (PlatformAdminGuard) decides access.
+const CommercialCatalogAdminRoute = lazyProtectedPage(CommercialCatalogAdminPage, {
+  requiredRoles: ["ADMIN"],
+});
+
 const CalendarRoute = lazyProtectedPage(CalendarPage, {
   permissions: ["appointments:read"],
   requireCompletedOnboarding: true,
@@ -843,6 +849,7 @@ function Router() {
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/access" component={SettingsRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
+      <Route path="/admin/commercial-catalog" component={CommercialCatalogAdminRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/timeline" component={TimelineRoute} />
       <Route path="/audit" component={AuditRoute} />

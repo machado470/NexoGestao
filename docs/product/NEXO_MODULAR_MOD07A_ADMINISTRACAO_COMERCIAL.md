@@ -80,5 +80,5 @@ Resultados locais em 08/12/2026:
 
 1. **Merge autorizado deste lote** → deploy automático na homologação com Wait for CI (validação em `docs/operations/railway-deploy-policy.md` §4). Com isso, o MOD-02b chega à homologação.
 2. Na homologação, o proprietário executa `pnpm commercial:verify-prices` (somente leitura) e confere os preços persistidos e os da Stripe de teste. Isso libera o **MOD-03**.
-3. **MOD-07b:** tela de administração comercial (somente operadores da plataforma) sobre estas rotas.
+3. **MOD-07b:** tela de administração comercial (somente operadores da plataforma) sobre estas rotas. Implementada: `docs/product/NEXO_MODULAR_MOD07B_ADMINISTRACAO_COMERCIAL_UI.md`.
 4. **MOD-08:** auditoria econômica com custos reais, pelo proprietário.
