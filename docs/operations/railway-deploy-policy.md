@@ -118,6 +118,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1319 (`7947536`) | `pages` 16:18:45, `api-docker` 16:20:15, `Production Compose validation` 16:21:50, `ci` 16:27:51, todos `success` | web `fd4b3270…` 16:28:27, api `3bffc4f5…` 16:29:35, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 | #1320 (`a5e5bcd`) | `pages` 20:08:15, `api-docker` 20:09:33, `Production Compose validation` 20:11:08, `ci` 20:17:32, todos `success` | web `f7a6812f…` 20:18:18, api `0482799f…` 20:19:10, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 | #1321 (`dce22e3`) | `pages` 20:23:10, `api-docker` 20:24:40, `Production Compose validation` 20:25:51, `ci` 20:31:42, todos `success` | `WAITING` desde 20:22:14; web `d44d1e65…` 20:32:23, api `8c3963cc…` 20:33:09, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
+| #1322 (`293dc57`) | `pages`, `api-docker` e `Production Compose validation` `success`; **`ci` `failure`** 22:35:14 (teste instável de DLQ, sem relação com a mudança, que era só documentação) | `SKIPPED` às 22:35:18 (Wait for CI); homologação continua em `dce22e3` | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 
