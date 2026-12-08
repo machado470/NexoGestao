@@ -170,6 +170,8 @@ Infraestrutura conferida em 08/12/2026, só leitura:
 
 Nenhuma opção cria serviço no Railway, nem muda preços, Stripe ou assinaturas. O1 e O2 dependem de uma ação do proprietário. Eu não posso registrar chaves nem alterar variáveis.
 
+> Procedimento passo a passo da O1: `docs/operations/homologacao-impacto-o1-railway-ssh.md`.
+
 ## 8. Para aprovação do proprietário
 
 - [ ] **Relatório de impacto:** executar por **O1** (recomendada) ou **O2**. Na O2, aprovar a variável na homologação.
@@ -206,3 +208,5 @@ Nenhuma etapa liga restrição: `COMMERCIAL_ENTITLEMENTS_ENFORCED` e `COMMERCIAL
 | 7 | MOD-03b e MOD-06b | Tudo acima e aprovação para aplicar | — | Fora deste plano. | — |
 
 Cada etapa de 1 a 6 é **uma PR pequena e independente**, sem efeito para o cliente, e reversível com a reversão do commit.
+
+Detalhamento das seis PRs (arquivos, testes e compatibilidade): `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`.
