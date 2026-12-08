@@ -87,8 +87,10 @@ export class AdminCommercialController {
     return { ok: true, data: await this.entitlements.projectionImpactSummary() }
   }
 
+  /** Visão comercial de todas as organizações: leitura entre organizações, nunca cria assinatura. */
   @Get('tenants')
   @Roles('ADMIN')
+  @PlatformCrossTenantRead()
   async getTenantsCommercialOverview() {
     return {
       ok: true,

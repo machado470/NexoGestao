@@ -113,6 +113,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1314 (`3a0dbef`) | `ci` às 03:23:40, os quatro `success` | web `21373596…` 03:24:12, api `05aa2cfc…` 03:25:01, `SUCCESS` | sem deploy, `e84109a` |
 | #1315 (`8a74095`) | `pages` 03:41:43, `api-docker` 03:43:21, `Production Compose validation` 03:44:18, `ci` 03:50:50, todos `success` | `WAITING` desde 03:40:51; web `968710c4…` 03:51:30, api `81f3eb9f…` 03:52:18, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 | #1316 (`b1a488d`) | `pages` 09:46:32, `api-docker` 09:48:10, `Production Compose validation` 09:49:19, `ci` 09:55:58, todos `success` | web `fe65625c…` 09:57:06, api `c24f393b…` 09:57:35, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
+| #1317 (`ada9768`) | `pages` 10:12:55, `api-docker` 10:14:31, `Production Compose validation` 10:15:36, `ci` 10:19:49, todos `success` | web `9a38ba8a…` 10:20:30, api `bc73b083…` 10:21:36, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 
