@@ -40,6 +40,14 @@ Nada desta sequência começa antes de:
 
 Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de alternativa nenhuma e pode vir antes, se o proprietário autorizar.
 
+**Preparação sem esperar o relatório** (orientação de 08/12/2026):
+- As PRs podem ser **preparadas** antes do relatório: branch, código, testes e revisão do Codex.
+- O que espera é a **aprovação formal** (DB-1, GV-1 e FI-1) e a **autorização de merge**:
+  - as PRs 1 e 6 não dependem de alternativa;
+  - as PRs 2, 3 e 4 ficam em revisão até a alternativa correspondente ser aprovada;
+  - a PR 5, além disso, exige autorização para a migração.
+- Se o relatório ou a aprovação mudar uma alternativa, a PR correspondente é ajustada ou fechada antes do merge.
+
 ## 3. As seis PRs
 
 ### PR 1 — A7: rotas sem sessão nunca recebem guarda de módulo
@@ -52,6 +60,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Mudança | Função pura `commercialGuardApplies(route)`. Devolve `false` para rota sem sessão (`@Public()`, webhooks da Stripe e do WhatsApp, links de aprovação e aceite do cliente) e para rota do Core; `true` só para rota autenticada de módulo. **Não é usada por guarda nenhuma ainda.** Será a única regra que o MOD-03b vai consultar, para não haver segunda implementação. |
 | Testes | (a) Inventário: todo `!authenticated` dá `false`. (b) Os webhooks (`POST /payments/webhook/stripe`, callbacks do WhatsApp) e os links públicos (`POST /quote-approval/respond|view`, `POST /service-acceptance/respond|view`) aparecem explicitamente. (c) Unitários por caso. |
 | Compatibilidade | Zero efeito em execução: nada chama a função fora dos testes. |
+| Critérios de aceitação | **Escopo:** só a função pura `commercialGuardApplies(route)`, com os testes que a cobrem.<br>**Inventário:** todas as rotas sem sessão do §35 dão `false`, e a lista confere com `PUBLIC` mais os callbacks do WhatsApp.<br>**Sem efeito em execução:** nenhum import da função fora de testes (conferido por `grep`), e a fotografia do inventário fica igual.<br>**Checks:** os quatro workflows e os três checks exigidos verdes. |
 
 ### PR 2 — A2 e A5: GV-1 (só depois da aprovação de GV-1)
 
@@ -62,6 +71,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Mudança | Duas regras mais específicas, **antes** de `/governance` e `/risk` (a primeira regra que casa vence): `/governance/operational-state` → `core` e `/risk/explain/person` → `gestao_equipe`. Rotinas, motor de risco, ações corretivas e a tela Governança continuam em `governanca_avancada`. |
 | Testes | `classifyRoutePath` para as duas subrotas e para vizinhas que **não** mudam (`/governance/runs`, `/governance/runs/latest`, `/risk/customers/...`). Papéis por área (`buildAreaRoles`) iguais aos de antes nas outras áreas. Fotografia do inventário atualizada e revisada. |
 | Compatibilidade | Muda só a classificação comercial, usada na projeção e no relatório. Papéis e guardas atuais da API não mudam. **Efeito esperado no relatório:** nenhum plano perde o painel por causa da Governança. |
+| Critérios de aceitação | **Classificação:** `classifyRoutePath` devolve `core` para `/governance/operational-state` e `gestao_equipe` para `/risk/explain/person/:id`. Nenhuma outra rota muda de área; a diferença da fotografia do inventário tem exatamente essas duas rotas.<br>**Papéis:** papéis e guardas da API iguais (os testes §34 e §37 verdes).<br>**Projeção:** a projeção de um tenant FREE inclui o estado operacional no Core.<br>**Checks:** verdes. |
 
 ### PR 3 — A1 e A8: DB-1 (depois da aprovação de DB-1 e da PR 2)
 
@@ -73,6 +83,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Decisão pendente | O endereço da tela básica. **Proposta: `/inicio`**, mantendo `/dashboard` como apelido do painel executivo para não quebrar favoritos. A alternativa da matriz é reaproveitar `/dashboard`. |
 | Testes | `homeRouteFor` com flag desligada, módulo concedido e módulo ausente. Teste de rota do `App.tsx`. `commercial-navigation` classifica a tela nova como `core` e `/executive-dashboard` como `inteligencia_empresarial`. Teste de componente com os três procedimentos simulados, incluindo erro parcial. |
 | Compatibilidade | **Ninguém vê diferença hoje:** a flag está `false`, então todos continuam indo para `/executive-dashboard`. |
+| Critérios de aceitação | **Sem mudança para clientes atuais:** com a flag `false`, login, `/dashboard` e o menu levam ao mesmo destino de hoje. Há teste de rota e validação na homologação em desktop e celular.<br>**Reuso:** a tela básica usa só procedimentos existentes; nenhuma rota nova na API ou no BFF (contrato de rotas do BFF inalterado).<br>**Erro parcial:** falha de um procedimento mostra aviso local, sem quebrar a tela.<br>**Classificação:** `commercial-navigation` classifica a tela nova como `core`.<br>**Checks:** verdes. |
 
 ### PR 4 — A3: FI-1 (depois da aprovação de FI-1)
 
@@ -84,6 +95,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | A confirmar na PR | Se `POST /payments/checkout` (ADMIN) pertence ao ciclo da OS. Hipótese: fica em `financeiro`. |
 | Testes | Classificação por subrota, incluindo cada exceção. Papéis por área: `gestao_servicos` ganha ADMIN/MANAGER por união; o teste "financial routes ... only for finance readers" continua verde, pois os papéis das rotas não mudam. Integração em PostgreSQL: o fluxo OS → cobrança → recebimento numa projeção sem `financeiro` não tem nenhuma rota do fluxo classificada fora de `gestao_servicos`/`core`. |
 | Compatibilidade | Só classificação. As rotas, os papéis e o web continuam iguais. A página `/finances` continua no módulo Financeiro. |
+| Critérios de aceitação | **Exceções:** cada exceção (`stats`, `revenue-by-month`, `export`, `automation`) continua em `financeiro`, com teste.<br>**Ciclo da cobrança:** todo endpoint do ciclo OS → cobrança → recebimento fica em `gestao_servicos` ou `core`.<br>**Papéis:** papéis das rotas financeiras iguais.<br>**Fotografia:** a diferença da fotografia lista só as subrotas reclassificadas.<br>**Checks:** verdes. |
 
 ### PR 5 — A6: nova proposta de catálogo com `/finances` e os `includes` de DB-1 e FI-1 (depois das PRs 3 e 4)
 
@@ -95,6 +107,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Autorização extra | A migração roda no `preDeploy`: grava uma linha `PROPOSAL` no banco da homologação no deploy automático e, **na produção, no próximo deploy da produção**. Não muda nada para clientes, mas é uma escrita de dados. **Exige autorização explícita do proprietário para o merge.** Publicar a proposta é outra decisão, com `COMMERCIAL_CATALOG_PUBLISHING_ENABLED` e a tela MOD-07b. |
 | Testes | `validateCommercialCatalog` sem erros. Diferença de preços igual a zero (mesmo cálculo da tela MOD-07b). Teste de migração na base descartável. Apelidos do web conferidos contra as rotas do `App.tsx`. |
 | Compatibilidade | Nenhuma: a versão em vigor não muda. |
+| Critérios de aceitação | **Integridade:** a proposta passa em `validateCommercialCatalog` e o hash confere.<br>**Preços:** diferença de preços igual a zero para todos os itens.<br>**Versão em vigor:** depois do deploy na homologação, `GET /v1/billing/catalog` continua devolvendo `modular-v2` como versão em vigor, e a proposta aparece só na tela MOD-07b.<br>**Migração:** a migração é idempotente e não toca `Plan`, assinaturas nem Stripe.<br>**Autorização:** há autorização explícita do proprietário antes do merge.<br>**Checks:** verdes. |
 
 ### PR 6 — R6: medição de uso por módulo no mesmo relatório (depois das PRs 2 a 4)
 
@@ -105,8 +118,20 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Mudança | Para cada organização da página, contagem **em lote** dos registros recentes (90 dias) das tabelas principais de cada módulo. Exemplos: OS e agendamentos para serviços; cobranças para o ciclo FI-1; despesas e lançamentos para o financeiro; produtos e movimentações para o estoque; pessoas para a equipe; execuções de governança. Mostra quem **perderia um módulo que usa** e alimenta D4 (clientes sazonais e sem histórico, §5.1 da matriz). **Sem segundo relatório** e sem rota nova. |
 | Testes | Integração em PostgreSQL real: contagens conferidas, transação `READ ONLY` mantida e paginação sem N+1 (uma consulta por tabela por página). |
 | Compatibilidade | Só leitura. O resumo atual não muda quando `--usage` não é passado. |
+| Critérios de aceitação | **Compatibilidade:** sem `--usage`, a saída é igual à atual, com teste de comparação.<br>**Uso:** com `--usage`, as contagens conferem em PostgreSQL real.<br>**Somente leitura:** a transação continua `READ ONLY`.<br>**Consultas:** número de consultas por página constante.<br>**Checks:** verdes. |
 
 ## 4. Ordem e paralelismo
+
+**Ordem recomendada de implementação:**
+
+| Ordem | PR | Por que nesta posição |
+|---|---|---|
+| 1 | PR 1 (A7) | Não depende de nenhuma alternativa e fixa a regra que todo o resto e o MOD-03b vão usar. |
+| 2 | PR 2 (GV-1) | É a menor mudança e remove a dependência do painel em relação à Governança. É pré-requisito da PR 3. |
+| 3 | PR 4 (FI-1) | É independente da GV-1 e fecha o ciclo serviço → cobrança do FREE. |
+| 4 | PR 3 (DB-1) | É a única com tela nova. Vem depois da GV-1 para já nascer só com dados do Core. |
+| 5 | PR 6 (R6) | Com as áreas estáveis, o uso medido já sai na classificação final. Pode ser preparada em paralelo com a PR 3. |
+| 6 | PR 5 (A6) | Fecha a sequência e consolida os `includes` de DB-1 e FI-1 numa única proposta de catálogo, que exige autorização extra. |
 
 ```
 0 (relatório O1 validado + aprovações)
