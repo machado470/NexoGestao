@@ -106,6 +106,13 @@ query ($p: String!, $e: String!, $s: String!) {
 | Homologação api | `69f4525c-8daa-414e-b126-d513dc6c5127`: `WAITING` às 02:52:07, `SUCCESS` às 03:03:02. Pre-deploy aplicou `20261221090000_commercial_catalog_persistence`. |
 | Produção | Sem deploy novo; continua em `e84109a`. |
 
+### Validações seguintes
+
+| Merge | Workflows (UTC) | Homologação | Produção |
+|---|---|---|---|
+| #1314 (`3a0dbef`) | `ci` às 03:23:40, os quatro `success` | web `21373596…` 03:24:12, api `05aa2cfc…` 03:25:01, `SUCCESS` | sem deploy, `e84109a` |
+| #1315 (`8a74095`) | `pages` 03:41:43, `api-docker` 03:43:21, `Production Compose validation` 03:44:18, `ci` 03:50:50, todos `success` | `WAITING` desde 03:40:51; web `968710c4…` 03:51:30, api `81f3eb9f…` 03:52:18, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
+
 ## 5. O que não fazer
 
 - Não criar serviços, projetos ou ambientes no Railway para contornar o gatilho.

@@ -22,7 +22,7 @@ O MOD-03 foi dividido em dois lotes:
 | `CommercialCatalogService.getCurrent` (MOD-02b) | Módulos, disponibilidade, dependências e composição dos planos (D5), da versão vigente no banco. |
 | `SubscriptionCommercialSnapshot` (MOD-02b) | Política de direitos (`LEGACY_FULL_ACCESS`, `MOD-02b/2026-12-07`) do snapshot mais recente da organização. |
 | `TenantFeatureOverride` | Overrides de módulo com a chave `module:<id>`, na mesma tabela e na mesma rota de administração. `getContext` ignora chaves desconhecidas, então não há efeito colateral nas features. |
-| RBAC (`@Roles`, `RolesGuard`, `JwtAuthGuard`) | Papéis por área lidos dos metadados reais das rotas (`controllerRoutes`, extraído do inventário §35). Rota sem `@Roles` vale para todo papel **exceto CONTRACTOR**, como no `JwtAuthGuard`. |
+| RBAC (`@Roles`, `RolesGuard`, `JwtAuthGuard`) | Papéis por área lidos dos metadados reais das rotas (`controllerRoutes`, extraído do inventário §35). Rota sem `@Roles` vale para todo papel **exceto CONTRACTOR**, como no `JwtAuthGuard`. Rotas sem sessão de usuário (`@Public()` ou sem `JwtAuthGuard`) **não contam** (correção do apontamento P2 do Codex na #1315). |
 | `PlatformAdminGuard` | Projeção e impacto só para operadores da plataforma. |
 
 ## 3. Implementação
@@ -40,7 +40,8 @@ O MOD-03 foi dividido em dois lotes:
 |---|---|---|
 | `GET /commercial/entitlements` | Sessão da própria organização (mesmas regras de `/commercial/context`: CONTRACTOR sem acesso; organização vinda da sessão; `orgId`/`x-org-id` divergentes recusados) | Política, admissão, plano (capacidades e limites) e, por módulo: `granted`, `roleAllowed`, `allowed`. **Sem projeção nem composição** (D5 não publicada). |
 | `GET /admin/commercial/tenants/:orgId/entitlements` | Operador da plataforma | Resolução completa, com projeção. |
-| `GET /admin/commercial/entitlements/impact` | Operador da plataforma | Por organização e por módulo: quem perderia o quê se a composição proposta fosse aplicada. Insumo da política de migração D4. |
+| `GET /admin/commercial/entitlements/impact?limit=&cursor=` | Operador da plataforma | Uma página de organizações (padrão 100, máximo 500, cursor = `id`): quem perderia o quê se a composição proposta fosse aplicada, com totais da página por plano e módulo. Insumo da D4. |
+| `GET /admin/commercial/entitlements/impact/summary` | Operador da plataforma | Totais de todas as organizações por plano e por módulo, sem lista nominal. |
 
 ## 4. Testes e evidências (08/12/2026)
 
@@ -53,6 +54,49 @@ O MOD-03 foi dividido em dois lotes:
 | Integração (PostgreSQL 16 real) | `test/integration/commercial-entitlements-postgres.integration.spec.ts` | Política lida do snapshot criado pelo trigger do MOD-02b. Organização sem assinatura: nenhuma assinatura criada. Isolamento de overrides entre organizações. Impacto sem nenhuma escrita (contagens de assinaturas, snapshots e overrides iguais). |
 | Suítes completas | API unitária e integração real (PostgreSQL + Redis), incluindo isolamento multi-tenant (`canonical-operational-workflow`) | Unitária: **2.140 aprovados**, 280 ignorados, 0 falhas. Integração real: **260 aprovados**, 33 ignorados, 0 falhas. `pnpm typecheck` e `nest build` sem erros. |
 | Boot real | `node dist/main.js` com PostgreSQL e Redis locais | A API subiu sem aviso de rota sem área. As rotas novas respondem 401 sem sessão. |
+
+## 4.1 Ajustes depois do merge (08/12/2026)
+
+**Apontamento P2 do Codex (#1315):** rotas sem sessão entravam no cálculo de papéis por área e liberavam o módulo para todo papel:
+
+- callbacks do WhatsApp (`@Public()` com `@Roles()` vazio);
+- webhook da Stripe em `/payments/webhook/stripe`;
+- links de cliente em `/quote-approval` e `/service-acceptance`.
+
+Resultado: STAFF, MANAGER e VIEWER viam o WhatsApp como `allowed`, mas as rotas autenticadas do WhatsApp são só de ADMIN.
+
+Correção:
+
+- o inventário marca `authenticated` = JWT e não `@Public()`, por classe ou por método;
+- `buildAreaRoles` ignora rotas sem sessão.
+
+O teste de regressão usa as rotas reais e falha no código anterior: WhatsApp = `ADMIN`, Financeiro = `ADMIN, MANAGER`, e o mapa com todas as rotas é igual ao mapa só com as autenticadas.
+
+**Escala do relatório de impacto:** o relatório fazia cerca de 4 consultas por organização, em sequência. Agora:
+
+- é paginado;
+- tem número fixo de consultas por página: organizações, `getContextsReadOnly` (assinaturas com plano e overrides em lote, plano FREE uma vez), snapshot mais recente por organização (`distinct`) e catálogo uma vez;
+- devolve o mesmo resultado da resolução individual, conferido em PostgreSQL real.
+
+**Script somente leitura:** `pnpm commercial:entitlements-impact` (ou `node scripts/commercial/entitlements-impact.mjs [--tenants]`, no container da API). Reusa o serviço compilado, roda em transação `READ ONLY` e não imprime nomes de organizações. Teste local com 1.203 organizações: 0,4 s, contagens iguais antes e depois, e escrita recusada pelo banco.
+
+**Execução na homologação: bloqueada.** Três motivos:
+
+- `PLATFORM_ADMIN_USER_IDS` não está configurada lá, e alterar variáveis é vedado;
+- o PostgreSQL é privado;
+- `railway ssh` exige registrar uma chave SSH na conta do proprietário.
+
+Quem destrava é o proprietário, de uma de duas formas:
+
+- rodar o script no serviço `api` da homologação, depois do deploy deste lote;
+- configurar a allowlist e chamar `GET /v1/admin/commercial/entitlements/impact/summary`.
+
+**Revisão da classificação (para D4/D5):**
+
+- **Dashboard:** `/dashboard` é Core na API, mas o item **Dashboard** do web (`/executive-dashboard`) é Inteligência empresarial no catálogo. Definir o painel básico no Core antes do MOD-03b.
+- **`/risk`:** é Governança na API, mas `/risk/explain/person` aparece na tela de Pessoas. Avaliar uma subárea antes de aplicar.
+- **Rotas sem sessão** (webhooks, callbacks, links de cliente) ficam fora de qualquer guarda de módulo.
+- **`/finance`:** o catálogo lista `/finance`, que é redirecionamento; a página é `/finances` (ver MOD-06a).
 
 ## 5. O que não muda
 
