@@ -49,13 +49,19 @@ export class CommercialPolicyService {
     private readonly tenantOps: TenantOperationsService,
   ) {}
 
-  async getContext(orgId: string, database: Prisma.TransactionClient = this.prisma) {
+  /**
+   * `readOnly` (MOD-03a): sem assinatura, usa em memória o mesmo FREE que seria criado,
+   * sem gravar nada. O comportamento padrão (criar a assinatura FREE) não muda.
+   */
+  async getContext(orgId: string, database: Prisma.TransactionClient = this.prisma, options: { readOnly?: boolean } = {}) {
     const subscription =
       (await database.subscription.findUnique({
         where: { orgId },
         include: { plan: true },
       })) ??
-      (await this.ensureDefaultSubscription(orgId, database))
+      (options.readOnly
+        ? await this.virtualDefaultSubscription(orgId, database)
+        : await this.ensureDefaultSubscription(orgId, database))
 
     const planName = subscription.plan.name
     const defaultPolicy = this.defaultPolicies[planName]
@@ -283,6 +289,33 @@ export class CommercialPolicyService {
     }
 
     return output as Record<T, boolean>
+  }
+
+  private async virtualDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {
+    const freePlan = await database.plan.findUnique({ where: { name: PlanName.FREE } })
+    if (!freePlan) {
+      throw new Error('Plano FREE não encontrado. Inicialização de planos é obrigatória.')
+    }
+    const now = new Date()
+    const periodEnd = new Date(now)
+    periodEnd.setMonth(periodEnd.getMonth() + 1)
+    // Mesmo formato de `Subscription & { plan }`; `id` vazio sinaliza que não existe no banco.
+    const virtual: Prisma.SubscriptionGetPayload<{ include: { plan: true } }> = {
+      id: '',
+      orgId,
+      planId: freePlan.id,
+      status: SubscriptionStatus.ACTIVE,
+      billingProvider: null,
+      billingCustomerRef: null,
+      billingExternalRef: null,
+      billingProviderEventAt: null,
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+      canceledAt: null,
+      createdAt: now,
+      plan: freePlan,
+    }
+    return virtual
   }
 
   private async ensureDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {

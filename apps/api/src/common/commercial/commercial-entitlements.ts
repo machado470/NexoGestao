@@ -1,0 +1,251 @@
+/**
+ * Nexo Modular — MOD-03a: fundação dos direitos comerciais (entitlements).
+ *
+ * Três peças, todas sem efeito sobre o acesso de hoje:
+ *
+ * 1. **Áreas da API por módulo.** Cada rota HTTP pertence ao Nexo Core ou a um módulo
+ *    do catálogo (`COMMERCIAL_AREA_RULES`). O teste de inventário garante que nenhuma
+ *    rota nova fique sem classificação.
+ * 2. **Resolução de direitos.** `resolveEntitlements` combina o que já existe — situação
+ *    da assinatura (`subscriptionAccess`), capacidades e limites do plano
+ *    (`CommercialPolicyService`), overrides por organização (`TenantFeatureOverride`,
+ *    chave `module:<id>`), política de migração do snapshot (MOD-02b) e catálogo — e
+ *    devolve dois resultados:
+ *    - **efetivo:** o que vale agora. Com a política `LEGACY_FULL_ACCESS`, todo módulo
+ *      existente continua liberado (D4: sem bloqueio retroativo);
+ *    - **projetado:** o que valeria pela composição proposta dos planos (D5, não
+ *      validada). Só para a plataforma planejar a migração; nunca aplicado aqui.
+ * 3. **Direito efetivo = direito comercial ∩ permissão do papel.** O papel continua
+ *    decidido pelo RBAC existente (`@Roles` + `RolesGuard`); aqui só se lê esse
+ *    metadado, sem uma segunda tabela de permissões.
+ *
+ * `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`: nada aqui bloqueia requisições.
+ * A aplicação (MOD-03b) exige nova `migrationKey` e aprovação do proprietário.
+ */
+import type { SubscriptionStatus } from '@prisma/client'
+import { CommercialDecision, subscriptionAccess } from './subscription-access'
+import type { CommercialCatalog, CommercialAvailability, CommercialModuleId, TraditionalPlanCode } from './commercial-catalog'
+
+/** Interruptor documental. Enquanto `false`, nenhuma decisão comercial por módulo bloqueia acesso. */
+export const COMMERCIAL_ENTITLEMENTS_ENFORCED = false
+
+export const LEGACY_FULL_ACCESS = 'LEGACY_FULL_ACCESS'
+/** Política vigente quando a assinatura ainda não tem snapshot (ex.: criada antes do MOD-02b em ambiente sem a migração). */
+export const DEFAULT_ENTITLEMENT_POLICY = { key: LEGACY_FULL_ACCESS, migrationKey: 'MOD-02b/2026-12-07' } as const
+
+export const MODULE_OVERRIDE_PREFIX = 'module:'
+
+export type CommercialArea = 'core' | CommercialModuleId
+
+/**
+ * Classificação das rotas da API por área comercial, do prefixo mais específico ao mais
+ * geral. Base: auditoria MOD-01 (§3), decisões D1–D3 e o inventário de rotas (§35).
+ */
+export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: CommercialArea }> = [
+  // Comércio: o controlador /commerce reúne vários módulos.
+  { prefix: '/commerce/pos', area: 'vendas_pdv' },
+  { prefix: '/commerce/sales-orders', area: 'vendas_pdv' },
+  { prefix: '/commerce/sales-monitor', area: 'vendas_pdv' },
+  { prefix: '/commerce/purchase-orders', area: 'compras_fornecedores' },
+  { prefix: '/commerce/suppliers', area: 'compras_fornecedores' },
+  { prefix: '/commerce/fiscal-drafts', area: 'gestao_fiscal' },
+  { prefix: '/commerce/insights', area: 'inteligencia_empresarial' },
+  { prefix: '/commerce/expenses', area: 'financeiro' },
+  { prefix: '/commerce/health', area: 'core' }, // saúde da Outbox (ECOM-21) é Core
+  { prefix: '/commerce', area: 'estoque_produtos' }, // produtos, marcas, categorias, kits, estoque, reservas, reposição
+
+  // Comercial e CRM (D1: cadastro básico de clientes fica no Core).
+  { prefix: '/service-quotes', area: 'comercial_crm' },
+  { prefix: '/quote-approval', area: 'comercial_crm' },
+  { prefix: '/referrals', area: 'comercial_crm' },
+
+  // Gestão de serviços.
+  { prefix: '/appointments', area: 'gestao_servicos' },
+  { prefix: '/service-orders', area: 'gestao_servicos' },
+  { prefix: '/service-catalog', area: 'gestao_servicos' },
+  { prefix: '/service-acceptance', area: 'gestao_servicos' },
+  { prefix: '/executions', area: 'gestao_servicos' },
+
+  // Financeiro.
+  { prefix: '/finance', area: 'financeiro' },
+  { prefix: '/expenses', area: 'financeiro' },
+  { prefix: '/launches', area: 'financeiro' },
+  { prefix: '/payments', area: 'financeiro' },
+  { prefix: '/invoices', area: 'financeiro' },
+
+  // Gestão de equipe.
+  { prefix: '/people', area: 'gestao_equipe' },
+  { prefix: '/persons', area: 'gestao_equipe' },
+  { prefix: '/tracks', area: 'gestao_equipe' },
+  { prefix: '/track-items', area: 'gestao_equipe' },
+  { prefix: '/assignments', area: 'gestao_equipe' },
+  { prefix: '/assessments', area: 'gestao_equipe' },
+  { prefix: '/exceptions', area: 'gestao_equipe' },
+
+  // Governança avançada (motor de risco e ações corretivas).
+  { prefix: '/governance', area: 'governanca_avancada' },
+  { prefix: '/risk', area: 'governanca_avancada' },
+  { prefix: '/corrective-actions', area: 'governanca_avancada' },
+
+  // Inteligência empresarial.
+  { prefix: '/reports', area: 'inteligencia_empresarial' },
+
+  // WhatsApp.
+  { prefix: '/whatsapp', area: 'whatsapp' },
+
+  // Nexo Core: identidade, organização, clientes (D1), plano, auditoria, timeline, notificações,
+  // painel inicial, webhooks, operação interna e da plataforma.
+  ...[
+    '/auth', '/me', '/health', '/bootstrap', '/onboarding', '/organization-settings', '/customers', '/notifications',
+    '/timeline', '/audit', '/billing', '/plans', '/subscriptions', '/commercial', '/admin', '/internal', '/v1',
+    '/queue', '/demo', '/pending', '/analytics', '/dashboard', '/webhooks', '/automation',
+  ].map((prefix) => ({ prefix, area: 'core' as const })),
+]
+
+/** Área comercial de um caminho (`/commerce/pos/sessions` → `vendas_pdv`). `null` = não classificado. */
+export function classifyRoutePath(path: string): CommercialArea | null {
+  const normalized = `/${String(path ?? '').split('?')[0].replace(/^\/+|\/+$/g, '')}`
+  for (const rule of COMMERCIAL_AREA_RULES) {
+    if (normalized === rule.prefix || normalized.startsWith(`${rule.prefix}/`)) return rule.area
+  }
+  return null
+}
+
+export type ModuleGrantSource =
+  | 'legacy_full_access'
+  | 'plan_composition'
+  | 'dependency'
+  | 'override'
+  | 'not_in_plan'
+  | 'override_revoked'
+  | 'unavailable'
+
+export type ModuleEntitlement = {
+  id: CommercialModuleId
+  name: string
+  availability: CommercialAvailability
+  /** Vale agora. */
+  effective: { granted: boolean; source: ModuleGrantSource }
+  /** Valeria pela composição proposta (D5). Não aplicado. */
+  projected: { granted: boolean; source: ModuleGrantSource }
+  /** Override `module:<id>` registrado para a organização, se houver. Com a política legada, não restringe. */
+  override: boolean | null
+}
+
+export type EntitlementInput = {
+  catalog: CommercialCatalog
+  subscription: { status: SubscriptionStatus; currentPeriodEnd: Date } | null
+  planCode: TraditionalPlanCode
+  planDisplayName: string
+  capabilities: Record<string, boolean>
+  limits: Record<string, number>
+  overrides: ReadonlyArray<{ featureKey: string; enabled: boolean }>
+  policy: { key: string; migrationKey: string; source: 'snapshot' | 'default'; capturedAt?: Date | null } | null
+  now?: Date
+}
+
+export type ResolvedEntitlements = {
+  enforcement: { active: false; mode: 'inactive' }
+  policy: { key: string; migrationKey: string; source: 'snapshot' | 'default'; capturedAt: Date | null; supported: boolean }
+  subscription: { admission: CommercialDecision }
+  plan: { code: TraditionalPlanCode; name: string; capabilities: Record<string, boolean>; limits: Record<string, number> }
+  catalog: { version: string; compositionValidated: boolean }
+  modules: ModuleEntitlement[]
+  /** Módulos liberados hoje que a composição proposta deixaria de fora (planejamento da migração D4). */
+  projectedLosses: CommercialModuleId[]
+}
+
+function moduleOverrides(overrides: EntitlementInput['overrides']): Map<string, boolean> {
+  const map = new Map<string, boolean>()
+  for (const item of overrides) {
+    if (item.featureKey.startsWith(MODULE_OVERRIDE_PREFIX)) map.set(item.featureKey.slice(MODULE_OVERRIDE_PREFIX.length), item.enabled)
+  }
+  return map
+}
+
+/**
+ * Calcula os direitos comerciais de uma organização. Função pura: sem banco, sem relógio
+ * implícito (usa `now`), determinística. Não decide papel (ver `moduleRoleAccess`).
+ */
+export function resolveEntitlements(input: EntitlementInput): ResolvedEntitlements {
+  const now = input.now ?? new Date()
+  const policy = input.policy ?? { ...DEFAULT_ENTITLEMENT_POLICY, source: 'default' as const, capturedAt: null }
+  // Política desconhecida: preserva acesso (falha segura para o cliente, nunca bloqueio inesperado).
+  const supported = policy.key === LEGACY_FULL_ACCESS
+  const overrides = moduleOverrides(input.overrides)
+  const byId = new Map(input.catalog.modules.map((module) => [module.id, module]))
+
+  const composition = input.catalog.planComposition.find((item) => item.plan === input.planCode)
+  const projected = new Map<CommercialModuleId, ModuleGrantSource>()
+  for (const id of composition?.modules ?? []) projected.set(id, 'plan_composition')
+  for (const [id, enabled] of overrides) {
+    if (!byId.has(id as CommercialModuleId)) continue
+    if (enabled) projected.set(id as CommercialModuleId, 'override')
+    else projected.delete(id as CommercialModuleId)
+  }
+  // Dependências obrigatórias entram junto (fecho transitivo).
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const id of [...projected.keys()]) {
+      for (const dependency of byId.get(id)?.requires ?? []) {
+        if (!projected.has(dependency)) {
+          projected.set(dependency, 'dependency')
+          changed = true
+        }
+      }
+    }
+  }
+
+  const modules: ModuleEntitlement[] = input.catalog.modules.map((module) => {
+    const unavailable = module.availability === 'unavailable'
+    const override = overrides.has(module.id) ? overrides.get(module.id)! : null
+    const effective: ModuleEntitlement['effective'] = unavailable
+      ? { granted: false, source: 'unavailable' }
+      : { granted: true, source: 'legacy_full_access' }
+    const projectedSource = projected.get(module.id)
+    const projectedGrant: ModuleEntitlement['projected'] = unavailable
+      ? { granted: false, source: 'unavailable' }
+      : projectedSource
+        ? { granted: true, source: projectedSource }
+        : { granted: false, source: override === false ? 'override_revoked' : 'not_in_plan' }
+    return { id: module.id, name: module.name, availability: module.availability, effective, projected: projectedGrant, override }
+  })
+
+  return {
+    enforcement: { active: false, mode: 'inactive' },
+    policy: { key: policy.key, migrationKey: policy.migrationKey, source: policy.source, capturedAt: policy.capturedAt ?? null, supported },
+    subscription: { admission: subscriptionAccess(input.subscription, now) },
+    plan: { code: input.planCode, name: input.planDisplayName, capabilities: { ...input.capabilities }, limits: { ...input.limits } },
+    catalog: { version: input.catalog.version, compositionValidated: Boolean(composition?.validated) },
+    modules,
+    projectedLosses: modules.filter((m) => m.effective.granted && !m.projected.granted).map((m) => m.id),
+  }
+}
+
+/**
+ * Papéis com ao menos uma rota de cada área, lidos do RBAC existente. Rota sem `@Roles` vale para
+ * todo papel autenticado **exceto CONTRACTOR**: o `JwtAuthGuard` só admite CONTRACTOR onde ele é
+ * listado explicitamente.
+ */
+export type AreaRoles = Map<CommercialArea, { anyRole: boolean; roles: Set<string> }>
+
+export function buildAreaRoles(routes: ReadonlyArray<{ path: string; roles: readonly string[] }>): AreaRoles {
+  const areas: AreaRoles = new Map()
+  for (const route of routes) {
+    const area = classifyRoutePath(route.path)
+    if (!area) continue
+    const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }
+    if (!route.roles.length) entry.anyRole = true
+    for (const role of route.roles) entry.roles.add(role)
+    areas.set(area, entry)
+  }
+  return areas
+}
+
+/** Direito efetivo de um papel num módulo: direito comercial ∩ permissão do papel. */
+export function moduleRoleAccess(module: Pick<ModuleEntitlement, 'id' | 'effective'>, role: string | null | undefined, areaRoles: AreaRoles) {
+  const area = areaRoles.get(module.id)
+  const roleAllowed = Boolean(role) && Boolean(area) && ((area!.anyRole && role !== 'CONTRACTOR') || area!.roles.has(role!))
+  return { commercial: module.effective.granted, role: roleAllowed, allowed: module.effective.granted && roleAllowed }
+}

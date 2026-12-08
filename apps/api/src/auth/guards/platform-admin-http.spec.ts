@@ -6,6 +6,7 @@ import { RolesGuard } from './roles.guard'
 import { PLATFORM_ADMIN_USER_IDS_ENV, PlatformAdminGuard, platformAdminUserIds } from './platform-admin.guard'
 import { AdminCommercialController, CommercialController } from '../../commercial/commercial.controller'
 import { CommercialPolicyService } from '../../common/commercial/commercial-policy.service'
+import { CommercialEntitlementsService } from '../../common/commercial/commercial-entitlements.service'
 import { PlansController } from '../../plans/plans.controller'
 import { PlansService } from '../../plans/plans.service'
 
@@ -32,6 +33,11 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
       limits: {}, features: {}, featureOverrides: [],
     })),
   }
+  const entitlements = {
+    forTenant: jest.fn().mockResolvedValue({ modules: [] }),
+    resolve: jest.fn().mockImplementation(async (orgId: string) => ({ orgId, projectedLosses: [] })),
+    projectionImpact: jest.fn().mockResolvedValue({ tenantCount: 2, tenants: [] }),
+  }
   const plans = {
     createPlan: jest.fn().mockResolvedValue({ id: 'plan', name: 'PRO' }),
     listPlans: jest.fn().mockResolvedValue([{ id: 'plan', name: 'PRO' }]),
@@ -45,6 +51,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
       controllers: [CommercialController, AdminCommercialController, PlansController],
       providers: [RolesGuard, PlatformAdminGuard,
         { provide: CommercialPolicyService, useValue: commercial },
+        { provide: CommercialEntitlementsService, useValue: entitlements },
         { provide: PlansService, useValue: plans },
       ],
     }).overrideGuard(JwtAuthGuard).useValue({ canActivate: (context: any) => {
@@ -84,6 +91,15 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
       expect(commercial.upsertFeatureOverride).not.toHaveBeenCalled()
     })
 
+    it('MOD-03a: cannot read entitlement projections of any organization or the impact report', async () => {
+      for (const orgId of ['org-a', 'org-b', 'org-platform']) {
+        await http().get(`/admin/commercial/tenants/${orgId}/entitlements`).set(as(user)).expect(403)
+      }
+      await http().get('/admin/commercial/entitlements/impact').set(as(user)).expect(403)
+      expect(entitlements.resolve).not.toHaveBeenCalled()
+      expect(entitlements.projectionImpact).not.toHaveBeenCalled()
+    })
+
     it('cannot create global plans', async () => {
       await http().post('/plans').set(as(user)).send({ name: 'PRO', priceCents: 1 }).expect(403)
       expect(plans.createPlan).not.toHaveBeenCalled()
@@ -92,6 +108,7 @@ describe('platform administration is isolated from organization ADMIN (C1)', () 
 
   it('denies a listed user who is no longer ADMIN', async () => {
     await http().get('/admin/commercial/tenants').set(as('demotedPlatform')).expect(403)
+    await http().get('/admin/commercial/entitlements/impact').set(as('demotedPlatform')).expect(403)
     await http().post('/plans').set(as('demotedPlatform')).send({ name: 'PRO', priceCents: 1 }).expect(403)
     expect(commercial.getAdminTenantCommercialOverview).not.toHaveBeenCalled()
     expect(plans.createPlan).not.toHaveBeenCalled()

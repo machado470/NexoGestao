@@ -1,0 +1,185 @@
+import { SubscriptionStatus } from '@prisma/client'
+import { getCommercialCatalog } from './commercial-catalog'
+import {
+  COMMERCIAL_AREA_RULES,
+  COMMERCIAL_ENTITLEMENTS_ENFORCED,
+  EntitlementInput,
+  LEGACY_FULL_ACCESS,
+  buildAreaRoles,
+  classifyRoutePath,
+  moduleRoleAccess,
+  resolveEntitlements,
+} from './commercial-entitlements'
+
+const catalog = getCommercialCatalog()
+const now = new Date('2026-12-08T12:00:00Z')
+const active = { status: SubscriptionStatus.ACTIVE, currentPeriodEnd: new Date('2027-01-08T12:00:00Z') }
+const input = (overrides: Partial<EntitlementInput> = {}): EntitlementInput => ({
+  catalog,
+  subscription: active,
+  planCode: 'FREE',
+  planDisplayName: 'Free',
+  capabilities: { advanced_automation: false },
+  limits: { message_sends: 300 },
+  overrides: [],
+  policy: { key: LEGACY_FULL_ACCESS, migrationKey: 'MOD-02b/2026-12-07', source: 'snapshot', capturedAt: now },
+  now,
+  ...overrides,
+})
+const byId = (result: ReturnType<typeof resolveEntitlements>) => Object.fromEntries(result.modules.map((m) => [m.id, m]))
+
+describe('MOD-03a: classificação das rotas por área comercial', () => {
+  it('o prefixo mais específico vence dentro de /commerce', () => {
+    expect(classifyRoutePath('/commerce/pos/sessions/:id/close')).toBe('vendas_pdv')
+    expect(classifyRoutePath('/commerce/sales-orders')).toBe('vendas_pdv')
+    expect(classifyRoutePath('/commerce/purchase-orders/:id/receive')).toBe('compras_fornecedores')
+    expect(classifyRoutePath('/commerce/fiscal-drafts')).toBe('gestao_fiscal')
+    expect(classifyRoutePath('/commerce/insights')).toBe('inteligencia_empresarial')
+    expect(classifyRoutePath('/commerce/health')).toBe('core')
+    expect(classifyRoutePath('/commerce/products/:id')).toBe('estoque_produtos')
+    expect(classifyRoutePath('/commerce/stock-counts')).toBe('estoque_produtos')
+  })
+
+  it('segue D1 (clientes no Core) e as áreas da auditoria MOD-01', () => {
+    expect(classifyRoutePath('/customers/:id')).toBe('core')
+    expect(classifyRoutePath('/service-quotes')).toBe('comercial_crm')
+    expect(classifyRoutePath('/service-orders/:id/checklist')).toBe('gestao_servicos')
+    expect(classifyRoutePath('/finance/ledger/entries')).toBe('financeiro')
+    expect(classifyRoutePath('/people')).toBe('gestao_equipe')
+    expect(classifyRoutePath('/governance/runs')).toBe('governanca_avancada')
+    expect(classifyRoutePath('/whatsapp/conversations')).toBe('whatsapp')
+  })
+
+  it('não confunde prefixos parecidos e normaliza barras e query string', () => {
+    expect(classifyRoutePath('/payments-history')).toBeNull()
+    expect(classifyRoutePath('finance/')).toBe('financeiro')
+    expect(classifyRoutePath('/me?x=1')).toBe('core')
+    expect(classifyRoutePath('')).toBeNull()
+  })
+
+  it('toda área de regra é Core ou um módulo do catálogo', () => {
+    const modules = new Set<string>(catalog.modules.map((m) => m.id))
+    expect(COMMERCIAL_AREA_RULES.filter((rule) => rule.area !== 'core' && !modules.has(rule.area))).toEqual([])
+  })
+})
+
+describe('MOD-03a: resolução de direitos', () => {
+  it('nada é aplicado: o interruptor está desligado e a resolução declara modo inativo', () => {
+    expect(COMMERCIAL_ENTITLEMENTS_ENFORCED).toBe(false)
+    expect(resolveEntitlements(input()).enforcement).toEqual({ active: false, mode: 'inactive' })
+  })
+
+  it.each(['FREE', 'STARTER', 'PRO', 'BUSINESS'] as const)('política legada preserva todo módulo existente no plano %s', (planCode) => {
+    const modules = byId(resolveEntitlements(input({ planCode })))
+    for (const module of catalog.modules) {
+      if (module.availability === 'unavailable') {
+        expect(modules[module.id].effective).toEqual({ granted: false, source: 'unavailable' })
+      } else {
+        expect(modules[module.id].effective).toEqual({ granted: true, source: 'legacy_full_access' })
+      }
+    }
+  })
+
+  it('projeção segue a composição proposta e marca o que seria perdido, sem afetar o efetivo', () => {
+    const result = resolveEntitlements(input({ planCode: 'FREE' }))
+    const modules = byId(result)
+    expect(modules.comercial_crm.projected).toEqual({ granted: true, source: 'plan_composition' })
+    expect(modules.financeiro.projected).toEqual({ granted: false, source: 'not_in_plan' })
+    expect(modules.financeiro.effective.granted).toBe(true)
+    expect(result.projectedLosses).toEqual(expect.arrayContaining(['financeiro', 'estoque_produtos', 'whatsapp']))
+    expect(result.projectedLosses).not.toContain('comercial_crm')
+    expect(result.projectedLosses).not.toContain('ecommerce') // indisponível: nada a perder
+    expect(result.catalog).toEqual({ version: catalog.version, compositionValidated: false })
+  })
+
+  it('BUSINESS na composição proposta não perde nenhum módulo existente', () => {
+    expect(resolveEntitlements(input({ planCode: 'BUSINESS' })).projectedLosses).toEqual([])
+  })
+
+  it('overrides de módulo mexem só na projeção e trazem as dependências obrigatórias', () => {
+    const result = resolveEntitlements(input({
+      planCode: 'FREE',
+      overrides: [
+        { featureKey: 'module:compras_fornecedores', enabled: true },
+        { featureKey: 'module:comercial_crm', enabled: false },
+        { featureKey: 'module:inexistente', enabled: true },
+        { featureKey: 'advanced_automation', enabled: true },
+      ],
+    }))
+    const modules = byId(result)
+    expect(modules.compras_fornecedores.projected).toEqual({ granted: true, source: 'override' })
+    expect(modules.estoque_produtos.projected).toEqual({ granted: true, source: 'dependency' })
+    expect(modules.comercial_crm.projected).toEqual({ granted: false, source: 'override_revoked' })
+    // Compatibilidade: override negativo não retira acesso enquanto a política for legada.
+    expect(modules.comercial_crm.effective).toEqual({ granted: true, source: 'legacy_full_access' })
+    expect(modules.comercial_crm.override).toBe(false)
+    expect(result.modules.some((m) => (m.id as string) === 'inexistente')).toBe(false)
+  })
+
+  it('dependências transitivas entram na projeção (governança exige equipe)', () => {
+    const modules = byId(resolveEntitlements(input({ planCode: 'FREE', overrides: [{ featureKey: 'module:governanca_avancada', enabled: true }] })))
+    expect(modules.gestao_equipe.projected).toEqual({ granted: true, source: 'dependency' })
+  })
+
+  it('sem snapshot, usa a política padrão legada; política desconhecida não bloqueia', () => {
+    const fallback = resolveEntitlements(input({ policy: null }))
+    expect(fallback.policy).toMatchObject({ key: LEGACY_FULL_ACCESS, source: 'default', supported: true })
+    const unknown = resolveEntitlements(input({ policy: { key: 'MODULAR_V3', migrationKey: 'futuro', source: 'snapshot' } }))
+    expect(unknown.policy.supported).toBe(false)
+    expect(unknown.modules.filter((m) => m.availability !== 'unavailable').every((m) => m.effective.granted)).toBe(true)
+  })
+
+  it('a admissão da assinatura reaproveita subscriptionAccess, sem mudar os módulos', () => {
+    const pastDue = resolveEntitlements(input({ subscription: { ...active, status: SubscriptionStatus.PAST_DUE } }))
+    expect(pastDue.subscription.admission).toMatchObject({ allowed: false, reasonCode: 'tenant_subscription_past_due' })
+    const expiredTrial = resolveEntitlements(input({ subscription: { status: SubscriptionStatus.TRIALING, currentPeriodEnd: new Date('2026-12-01T00:00:00Z') } }))
+    expect(expiredTrial.subscription.admission).toMatchObject({ allowed: false, reasonCode: 'tenant_trial_expired' })
+    expect(resolveEntitlements(input()).subscription.admission).toEqual({ allowed: true })
+    expect(byId(pastDue).financeiro.effective.granted).toBe(true)
+  })
+
+  it('capacidades e limites do plano vêm do contexto comercial existente, copiados', () => {
+    const capabilities = { advanced_automation: true }
+    const result = resolveEntitlements(input({ capabilities, planCode: 'PRO', planDisplayName: 'Pro' }))
+    expect(result.plan).toEqual({ code: 'PRO', name: 'Pro', capabilities: { advanced_automation: true }, limits: { message_sends: 300 } })
+    result.plan.capabilities.advanced_automation = false
+    expect(capabilities.advanced_automation).toBe(true)
+  })
+
+  it('é determinística', () => {
+    expect(resolveEntitlements(input())).toEqual(resolveEntitlements(input()))
+  })
+})
+
+describe('MOD-03a: direito comercial ∩ papel', () => {
+  const areaRoles = buildAreaRoles([
+    { path: '/finance/charges', roles: ['ADMIN', 'MANAGER'] },
+    { path: '/finance/overview', roles: ['ADMIN'] },
+    { path: '/service-orders', roles: [] },
+    { path: '/desconhecida', roles: ['ADMIN'] },
+  ])
+
+  it('lê os papéis das rotas de cada área; rota sem @Roles vale para todo papel autenticado', () => {
+    expect([...areaRoles.get('financeiro')!.roles].sort()).toEqual(['ADMIN', 'MANAGER'])
+    expect(areaRoles.get('gestao_servicos')!.anyRole).toBe(true)
+    expect(areaRoles.has('core')).toBe(false)
+  })
+
+  it('combina o direito comercial com o papel', () => {
+    const granted = { id: 'financeiro' as const, effective: { granted: true, source: 'legacy_full_access' as const } }
+    expect(moduleRoleAccess(granted, 'MANAGER', areaRoles)).toEqual({ commercial: true, role: true, allowed: true })
+    expect(moduleRoleAccess(granted, 'STAFF', areaRoles)).toEqual({ commercial: true, role: false, allowed: false })
+    expect(moduleRoleAccess(granted, null, areaRoles).allowed).toBe(false)
+    const notGranted = { id: 'gestao_servicos' as const, effective: { granted: false, source: 'unavailable' as const } }
+    expect(moduleRoleAccess(notGranted, 'STAFF', areaRoles)).toEqual({ commercial: false, role: true, allowed: false })
+    expect(moduleRoleAccess({ id: 'whatsapp', effective: granted.effective }, 'ADMIN', areaRoles).role).toBe(false)
+  })
+
+  it('rota sem @Roles não libera CONTRACTOR (regra do JwtAuthGuard); CONTRACTOR listado explicitamente libera', () => {
+    const services = { id: 'gestao_servicos' as const, effective: { granted: true, source: 'legacy_full_access' as const } }
+    expect(moduleRoleAccess(services, 'CONTRACTOR', areaRoles).role).toBe(false)
+    expect(moduleRoleAccess(services, 'VIEWER', areaRoles).role).toBe(true)
+    const withContractor = buildAreaRoles([{ path: '/service-orders/:id', roles: ['CONTRACTOR', 'STAFF'] }])
+    expect(moduleRoleAccess(services, 'CONTRACTOR', withContractor).role).toBe(true)
+  })
+})
