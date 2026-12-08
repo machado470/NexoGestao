@@ -48,6 +48,12 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { canAny, type Permission, type Role } from "@/lib/rbac";
+import {
+  annotateNavigationSections,
+  describeNavigationRoute,
+  isNavigationItemVisible,
+  navigationCommercialAttributes,
+} from "@/lib/commercial-navigation";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   MAIN_CONTENT_ID,
@@ -135,6 +141,15 @@ export function MainLayout({ children }: MainLayoutProps) {
     { page: 1, limit: 6, category: "all" },
     { enabled: isAuthenticated, retry: false },
   );
+  // MOD-06a: direitos comerciais efetivos (somente leitura). Falha aberta: sem dados, a
+  // navegação segue só o RBAC.
+  const entitlementsQuery = trpc.billing.entitlements.useQuery(undefined, {
+    enabled: isAuthenticated,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const entitlements = entitlementsQuery.data ?? null;
   const readingNotifications = useRef(new Set<string>());
   const [notificationReadState, setNotificationReadState] = useState<Record<string, "pending" | "error">>({});
   const clearNotificationReadState = (id: string) => setNotificationReadState(previous => {
@@ -375,22 +390,31 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   const visibleSections = useMemo(
     () =>
-      sections
-        .map(section => ({
+      annotateNavigationSections(
+        sections.map(section => ({
           ...section,
           items: section.items.filter(item => {
-            if (
-              item.requiredRoles?.length &&
-              (!role || !item.requiredRoles.includes(role))
-            )
-              return false;
-            if (!item.permissions?.length) return true;
-            if (!role) return false;
-            return canAny(role, item.permissions);
+            const rbacVisible = (() => {
+              if (
+                item.requiredRoles?.length &&
+                (!role || !item.requiredRoles.includes(role))
+              )
+                return false;
+              if (!item.permissions?.length) return true;
+              if (!role) return false;
+              return canAny(role, item.permissions);
+            })();
+            // MOD-06a: o estado comercial não reduz a navegação (ver commercial-navigation.ts).
+            return isNavigationItemVisible(
+              rbacVisible,
+              describeNavigationRoute(item.route, entitlements),
+              entitlements
+            );
           }),
-        }))
-        .filter(section => section.items.length > 0),
-    [role]
+        })),
+        entitlements
+      ).filter(section => section.items.length > 0),
+    [role, entitlements]
   );
 
   const isWhatsAppRoute = isRouteActive(location, "/whatsapp");
@@ -580,6 +604,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                           <button
                             key={item.id}
                             type="button"
+                            {...navigationCommercialAttributes(item.commercial)}
                             title={item.label}
                             aria-label={item.label}
                             aria-current={active ? "page" : undefined}
