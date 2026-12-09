@@ -13,10 +13,11 @@ import { CommercialEntitlementsService } from './commercial-entitlements.service
 import { CommercialShadowRecorder } from './commercial-shadow-recorder'
 
 /**
- * MOD-03b — guarda comercial por módulo. **Preparada, NÃO registrada** (nenhum módulo a declara como
- * provider; `commercial-module-guard.spec.ts` prova isso). Ativação = registrar
- * `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` **e** mudar `COMMERCIAL_ENFORCEMENT_STAGE`,
- * em PRs próprias e autorizadas (ver `NEXO_MODULAR_ATIVACAO_GRADUAL.md`).
+ * MOD-03b — guarda comercial por módulo. **Registrada no `AppModule` desde o Lote J (etapa I-1), com o
+ * estágio `off`**: em `off` o primeiro passo de `intercept` devolve `next.handle()` sem ler rota, sem
+ * consultar direitos e sem registrar nada (custo zero, nenhuma recusa). Mudar o estágio para `shadow`
+ * (I-4) ou `enforce` exige O1 validado na homologação e autorização específica do proprietário
+ * (ver `NEXO_MODULAR_ATIVACAO_GRADUAL.md`). Rollback da I-1: remover as três linhas do `AppModule`.
  *
  * É um interceptor, não uma guarda global, pelo mesmo motivo do `TenantAccessInterceptor`: o Nest
  * executa guardas globais antes das guardas do controlador, então `request.user` ainda não existiria e
@@ -39,6 +40,8 @@ export class CommercialModuleInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    // I-1: estágio `off` → nada além de seguir. Nenhuma leitura de metadados, consulta ou registro.
+    if (this.stage === 'off') return next.handle()
     if (context.getType() !== 'http') return next.handle()
     const request = context.switchToHttp().getRequest()
     const user = request?.user
@@ -89,5 +92,9 @@ export class CommercialModuleInterceptor implements NestInterceptor {
   }
 }
 
-/** Provider da ativação futura. Não usar enquanto o MOD-03b não for autorizado. */
-export const COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER = { provide: APP_INTERCEPTOR, useClass: CommercialModuleInterceptor }
+/**
+ * Registro global (Lote J, I-1). `useExisting` sobre a classe, que também é provider do `AppModule`: os
+ * testes podem substituí-la (`overrideProvider(CommercialModuleInterceptor)`) para ensaiar estágios e o
+ * rollback na aplicação completa. O estágio de produção vem só da constante versionada.
+ */
+export const COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER = { provide: APP_INTERCEPTOR, useExisting: CommercialModuleInterceptor }

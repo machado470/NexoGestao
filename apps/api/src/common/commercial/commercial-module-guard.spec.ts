@@ -1,6 +1,6 @@
 /**
- * Lote H — MOD-03b preparado e NÃO integrado: decisão de acesso por rota, contrato de recusa,
- * interceptor (guarda) não registrado e registrador do modo sombra.
+ * Lote H — MOD-03b: decisão de acesso por rota, contrato de recusa, interceptor (guarda) e registrador
+ * do modo sombra. Lote J (I-1): a guarda passou a ser registrada no `AppModule`, com o estágio `off`.
  */
 import 'reflect-metadata'
 import { Controller, Get, HttpException, Post, UseGuards } from '@nestjs/common'
@@ -207,7 +207,7 @@ class FakePublicController {
   @Public() @Get('link') link() { return 'ok' }
 }
 
-describe('MOD-03b: interceptor (guarda) não registrado', () => {
+describe('MOD-03b: interceptor (guarda)', () => {
   function context(ctrl: { prototype: object }, handler: string, user: unknown) {
     return {
       getType: () => 'http',
@@ -231,6 +231,23 @@ describe('MOD-03b: interceptor (guarda) não registrado', () => {
     const { service, interceptor, next } = setup('off', async () => entitlements('FREE', MODULAR_ENFORCED))
     await expect(lastValueFrom(interceptor.intercept(context(FakeFinanceController, 'list', user), next))).resolves.toBe('ok')
     expect(service.resolve).not.toHaveBeenCalled()
+  })
+
+  // Lote J (I-1): em `off`, o primeiro passo devolve o handler. Nem o contexto é lido (o contexto abaixo
+  // lança em qualquer acesso): nenhuma leitura de rota, consulta, registro ou recusa, para qualquer papel.
+  it('estágio off: segue sem ler o contexto, sem consultar e sem registrar', async () => {
+    const { service, recorder, interceptor, next } = setup('off', async () => entitlements('FREE', MODULAR_ENFORCED))
+    const record = jest.spyOn(recorder, 'record')
+    const failure = jest.spyOn(recorder, 'recordResolutionFailure')
+    const untouchable = new Proxy({}, { get: (_t, key) => { throw new Error(`contexto lido em off: ${String(key)}`) } })
+    for (let i = 0; i < 3; i += 1) {
+      await expect(lastValueFrom(interceptor.intercept(untouchable as never, next))).resolves.toBe('ok')
+    }
+    expect(next.handle).toHaveBeenCalledTimes(3)
+    expect(service.resolve).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+    expect(failure).not.toHaveBeenCalled()
+    expect(recorder.snapshot()).toMatchObject({ evaluated: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0 })
   })
 
   it('Core, rota pública e requisição sem usuário não consultam direitos', async () => {
@@ -274,13 +291,19 @@ describe('MOD-03b: interceptor (guarda) não registrado', () => {
     })
   }
 
-  it('nenhum módulo registra a guarda, o registrador ou o provider (MOD-03b não integrado)', () => {
+  // Lote J (I-1): registrada só no `AppModule`, depois do acesso do tenant; o estágio nunca é injetado.
+  it('a guarda é registrada uma única vez, no AppModule, e nenhum módulo fornece o estágio', () => {
     const own = new Set(['common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-shadow-recorder.ts', 'common/commercial/commercial-access-decision.ts'])
     const users = sourceFiles(SRC)
       .filter((file) => !own.has(relative(SRC, file)))
       .filter((file) => /CommercialModuleInterceptor|COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER|CommercialShadowRecorder/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file))
-    expect(users).toEqual([])
+    expect(users).toEqual(['app.module.ts'])
+    const tokenUsers = sourceFiles(SRC)
+      .filter((file) => relative(SRC, file) !== 'common/commercial/commercial-module.interceptor.ts')
+      .filter((file) => /COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(readFileSync(file, 'utf8')))
+    expect(tokenUsers).toEqual([])
+    expect(COMMERCIAL_ENFORCEMENT_STAGE).toBe('off')
   })
 })
 

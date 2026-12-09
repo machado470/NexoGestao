@@ -1,7 +1,8 @@
 /**
  * Lote I — ensaio da integração gradual do MOD-03b por HTTP, **só neste teste**: a guarda é registrada
  * como `APP_INTERCEPTOR` num app de teste, junto com o RBAC e o filtro global reais. Na aplicação ela
- * continua não registrada (`commercial-module-guard.spec.ts`).
+ * está registrada desde o Lote J (I-1) com o estágio `off`; a aplicação completa é ensaiada em
+ * `test/integration/commercial-guard-i1.integration.spec.ts`.
  *
  * Prova, estágio por estágio, o que acontecerá em cada etapa do roteiro de ativação:
  * off (nenhuma leitura de direitos), shadow (passa e registra), enforce (403 com contrato),
@@ -18,7 +19,7 @@ import { getCommercialCatalog, type TraditionalPlanCode } from './commercial-cat
 import { COMMERCIAL_MODULE_DENIAL_CODE } from './commercial-access-decision'
 import { LEGACY_FULL_ACCESS, MODULAR_ENFORCED, resolveEntitlements, type CommercialEnforcementStage } from './commercial-entitlements'
 import { CommercialEntitlementsService } from './commercial-entitlements.service'
-import { COMMERCIAL_ENFORCEMENT_STAGE_TOKEN, COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER } from './commercial-module.interceptor'
+import { COMMERCIAL_ENFORCEMENT_STAGE_TOKEN, COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER, CommercialModuleInterceptor } from './commercial-module.interceptor'
 import { CommercialShadowRecorder } from './commercial-shadow-recorder'
 
 @Controller('finance/charges/stats')
@@ -61,6 +62,7 @@ async function appFor(stage: CommercialEnforcementStage) {
       CommercialShadowRecorder,
       { provide: CommercialEntitlementsService, useValue: { resolve } },
       { provide: COMMERCIAL_ENFORCEMENT_STAGE_TOKEN, useValue: stage },
+      CommercialModuleInterceptor,
       COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
     ],
   })

@@ -10,5 +10,7 @@ import { CommercialController, AdminCommercialController } from './commercial.co
   imports: [DiscoveryModule],
   controllers: [CommercialController, AdminCommercialController, AdminCommercialCatalogController],
   providers: [CommercialCatalogService, CommercialEntitlementsService, ActiveUserGuard],
+  // Lote J (I-1): a guarda comercial global (`AppModule`) resolve direitos por este serviço.
+  exports: [CommercialEntitlementsService],
 })
 export class CommercialModule {}
