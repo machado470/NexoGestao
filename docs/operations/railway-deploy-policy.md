@@ -131,6 +131,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1337 (`1af5d20`) | `pages` 16:24:31, `api-docker` 16:26:02, `Production Compose validation` 16:27:41, `ci` 16:31:45, todos `success` | web `edfed8ed…` 16:32:36, api `767a0c9a…` 16:33:20, `SUCCESS`; `preDeploy` aplicou `20261223090000_commercial_policy_change_function` às 16:32:48 | sem deploy e sem gatilho, `e84109a` |
 | #1338 (`77cf392`) | `pages` 19:02:49, `api-docker` 19:04:38, `Production Compose validation` 19:05:56, `ci` 19:10:32, todos `success` | web `5f744ddb…` 19:11:46, api `58a29285…` 19:12:48, `SUCCESS`; `preDeploy` sem migrações pendentes | sem deploy e sem gatilho, `e84109a` |
 | #1339 (`9d7543f`) | `pages` 19:47:03, `api-docker` 19:48:15, `Production Compose validation` 19:50:03, `ci` 19:56:11, todos `success` | `WAITING` desde 19:46:17; web `a518fe8e…` 19:56:47, api `925417c7…` 19:57:41, `SUCCESS`; `preDeploy` sem migrações pendentes (130 encontradas); `/v1/health` 200, `/v1/health/readiness` `ready` (banco, Prisma e fila ok), `/v1/health/liveness` 200 | sem deploy e sem gatilho, `e84109a` |
+| #1340 (`eb04df5`) | `pages` 20:23:56, `api-docker` 20:25:04, `Production Compose validation` 20:26:33, `ci` 20:34:01, todos `success` | `WAITING` desde 20:23:06; web `8597de43…` e api `22e674d6…` `SUCCESS` (api iniciada 20:35:25, depois do `ci`); `preDeploy` sem migrações pendentes (130 encontradas); `/v1/health` 200, `/v1/health/readiness` `ready` (banco, Prisma e fila ok), `/v1/health/liveness` 200 | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 

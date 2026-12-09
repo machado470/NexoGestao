@@ -16,7 +16,7 @@
 | Navegação | `isNavigationItemVisible` (MOD-06a) | Mesmo interruptor `COMMERCIAL_NAVIGATION_HIDES_ITEMS` do gate. |
 | Guarda do MOD-03b (Lote H) | `CommercialModuleInterceptor`, `commercialAccessDecision`, `CommercialShadowRecorder` | **Registrada no `AppModule` desde o Lote J (I-1), com estágio `off`**: segue direto para o handler, sem consulta, registro ou recusa. Decide `allow`/`would_deny`/`deny`, recusa com 403 `COMMERCIAL_MODULE_NOT_INCLUDED` e registra a sombra quando o estágio mudar. Detalhes em `NEXO_MODULAR_MODO_SOMBRA.md`. |
 | URL direta e recusa no web (Lote H) | `commercialRouteAccess`, `commercialDenialFromError` | **Preparados e não usados.** Mesma regra do menu e do gate. |
-| Fluxos assíncronos (Lote I) | `commercialAsyncDecision`, `COMMERCIAL_ASYNC_FLOWS` | **Preparados e não ligados.** Pontos `whatsapp.outbound`, `financeiro.report_schedule` e `governanca.enforcement_run`, com a mesma decisão da guarda. |
+| Fluxos assíncronos (Lotes I e K) | `commercialAsyncDecision`, `COMMERCIAL_ASYNC_FLOWS`, `CommercialAsyncGate` | **Ligados desde o Lote K (I-2), com estágio `off`**: os pontos `whatsapp.outbound` (`WhatsAppService.enqueueMessage`), `financeiro.report_schedule` (`FinancialReportScheduleService.enqueueDue` e alertas do monitor) e `governanca.enforcement_run` (`EnforcementJob.run`) chamam a porta, que em `off` segue sem consulta. Mesma decisão e mesmo registrador da guarda HTTP. |
 | Modo por organização (Lote I) | `tenantEnforcementView` | **Não usado.** Sombra nunca muda a tela; só `enforce` com política modular liga o web. |
 | Validação do O1 (Lote I) | `entitlements-impact.mjs --validate`, `validate-impact-report.mjs` | Confere garantia de leitura, totais, ids, privacidade e cobertura. |
 
@@ -57,7 +57,13 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 
 **Global.** `COMMERCIAL_ENFORCEMENT_STAGE = 'off'` (e os interruptores do web em `false`) numa nova versão. Nenhuma organização é restringida, qualquer que seja a política.
 
-**Do registro da guarda (I-1).** Remover do `AppModule` as três linhas `CommercialShadowRecorder`, `CommercialModuleInterceptor` e `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` (e, se quiser, o `exports` do `CommercialModule`). Não há dado, migração nem variável envolvidos. Com o estágio `off`, as respostas com e sem o registro são idênticas (provado na aplicação completa).
+**Do registro da guarda (I-1).** Remover do `AppModule` as duas linhas `CommercialModuleInterceptor` e `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER`. Desde o Lote K, o `CommercialShadowRecorder` vem do `CommercialModule` (um só registrador para a guarda HTTP e os pontos assíncronos). Não há dado, migração nem variável envolvidos. Com o estágio `off`, as respostas com e sem o registro são idênticas (provado na aplicação completa).
+
+**Dos pontos assíncronos (I-2).** Duas opções, sem dado, migração ou variável:
+- remover o `CommercialAsyncGate` dos `providers` do `CommercialModule`: os três serviços recebem a porta como dependência opcional e voltam ao comportamento anterior à I-2 (`admitOrProceed` sem porta segue sempre);
+- ou remover as três chamadas a `admitOrProceed` (WhatsApp, agenda financeira, motor de governança).
+
+Uma recusa nunca grava nada: a mensagem não é reservada nem criada, a agenda não é alterada e a execução de governança não é aberta. Por isso, ao voltar para `off` (ou devolver o módulo), o período pulado da agenda é enfileirado exatamente uma vez (chave idempotente por período, provado com dois ciclos concorrentes).
 
 **Do banco.** As migrações dos Lotes F e G são só funções.
 - Desfazer a do Lote G significa remover as duas funções novas. Nada as chama.
@@ -81,6 +87,8 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 | `apps/web/server/routers/global-search.module-degrade.test.ts` | A busca global sobrevive à recusa das OS. |
 | `apps/api/src/common/commercial/commercial-module-guard.spec.ts` (Lotes H e J) | Decisão, contrato de recusa e modo sombra sobre todas as rotas da API; a guarda registrada só no `AppModule`, nenhum módulo fornece o estágio, e em `off` o contexto nem é lido. |
 | `apps/api/test/integration/commercial-guard-i1.integration.spec.ts` (Lote J) | Aplicação completa em PostgreSQL real: em `off`, nenhuma recusa, consulta de direitos ou registro, mesmo para organização modular sem os módulos; respostas idênticas à aplicação sem a guarda; RBAC antes do comercial; registro efetivo (`enforce` só no teste) e volta a `off`. |
+| `apps/api/src/common/commercial/commercial-async-gate.spec.ts` (Lote K) | Porta assíncrona: `off` não consulta nem registra; `shadow` registra e segue; `enforce` só recusa a organização modular sem o módulo; falha ao resolver nunca bloqueia; isolamento por organização. Estático: os três pontos estão no método indicado pelo inventário, só eles usam a porta, a do WhatsApp fica depois da idempotência e antes da reserva, e as recusas automáticas não lançam. |
+| `apps/api/test/integration/commercial-async-i2.integration.spec.ts` (Lote K) | Aplicação completa em PostgreSQL real: em `off`, os três pontos seguem sem consulta nem registro; com `enforce` só no teste, a organização modular é pulada sem gravar (WhatsApp, agenda, monitor e governança), o envio manual recebe o 403 comercial, a mensagem já admitida continua devolvida e o legado segue; de volta a `off`, o período pulado é enfileirado uma única vez. |
 | `apps/api/src/common/commercial/commercial-plan-transitions.spec.ts` (Lote H) | Upgrade, downgrade, contratação personalizada, legado e rollback sobre todas as rotas, em v2 e v3. |
 | `apps/web/server/commercial-route-access.audit.test.ts` (Lote H) | URL direta, recusa no BFF/web e coerência menu ⇔ URL ⇔ seções sobre todas as rotas do `App.tsx`. |
 
@@ -95,5 +103,23 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 | Clientes | Todos continuam em `LEGACY_FULL_ACCESS`; nenhuma política foi trocada. |
 | Rollback | Remover as três linhas do `AppModule` (ver §4); com `off`, respostas idênticas. |
 
-**Pendência obrigatória antes da I-4 (estágio `shadow`):** executar o relatório O1 na homologação pelo `railway ssh`, com `--usage --features --demo --validate`, e obter `validation.valid = true`. **Não iniciados:** I-2 (pontos assíncronos), I-3 (`forTenant` com `tenantEnforcementView`) e I-4.
+**Pendência obrigatória antes da I-4 (estágio `shadow`):** executar o relatório O1 na homologação pelo `railway ssh`, com `--usage --features --demo --validate`, e obter `validation.valid = true`. A I-2 foi feita no Lote K (§8).
+
+## 8. Lote K (09/12/2026): etapa I-2 — pontos assíncronos ligados com estágio `off`
+
+| Item | Situação |
+|---|---|
+| Porta | `CommercialAsyncGate.admit(ação, orgId)` (`commercial-async-gate.ts`), no `CommercialModule`, exportada para WhatsApp, Finanças e Governança. Reutiliza `commercialAsyncDecision` e `COMMERCIAL_ASYNC_CHECKPOINTS` do Lote I. |
+| Estágio | `off` pela constante versionada. O primeiro passo da porta devolve "segue" sem consultar direitos nem registrar (provado por mutação e na aplicação completa). |
+| WhatsApp (9 origens) | Ponto único em `enqueueMessage`, depois da idempotência por `messageKey` e antes de criar a conversa de um telefone novo, da reserva de fila e da gravação. Em `enforce` sem o módulo, os fluxos automáticos (OS, agenda, cobrança, demonstração, automação) recebem `{ created: false, message: null, commercialSkipped }` **sem exceção**: o Core já gravou o próprio fluxo e nada é tentado de novo. `sendManualMessage` (tela, modelos e ações da conversa) converte o pulo no 403 `COMMERCIAL_MODULE_NOT_INCLUDED`. O lembrete de cobrança devolve `skipped/commercial_module` em vez da falha transitória (503). |
+| Relatório financeiro agendado | Lacuna do Lote I corrigida: `enqueueDue` passa pela porta só para agendas vencidas e conta `commercialSkipped`, sem alterar a agenda; os alertas imediatos do monitor (`FINANCIAL_LEDGER_MONITOR_CHANGED`), que não passam por `enqueueDue`, devolvem `COMMERCIAL_SKIPPED` sem lançar (o outbox não repete). |
+| Motor de governança | Lacuna do Lote I corrigida: `EnforcementJob.run` consulta a porta por organização, depois do debounce e antes de abrir a execução; a organização pulada não muda nada e as demais seguem. `GovernanceRunJob.runAllOrgs` continua sem chamadores; a execução manual é HTTP e passa pela guarda. |
+| 13 fluxos | Inventário inalterado e validado: 3 `checkpoint` (ligados), demais `upstream_gated`, `core` ou `platform` (sem verificação própria). |
+| Isolamento | Decisão por `orgId` a cada chamada, sem cache; recusa de uma organização não afeta a seguinte no mesmo ciclo (teste unitário com chamadas concorrentes e integração com as duas organizações). |
+| Falha segura | Erro ao resolver direitos segue e é contado em `resolutionFailures`. |
+| Registrador | Um só `CommercialShadowRecorder` (do `CommercialModule`) para a guarda HTTP e os pontos assíncronos; rota registrada como `ASYNC async:<ação>`, papel `SYSTEM`. |
+| Clientes | Todos continuam em `LEGACY_FULL_ACCESS`; nenhuma política foi trocada. |
+| Rollback | Ver §4 ("Dos pontos assíncronos"). |
+
+**Pendência obrigatória antes da I-4 (estágio `shadow`):** O1 na homologação com `validation.valid = true` (inalterada). **Não iniciados:** I-3 (`forTenant` com `tenantEnforcementView`) e I-4.
 

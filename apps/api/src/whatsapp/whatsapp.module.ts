@@ -1,3 +1,4 @@
+import { CommercialModule } from '../commercial/commercial.module'
 import { Module } from '@nestjs/common'
 import { PrismaModule } from '../prisma/prisma.module'
 import { WhatsAppService } from './whatsapp.service'
@@ -29,7 +30,8 @@ export function whatsAppTestControllers(env: NodeJS.ProcessEnv = process.env) {
 const testControllers = whatsAppTestControllers()
 
 @Module({
-  imports: [PrismaModule, QueueModule, TimelineModule, QuotasModule, WhatsAppMetricsModule],
+  // CommercialModule: porta comercial do envio (Lote K, I-2).
+  imports: [PrismaModule, QueueModule, TimelineModule, QuotasModule, WhatsAppMetricsModule, CommercialModule],
   controllers: [...testControllers, WhatsAppController],
   providers: [
     WhatsAppService,
