@@ -1,6 +1,6 @@
 /**
- * Lote H — MOD-03b preparado e NÃO integrado: decisão de acesso por rota, contrato de recusa,
- * interceptor (guarda) não registrado e registrador do modo sombra.
+ * Lote H — MOD-03b: decisão de acesso por rota, contrato de recusa, interceptor (guarda) e registrador
+ * do modo sombra. Lote J (I-1): a guarda passou a ser registrada no `AppModule`, com o estágio `off`.
  */
 import 'reflect-metadata'
 import { Controller, Get, HttpException, Post, UseGuards } from '@nestjs/common'
@@ -31,7 +31,11 @@ import {
   resolveEntitlements,
   type CommercialEnforcementStage,
 } from './commercial-entitlements'
-import { CommercialModuleInterceptor } from './commercial-module.interceptor'
+import { COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER, CommercialModuleInterceptor } from './commercial-module.interceptor'
+import { APP_INTERCEPTOR } from '@nestjs/core'
+import { AppModule } from '../../app.module'
+import { OrgContextInterceptor } from '../../auth/org-context.interceptor'
+import { TENANT_ACCESS_INTERCEPTOR_PROVIDER } from '../guards/tenant-access.guard'
 import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
 
 const SRC = join(__dirname, '..', '..')
@@ -207,7 +211,7 @@ class FakePublicController {
   @Public() @Get('link') link() { return 'ok' }
 }
 
-describe('MOD-03b: interceptor (guarda) não registrado', () => {
+describe('MOD-03b: interceptor (guarda)', () => {
   function context(ctrl: { prototype: object }, handler: string, user: unknown) {
     return {
       getType: () => 'http',
@@ -231,6 +235,23 @@ describe('MOD-03b: interceptor (guarda) não registrado', () => {
     const { service, interceptor, next } = setup('off', async () => entitlements('FREE', MODULAR_ENFORCED))
     await expect(lastValueFrom(interceptor.intercept(context(FakeFinanceController, 'list', user), next))).resolves.toBe('ok')
     expect(service.resolve).not.toHaveBeenCalled()
+  })
+
+  // Lote J (I-1): em `off`, o primeiro passo devolve o handler. Nem o contexto é lido (o contexto abaixo
+  // lança em qualquer acesso): nenhuma leitura de rota, consulta, registro ou recusa, para qualquer papel.
+  it('estágio off: segue sem ler o contexto, sem consultar e sem registrar', async () => {
+    const { service, recorder, interceptor, next } = setup('off', async () => entitlements('FREE', MODULAR_ENFORCED))
+    const record = jest.spyOn(recorder, 'record')
+    const failure = jest.spyOn(recorder, 'recordResolutionFailure')
+    const untouchable = new Proxy({}, { get: (_t, key) => { throw new Error(`contexto lido em off: ${String(key)}`) } })
+    for (let i = 0; i < 3; i += 1) {
+      await expect(lastValueFrom(interceptor.intercept(untouchable as never, next))).resolves.toBe('ok')
+    }
+    expect(next.handle).toHaveBeenCalledTimes(3)
+    expect(service.resolve).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+    expect(failure).not.toHaveBeenCalled()
+    expect(recorder.snapshot()).toMatchObject({ evaluated: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0 })
   })
 
   it('Core, rota pública e requisição sem usuário não consultam direitos', async () => {
@@ -274,13 +295,34 @@ describe('MOD-03b: interceptor (guarda) não registrado', () => {
     })
   }
 
-  it('nenhum módulo registra a guarda, o registrador ou o provider (MOD-03b não integrado)', () => {
+  // Lote J (I-1): registrada só no `AppModule`, depois do acesso do tenant; o estágio nunca é injetado.
+  it('a guarda é registrada uma única vez, no AppModule, e nenhum módulo fornece o estágio', () => {
     const own = new Set(['common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-shadow-recorder.ts', 'common/commercial/commercial-access-decision.ts'])
     const users = sourceFiles(SRC)
       .filter((file) => !own.has(relative(SRC, file)))
       .filter((file) => /CommercialModuleInterceptor|COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER|CommercialShadowRecorder/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file))
-    expect(users).toEqual([])
+    expect(users).toEqual(['app.module.ts'])
+    const tokenUsers = sourceFiles(SRC)
+      .filter((file) => relative(SRC, file) !== 'common/commercial/commercial-module.interceptor.ts')
+      .filter((file) => /COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(readFileSync(file, 'utf8')))
+    expect(tokenUsers).toEqual([])
+    expect(COMMERCIAL_ENFORCEMENT_STAGE).toBe('off')
+  })
+
+  // Interceptores globais rodam na ordem de registro: a guarda comercial fica depois do contexto da
+  // organização e do acesso do tenant (que já rodam depois de todo o RBAC, pois guardas vêm antes).
+  it('ordem no AppModule: contexto da organização, acesso do tenant e só então a guarda comercial', () => {
+    const providers: unknown[] = Reflect.getMetadata('providers', AppModule)
+    const position = (match: (provider: any) => boolean) => providers.findIndex(match)
+    const orgContext = position((p) => p?.provide === APP_INTERCEPTOR && p.useClass === OrgContextInterceptor)
+    const tenant = position((p) => p === TENANT_ACCESS_INTERCEPTOR_PROVIDER)
+    const commercial = position((p) => p === COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER)
+    expect(orgContext).toBeGreaterThanOrEqual(0)
+    expect(tenant).toBeGreaterThan(orgContext)
+    expect(commercial).toBeGreaterThan(tenant)
+    expect(providers.filter((p) => p === COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER)).toHaveLength(1)
+    expect(COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER).toEqual({ provide: APP_INTERCEPTOR, useExisting: CommercialModuleInterceptor })
   })
 })
 

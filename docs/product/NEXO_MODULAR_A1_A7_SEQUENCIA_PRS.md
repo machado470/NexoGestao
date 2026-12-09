@@ -331,3 +331,15 @@ Parte da `main` `77cf392`: workflows verdes e homologação conferida. É uma PR
 | 3 | Coerência API ⇔ web (auditoria das rotas do `App.tsx` por estágio), documentação, Plano Mestre e política de deploy. | Documentação na mesma entrega. |
 
 **Continua bloqueado:** executar a O1 na homologação (depende da chave SSH do proprietário), registrar a guarda, ligar os pontos assíncronos, mudar o estágio, ligar os interruptores do web, gravar ou publicar a v3 e trocar a política de qualquer cliente.
+
+## 13. Lote J (09/12/2026): etapa I-1 — guarda comercial registrada com estágio `off`
+
+Parte da `main` `9d7543f`: os quatro workflows verdes, homologação com web e api em `SUCCESS`, sem migrações pendentes, health, readiness e liveness ok; produção em `e84109a`. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **I-1:** registro da guarda no `AppModule` (depois do acesso do tenant), saída imediata em `off`, `useExisting` para ensaio nos testes, `exports` do `CommercialModule`; testes unitário e de integração na aplicação completa. | Primeira etapa autorizada da integração gradual, sem efeito em `off`. |
+| 2 | Documentação: ativação gradual (§7), modo sombra (§7.4), Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-2, I-3, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
+

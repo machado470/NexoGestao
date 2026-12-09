@@ -69,6 +69,11 @@ import { OrganizationSettingsModule } from './organization-settings/organization
 import { WebhookModule } from './webhooks/webhook.module'
 import { SentryModule } from './common/sentry/sentry.module'
 import { CommercialModule } from './commercial/commercial.module'
+import {
+  COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
+  CommercialModuleInterceptor,
+} from './common/commercial/commercial-module.interceptor'
+import { CommercialShadowRecorder } from './common/commercial/commercial-shadow-recorder'
 import { OutboxModule } from './outbox/outbox.module'
 
 const IS_DEVELOPMENT = (process.env.NODE_ENV ?? '').toLowerCase() === 'development'
@@ -181,6 +186,12 @@ class AllowAllThrottlerGuard implements CanActivate {
     },
     // Runs after every guard (incl. controller-level JwtAuthGuard), so request.user is set.
     TENANT_ACCESS_INTERCEPTOR_PROVIDER,
+    // Lote J (I-1): guarda comercial registrada DEPOIS do acesso do tenant e de todo o RBAC, com o
+    // estágio `off` (constante `COMMERCIAL_ENFORCEMENT_STAGE`): segue direto, sem consulta nem recusa.
+    // Rollback: remover estas três linhas.
+    CommercialShadowRecorder,
+    CommercialModuleInterceptor,
+    COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
   ],
 })
 export class AppModule implements NestModule {

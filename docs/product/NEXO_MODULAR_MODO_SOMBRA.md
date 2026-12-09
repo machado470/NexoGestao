@@ -116,9 +116,9 @@ A auditoria web cobre todas as rotas do `App.tsx` com essa regra: off e sombra n
 
 | Passo | Mudança | Efeito com estágio `off` | Rollback |
 |---|---|---|---|
-| I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` e `CommercialShadowRecorder` no `AppModule` | Nenhum: a guarda não lê direitos | Remover o provider |
+| I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` e `CommercialShadowRecorder` no `AppModule` — **feito no Lote J** | Nenhum: a guarda segue direto, sem ler direitos (provado na aplicação completa) | Remover as três linhas do `AppModule` |
 | I-2 | Chamar `commercialAsyncDecision` nos três pontos assíncronos | Nenhum: a decisão não lê direitos | Remover a chamada |
 | I-3 | `forTenant` passa a usar `tenantEnforcementView` | Nenhum: saída idêntica | Reverter |
 | I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) | Registro; nenhuma resposta muda | Estágio `off` |
 
-O relatório O1 validado (`--validate`) continua sendo pré-requisito do I-4.
+O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. I-2, I-3 e I-4 não foram iniciados.
