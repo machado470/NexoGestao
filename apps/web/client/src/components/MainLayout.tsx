@@ -54,6 +54,7 @@ import {
   isNavigationItemVisible,
   navigationCommercialAttributes,
 } from "@/lib/commercial-navigation";
+import { CommercialEntitlementsProvider } from "@/lib/commercial-module-gate";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   MAIN_CONTENT_ID,
@@ -834,7 +835,10 @@ export function MainLayout({ children }: MainLayoutProps) {
                   : undefined
               )}
             >
-              {children}
+              {/* Lote F: seções que consultam outro módulo degradam por este contexto (commercial-module-gate). */}
+              <CommercialEntitlementsProvider value={entitlements}>
+                {children}
+              </CommercialEntitlementsProvider>
             </main>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { AssigneeWarningType } from "@/lib/assignee-warning-telemetry";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { trpc } from "@/lib/trpc";
 
 type AvailabilityException = {
@@ -97,8 +98,10 @@ export function PersonAssignmentWarning({
   personId?: string | null;
   onWarningShown?: (payload: { personId: string; warningTypes: AssigneeWarningType[] }) => void;
 }) {
+  // Lote F: o aviso de carga é da Gestão de equipe; sem o módulo, some e a atribuição continua.
+  const teamAvailable = useModuleAvailable("gestao_equipe");
   const summaryQuery = trpc.people.operationalSummary.useQuery(undefined, {
-    enabled: Boolean(personId),
+    enabled: Boolean(personId) && teamAvailable,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -115,7 +118,7 @@ export function PersonAssignmentWarning({
     onWarningShown?.({ personId, warningTypes });
   }, [onWarningShown, personId, warningTypesKey]);
 
-  if (!personSummary || warnings.length === 0) return null;
+  if (!teamAvailable || !personSummary || warnings.length === 0) return null;
 
   const context = getAssignmentContext(personSummary);
   return (

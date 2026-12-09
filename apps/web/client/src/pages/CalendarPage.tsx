@@ -32,6 +32,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 
 type ViewMode = "timeGridDay" | "timeGridWeek" | "dayGridMonth";
 
@@ -111,7 +112,9 @@ export default function CalendarPage() {
   const canCreateAppointment = Boolean(
     role && can(role, "appointments:create")
   );
-  const canReadTeamSummary = Boolean(role && can(role, "people:manage"));
+  // Lote F: a capacidade da equipe é da Gestão de equipe; sem o módulo, o calendário segue sem ela.
+  const teamAvailable = useModuleAvailable("gestao_equipe");
+  const canReadTeamSummary = Boolean(role && can(role, "people:manage")) && teamAvailable;
   const calendarRef = useRef<FullCalendar>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [periodTitle, setPeriodTitle] = useState("Período atual");
@@ -606,7 +609,12 @@ export default function CalendarPage() {
               subtitle="Dados do resumo operacional da equipe."
               compact
             >
-              {!canReadTeamSummary ? (
+              {!teamAvailable ? (
+                <p role="status" className="text-sm text-[var(--text-secondary)]" data-testid="calendar-team-module-unavailable">
+                  O resumo de capacidade da equipe faz parte do módulo Gestão de equipe.
+                  A agenda continua disponível.
+                </p>
+              ) : !canReadTeamSummary ? (
                 <p role="status" className="text-sm text-[var(--text-secondary)]">
                   O resumo de capacidade da equipe está disponível para
                   administradores.

@@ -11,6 +11,7 @@ import {
   commercialGuardApplies,
   GV1_RULE_PREFIXES,
   FI1_RULE_PREFIXES,
+  CO1_RULE_PREFIXES,
   COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS,
   commercialExtraRequirements,
   moduleRoleAccess,
@@ -329,5 +330,24 @@ describe('FI-1 (aprovada em 08/12/2026): ciclo da cobrança da OS em Gestão de 
     const modules = new Set<string>(catalog.modules.map((m) => m.id))
     expect(COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS.flatMap((entry) => entry.requires).filter((id) => !modules.has(id))).toEqual([])
     expect(COMMERCIAL_ENTITLEMENTS_ENFORCED).toBe(false)
+  })
+})
+
+describe('CO-1 (Lote F): leitura mínima de responsáveis no Nexo Core', () => {
+  it('só a leitura de responsáveis vai para o Core; o restante de /people segue na Gestão de equipe', () => {
+    expect(CO1_RULE_PREFIXES).toEqual(['/people/assignees'])
+    expect(classifyRoutePath('/people/assignees')).toBe('core')
+    for (const path of ['/people', '/people/:id', '/people/operational-summary', '/people/stats/linked', '/people/:personId/availability-exceptions']) {
+      expect([path, classifyRoutePath(path)]).toEqual([path, 'gestao_equipe'])
+    }
+    expect(classifyRoutePath('/people/assignees-report')).toBe('gestao_equipe') // compara por segmento
+  })
+
+  it('a regra vem antes de /people e, sem ela, a classificação volta à anterior', () => {
+    const index = (prefix: string) => COMMERCIAL_AREA_RULES.findIndex((rule) => rule.prefix === prefix)
+    expect(index('/people/assignees')).toBeGreaterThanOrEqual(0)
+    expect(index('/people/assignees')).toBeLessThan(index('/people'))
+    const before = COMMERCIAL_AREA_RULES.filter((rule) => !(CO1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+    expect(classifyRoutePathWith(before, '/people/assignees')).toBe('gestao_equipe')
   })
 })

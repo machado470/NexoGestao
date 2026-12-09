@@ -7,8 +7,11 @@
  *
  * Uma área de **outro módulo** que não esteja em `requires` (direta ou indiretamente) é uma
  * dependência não declarada: com as restrições ligadas (MOD-03b), a chamada seria recusada para
- * quem não tem o módulo de destino. Cada uma está listada abaixo com o tratamento proposto. Uma
+ * quem não tem o módulo de destino. Cada uma está listada abaixo com o tratamento. Uma
  * dependência nova, ou uma da lista que deixou de existir, faz o teste falhar.
+ *
+ * Lote F: todas são degradadas por `useModuleAvailable` (commercial-module-gate), e o teste prova
+ * que o gate existe em cada arquivo que faz a chamada cruzada (ou na página de entrada).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -25,9 +28,17 @@ import {
 } from "./__contract__/commercialModuleAudit";
 import { analyzeContract, loadRepositorySources } from "./__contract__/routeContract";
 
-type Treatment = "reclassificar_core" | "degradar" | "declarar_requires" | "decidir";
+type Treatment = "degradar" | "declarar_requires" | "decidir";
 
-/** Dependências não declaradas auditadas em 09/12/2026, com o tratamento proposto (para o MOD-03b). */
+/**
+ * Dependências entre módulos auditadas no Lote E (09/12/2026) e tratadas no Lote F.
+ *
+ * - `degradar`: a seção que consulta o outro módulo usa `useModuleAvailable("<destino>")`
+ *   (commercial-module-gate) e some, ou dá lugar a um aviso, sem o módulo. O teste exige o gate no
+ *   arquivo de cada chamada ou na página de entrada.
+ * - `declarar_requires` / `decidir`: nenhuma restante. A leitura de responsáveis
+ *   (`people.assignees`) foi para o Core pela CO-1 e deixou de ser dependência.
+ */
 const AUDITED_UNDECLARED_DEPENDENCIES: ReadonlyArray<{
   module: string;
   route: string;
@@ -36,36 +47,36 @@ const AUDITED_UNDECLARED_DEPENDENCIES: ReadonlyArray<{
   reason: string;
 }> = [
   {
-    module: "gestao_servicos", route: "/appointments", target: "gestao_equipe", treatment: "reclassificar_core",
-    reason: "Lista de responsáveis (`people.assignees`) e aviso de carga: sem ela o FREE não atribui agendamento. Leitura de pessoas para atribuição deve ser Core.",
+    module: "gestao_servicos", route: "/appointments", target: "gestao_equipe", treatment: "degradar",
+    reason: "Aviso de carga do responsável (`people.operationalSummary`): sem Gestão de equipe, o aviso some e a atribuição continua.",
   },
   {
-    module: "gestao_servicos", route: "/calendar", target: "gestao_equipe", treatment: "reclassificar_core",
-    reason: "Mesma lista de responsáveis do agendamento, usada no calendário e no formulário de agendamento.",
+    module: "gestao_servicos", route: "/calendar", target: "gestao_equipe", treatment: "degradar",
+    reason: "Capacidade da equipe e aviso de carga: sem Gestão de equipe, o calendário mostra um aviso no lugar do resumo.",
   },
   {
-    module: "gestao_servicos", route: "/service-orders", target: "gestao_equipe", treatment: "reclassificar_core",
-    reason: "Responsável da OS (`people.assignees`): sem ela o FREE não atribui OS, funcionalidade crítica.",
+    module: "gestao_servicos", route: "/service-orders", target: "gestao_equipe", treatment: "degradar",
+    reason: "Aviso de carga do responsável da OS: sem Gestão de equipe, o aviso some; a lista de responsáveis é Core (CO-1).",
   },
   {
     module: "gestao_servicos", route: "/service-orders", target: "estoque_produtos", treatment: "degradar",
     reason: "Materiais da OS (reserva e baixa de estoque) é uma seção opcional: sem Estoque, a seção some e a OS continua.",
   },
   {
-    module: "comercial_crm", route: "/quotes", target: "gestao_servicos", treatment: "declarar_requires",
-    reason: "Orçamento lista o catálogo de serviços. Todos os planos têm Gestão de serviços; no plano personalizado o CRM sozinho quebraria.",
+    module: "comercial_crm", route: "/quotes", target: "gestao_servicos", treatment: "degradar",
+    reason: "Busca no catálogo de serviços do orçamento: sem Gestão de serviços, dá lugar a um aviso; itens já incluídos continuam editáveis.",
   },
   {
-    module: "financeiro", route: "/finances", target: "gestao_servicos", treatment: "declarar_requires",
-    reason: "Cobranças pertencem a Gestão de serviços desde a FI-1. Finanças lista, recebe, cancela e cria cobranças.",
+    module: "financeiro", route: "/finances", target: "gestao_servicos", treatment: "degradar",
+    reason: "Carteira de cobranças (FI-1): sem Gestão de serviços, dá lugar a um aviso; resumo, origem dos recebimentos e fila continuam.",
   },
   {
-    module: "inteligencia_empresarial", route: "/commercial-insights", target: "estoque_produtos", treatment: "decidir",
-    reason: "Envelhecimento de estoque nos indicadores comerciais. Declarar Estoque como requisito ou ocultar a seção sem Estoque.",
+    module: "inteligencia_empresarial", route: "/commercial-insights", target: "estoque_produtos", treatment: "degradar",
+    reason: "Envelhecimento de estoque nos indicadores comerciais: sem Estoque, a seção some e os demais indicadores continuam.",
   },
   {
-    module: "whatsapp", route: "/whatsapp", target: "gestao_servicos", treatment: "declarar_requires",
-    reason: "A caixa do WhatsApp mostra o contexto do cliente (agendamentos, OS e cobranças). Todos os planos com WhatsApp têm Gestão de serviços.",
+    module: "whatsapp", route: "/whatsapp", target: "gestao_servicos", treatment: "degradar",
+    reason: "Contexto do cliente na conversa (agendamentos, OS e cobranças): sem Gestão de serviços, fica vazio e a conversa continua.",
   },
 ];
 
@@ -96,7 +107,7 @@ function computeEdges() {
     }
     return out;
   };
-  const edges: Array<{ module: string; route: string; target: string; procedures: string[] }> = [];
+  const edges: Array<{ module: string; route: string; target: string; procedures: string[]; files: string[]; entry: string }> = [];
   const pagesWithoutScreen: string[] = [];
   const unresolved: string[] = [];
   const unclassified: string[] = [];
@@ -110,6 +121,7 @@ function computeEdges() {
       }
       if ("alias" in page) continue;
       const byTarget = new Map<string, Set<string>>();
+      const filesByTarget = new Map<string, Set<string>>();
       for (const usage of trpcUsageFrom(pageEntryFile(page), page.exportName)) {
         const hits = owners.filter(owner => procedureMatches(usage.procedure, owner.owner));
         if (hits.length === 0) {
@@ -121,15 +133,26 @@ function computeEdges() {
           if (hit.area === "core" || hit.area === module.id || declared.has(hit.area)) continue;
           if (!byTarget.has(hit.area)) byTarget.set(hit.area, new Set());
           byTarget.get(hit.area)!.add(usage.procedure);
+          if (!filesByTarget.has(hit.area)) filesByTarget.set(hit.area, new Set());
+          filesByTarget.get(hit.area)!.add(usage.file);
         }
       }
-      for (const [target, procedures] of byTarget) edges.push({ module: module.id, route, target, procedures: [...procedures].sort() });
+      const entry = path.relative(path.join(WEB_ROOT, "client", "src"), pageEntryFile(page));
+      for (const [target, procedures] of byTarget) {
+        edges.push({ module: module.id, route, target, procedures: [...procedures].sort(), files: [...filesByTarget.get(target)!].sort(), entry });
+      }
     }
   }
   return { catalog, edges, pagesWithoutScreen, unresolved, unclassified };
 }
 
-describe("auditoria das dependências entre módulos (Lote E)", () => {
+/** O arquivo declara o gate do módulo de destino (Lote F). */
+function hasModuleGate(file: string, target: string): boolean {
+  const source = readFileSync(path.join(WEB_ROOT, "client", "src", file), "utf8");
+  return source.includes(`useModuleAvailable("${target}")`);
+}
+
+describe("auditoria das dependências entre módulos (Lotes E e F)", () => {
   const { catalog, edges, pagesWithoutScreen, unresolved, unclassified } = computeEdges();
   const key = (e: { module: string; route: string; target: string }) => `${e.module} ${e.route} → ${e.target}`;
 
@@ -148,7 +171,7 @@ describe("auditoria das dependências entre módulos (Lote E)", () => {
 
   it("cada item auditado tem tratamento e justificativa", () => {
     for (const item of AUDITED_UNDECLARED_DEPENDENCIES) {
-      expect(["reclassificar_core", "degradar", "declarar_requires", "decidir"]).toContain(item.treatment);
+      expect(["degradar", "declarar_requires", "decidir"]).toContain(item.treatment);
       expect(item.reason.length).toBeGreaterThanOrEqual(40);
     }
   });
@@ -160,17 +183,40 @@ describe("auditoria das dependências entre módulos (Lote E)", () => {
     expect(edges.some(e => e.module === "compras_fornecedores" || e.module === "vendas_pdv")).toBe(false);
   });
 
-  it("impacto nos planos da v3: só Gestão de equipe e Estoque faltam ao FREE", () => {
+  it("Lote F: toda dependência degradada tem o gate do destino em cada chamada (ou na página de entrada)", () => {
+    const missing: string[] = [];
+    for (const edge of edges) {
+      const audited = AUDITED_UNDECLARED_DEPENDENCIES.find(item => key(item) === key(edge));
+      if (audited?.treatment !== "degradar") continue;
+      if (hasModuleGate(edge.entry, edge.target)) continue;
+      for (const file of edge.files) if (!hasModuleGate(file, edge.target)) missing.push(`${key(edge)} @ ${file}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("Lote F: nenhuma dependência fica sem tratamento de desacoplamento", () => {
+    expect(AUDITED_UNDECLARED_DEPENDENCIES.filter(item => item.treatment !== "degradar").map(key)).toEqual([]);
+  });
+
+  it("CO-1: a lista de responsáveis (people.assignees) não é mais dependência de nenhuma tela", () => {
+    expect(edges.filter(edge => edge.procedures.includes("people.assignees")).map(key)).toEqual([]);
+  });
+
+  it("impacto nos planos da v3: o FREE só perde seções degradáveis (nenhuma chamada sem gate)", () => {
     const broken = new Set<string>();
     for (const composition of catalog.planComposition) {
       const modules = new Set(composition.modules);
-      for (const edge of edges) if (modules.has(edge.module as never) && !modules.has(edge.target as never)) broken.add(`${composition.plan}: ${key(edge)}`);
+      for (const edge of edges) {
+        if (!modules.has(edge.module as never) || modules.has(edge.target as never)) continue;
+        const treatment = AUDITED_UNDECLARED_DEPENDENCIES.find(item => key(item) === key(edge))?.treatment;
+        broken.add(`${composition.plan}: ${key(edge)}${treatment === "degradar" ? " (degradada)" : ""}`);
+      }
     }
     expect([...broken].sort()).toEqual([
-      "FREE: gestao_servicos /appointments → gestao_equipe",
-      "FREE: gestao_servicos /calendar → gestao_equipe",
-      "FREE: gestao_servicos /service-orders → estoque_produtos",
-      "FREE: gestao_servicos /service-orders → gestao_equipe",
+      "FREE: gestao_servicos /appointments → gestao_equipe (degradada)",
+      "FREE: gestao_servicos /calendar → gestao_equipe (degradada)",
+      "FREE: gestao_servicos /service-orders → estoque_produtos (degradada)",
+      "FREE: gestao_servicos /service-orders → gestao_equipe (degradada)",
     ]);
   });
 });
