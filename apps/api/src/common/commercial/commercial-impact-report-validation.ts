@@ -112,6 +112,9 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   // 1. Garantias de execução.
   check(r.readOnly === true, 'readOnly diferente de true: o relatório não comprova a transação somente leitura')
   check(r.enforcement?.active === false, 'enforcement.active diferente de false: restrições não podem estar ativas')
+  // Lote M: o O1 é o pré-requisito da I-4 e precisa ser medido com o estágio comercial `off`.
+  if (r.commercialStage === undefined) warnings.push('estágio comercial ausente: build anterior ao Lote M; confirmar `off` pelo deploy')
+  else check(r.commercialStage === 'off', `estágio comercial ${String(r.commercialStage)}: o O1 deve ser medido com o estágio off`)
   check(typeof r.catalogVersion === 'string' && r.catalog?.version === r.catalogVersion, 'versão do catálogo divergente entre catalog.version e catalogVersion')
   if (r.catalog?.version && r.catalog.version !== catalog.version) warnings.push(`catálogo do relatório (${r.catalog.version}) difere do catálogo de referência (${catalog.version})`)
   if (r.catalog?.status === 'published') warnings.push('catálogo publicado no ambiente: conferir autorização (a v3 não deve estar publicada)')

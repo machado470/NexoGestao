@@ -36,7 +36,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core'
 import { AppModule } from '../../app.module'
 import { OrgContextInterceptor } from '../../auth/org-context.interceptor'
 import { TENANT_ACCESS_INTERCEPTOR_PROVIDER } from '../guards/tenant-access.guard'
-import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
+import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, SHADOW_SUMMARY_EVENT, SHADOW_SUMMARY_EVERY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
 
 const SRC = join(__dirname, '..', '..')
 
@@ -164,12 +164,36 @@ describe('MOD-03b: registrador do modo sombra', () => {
     recorder.record({ orgId: 'o2', role: 'STAFF', method: 'GET', path: FINANCE.path, decision: finance('shadow') })
     recorder.record({ orgId: 'o3', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('shadow', 'STARTER') })
     expect(recorder.snapshot()).toEqual({
-      evaluated: 3, allowed: 1, wouldDeny: 2, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 2,
+      evaluated: 3, allowed: 1, wouldDeny: 2, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 2, protectedDecisions: 0,
       byKey: { 'would_deny|financeiro|GET /finance/charges/stats|ADMIN': 1, 'would_deny|financeiro|GET /finance/charges/stats|STAFF': 1 },
     })
     expect(warn).toHaveBeenCalledTimes(2)
     const event = JSON.parse((warn.mock.calls[0] as unknown[])[0] as string)
     expect(event).toEqual({ event: 'commercial.shadow.would_deny', orgId: 'o1', role: 'ADMIN', route: 'GET /finance/charges/stats', area: 'financeiro', missing: ['financeiro'], mode: 'shadow' })
+  })
+
+  it('Lote M: resumo agregado no log a cada SHADOW_SUMMARY_EVERY decisões, sem dados de organização, e no encerramento', () => {
+    const recorder = new CommercialShadowRecorder()
+    const logger = (recorder as unknown as { logger: { warn: () => void; log: () => void } }).logger
+    jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
+    const log = jest.spyOn(logger, 'log').mockImplementation(() => undefined)
+    // `off` (estágio): nunca contado nem resumido.
+    recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('off') })
+    recorder.onApplicationShutdown()
+    expect(log).not.toHaveBeenCalled()
+    // Etapa 1 (só legado): decisões protegidas provam a guarda ativa; nenhuma recusa projetada.
+    const legacy = commercialAccessDecision(FINANCE, () => entitlements('FREE', LEGACY_FULL_ACCESS), 'shadow')
+    expect(legacy).toMatchObject({ mode: 'off', reason: 'legacy_protected' })
+    for (let i = 0; i < SHADOW_SUMMARY_EVERY - 1; i += 1) recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: legacy })
+    expect(log).not.toHaveBeenCalled()
+    recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('shadow') })
+    expect(log).toHaveBeenCalledTimes(1)
+    const summary = JSON.parse((log.mock.calls[0] as unknown[])[0] as string)
+    expect(summary).toMatchObject({ event: SHADOW_SUMMARY_EVENT, evaluated: 1, wouldDeny: 1, protectedDecisions: SHADOW_SUMMARY_EVERY - 1, denied: 0, accepted: false, overflow: false })
+    expect(summary.instance).toMatch(/^[0-9a-f]{8}$/)
+    expect(JSON.stringify(summary)).not.toMatch(/"o"|orgId|finance\/charges|ADMIN/)
+    recorder.onApplicationShutdown()
+    expect(log).toHaveBeenCalledTimes(2)
   })
 
   it('chaves limitadas: excedente vai para overflow e reprova o aceite', () => {
@@ -183,7 +207,7 @@ describe('MOD-03b: registrador do modo sombra', () => {
   })
 
   it('critérios de aceite: amostra, taxa projetada, falhas de resolução e nenhuma recusa real', () => {
-    const base = { evaluated: 2000, allowed: 1990, wouldDeny: 10, denied: 0, resolutionFailures: 0, byKey: {}, organizationsWouldDeny: 1 }
+    const base = { evaluated: 2000, allowed: 1990, wouldDeny: 10, denied: 0, resolutionFailures: 0, byKey: {}, organizationsWouldDeny: 1, protectedDecisions: 0 }
     expect(evaluateShadowAcceptance(base)).toEqual({ accepted: true, wouldDenyRate: 0.005, failures: [] })
     expect(evaluateShadowAcceptance({ ...base, evaluated: 10 }).failures).toEqual(['amostra_insuficiente', 'taxa_de_recusa_projetada_alta'])
     expect(evaluateShadowAcceptance({ ...base, wouldDeny: 100 }).failures).toEqual(['taxa_de_recusa_projetada_alta'])

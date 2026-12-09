@@ -47,6 +47,8 @@ const { CommercialEntitlementsService } = require(path.join(dist, 'commercial', 
 const { CommercialPolicyService } = require(path.join(dist, 'commercial', 'commercial-policy.service.js'))
 const { CommercialCatalogService } = require(path.join(dist, 'commercial', 'commercial-catalog.service.js'))
 const { TenantOperationsService } = require(path.join(dist, 'tenant-ops', 'tenant-ops.service.js'))
+// Lote M: estágio comercial do próprio build em execução (pré-requisito da I-4: medir com `off`).
+const { COMMERCIAL_ENFORCEMENT_STAGE } = require(path.join(dist, 'commercial', 'commercial-entitlements.js'))
 const withDemo = process.argv.includes('--demo')
 const demoModule = path.join(root, 'apps', 'api', 'dist', 'demo', 'demo-inventory.js')
 if (withDemo && !existsSync(demoModule)) {
@@ -91,6 +93,7 @@ try {
       return {
         generatedAt: new Date().toISOString(),
         readOnly: true,
+        commercialStage: COMMERCIAL_ENFORCEMENT_STAGE,
         catalog: { version: current.catalog.version, status: current.status, source: current.source },
         ...summary,
         ...(tenants ? { tenants } : {}),

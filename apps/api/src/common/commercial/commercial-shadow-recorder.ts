@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common'
+import { randomUUID } from 'crypto'
 import { metrics } from '@opentelemetry/api'
 import type { CommercialAccessDecision } from './commercial-access-decision'
 
@@ -14,10 +15,20 @@ import type { CommercialAccessDecision } from './commercial-access-decision'
  *
  * Também conta `allow` e `deny` de rotas de módulo, para a taxa de recusa projetada
  * (would_deny ÷ decisões avaliadas). Rotas fora da guarda não são contadas.
+ *
+ * Lote M (preparação da I-4): o instantâneo fica em memória, por réplica, e a porta do Prometheus não é
+ * pública na Railway. Por isso o registrador também publica no log um **resumo agregado**
+ * (`commercial.shadow.summary`) a cada `SHADOW_SUMMARY_EVERY` decisões e no encerramento, com um id da
+ * instância: o relatório de aceite soma o último resumo de cada instância. Conta ainda as decisões de
+ * organizações protegidas (legado ou política desconhecida), que provam a guarda ativa na etapa 1 do
+ * roteiro, em que o registro de recusas deve ficar vazio. Em `off` nada disso acontece: a guarda e as
+ * portas nem chamam o registrador.
  */
 export const SHADOW_KEY_LIMIT = 1000
 export const SHADOW_OVERFLOW_KEY = 'overflow'
 export const SHADOW_LOG_EVENT = 'commercial.shadow.would_deny'
+export const SHADOW_SUMMARY_EVENT = 'commercial.shadow.summary'
+export const SHADOW_SUMMARY_EVERY = 500
 
 export type ShadowRecordInput = {
   orgId: string
@@ -35,10 +46,12 @@ export type ShadowSnapshot = {
   resolutionFailures: number
   byKey: Record<string, number>
   organizationsWouldDeny: number
+  /** Decisões de organizações protegidas (legado, política desconhecida): nunca projetadas nem recusadas. */
+  protectedDecisions: number
 }
 
 @Injectable()
-export class CommercialShadowRecorder {
+export class CommercialShadowRecorder implements OnApplicationShutdown {
   private readonly logger = new Logger('CommercialShadow')
   private readonly counter = metrics.getMeter('nexogestao.commercial').createCounter('nexo_commercial_shadow_decisions_total', {
     description: 'Decisões da guarda comercial por módulo (modo sombra/aplicação), agregadas pelo leitor OTEL.',
@@ -51,17 +64,29 @@ export class CommercialShadowRecorder {
   private resolutionFailures = 0
   private readonly byKey = new Map<string, number>()
   private readonly orgsWouldDeny = new Set<string>()
+  private protectedDecisions = 0
+  private readonly instanceId = randomUUID().slice(0, 8)
 
   record(input: ShadowRecordInput) {
+    if (this.count(input)) this.maybeSummarize()
+  }
+
+  /** Conta a decisão; devolve se ela entra no resumo (avaliada ou protegida). */
+  private count(input: ShadowRecordInput): boolean {
     const { decision } = input
-    if (decision.mode === 'not_applicable' || decision.mode === 'off') return
+    if (decision.mode === 'not_applicable') return false
+    if (decision.mode === 'off') {
+      if (decision.reason !== 'legacy_protected' && decision.reason !== 'unknown_policy') return false
+      this.protectedDecisions += 1
+      return true
+    }
     this.evaluated += 1
     const role = input.role || 'UNKNOWN'
     const module = decision.missing[0] ?? decision.area ?? 'unknown'
     this.counter.add(1, { outcome: decision.outcome, module, role })
     if (decision.outcome === 'allow') {
       this.allowed += 1
-      return
+      return true
     }
     if (decision.outcome === 'deny') this.denied += 1
     else this.wouldDeny += 1
@@ -78,6 +103,7 @@ export class CommercialShadowRecorder {
         mode: decision.mode,
       }),
     )
+    return true
   }
 
   /** Falha ao resolver direitos: a requisição segue (falha segura) e a falha é contada. */
@@ -97,7 +123,33 @@ export class CommercialShadowRecorder {
       resolutionFailures: this.resolutionFailures,
       byKey: Object.fromEntries([...this.byKey.entries()].sort(([a], [b]) => a.localeCompare(b))),
       organizationsWouldDeny: this.orgsWouldDeny.size,
+      protectedDecisions: this.protectedDecisions,
     }
+  }
+
+  /** Resumo agregado no log (sem organização, rota ou papel): base do relatório de aceite entre réplicas. */
+  summary() {
+    const snapshot = this.snapshot()
+    const { byKey, ...counts } = snapshot
+    const acceptance = evaluateShadowAcceptance(snapshot)
+    return {
+      event: SHADOW_SUMMARY_EVENT,
+      instance: this.instanceId,
+      ...counts,
+      keys: Object.keys(byKey).length,
+      overflow: Boolean(byKey[SHADOW_OVERFLOW_KEY]),
+      wouldDenyRate: acceptance.wouldDenyRate,
+      accepted: acceptance.accepted,
+      failures: acceptance.failures,
+    }
+  }
+
+  onApplicationShutdown() {
+    if (this.evaluated + this.protectedDecisions + this.resolutionFailures > 0) this.logger.log(JSON.stringify(this.summary()))
+  }
+
+  private maybeSummarize() {
+    if ((this.evaluated + this.protectedDecisions) % SHADOW_SUMMARY_EVERY === 0) this.logger.log(JSON.stringify(this.summary()))
   }
 
   private bump(key: string) {
