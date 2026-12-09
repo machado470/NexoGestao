@@ -18,8 +18,11 @@ import type { CommercialAccessDecision } from './commercial-access-decision'
  *
  * Lote M (preparação da I-4): o instantâneo fica em memória, por réplica, e a porta do Prometheus não é
  * pública na Railway. Por isso o registrador também publica no log um **resumo agregado**
- * (`commercial.shadow.summary`) a cada `SHADOW_SUMMARY_EVERY` decisões e no encerramento, com um id da
- * instância: o relatório de aceite soma o último resumo de cada instância. Conta ainda as decisões de
+ * (`commercial.shadow.summary`) a cada `SHADOW_SUMMARY_EVERY` decisões, com um id da instância: o relatório
+ * de aceite soma o último resumo de cada instância. Também no encerramento, mas só onde os ganchos de
+ * encerramento do Nest estão ligados (`app.close()`; o `main.ts` não chama `enableShutdownHooks`): num
+ * reinício, até `SHADOW_SUMMARY_EVERY - 1` decisões da instância podem ficar fora do relatório, o que não
+ * muda a taxa de recusa projetada. Conta ainda as decisões de
  * organizações protegidas (legado ou política desconhecida), que provam a guarda ativa na etapa 1 do
  * roteiro, em que o registro de recusas deve ficar vazio. Em `off` nada disso acontece: a guarda e as
  * portas nem chamam o registrador.
@@ -144,6 +147,7 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     }
   }
 
+  /** Só com os ganchos de encerramento do Nest ligados (`app.close()`, testes); ver o comentário da classe. */
   onApplicationShutdown() {
     if (this.evaluated + this.protectedDecisions + this.resolutionFailures > 0) this.logger.log(JSON.stringify(this.summary()))
   }
