@@ -14,6 +14,8 @@
 | Classificação das rotas | `COMMERCIAL_AREA_RULES`, `commercialGuardApplies` (MOD-03a, GV-1, FI-1, CO-1) | Rotas do Core e sem sessão nunca recebem guarda de módulo. |
 | Degradação no web | `useModuleAvailable` (Lotes F e G) | Seções que consultam outro módulo somem ou dão lugar a um aviso. Cobre telas de módulos e do Core, o layout e a busca global. |
 | Navegação | `isNavigationItemVisible` (MOD-06a) | Mesmo interruptor `COMMERCIAL_NAVIGATION_HIDES_ITEMS` do gate. |
+| Guarda do MOD-03b (Lote H) | `CommercialModuleInterceptor`, `commercialAccessDecision`, `CommercialShadowRecorder` | **Preparada e não registrada.** Decide `allow`/`would_deny`/`deny`, recusa com 403 `COMMERCIAL_MODULE_NOT_INCLUDED` e registra a sombra. Detalhes em `NEXO_MODULAR_MODO_SOMBRA.md`. |
+| URL direta e recusa no web (Lote H) | `commercialRouteAccess`, `commercialDenialFromError` | **Preparados e não usados.** Mesma regra do menu e do gate. |
 
 ## 2. Proteção dos clientes legados
 
@@ -30,8 +32,8 @@ Cada etapa só começa com o critério da anterior cumprido e autorização do p
 
 | Etapa | O que muda | Critério para avançar | Rollback |
 |---|---|---|---|
-| **0. Pré-requisitos** (hoje) | Nada. | **(a)** Relatório O1 validado (`--usage --features --demo`). **(b)** Guarda do MOD-03b implementada e testada, consultando `commercialGuardApplies` e `commercialEnforcementMode`. **(c)** Catálogo v3 gravado e publicado com autorização. **(d)** Comunicação aos clientes. | — |
-| **1. Sombra global** | Estágio `shadow`. A guarda calcula e registra as recusas que faria para organizações `MODULAR_ENFORCED`, e nenhuma requisição é recusada. Ainda não há organização modular, então o registro deve ficar vazio. | Zero erros. Registro vazio. Latência da guarda desprezível. | Estágio `off` (nova versão). |
+| **0. Pré-requisitos** (hoje) | Nada. | **(a)** Relatório O1 validado (`--usage --features --demo`). **(b)** Guarda do MOD-03b implementada e testada (feito no Lote H, não registrada), consultando `commercialGuardApplies` e `commercialEnforcementMode`; registrá-la no `AppModule` com estágio `off`. **(c)** Catálogo v3 gravado e publicado com autorização. **(d)** Comunicação aos clientes. | — |
+| **1. Sombra global** | Estágio `shadow`. A guarda calcula e registra as recusas que faria para organizações `MODULAR_ENFORCED`, e nenhuma requisição é recusada. Ainda não há organização modular, então o registro deve ficar vazio. | Zero erros. Registro vazio. Latência da guarda desprezível. Critérios: `NEXO_MODULAR_MODO_SOMBRA.md` §5. | Estágio `off` (nova versão). |
 | **2. Piloto interno** | Uma organização de demonstração ou da equipe passa a `MODULAR_ENFORCED` pela função oficial. Ainda em `shadow`. | Recusas registradas iguais às esperadas pelo relatório de impacto. Nenhuma tela do Core quebra (gates e auditoria do Lote G). | `POLICY_ROLLBACK` para a organização. |
 | **3. Aplicação no piloto** | Estágio `enforce` (restringe só o piloto) e, juntos, `COMMERCIAL_NAVIGATION_HIDES_ITEMS` e `HOME_KPIS_APPLY_COMMERCIAL_STATE` (MOD-06b). | Jornada operacional completa do piloto sem erro. Contratação por `/billing`. | Organização: `POLICY_ROLLBACK`. Global: estágio `off`. |
 | **4. Novos clientes** | Assinaturas novas passam a nascer `MODULAR_ENFORCED`. É uma decisão à parte, que exige mudar `commercial_default_entitlement_policy()` por migração. | Semanas sem incidentes no piloto. | Migração que volta o padrão ao legado. Clientes já criados: `POLICY_ROLLBACK`. |
@@ -58,7 +60,7 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 
 ## 5. Monitoramento sugerido (etapas 1 a 3)
 
-- Recusas por módulo, rota, organização e papel, só em `shadow` ou `enforce`.
+- Recusas por módulo, rota, organização e papel, só em `shadow` ou `enforce`: log `commercial.shadow.would_deny` e contador `nexo_commercial_shadow_decisions_total` (Lote H; `NEXO_MODULAR_MODO_SOMBRA.md` §4).
 - Erros 403 nas telas do Core: devem ser zero, porque toda chamada do Core a módulo degrada.
 - Trocas de política (`POLICY_CHANGED` e `POLICY_ROLLBACK`) e de plano por organização, lidas do histórico de snapshots.
 
@@ -72,3 +74,6 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 | `apps/web/server/commercial-module-dependencies.audit.test.ts` | Toda chamada entre módulos e do Core a módulo degrada. |
 | `apps/web/client/src/lib/commercial-module-gate.test.tsx` e `FinancesPage.module-gate.test.tsx` | Comportamento do gate e da tela degradada. |
 | `apps/web/server/routers/global-search.module-degrade.test.ts` | A busca global sobrevive à recusa das OS. |
+| `apps/api/src/common/commercial/commercial-module-guard.spec.ts` (Lote H) | Decisão, contrato de recusa, guarda não registrada e modo sombra, sobre todas as rotas da API. |
+| `apps/api/src/common/commercial/commercial-plan-transitions.spec.ts` (Lote H) | Upgrade, downgrade, contratação personalizada, legado e rollback sobre todas as rotas, em v2 e v3. |
+| `apps/web/server/commercial-route-access.audit.test.ts` (Lote H) | URL direta, recusa no BFF/web e coerência menu ⇔ URL ⇔ seções sobre todas as rotas do `App.tsx`. |

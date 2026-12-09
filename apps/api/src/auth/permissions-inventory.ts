@@ -46,7 +46,19 @@ export type RouteMetadata = RouteEntry & {
 }
 
 export function controllerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): RouteMetadata[] {
-  const out: RouteMetadata[] = []
+  return controllerHandlerRoutes(ctrl).map(({ meta }) => meta)
+}
+
+/**
+ * Rotas de um único método do controlador (MOD-03b: a guarda comercial lê o caminho-modelo e a exigência de
+ * sessão da mesma fonte que o inventário, sem depender do caminho real da requisição).
+ */
+export function handlerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }, handlerName: string): RouteMetadata[] {
+  return controllerHandlerRoutes(ctrl).filter(({ handler }) => handler === handlerName).map(({ meta }) => meta)
+}
+
+function controllerHandlerRoutes(ctrl: { name: string; prototype: Record<string, unknown> }): Array<{ handler: string; meta: RouteMetadata }> {
+  const out: Array<{ handler: string; meta: RouteMetadata }> = []
   const classPublic = Reflect.getMetadata(IS_PUBLIC_KEY, ctrl) === true
   const base = ([] as string[]).concat(Reflect.getMetadata(PATH_METADATA, ctrl) ?? '')
   const classRoles: string[] = Reflect.getMetadata(ROLES_KEY, ctrl) ?? []
@@ -65,7 +77,7 @@ export function controllerRoutes(ctrl: { name: string; prototype: Record<string,
     const interceptors = [...new Set([...classInterceptors, ...interceptorNames(handler as object)])].sort()
     for (const b of base) for (const p of paths) {
       const path = `/${[b, p].map((x) => String(x).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`
-      out.push({ route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort(), isPublic, authenticated, interceptors })
+      out.push({ handler: key, meta: { route: `${RequestMethod[method]} ${path}`, path, controller: ctrl.name, roles: [...roles].sort(), guards: guards.sort(), isPublic, authenticated, interceptors } })
     }
   }
   return out

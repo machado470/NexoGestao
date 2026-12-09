@@ -125,3 +125,19 @@ Nenhuma chamada fica sem gate. Os pré-requisitos da §3.1 para o MOD-03b estão
 - A guarda HTTP por módulo ainda não existe. Ela deve usar `commercialGuardApplies` e `commercialEnforcementMode`, nunca uma segunda regra.
 - O web deve passar a receber o modo por organização da API (`shadow` ou `enforce`) quando a guarda existir. Hoje usa `enforcement.active`, sempre `false`.
 - Roteiro completo: `docs/product/NEXO_MODULAR_ATIVACAO_GRADUAL.md`.
+
+## 7. Auditoria do Lote H (09/12/2026): API, BFF, navegação, URL, permissões
+
+| Camada | Verificação | Resultado |
+|---|---|---|
+| API | Toda rota do inventário tem decisão comercial | Sim: nenhuma não classificada; só rotas autenticadas de módulo consultam direitos, e nenhuma com estágio `off`. |
+| API | Legado em `enforce` simulado | Zero recusas em todas as rotas e planos. |
+| API | Business modular em `enforce` simulado | Só recusa rotas de módulo indisponível. |
+| API | Exigências extras | Apontam para rotas reais e autenticadas (`POST /finance/charges/:chargeId/remind` → WhatsApp). |
+| Permissões | Ordem RBAC → comercial | A guarda é interceptor (depois das guardas) e não aparece em `@UseGuards`: só recusa o que o RBAC permitiu. |
+| BFF | Recusa comercial | `upstreamCode` + `commercialDenial` sanitizado; recusa de papel e detalhes forjados não vazam. Busca global degrada (Lote G). |
+| Navegação ⇔ URL ⇔ seções | Mesma regra nos três | Testado sobre todas as rotas do `App.tsx` com tudo ligado (simulação). |
+| URL direta | Apelidos | **Corrigido:** `/launches` (apelido de `/finances` fora do `includes`) caía no Core por URL direta; agora herda o Financeiro. |
+| Dependências entre módulos | Transições de plano | Upgrade monótono; downgrade só perde rotas dos módulos que saem; dependências obrigatórias entram com o módulo avulso; revogação de Financeiro não afeta a cobrança da OS (FI-1). |
+
+Pendência registrada para a integração: os envios de WhatsApp sem rota HTTP precisam da verificação no ponto de envio (`NEXO_MODULAR_MODO_SOMBRA.md` §6).

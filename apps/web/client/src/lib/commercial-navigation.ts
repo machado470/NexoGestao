@@ -75,7 +75,13 @@ export function findRouteModule(
   route: string,
   modules: readonly TenantModuleEntitlement[],
 ): TenantModuleEntitlement | null {
-  const candidates = [route, ...(NAVIGATION_ROUTE_ALIASES[normalizeRoute(route)] ?? [])];
+  const normalized = normalizeRoute(route);
+  // Nos dois sentidos: a página real herda os apelidos do catálogo, e um apelido digitado na URL
+  // (`/launches`) herda o módulo da página para onde redireciona (`/finances`). Lote H (MOD-06b).
+  const targets = Object.entries(NAVIGATION_ROUTE_ALIASES)
+    .filter(([, aliases]) => aliases.some(alias => routeMatches(normalized, alias)))
+    .flatMap(([target, aliases]) => [target, ...aliases]);
+  const candidates = [route, ...(NAVIGATION_ROUTE_ALIASES[normalized] ?? []), ...targets];
   let best: { module: TenantModuleEntitlement; length: number } | null = null;
   for (const module of modules) {
     for (const prefix of module.routes) {
@@ -109,9 +115,10 @@ export function isNavigationItemVisible(
   rbacVisible: boolean,
   info: NavigationCommercialInfo,
   entitlements: TenantEntitlements | null | undefined,
+  hidesItems: boolean = COMMERCIAL_NAVIGATION_HIDES_ITEMS,
 ): boolean {
   if (!rbacVisible) return false;
-  if (!COMMERCIAL_NAVIGATION_HIDES_ITEMS || !entitlements?.enforcement.active) return true;
+  if (!hidesItems || !entitlements?.enforcement.active) return true;
   return info.state !== "not_included";
 }
 
