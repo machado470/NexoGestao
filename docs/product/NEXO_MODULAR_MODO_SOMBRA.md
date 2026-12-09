@@ -46,6 +46,8 @@
 - **OTEL**: `nexo_commercial_shadow_decisions_total{outcome=allow|would_deny|deny|resolution_failed, module, role}`. Cardinalidade fixa (12 módulos × papéis × 4 resultados).
 - **Instantâneo** (`snapshot()`): avaliadas, permitidas, recusas projetadas, recusas reais, falhas, contagem por `resultado|módulo|rota|papel` e organizações afetadas. Base para o relatório de aceite.
 - **Auditoria de mudanças**: trocas de política continuam no histórico imutável de snapshots (`POLICY_CHANGED`/`POLICY_ROLLBACK`, Lote G).
+- **Resumo agregado (Lote M)**, nível `log`: `{"event":"commercial.shadow.summary","instance",evaluated,allowed,wouldDeny,denied,resolutionFailures,organizationsWouldDeny,protectedDecisions,keys,overflow,wouldDenyRate,accepted,failures}`, a cada 500 decisões, por instância. Sem organização, rota ou papel. No encerramento só é emitido onde os ganchos do Nest estão ligados (o `main.ts` não chama `enableShutdownHooks`); por isso, num reinício, até 499 decisões da instância ficam fora do relatório, o que não muda a taxa de recusa projetada. **É a fonte do relatório de aceite:** o instantâneo fica em memória, por réplica, e a porta do Prometheus (9464, só com `OTEL_ENABLED=true`, hoje ausente na homologação) não é pública na Railway. Para o relatório, filtre `commercial.shadow.summary` nos logs da Railway e some o último resumo de cada `instance`.
+- **Decisões protegidas (Lote M)**: `protectedDecisions` conta as decisões de organizações legadas ou com política desconhecida. Na etapa 1 do roteiro (só legado), prova que a guarda e as portas estão ativas enquanto o registro de recusas fica vazio.
 
 ## 5. Critérios de aceite do modo sombra (`SHADOW_ACCEPTANCE`)
 
@@ -58,6 +60,17 @@
 | Falhas de resolução | 0 | Em `enforce`, cada falha seria uma requisição sem decisão. |
 | Recusas reais | 0 | Sombra nunca recusa. |
 | Chaves excedidas | nenhuma em `overflow` | O instantâneo precisa estar completo para a análise. |
+
+**Revisão do Lote M: os critérios acima são da etapa 2 (piloto).** Na etapa 1 (sombra global, todos legados), não há decisão avaliada: `evaluated = 0` e o aceite numérico reprova por `amostra_insuficiente`, o que é esperado. Para a etapa 1 valem:
+
+| Critério da etapa 1 | Valor |
+|---|---|
+| Guarda ativa | `protectedDecisions > 0` no resumo (requisições de módulo chegaram à guarda) |
+| Registro de recusas | `wouldDeny = 0` e `denied = 0` |
+| Falhas de resolução | `resolutionFailures = 0` |
+| Respostas | nenhuma resposta muda (o OFF/SHADOW do Lote L já prova as telas idênticas) |
+| Latência | sem aumento perceptível nos tempos da API (`/v1/health/readiness` e logs de requisição) |
+| Duração mínima | 7 dias com tráfego normal na homologação antes de propor a etapa 2 |
 
 Além dos números, para avançar da etapa 2 para a 3 (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §3):
 1. cada `would_deny` do piloto bate com o relatório de impacto O1 (módulos fora da composição);
@@ -119,6 +132,13 @@ A auditoria web cobre todas as rotas do `App.tsx` com essa regra: off e sombra n
 | I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` — **feito no Lote J** | Nenhum: a guarda segue direto, sem ler direitos (provado na aplicação completa) | Remover as duas linhas do `AppModule` (o registrador vem do `CommercialModule` desde o Lote K) |
 | I-2 | Chamar a decisão nos três pontos assíncronos — **feito no Lote K** (`CommercialAsyncGate`) | Nenhum: em `off` a porta segue sem ler direitos nem registrar (provado na aplicação completa) | Remover a porta dos `providers` do `CommercialModule` ou as três chamadas (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §4) |
 | I-3 | `forTenant` passa a usar `tenantEnforcementView`; portão da URL, recusa nas telas e aviso de upgrade no web — **feito no Lote L** | Nenhum: direitos iguais (só o campo novo `enforcement.mode = inactive`) e telas idênticas (provado por teste) | Uma opção por camada: API, BFF ou web (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §4) |
-| I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) | Registro; nenhuma resposta muda | Estágio `off` |
+| I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) — **preparada no Lote M, não iniciada** | Registro (resumo agregado e decisões protegidas); nenhuma resposta muda | Estágio `off` numa nova versão (deploy); a guarda, as portas e o web voltam ao caminho sem consulta |
 
 O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. A I-4 não foi iniciada.
+
+**Lista de verificação da I-4 (Lote M).** A I-4 só começa com todos:
+1. O1 na homologação com `validation.valid = true` e `commercialStage = off` (`docs/operations/homologacao-impacto-o1-railway-ssh.md` §10);
+2. autorização específica do proprietário para o estágio `shadow`;
+3. trava do motor de governança corrigida (PR #1343, em `main` desde `855a5eb`; confirmar o deploy na homologação), para que os ciclos do motor não sejam pulados durante a observação;
+4. coerência das etapas I-1, I-2 e I-3 (`commercial-stage-coherence.spec.ts`, Lote M);
+5. rollback ensaiado: nova versão com `off` (o mesmo deploy automático da homologação).

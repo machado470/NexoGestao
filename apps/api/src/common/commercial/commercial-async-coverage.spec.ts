@@ -213,6 +213,19 @@ describe('Lote I: validação do relatório O1', () => {
     expect(validateImpactReport({ ...base(), enforcement: { active: true } }).valid).toBe(false)
   })
 
+  it('Lote M: exige o estágio comercial off quando o relatório o informa; build anterior só gera alerta', () => {
+    expect(validateImpactReport({ ...base(), commercialStage: 'off' }).valid).toBe(true)
+    expect(validateImpactReport({ ...base(), commercialStage: 'off' }).warnings.join(' ')).not.toMatch(/estágio comercial/)
+    for (const stage of ['shadow', 'enforce', 'qualquer']) {
+      const result = validateImpactReport({ ...base(), commercialStage: stage })
+      expect(result.valid).toBe(false)
+      expect(result.errors.join(' ')).toMatch(/estágio comercial/)
+    }
+    const legacy = validateImpactReport(base())
+    expect(legacy.valid).toBe(true)
+    expect(legacy.warnings.join(' ')).toMatch(/estágio comercial ausente/)
+  })
+
   it('recusa totais inconsistentes e ids desconhecidos', () => {
     expect(validateImpactReport({ ...base(), tenantCount: 4 }).valid).toBe(false)
     expect(validateImpactReport({ ...base(), lossesByModule: { financeiro: 1, whatsapp: 1 } }).valid).toBe(false)

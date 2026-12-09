@@ -366,3 +366,14 @@ Parte da `main` `d0291f7`: os quatro workflows verdes, homologação com web e a
 | 3 | Documentação: ativação gradual (§1, §4, §6 e §9), modo sombra (§6 e §7.4), Plano Mestre e política de deploy. | Documentação na mesma entrega. |
 
 **Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
+
+## 16. Lote M (09/12/2026): preparação da I-4, estágio `off`
+
+Parte da `main` `40c26dc`: os quatro workflows verdes, homologação com web e api em `SUCCESS` em `40c26dc7`, sem migrações pendentes, health, readiness e liveness ok; produção em `e84109a`. São duas PRs independentes:
+
+| PR | O que entra | Por quê |
+|---|---|---|
+| #1343 | Trava do motor de governança na mesma sessão PostgreSQL (trava de transação), com testes de concorrência, recuperação e liberação em PostgreSQL real. | Defeito anterior, encontrado no Lote L; separado por pedido do proprietário. |
+| Lote M | Estágio no relatório O1 e validação exigindo `off`; resumo agregado e decisões protegidas no registrador da sombra; teste de coerência I-1/I-2/I-3; revisão dos critérios, da observabilidade e do rollback; Plano Mestre. | Deixar a I-4 pronta para começar quando houver O1 validado e autorização. |
+
+**Continua bloqueado:** O1 na homologação, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
