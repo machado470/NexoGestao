@@ -120,6 +120,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1321 (`dce22e3`) | `pages` 20:23:10, `api-docker` 20:24:40, `Production Compose validation` 20:25:51, `ci` 20:31:42, todos `success` | `WAITING` desde 20:22:14; web `d44d1e65…` 20:32:23, api `8c3963cc…` 20:33:09, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 | #1322 (`293dc57`) | `pages`, `api-docker` e `Production Compose validation` `success`; **`ci` `failure`** 22:35:14 (teste instável de DLQ, sem relação com a mudança, que era só documentação) | `SKIPPED` às 22:35:18 (Wait for CI); homologação continua em `dce22e3` | sem deploy e sem gatilho, `e84109a` |
 | #1323 (`b999f4f`) | `pages` 22:51:51, `api-docker` 22:53:20, `Production Compose validation` 22:54:30, `ci` 23:01:47, todos `success` | `WAITING` desde 22:50:55; web `bb15403d…` 23:02:24, api `23f4aa0b…` 23:03:22, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
+| #1324, #1325, #1326 (`d018cdb`) | `pages` 23:35:49, `api-docker` 23:37:14, `Production Compose validation` 23:38:42, `ci` 23:44:45, todos `success` | `WAITING` desde 23:34:52; web `a95ad991…` 23:45:24, api `7d385bf1…` 23:46:10, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 

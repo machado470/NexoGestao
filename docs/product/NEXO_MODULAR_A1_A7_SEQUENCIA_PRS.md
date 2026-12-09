@@ -62,7 +62,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Compatibilidade | Zero efeito em execução: nada chama a função fora dos testes. |
 | Critérios de aceitação | **Escopo:** só a função pura `commercialGuardApplies(route)`, com os testes que a cobrem.<br>**Inventário:** todas as rotas sem sessão do §35 dão `false`, e a lista confere com `PUBLIC` mais os callbacks do WhatsApp.<br>**Sem efeito em execução:** nenhum import da função fora de testes (conferido por `grep`), e a fotografia do inventário fica igual.<br>**Checks:** os quatro workflows e os três checks exigidos verdes. |
 
-### PR 2 — A2 e A5: GV-1 (só depois da aprovação de GV-1)
+### PR 2 — A2 e A5: GV-1 (**aprovada em 08/12/2026; implementada, em revisão**)
 
 > Análise técnica detalhada, com medições no inventário real: `docs/product/NEXO_MODULAR_PR2_GV1_ANALISE.md`.
 
