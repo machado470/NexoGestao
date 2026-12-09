@@ -188,8 +188,14 @@ describe('Lote I: validação do relatório O1', () => {
       FREE: { tenants: 2, withLosses: 2, lossesByModule: { financeiro: 2, whatsapp: 1 } },
       BUSINESS: { tenants: 1, withLosses: 0, lossesByModule: {} },
     },
-    usage: { windowDays: 90, notMeasured: [], tenantsUsingByModule: { financeiro: 2 }, tenantsUsingBySource: {}, tenantsLosingUsedModules: 1, lossesInUseByModule: { financeiro: 1 }, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {}, byPlan: {} },
-    featureAccess: { basis: 'projected_composition', features: [], tenantsWithDeniedFeatures: 2, deniedByFeature: {}, byPlan: {} },
+    usage: { windowDays: 90, notMeasured: [], tenantsUsingByModule: { financeiro: 2 }, tenantsUsingBySource: {}, tenantsLosingUsedModules: 1, lossesInUseByModule: { financeiro: 1 }, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {}, byPlan: {
+      FREE: { tenantsLosingUsedModules: 1, lossesInUseByModule: { financeiro: 1 }, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {} },
+      BUSINESS: { tenantsLosingUsedModules: 0, lossesInUseByModule: {}, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {} },
+    } },
+    featureAccess: { basis: 'projected_composition', features: [], tenantsWithDeniedFeatures: 2, deniedByFeature: { 'finance.charges': 2 }, byPlan: {
+      FREE: { tenants: 2, tenantsWithDeniedFeatures: 2, deniedByFeature: { 'finance.charges': 2 } },
+      BUSINESS: { tenants: 1, tenantsWithDeniedFeatures: 0, deniedByFeature: {} },
+    } },
     demo: { scope: 'DEMO_BOOTSTRAP', organizations: 1, reusable: 1, items: [{ orgId: 'o1' }] },
   })
 
@@ -223,6 +229,47 @@ describe('Lote I: validação do relatório O1', () => {
     const usage = base()
     usage.usage.lossesInUseByModule = { financeiro: 5 }
     expect(validateImpactReport(usage).valid).toBe(false)
+  })
+
+  // Codex #1339 (2ª revisão): os totais de uso não podem divergir do recorte por plano.
+  it('reconcilia o uso (D4) e o acesso a funcionalidades com o recorte por plano', () => {
+    const hidden = base()
+    hidden.usage.tenantsLosingUsedModules = 0
+    hidden.usage.lossesInUseByModule = {} as never
+    const result = validateImpactReport(hidden)
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain('usage.tenantsLosingUsedModules difere da soma por plano')
+    expect(result.errors).toContain('usage.lossesInUseByModule.financeiro difere da soma por plano')
+    expect(result.warnings.join(' ')).toMatch(/1 organização\(ões\) perderiam módulos em uso/)
+    const overPlan = base()
+    overPlan.usage.byPlan.FREE.lossesInUseByModule = { financeiro: 1, whatsapp: 2 } as never
+    overPlan.usage.lossesInUseByModule = { financeiro: 1, whatsapp: 2 } as never
+    expect(validateImpactReport(overPlan).errors).toContain('usage.byPlan.FREE.lossesInUseByModule.whatsapp maior que byPlan.FREE.lossesByModule.whatsapp')
+    const denied = base()
+    denied.featureAccess.byPlan.BUSINESS.tenantsWithDeniedFeatures = 1
+    expect(validateImpactReport(denied).errors).toContain('featureAccess.tenantsWithDeniedFeatures difere da soma por plano')
+  })
+
+  // Codex #1339 (2ª revisão): com `--tenants`, o resumo é recalculado da lista de organizações.
+  it('reconcilia a lista de organizações com o resumo por plano e módulo', () => {
+    const tenants = () => [
+      { orgId: 'o1', plan: 'FREE', policy: 'MODULAR_ENFORCED', projectedLosses: ['financeiro', 'whatsapp'], lossesInUse: ['financeiro'] },
+      { orgId: 'o2', plan: 'FREE', policy: 'MODULAR_ENFORCED', projectedLosses: ['financeiro'] },
+      { orgId: 'o3', plan: 'BUSINESS', policy: 'LEGACY_FULL_ACCESS', projectedLosses: [] },
+    ]
+    expect(validateImpactReport({ ...base(), tenants: tenants() }).errors).toEqual([])
+
+    const zero = { ...base(), tenantCount: 1, tenantsWithProjectedLosses: 0, lossesByModule: {}, byPlan: { FREE: { tenants: 1, withLosses: 0, lossesByModule: {} } }, usage: undefined, featureAccess: undefined,
+      tenants: [{ orgId: 'o1', plan: 'FREE', policy: 'MODULAR_ENFORCED', projectedLosses: ['financeiro', 'unknown_module'] }] }
+    const errors = validateImpactReport(zero).errors
+    expect(errors).toContain('tenants[0]: módulo desconhecido em projectedLosses: unknown_module')
+    expect(errors).toContain('tenantsWithProjectedLosses difere da lista de organizações')
+    expect(errors).toContain('byPlan.FREE difere da lista de organizações')
+    expect(errors).toContain('byPlan.FREE.lossesByModule.financeiro difere da lista de organizações')
+
+    const wrongUse = tenants()
+    wrongUse[2].lossesInUse = ['agenda'] as never
+    expect(validateImpactReport({ ...base(), tenants: wrongUse }).errors).toContain('tenants[2]: lossesInUse inclui agenda fora de projectedLosses')
   })
 
   it('recusa dados pessoais em qualquer seção', () => {

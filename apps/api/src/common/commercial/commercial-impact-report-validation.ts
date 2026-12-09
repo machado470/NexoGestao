@@ -58,6 +58,54 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   const check = (condition: unknown, message: string) => {
     if (!condition) errors.push(message)
   }
+  /** Total == soma das partes para cada chave da união; `bound` (quando há) limita cada chave e exige id de módulo conhecido. */
+  const reconcileCounts = (label: string, total: unknown, parts: unknown[], bound: Counts | null) => {
+    const aggregate = (total ?? {}) as Counts
+    check(isCounts(aggregate) && parts.every((p) => p === undefined || isCounts(p)), `${label} inválido`)
+    const items = parts.map((p) => (p ?? {}) as Counts)
+    for (const id of new Set([...Object.keys(aggregate), ...items.flatMap((p) => Object.keys(p))])) {
+      const count = aggregate[id] ?? 0
+      check(count === sum(items, id), `${label}.${id} difere da soma por plano`)
+      if (bound) {
+        check(moduleIds.has(id), `módulo desconhecido em ${label}: ${id}`)
+        check(count <= (bound[id] ?? 0), `${label}.${id} maior que lossesByModule.${id}`)
+      }
+    }
+  }
+  /** Recalcula plano/módulo a partir da lista de organizações e compara com o resumo declarado. */
+  const reconcileTenants = (tenants: any[]) => {
+    check(tenants.length === tenantCount, 'lista de organizações difere de tenantCount')
+    const derived: Record<string, { tenants: number; withLosses: number; lossesByModule: Counts }> = {}
+    let withLossesTotal = 0
+    tenants.forEach((tenant, i) => {
+      const losses: unknown = tenant?.projectedLosses
+      const plan = String(tenant?.plan)
+      check(typeof tenant?.orgId === 'string' && tenant.orgId.length > 0, `tenants[${i}]: orgId ausente`)
+      check((PLAN_CODES as readonly string[]).includes(plan), `tenants[${i}]: plano desconhecido: ${plan}`)
+      if (!Array.isArray(losses)) return void check(false, `tenants[${i}]: projectedLosses inválido`)
+      check(new Set(losses).size === losses.length, `tenants[${i}]: projectedLosses com módulo repetido`)
+      for (const id of losses) check(moduleIds.has(String(id)), `tenants[${i}]: módulo desconhecido em projectedLosses: ${id}`)
+      for (const key of ['lossesInUse', 'lossesInDormantUse'] as const) {
+        for (const id of (tenant?.[key] ?? []) as unknown[]) check(losses.includes(id), `tenants[${i}]: ${key} inclui ${id} fora de projectedLosses`)
+      }
+      const into = (derived[plan] ??= { tenants: 0, withLosses: 0, lossesByModule: {} })
+      into.tenants += 1
+      if (losses.length) {
+        into.withLosses += 1
+        withLossesTotal += 1
+      }
+      for (const id of losses) into.lossesByModule[String(id)] = (into.lossesByModule[String(id)] ?? 0) + 1
+    })
+    check(withLossesTotal === r.tenantsWithProjectedLosses, 'tenantsWithProjectedLosses difere da lista de organizações')
+    for (const code of new Set([...Object.keys(derived), ...Object.keys(byPlan)])) {
+      const fromList = derived[code] ?? { tenants: 0, withLosses: 0, lossesByModule: {} }
+      const declared = byPlan[code] ?? { tenants: 0, withLosses: 0, lossesByModule: {} }
+      check(fromList.tenants === declared.tenants && fromList.withLosses === declared.withLosses, `byPlan.${code} difere da lista de organizações`)
+      for (const id of new Set([...Object.keys(fromList.lossesByModule), ...Object.keys(declared.lossesByModule ?? {})])) {
+        check((fromList.lossesByModule[id] ?? 0) === (declared.lossesByModule?.[id] ?? 0), `byPlan.${code}.lossesByModule.${id} difere da lista de organizações`)
+      }
+    }
+  }
 
   // 1. Garantias de execução.
   check(r.readOnly === true, 'readOnly diferente de true: o relatório não comprova a transação somente leitura')
@@ -93,29 +141,57 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
     check(count <= (r.tenantsWithProjectedLosses ?? 0), `lossesByModule.${id} maior que tenantsWithProjectedLosses`)
   }
 
-  // 4. R6: uso e funcionalidades.
+  // 4. R6: uso e funcionalidades. Cada total é reconciliado com o recorte por plano: um total zerado não
+  // pode esconder organizações que perderiam módulos em uso só porque o detalhe por plano diverge.
   if (r.usage) {
     const usage = r.usage
     check(usage.windowDays === 90, 'usage.windowDays diferente de 90')
-    check(usage.tenantsLosingUsedModules <= (r.tenantsWithProjectedLosses ?? 0), 'usage.tenantsLosingUsedModules maior que organizações com perdas')
-    for (const [id, count] of Object.entries((usage.lossesInUseByModule ?? {}) as Counts)) {
-      check(count <= (lossesByModule[id] ?? 0), `usage.lossesInUseByModule.${id} maior que lossesByModule.${id}`)
+    const usagePlans = (usage.byPlan ?? {}) as Record<string, Record<string, any>>
+    check(usagePlans && typeof usagePlans === 'object' && !Array.isArray(usagePlans), 'usage.byPlan inválido')
+    for (const [code, plan] of Object.entries(usagePlans)) {
+      check(code in byPlan, `usage.byPlan.${code} sem plano correspondente em byPlan`)
+      check((plan?.tenantsLosingUsedModules ?? 0) <= (byPlan[code]?.withLosses ?? 0), `usage.byPlan.${code}: tenantsLosingUsedModules maior que withLosses`)
+      for (const [id, count] of Object.entries((plan?.lossesInUseByModule ?? {}) as Counts)) {
+        check(count <= (byPlan[code]?.lossesByModule?.[id] ?? 0), `usage.byPlan.${code}.lossesInUseByModule.${id} maior que byPlan.${code}.lossesByModule.${id}`)
+      }
     }
+    const parts = Object.values(usagePlans)
+    for (const key of ['tenantsLosingUsedModules', 'tenantsLosingDormantModules'] as const) {
+      check(Number.isInteger(usage[key]) && usage[key] >= 0, `usage.${key} inválido`)
+      check(usage[key] === parts.reduce((t, p) => t + (p?.[key] ?? 0), 0), `usage.${key} difere da soma por plano`)
+    }
+    for (const key of ['lossesInUseByModule', 'lossesInDormantUseByModule'] as const) {
+      reconcileCounts(`usage.${key}`, usage[key], parts.map((p) => p?.[key]), lossesByModule)
+    }
+    check(usage.tenantsLosingUsedModules <= (r.tenantsWithProjectedLosses ?? 0), 'usage.tenantsLosingUsedModules maior que organizações com perdas')
     for (const [id, count] of Object.entries((usage.tenantsUsingByModule ?? {}) as Counts)) {
       check(moduleIds.has(id), `módulo desconhecido em usage: ${id}`)
       check(count <= tenantCount, `usage.tenantsUsingByModule.${id} maior que tenantCount`)
     }
-    if (usage.tenantsLosingUsedModules > 0) warnings.push(`${usage.tenantsLosingUsedModules} organização(ões) perderiam módulos em uso: decisão D4 antes de qualquer restrição`)
+    const losingUsed = Math.max(Number(usage.tenantsLosingUsedModules) || 0, parts.reduce((t, p) => t + (p?.tenantsLosingUsedModules ?? 0), 0))
+    if (losingUsed > 0) warnings.push(`${losingUsed} organização(ões) perderiam módulos em uso: decisão D4 antes de qualquer restrição`)
   }
   if (r.featureAccess) {
-    check(r.featureAccess.basis === 'projected_composition', 'featureAccess.basis inesperado')
-    check(r.featureAccess.tenantsWithDeniedFeatures <= tenantCount, 'featureAccess.tenantsWithDeniedFeatures maior que tenantCount')
+    const access = r.featureAccess
+    check(access.basis === 'projected_composition', 'featureAccess.basis inesperado')
+    check(access.tenantsWithDeniedFeatures <= tenantCount, 'featureAccess.tenantsWithDeniedFeatures maior que tenantCount')
+    const parts = Object.values((access.byPlan ?? {}) as Record<string, Record<string, any>>)
+    check(access.tenantsWithDeniedFeatures === parts.reduce((t, p) => t + (p?.tenantsWithDeniedFeatures ?? 0), 0), 'featureAccess.tenantsWithDeniedFeatures difere da soma por plano')
+    for (const [code, plan] of Object.entries((access.byPlan ?? {}) as Record<string, Record<string, any>>)) {
+      check(code in byPlan, `featureAccess.byPlan.${code} sem plano correspondente em byPlan`)
+      check((plan?.tenantsWithDeniedFeatures ?? 0) <= (plan?.tenants ?? 0), `featureAccess.byPlan.${code}: tenantsWithDeniedFeatures maior que tenants`)
+    }
+    reconcileCounts('featureAccess.deniedByFeature', access.deniedByFeature, parts.map((p) => p?.deniedByFeature), null)
   }
   if (r.demo) {
     check(Number.isInteger(r.demo.organizations) && r.demo.reusable <= r.demo.organizations, 'demo: contagens inválidas')
     check(Array.isArray(r.demo.items) && r.demo.items.length === r.demo.organizations, 'demo: items difere de organizations')
   }
-  if (Array.isArray(r.tenants)) check(r.tenants.length === tenantCount, 'lista de organizações difere de tenantCount')
+  // Com `--tenants`, o resumo é recalculado a partir da lista: o detalhe por organização não pode contradizer os totais.
+  if (r.tenants !== undefined) {
+    check(Array.isArray(r.tenants), 'tenants deve ser uma lista')
+    if (Array.isArray(r.tenants)) reconcileTenants(r.tenants)
+  }
 
   // 5. Sem dados pessoais.
   for (const path of personalDataPaths(report)) errors.push(`dado pessoal no relatório: ${path}`)
