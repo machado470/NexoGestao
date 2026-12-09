@@ -50,7 +50,9 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
    - A `modular-v2` continua em vigor até uma publicação autorizada. O isolamento do fallback (P2 da #1322) garante que o `DRAFT` não vira a versão em vigor.
 2. **Web, PR pequena de testes de regressão, sem mudança de comportamento:**
    - `commercial-navigation`: com o catálogo v3, `describeNavigationRoute('/executive-dashboard')` devolve `core`;
-   - invariante nova: **o destino pós-login e o atalho do logotipo nunca podem ser rotas de módulo**. O teste lê os destinos em `App.tsx`, `AuthContext.tsx` e `MainLayout.tsx` e falha se algum deles cair num `includes` de módulo do catálogo em `DRAFT` ou em vigor;
+   - invariante nova: **o destino pós-login e o atalho do logotipo nunca podem ser rotas de módulo**. O teste lê os destinos em `App.tsx`, `AuthContext.tsx` e `MainLayout.tsx` e falha se algum deles cair num `includes` de módulo **do catálogo v3**;
+   - **escopo durante a transição:** a invariante verifica só a v3. A `modular-v2`, ainda em vigor, inclui `/executive-dashboard` em Inteligência empresarial e não deve ser alterada: é a versão em vigor, e as versões do catálogo são imutáveis (só a próxima versão muda). Exigir a invariante também sobre o catálogo em vigor tornaria a PR vermelha sem antecipar a publicação;
+   - a verificação do catálogo **em vigor** só entra junto com a publicação autorizada da v3 (ou de versão posterior), na mesma PR ou operação que a torna efetiva;
    - `/dashboard` continua como apelido de `/executive-dashboard` (`LegacyAliasRoute`).
 3. **API:** nada muda. `/dashboard/*` e `/analytics/*` já são Core, e A8 fica coerente.
 
@@ -64,7 +66,7 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 | Item | Prova |
 |---|---|
 | Classificação web | `/executive-dashboard` é `core` com o catálogo v3; `/commercial-insights` continua em `inteligencia_empresarial`. |
-| Invariante do destino inicial | Teste falha se o destino pós-login ou o atalho do logotipo pertencer a algum `includes` de módulo. |
+| Invariante do destino inicial | Teste falha se o destino pós-login ou o atalho do logotipo pertencer a algum `includes` de módulo **do catálogo v3**. A extensão ao catálogo em vigor entra só com a publicação autorizada. |
 | Sem mudança de comportamento | Testes de rota do `App.tsx` iguais. Contrato de rotas do BFF igual. Suítes, typecheck e build verdes. |
 | Catálogo | `validateCommercialCatalog` sem erros. Diferença de preços igual a zero. A v3 continua `DRAFT`. |
 | API | Nenhum arquivo da API muda; fotografia do §35 inalterada. |
@@ -72,7 +74,7 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 **Critérios de aceitação:**
 1. Nenhuma tela nova.
 2. Nenhuma mudança visível para usuários atuais.
-3. A tela inicial é Core em qualquer plano.
+3. A tela inicial é Core em qualquer plano no catálogo v3. No catálogo em vigor, isso passa a valer quando a v3 for publicada, com autorização.
 4. Nenhuma flag comercial ligada.
 5. A aprovação da DB-1 (com a escolha da alternativa) está registrada no Plano Mestre §12.5 antes do merge.
 
