@@ -112,7 +112,13 @@ describeRealIntegration('Política herdada nas mudanças de plano (Lote F) / Pos
     const history = await snapshots(fresh)
     expect(history.map((s) => s.reason)).toEqual(['SUBSCRIPTION_CREATED', 'PLAN_CHANGED', 'PLAN_CHANGED'])
     expect(history.map((s) => s.planId)).toEqual([plans.FREE, plans.PRO, plans.STARTER])
-    expect(new Set(history.map((s) => s.capturedAt.getTime())).size).toBe(3)
+    // `clock_timestamp()` grava microssegundos; `Date` trunca em milissegundos e duas trocas na mesma
+    // transação podem cair no mesmo milissegundo. Compara o valor do banco, em microssegundos.
+    const micros = await prisma.$queryRaw<Array<{ us: string }>>`
+      SELECT (extract(epoch FROM "capturedAt") * 1000000)::bigint::text AS us
+      FROM "SubscriptionCommercialSnapshot" WHERE "orgId" = ${fresh} ORDER BY "capturedAt" ASC`
+    expect(micros).toHaveLength(3)
+    expect(new Set(micros.map((row) => row.us)).size).toBe(3)
   })
 
   it('mudança sem troca de plano não grava snapshot; snapshots continuam imutáveis', async () => {
