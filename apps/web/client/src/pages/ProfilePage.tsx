@@ -30,6 +30,7 @@ import {
   normalizeObjectPayload,
 } from "@/lib/query-helpers";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 
 type SessionProfile = {
   id?: string | null;
@@ -103,8 +104,10 @@ export default function ProfilePage() {
     enabled: isAuthenticated,
     retry: false,
   });
+  // Lote G: o resumo operacional da pessoa é da Gestão de equipe; sem o módulo, o perfil segue sem ele.
+  const teamAvailable = useModuleAvailable("gestao_equipe");
   const operationalQuery = trpc.people.operationalSummary.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && teamAvailable,
     retry: false,
   });
 
@@ -126,7 +129,7 @@ export default function ProfilePage() {
   const accountStatus = profile?.active ?? profile?.person?.active;
 
   const refresh = () => {
-    void Promise.all([meQuery.refetch(), operationalQuery.refetch()]);
+    void Promise.all([meQuery.refetch(), ...(teamAvailable ? [operationalQuery.refetch()] : [])]);
   };
 
   return (
@@ -248,7 +251,14 @@ export default function ProfilePage() {
         title="Contexto operacional oficial"
         subtitle="Resumo da sua atividade e orientação para a próxima ação."
       >
-        {operationalQuery.isLoading ? (
+        {!teamAvailable ? (
+          <AppAlert>
+            <AppAlertTitle>Contexto operacional no módulo Gestão de equipe</AppAlertTitle>
+            <AppAlertDescription>
+              Sua identidade e seus dados de acesso continuam disponíveis.
+            </AppAlertDescription>
+          </AppAlert>
+        ) : operationalQuery.isLoading ? (
           <AppPageLoadingState
             title="Carregando contexto operacional"
             description="Consultando o resumo oficial de People."

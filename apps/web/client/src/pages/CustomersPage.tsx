@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import CreateCustomerModal from "@/components/CreateCustomerModal";
 import EditCustomerModal from "@/components/EditCustomerModal";
 import { CreateAppointmentModal } from "@/components/CreateAppointmentModal";
@@ -446,11 +447,15 @@ export default function CustomersPage() {
   const { isAuthenticated, role } = useAuth();
   const canCreateCustomer = Boolean(role && can(role, "customers:create"));
   const canEditCustomer = Boolean(role && can(role, "customers:update"));
+  // Lote G: clientes são Core; agendamentos, OS e cobranças do cliente são da Gestão de serviços.
+  // Sem o módulo, o cadastro e a ficha do cliente continuam e essas seções ficam indisponíveis.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
   const canCreateAppointment = Boolean(
     role && can(role, "appointments:create")
-  );
-  const canCreateOrder = Boolean(role && can(role, "orders:create"));
+  ) && servicesAvailable;
+  const canCreateOrder = Boolean(role && can(role, "orders:create")) && servicesAvailable;
   const canReadFinance = Boolean(role && can(role, "finance:read"));
+  const canReadCharges = canReadFinance && servicesAvailable;
   const [searchTerm, setSearchTerm] = useOperationalMemoryState(
     "nexo.customers.search.v2",
     ""
@@ -506,15 +511,15 @@ export default function CustomersPage() {
     });
   const appointmentsQuery = trpc.appointments.page.useQuery(
     { page: 1, limit: 200 },
-    { enabled: isAuthenticated, ...transientReadOptions }
+    { enabled: isAuthenticated && servicesAvailable, ...transientReadOptions }
   );
   const serviceOrdersQuery = trpc.serviceOrders.page.useQuery(
     { page: 1, limit: 100 },
-    { enabled: isAuthenticated, ...transientReadOptions }
+    { enabled: isAuthenticated && servicesAvailable, ...transientReadOptions }
   );
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { enabled: isAuthenticated && canReadFinance, ...transientReadOptions }
+    { enabled: isAuthenticated && canReadCharges, ...transientReadOptions }
   );
   const peopleQuery = trpc.people.assignees.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -645,9 +650,9 @@ export default function CustomersPage() {
   const hasIncompleteOperationalData =
     customers.length > 0 &&
     (unavailableAuxiliaryData.length > 0 || pendingAuxiliaryData.length > 0);
-  const isChargesUnavailable = !canReadFinance || Boolean(chargesQuery.error) || (chargesQuery.data?.pagination.total ?? 0) > charges.length;
-  const isServiceOrdersUnavailable = Boolean(serviceOrdersQuery.error) || (serviceOrdersQuery.data?.meta.total ?? 0) > serviceOrders.length;
-  const isAppointmentsUnavailable = Boolean(appointmentsQuery.error) || (appointmentsQuery.data?.meta.total ?? 0) > appointments.length;
+  const isChargesUnavailable = !canReadCharges || Boolean(chargesQuery.error) || (chargesQuery.data?.pagination.total ?? 0) > charges.length;
+  const isServiceOrdersUnavailable = !servicesAvailable || Boolean(serviceOrdersQuery.error) || (serviceOrdersQuery.data?.meta.total ?? 0) > serviceOrders.length;
+  const isAppointmentsUnavailable = !servicesAvailable || Boolean(appointmentsQuery.error) || (appointmentsQuery.data?.meta.total ?? 0) > appointments.length;
   const paginatedProfiles = filteredProfiles;
 
   const selectedProfile = filteredProfiles.find(
@@ -1983,9 +1988,11 @@ export default function CustomersPage() {
         onCreated={async created => {
           setCreateOpen(false);
           await customersQuery.refetch();
-          await appointmentsQuery.refetch();
-          await serviceOrdersQuery.refetch();
-          if (canReadFinance) await chargesQuery.refetch();
+          if (servicesAvailable) {
+            await appointmentsQuery.refetch();
+            await serviceOrdersQuery.refetch();
+          }
+          if (canReadCharges) await chargesQuery.refetch();
           if (created?.id) {
             setActiveCustomerId(created.id);
             setMobileDetailsOpen(true);

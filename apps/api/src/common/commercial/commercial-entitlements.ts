@@ -33,6 +33,55 @@ export const LEGACY_FULL_ACCESS = 'LEGACY_FULL_ACCESS'
 /** Política vigente quando a assinatura ainda não tem snapshot (ex.: criada antes do MOD-02b em ambiente sem a migração). */
 export const DEFAULT_ENTITLEMENT_POLICY = { key: LEGACY_FULL_ACCESS, migrationKey: 'MOD-02b/2026-12-07' } as const
 
+/**
+ * Lote G — políticas de acesso conhecidas e ativação gradual do MOD-03b (nada ativo).
+ *
+ * - `LEGACY_FULL_ACCESS`: **cliente legado protegido.** Nunca recebe restrição por módulo, em
+ *   nenhum estágio. É a política de todos os clientes hoje e o destino de todo rollback.
+ * - `MODULAR_ENFORCED`: a organização aceitou a cobrança modular. Só recebe restrição quando o
+ *   estágio global for `enforce`; em `shadow`, as recusas são apenas calculadas e registradas.
+ *
+ * A troca de política de uma organização é feita pela função do banco
+ * `commercial_append_policy_snapshot` (migração 20261223090000), que só aceita estas chaves.
+ * O teste confere que as duas listas são iguais.
+ */
+export const MODULAR_ENFORCED = 'MODULAR_ENFORCED'
+export const COMMERCIAL_ENTITLEMENT_POLICIES = {
+  [LEGACY_FULL_ACCESS]: { enforceable: false, description: 'Cliente legado: acesso integral preservado (D4).' },
+  [MODULAR_ENFORCED]: { enforceable: true, description: 'Cobrança modular aceita: direitos pelo plano e pelos módulos contratados.' },
+} as const satisfies Record<string, { enforceable: boolean; description: string }>
+
+export type CommercialEnforcementStage = 'off' | 'shadow' | 'enforce'
+
+/**
+ * Estágio global da ativação. `off` até a validação do O1 e a autorização do proprietário.
+ * Ordem prevista: `off` → `shadow` (só registra) → `enforce` (só para `MODULAR_ENFORCED`).
+ * Rollback global: voltar a `off`. Rollback de uma organização: política `LEGACY_FULL_ACCESS`.
+ */
+export const COMMERCIAL_ENFORCEMENT_STAGE: CommercialEnforcementStage = 'off'
+
+export type CommercialEnforcementMode =
+  | { mode: 'off'; reason: 'stage_off' | 'legacy_protected' | 'unknown_policy' }
+  | { mode: 'shadow'; reason: 'stage_shadow' }
+  | { mode: 'enforce'; reason: 'stage_enforce' }
+
+/**
+ * Como a guarda futura (MOD-03b) trataria uma organização. Função pura e sem uso em execução.
+ * Falha segura para o cliente: política desconhecida ou legado nunca são restringidos.
+ */
+export function commercialEnforcementMode(
+  policyKey: string | null | undefined,
+  stage: CommercialEnforcementStage = COMMERCIAL_ENFORCEMENT_STAGE,
+): CommercialEnforcementMode {
+  if (stage === 'off') return { mode: 'off', reason: 'stage_off' }
+  // Só chaves próprias do registro (nunca `constructor`, `__proto__` ou outra herdada do protótipo).
+  const known = typeof policyKey === 'string' && Object.prototype.hasOwnProperty.call(COMMERCIAL_ENTITLEMENT_POLICIES, policyKey)
+  const policy = known ? (COMMERCIAL_ENTITLEMENT_POLICIES as Record<string, { enforceable: boolean }>)[policyKey] : undefined
+  if (!policy) return { mode: 'off', reason: 'unknown_policy' }
+  if (!policy.enforceable) return { mode: 'off', reason: 'legacy_protected' }
+  return stage === 'shadow' ? { mode: 'shadow', reason: 'stage_shadow' } : { mode: 'enforce', reason: 'stage_enforce' }
+}
+
 export const MODULE_OVERRIDE_PREFIX = 'module:'
 
 export type CommercialArea = 'core' | CommercialModuleId
@@ -231,7 +280,7 @@ export function resolveEntitlements(input: EntitlementInput): ResolvedEntitlemen
   const now = input.now ?? new Date()
   const policy = input.policy ?? { ...DEFAULT_ENTITLEMENT_POLICY, source: 'default' as const, capturedAt: null }
   // Política desconhecida: preserva acesso (falha segura para o cliente, nunca bloqueio inesperado).
-  const supported = policy.key === LEGACY_FULL_ACCESS
+  const supported = Object.prototype.hasOwnProperty.call(COMMERCIAL_ENTITLEMENT_POLICIES, policy.key)
   const overrides = moduleOverrides(input.overrides)
   const byId = new Map(input.catalog.modules.map((module) => [module.id, module]))
 
