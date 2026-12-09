@@ -343,3 +343,14 @@ Parte da `main` `9d7543f`: os quatro workflows verdes, homologação com web e a
 
 **Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-2, I-3, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
 
+
+## 14. Lote K (09/12/2026): etapa I-2 — pontos assíncronos ligados com estágio `off`
+
+Parte da `main` `eb04df5`: os quatro workflows verdes, homologação com web e api em `SUCCESS` em `eb04df52`, sem migrações pendentes, health, readiness e liveness ok; produção em `e84109a`. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **I-2:** `CommercialAsyncGate` no `CommercialModule` (um só registrador para HTTP e assíncronos); pontos em `WhatsAppService.enqueueMessage`, `FinancialReportScheduleService.enqueueDue` (e alertas do monitor) e `EnforcementJob.run`; recusa automática sem exceção, 403 só no envio manual; testes unitário, estático e de integração na aplicação completa. | Segunda etapa autorizada da integração gradual, sem efeito em `off`; fecha as lacunas do relatório agendado e do motor de governança. |
+| 2 | Documentação: ativação gradual (§4 e §8), modo sombra (§7.1 e §7.4), Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-3, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.

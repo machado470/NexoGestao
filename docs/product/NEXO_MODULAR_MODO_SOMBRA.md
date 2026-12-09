@@ -90,7 +90,7 @@ Além dos números, para avançar da etapa 2 para a 3 (`NEXO_MODULAR_ATIVACAO_GR
 
 **Decisão registrada:** mensagens já enfileiradas antes de uma restrição são entregues (o ponto é a admissão, não o despacho). Isso evita perder mensagens em trânsito num downgrade ou num rollback.
 
-Os pontos usam `commercialAsyncDecision`, a **mesma** decisão da guarda HTTP (`decideRequiredModules`). Nenhum deles está ligado: os serviços não chamam a decisão neste lote.
+Os pontos usam `commercialAsyncDecision`, a **mesma** decisão da guarda HTTP (`decideRequiredModules`). Nenhum deles está ligado: os serviços não chamam a decisão neste lote. **Lote K (I-2):** os três pontos foram ligados pela `CommercialAsyncGate`, com estágio `off` (seguem sem consulta); ver `NEXO_MODULAR_ATIVACAO_GRADUAL.md` §8.
 
 ### 7.2 Ensaio HTTP da integração (só no teste)
 
@@ -116,9 +116,9 @@ A auditoria web cobre todas as rotas do `App.tsx` com essa regra: off e sombra n
 
 | Passo | Mudança | Efeito com estágio `off` | Rollback |
 |---|---|---|---|
-| I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` e `CommercialShadowRecorder` no `AppModule` — **feito no Lote J** | Nenhum: a guarda segue direto, sem ler direitos (provado na aplicação completa) | Remover as três linhas do `AppModule` |
-| I-2 | Chamar `commercialAsyncDecision` nos três pontos assíncronos | Nenhum: a decisão não lê direitos | Remover a chamada |
+| I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` — **feito no Lote J** | Nenhum: a guarda segue direto, sem ler direitos (provado na aplicação completa) | Remover as duas linhas do `AppModule` (o registrador vem do `CommercialModule` desde o Lote K) |
+| I-2 | Chamar a decisão nos três pontos assíncronos — **feito no Lote K** (`CommercialAsyncGate`) | Nenhum: em `off` a porta segue sem ler direitos nem registrar (provado na aplicação completa) | Remover a porta dos `providers` do `CommercialModule` ou as três chamadas (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §4) |
 | I-3 | `forTenant` passa a usar `tenantEnforcementView` | Nenhum: saída idêntica | Reverter |
 | I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) | Registro; nenhuma resposta muda | Estágio `off` |
 
-O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. I-2, I-3 e I-4 não foram iniciados.
+O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. I-3 e I-4 não foram iniciados.
