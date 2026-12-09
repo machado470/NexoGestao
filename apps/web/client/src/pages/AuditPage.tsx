@@ -33,6 +33,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 
 export const AUDIT_PAGE_SIZE = 25;
 
@@ -154,7 +155,10 @@ export default function AuditPage() {
     { from: filters.from, to: filters.to },
     { enabled: canLoadAudit, ...transientReadOptions },
   );
-  const actorsQuery = trpc.people.list.useQuery(undefined, { enabled: canLoadAudit, ...transientReadOptions });
+  // Lote G: a auditoria é Core; os nomes da equipe vêm da Gestão de equipe. Sem o módulo, os autores
+  // continuam identificados pelo resumo e pelos próprios eventos.
+  const teamAvailable = useModuleAvailable("gestao_equipe");
+  const actorsQuery = trpc.people.list.useQuery(undefined, { enabled: canLoadAudit && teamAvailable, ...transientReadOptions });
   const listLoading = listQuery.isLoading || (listQuery.isFetching && listQuery.isError);
   const listFailed = listQuery.isError && !listQuery.isFetching;
   const summaryFailed = summaryQuery.isError && !summaryQuery.isFetching;

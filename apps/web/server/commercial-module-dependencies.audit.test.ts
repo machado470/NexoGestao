@@ -27,6 +27,7 @@ import {
   trpcUsageFrom,
 } from "./__contract__/commercialModuleAudit";
 import { analyzeContract, loadRepositorySources } from "./__contract__/routeContract";
+import { findRouteModule } from "../client/src/lib/commercial-navigation";
 
 type Treatment = "degradar" | "declarar_requires" | "decidir";
 
@@ -218,5 +219,98 @@ describe("auditoria das dependências entre módulos (Lotes E e F)", () => {
       "FREE: gestao_servicos /service-orders → estoque_produtos (degradada)",
       "FREE: gestao_servicos /service-orders → gestao_equipe (degradada)",
     ]);
+  });
+});
+
+/**
+ * Lote G — telas do Nexo Core e o layout comum.
+ *
+ * O Core está em todo plano, inclusive no personalizado sem nenhum módulo. Por isso, toda tela do
+ * Core (e o layout, presente em todas as telas) que consulte um módulo precisa degradar: pelo
+ * gate (`useModuleAvailable`) no arquivo da chamada ou na página de entrada, ou no próprio BFF
+ * quando o procedimento junta Core e módulo (lista abaixo, conferida no código do roteador).
+ */
+const BFF_DEGRADED: ReadonlyArray<{ procedure: string; target: string; router: string; proof: string }> = [
+  {
+    procedure: "globalSearch.search", target: "gestao_servicos", router: "global-search.ts",
+    proof: 'if (error instanceof TRPCError && error.code === "FORBIDDEN") return [];',
+  },
+];
+
+function computeCoreEdges() {
+  const report = analyzeContract(loadRepositorySources());
+  const keys = appRouterKeys(readFileSync(path.join(WEB_ROOT, "server", "routers.ts"), "utf8"));
+  const owners: Array<{ owner: string; area: string }> = [];
+  for (const call of report.calls) {
+    if (!call.path) continue;
+    const owner = bffOwner(call.fn, keys);
+    if (owner) owners.push({ owner, area: classifyRoutePath(call.path.split("?")[0]) ?? "nao_classificada" });
+  }
+  const pages = routePages(readFileSync(path.join(WEB_ROOT, "client", "src", "App.tsx"), "utf8"));
+  const catalog = getCommercialCatalogV3Draft();
+  const modules = catalog.modules.map(m => ({
+    id: m.id, name: m.name, availability: m.availability, routes: m.includes.filter(item => item.startsWith("/")),
+    granted: true, roleAllowed: true, allowed: true,
+  }));
+  const entries: Array<{ route: string; entry: string; exportName: string | null }> = [
+    { route: "(layout)", entry: path.join(WEB_ROOT, "client", "src", "components", "MainLayout.tsx"), exportName: null },
+  ];
+  for (const [route, page] of pages) {
+    if ("alias" in page || findRouteModule(route, modules)) continue;
+    entries.push({ route, entry: pageEntryFile(page), exportName: page.exportName });
+  }
+  const edges: Array<{ route: string; target: string; procedure: string; file: string; entry: string }> = [];
+  for (const { route, entry, exportName } of entries) {
+    for (const usage of trpcUsageFrom(entry, exportName)) {
+      for (const hit of owners.filter(owner => procedureMatches(usage.procedure, owner.owner))) {
+        if (hit.area === "core") continue;
+        edges.push({ route, target: hit.area, procedure: usage.procedure, file: usage.file, entry: path.relative(path.join(WEB_ROOT, "client", "src"), entry) });
+      }
+    }
+  }
+  return { entries, edges };
+}
+
+describe("auditoria das telas do Core e do layout (Lote G)", () => {
+  const { entries, edges } = computeCoreEdges();
+
+  it("cobre as telas do Core e o layout comum", () => {
+    const routes = entries.map(entry => entry.route);
+    // "/" só redireciona ao destino inicial (DB-1a); não é tela.
+    for (const route of ["(layout)", "/customers", "/settings", "/profile", "/audit", "/timeline", "/billing"]) expect(routes).toContain(route);
+    for (const route of ["/service-orders", "/finances", "/whatsapp", "/people"]) expect(routes).not.toContain(route);
+  });
+
+  it("as chamadas do Core a módulos são exatamente as auditadas", () => {
+    const seen = [...new Set(edges.map(edge => `${edge.route} → ${edge.target}: ${edge.procedure}`))].sort();
+    expect(seen).toEqual([
+      "(layout) → gestao_servicos: globalSearch.search",
+      "/audit → gestao_equipe: people.list",
+      "/customers → gestao_equipe: people.operationalSummary",
+      "/customers → gestao_servicos: appointments.create",
+      "/customers → gestao_servicos: appointments.page",
+      "/customers → gestao_servicos: finance.charges.list",
+      "/customers → gestao_servicos: serviceOrders.create",
+      "/customers → gestao_servicos: serviceOrders.page",
+      "/profile → gestao_equipe: people.operationalSummary",
+    ]);
+  });
+
+  it("toda chamada do Core a um módulo degrada (gate no arquivo ou na página, ou no BFF)", () => {
+    const missing: string[] = [];
+    for (const edge of edges) {
+      const bff = BFF_DEGRADED.find(item => item.procedure === edge.procedure && item.target === edge.target);
+      if (bff) continue;
+      if (hasModuleGate(edge.entry, edge.target) || hasModuleGate(edge.file, edge.target)) continue;
+      missing.push(`${edge.route} → ${edge.target}: ${edge.procedure} @ ${edge.file}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("a degradação no BFF está no código do roteador", () => {
+    for (const item of BFF_DEGRADED) {
+      const source = readFileSync(path.join(WEB_ROOT, "server", "routers", item.router), "utf8");
+      expect([item.procedure, source.includes(item.proof)]).toEqual([item.procedure, true]);
+    }
   });
 });
