@@ -58,12 +58,12 @@ export class CommercialModuleInterceptor implements NestInterceptor {
     try {
       resolved = await this.entitlements.resolve(orgId)
     } catch (error) {
-      for (const route of routes) this.recorder.recordResolutionFailure({ orgId, method: this.method(route), path: route.path, error })
+      for (const route of routes) this.recorder.recordResolutionFailure({ orgId, method: this.method(route), path: route.path, error, stage: this.stage })
       return []
     }
     const decisions = routes.map((route) => {
       const decision = commercialAccessDecision(this.toRoute(route), () => resolved, this.stage)
-      this.recorder.record({ orgId, role, method: this.method(route), path: route.path, decision })
+      this.recorder.record({ orgId, role, method: this.method(route), path: route.path, decision, stage: this.stage })
       return decision
     })
     for (const decision of decisions) {
