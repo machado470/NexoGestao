@@ -1,5 +1,7 @@
 import { subscriptionAllowsDispatch } from '../common/commercial/subscription-access'
-import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common'
+import { CommercialAsyncGate, admitOrProceed } from '../common/commercial/commercial-async-gate'
+import { commercialDenialFromDecision } from '../common/commercial/commercial-access-decision'
 import {
   Prisma,
   WhatsAppContextType,
@@ -54,6 +56,8 @@ export class WhatsAppService {
     private readonly contextService?: WhatsAppContextService,
     private readonly intelligenceService?: WhatsAppIntelligenceService,
     private readonly webhookService?: WhatsAppWebhookService,
+    // Lote K (I-2): porta comercial do envio. Opcional só para serviços criados com `new` em testes.
+    @Optional() private readonly commercialGate?: CommercialAsyncGate,
   ) {}
 
   async listConversations(orgId: string, filters: any = {}) {
@@ -162,6 +166,8 @@ export class WhatsAppService {
       content,
     })
 
+    // Lote K (I-2): envio pedido por uma pessoa recebe o mesmo contrato da guarda HTTP.
+    if ('commercialSkipped' in queued && queued.commercialSkipped) throw commercialDenialFromDecision(queued.commercialSkipped)!
     return queued
   }
 
@@ -224,6 +230,18 @@ export class WhatsAppService {
       if (existing) {
         return { created: false, message: existing }
       }
+    }
+
+    // Lote K (I-2): ponto `whatsapp.outbound`, o único que cria mensagem de saída (9 origens). Depois da
+    // idempotência (um reenvio devolve a mensagem já admitida) e antes de qualquer reserva ou gravação.
+    // Estágio `off`: segue sem consulta. `enforce` + módulo ausente: nada é reservado nem gravado e o envio
+    // é pulado sem lançar, porque OS, agenda, cobrança e demonstração chamam este método depois de já terem
+    // gravado o próprio fluxo (o Core não depende do WhatsApp, Lote F) e uma fila não deve tentar de novo o
+    // que só volta com o módulo. O envio explícito (`sendManualMessage`) converte o pulo no 403 comercial.
+    const admission = await admitOrProceed(this.commercialGate, 'whatsapp.outbound', orgId)
+    if (!admission.proceed) {
+      this.tenantOps.increment(orgId, 'whatsapp_blocked')
+      return { created: false as const, message: null, commercialSkipped: admission.decision }
     }
 
     // Reject admission before persistence: a 429 must not leave a QUEUED message

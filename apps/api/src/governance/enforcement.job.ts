@@ -1,4 +1,5 @@
-import { Injectable, Inject } from '@nestjs/common'
+import { Injectable, Inject, Optional } from '@nestjs/common'
+import { CommercialAsyncGate, admitOrProceed } from '../common/commercial/commercial-async-gate'
 import { PrismaService } from '../prisma/prisma.service'
 import { EnforcementEngineService } from './enforcement-engine.service'
 import { GovernanceRunService } from './governance-run.service'
@@ -26,6 +27,10 @@ export class EnforcementJob {
 
     @Inject(GovernanceRunService)
     private readonly runService: GovernanceRunService,
+
+    // Lote K (I-2): porta comercial do motor. Opcional só para jobs criados com `new` em testes.
+    @Optional() @Inject(CommercialAsyncGate)
+    private readonly commercialGate?: CommercialAsyncGate,
   ) {}
 
   async run() {
@@ -63,6 +68,15 @@ export class EnforcementJob {
           console.log(
             `[EnforcementJob] Org ${org.id}: ignorado (debounce ${debounceSeconds}s). lastStartedAt=${recent.startedAt.toISOString()}`,
           )
+          continue
+        }
+
+        // Lote K (I-2): ponto `governanca.enforcement_run`. Sem Governança avançada (`enforce`), a
+        // organização é pulada sem abrir execução nem mudar estados; volta no próximo ciclo se o módulo
+        // voltar. `off`: segue sem consulta. A organização seguinte nunca é afetada.
+        const admission = await admitOrProceed(this.commercialGate, 'governanca.enforcement_run', org.id)
+        if (!admission.proceed) {
+          console.log(`[EnforcementJob] Org ${org.id}: ignorado (módulo governanca_avancada não contratado).`)
           continue
         }
 

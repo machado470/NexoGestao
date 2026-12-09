@@ -1621,6 +1621,8 @@ export class FinanceService {
       }),
       renderedText: text,
     })
+    // Lote K (I-2): sem o módulo WhatsApp (`enforce`), o lembrete é pulado; não é falha transitória.
+    if (result && 'commercialSkipped' in result && result.commercialSkipped) return { status: 'skipped' as const, reason: 'commercial_module' as const }
     if (!result?.message?.id) throw new ServiceUnavailableException('Não foi possível confirmar o enfileiramento do lembrete.')
     return { status: result.created ? 'queued' as const : 'duplicate' as const, messageId: result.message.id }
   }

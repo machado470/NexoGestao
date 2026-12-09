@@ -297,16 +297,15 @@ describe('MOD-03b: interceptor (guarda)', () => {
 
   // Lote J (I-1): registrada só no `AppModule`, depois do acesso do tenant; o estágio nunca é injetado.
   it('a guarda é registrada uma única vez, no AppModule, e nenhum módulo fornece o estágio', () => {
-    const own = new Set(['common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-shadow-recorder.ts', 'common/commercial/commercial-access-decision.ts'])
-    const users = sourceFiles(SRC)
-      .filter((file) => !own.has(relative(SRC, file)))
-      .filter((file) => /CommercialModuleInterceptor|COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER|CommercialShadowRecorder/.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(SRC, file))
-    expect(users).toEqual(['app.module.ts'])
-    const tokenUsers = sourceFiles(SRC)
-      .filter((file) => relative(SRC, file) !== 'common/commercial/commercial-module.interceptor.ts')
-      .filter((file) => /COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(readFileSync(file, 'utf8')))
-    expect(tokenUsers).toEqual([])
+    const files = sourceFiles(SRC).map((file) => ({ rel: relative(SRC, file), text: readFileSync(file, 'utf8') }))
+    const using = (pattern: RegExp, own: string[]) => files.filter((f) => !own.includes(f.rel) && pattern.test(f.text)).map((f) => f.rel).sort()
+    // Guarda HTTP: só o AppModule a registra (Lote J, I-1).
+    expect(using(/CommercialModuleInterceptor|COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER/, ['common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-access-decision.ts'])).toEqual(['app.module.ts'])
+    // Registrador único: fornecido pelo CommercialModule e usado pela guarda e pela porta assíncrona (Lote K, I-2).
+    expect(using(/CommercialShadowRecorder/, ['common/commercial/commercial-shadow-recorder.ts', 'common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-async-gate.ts', 'common/commercial/commercial-access-decision.ts'])).toEqual(['commercial/commercial.module.ts'])
+    // Estágio: lido só pela guarda e pela porta (token opcional, para testes); nenhum módulo o fornece.
+    expect(using(/COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/, ['common/commercial/commercial-module.interceptor.ts'])).toEqual(['common/commercial/commercial-async-gate.ts'])
+    expect(files.filter((f) => /provide:\s*COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(f.text)).map((f) => f.rel)).toEqual([])
     expect(COMMERCIAL_ENFORCEMENT_STAGE).toBe('off')
   })
 

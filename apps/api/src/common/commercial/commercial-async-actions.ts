@@ -3,7 +3,11 @@ import { CommercialAccessDecision, decideRequiredModules } from './commercial-ac
 import { COMMERCIAL_ENFORCEMENT_STAGE, CommercialArea, CommercialEnforcementStage, ResolvedEntitlements } from './commercial-entitlements'
 
 /**
- * Lote I — fluxos assíncronos e WhatsApp (MOD-03b sem rota HTTP). **Preparado, não ligado.**
+ * Lote I — fluxos assíncronos e WhatsApp (MOD-03b sem rota HTTP). **Ligado no Lote K (I-2), estágio `off`.**
+ *
+ * Os três pontos abaixo chamam `CommercialAsyncGate` (`commercial-async-gate.ts`) no lugar indicado em
+ * `at`. Em `off` a porta devolve "segue" sem consultar nada; recusa (só em `enforce`) pula o trabalho sem
+ * gravar e sem lançar nos fluxos automáticos.
  *
  * A guarda HTTP do MOD-03b só vê requisições. Agendadores (`@Cron`), filas (BullMQ `Worker`) e envios
  * disparados por outras ações não passam por ela. Este inventário classifica cada fluxo, e os

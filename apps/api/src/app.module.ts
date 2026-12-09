@@ -73,7 +73,6 @@ import {
   COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
   CommercialModuleInterceptor,
 } from './common/commercial/commercial-module.interceptor'
-import { CommercialShadowRecorder } from './common/commercial/commercial-shadow-recorder'
 import { OutboxModule } from './outbox/outbox.module'
 
 const IS_DEVELOPMENT = (process.env.NODE_ENV ?? '').toLowerCase() === 'development'
@@ -188,8 +187,8 @@ class AllowAllThrottlerGuard implements CanActivate {
     TENANT_ACCESS_INTERCEPTOR_PROVIDER,
     // Lote J (I-1): guarda comercial registrada DEPOIS do acesso do tenant e de todo o RBAC, com o
     // estágio `off` (constante `COMMERCIAL_ENFORCEMENT_STAGE`): segue direto, sem consulta nem recusa.
-    // Rollback: remover estas três linhas.
-    CommercialShadowRecorder,
+    // Rollback: remover estas duas linhas. O registrador vem do `CommercialModule` (Lote K: um só,
+    // compartilhado com os pontos assíncronos).
     CommercialModuleInterceptor,
     COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
   ],
