@@ -231,6 +231,22 @@ describe('Lote I: validação do relatório O1', () => {
     expect(validateImpactReport(usage).valid).toBe(false)
   })
 
+  // Codex #1339 (3ª revisão): negativos e frações não podem fechar as somas.
+  it('exige contagens inteiras e não negativas', () => {
+    const negative = { ...base(), tenantCount: 1, tenantsWithProjectedLosses: -1, lossesByModule: {}, byPlan: { FREE: { tenants: 1, withLosses: -1, lossesByModule: {} } }, usage: undefined, featureAccess: undefined }
+    const errors = validateImpactReport(negative).errors
+    expect(errors).toContain('tenantsWithProjectedLosses inválido ou maior que tenantCount')
+    expect(errors).toContain('FREE: tenants e withLosses devem ser inteiros não negativos')
+    const fractional = base()
+    fractional.byPlan.FREE.tenants = 2.5
+    fractional.byPlan.BUSINESS.tenants = 0.5
+    expect(validateImpactReport(fractional).errors).toContain('FREE: tenants e withLosses devem ser inteiros não negativos')
+    const usage = base()
+    usage.usage.byPlan.BUSINESS.tenantsLosingDormantModules = -1
+    usage.usage.byPlan.FREE.tenantsLosingDormantModules = 1
+    expect(validateImpactReport(usage).errors).toContain('usage.byPlan.BUSINESS: contagens devem ser inteiros não negativos')
+  })
+
   // Codex #1339 (2ª revisão): os totais de uso não podem divergir do recorte por plano.
   it('reconcilia o uso (D4) e o acesso a funcionalidades com o recorte por plano', () => {
     const hidden = base()

@@ -32,6 +32,8 @@ const PLAN_CODES = ['FREE', 'STARTER', 'PRO', 'BUSINESS'] as const
 const PERSONAL_KEYS = new Set(['name', 'email', 'phone', 'document', 'cpf', 'cnpj', 'address', 'toPhone', 'fromPhone'])
 const EMAIL = /[^\s@"]+@[^\s@"]+\.[a-z]{2,}/i
 
+/** Contagem: inteiro não negativo. Negativos e frações poderiam fechar as somas e certificar evidência impossível. */
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
 const isCounts = (value: unknown): value is Counts =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.values(value as object).every((n) => Number.isInteger(n) && (n as number) >= 0)
 
@@ -117,13 +119,14 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   // 2. Totais por organização e plano.
   const byPlan = (r.byPlan ?? {}) as Record<string, { tenants: number; withLosses: number; lossesByModule: Counts }>
   const tenantCount = Number(r.tenantCount)
-  check(Number.isInteger(tenantCount) && tenantCount >= 0, 'tenantCount inválido')
-  check(Number.isInteger(r.tenantsWithProjectedLosses) && r.tenantsWithProjectedLosses <= tenantCount, 'tenantsWithProjectedLosses inválido ou maior que tenantCount')
+  check(isCount(r.tenantCount), 'tenantCount inválido')
+  check(isCount(r.tenantsWithProjectedLosses) && r.tenantsWithProjectedLosses <= tenantCount, 'tenantsWithProjectedLosses inválido ou maior que tenantCount')
   const plans = Object.values(byPlan)
   check(plans.reduce((t, p) => t + (p?.tenants ?? 0), 0) === tenantCount, 'soma de byPlan.tenants difere de tenantCount')
   check(plans.reduce((t, p) => t + (p?.withLosses ?? 0), 0) === r.tenantsWithProjectedLosses, 'soma de byPlan.withLosses difere de tenantsWithProjectedLosses')
   for (const [code, plan] of Object.entries(byPlan)) {
     check((PLAN_CODES as readonly string[]).includes(code), `plano desconhecido: ${code}`)
+    check(isCount(plan?.tenants) && isCount(plan?.withLosses), `${code}: tenants e withLosses devem ser inteiros não negativos`)
     check(plan.withLosses <= plan.tenants, `${code}: withLosses maior que tenants`)
     check(isCounts(plan.lossesByModule), `${code}: lossesByModule inválido`)
     for (const [id, count] of Object.entries(plan.lossesByModule ?? {})) check(count <= plan.withLosses, `${code}: perdas de ${id} maiores que organizações com perdas`)
@@ -149,6 +152,7 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
     const usagePlans = (usage.byPlan ?? {}) as Record<string, Record<string, any>>
     check(usagePlans && typeof usagePlans === 'object' && !Array.isArray(usagePlans), 'usage.byPlan inválido')
     for (const [code, plan] of Object.entries(usagePlans)) {
+      check(isCount(plan?.tenantsLosingUsedModules ?? 0) && isCount(plan?.tenantsLosingDormantModules ?? 0), `usage.byPlan.${code}: contagens devem ser inteiros não negativos`)
       check(code in byPlan, `usage.byPlan.${code} sem plano correspondente em byPlan`)
       check((plan?.tenantsLosingUsedModules ?? 0) <= (byPlan[code]?.withLosses ?? 0), `usage.byPlan.${code}: tenantsLosingUsedModules maior que withLosses`)
       for (const [id, count] of Object.entries((plan?.lossesInUseByModule ?? {}) as Counts)) {
@@ -164,6 +168,7 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
       reconcileCounts(`usage.${key}`, usage[key], parts.map((p) => p?.[key]), lossesByModule)
     }
     check(usage.tenantsLosingUsedModules <= (r.tenantsWithProjectedLosses ?? 0), 'usage.tenantsLosingUsedModules maior que organizações com perdas')
+    check(isCounts(usage.tenantsUsingByModule ?? {}), 'usage.tenantsUsingByModule inválido')
     for (const [id, count] of Object.entries((usage.tenantsUsingByModule ?? {}) as Counts)) {
       check(moduleIds.has(id), `módulo desconhecido em usage: ${id}`)
       check(count <= tenantCount, `usage.tenantsUsingByModule.${id} maior que tenantCount`)
@@ -174,17 +179,19 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   if (r.featureAccess) {
     const access = r.featureAccess
     check(access.basis === 'projected_composition', 'featureAccess.basis inesperado')
-    check(access.tenantsWithDeniedFeatures <= tenantCount, 'featureAccess.tenantsWithDeniedFeatures maior que tenantCount')
+    check(isCount(access.tenantsWithDeniedFeatures) && access.tenantsWithDeniedFeatures <= tenantCount, 'featureAccess.tenantsWithDeniedFeatures maior que tenantCount')
     const parts = Object.values((access.byPlan ?? {}) as Record<string, Record<string, any>>)
     check(access.tenantsWithDeniedFeatures === parts.reduce((t, p) => t + (p?.tenantsWithDeniedFeatures ?? 0), 0), 'featureAccess.tenantsWithDeniedFeatures difere da soma por plano')
     for (const [code, plan] of Object.entries((access.byPlan ?? {}) as Record<string, Record<string, any>>)) {
       check(code in byPlan, `featureAccess.byPlan.${code} sem plano correspondente em byPlan`)
+      check(isCount(plan?.tenants) && isCount(plan?.tenantsWithDeniedFeatures), `featureAccess.byPlan.${code}: contagens devem ser inteiros não negativos`)
+      check(plan?.tenants === byPlan[code]?.tenants, `featureAccess.byPlan.${code}.tenants difere de byPlan.${code}.tenants`)
       check((plan?.tenantsWithDeniedFeatures ?? 0) <= (plan?.tenants ?? 0), `featureAccess.byPlan.${code}: tenantsWithDeniedFeatures maior que tenants`)
     }
     reconcileCounts('featureAccess.deniedByFeature', access.deniedByFeature, parts.map((p) => p?.deniedByFeature), null)
   }
   if (r.demo) {
-    check(Number.isInteger(r.demo.organizations) && r.demo.reusable <= r.demo.organizations, 'demo: contagens inválidas')
+    check(isCount(r.demo.organizations) && isCount(r.demo.reusable) && r.demo.reusable <= r.demo.organizations, 'demo: contagens inválidas')
     check(Array.isArray(r.demo.items) && r.demo.items.length === r.demo.organizations, 'demo: items difere de organizations')
   }
   // Com `--tenants`, o resumo é recalculado a partir da lista: o detalhe por organização não pode contradizer os totais.
