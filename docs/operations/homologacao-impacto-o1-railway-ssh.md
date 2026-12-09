@@ -1,7 +1,9 @@
 # Relatório de impacto D4/D5 na homologação — opção O1 (`railway ssh`, somente leitura)
 
-> **Situação (09/12/2026):** procedimento preparado, **não executado**. A execução depende de o proprietário registrar a própria chave SSH na Railway e rodar os comandos na própria máquina.
-> Em 09/12/2026 o Claude tentou rodar pela sessão na nuvem: a CLI respondeu `No SSH keys found in your SSH agent or ~/.ssh/`. Registrar uma chave na conta é mudar credenciais, o que o Claude não faz. Também não há computador do proprietário conectado à sessão. **Continua com o proprietário (seções 3 a 5).** Desde o Lote C, rode a seção 5.3 (`--usage --features`), que inclui tudo o que a 5.1 traz.
+> **Situação (09/12/2026, Lote D):** procedimento preparado, **não executado**. A execução depende de o proprietário registrar a própria chave SSH na Railway e rodar os comandos na própria máquina. **No Windows, use a seção 9 (PowerShell).**
+> Em 09/12/2026 o Claude tentou rodar pela sessão na nuvem: a CLI respondeu `No SSH keys found in your SSH agent or ~/.ssh/`. Registrar uma chave na conta é mudar credenciais, o que o Claude não faz. Também não há computador do proprietário conectado à sessão.
+> **Alternativas sem SSH investigadas no Lote D (todas exigem mudança, por isso descartadas):** endpoint administrativo HTTP (exige `PLATFORM_ADMIN_USER_IDS`, variável nova, com redeploy); proxy TCP do Postgres (o banco da homologação não tem `DATABASE_PUBLIC_URL` nem proxy: seria infraestrutura nova); `railway run` na máquina do Claude (o `DATABASE_URL` aponta para a rede interna da Railway e não é alcançável de fora); serviço temporário ou troca do comando de início (alteram serviço). **O SSH com a chave do próprio proprietário é indispensável.**
+> Rode a seção 5.3 (`--usage --features`), que inclui tudo o que a 5.1 traz. Depois do merge do Lote D e do deploy automático na homologação, acrescente `--demo` (seção 5.4) na mesma execução.
 > Nenhuma credencial, variável, serviço, volume ou banco é criado ou alterado por este procedimento. A produção não é tocada.
 > Origem: matriz D4/D5 (`docs/product/NEXO_MODULAR_D4_D5_MATRIZ_DECISAO.md`, §7, opção O1 recomendada).
 
@@ -70,7 +72,7 @@ Os comandos abaixo passam o projeto, o ambiente e o serviço de forma **explíci
 Esta etapa confirma o ambiente, o serviço e os arquivos. Se o ambiente impresso **não** for `homologacao`, **pare**.
 
 ```bash
-railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'echo "ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME"; test -f /app/scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f /app/apps/api/dist/common/commercial/commercial-entitlements.service.js && echo dist-ok; test -n "$DATABASE_URL" && echo database-url-presente'
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'echo "ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME"; test -f /app/scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f /app/apps/api/dist/common/commercial/commercial-entitlements.service.js && echo dist-ok; test -n "$DATABASE_URL" && echo database-url-presente; test -f /app/apps/api/dist/demo/demo-inventory.js && echo demo-ok'
 ```
 
 Saída esperada (o valor do `DATABASE_URL` **não** é impresso):
@@ -80,8 +82,10 @@ ambiente=homologacao servico=api
 script-ok
 dist-ok
 database-url-presente
+demo-ok
 ```
 
+- `demo-ok` só aparece depois do merge do Lote D e do deploy automático na homologação. Sem ele, rode a 5.3 sem `--demo`.
 - Se faltar `script-ok` ou `dist-ok`, o deploy ativo é anterior ao script. Pare e avise. Não faça redeploy manual.
 - Na primeira conexão, a CLI pode pedir para confirmar a chave do host ou escolher a instância. Há uma única réplica.
 
@@ -118,13 +122,21 @@ railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.
 
 Confira que o JSON tem `usage.windowDays` igual a `90` e `featureAccess.basis` igual a `projected_composition`. Só entram no Plano Mestre os agregados.
 
+**5.4 (Depois do merge do Lote D) Empresas de demonstração reaproveitáveis.** Mesma transação `READ ONLY`. Acrescenta a seção `demo`: as empresas que geraram a demonstração oficial (`POST /demo/bootstrap/live`) e, por empresa, só contagens (gestores ativos, OS ativas, cobranças de OS em aberto, pagas e canceladas). Nenhum nome, e-mail ou valor. Pode ir junto com a 5.3, numa execução só:
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo' > impacto-homolog-uso.json
+```
+
+Confira `demo.organizations` e `demo.reusable`. Uma empresa com `reusableForServiceOrderJourney: true` tem demonstração concluída, alguém com papel de gestão para entrar e ao menos uma cobrança de OS em aberto: serve para validar a jornada da OS (receber e cancelar pela OS) sem criar empresa ou cobrança nova. Os `orgId` ficam **só no seu computador**; para saber qual das suas contas de teste é a empresa, entre nela na homologação e veja o `orgId` na resposta de `me` (navegador, F12, aba Rede).
+
 **Códigos de saída:**
 
 | Código | Significado | O que fazer |
 |---|---|---|
 | `0` | Concluído. | Seguir para a seção 6. |
 | `1` | Falha na consulta. A mensagem começa com `[impacto] Falha:`. A transação é desfeita; nada foi escrito. | Avisar. |
-| `2` | `DATABASE_URL` ausente ou API não compilada. | Parar e avisar. |
+| `2` | `DATABASE_URL` ausente, API não compilada ou `--demo` antes do deploy do Lote D. | Parar e avisar. |
 
 ## 6. Encerramento e segurança (no mesmo dia)
 
@@ -184,3 +196,111 @@ O MOD-03b e o MOD-06b continuam bloqueados até três coisas acontecerem:
 - o relatório ser validado;
 - D4/D5 serem aprovadas formalmente;
 - haver autorização explícita para aplicar.
+
+## 9. Windows (PowerShell)
+
+Os mesmos passos das seções 3 a 6, prontos para o PowerShell. Prefira o **PowerShell 7** (`pwsh`): no Windows PowerShell 5.1, o `>` grava em UTF-16 e o JSON fica ilegível para outras ferramentas. Rode um comando por vez.
+
+**9.1 Ferramentas.** O Windows 10/11 já traz o cliente OpenSSH; a CLI da Railway vem pelo npm (Node.js instalado).
+
+```powershell
+ssh -V
+```
+
+```powershell
+npm i -g @railway/cli
+```
+
+```powershell
+railway --version
+```
+
+**9.2 Login com a sua conta** (abre o navegador). O `railway ssh` não funciona com token de projeto; a primeira linha remove o token só desta janela, se existir.
+
+```powershell
+Remove-Item Env:RAILWAY_TOKEN -ErrorAction SilentlyContinue
+```
+
+```powershell
+railway login
+```
+
+```powershell
+railway whoami
+```
+
+**9.3 Chave só para esta tarefa**, com senha (passphrase). Se a pasta `.ssh` não existir, a primeira linha a cria.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
+```
+
+```powershell
+ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\railway_nexo_homolog" -C "nexo-homolog-impacto"
+```
+
+**9.4 Registro da chave pública na sua conta** (pessoal, sem `--workspace`):
+
+```powershell
+railway ssh keys add --key "$env:USERPROFILE\.ssh\railway_nexo_homolog.pub" --name "nexo-homolog-impacto-2026-12"
+```
+
+```powershell
+railway ssh keys
+```
+
+**9.5 Pré-verificação.** Os comandos dentro de `sh -c '...'` não usam aspas duplas, de propósito: o PowerShell 5.1 as remove ao chamar programas externos. Se o ambiente impresso não for `homologacao`, **pare**.
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- sh -c 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME; test -f /app/scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f /app/apps/api/dist/common/commercial/commercial-entitlements.service.js && echo dist-ok; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f /app/apps/api/dist/demo/demo-inventory.js && echo demo-ok'
+```
+
+Saída esperada: `ambiente=homologacao servico=api`, `script-ok`, `dist-ok`, `database-url-presente` e, depois do deploy do Lote D, `demo-ok`.
+
+**9.6 Execução** (uma vez só, `READ ONLY`). Primeiro, faça a janela ler a saída em UTF-8 (sem isso, acentos como em "Gestão" chegam corrompidos):
+
+```powershell
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
+```
+
+Com `demo-ok`:
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo' | Out-File -Encoding utf8 impacto-homolog-uso.json
+```
+
+Sem `demo-ok`, rode o mesmo comando sem `--demo`. O código de saída fica em `$LASTEXITCODE` (tabela da seção 5).
+
+**9.7 Conferência** (não depende do `jq`):
+
+```powershell
+$r = Get-Content -Raw impacto-homolog-uso.json | ConvertFrom-Json
+```
+
+```powershell
+$r.readOnly; $r.enforcement.active; $r.catalog.version; $r.usage.windowDays; $r.featureAccess.basis; $r.demo.organizations; $r.demo.reusable
+```
+
+Esperado: `True`, `False`, `2026-12-07.modular-v2`, `90`, `projected_composition` e as duas contagens da demonstração. Se o `ConvertFrom-Json` falhar, abra o arquivo: a primeira linha deve começar com `{`. Linhas da CLI antes dela devem ser apagadas antes de enviar.
+
+**9.8 O que enviar na conversa:** o arquivo sem a lista `demo.items` e sem `tenants`, que têm ids internos. Para gerar a versão sem ids:
+
+```powershell
+$r.PSObject.Properties.Remove('tenants'); if ($r.demo) { $r.demo.PSObject.Properties.Remove('items') }; $r | ConvertTo-Json -Depth 20 | Out-File -Encoding utf8 impacto-homolog-agregado.json
+```
+
+**9.9 Encerramento, no mesmo dia** (seção 6):
+
+```powershell
+railway ssh keys remove
+```
+
+Escolha `nexo-homolog-impacto-2026-12` e confira com `railway ssh keys`. Depois apague a chave local:
+
+```powershell
+Remove-Item "$env:USERPROFILE\.ssh\railway_nexo_homolog", "$env:USERPROFILE\.ssh\railway_nexo_homolog.pub"
+```
+
+```powershell
+railway logout
+```

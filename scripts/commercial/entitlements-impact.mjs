@@ -16,7 +16,9 @@
  *                                                              #   e módulos em uso que a composição tiraria
  *   node scripts/commercial/entitlements-impact.mjs --features # + R6: acesso às funcionalidades críticas
  *                                                              #   (`featureAccess`, separado de `projectedLosses`)
- * As flags se combinam. Sem `--usage` e `--features`, a saída é a mesma de antes.
+ *   node scripts/commercial/entitlements-impact.mjs --demo     # + Lote D: empresas que geraram a demonstração
+ *                                                              #   oficial e cobranças de OS em aberto (só ids e contagens)
+ * As flags se combinam. Sem `--usage`, `--features` e `--demo`, a saída é a mesma de antes.
  *
  * Requer DATABASE_URL. Saída: JSON. Código 2 se faltar configuração ou a API não estiver compilada.
  */
@@ -43,6 +45,13 @@ const { CommercialEntitlementsService } = require(path.join(dist, 'commercial', 
 const { CommercialPolicyService } = require(path.join(dist, 'commercial', 'commercial-policy.service.js'))
 const { CommercialCatalogService } = require(path.join(dist, 'commercial', 'commercial-catalog.service.js'))
 const { TenantOperationsService } = require(path.join(dist, 'tenant-ops', 'tenant-ops.service.js'))
+const withDemo = process.argv.includes('--demo')
+const demoModule = path.join(root, 'apps', 'api', 'dist', 'demo', 'demo-inventory.js')
+if (withDemo && !existsSync(demoModule)) {
+  console.error('[impacto] --demo requer a API compilada com o Lote D (apps/api/dist/demo/demo-inventory.js).')
+  process.exit(2)
+}
+const { demoInventory } = withDemo ? require(demoModule) : {}
 
 const withTenants = process.argv.includes('--tenants')
 const options = { usage: process.argv.includes('--usage'), features: process.argv.includes('--features') }
@@ -67,12 +76,15 @@ try {
           cursor = page.page.nextCursor ?? undefined
         } while (cursor)
       }
+      // Lote D: lido na mesma transação READ ONLY; só ids e contagens.
+      const demo = withDemo ? await demoInventory(tx) : undefined
       return {
         generatedAt: new Date().toISOString(),
         readOnly: true,
         catalog: { version: current.catalog.version, status: current.status, source: current.source },
         ...summary,
         ...(tenants ? { tenants } : {}),
+        ...(demo ? { demo } : {}),
       }
     },
     { timeout: 300_000, maxWait: 30_000 },
