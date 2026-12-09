@@ -305,3 +305,17 @@ Parte da `main` `6766df7`: workflows verdes, homologação `SUCCESS` e migraçã
 - MOD-03b e MOD-06b, até a validação do O1;
 - gravação e publicação da v3;
 - qualquer mudança de estágio ou de política de cliente.
+
+## 11. Lote H (09/12/2026): MOD-03b e MOD-06b preparados, sem integrar
+
+Parte da `main` `1af5d20`: workflows verdes, homologação `SUCCESS` e migração do Lote G aplicada. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **MOD-03b preparado:** decisão por rota, contrato de recusa (403 `COMMERCIAL_MODULE_NOT_INCLUDED`, `details` só para esse código), guarda como interceptor **não registrado** e registrador do modo sombra (log, OTEL e instantâneo), com critérios de aceite. Matriz de transições de plano sobre todas as rotas. | Ter a guarda pronta, testada e auditada antes de qualquer decisão de ativação. |
+| 2 | **MOD-06b preparado:** acesso direto por URL (`allow`/`upsell`), recusa comercial no BFF e no web, auditoria menu ⇔ URL ⇔ seções sobre todas as rotas do `App.tsx`. Correção dos apelidos na URL. | Mesmo contrato da API ao web, sem divergência entre menu, URL e seções. |
+| 3 | `NEXO_MODULAR_MODO_SOMBRA.md`, ativação gradual, auditoria §7, Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Correção de regressão no escopo:** o apelido `/launches` do Financeiro, digitado na URL, era classificado como Core; com o MOD-06b ligado, escaparia do upsell e só cairia na tela depois do redirecionamento. Agora herda o módulo do destino.
+
+**Continua bloqueado:** registrar a guarda, mudar o estágio, ligar os interruptores do web, gravar ou publicar a v3 e trocar a política de qualquer cliente.
