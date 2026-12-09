@@ -88,3 +88,40 @@ Nenhuma chamada fica sem gate. Os pré-requisitos da §3.1 para o MOD-03b estão
 **Pontos para decisão do proprietário (não bloqueiam):**
 - no plano personalizado, um CRM sem Gestão de serviços não cria orçamento com itens novos, porque o orçamento usa o catálogo. Declarar o requisito na próxima versão do catálogo continua possível;
 - um Financeiro sem Gestão de serviços mostra só resumo e fila.
+
+## 6. Auditoria completa (Lote G, 09/12/2026)
+
+### 6.1 Gates comerciais e dependências
+
+**Achado.** A auditoria dos Lotes E e F cobria só as telas dos módulos. Estendida às telas do Nexo Core e ao layout comum, ela encontrou **nove chamadas a módulos sem degradação**. Com o MOD-03b, essas chamadas quebrariam o Core de um plano sem esses módulos.
+
+| Tela do Core | Consulta | Correção |
+|---|---|---|
+| `/customers` | Agendamentos, OS e cobranças do cliente, e criação de agendamento e de OS (Gestão de serviços); aviso de carga (Gestão de equipe) | Gate: cadastro e ficha continuam, e essas seções ficam indisponíveis |
+| `/profile` | Contexto operacional (Gestão de equipe) | Gate: aviso no lugar do resumo |
+| `/audit` | Nomes da equipe (Gestão de equipe) | Gate: autores continuam pelos eventos e pelo resumo |
+| Layout (busca global) | OS na busca (Gestão de serviços) | **BFF:** uma recusa (403) às OS devolve lista vazia, e os clientes continuam. Outros erros propagam. Isso também corrige a busca de papéis sem acesso às OS |
+
+**Garantia.** `commercial-module-dependencies.audit.test.ts` agora cobre as telas de módulos, as telas do Core e o layout:
+- toda chamada a outro módulo precisa de gate no arquivo ou na página;
+- ou de degradação no BFF, conferida no código do roteador;
+- uma chamada nova sem tratamento faz o teste falhar.
+
+### 6.2 Segurança das mudanças de plano
+
+| Verificação | Resultado |
+|---|---|
+| Troca de plano reabre o acesso integral? | Não. A política é herdada (Lote F), testado em PostgreSQL real. |
+| Troca de plano desfaz um rollback? | Não. O legado é herdado (Lote G). |
+| Corrida entre troca de plano e troca de política | Serializada pela trava da assinatura. Os dois sentidos foram testados em PostgreSQL real e provados por mutação. |
+| Snapshots | Só acréscimo e imutáveis. `UPDATE` e `DELETE` direto são recusados. |
+| Exclusão de assinatura apagaria o histórico | Nenhum código de produção apaga `Subscription`. Teste estático. |
+| Política desconhecida ou malformada | Nunca restringe. **Corrigido no Lote G:** chaves herdadas do protótipo (`constructor`, `__proto__`) eram tratadas como conhecidas. |
+| Isolamento multi-tenant | A troca de política e a herança só leem a própria organização. Testado. |
+| RBAC | CO-1 sem mudança de papel. O direito efetivo por papel é idêntico (Lote F). |
+
+### 6.3 Pontos que continuam para o MOD-03b
+
+- A guarda HTTP por módulo ainda não existe. Ela deve usar `commercialGuardApplies` e `commercialEnforcementMode`, nunca uma segunda regra.
+- O web deve passar a receber o modo por organização da API (`shadow` ou `enforce`) quando a guarda existir. Hoje usa `enforcement.active`, sempre `false`.
+- Roteiro completo: `docs/product/NEXO_MODULAR_ATIVACAO_GRADUAL.md`.

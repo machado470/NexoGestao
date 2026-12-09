@@ -286,3 +286,22 @@ Resolve os quatro achados do Lote E (§8), sem depender do relatório O1. É uma
 - **Jornada operacional.** Fluxo canônico ponta a ponta em PostgreSQL real.
 
 **Continua bloqueado:** MOD-03b e MOD-06b, até a validação do O1. A v3 não é gravada nem publicada.
+
+## 10. Lote G (09/12/2026): auditoria completa, ativação gradual e rollback
+
+Parte da `main` `6766df7`: workflows verdes, homologação `SUCCESS` e migração do Lote F aplicada. As suítes da Fase 2.3C foram validadas em Docker local isolado. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **Telas do Core e busca global degradam sem os módulos.** A auditoria passou a cobrir também o Core e o layout. As correções estão em Clientes, Perfil e Auditoria (gate) e na busca global (BFF, 403 das OS vira lista vazia). | Com o MOD-03b, o Core de um plano sem módulos quebraria. A independência dos módulos vale também para o Core. |
+| 2 | **Troca de política, ativação gradual e rollback (inativos).** Função `commercial_append_policy_snapshot` (migração só de funções, com trava da assinatura), registro de políticas e `commercialEnforcementMode` por estágio, com estágio `off`. | Ter o mecanismo oficial, testado e reversível antes do MOD-03b. A política não se troca à mão. |
+| 3 | Roteiro de ativação gradual (`NEXO_MODULAR_ATIVACAO_GRADUAL.md`), auditoria §6, Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Correções de regressão no escopo:**
+- **Busca global.** Ela caía inteira quando o papel não tinha acesso às OS. Agora devolve os clientes e uma lista de OS vazia.
+- **Política desconhecida.** A decisão por política aceitava chaves herdadas do protótipo, como `constructor` e `__proto__`. Agora só aceita as chaves do registro.
+
+**Continua bloqueado:**
+- MOD-03b e MOD-06b, até a validação do O1;
+- gravação e publicação da v3;
+- qualquer mudança de estágio ou de política de cliente.
