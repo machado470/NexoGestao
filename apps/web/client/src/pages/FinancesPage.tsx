@@ -280,7 +280,7 @@ export default function FinancesPage() {
   if (chargesAvailable && chargesQuery.isError && !chargesQuery.isFetching && charges.length === 0 && !focusedChargeId) {
     return (
       <AppPageShell>
-        <AppPageErrorState
+        <AppPageErrorState error={chargesQuery.error}
           description="A carteira financeira está indisponível. Sua sessão continua válida."
           actionLabel="Tentar novamente"
           onAction={() => void refresh()}
@@ -450,7 +450,7 @@ export default function FinancesPage() {
           </AppField>
         </AppFiltersBar>
         {chargesQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
             description="A cobrança selecionada permanece disponível independentemente da carteira."
             actionLabel="Tentar novamente"

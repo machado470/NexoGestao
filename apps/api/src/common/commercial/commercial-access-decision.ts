@@ -157,8 +157,8 @@ export function commercialAccessNeedsEntitlements(
  * Lote I — o que `forTenant`/`billing.entitlements` deve expor ao web quando o MOD-03b for integrado.
  * Coerência API ⇔ BFF ⇔ web: o web só esconde ou pede contratação com `active = true`, e isso só
  * acontece em `enforce` para política modular. Sombra **não muda nada na tela** (`active = false`).
- * Com o estágio `off`, é idêntico ao que a API devolve hoje (`{ active: false, mode: 'inactive' }`).
- * Não usado em execução neste lote.
+ * Com o estágio `off`, é idêntico ao que a API devolvia antes (`{ active: false, mode: 'inactive' }`).
+ * **Usado pelo `forTenant` desde o Lote L (I-3).**
  */
 export function tenantEnforcementView(
   policyKey: string | null | undefined,

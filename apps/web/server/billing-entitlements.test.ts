@@ -21,7 +21,7 @@ describe("billing.entitlements (MOD-06a)", () => {
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain("/commercial/entitlements");
     expect(String(vi.mocked(fetch).mock.calls[0][0])).not.toMatch(/orgId=/);
     expect(result).toEqual({
-      enforcement: { active: false },
+      enforcement: { active: false, mode: "inactive" },
       policy: { key: "LEGACY_FULL_ACCESS" },
       catalogVersion: "2026-12-07.modular-v2",
       plan: { code: "FREE", name: "Free" },
@@ -51,5 +51,32 @@ describe("billing.entitlements (MOD-06a)", () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     await expect(appRouter.createCaller({ ...context, user: null }).billing.entitlements()).rejects.toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // Lote L (I-3): estado comercial da organização, de ponta a ponta.
+  it("repassa o modo da organização; só enforce liga a tela", async () => {
+    const cases = [
+      [{ active: true, mode: "enforce" }, { active: true, mode: "enforce" }],
+      [{ active: false, mode: "shadow" }, { active: false, mode: "shadow" }],
+      [{ active: false, mode: "inactive" }, { active: false, mode: "inactive" }],
+      // Incoerente: nunca liga fora de enforce.
+      [{ active: true, mode: "shadow" }, { active: false, mode: "shadow" }],
+      [{ active: true, mode: "inactive" }, { active: false, mode: "inactive" }],
+    ] as const;
+    for (const [enforcement, expected] of cases) {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ok: true, data: { ...payload, enforcement } }));
+      expect((await appRouter.createCaller(context).billing.entitlements())?.enforcement).toEqual(expected);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("rollback da API (sem mode): vale inactive, como antes da I-3", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ok: true, data: { ...payload, enforcement: { active: false } } }));
+    expect((await appRouter.createCaller(context).billing.entitlements())?.enforcement).toEqual({ active: false, mode: "inactive" });
+  });
+
+  it("modo desconhecido não vira dado: o cliente trata como indisponível (falha aberta)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ok: true, data: { ...payload, enforcement: { active: true, mode: "block_all" } } }));
+    await expect(appRouter.createCaller(context).billing.entitlements()).rejects.toBeTruthy();
   });
 });

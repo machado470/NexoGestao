@@ -44,6 +44,9 @@ import {
   AppTrendIndicator,
 } from "@/components/app";
 import { normalizePriorityLabel } from "@/lib/operations";
+import { commercialDenialFromError } from "@/lib/commercial-route-access";
+import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
+import { CommercialUpgradeNotice } from "@/components/CommercialUpgradeNotice";
 
 export function AppPageHeader({
   title,
@@ -1186,12 +1189,21 @@ export function AppPageErrorState({
   description,
   actionLabel = "Tentar novamente",
   onAction,
+  error,
 }: {
   title?: string;
   description: string;
   actionLabel?: string;
   onAction: () => void;
+  /** Lote L (I-3): erro da consulta; a recusa comercial vira a contratação (tentar de novo não resolve). */
+  error?: unknown;
 }) {
+  const denial = commercialDenialFromError(error);
+  const entitlements = useCommercialEntitlements();
+  if (denial) {
+    const moduleName = entitlements?.modules.find((module) => module.id === denial.module)?.name ?? null;
+    return <CommercialUpgradeNotice moduleId={denial.module} moduleName={moduleName} variant="section" />;
+  }
   return (
     <AppSectionCard className="flex min-w-0 flex-wrap items-start gap-3 border-[var(--danger)]/30 p-4 sm:p-5">
       <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/10">

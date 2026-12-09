@@ -354,3 +354,15 @@ Parte da `main` `eb04df5`: os quatro workflows verdes, homologação com web e a
 | 2 | Documentação: ativação gradual (§4 e §8), modo sombra (§7.1 e §7.4), Plano Mestre e política de deploy. | Documentação na mesma entrega. |
 
 **Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-3, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
+
+## 15. Lote L (09/12/2026): etapa I-3 — estado comercial por organização no web, com estágio `off`
+
+Parte da `main` `d0291f7`: os quatro workflows verdes, homologação com web e api em `SUCCESS` em `d0291f7f`, sem migrações pendentes, health, readiness e liveness ok; produção em `e84109a`. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **API:** `forTenant` com `tenantEnforcementView` (projeção só quando ativo, coerente com a guarda); correção do executor de ações (lembrete pulado deixa de ser sucesso); testes unitário e de integração. | Terceira etapa autorizada, sem efeito em `off`, e a correção apontada na revisão do Lote K. |
+| 2 | **BFF e web:** `mode` no contrato, portão da URL no layout, recusa nas telas, aviso de upgrade, invalidação dos direitos; testes e auditoria. | Mesmos direitos no menu, na URL, nas seções e na API, com o interruptor desligado. |
+| 3 | Documentação: ativação gradual (§1, §4, §6 e §9), modo sombra (§6 e §7.4), Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Continua bloqueado:** O1 na homologação (pré-requisito do modo sombra), I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.

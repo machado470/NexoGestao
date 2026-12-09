@@ -1,5 +1,6 @@
 /**
- * MOD-06b — acesso direto por URL a uma tela de módulo. **Preparado, não integrado.**
+ * MOD-06b — acesso direto por URL a uma tela de módulo. **Integrado no Lote L (I-3)**, com o interruptor
+ * desligado: `CommercialRouteGate` (rotas do `App.tsx`) e `commercial-denial-events` (telas).
  *
  * Quem digita a URL de uma tela (ou abre um favorito) não passa pelo menu. Quando a navegação
  * modular estiver ligada, a tela de um módulo não contratado deve mostrar a contratação (upsell)
@@ -12,7 +13,7 @@
  * - rota do Core → `allow`, sempre;
  * - rota de módulo concedido → `allow`; de módulo não concedido → `upsell`.
  *
- * Nada aqui é usado pelas rotas do `App.tsx` neste lote.
+ * Usado pelas rotas do `App.tsx` (`withMainLayout` → `CommercialRouteGate`) desde o Lote L.
  */
 import {
   COMMERCIAL_NAVIGATION_HIDES_ITEMS,

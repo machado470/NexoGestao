@@ -60,6 +60,12 @@ export type CommercialEnforcementStage = 'off' | 'shadow' | 'enforce'
  */
 export const COMMERCIAL_ENFORCEMENT_STAGE: CommercialEnforcementStage = 'off'
 
+/**
+ * Só para testes: o estágio vem da constante versionada, nunca de variável de ambiente. Nenhum módulo o
+ * fornece (teste estático). Lido pela guarda HTTP, pela porta assíncrona (Lote K) e pelo `forTenant` (Lote L).
+ */
+export const COMMERCIAL_ENFORCEMENT_STAGE_TOKEN = Symbol('COMMERCIAL_ENFORCEMENT_STAGE')
+
 export type CommercialEnforcementMode =
   | { mode: 'off'; reason: 'stage_off' | 'legacy_protected' | 'unknown_policy' }
   | { mode: 'shadow'; reason: 'stage_shadow' }

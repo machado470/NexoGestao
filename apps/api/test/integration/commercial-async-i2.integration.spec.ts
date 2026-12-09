@@ -11,6 +11,7 @@ import { buildDefaultPlanCreateData } from '../../src/common/commercial/default-
 import { FINANCIAL_REPORT_EVENT, LEDGER_MONITOR_EVENT } from '../../src/finance/financial-report-events'
 import { FinancialReportScheduleService } from '../../src/finance/financial-report-schedule'
 import { EnforcementJob } from '../../src/governance/enforcement.job'
+import { ExecutionRunner } from '../../src/execution/execution.runner'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import { QueueService } from '../../src/queue/queue.service'
 import { WhatsAppService } from '../../src/whatsapp/whatsapp.service'
@@ -30,7 +31,9 @@ import { describeRealIntegration } from './infra-guards'
  */
 describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreSQL real', () => {
   jest.setTimeout(240000)
-  const env = ['DISABLE_OPERATIONAL_STATE_SCHEDULE', 'DISABLE_WHATSAPP_SCHEDULE', 'ENFORCEMENT_DEBOUNCE_SECONDS'] as const
+  // Agendadores desligados: o teste chama os pontos diretamente, e um disparo do `@Cron` no meio dele mudaria
+  // as contagens (e, no motor de governança, poderia prender a trava consultiva).
+  const env = ['DISABLE_OPERATIONAL_STATE_SCHEDULE', 'DISABLE_WHATSAPP_SCHEDULE', 'ENFORCEMENT_DEBOUNCE_SECONDS', 'DISABLE_GOVERNANCE_SCHEDULE', 'DISABLE_FINANCIAL_REPORT_SCHEDULE', 'DISABLE_LEDGER_MONITOR_SCHEDULE'] as const
   const previous = Object.fromEntries(env.map((key) => [key, process.env[key]]))
   const orgs = { modular: randomUUID(), legacy: randomUUID() }
   const ids = Object.values(orgs)
@@ -95,6 +98,15 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     return app
   }
 
+  /**
+   * Defeito anterior (registrado no Plano Mestre, fora do escopo): `EnforcementJob` obtém e libera a trava
+   * consultiva em consultas separadas do pool do Prisma; quando a liberação cai em outra conexão, a trava
+   * fica presa nela e a execução seguinte é ignorada. O teste encerra a conexão que a prende antes de cada
+   * execução, para provar a porta comercial sem depender do acaso do pool.
+   */
+  const releaseLeakedEnforcementLock = () =>
+    db.$queryRawUnsafe("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = 910077 AND pid <> pg_backend_pid()")
+
   const reports = (orgId: string) => db.operationalOutboxEvent.count({ where: { orgId, eventType: FINANCIAL_REPORT_EVENT } })
   // `GovernanceRun` é um por organização e dia (upsert); cada execução aberta registra um início na linha do tempo.
   const runs = (orgId: string) => db.timelineEvent.count({ where: { orgId, action: 'GOVERNANCE_RUN_STARTED' } })
@@ -105,6 +117,9 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     process.env.DISABLE_OPERATIONAL_STATE_SCHEDULE = 'true'
     process.env.DISABLE_WHATSAPP_SCHEDULE = '1'
     process.env.ENFORCEMENT_DEBOUNCE_SECONDS = '0'
+    process.env.DISABLE_GOVERNANCE_SCHEDULE = '1'
+    process.env.DISABLE_FINANCIAL_REPORT_SCHEDULE = '1'
+    process.env.DISABLE_LEDGER_MONITOR_SCHEDULE = '1'
     const app = scope(await boot('registered'))
     apps.push(app)
     db = app.get(PrismaService)
@@ -132,7 +147,7 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     try {
       if (db) {
         const where = { orgId: { in: ids } }
-        for (const model of ['operationalOutboxEvent', 'financialReportDelivery', 'financialReportRun', 'financialReportRecipient', 'financialReportSchedule', 'governanceRun', 'idempotencyRecord', 'tenantRateLimitBucket', 'whatsAppMessage', 'whatsAppConversation', 'auditEvent', 'timelineEvent', 'customer', 'person', 'user', 'subscription'])
+        for (const model of ['operationalOutboxEvent', 'charge', 'financialReportDelivery', 'financialReportRun', 'financialReportRecipient', 'financialReportSchedule', 'governanceRun', 'idempotencyRecord', 'tenantRateLimitBucket', 'whatsAppMessage', 'whatsAppConversation', 'auditEvent', 'timelineEvent', 'customer', 'person', 'user', 'subscription'])
           await (db as any)[model].deleteMany({ where })
         await db.organization.deleteMany({ where: { id: { in: ids } } })
       }
@@ -158,7 +173,16 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     expect(await send(app, 'legacy')).toMatchObject({ created: true })
     expect(await app.get(FinancialReportScheduleService).enqueueDue(tOff)).toMatchObject({ checked: 2, enqueued: 2, commercialSkipped: 0 })
     const before = { modular: await runs(orgs.modular), legacy: await runs(orgs.legacy) }
-    await app.get(EnforcementJob).run()
+    // Aplicação própria, fechada em seguida: o `EnforcementJob` obtém e libera a trava consultiva em
+    // consultas separadas do pool, e uma liberação em outra conexão deixaria a trava presa até o pool
+    // fechar (defeito anterior, registrado no Plano Mestre; fora do escopo deste lote).
+    await withApp('registered', async (raw) => {
+      const job = scope(raw)
+      const offResolve = jest.spyOn(job.get(CommercialEntitlementsService), 'resolve')
+      await releaseLeakedEnforcementLock()
+      await job.get(EnforcementJob).run()
+      expect(offResolve).not.toHaveBeenCalled()
+    })
     expect(await runs(orgs.modular)).toBe(before.modular + 1)
     expect(await runs(orgs.legacy)).toBe(before.legacy + 1)
 
@@ -217,13 +241,28 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
 
       // Motor de governança: modular pulada sem abrir execução; legado executa.
       const runsBefore = { modular: await runs(orgs.modular), legacy: await runs(orgs.legacy) }
+      await releaseLeakedEnforcementLock()
       await app.get(EnforcementJob).run()
       expect(await runs(orgs.modular)).toBe(runsBefore.modular)
       expect(await runs(orgs.legacy)).toBe(runsBefore.legacy + 1)
 
+      // Lote L: o executor de ações não registra sucesso quando a porta pula o WhatsApp; o motivo é um
+      // bloqueio esperado (`commercial_module_not_included`), nunca `success` nem falha inesperada.
+      const runner = app.get(ExecutionRunner) as unknown as {
+        executeCandidate: (candidate: Record<string, unknown>, context: Record<string, unknown>) => Promise<unknown>
+        mapExpectedReasonFromError: (error: unknown) => string | null
+      }
+      const charge = await db.charge.create({ data: { orgId: orgs.modular, customerId: fixtures.modular.customerId, amountCents: 12_300, status: 'OVERDUE', dueDate: new Date(tOff.getTime() - 10 * 86_400_000) } })
+      for (const actionId of ['action-send-overdue-charge-reminder', 'action-send-whatsapp-payment-link']) {
+        const error = await runner.executeCandidate({ actionId, orgId: orgs.modular, entityId: charge.id, entityType: 'CHARGE', metadata: { amountCents: 12_300 } }, { correlationId: 'lote-l' }).catch((e) => e)
+        expect(error).toBeInstanceOf(Error)
+        expect(runner.mapExpectedReasonFromError(error)).toBe('commercial_module_not_included')
+      }
+      expect(await db.whatsAppMessage.count({ where: { orgId: orgs.modular } })).toBe(messagesBefore)
+
       // Um único registrador (o mesmo da guarda HTTP) contou as recusas, todas do sistema.
       const snapshot = app.get(CommercialShadowRecorder).snapshot()
-      expect(snapshot.denied).toBe(6) // WhatsApp (automático, telefone novo e manual), agenda, monitor, governança
+      expect(snapshot.denied).toBe(8) // WhatsApp (automático, telefone novo, manual, lembrete e link), agenda, monitor, governança
       expect(Object.keys(snapshot.byKey).every((key) => key.includes('ASYNC async:'))).toBe(true)
     })
   })

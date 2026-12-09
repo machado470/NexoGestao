@@ -15,9 +15,9 @@
 | Degradação no web | `useModuleAvailable` (Lotes F e G) | Seções que consultam outro módulo somem ou dão lugar a um aviso. Cobre telas de módulos e do Core, o layout e a busca global. |
 | Navegação | `isNavigationItemVisible` (MOD-06a) | Mesmo interruptor `COMMERCIAL_NAVIGATION_HIDES_ITEMS` do gate. |
 | Guarda do MOD-03b (Lote H) | `CommercialModuleInterceptor`, `commercialAccessDecision`, `CommercialShadowRecorder` | **Registrada no `AppModule` desde o Lote J (I-1), com estágio `off`**: segue direto para o handler, sem consulta, registro ou recusa. Decide `allow`/`would_deny`/`deny`, recusa com 403 `COMMERCIAL_MODULE_NOT_INCLUDED` e registra a sombra quando o estágio mudar. Detalhes em `NEXO_MODULAR_MODO_SOMBRA.md`. |
-| URL direta e recusa no web (Lote H) | `commercialRouteAccess`, `commercialDenialFromError` | **Preparados e não usados.** Mesma regra do menu e do gate. |
+| URL direta e recusa no web (Lotes H e L) | `commercialRouteAccess`, `commercialDenialFromError`, `CommercialRouteGate`, `CommercialUpgradeNotice`, `reportCommercialDenial` | **Integrados desde o Lote L (I-3), sem efeito com o estágio `off`**: toda tela do layout passa pelo `CommercialRouteGate` (depois do RBAC), as telas mostram o aviso de upgrade na recusa e o cache global dos direitos é invalidado. Mesma regra do menu e do gate. |
 | Fluxos assíncronos (Lotes I e K) | `commercialAsyncDecision`, `COMMERCIAL_ASYNC_FLOWS`, `CommercialAsyncGate` | **Ligados desde o Lote K (I-2), com estágio `off`**: os pontos `whatsapp.outbound` (`WhatsAppService.enqueueMessage`), `financeiro.report_schedule` (`FinancialReportScheduleService.enqueueDue` e alertas do monitor) e `governanca.enforcement_run` (`EnforcementJob.run`) chamam a porta, que em `off` segue sem consulta. Mesma decisão e mesmo registrador da guarda HTTP. |
-| Modo por organização (Lote I) | `tenantEnforcementView` | **Não usado.** Sombra nunca muda a tela; só `enforce` com política modular liga o web. |
+| Modo por organização (Lotes I e L) | `tenantEnforcementView` | **Usado pelo `forTenant` desde o Lote L (I-3).** Sombra nunca muda a tela; só `enforce` com política modular liga o web, e só então `granted` passa a ser a projeção (a mesma da guarda). |
 | Validação do O1 (Lote I) | `entitlements-impact.mjs --validate`, `validate-impact-report.mjs` | Confere garantia de leitura, totais, ids, privacidade e cobertura. |
 
 ## 2. Proteção dos clientes legados
@@ -65,6 +65,13 @@ SELECT "commercial_append_policy_snapshot"('<orgId>', 'LEGACY_FULL_ACCESS', 'ROL
 
 Uma recusa nunca grava nada: a mensagem não é reservada nem criada, a agenda não é alterada e a execução de governança não é aberta. Por isso, ao voltar para `off` (ou devolver o módulo), o período pulado da agenda é enfileirado exatamente uma vez (chave idempotente por período, provado com dois ciclos concorrentes).
 
+**Da exposição por organização (I-3), nas três camadas.** Sem dado, migração ou variável; cada camada volta sozinha:
+- **API:** no `CommercialEntitlementsService.forTenant`, voltar `enforcement` para `resolved.enforcement`, `granted` para `module.effective.granted` e `allowed` para `access.allowed`. Com `off`, a saída é a mesma, exceto pelo campo novo `enforcement.mode` (`inactive`), que o BFF aceita ausente;
+- **BFF:** o esquema `tenantEnforcementSchema` (`apps/web/server/routers/billing.ts`) trata `mode` ausente como `inactive` e só aceita `active` com `mode = enforce`. Remover o `transform` devolve o contrato anterior;
+- **web:** `COMMERCIAL_NAVIGATION_HIDES_ITEMS = false` (já é o valor) desliga tudo; para retirar a integração, trocar `<CommercialRouteGate><Page /></CommercialRouteGate>` por `<Page />` no `withMainLayout` do `App.tsx`. A recusa nas telas e o aviso só aparecem com uma resposta 403 `COMMERCIAL_MODULE_NOT_INCLUDED`, que não existe em `off`.
+
+A ordem segura é web, BFF e API, mas qualquer uma, sozinha, já deixa o cliente com o acesso integral (provado por teste em cada camada).
+
 **Do banco.** As migrações dos Lotes F e G são só funções.
 - Desfazer a do Lote G significa remover as duas funções novas. Nada as chama.
 - Desfazer a do Lote F significa voltar o gatilho a gravar sempre o legado, o que reabriria o acesso integral nas trocas de plano. **Não é recomendado** depois que houver alguma organização modular.
@@ -90,7 +97,11 @@ Uma recusa nunca grava nada: a mensagem não é reservada nem criada, a agenda n
 | `apps/api/src/common/commercial/commercial-async-gate.spec.ts` (Lote K) | Porta assíncrona: `off` não consulta nem registra; `shadow` registra e segue; `enforce` só recusa a organização modular sem o módulo; falha ao resolver nunca bloqueia; isolamento por organização. Estático: os três pontos estão no método indicado pelo inventário, só eles usam a porta, a do WhatsApp fica depois da idempotência e antes da reserva, e as recusas automáticas não lançam. |
 | `apps/api/test/integration/commercial-async-i2.integration.spec.ts` (Lote K) | Aplicação completa em PostgreSQL real: em `off`, os três pontos seguem sem consulta nem registro; com `enforce` só no teste, a organização modular é pulada sem gravar (WhatsApp, agenda, monitor e governança), o envio manual recebe o 403 comercial, a mensagem já admitida continua devolvida e o legado segue; de volta a `off`, o período pulado é enfileirado uma única vez. |
 | `apps/api/src/common/commercial/commercial-plan-transitions.spec.ts` (Lote H) | Upgrade, downgrade, contratação personalizada, legado e rollback sobre todas as rotas, em v2 e v3. |
-| `apps/web/server/commercial-route-access.audit.test.ts` (Lote H) | URL direta, recusa no BFF/web e coerência menu ⇔ URL ⇔ seções sobre todas as rotas do `App.tsx`. |
+| `apps/web/server/commercial-route-access.audit.test.ts` (Lotes H e L) | URL direta, recusa no BFF/web e coerência menu ⇔ URL ⇔ seções sobre todas as rotas do `App.tsx`; desde o Lote L, toda tela do `withMainLayout` passa pelo portão, dentro do `ProtectedRoute` (RBAC antes). Provado por mutação. |
+| `apps/api/src/common/commercial/commercial-tenant-view.spec.ts` (Lote L) | `forTenant`: `off` idêntico para toda política; `shadow` não muda nada; `enforce` liga só a política modular; isolamento entre organizações; troca de política e rollback na leitura seguinte; `granted` igual à decisão da guarda (`decideRequiredModules`). Provado por mutação. |
+| `apps/web/server/billing-entitlements.test.ts` (Lote L) | BFF: `mode` repassado, ausente vira `inactive` (rollback da API), `active` só com `enforce`, modo desconhecido recusado. |
+| `apps/web/client/src/lib/commercial-route-gate.test.tsx` (Lote L) | Portão da URL: DOM idêntico em `off` e `shadow` (inclusive com o interruptor ligado), aviso de upgrade só em `enforce` sem o módulo, Core e `/billing` sempre liberados, papel sem `settings:manage` sem botão de contratação, rollback do web, recusa nas seções, invalidação dos direitos e nenhuma retentativa de recusa comercial. |
+| `apps/api/src/execution/execution.runner.commercial-skip.spec.ts` (Lote L) | Lembrete e link de pagamento pulados por falta do módulo viram bloqueio `commercial_module_not_included`, nunca sucesso; o envio enfileirado continua sucesso. Provado por mutação. |
 
 ## 7. Lote J (09/12/2026): etapa I-1 — guarda registrada com estágio `off`
 
@@ -123,3 +134,21 @@ Uma recusa nunca grava nada: a mensagem não é reservada nem criada, a agenda n
 
 **Pendência obrigatória antes da I-4 (estágio `shadow`):** O1 na homologação com `validation.valid = true` (inalterada). **Não iniciados:** I-3 (`forTenant` com `tenantEnforcementView`) e I-4.
 
+## 9. Lote L (09/12/2026): etapa I-3 — estado comercial por organização no web, com estágio `off`
+
+| Item | Situação |
+|---|---|
+| API (`forTenant`) | `enforcement = tenantEnforcementView(política, estágio)` (`{ active, mode }`). Só com `active` (estágio `enforce` e política `MODULAR_ENFORCED`) `granted` passa a ser a projeção comercial; senão continua o efetivo (tudo liberado). Assim o web e a guarda HTTP decidem igual (teste de coerência com `decideRequiredModules`). Estágio injetável só para teste (`COMMERCIAL_ENFORCEMENT_STAGE_TOKEN`, que nenhum módulo fornece). |
+| BFF | `billing.entitlements` repassa `enforcement.mode`; `mode` ausente vira `inactive` e `active` só vale com `enforce` (falha segura). |
+| Web: URL direta | `CommercialRouteGate` em `withMainLayout`, dentro do `AppLayout` e do `ProtectedRoute`: o RBAC decide primeiro, depois o mesmo `commercialRouteAccess` do menu. Em `off` ou `shadow` devolve a tela sem nenhum elemento a mais. |
+| Web: telas e seções | `AppPageErrorState` recebe o erro e, na recusa comercial, mostra o aviso de upgrade (Finanças e Governança ligadas); `MainLayout` avisa uma vez por módulo e por tela a recusa vinda de qualquer consulta. |
+| Upgrade | `CommercialUpgradeNotice`: módulo, motivo e "Ver planos e contratar" (`/billing?modulo=<id>`) para quem tem `settings:manage`; para os demais papéis, "Fale com o administrador". A página de planos destaca o módulo pedido. Sem preço, Stripe ou assinatura alterados. |
+| Mudança de plano | Os direitos são invalidados no checkout, no cancelamento, ao atualizar a assinatura e em qualquer recusa comercial (que também não é repetida). A API lê a política a cada resolução, sem cache. |
+| Isolamento | Cache do cliente limpo no login, no logout (inclusive entre abas) e na troca de organização; direitos resolvidos por `orgId` na API. |
+| Lembrete pulado | Corrigido: o executor de ações registrava `success` (com receita recuperada) quando o lembrete ou o link de pagamento era pulado por falta do módulo; agora registra bloqueio esperado `commercial_module_not_included` (só acontece em `enforce`). |
+| Clientes | Estágio `off`, `COMMERCIAL_NAVIGATION_HIDES_ITEMS = false`, todos em `LEGACY_FULL_ACCESS`. |
+| Rollback | Ver §4 ("Da exposição por organização"), uma opção por camada. |
+
+**Defeito anterior encontrado (fora do escopo, não corrigido):** o `EnforcementJob` pega e solta a trava consultiva `pg_try_advisory_lock(910077)` em consultas separadas do pool. Se a liberação cair em outra conexão, a trava fica presa na primeira e as execuções seguintes registram "Execução ignorada: lock já está em uso", inclusive em produção. Sugestão: fazer as duas operações na mesma transação (`pg_try_advisory_xact_lock`) ou numa conexão dedicada, em PR própria. O teste de integração da I-2 contorna o efeito encerrando a conexão presa antes de cada execução.
+
+**Pendência obrigatória antes da I-4 (estágio `shadow`):** O1 na homologação com `validation.valid = true` (inalterada). **Não iniciada:** I-4.

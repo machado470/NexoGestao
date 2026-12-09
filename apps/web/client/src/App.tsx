@@ -19,6 +19,7 @@ import { ConsentBanner } from "@/components/ConsentBanner";
 import { AppBootstrapGuard, type AppBootstrapState } from "./components/AppBootstrapGuard";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { AppLayout } from "./components/AppLayout";
+import { CommercialRouteGate } from "./lib/commercial-route-gate";
 import { OrganizationLocaleProvider } from "./contexts/OrganizationLocaleContext";
 import { AppStartupFrame } from "./components/AppStartupFrame";
 import { PublicLayout } from "./components/PublicLayout";
@@ -473,9 +474,13 @@ function withMainLayout(Page: ComponentType) {
   return function LayoutWrappedPage() {
     bootLog("[boot] render app");
 
+    // Lote L (I-3): URL direta de tela de módulo (`commercialRouteAccess`), dentro do layout (mesmos direitos
+    // do menu e das seções) e depois do RBAC do `ProtectedRoute`. Desligado, devolve a tela sem mudança.
     return (
       <AppLayout>
-        <Page />
+        <CommercialRouteGate>
+          <Page />
+        </CommercialRouteGate>
       </AppLayout>
     );
   };
