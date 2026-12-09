@@ -141,3 +141,17 @@ Nenhuma chamada fica sem gate. Os pré-requisitos da §3.1 para o MOD-03b estão
 | Dependências entre módulos | Transições de plano | Upgrade monótono; downgrade só perde rotas dos módulos que saem; dependências obrigatórias entram com o módulo avulso; revogação de Financeiro não afeta a cobrança da OS (FI-1). |
 
 Pendência registrada para a integração: os envios de WhatsApp sem rota HTTP precisam da verificação no ponto de envio (`NEXO_MODULAR_MODO_SOMBRA.md` §6).
+
+## 8. Auditoria do Lote I (09/12/2026): fluxos assíncronos, WhatsApp e cobertura
+
+| Verificação | Resultado |
+|---|---|
+| Agendadores e filas classificados | 13 de 13 (`COMMERCIAL_ASYNC_FLOWS`); um novo faz o teste falhar. |
+| Criação de mensagem de saída | Só em `WhatsAppService.enqueueMessage` (ponto `whatsapp.outbound`). |
+| Envio ao provedor | Só despacho de mensagens já admitidas (processador e recuperação), com claim que exige assinatura válida. |
+| Origens de envio de WhatsApp | 9 arquivos inventariados (`WHATSAPP_OUTBOUND_ORIGINS`); uma nova faz o teste falhar. |
+| Lacunas achadas | **Agenda de relatório financeiro** e **motor de governança** continuariam rodando sem o módulo: ganharam pontos próprios (preparados, não ligados). |
+| Cobertura por módulo | Todo módulo vendável tem rotas na API; todo módulo tem medição de uso ou motivo registrado. |
+| Cobertura por plano e política | Toda combinação plano × política × módulo tem decisão determinística, em v2 e v3; legado sempre permitido; módulo da composição sempre permitido. |
+| Organizações | Decisão de uma nunca usa direitos de outra. |
+| Rollback | Política legada ou estágio `off` liberam guarda HTTP, pontos assíncronos e web ao mesmo tempo. |

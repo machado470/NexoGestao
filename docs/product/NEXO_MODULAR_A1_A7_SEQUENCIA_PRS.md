@@ -319,3 +319,15 @@ Parte da `main` `1af5d20`: workflows verdes, homologação `SUCCESS` e migraçã
 **Correção de regressão no escopo:** o apelido `/launches` do Financeiro, digitado na URL, era classificado como Core; com o MOD-06b ligado, escaparia do upsell e só cairia na tela depois do redirecionamento. Agora herda o módulo do destino.
 
 **Continua bloqueado:** registrar a guarda, mudar o estágio, ligar os interruptores do web, gravar ou publicar a v3 e trocar a política de qualquer cliente.
+
+## 12. Lote I (09/12/2026): O1 validável, fluxos assíncronos e ensaio da integração
+
+Parte da `main` `77cf392`: workflows verdes e homologação conferida. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **Relatório O1 validável:** `validateImpactReport`, flag `--validate` e `validate-impact-report.mjs`; teste de ponta a ponta em PostgreSQL real (transação somente leitura comprovada, banco inalterado, sem nomes). | A O1 é o pré-requisito do modo sombra; a saída precisa ser conferível antes de qualquer decisão. |
+| 2 | **Fluxos assíncronos e WhatsApp:** inventário completo, três pontos de verificação com a mesma decisão da guarda (`decideRequiredModules`), cobertura por organização/plano/módulo, `tenantEnforcementView` e ensaio HTTP da integração. | A guarda HTTP não vê agendadores e filas; duas lacunas reais foram achadas. |
+| 3 | Coerência API ⇔ web (auditoria das rotas do `App.tsx` por estágio), documentação, Plano Mestre e política de deploy. | Documentação na mesma entrega. |
+
+**Continua bloqueado:** executar a O1 na homologação (depende da chave SSH do proprietário), registrar a guarda, ligar os pontos assíncronos, mudar o estágio, ligar os interruptores do web, gravar ou publicar a v3 e trocar a política de qualquer cliente.

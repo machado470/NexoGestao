@@ -1,6 +1,7 @@
 # Relatório de impacto D4/D5 na homologação — opção O1 (`railway ssh`, somente leitura)
 
-> **Situação (09/12/2026, Lote D):** procedimento preparado, **não executado**. A execução depende de o proprietário registrar a própria chave SSH na Railway e rodar os comandos na própria máquina. **No Windows, use a seção 9 (PowerShell).**
+> **Situação (09/12/2026, Lote I):** procedimento preparado e **validado de ponta a ponta em PostgreSQL local** (mesmo script, todas as flags, transação `READ ONLY` comprovada, banco sem alteração); **na homologação continua não executado**. Depois do deploy do Lote I, acrescente `--validate`: a própria saída traz o campo `validation` (§8.2).
+> **Situação anterior (Lote D):** procedimento preparado, **não executado**. A execução depende de o proprietário registrar a própria chave SSH na Railway e rodar os comandos na própria máquina. **No Windows, use a seção 9 (PowerShell).**
 > Em 09/12/2026 o Claude tentou rodar pela sessão na nuvem: a CLI respondeu `No SSH keys found in your SSH agent or ~/.ssh/`. Registrar uma chave na conta é mudar credenciais, o que o Claude não faz. Também não há computador do proprietário conectado à sessão.
 > **Alternativas sem SSH investigadas no Lote D (todas exigem mudança, por isso descartadas):** endpoint administrativo HTTP (exige `PLATFORM_ADMIN_USER_IDS`, variável nova, com redeploy); proxy TCP do Postgres (o banco da homologação não tem `DATABASE_PUBLIC_URL` nem proxy: seria infraestrutura nova); `railway run` na máquina do Claude (o `DATABASE_URL` aponta para a rede interna da Railway e não é alcançável de fora); serviço temporário ou troca do comando de início (alteram serviço). **O SSH com a chave do próprio proprietário é indispensável.**
 > Rode a seção 5.3 (`--usage --features`), que inclui tudo o que a 5.1 traz. Depois do merge do Lote D e do deploy automático na homologação, acrescente `--demo` (seção 5.4) na mesma execução.
@@ -125,7 +126,7 @@ Confira que o JSON tem `usage.windowDays` igual a `90` e `featureAccess.basis` i
 **5.4 (Depois do merge do Lote D) Empresas de demonstração reaproveitáveis.** Mesma transação `READ ONLY`. Acrescenta a seção `demo`: as empresas que geraram a demonstração oficial (`POST /demo/bootstrap/live`) e, por empresa, só contagens (gestores ativos, OS ativas, cobranças de OS em aberto, pagas e canceladas). Nenhum nome, e-mail ou valor. Pode ir junto com a 5.3, numa execução só:
 
 ```bash
-railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo' > impacto-homolog-uso.json
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate' > impacto-homolog-uso.json
 ```
 
 Confira `demo.organizations` e `demo.reusable`. Uma empresa com `reusableForServiceOrderJourney: true` tem demonstração concluída, alguém com papel de gestão para entrar e ao menos uma cobrança de OS em aberto: serve para validar a jornada da OS (receber e cancelar pela OS) sem criar empresa ou cobrança nova. Os `orgId` ficam **só no seu computador**; para saber qual das suas contas de teste é a empresa, entre nela na homologação e veja o `orgId` na resposta de `me` (navegador, F12, aba Rede).
@@ -189,6 +190,26 @@ Envie o `impacto-homolog-resumo.json`, ou só os campos agregados, na conversa. 
 4. **Cobranças avulsas** (sem OS) não contam para nenhum módulo. Não afeta perdas: Gestão de serviços está em todos os planos.
 5. **Governança avançada:** as execuções são do agendador, então não há sinal de uso confiável.
 6. **Homologação não é produção.** Os dados da homologação são de teste. A decisão de D4/D5 sobre clientes reais pede o mesmo relatório na produção, com autorização própria (nada na produção sem aprovação).
+
+### 8.2 Validação automática (Lote I)
+
+Com `--validate`, o script anexa `validation = { valid, errors, warnings, coverage }` e sai com código 3 se o relatório for inválido. A mesma validação roda fora da Railway, sobre o arquivo salvo, sem banco nem rede:
+
+```bash
+node scripts/commercial/validate-impact-report.mjs impacto-homolog-uso.json
+```
+
+| Verificação | Erro se |
+|---|---|
+| Garantias | `readOnly` diferente de `true`; `enforcement.active` diferente de `false`; versões do catálogo divergentes. |
+| Totais | Soma por plano diferente do total; organizações com perdas acima do total; perdas por módulo diferentes da soma por plano. |
+| Ids | Plano ou módulo desconhecido. |
+| R6 | Perdas em uso acima das perdas; uso acima do total de organizações; janela diferente de 90 dias. |
+| Privacidade | Qualquer `name`, `email`, telefone, documento ou endereço de e-mail em qualquer seção. |
+
+Os **alertas** (não reprovam) apontam decisões: organizações que perderiam módulos em uso (D4), planos sem organizações no ambiente e ambiente vazio. `coverage` resume organizações por plano e módulos com e sem perdas.
+
+**Prova automatizada:** `apps/api/test/integration/commercial-impact-o1.integration.spec.ts` roda o script como processo separado, em PostgreSQL real, com organizações dos quatro planos e uma piloto modular: saída válida, escrita recusada com 25006 na mesma configuração de transação, contagens do banco iguais antes e depois, e nenhum nome na saída.
 
 **A validação do relatório é a etapa 0 da sequência A1–A7** (`docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`).
 
@@ -266,7 +287,7 @@ Saída esperada: `ambiente=homologacao servico=api`, `script-ok`, `dist-ok`, `da
 Com `demo-ok`:
 
 ```powershell
-railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo' | Out-File -Encoding utf8 impacto-homolog-uso.json
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate' | Out-File -Encoding utf8 impacto-homolog-uso.json
 ```
 
 Sem `demo-ok`, rode o mesmo comando sem `--demo`. O código de saída fica em `$LASTEXITCODE` (tabela da seção 5).

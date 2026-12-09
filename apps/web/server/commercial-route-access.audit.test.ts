@@ -7,7 +7,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getCommercialCatalog, getCommercialCatalogV3Draft, type CommercialCatalog, type TraditionalPlanCode } from "../../api/src/common/commercial/commercial-catalog";
 import { LEGACY_FULL_ACCESS, MODULAR_ENFORCED, resolveEntitlements } from "../../api/src/common/commercial/commercial-entitlements";
-import { COMMERCIAL_MODULE_DENIAL_CODE as API_DENIAL_CODE, COMMERCIAL_UPGRADE_PATH } from "../../api/src/common/commercial/commercial-access-decision";
+import { COMMERCIAL_MODULE_DENIAL_CODE as API_DENIAL_CODE, COMMERCIAL_UPGRADE_PATH, tenantEnforcementView } from "../../api/src/common/commercial/commercial-access-decision";
+import type { CommercialEnforcementStage } from "../../api/src/common/commercial/commercial-entitlements";
 import { routePages } from "./__contract__/commercialModuleAudit";
 import { NexoHttpError, upstreamErrorDetails } from "./_core/nexoClient";
 import { COMMERCIAL_NAVIGATION_HIDES_ITEMS, describeNavigationRoute, isNavigationItemVisible, type TenantEntitlements } from "../client/src/lib/commercial-navigation";
@@ -158,5 +159,41 @@ describe("MOD-06b: recusa comercial da API no BFF e no web", () => {
     expect(isCommercialModuleDenial({ data: { code: "FORBIDDEN" } })).toBe(false);
     expect(isCommercialModuleDenial(null)).toBe(false);
     expect(commercialDenialFromError({ data: { upstreamCode: API_DENIAL_CODE } })).toEqual({ module: null, missing: [], upgradePath: "/billing" });
+  });
+});
+
+describe("Lote I: modo por organização da API ⇔ web (coerência e rollback)", () => {
+  const STAGES: CommercialEnforcementStage[] = ["off", "shadow", "enforce"];
+  const withView = (plan: TraditionalPlanCode, policy: string, stage: CommercialEnforcementStage): TenantEntitlements => {
+    const base = tenant(getCommercialCatalogV3Draft(), plan, policy, true);
+    const view = tenantEnforcementView(policy, stage);
+    // O web só usa a projeção quando a API diz `active`.
+    return view.active ? { ...base, enforcement: view } : { ...tenant(getCommercialCatalogV3Draft(), plan, policy, false), enforcement: view };
+  };
+
+  it("sombra e off nunca mudam a tela: nenhuma contratação em nenhuma rota, mesmo com o interruptor ligado", () => {
+    for (const stage of ["off", "shadow"] as const) {
+      for (const plan of PLANS) {
+        const entitlements = withView(plan, MODULAR_ENFORCED, stage);
+        for (const route of ROUTES) expect(commercialRouteAccess(route, entitlements, true).kind).toBe("allow");
+      }
+    }
+  });
+
+  it("só enforce com política modular pede contratação; legado nunca, em nenhum estágio", () => {
+    const free = withView("FREE", MODULAR_ENFORCED, "enforce");
+    expect(ROUTES.some(route => commercialRouteAccess(route, free, true).kind === "upsell")).toBe(true);
+    for (const stage of STAGES) {
+      const legacy = withView("FREE", LEGACY_FULL_ACCESS, stage);
+      for (const route of ROUTES) expect(commercialRouteAccess(route, legacy, true).kind).toBe("allow");
+    }
+  });
+
+  it("rollback da organização (política legada) devolve todas as telas na leitura seguinte dos direitos", () => {
+    const before = withView("FREE", MODULAR_ENFORCED, "enforce");
+    const after = withView("FREE", LEGACY_FULL_ACCESS, "enforce");
+    const blocked = ROUTES.filter(route => commercialRouteAccess(route, before, true).kind === "upsell");
+    expect(blocked.length).toBeGreaterThan(0);
+    for (const route of blocked) expect(commercialRouteAccess(route, after, true).kind).toBe("allow");
   });
 });

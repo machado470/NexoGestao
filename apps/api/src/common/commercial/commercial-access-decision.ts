@@ -70,6 +70,19 @@ export function commercialAccessDecision(
   }
   const area = guard.area as CommercialModuleId
   const required = [...new Set<CommercialModuleId>([area, ...commercialExtraRequirements(`${route.method.toUpperCase()} ${route.path}`)])]
+  return decideRequiredModules(area, required, resolve, stage)
+}
+
+/**
+ * Núcleo comum da decisão (rota HTTP ou ação assíncrona, Lote I): estágio, política e projeção.
+ * Uma única implementação para a guarda HTTP e para os pontos de verificação sem rota.
+ */
+export function decideRequiredModules(
+  area: CommercialArea | null,
+  required: CommercialModuleId[],
+  resolve: () => Pick<ResolvedEntitlements, 'policy' | 'modules'> | null,
+  stage: CommercialEnforcementStage = COMMERCIAL_ENFORCEMENT_STAGE,
+): CommercialAccessDecision {
   if (stage === 'off') {
     return { outcome: 'allow', allowed: true, reason: 'stage_off', area, mode: 'off', required, missing: [] }
   }
@@ -138,4 +151,21 @@ export function commercialAccessNeedsEntitlements(
   stage: CommercialEnforcementStage = COMMERCIAL_ENFORCEMENT_STAGE,
 ): boolean {
   return stage !== 'off' && commercialGuardApplies(route).applies
+}
+
+/**
+ * Lote I — o que `forTenant`/`billing.entitlements` deve expor ao web quando o MOD-03b for integrado.
+ * Coerência API ⇔ BFF ⇔ web: o web só esconde ou pede contratação com `active = true`, e isso só
+ * acontece em `enforce` para política modular. Sombra **não muda nada na tela** (`active = false`).
+ * Com o estágio `off`, é idêntico ao que a API devolve hoje (`{ active: false, mode: 'inactive' }`).
+ * Não usado em execução neste lote.
+ */
+export function tenantEnforcementView(
+  policyKey: string | null | undefined,
+  stage: CommercialEnforcementStage = COMMERCIAL_ENFORCEMENT_STAGE,
+): { active: boolean; mode: 'inactive' | 'shadow' | 'enforce' } {
+  const mode = commercialEnforcementMode(policyKey, stage)
+  if (mode.mode === 'enforce') return { active: true, mode: 'enforce' }
+  if (mode.mode === 'shadow') return { active: false, mode: 'shadow' }
+  return { active: false, mode: 'inactive' }
 }

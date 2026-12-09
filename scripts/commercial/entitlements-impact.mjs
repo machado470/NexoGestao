@@ -18,6 +18,8 @@
  *                                                              #   (`featureAccess`, separado de `projectedLosses`)
  *   node scripts/commercial/entitlements-impact.mjs --demo     # + Lote D: empresas que geraram a demonstração
  *                                                              #   oficial e cobranças de OS em aberto (só ids e contagens)
+ *   node scripts/commercial/entitlements-impact.mjs --validate # + Lote I: confere a própria saída (somente leitura,
+ *                                                              #   totais, ids, sem dados pessoais, cobertura) em `validation`
  * As flags se combinam. Sem `--usage`, `--features` e `--demo`, a saída é a mesma de antes.
  *
  * Requer DATABASE_URL. Saída: JSON. Código 2 se faltar configuração ou a API não estiver compilada.
@@ -52,6 +54,14 @@ if (withDemo && !existsSync(demoModule)) {
   process.exit(2)
 }
 const { demoInventory } = withDemo ? require(demoModule) : {}
+
+const withValidation = process.argv.includes('--validate')
+const validationModule = path.join(dist, 'commercial', 'commercial-impact-report-validation.js')
+if (withValidation && !existsSync(validationModule)) {
+  console.error('[impacto] --validate requer a API compilada com o Lote I (commercial-impact-report-validation.js).')
+  process.exit(2)
+}
+const { validateImpactReport } = withValidation ? require(validationModule) : {}
 
 const withTenants = process.argv.includes('--tenants')
 const options = { usage: process.argv.includes('--usage'), features: process.argv.includes('--features') }
@@ -89,7 +99,10 @@ try {
     },
     { timeout: 300_000, maxWait: 30_000 },
   )
-  console.log(JSON.stringify(report, null, 2))
+  // Lote I: validação depois da transação (pura, sobre o JSON); não lê o banco.
+  const output = withValidation ? { ...report, validation: validateImpactReport(report) } : report
+  console.log(JSON.stringify(output, null, 2))
+  if (withValidation && !output.validation.valid) process.exitCode = 3
 } catch (error) {
   console.error(`[impacto] Falha: ${error instanceof Error ? error.message : String(error)}`)
   process.exitCode = 1

@@ -129,6 +129,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1335 (`6614d28`) | `pages` 15:13:04, `api-docker` 15:14:37, `Production Compose validation` 15:16:06, `ci` 15:22:40, todos `success` | web `895e34d2…` 15:23:20, api `3134a076…` 15:24:05, `SUCCESS` (deploys de `1a3c8e9` `REMOVED`) | sem deploy e sem gatilho, `e84109a` |
 | #1336 (`6766df7`) | `pages` 15:49:16, `api-docker` 15:50:54, `Production Compose validation` 15:52:25, `ci` 15:57:53, todos `success` | web `a148dcd5…` 15:58:46, api `67b306c0…` 15:59:38, `SUCCESS` (deploys de `6614d28` `REMOVED`); `preDeploy` aplicou `20261222090000_commercial_snapshot_policy_inheritance` às 15:59:19 | sem deploy e sem gatilho, `e84109a` |
 | #1337 (`1af5d20`) | `pages` 16:24:31, `api-docker` 16:26:02, `Production Compose validation` 16:27:41, `ci` 16:31:45, todos `success` | web `edfed8ed…` 16:32:36, api `767a0c9a…` 16:33:20, `SUCCESS`; `preDeploy` aplicou `20261223090000_commercial_policy_change_function` às 16:32:48 | sem deploy e sem gatilho, `e84109a` |
+| #1338 (`77cf392`) | `pages` 19:02:49, `api-docker` 19:04:38, `Production Compose validation` 19:05:56, `ci` 19:10:32, todos `success` | web `5f744ddb…` 19:11:46, api `58a29285…` 19:12:48, `SUCCESS`; `preDeploy` sem migrações pendentes | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 
