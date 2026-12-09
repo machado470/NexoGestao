@@ -138,12 +138,14 @@ describe('Lote K (I-2): os três pontos estão ligados onde o inventário indica
     const gate = text.indexOf("admitOrProceed(this.commercialGate, 'whatsapp.outbound'", start)
     const reserve = text.indexOf('reserveWhatsAppAdmission(orgId)', start)
     const persist = text.indexOf('this.prisma.$transaction', start)
+    const conversation = text.indexOf('this.resolveOrCreateConversation(', start)
+    expect(conversation).toBeGreaterThan(gate) // nem a conversa de um telefone novo é criada antes da porta
     expect(idempotency).toBeGreaterThan(start)
     expect(gate).toBeGreaterThan(idempotency)
     expect(reserve).toBeGreaterThan(gate)
     expect(persist).toBeGreaterThan(gate)
     // Pulo sem lançar (OS, agenda, cobrança e filas seguem); o envio pedido por uma pessoa recebe o 403.
-    const skip = text.slice(gate, reserve)
+    const skip = text.slice(gate, conversation)
     expect(skip).toMatch(/return \{ created: false as const, message: null, commercialSkipped: admission\.decision \}/)
     expect(skip).not.toMatch(/throw /)
     const manual = text.slice(text.indexOf('async sendManualMessage('), text.indexOf('async enqueueMessage('))

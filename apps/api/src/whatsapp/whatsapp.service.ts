@@ -214,15 +214,6 @@ export class WhatsAppService {
       throw new BadRequestException(`Envio bloqueado por política comercial: ${commercialLimit.reasonCode}`)
     }
 
-    const conversation = boundConversation ?? await this.resolveOrCreateConversation(
-      orgId, input.customerId ?? null, toPhone,
-      { contextType: input.entityType ?? 'GENERAL', contextId: input.entityId ?? null },
-    )
-
-    if (!conversation) {
-      throw new BadRequestException('Conversa não encontrada para envio de WhatsApp')
-    }
-
     if (input.messageKey) {
       const existing = await this.prisma.whatsAppMessage.findFirst({
         where: { orgId, messageKey: String(input.messageKey) },
@@ -233,7 +224,8 @@ export class WhatsAppService {
     }
 
     // Lote K (I-2): ponto `whatsapp.outbound`, o único que cria mensagem de saída (9 origens). Depois da
-    // idempotência (um reenvio devolve a mensagem já admitida) e antes de qualquer reserva ou gravação.
+    // idempotência (um reenvio devolve a mensagem já admitida) e antes de qualquer reserva ou gravação,
+    // inclusive da conversa criada para um telefone novo.
     // Estágio `off`: segue sem consulta. `enforce` + módulo ausente: nada é reservado nem gravado e o envio
     // é pulado sem lançar, porque OS, agenda, cobrança e demonstração chamam este método depois de já terem
     // gravado o próprio fluxo (o Core não depende do WhatsApp, Lote F) e uma fila não deve tentar de novo o
@@ -242,6 +234,15 @@ export class WhatsAppService {
     if (!admission.proceed) {
       this.tenantOps.increment(orgId, 'whatsapp_blocked')
       return { created: false as const, message: null, commercialSkipped: admission.decision }
+    }
+
+    const conversation = boundConversation ?? await this.resolveOrCreateConversation(
+      orgId, input.customerId ?? null, toPhone,
+      { contextType: input.entityType ?? 'GENERAL', contextId: input.entityId ?? null },
+    )
+
+    if (!conversation) {
+      throw new BadRequestException('Conversa não encontrada para envio de WhatsApp')
     }
 
     // Reject admission before persistence: a 429 must not leave a QUEUED message

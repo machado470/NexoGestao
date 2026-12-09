@@ -183,6 +183,11 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
       expect(queue.reserveWhatsAppAdmission).not.toHaveBeenCalledWith(orgs.modular)
       expect(queue.addJob).not.toHaveBeenCalled()
 
+      // Telefone novo sem conversa: nem a conversa é criada.
+      const conversationsBefore = await db.whatsAppConversation.count({ where: { orgId: orgs.modular } })
+      expect(await whatsapp.enqueueMessage(orgs.modular, { toPhone: '+5511922223333', content: 'Lote K sintético', messageKey: randomUUID() })).toMatchObject({ created: false, message: null })
+      expect(await db.whatsAppConversation.count({ where: { orgId: orgs.modular } })).toBe(conversationsBefore)
+
       // Envio pedido por uma pessoa: mesmo contrato da guarda HTTP.
       const manual = await whatsapp.sendManualMessage(orgs.modular, fixtures.modular.adminId, { conversationId: fixtures.modular.conversationId, content: 'manual' }).catch((error) => error)
       expect(manual).toBeInstanceOf(HttpException)
@@ -218,7 +223,7 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
 
       // Um único registrador (o mesmo da guarda HTTP) contou as recusas, todas do sistema.
       const snapshot = app.get(CommercialShadowRecorder).snapshot()
-      expect(snapshot.denied).toBe(5) // WhatsApp (automático + manual), agenda, monitor, governança
+      expect(snapshot.denied).toBe(6) // WhatsApp (automático, telefone novo e manual), agenda, monitor, governança
       expect(Object.keys(snapshot.byKey).every((key) => key.includes('ASYNC async:'))).toBe(true)
     })
   })
