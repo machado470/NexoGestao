@@ -9,7 +9,10 @@ import { COMMERCIAL_MODULE_DENIAL_CODE } from '../../src/common/commercial/comme
 import { COMMERCIAL_ENFORCEMENT_STAGE, type CommercialEnforcementStage } from '../../src/common/commercial/commercial-entitlements'
 import { CommercialEntitlementsService } from '../../src/common/commercial/commercial-entitlements.service'
 import { CommercialModuleInterceptor } from '../../src/common/commercial/commercial-module.interceptor'
+import { aggregateShadowSummaries } from '../../src/common/commercial/commercial-shadow-aggregate'
 import { CommercialShadowRecorder } from '../../src/common/commercial/commercial-shadow-recorder'
+import { EnforcementScheduler } from '../../src/governance/enforcement.scheduler'
+import { EnforcementJob } from '../../src/governance/enforcement.job'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import { describeRealIntegration } from './infra-guards'
 
@@ -24,6 +27,9 @@ import { describeRealIntegration } from './infra-guards'
  * 4. o registro é efetivo: o mesmo `AppModule`, com a guarda em `enforce` só neste teste, recusa com o
  *    contrato comercial, e o legado continua com acesso integral;
  * 5. rollback do estágio: de volta a `off`, tudo volta a passar.
+ * 6. Lote N — rollback da I-4 (`shadow` → `off`): a sombra não muda nenhuma resposta e registra as
+ *    decisões (o aceite agregado pelos logs as enxerga); de volta a `off`, respostas idênticas, nenhuma
+ *    consulta de direitos e nenhum registro.
  */
 describeRealIntegration('Guarda comercial registrada em off (Lote J, I-1) / PostgreSQL real', () => {
   jest.setTimeout(180000)
@@ -192,6 +198,11 @@ describeRealIntegration('Guarda comercial registrada em off (Lote J, I-1) / Post
     record.mockRestore()
   })
 
+  it('Lote N: o motor de governança existe no AppModule, mas o agendador dele não está registrado', () => {
+    expect(apps[0].get(EnforcementJob, { strict: false })).toBeInstanceOf(EnforcementJob)
+    expect(() => apps[0].get(EnforcementScheduler, { strict: false })).toThrow()
+  })
+
   it('RBAC primeiro: papel sem permissão recebe a recusa do RBAC, nunca a comercial', async () => {
     const runs = [await probe(apps[0]), await withApp('enforce', probe)]
     for (const results of runs) {
@@ -222,5 +233,35 @@ describeRealIntegration('Guarda comercial registrada em off (Lote J, I-1) / Post
     const rolledBack = await withApp('off', probe)
     expect(rolledBack.filter((r) => r.code === COMMERCIAL_MODULE_DENIAL_CODE)).toEqual([])
     expect(rolledBack).toEqual(await probe(apps[0]))
+  })
+
+  it('Lote N: rollback da I-4 (shadow → off): sombra não muda respostas e registra; off volta ao silêncio', async () => {
+    const baseline = await probe(apps[0])
+    const lines: unknown[] = []
+    const shadow = await withApp('shadow', async (app) => {
+      const recorder = app.get(CommercialShadowRecorder)
+      const logger = (recorder as unknown as { logger: Record<'log' | 'warn' | 'error', (line: string) => void> }).logger
+      for (const level of ['log', 'warn', 'error'] as const) jest.spyOn(logger, level).mockImplementation((line: string) => void lines.push(JSON.parse(line)))
+      const results = await probe(app)
+      recorder.onApplicationShutdown() // resumo final explícito (o app de teste fecha com os ganchos ligados)
+      return { results, snapshot: recorder.snapshot() }
+    })
+    // Sombra: nenhuma resposta muda em relação a off (nem para a organização modular sem os módulos).
+    expect(shadow.results).toEqual(baseline)
+    // ... mas as decisões existem: recusas projetadas da organização modular e decisões protegidas do legado.
+    expect(shadow.snapshot).toMatchObject({ wouldDeny: 2, denied: 0, resolutionFailures: 0 })
+    expect(shadow.snapshot.protectedDecisions).toBeGreaterThan(0)
+    const report = aggregateShadowSummaries(lines, { stage: 'shadow', minDays: 0 })
+    expect(report.totals).toMatchObject({ wouldDeny: 2, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 1 })
+    expect(report.stage1.failures).toEqual(['recusa_projetada_na_etapa_1']) // há piloto modular neste teste
+
+    const rolledBack = await withApp('off', async (app) => {
+      const resolve = jest.spyOn(app.get(CommercialEntitlementsService), 'resolve')
+      const record = jest.spyOn(app.get(CommercialShadowRecorder), 'record')
+      const results = await probe(app)
+      return { results, resolveCalls: resolve.mock.calls.length, recordCalls: record.mock.calls.length }
+    })
+    expect(rolledBack.results).toEqual(baseline)
+    expect(rolledBack).toMatchObject({ resolveCalls: 0, recordCalls: 0 })
   })
 })
