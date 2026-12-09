@@ -62,6 +62,36 @@ function money(value: unknown, currency?: unknown) {
 }
 
 /** Mensagem de falha do pagamento: a do serviço quando ele recusou; senão, orientação para tentar de novo com os mesmos dados. */
+/**
+ * Escolhe a cobrança da OS selecionada para os diálogos.
+ *
+ * A consulta dedicada (`finance.charges.list` com `serviceOrderId`) tem
+ * prioridade: a lista global da página traz só as 500 cobranças mais recentes
+ * e pode não conter a de uma OS antiga. Entre as cobranças da OS, vale a mais
+ * recente (`updatedAt`, ou `createdAt`), a mesma regra do mapa da página.
+ * Sem resposta da consulta dedicada, usa a da lista global.
+ */
+export function pickServiceOrderCharge<T extends { serviceOrderId?: string | null; updatedAt?: string | Date | null; createdAt?: string | Date | null }>(
+  serviceOrderId: string,
+  dedicated: readonly T[] | null | undefined,
+  fallback: T | null | undefined
+): T | null {
+  if (!dedicated) return fallback ?? null;
+  let best: T | null = null;
+  let bestTime = -Infinity;
+  for (const item of dedicated) {
+    if (String(item?.serviceOrderId ?? "") !== serviceOrderId) continue;
+    const raw = item.updatedAt ?? item.createdAt;
+    const time = raw ? new Date(raw).getTime() : 0;
+    const safe = Number.isFinite(time) ? time : 0;
+    if (!best || safe >= bestTime) {
+      best = item;
+      bestTime = safe;
+    }
+  }
+  return best ?? fallback ?? null;
+}
+
 export function paymentFailureMessage(error: unknown): string {
   const typed = error as { message?: string; data?: { code?: string } } | null;
   const rejected = REJECTED_CODES.includes(typed?.data?.code ?? "");

@@ -58,7 +58,7 @@ import CreateServiceOrderModal from "@/components/CreateServiceOrderModal";
 import EditServiceOrderModal from "@/components/EditServiceOrderModal";
 import { EntityTimelineCard } from "@/components/app/OperationalCommandLayer";
 import { cn } from "@/lib/utils";
-import { isChargeSettleable, useChargeSettlement } from "@/components/ChargeSettlementDialogs";
+import { isChargeSettleable, pickServiceOrderCharge, useChargeSettlement } from "@/components/ChargeSettlementDialogs";
 
 // Contract guard: Alertas compactos: atraso, parada, responsável e cobrança.
 // Contract guard: Número, cliente, serviço, status, responsável, prazo, atraso, valor.
@@ -267,6 +267,15 @@ export default function ServiceOrdersPage() {
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
     { enabled: canReadFinance, ...transientReadOptions }
+  );
+  // Cobranças da OS selecionada, independentes da primeira página global:
+  // a lista acima traz só as 500 mais recentes da organização.
+  const selectedOrderChargesQuery = trpc.finance.charges.list.useQuery(
+    { serviceOrderId: String(selectedOrderId ?? ""), page: 1, limit: 20 },
+    {
+      enabled: canManageFinance && Boolean(selectedOrderId),
+      ...transientReadOptions,
+    }
   );
   const peopleQuery = trpc.people.assignees.useQuery(undefined, {
     ...transientReadOptions,
@@ -669,7 +678,13 @@ export default function ServiceOrdersPage() {
   });
   // Só a cobrança completa da lista oficial (com saldo, moeda e versão) abre os diálogos.
   const selectedSettlementCharge = selectedOrder?.id
-    ? chargeByServiceOrderId.get(String(selectedOrder.id)) ?? null
+    ? pickServiceOrderCharge(
+        String(selectedOrder.id),
+        selectedOrderChargesQuery.data
+          ? normalizeArrayPayload<any>(selectedOrderChargesQuery.data)
+          : null,
+        chargeByServiceOrderId.get(String(selectedOrder.id))
+      )
     : null;
   const canSettleSelectedCharge =
     canManageFinance && isChargeSettleable(selectedSettlementCharge);
@@ -708,6 +723,9 @@ export default function ServiceOrdersPage() {
     await Promise.all([
       serviceOrdersQuery.refetch({ throwOnError }),
       ...(canReadFinance ? [chargesQuery.refetch({ throwOnError })] : []),
+      ...(canManageFinance && selectedOrderId
+        ? [selectedOrderChargesQuery.refetch({ throwOnError })]
+        : []),
       appointmentsQuery.refetch({ throwOnError }),
       timelineQuery.refetch({ throwOnError }),
     ]);

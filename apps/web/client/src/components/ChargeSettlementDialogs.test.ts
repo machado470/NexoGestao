@@ -6,6 +6,7 @@ vi.mock("@/lib/trpc", () => ({ trpc: {} }));
 import { createManualPaymentFlow } from "@/lib/manual-payment-flow";
 import {
   isChargeSettleable,
+  pickServiceOrderCharge,
   paymentFailureMessage,
   submitSettlementCancellation,
   submitSettlementPayment,
@@ -114,5 +115,43 @@ describe("contratos de reaproveitamento (sem rota nova, sem motor paralelo)", ()
     expect(page).toContain("{settlement.dialogs}");
     expect(page).not.toContain("finance.charges.pay.useMutation");
     expect(page).not.toContain("finance.charges.cancel.useMutation");
+  });
+});
+
+describe("pickServiceOrderCharge (cobrança da OS fora da primeira página global)", () => {
+  const old = { id: "c-old", serviceOrderId: "os-1", status: "PAID", updatedAt: "2026-01-01T00:00:00Z" };
+  const recent = { id: "c-new", serviceOrderId: "os-1", status: "PENDING", updatedAt: "2026-02-01T00:00:00Z" };
+
+  it("usa a consulta dedicada mesmo quando a lista global não tem a cobrança da OS", () => {
+    expect(pickServiceOrderCharge("os-1", [recent], undefined)).toBe(recent);
+  });
+
+  it("entre as cobranças da OS, escolhe a mais recente, como o mapa da página", () => {
+    expect(pickServiceOrderCharge("os-1", [recent, old], null)).toBe(recent);
+    expect(pickServiceOrderCharge("os-1", [old, recent], null)).toBe(recent);
+  });
+
+  it("ignora cobranças de outra OS na resposta", () => {
+    const other = { id: "c-x", serviceOrderId: "os-2", status: "PENDING", updatedAt: "2026-03-01T00:00:00Z" };
+    expect(pickServiceOrderCharge("os-1", [other], null)).toBeNull();
+  });
+
+  it("sem resposta da consulta dedicada, usa a da lista global", () => {
+    expect(pickServiceOrderCharge("os-1", undefined, old)).toBe(old);
+    expect(pickServiceOrderCharge("os-1", null, null)).toBeNull();
+  });
+});
+
+describe("contrato: cobrança da OS selecionada buscada pelo filtro serviceOrderId", () => {
+  const page = readFileSync(new URL("../pages/ServiceOrdersPage.tsx", import.meta.url), "utf8");
+
+  it("consulta dedicada com serviceOrderId, só para quem pode receber", () => {
+    expect(page).toMatch(/selectedOrderChargesQuery = trpc\.finance\.charges\.list\.useQuery\(\s*\{ serviceOrderId: String\(selectedOrderId/);
+    expect(page).toMatch(/enabled: canManageFinance && Boolean\(selectedOrderId\)/);
+  });
+
+  it("a escolha passa pela consulta dedicada e ela é recarregada após o recebimento", () => {
+    expect(page).toContain("pickServiceOrderCharge(");
+    expect(page).toContain("selectedOrderChargesQuery.refetch({ throwOnError })");
   });
 });
