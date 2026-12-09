@@ -26,6 +26,16 @@ import {
 /** Explicit organization scope of a manual run; its orgId comes only from the authenticated session. */
 export type ExecutionRunScope = { orgId: string }
 
+
+/** Lote L: motivo interno do envio pulado pela porta comercial do WhatsApp (I-2). */
+const COMMERCIAL_MODULE_SKIP = 'commercial_module_not_included'
+
+/** O lembrete devolve `skipped/commercial_module`; o link de pagamento, o `commercialSkipped` do envio. */
+function isCommercialSkip(result: unknown): boolean {
+  if (!result || typeof result !== 'object') return false
+  const value = result as { status?: unknown; reason?: unknown; commercialSkipped?: unknown }
+  return (value.status === 'skipped' && value.reason === 'commercial_module') || Boolean(value.commercialSkipped)
+}
 @Injectable()
 export class ExecutionRunner {
   private readonly logger = new Logger(ExecutionRunner.name)
@@ -124,6 +134,8 @@ export class ExecutionRunner {
     if (message === 'charge_not_eligible_for_followup') return 'already_paid'
     if (message === 'charge_not_overdue_enough_for_followup') return 'blocked_recent_execution'
     if (message === 'risk_review_already_escalated_recently') return 'already_sent_recently'
+    // Lote L: envio pulado pela porta comercial (I-2, só em `enforce`): bloqueio esperado, nunca sucesso.
+    if (message === COMMERCIAL_MODULE_SKIP) return 'commercial_module_not_included'
     return null
   }
 
@@ -1436,7 +1448,8 @@ export class ExecutionRunner {
         throw new Error('charge_not_eligible_for_payment_link')
       }
 
-      await this.finance.sendChargeWhatsApp(charge.id)
+      const sent = await this.finance.sendChargeWhatsApp(charge.id)
+      if (isCommercialSkip(sent)) throw new Error(COMMERCIAL_MODULE_SKIP)
       return { outcome: 'success' }
     }
 
@@ -1478,7 +1491,8 @@ export class ExecutionRunner {
         throw new Error('charge_not_eligible_for_overdue_reminder')
       }
 
-      await this.finance.sendPaymentReminderWhatsApp(charge.id)
+      const reminder = await this.finance.sendPaymentReminderWhatsApp(charge.id)
+      if (isCommercialSkip(reminder)) throw new Error(COMMERCIAL_MODULE_SKIP)
       return {
         outcome: 'success',
         revenueRecoveredCents: Number(candidate.metadata?.amountCents ?? 0) || undefined,

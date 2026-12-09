@@ -8,7 +8,7 @@ import {
   commercialAccessNeedsEntitlements,
   commercialDenialFromDecision,
 } from './commercial-access-decision'
-import { COMMERCIAL_ENFORCEMENT_STAGE, CommercialEnforcementStage, ResolvedEntitlements } from './commercial-entitlements'
+import { COMMERCIAL_ENFORCEMENT_STAGE, COMMERCIAL_ENFORCEMENT_STAGE_TOKEN, CommercialEnforcementStage, ResolvedEntitlements } from './commercial-entitlements'
 import { CommercialEntitlementsService } from './commercial-entitlements.service'
 import { CommercialShadowRecorder } from './commercial-shadow-recorder'
 
@@ -26,8 +26,8 @@ import { CommercialShadowRecorder } from './commercial-shadow-recorder'
  *
  * Falha segura: erro ao resolver direitos não bloqueia (é contado e registrado).
  */
-/** Só para testes: o estágio vem da constante versionada, nunca de variável de ambiente. */
-export const COMMERCIAL_ENFORCEMENT_STAGE_TOKEN = Symbol('COMMERCIAL_ENFORCEMENT_STAGE')
+/** Só para testes (definido em `commercial-entitlements.ts`, Lote L, para o `forTenant` lê-lo sem ciclo). */
+export { COMMERCIAL_ENFORCEMENT_STAGE_TOKEN }
 
 @Injectable()
 export class CommercialModuleInterceptor implements NestInterceptor {

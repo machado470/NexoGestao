@@ -1,9 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common'
 import type { CommercialAccessDecision } from './commercial-access-decision'
 import { CommercialAsyncAction, COMMERCIAL_ASYNC_CHECKPOINTS, commercialAsyncDecision, commercialAsyncNeedsEntitlements } from './commercial-async-actions'
-import { COMMERCIAL_ENFORCEMENT_STAGE, CommercialEnforcementStage, ResolvedEntitlements } from './commercial-entitlements'
+import { COMMERCIAL_ENFORCEMENT_STAGE, COMMERCIAL_ENFORCEMENT_STAGE_TOKEN, CommercialEnforcementStage, ResolvedEntitlements } from './commercial-entitlements'
 import { CommercialEntitlementsService } from './commercial-entitlements.service'
-import { COMMERCIAL_ENFORCEMENT_STAGE_TOKEN } from './commercial-module.interceptor'
 import { CommercialShadowRecorder } from './commercial-shadow-recorder'
 
 /** Resultado de um ponto assíncrono: `proceed = false` só com estágio `enforce` e módulo ausente. */

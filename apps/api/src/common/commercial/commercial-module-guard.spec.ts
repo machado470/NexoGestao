@@ -303,8 +303,9 @@ describe('MOD-03b: interceptor (guarda)', () => {
     expect(using(/CommercialModuleInterceptor|COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER/, ['common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-access-decision.ts'])).toEqual(['app.module.ts'])
     // Registrador único: fornecido pelo CommercialModule e usado pela guarda e pela porta assíncrona (Lote K, I-2).
     expect(using(/CommercialShadowRecorder/, ['common/commercial/commercial-shadow-recorder.ts', 'common/commercial/commercial-module.interceptor.ts', 'common/commercial/commercial-async-gate.ts', 'common/commercial/commercial-access-decision.ts'])).toEqual(['commercial/commercial.module.ts'])
-    // Estágio: lido só pela guarda e pela porta (token opcional, para testes); nenhum módulo o fornece.
-    expect(using(/COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/, ['common/commercial/commercial-module.interceptor.ts'])).toEqual(['common/commercial/commercial-async-gate.ts'])
+    // Estágio: lido só pela guarda, pela porta (Lote K) e pelo `forTenant` (Lote L), com token opcional para
+    // testes; nenhum módulo o fornece.
+    expect(using(/COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/, ['common/commercial/commercial-entitlements.ts', 'common/commercial/commercial-module.interceptor.ts'])).toEqual(['common/commercial/commercial-async-gate.ts', 'common/commercial/commercial-entitlements.service.ts'])
     expect(files.filter((f) => /provide:\s*COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(f.text)).map((f) => f.rel)).toEqual([])
     expect(COMMERCIAL_ENFORCEMENT_STAGE).toBe('off')
   })

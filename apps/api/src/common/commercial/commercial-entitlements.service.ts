@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common'
 import { DiscoveryService } from '@nestjs/core'
 import { ClsService } from 'nestjs-cls'
 import { assertPlatformCrossTenantRead, requestTenantScope } from '../../prisma/tenant-scope'
@@ -7,8 +7,12 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { CommercialCatalogService } from './commercial-catalog.service'
 import { CommercialPolicyService } from './commercial-policy.service'
 import type { CommercialCatalog, CommercialModuleId, TraditionalPlanCode } from './commercial-catalog'
+import { tenantEnforcementView } from './commercial-access-decision'
 import {
   AreaRoles,
+  COMMERCIAL_ENFORCEMENT_STAGE,
+  COMMERCIAL_ENFORCEMENT_STAGE_TOKEN,
+  CommercialEnforcementStage,
   EntitlementInput,
   ResolvedEntitlements,
   buildAreaRoles,
@@ -54,6 +58,8 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
     private readonly catalog: CommercialCatalogService,
     @Optional() private readonly discovery?: DiscoveryService,
     @Optional() private readonly cls?: ClsService,
+    // Lote L (I-3): o mesmo estágio da guarda HTTP e da porta assíncrona; só a constante versionada.
+    @Optional() @Inject(COMMERCIAL_ENFORCEMENT_STAGE_TOKEN) private readonly stage: CommercialEnforcementStage = COMMERCIAL_ENFORCEMENT_STAGE,
   ) {}
 
   onApplicationBootstrap() {
@@ -109,22 +115,30 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
    */
   async forTenant(orgId: string, role: string | null | undefined, now = new Date()) {
     const resolved = await this.resolve(orgId, now)
+    // Lote L (I-3): estado comercial da organização para o web (API ⇔ BFF ⇔ web). Só `enforce` com
+    // política modular liga o web (`active = true`); sombra informa `mode: 'shadow'` sem mudar a tela;
+    // `off` e legado: `{ active: false, mode: 'inactive' }`, idêntico ao de antes da I-3.
+    const enforcement = tenantEnforcementView(resolved.policy.key, this.stage)
     return {
-      enforcement: resolved.enforcement,
+      enforcement,
       policy: { key: resolved.policy.key, migrationKey: resolved.policy.migrationKey },
       subscription: resolved.subscription,
       plan: resolved.plan,
       catalogVersion: resolved.catalog.version,
       modules: resolved.modules.map((module) => {
         const access = moduleRoleAccess(module, role, this.areaRoles)
+        // Coerência com a guarda HTTP (`decideRequiredModules`): com a restrição ligada para esta
+        // organização, vale a composição do plano, a mesma que recusa as rotas. Fora disso (`off`, sombra,
+        // legado), o direito efetivo de hoje, como antes da I-3: nada muda na tela.
+        const granted = enforcement.active ? module.projected.granted : module.effective.granted
         return {
           id: module.id,
           name: module.name,
           availability: module.availability,
           routes: module.routes,
-          granted: module.effective.granted,
+          granted,
           roleAllowed: access.role,
-          allowed: access.allowed,
+          allowed: granted && access.role,
         }
       }),
     }

@@ -1552,7 +1552,8 @@ export class FinanceService {
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
     const text = `Olá, ${charge.customer.name}! Segue a sua cobrança no valor de ${amount}, com vencimento em ${dueDate}.`
 
-    await this.whatsapp.enqueueMessage({
+    // Lote L: o resultado volta ao chamador (o executor distingue o envio pulado pela porta comercial).
+    return this.whatsapp.enqueueMessage({
       orgId: charge.orgId,
       customerId: charge.customerId,
       toPhone: charge.customer.phone,
