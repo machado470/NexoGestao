@@ -1,4 +1,3 @@
-import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
@@ -6,15 +5,13 @@ import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, formatRecordedMoney, formatRecordedTotal, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import {
-  createManualPaymentFlow,
-  parseManualPaymentCents,
-} from "@/lib/manual-payment-flow";
+  SETTLEMENT_METHOD_OPTIONS,
+  useChargeSettlement,
+} from "@/components/ChargeSettlementDialogs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CreateChargeModal } from "@/components/CreateChargeModal";
-import { FormModal } from "@/components/app-modal-system";
 import {
   AppDataTable,
   AppFiltersBar,
@@ -28,9 +25,6 @@ import {
   AppAlertDescription,
   AppEmptyState,
   AppField,
-  AppFieldGroup,
-  AppForm,
-  AppFormActions,
   AppInfoCard,
   AppInput,
   AppSelect,
@@ -45,16 +39,9 @@ import type { OperationalSeverity } from "@/lib/operations/operational-intellige
 import { trpc } from "@/lib/trpc";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 
-type Charge = Record<string, any>;
-type PaymentMethod = "PIX" | "CASH" | "CARD" | "TRANSFER" | "OTHER";
-
-const methodOptions = [
-  { value: "PIX", label: "PIX" },
-  { value: "CARD", label: "Cartão" },
-  { value: "TRANSFER", label: "Transferência" },
-  { value: "CASH", label: "Dinheiro" },
-  { value: "OTHER", label: "Outro" },
-];
+type Charge = Record<string, any> & { id: string | number };
+/** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
+const methodOptions = SETTLEMENT_METHOD_OPTIONS;
 
 function money(value: unknown, currency?: unknown) {
   return formatRecordedMoney(value, currency, "Moeda ou valor indisponível");
@@ -152,25 +139,11 @@ export default function FinancesPage() {
     { enabled: Boolean(focusedChargeId), ...transientReadOptions }
   );
   const focusedCharge = normalizeObjectPayload<Charge>(focusedQuery.data);
-  const paymentInputRef = useRef<HTMLInputElement>(null);
-  const cancellationInputRef = useRef<HTMLInputElement>(null);
   const [openCreate, setOpenCreate] = useState(false);
   useCreateFromRoute("finance:update", setOpenCreate);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
-  const [paying, setPaying] = useState<Charge | null>(null);
-  const [canceling, setCanceling] = useState<Charge | null>(null);
-  const [amountCents, setAmountCents] = useState("");
-  const [method, setMethod] = useState<PaymentMethod>("PIX");
-  const [paymentFlow] = useState(() => createManualPaymentFlow());
-  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
-  const cancellationSubmitting = useRef(false);
-  const [cancellationReason, setCancellationReason] = useState("");
-  const [cancellationError, setCancellationError] = useState<string | null>(
-    null
-  );
 
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
@@ -181,26 +154,6 @@ export default function FinancesPage() {
     { limit: 50 },
     { ...transientReadOptions }
   );
-  const pay = trpc.finance.charges.pay.useMutation();
-  const cancel = trpc.finance.charges.cancel.useMutation();
-  const paymentDiscard = useFormDiscardGuard({
-    open: Boolean(paying),
-    dirty: Boolean(paying) && (
-      amountCents !== (typeof paying?.balanceCents === "number" ? String(paying.balanceCents) : "") ||
-      method !== "PIX"
-    ),
-    blocked: paymentSubmitting || paymentFlow.pending,
-    guardNavigation: true,
-    onDiscard: () => setPaying(null),
-  });
-  const cancellationDiscard = useFormDiscardGuard({
-    open: Boolean(canceling),
-    dirty: cancellationReason.length > 0,
-    blocked: cancel.isPending || cancellationSubmitting.current,
-    guardNavigation: true,
-    onDiscard: () => setCanceling(null),
-  });
-
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
   const queue = normalizeArrayPayload<Charge>(queueQuery.data);
   const stats = statsQuery.data as any;
@@ -228,15 +181,9 @@ export default function FinancesPage() {
     );
   };
 
-  const openPayment = (charge: Charge) => {
-    if (paymentFlow.pending) return;
-    setPaymentError(null);
-    setAmountCents(
-      typeof charge.balanceCents === "number" ? String(charge.balanceCents) : ""
-    );
-    setMethod("PIX");
-    setPaying(charge);
-  };
+  // Recebimento e cancelamento: o mesmo hook e os mesmos diálogos da tela de OS (Lote E).
+  const settlement = useChargeSettlement({ refresh });
+  const openPayment = settlement.openPayment;
 
   useEffect(() => {
     if (!focusedChargeId || !paymentRequested) {
@@ -252,13 +199,8 @@ export default function FinancesPage() {
     )
       return;
     openedPaymentLink.current = focusedChargeId;
-    if (["PENDING", "OVERDUE"].includes(String(focusedCharge.status))) {
-      openPayment(focusedCharge);
-    } else {
-      toast.message(
-        "Esta cobrança não está disponível para registrar pagamento."
-      );
-    }
+    // Fora de PENDING/OVERDUE o hook avisa que a cobrança não aceita pagamento.
+    openPayment(focusedCharge);
   }, [
     focusedChargeId,
     paymentRequested,
@@ -266,89 +208,6 @@ export default function FinancesPage() {
     focusedQuery.isFetching,
     focusedQuery.isError,
   ]);
-
-  const submitPayment = async () => {
-    if (!paying || paymentFlow.pending) return;
-    const exactAmount = parseManualPaymentCents(amountCents);
-    if (exactAmount === null) {
-      setPaymentError("Informe um valor inteiro maior que zero, em centavos.");
-      return;
-    }
-    setPaymentError(null);
-    setPaymentSubmitting(true);
-    try {
-      const outcome = await paymentFlow.run(
-        { chargeId: String(paying.id), amountCents: exactAmount, method },
-        {
-          send: payload => pay.mutateAsync(payload),
-          onConfirmed: result => {
-            setPaying(null);
-            toast.success(
-              result.idempotent
-                ? "Este pagamento já estava registrado."
-                : "Pagamento confirmado pelo serviço financeiro."
-            );
-          },
-          refresh,
-        }
-      );
-      if (outcome.status === "failed") {
-        const error = outcome.error as {
-          message?: string;
-          data?: { code?: string };
-        } | null;
-        const rejected = [
-          "BAD_REQUEST",
-          "CONFLICT",
-          "FORBIDDEN",
-          "UNAUTHORIZED",
-          "NOT_FOUND",
-          "TOO_MANY_REQUESTS",
-        ].includes(error?.data?.code ?? "");
-        setPaymentError(
-          rejected && error?.message
-            ? error.message
-            : "Não foi possível confirmar o resultado do pagamento. Mantenha os dados e tente novamente."
-        );
-      } else if (outcome.status === "confirmed" && !outcome.refreshed) {
-        toast.warning(
-          "Pagamento confirmado. Não foi possível atualizar todos os dados da tela; use Atualizar para consultar novamente."
-        );
-      }
-    } finally {
-      setPaymentSubmitting(false);
-    }
-  };
-
-  const submitCancellation = async () => {
-    if (!canceling || cancellationSubmitting.current) return;
-    const reason = cancellationReason.trim();
-    if (reason.length < 3) {
-      setCancellationError("Informe um motivo com pelo menos 3 caracteres.");
-      return;
-    }
-    setCancellationError(null);
-    cancellationSubmitting.current = true;
-    try {
-      await cancel.mutateAsync({
-        chargeId: String(canceling.id),
-        cancellationReason: reason,
-        expectedUpdatedAt: canceling.updatedAt,
-      });
-      setCanceling(null);
-      toast.success("Cobrança cancelada pelo serviço financeiro.");
-      if (!(await refresh()))
-        toast.warning(
-          "Cobrança cancelada. Use Atualizar para consultar os dados mais recentes."
-        );
-    } catch (error: any) {
-      setCancellationError(
-        error?.message ?? "Não foi possível cancelar a cobrança."
-      );
-    } finally {
-      cancellationSubmitting.current = false;
-    }
-  };
 
   const renderQueueAction = (item: Charge) => {
     const summary = item.financialOperationalSummary ?? {};
@@ -390,11 +249,7 @@ export default function FinancesPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              setCancellationError(null);
-                              setCancellationReason("");
-                              setCanceling(charge);
-                            }}
+                            onClick={() => settlement.openCancellation(charge)}
                           >
                             Cancelar
                           </Button>
@@ -790,146 +645,7 @@ export default function FinancesPage() {
 
       </ResponsiveDetails>
 
-      {paymentDiscard.confirmation}
-      {cancellationDiscard.confirmation}
-      <FormModal
-        open={Boolean(paying)}
-        onOpenChange={open => {
-          if (!open && !paymentFlow.pending) paymentDiscard.requestClose();
-        }}
-        title="Registrar pagamento manual"
-        description={`Cobrança de ${factualLabel(paying?.customer?.name, "cliente não informado")}. Saldo oficial: ${money(paying?.balanceCents, paying?.currency)}`}
-        closeBlocked={paymentSubmitting}
-        initialFocusRef={paymentInputRef}
-        footer={
-          <AppFormActions>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={paymentSubmitting}
-              onClick={paymentDiscard.requestClose}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              form="manual-payment-form"
-              disabled={paymentSubmitting}
-            >
-              {paymentSubmitting ? "Confirmando…" : "Confirmar pagamento"}
-            </Button>
-          </AppFormActions>
-        }
-      >
-        <AppForm
-          id="manual-payment-form"
-          onSubmit={event => {
-            event.preventDefault();
-            void submitPayment();
-          }}
-        >
-          {paymentError ? (
-            <AppAlert>
-              <AppAlertDescription id="payment-error">
-                {paymentError}
-              </AppAlertDescription>
-            </AppAlert>
-          ) : null}
-          <AppFieldGroup>
-            <AppField
-              label="Valor exato em centavos"
-              htmlFor="payment-amount"
-              hint="O valor é validado novamente pelo serviço financeiro."
-            >
-              <AppInput
-                ref={paymentInputRef}
-                id="payment-amount"
-                inputMode="numeric"
-                value={amountCents}
-                disabled={paymentSubmitting}
-                onChange={event => setAmountCents(event.target.value)}
-                aria-invalid={Boolean(paymentError)}
-                aria-describedby={paymentError ? "payment-error" : undefined}
-              />
-            </AppField>
-            <AppField label="Método" htmlFor="payment-method">
-              <AppSelect
-                id="payment-method"
-                ariaLabel="Método do pagamento"
-                value={method}
-                onValueChange={value => {
-                  if (!paymentFlow.pending) setMethod(value as PaymentMethod);
-                }}
-                options={methodOptions}
-              />
-            </AppField>
-          </AppFieldGroup>
-        </AppForm>
-      </FormModal>
-
-      <FormModal
-        open={Boolean(canceling)}
-        onOpenChange={open => {
-          if (!open && !cancellationSubmitting.current) cancellationDiscard.requestClose();
-        }}
-        title="Cancelar cobrança"
-        description="Confirme a alteração de estado informando o motivo auditável."
-        closeBlocked={cancel.isPending}
-        initialFocusRef={cancellationInputRef}
-        footer={
-          <AppFormActions>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={cancel.isPending}
-              onClick={cancellationDiscard.requestClose}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              form="cancel-charge-form"
-              disabled={cancel.isPending}
-            >
-              {cancel.isPending ? "Cancelando…" : "Cancelar cobrança"}
-            </Button>
-          </AppFormActions>
-        }
-      >
-        <AppForm
-          id="cancel-charge-form"
-          onSubmit={event => {
-            event.preventDefault();
-            void submitCancellation();
-          }}
-        >
-          {cancellationError ? (
-            <AppAlert>
-              <AppAlertDescription id="cancellation-error">
-                {cancellationError}
-              </AppAlertDescription>
-            </AppAlert>
-          ) : null}
-          <AppField
-            label="Motivo do cancelamento"
-            htmlFor="cancellation-reason"
-            hint="O motivo será registrado na operação."
-          >
-            <AppInput
-              ref={cancellationInputRef}
-              id="cancellation-reason"
-              value={cancellationReason}
-              disabled={cancel.isPending}
-              maxLength={1000}
-              onChange={event => setCancellationReason(event.target.value)}
-              aria-invalid={Boolean(cancellationError)}
-              aria-describedby={
-                cancellationError ? "cancellation-error" : undefined
-              }
-            />
-          </AppField>
-        </AppForm>
-      </FormModal>
+      {settlement.dialogs}
 
       <CreateChargeModal
           returnFocusRef={createTriggerRef}
