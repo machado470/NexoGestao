@@ -139,6 +139,6 @@ O relatório O1 validado (`--validate`) **na homologação** continua sendo pré
 **Lista de verificação da I-4 (Lote M).** A I-4 só começa com todos:
 1. O1 na homologação com `validation.valid = true` e `commercialStage = off` (`docs/operations/homologacao-impacto-o1-railway-ssh.md` §10);
 2. autorização específica do proprietário para o estágio `shadow`;
-3. trava do motor de governança corrigida (PR #1343) em `main` e na homologação, para que os ciclos do motor não sejam pulados durante a observação;
+3. trava do motor de governança corrigida (PR #1343, em `main` desde `855a5eb`; confirmar o deploy na homologação), para que os ciclos do motor não sejam pulados durante a observação;
 4. coerência das etapas I-1, I-2 e I-3 (`commercial-stage-coherence.spec.ts`, Lote M);
 5. rollback ensaiado: nova versão com `off` (o mesmo deploy automático da homologação).
