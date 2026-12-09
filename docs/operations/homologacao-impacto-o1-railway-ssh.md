@@ -350,3 +350,54 @@ Use depois do deploy automático da `main` que contém o Lote M. Cada passo usa 
 5. **Encerramento (§6):** remova a chave SSH da conta no mesmo dia.
 
 **Depois do O1:** o modo sombra (I-4) continua exigindo **autorização específica do proprietário**, separada da validação do O1. O estágio só muda por uma nova versão do código (`COMMERCIAL_ENFORCEMENT_STAGE`), nunca por variável.
+
+## 11. Comando exato do O1 para o proprietário (Lote N)
+
+Pré-requisitos: chave da §3 cadastrada (`railway ssh keys` mostra `nexo-homolog-impacto-2026-12`), login com a sua conta (sem `RAILWAY_TOKEN`). Todos os comandos só **leem**: a pré-verificação não abre o banco, e o relatório roda numa transação `READ ONLY`. A saída fica só no seu computador.
+
+### 11.1 Pré-verificação (ambiente, serviço, commit e estágio)
+
+A linha remota vai **entre aspas simples, como um único argumento**, sem `sh -c` e sem aspas duplas dentro. Motivo: versões antigas da CLI da Railway juntam os argumentos com espaços antes de enviá-los (a atual cita cada um), e o PowerShell 5.1 remove aspas duplas internas ao chamar programas. Com um argumento só, o comando chega igual nas duas versões e nos dois terminais (testado localmente com `sh -c` sobre o repositório).
+
+Bash (Linux, macOS, Git Bash):
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+```
+
+PowerShell (Windows):
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+```
+
+Esperado, nesta ordem: `ambiente=homologacao servico=api commit=<sha da main em vigor>` (hoje `d64868f…`; depois do merge do Lote N, o commit dele), `estagio='off';`, `database-url-presente`, `script-ok`, `demo-ok` e `agregados-ok` (ou `agregados-ausente` antes do deploy do Lote N). **Pare** se o ambiente não for `homologacao`, se o estágio não for `'off'` ou se faltar algum `ok`.
+
+### 11.2 Execução (uma vez)
+
+**Com `agregados-ok`** (homologação já com o Lote N): o relatório sai **sem nenhum id de organização**, e a validação é feita sobre o relatório completo antes de tirar as listas.
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate --aggregates' > o1-homologacao-agregados.json
+```
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate --aggregates' | Out-File -Encoding utf8 o1-homologacao-agregados.json
+```
+
+**Com `agregados-ausente`** (homologação ainda em `d64868f`): rode o mesmo comando **sem** `--aggregates`, gravando em `impacto-homolog-uso.json`, e envie só o resultado do filtro `jq` da §10, passo 4 (deixa de fora `demo.items`).
+
+### 11.3 Conferência antes de enviar
+
+```bash
+jq '{readOnly, commercialStage, enforcement, aggregatesOnly, valid: .validation.valid, errors: .validation.errors, tenants: .tenantCount, demo}' o1-homologacao-agregados.json
+```
+
+Esperado: `readOnly: true`, `commercialStage: "off"`, `enforcement.active: false`, `aggregatesOnly: true`, `valid: true`, `errors: []`, e `demo` só com `scope`, `organizations` e `reusable`. Se o comando terminar com código 3, a validação reprovou: envie só o campo `validation`. Sem `jq` no Windows, abra o arquivo no editor e confira os mesmos campos no início e no fim.
+
+### 11.4 O que enviar e o que não fazer
+
+- Envie o arquivo `o1-homologacao-agregados.json` inteiro (não tem ids nem nomes), ou só o resultado do filtro da §10 no caso `agregados-ausente`.
+- Não rode com `--tenants` para enviar: essa lista é só para conferência local.
+- Encerramento (§6 ou §9): remova a chave SSH da conta no mesmo dia.
+- O O1 não ativa nada. A I-4 (estágio `shadow`) continua exigindo a validação deste relatório **e** a sua autorização específica.
