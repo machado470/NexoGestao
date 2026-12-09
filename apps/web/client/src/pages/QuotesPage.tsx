@@ -2,6 +2,7 @@ import { useLocation } from "wouter";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -91,9 +92,12 @@ function QuoteEditor({
     { page: 1, limit: 20, search: customerQuery, active: "active" },
     { ...transientReadOptions, enabled: !item }
   );
+  // Lote F: o catálogo de serviços é da Gestão de serviços. Sem o módulo, a busca dá lugar a um
+  // aviso; os itens já incluídos no orçamento continuam editáveis.
+  const catalogAvailable = useModuleAvailable("gestao_servicos");
   const services = trpc.serviceCatalog.list.useQuery(
       { page: 1, q: serviceQuery, state: "active" },
-      transientReadOptions
+      { ...transientReadOptions, enabled: catalogAvailable }
     ),
     create = trpc.serviceQuotes.create.useMutation(),
     revise = trpc.serviceQuotes.revise.useMutation();
@@ -274,6 +278,12 @@ function QuoteEditor({
               minLength={3}
               maxLength={140}
             />
+            {!catalogAvailable ? (
+              <p className={muted} role="status" data-testid="quote-catalog-unavailable">
+                O catálogo de serviços faz parte do módulo Gestão de serviços. Os itens já
+                incluídos continuam editáveis.
+              </p>
+            ) : (<>
             <label htmlFor="quote-service-search">
               Buscar serviço no catálogo
             </label>
@@ -343,6 +353,7 @@ function QuoteEditor({
               sob consulta precisa ser preenchido. Para atualizar um item que
               mudou no catálogo, remova-o e adicione novamente.
             </p>
+            </>)}
             {lines.map((line, index) => (
               <div
                 key={index}

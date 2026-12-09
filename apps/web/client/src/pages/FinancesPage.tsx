@@ -10,6 +10,7 @@ import {
 } from "@/components/ChargeSettlementDialogs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { Button } from "@/components/ui/button";
 import { CreateChargeModal } from "@/components/CreateChargeModal";
 import {
@@ -134,9 +135,14 @@ export default function FinancesPage() {
   const customerId = routeParams.get("customerId");
   const paymentRequested = routeParams.get("action") === "pay";
   const openedPaymentLink = useRef<string | null>(null);
+  // Lote F: a carteira de cobranças (consultar, receber, cancelar e criar) é da Gestão de serviços
+  // desde a FI-1. Sem o módulo, o Financeiro continua com o resumo, a origem dos recebimentos e a
+  // fila operacional; a carteira dá lugar a um aviso.
+  const chargesAvailable = useModuleAvailable("gestao_servicos");
+  const focusedChargeIdAvailable = chargesAvailable ? focusedChargeId : null;
   const focusedQuery = trpc.finance.charges.getById.useQuery(
     { id: focusedChargeId ?? "" },
-    { enabled: Boolean(focusedChargeId), ...transientReadOptions }
+    { enabled: Boolean(focusedChargeIdAvailable), ...transientReadOptions }
   );
   const focusedCharge = normalizeObjectPayload<Charge>(focusedQuery.data);
   const [openCreate, setOpenCreate] = useState(false);
@@ -147,7 +153,7 @@ export default function FinancesPage() {
 
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { ...transientReadOptions }
+    { ...transientReadOptions, enabled: chargesAvailable }
   );
   const statsQuery = trpc.finance.charges.stats.useQuery({}, { ...transientReadOptions });
   const queueQuery = trpc.finance.operationalQueue.useQuery(
@@ -171,8 +177,8 @@ export default function FinancesPage() {
 
   const refresh = async () => {
     const results = await Promise.allSettled([
-      chargesQuery.refetch(),
-      ...(focusedChargeId ? [focusedQuery.refetch()] : []),
+      ...(chargesAvailable ? [chargesQuery.refetch()] : []),
+      ...(focusedChargeIdAvailable ? [focusedQuery.refetch()] : []),
       statsQuery.refetch(),
       queueQuery.refetch(),
     ]);
@@ -186,7 +192,7 @@ export default function FinancesPage() {
   const openPayment = settlement.openPayment;
 
   useEffect(() => {
-    if (!focusedChargeId || !paymentRequested) {
+    if (!focusedChargeIdAvailable || !paymentRequested) {
       openedPaymentLink.current = null;
       return;
     }
@@ -209,6 +215,11 @@ export default function FinancesPage() {
     focusedQuery.isError,
   ]);
 
+  const newChargeAction = (className?: string) =>
+    chargesAvailable ? (
+      <Button className={className} data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>
+    ) : undefined;
+
   const renderQueueAction = (item: Charge) => {
     const summary = item.financialOperationalSummary ?? {};
     return (<>
@@ -224,7 +235,7 @@ export default function FinancesPage() {
                         >
                           {actionLabel(summary.recommendedAction)}
                         </Button>
-                      ) : summary.recommendedActionTarget === "CHARGE" ? (
+                      ) : summary.recommendedActionTarget === "CHARGE" && chargesAvailable ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -260,13 +271,13 @@ export default function FinancesPage() {
                     </div>
   );
 
-  if ((chargesQuery.isLoading || (chargesQuery.isFetching && charges.length === 0)) && !focusedChargeId)
+  if (chargesAvailable && (chargesQuery.isLoading || (chargesQuery.isFetching && charges.length === 0)) && !focusedChargeId)
     return (
       <AppPageShell>
         <AppPageLoadingState title="Carregando carteira oficial" />
       </AppPageShell>
     );
-  if (chargesQuery.isError && !chargesQuery.isFetching && charges.length === 0 && !focusedChargeId) {
+  if (chargesAvailable && chargesQuery.isError && !chargesQuery.isFetching && charges.length === 0 && !focusedChargeId) {
     return (
       <AppPageShell>
         <AppPageErrorState
@@ -281,17 +292,15 @@ export default function FinancesPage() {
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4" data-testid="finances-authoritative-page">
       <MobileModuleHeader title="Financeiro" description="Cobranças, recebimentos e pendências."
-        context={chargesQuery.isSuccess ? `${charges.length} ${charges.length === 1 ? "cobrança carregada" : "cobranças carregadas"}` : undefined}
-        primaryAction={<Button className="min-h-11" data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>}
+        context={chargesAvailable && chargesQuery.isSuccess ? `${charges.length} ${charges.length === 1 ? "cobrança carregada" : "cobranças carregadas"}` : undefined}
+        primaryAction={newChargeAction("min-h-11")}
         onRefresh={() => void refresh()}
       />
       <div className="hidden md:block">
       <AppOperationalHeader
         title="Financeiro operacional"
         description="Acompanhe cobranças, recebimentos e pendências."
-        primaryAction={
-          <Button data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>
-        }
+        primaryAction={newChargeAction()}
         secondaryActions={
           <Button variant="outline" onClick={() => void refresh()}>
             Atualizar
@@ -299,16 +308,18 @@ export default function FinancesPage() {
         }
         contextChips={
           <>
-            <AppStatusBadge
-              label={`${charges.length} cobrança(s) no recorte`}
-            />
+            {chargesAvailable ? (
+              <AppStatusBadge
+                label={`${charges.length} cobrança(s) no recorte`}
+              />
+            ) : null}
             <AppStatusBadge label={`Avaliação: ${date(stats?.evaluatedAt)}`} />
           </>
         }
       />
       </div>
 
-      {focusedChargeId ? (
+      {focusedChargeIdAvailable ? (
         <AppSectionBlock
           title="Cobrança selecionada"
           subtitle="Registro oficial indicado pelo link de origem."
@@ -404,6 +415,15 @@ export default function FinancesPage() {
         className="mobile-flat-section"
         subtitle="Encontre uma cobrança e consulte seus pagamentos."
       >
+        {!chargesAvailable ? (
+          <div data-testid="finances-charges-module-unavailable">
+            <AppEmptyState
+              title="Carteira de cobranças no módulo Gestão de serviços"
+              description="Cobranças nascem da OS e são recebidas por ela. O resumo e a fila do Financeiro continuam disponíveis."
+              action={<Button variant="outline" onClick={() => navigate("/billing")}>Ver planos</Button>}
+            />
+          </div>
+        ) : (<>
         <AppFiltersBar className="module-filters mb-3 grid gap-2 sm:grid-cols-2">
           <AppField label="Buscar cliente ou O.S." htmlFor="finance-search">
             <AppInput
@@ -541,6 +561,7 @@ export default function FinancesPage() {
           </div>
           </>
         )}
+        </>)}
       </AppSectionBlock>
 
       <ResponsiveDetails title="Pendências prioritárias" controls>
@@ -647,7 +668,7 @@ export default function FinancesPage() {
 
       {settlement.dialogs}
 
-      <CreateChargeModal
+      {chargesAvailable ? <CreateChargeModal
           returnFocusRef={createTriggerRef}
           returnFocusFallback='[data-create-focus="charge"]'
         initialCustomerId={customerId}
@@ -657,7 +678,7 @@ export default function FinancesPage() {
           setOpenCreate(false);
           void refresh();
         }}
-      />
+      /> : null}
     </AppPageShell>
   );
 }

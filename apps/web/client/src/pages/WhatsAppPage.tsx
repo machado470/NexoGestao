@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
 import { cn } from "@/lib/utils";
 import { presentationStatusLabel } from "@/lib/presentation-status";
@@ -1842,16 +1843,20 @@ export default function WhatsAppPage() {
     { page: 1, limit: 300 },
     { retry: false, enabled: true }
   );
+  // Lote F: agendamentos, OS e cobranças do cliente são da Gestão de serviços. Sem o módulo, a
+  // conversa continua e o contexto operacional fica vazio.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
   const appointmentsQuery = trpc.appointments.list.useQuery(undefined, {
     retry: false,
+    enabled: servicesAvailable,
   });
   const serviceOrdersQuery = trpc.serviceOrders.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const customers = useMemo(
     () => normalizeCustomersPayload(customersQuery.data),

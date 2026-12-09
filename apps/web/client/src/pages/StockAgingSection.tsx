@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
@@ -31,7 +32,14 @@ export function agingText(row: Pick<Row, "class" | "daysWithoutSale" | "daysSinc
  * ECOM-18 — estoque parado: produtos com saldo disponível e baixa movimentação comercial. Somente leitura,
  * com as regras exibidas; dados ausentes aparecem como "—" e o valor só considera custo conhecido.
  */
+/** Lote F: o envelhecimento de estoque é do módulo Estoque; sem ele, a seção some dos indicadores. */
 export function StockAgingSection() {
+  const stockAvailable = useModuleAvailable("estoque_produtos");
+  if (!stockAvailable) return null;
+  return <StockAgingReport />;
+}
+
+function StockAgingReport() {
   const { timezone } = useOrganizationLocale();
   const [days, setDays] = useState<Days>(90);
   const [categoryId, setCategoryId] = useState(ALL);
