@@ -31,7 +31,11 @@ import {
   resolveEntitlements,
   type CommercialEnforcementStage,
 } from './commercial-entitlements'
-import { CommercialModuleInterceptor } from './commercial-module.interceptor'
+import { COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER, CommercialModuleInterceptor } from './commercial-module.interceptor'
+import { APP_INTERCEPTOR } from '@nestjs/core'
+import { AppModule } from '../../app.module'
+import { OrgContextInterceptor } from '../../auth/org-context.interceptor'
+import { TENANT_ACCESS_INTERCEPTOR_PROVIDER } from '../guards/tenant-access.guard'
 import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
 
 const SRC = join(__dirname, '..', '..')
@@ -304,6 +308,21 @@ describe('MOD-03b: interceptor (guarda)', () => {
       .filter((file) => /COMMERCIAL_ENFORCEMENT_STAGE_TOKEN/.test(readFileSync(file, 'utf8')))
     expect(tokenUsers).toEqual([])
     expect(COMMERCIAL_ENFORCEMENT_STAGE).toBe('off')
+  })
+
+  // Interceptores globais rodam na ordem de registro: a guarda comercial fica depois do contexto da
+  // organização e do acesso do tenant (que já rodam depois de todo o RBAC, pois guardas vêm antes).
+  it('ordem no AppModule: contexto da organização, acesso do tenant e só então a guarda comercial', () => {
+    const providers: unknown[] = Reflect.getMetadata('providers', AppModule)
+    const position = (match: (provider: any) => boolean) => providers.findIndex(match)
+    const orgContext = position((p) => p?.provide === APP_INTERCEPTOR && p.useClass === OrgContextInterceptor)
+    const tenant = position((p) => p === TENANT_ACCESS_INTERCEPTOR_PROVIDER)
+    const commercial = position((p) => p === COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER)
+    expect(orgContext).toBeGreaterThanOrEqual(0)
+    expect(tenant).toBeGreaterThan(orgContext)
+    expect(commercial).toBeGreaterThan(tenant)
+    expect(providers.filter((p) => p === COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER)).toHaveLength(1)
+    expect(COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER).toEqual({ provide: APP_INTERCEPTOR, useExisting: CommercialModuleInterceptor })
   })
 })
 
