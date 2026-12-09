@@ -73,9 +73,10 @@ describe("decisão 7.3: indicadores da tela inicial (inativa)", () => {
       action: { kind: "contract", path: HOME_KPI_CONTRACT_PATH, moduleId: "whatsapp", moduleName: "WhatsApp" },
       reason: "value_not_contracted",
     });
-    // Recebimentos e carteira vencida vêm da OS (FI-1): o número fica; o atalho para Finanças vira contratação.
+    // Recebimentos e carteira vencida vêm da OS (FI-1): o número fica e, com a prioridade para a OS
+    // aprovada na 7.3, o atalho vai para a lista de OS (onde o FREE recebe e cancela cobranças).
     for (const id of ["recebido_semana", "caixa_em_risco"] as const) {
-      expect(free[id]).toMatchObject({ showValue: true, notice: null, reason: "destination_not_contracted", action: { kind: "contract", moduleId: "financeiro" } });
+      expect(free[id]).toEqual({ showValue: true, notice: null, reason: "service_order_route", action: { kind: "navigate", path: "/service-orders" } });
     }
   });
 
@@ -85,6 +86,31 @@ describe("decisão 7.3: indicadores da tela inicial (inativa)", () => {
     expect(starter.falhas_comunicacao).toMatchObject({ showValue: false, reason: "value_not_contracted" });
     for (const plan of ["PRO", "BUSINESS"]) {
       for (const resolution of Object.values(byId(plan))) expect(resolution).toMatchObject({ showValue: true, reason: "preserved", action: { kind: "navigate" } });
+    }
+  });
+
+  it("sem a OS no plano, o atalho de módulo não contratado vira contratação em /billing", () => {
+    const entitlements = entitlementsFor("FREE");
+    const withoutServiceOrders = {
+      ...entitlements,
+      modules: entitlements.modules.map(module => (module.id === "gestao_servicos" ? { ...module, granted: false, allowed: false } : module)),
+    };
+    const card = HOME_KPI_CARDS.find(item => item.id === "recebido_semana")!;
+    // O número também é de Gestão de serviços: fica oculto, com a contratação desse módulo.
+    expect(resolveHomeKpi(card, withoutServiceOrders, true)).toMatchObject({ showValue: false, action: { kind: "contract", moduleId: "gestao_servicos" } });
+    // Número do Core com atalho para Finanças e OS fora do plano: contratação de Finanças.
+    const coreCard = { ...card, dataArea: "core" };
+    expect(resolveHomeKpi(coreCard, withoutServiceOrders, true)).toMatchObject({
+      showValue: true,
+      reason: "destination_not_contracted",
+      action: { kind: "contract", path: HOME_KPI_CONTRACT_PATH, moduleId: "financeiro" },
+    });
+  });
+
+  it("todo atalho alternativo é uma tela de Gestão de serviços na v3", () => {
+    const modules = entitlementsFor("FREE").modules;
+    for (const card of HOME_KPI_CARDS.filter(item => item.serviceOrderPath)) {
+      expect(modules.find(module => module.routes.some(route => card.serviceOrderPath!.startsWith(route)))?.id).toBe("gestao_servicos");
     }
   });
 
