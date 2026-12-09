@@ -1,7 +1,7 @@
 # Nexo Modular — sequência das seis PRs de correção dos acoplamentos A1–A7
 
-> **Situação:** planejamento. **Nenhuma PR desta sequência foi aberta.**
-> **DB-1, FI-1 e GV-1 são recomendações prioritárias pendentes de aprovação formal.** As PRs 2, 3 e 4 só começam depois da aprovação da alternativa correspondente.
+> **Situação (09/12/2026):** PRs 1, 2, 4 e 4b mergeadas (#1323, #1328, #1329, #1330); análises da GV-1, FI-1 e DB-1 mergeadas (#1326, #1327, #1331). GV-1 e FI-1 aprovadas formalmente. **As PRs 3 (DB-1a), 5 (A6, só a definição em código) e 6 (R6) seguem num único lote, o Lote B (seção 5).** DB-1 ainda aguarda aprovação formal (7.1 e 7.2).
+> **Estratégia desde 09/12/2026:** lotes coesos, uma PR por conjunto compatível; PR separada só com risco relevante, migração sensível ou dependência incompatível (Plano Mestre §12.4).
 > Detalha a §9 de `docs/product/NEXO_MODULAR_D4_D5_MATRIZ_DECISAO.md`. Os acoplamentos A1–A8 estão descritos na §3 da matriz.
 
 ## 1. Regras comuns às seis PRs
@@ -26,7 +26,7 @@
    - `typecheck` dos dois apps;
    - os quatro workflows (`ci`, `api-docker`, `Production Compose validation`, `pages`);
    - os três checks exigidos da main (`disposable-compose`, `quality-gates`, `disposable-railway`).
-5. **Uma PR por etapa,** pequena e reversível com a reversão do commit. Merge e deploy só com autorização do proprietário. Cada PR atualiza o Plano Mestre §12.5.
+5. **Até 08/12/2026, uma PR por etapa;** desde 09/12/2026, um lote coeso por PR (Plano Mestre §12.4), com commits separados por etapa, reversíveis um a um. Merge e deploy só com autorização do proprietário. Cada PR atualiza o Plano Mestre §12.5.
 6. **Fora do escopo de todas as PRs:**
    - preços, Stripe, assinaturas, variáveis e serviços da Railway;
    - produção;
@@ -75,7 +75,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Compatibilidade | Muda só a classificação comercial, usada na projeção e no relatório. Papéis e guardas atuais da API não mudam. **Efeito esperado no relatório:** nenhum plano perde o painel por causa da Governança. |
 | Critérios de aceitação | **Classificação:** `classifyRoutePath` devolve `core` para `/governance/operational-state` e `gestao_equipe` para `/risk/explain/person/:id`. Nenhuma outra rota muda de área: o teste do inventário lista exatamente essas duas rotas; fotografia do §35 inalterada.<br>**Papéis:** papéis e guardas da API iguais (os testes §34 e §37 verdes).<br>**Projeção:** a projeção de um tenant FREE inclui o estado operacional no Core.<br>**Checks:** verdes. |
 
-### PR 3 — A1 e A8: DB-1 (depois da aprovação de DB-1 e da PR 2)
+### PR 3 — A1 e A8: DB-1 (**DB-1a preparada no Lote B, seção 5; aguarda aprovação 7.1 e 7.2**)
 
 > Análise técnica (recomenda DB-1a: a tela inicial atual vira Core, sem tela nova): `docs/product/NEXO_MODULAR_PR3_DB1_ANALISE.md`.
 
@@ -113,7 +113,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Papéis | Os mesmos de hoje: ADMIN e MANAGER (`finance:update`, coerente com os papéis das rotas da API). |
 | Dependência | Nenhuma de código. Pode ser mergeada antes ou depois da PR 4. |
 
-### PR 5 — A6: nova proposta de catálogo com `/finances` e os `includes` de DB-1 e FI-1 (depois das PRs 3 e 4)
+### PR 5 — A6: nova proposta de catálogo com `/finances` e os `includes` de DB-1 e FI-1 (**definição em código no Lote B; registro `DRAFT` separado, com autorização**)
 
 | Item | Conteúdo |
 |---|---|
@@ -126,7 +126,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Compatibilidade | Nenhuma: a versão em vigor não muda. |
 | Critérios de aceitação | **Integridade:** a proposta passa em `validateCommercialCatalog` e o hash confere.<br>**Preços:** diferença de preços igual a zero para todos os itens.<br>**Versão em vigor:** teste de integração em PostgreSQL real com `modular-v2` em `PROPOSAL` e a v3 em `DRAFT`, em que `getCurrent()` devolve `modular-v2`. Depois do deploy na homologação, `GET /v1/billing/catalog` continua devolvendo `2026-12-07.modular-v2` com `status: proposal`, e a v3 aparece só na tela MOD-07b como "Rascunho". **Nenhum** `UPDATE ... SET status = 'PROPOSAL'` na migração.<br>**Migração:** a migração é idempotente e não toca `Plan`, assinaturas nem Stripe.<br>**Autorização:** há autorização explícita do proprietário antes do merge.<br>**Checks:** verdes. |
 
-### PR 6 — R6: medição de uso por módulo e acesso às funcionalidades críticas no mesmo relatório (depois das PRs 2 a 4)
+### PR 6 — R6: medição de uso por módulo e acesso às funcionalidades críticas no mesmo relatório (**implementada no Lote B, seção 5**)
 
 | Item | Conteúdo |
 |---|---|
@@ -188,3 +188,23 @@ O critério de aprovação do MOD-03b/06b usa as duas medidas, cada uma com o se
 - **funcionalidades críticas:** nenhuma perdida.
 
 Esse segundo relatório é a base para a aprovação de aplicar o MOD-03b/06b. **Os dois continuam bloqueados até lá.**
+
+## 5. Lote B (09/12/2026): DB-1a, catálogo v3 em código e R6
+
+Uma PR, três commits na ordem das dependências (cada um reversível sozinho):
+
+| Commit | Etapa | O que entra | O que **não** entra |
+|---|---|---|---|
+| 1 | PR 5 (A6), parte de código | `getCommercialCatalogV3Draft()` e `COMMERCIAL_CATALOG_V3_DRAFT_VERSION = '2026-12-09.modular-v3'` em `commercial-catalog.ts`, derivada da v2 com só duas mudanças (`COMMERCIAL_CATALOG_V3_DRAFT_CHANGES`): Financeiro lista `/finances` (mantém `/finance`); `/executive-dashboard` sai de Inteligência empresarial, com a descrição "Curva ABC e indicadores comerciais." (DB-1a). Preços idênticos. | Migração, registro `DRAFT`, `PROPOSAL` ou publicação. O serviço do catálogo não lê a v3 (teste de fonte), e nenhuma migração cita `modular-v3` (teste). |
+| 2 | PR 3 (DB-1a) | `commercial-home-route.test.ts`: os onze pontos de entrada da tela inicial (pós-login, sessão, callback, convite, onboarding, `/dashboard` e os dois logotipos) são lidos do código; nenhum é rota de módulo na v3. Teste de transição: na v2 em vigor, a tela ainda cai no módulo. | Mudança de comportamento, tela nova, redirecionamento, menu, BFF ou API. |
+| 3 | PR 6 (R6) | `commercial-impact-usage.ts` e opções `usage`/`features` em `projectionImpact` e `projectionImpactSummary`; flags `--usage` e `--features` no script. | Rota nova, mudança na saída padrão, restrição. As rotas HTTP do relatório não mudam. |
+
+**R6 em detalhe:**
+- `featureAccess` (base: composição proposta): onze funcionalidades críticas, cada uma com rota real do inventário (teste), área por `classifyRoutePath` e requisitos extras (`commercialExtraRequirements`). FREE sem overrides: o ciclo operacional (clientes, tela inicial, agenda, orçamentos, OS, cobrança da OS, recebimento e cancelamento) fica mantido; só o lembrete de cobrança é negado, por depender do WhatsApp (decisão 5.2). `projectedLosses` continua com 9 módulos no FREE.
+- `usage`: registros criados nos últimos 90 dias por módulo, com um `groupBy` por tabela por página (teste com 3 e 400 organizações). `lossesInUse` cruza com `projectedLosses`. Não medidos, com motivo: Inteligência empresarial (só leitura), Governança avançada (execuções criadas pelo agendador) e E-commerce (indisponível). A cobrança só conta em Gestão de serviços quando ligada a uma OS (FI-1).
+- Sem as flags, a saída é idêntica: teste unitário e teste em PostgreSQL real numa transação `READ ONLY`.
+
+**Separado deste lote, por ser escrita de dados (migração sensível):** o registro da v3 como `DRAFT` no banco (migração no `preDeploy`, que grava na homologação e depois na produção). Exige autorização explícita. A publicação continua outra decisão (MOD-07b, `COMMERCIAL_CATALOG_PUBLISHING_ENABLED`).
+
+**Próximo passo de dados:** rodar o relatório O1 na homologação com `--usage --features` (somente leitura), quando a O1 for executada.
+

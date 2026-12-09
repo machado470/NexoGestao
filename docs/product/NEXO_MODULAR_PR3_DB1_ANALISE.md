@@ -1,6 +1,6 @@
 # Nexo Modular — análise técnica da PR 3 (DB-1)
 
-> **Situação:** análise. **Nada implementado.** A DB-1 é recomendação pendente de aprovação formal do proprietário (matriz D4/D5 §4.1).
+> **Situação (09/12/2026):** a DB-1a está **preparada** no Lote B (sequência A1–A7, seção 5): a v3 em código, sem `/executive-dashboard` em Inteligência empresarial, e a invariante web do destino inicial. Nada muda para clientes, e a v3 não é gravada nem lida. O merge depende da aprovação formal da DB-1 (decisões 7.1 e 7.2).
 > Sequência: PR 3 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`. Base: `main` `5b023c1`, já com GV-1 e com a FI-1 em revisão (#1329).
 > Fontes: `App.tsx`, `AuthContext.tsx`, `MainLayout.tsx`, `ExecutiveDashboard.tsx`, BFF `server/routers/dashboard.ts`, `commercial-navigation.ts`, catálogo `2026-12-07.modular-v2` e inventário §35.
 
