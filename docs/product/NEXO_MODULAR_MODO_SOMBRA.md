@@ -68,9 +68,9 @@ Além dos números, para avançar da etapa 2 para a 3 (`NEXO_MODULAR_ATIVACAO_GR
 
 1. Validação do relatório O1.
 2. Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` (com estágio `off`, sem efeito) e, numa entrega seguinte, estágio `shadow`.
-3. Expor o modo por organização no `forTenant` (`enforcement.active` hoje é sempre `false`) para o web — **regra preparada no Lote I** (`tenantEnforcementView`, §7.3).
+3. ~~Expor o modo por organização no `forTenant`~~ — **feito no Lote L (I-3)** com `tenantEnforcementView` (§7.3); em `off`, `enforcement.active` continua `false` para todos.
 4. ~~Envios de WhatsApp sem rota HTTP~~ — **auditado no Lote I** (§7): todo envio passa por um único ponto (`WhatsAppService.enqueueMessage`), e a decisão desse ponto está preparada.
-5. Usar `commercialRouteAccess` nas rotas do `App.tsx` e `commercialDenialFromError` nas telas, com o interruptor ainda desligado.
+5. ~~Usar `commercialRouteAccess` nas rotas do `App.tsx` e `commercialDenialFromError` nas telas~~ — **feito no Lote L**, com o interruptor desligado (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §9).
 6. Cache curto dos direitos por organização antes do `enforce`, se a latência medida na sombra pedir.
 
 ## 7. Lote I (09/12/2026): fluxos assíncronos, ensaio da integração e coerência
@@ -118,7 +118,7 @@ A auditoria web cobre todas as rotas do `App.tsx` com essa regra: off e sombra n
 |---|---|---|---|
 | I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` — **feito no Lote J** | Nenhum: a guarda segue direto, sem ler direitos (provado na aplicação completa) | Remover as duas linhas do `AppModule` (o registrador vem do `CommercialModule` desde o Lote K) |
 | I-2 | Chamar a decisão nos três pontos assíncronos — **feito no Lote K** (`CommercialAsyncGate`) | Nenhum: em `off` a porta segue sem ler direitos nem registrar (provado na aplicação completa) | Remover a porta dos `providers` do `CommercialModule` ou as três chamadas (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §4) |
-| I-3 | `forTenant` passa a usar `tenantEnforcementView` | Nenhum: saída idêntica | Reverter |
+| I-3 | `forTenant` passa a usar `tenantEnforcementView`; portão da URL, recusa nas telas e aviso de upgrade no web — **feito no Lote L** | Nenhum: direitos iguais (só o campo novo `enforcement.mode = inactive`) e telas idênticas (provado por teste) | Uma opção por camada: API, BFF ou web (`NEXO_MODULAR_ATIVACAO_GRADUAL.md` §4) |
 | I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) | Registro; nenhuma resposta muda | Estágio `off` |
 
-O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. I-3 e I-4 não foram iniciados.
+O relatório O1 validado (`--validate`) **na homologação** continua sendo pré-requisito obrigatório do I-4. A I-4 não foi iniciada.
