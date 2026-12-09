@@ -77,6 +77,8 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 
 ### PR 3 — A1 e A8: DB-1 (depois da aprovação de DB-1 e da PR 2)
 
+> Análise técnica (recomenda DB-1a: a tela inicial atual vira Core, sem tela nova): `docs/product/NEXO_MODULAR_PR3_DB1_ANALISE.md`.
+
 | Item | Conteúdo |
 |---|---|
 | Branch sugerida | `claude/mod-db1-core-home` |
