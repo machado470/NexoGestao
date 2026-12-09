@@ -32,7 +32,7 @@ import { describeRealIntegration } from './infra-guards'
 describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreSQL real', () => {
   jest.setTimeout(240000)
   // Agendadores desligados: o teste chama os pontos diretamente, e um disparo do `@Cron` no meio dele mudaria
-  // as contagens (e, no motor de governança, poderia prender a trava consultiva).
+  // as contagens.
   const env = ['DISABLE_OPERATIONAL_STATE_SCHEDULE', 'DISABLE_WHATSAPP_SCHEDULE', 'ENFORCEMENT_DEBOUNCE_SECONDS', 'DISABLE_GOVERNANCE_SCHEDULE', 'DISABLE_FINANCIAL_REPORT_SCHEDULE', 'DISABLE_LEDGER_MONITOR_SCHEDULE'] as const
   const previous = Object.fromEntries(env.map((key) => [key, process.env[key]]))
   const orgs = { modular: randomUUID(), legacy: randomUUID() }
@@ -97,15 +97,6 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     jest.spyOn(prisma.organization, 'findMany').mockImplementation(((args: any) => organizations({ ...args, where: { ...args?.where, id: { in: ids } } })) as never)
     return app
   }
-
-  /**
-   * Defeito anterior (registrado no Plano Mestre, fora do escopo): `EnforcementJob` obtém e libera a trava
-   * consultiva em consultas separadas do pool do Prisma; quando a liberação cai em outra conexão, a trava
-   * fica presa nela e a execução seguinte é ignorada. O teste encerra a conexão que a prende antes de cada
-   * execução, para provar a porta comercial sem depender do acaso do pool.
-   */
-  const releaseLeakedEnforcementLock = () =>
-    db.$queryRawUnsafe("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = 910077 AND pid <> pg_backend_pid()")
 
   const reports = (orgId: string) => db.operationalOutboxEvent.count({ where: { orgId, eventType: FINANCIAL_REPORT_EVENT } })
   // `GovernanceRun` é um por organização e dia (upsert); cada execução aberta registra um início na linha do tempo.
@@ -179,7 +170,6 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
     await withApp('registered', async (raw) => {
       const job = scope(raw)
       const offResolve = jest.spyOn(job.get(CommercialEntitlementsService), 'resolve')
-      await releaseLeakedEnforcementLock()
       await job.get(EnforcementJob).run()
       expect(offResolve).not.toHaveBeenCalled()
     })
@@ -241,7 +231,6 @@ describeRealIntegration('Pontos comerciais assíncronos (Lote K, I-2) / PostgreS
 
       // Motor de governança: modular pulada sem abrir execução; legado executa.
       const runsBefore = { modular: await runs(orgs.modular), legacy: await runs(orgs.legacy) }
-      await releaseLeakedEnforcementLock()
       await app.get(EnforcementJob).run()
       expect(await runs(orgs.modular)).toBe(runsBefore.modular)
       expect(await runs(orgs.legacy)).toBe(runsBefore.legacy + 1)
