@@ -85,9 +85,11 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 |---|---|---|
 | 7.1 | Alternativa da DB-1 | **DB-1a**: a tela inicial atual vira Core, sem tela nova. **Aprovada em 09/12/2026.** |
 | 7.2 | Descrição do módulo Inteligência empresarial no catálogo v3 | "Curva ABC e indicadores comerciais". **Aprovada em 09/12/2026.** |
-| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | **Preparada no Lote D, aguarda aprovação formal.** Diretriz do proprietário: preservar os indicadores do Core, ocultar valores exclusivos de módulos não contratados e oferecer a contratação. Proposta detalhada em 7.3 abaixo. |
+| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | **Aprovada em 09/12/2026 (Lote E):** cartões visíveis; valores exclusivos de módulos não contratados ocultos; contratação em `/billing`; **prioridade para a OS** quando a funcionalidade está no plano. Detalhes em 7.3 abaixo. |
 
-### 7.3 Proposta: indicadores da tela inicial (para aprovação)
+### 7.3 Indicadores da tela inicial (aprovada em 09/12/2026)
+
+> **Aprovação do proprietário (09/12/2026):** manter os cartões visíveis, ocultar valores exclusivos de módulos não contratados e usar `/billing` para a contratação, **priorizando o direcionamento para a OS quando a funcionalidade estiver disponível no plano**. Com isso, o ponto 3 abaixo foi resolvido pela alternativa da OS: no FREE, "Recebido na semana" e "Caixa em risco" levam à lista de OS. A contratação de Finanças só aparece quando nem a OS está no plano. O modelo continua desligado; a ligação à tela é do MOD-06b.
 
 **Regra.** Cada cartão tem a **origem do número** (`core` ou o módulo que produz o dado) e o **atalho** (a tela que abre):
 
@@ -95,15 +97,15 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 |---|---|---|
 | Origem Core ou módulo contratado, atalho Core ou contratado | mostrado | como hoje |
 | Origem de módulo **não contratado** | **oculto**, com "Disponível no módulo X" | opção de contratação (`/billing`) |
-| Origem Core ou contratada, atalho para tela de módulo **não contratado** | mostrado | opção de contratação (`/billing`) |
+| Origem Core ou contratada, atalho para tela de módulo **não contratado** | mostrado | **a OS**, quando a mesma ação existe lá e a OS está no plano; senão, a contratação (`/billing`) |
 
 **Cartões atuais** (`ExecutiveDashboard.tsx`) e o resultado com as composições da v3 (rascunho):
 
 | Cartão | Origem do número | Atalho (módulo) | FREE | STARTER | PRO / BUSINESS |
 |---|---|---|---|---|---|
-| Recebido na semana | Gestão de serviços: recebimentos das cobranças da OS (FI-1) | `/finances` (Financeiro) | número; atalho → contratar Financeiro | como hoje | como hoje |
+| Recebido na semana | Gestão de serviços: recebimentos das cobranças da OS (FI-1) | `/finances` (Financeiro) | número; atalho → **lista de OS** | como hoje | como hoje |
 | O.S. em aberto | Gestão de serviços | `/service-orders` | como hoje | como hoje | como hoje |
-| Caixa em risco | Gestão de serviços: cobranças vencidas (FI-1) | `/finances` (Financeiro) | número; atalho → contratar Financeiro | como hoje | como hoje |
+| Caixa em risco | Gestão de serviços: cobranças vencidas (FI-1) | `/finances` (Financeiro) | número; atalho → **lista de OS** | como hoje | como hoje |
 | Falhas de comunicação | WhatsApp | `/whatsapp` | **oculto**, "Disponível no módulo WhatsApp", contratar | **oculto**, contratar | como hoje |
 | Clientes | Core | `/customers` | como hoje | como hoje | como hoje |
 | Agendamentos de hoje | Gestão de serviços | `/calendar` | como hoje | como hoje | como hoje |
@@ -115,10 +117,10 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 - um módulo ausente do catálogo não conta como falta de direito;
 - teste de contrato: os rótulos e atalhos dos cartões da tela são os do modelo, então um cartão novo obriga a classificar sua origem.
 
-**Pontos para o proprietário aprovar:**
-1. **A regra acima**, incluindo o cartão visível sem o número, em vez de sumir com ele.
-2. **Destino da contratação:** `/billing`, a tela de assinatura de quem está logado. A página pública `/precos` fica para visitantes.
-3. **Atalho de Finanças no FREE:** a proposta troca o atalho pela contratação. A alternativa é apontar para a lista de OS, onde o FREE já recebe e cancela cobranças (PR 4b).
+**Pontos aprovados em 09/12/2026:**
+1. A regra acima, com o cartão visível e o número oculto.
+2. Contratação em `/billing`, a tela de assinatura de quem está logado. A página pública `/precos` fica para visitantes.
+3. Atalho de Finanças no FREE: vai para a lista de OS, onde o FREE recebe e cancela cobranças (PR 4b). A contratação só aparece quando a OS também não está no plano.
 
 **Fora desta decisão:**
 - os números continuam vindo de `/dashboard/metrics` para toda a organização, sem filtro na API (ponto 5.2);

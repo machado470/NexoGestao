@@ -241,3 +241,27 @@ O relatório O1 continua com o proprietário (chave SSH). Este lote reúne tudo 
 - ajustes da composição D5 ou overrides de legado (M-C) para módulos em uso;
 - conferência de `featureAccess`: só `lembrete_cobranca` negado no FREE e no STARTER;
 - se `--demo` achar uma empresa reaproveitável, a validação da jornada da OS pela interface.
+
+## 8. Lote E (09/12/2026): unificação, auditoria e preparação da contratação
+
+Continua independente do relatório O1. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **Diálogos de recebimento unificados.** `FinancesPage.tsx` passa a usar `useChargeSettlement` (`ChargeSettlementDialogs.tsx`), o mesmo da tela de OS. Saem da página a segunda implementação do pagamento manual e do cancelamento e a lista duplicada de métodos. O teste de contrato passa a verificar as garantias no componente e proíbe a reimplementação na página. | Um único fluxo de recebimento e cancelamento: idempotência, valor exato, versão para concorrência, motivo auditável e proteção contra descarte. |
+| 2 | **Decisão 7.3 aprovada**, com prioridade para a OS. O cartão cujo atalho é de módulo não contratado vai para a lista de OS quando ela está no plano. O modelo continua desligado. | Aprovação do proprietário de 09/12/2026. |
+| 3 | **Auditoria das dependências entre módulos** (`commercial-module-dependencies.audit.test.ts` e `docs/product/NEXO_MODULAR_AUDITORIA_DEPENDENCIAS.md`). | Achar, antes do MOD-03b, as telas que quebrariam com as restrições ligadas. |
+| 4 | **Jornada de contratação personalizada** (`commercial-plan-journey.test.ts`): o configurador do web e o cálculo oficial da API concordam em seleção e estimativa, em todas as combinações, na v2 e na v3; a jornada termina em pedido de proposta, sem cobrança. | Validar a jornada sem contratar nada. |
+| 5 | **Mudança de plano.** O teste `commercial-plan-change.spec.ts` cobre todas as trocas entre FREE, STARTER, PRO e BUSINESS na v2 e na v3: efetivo igual, só ganhos ao subir, perdas ao descer, overrides e dependências. Um caso novo em PostgreSQL real mostra que a troca grava um snapshot `PLAN_CHANGED` de legado, sem alterar os anteriores. | Preparar o MOD-03b com o comportamento atual fixado. |
+| 6 | Plano Mestre, análise DB-1 (§7.3 aprovada) e política de deploy. | Documentação na mesma entrega. |
+
+**Achados que viram pré-requisito do MOD-03b:**
+1. A leitura de responsáveis (`/people/assignees`) é de Gestão de equipe, mas a OS e a agenda do FREE dependem dela. É preciso reclassificá-la como Core.
+2. Os materiais da OS (Estoque) precisam degradar sem o módulo.
+3. O trigger do snapshot (MOD-02b) grava `LEGACY_FULL_ACCESS` em toda assinatura nova e em toda troca de plano. Antes de ligar as restrições, ele precisa gravar a política vigente; senão, toda troca reabre o acesso integral.
+4. CRM, Financeiro e WhatsApp dependem da Gestão de serviços sem declarar isso. Afeta só o plano personalizado e entra na próxima versão do catálogo, com autorização.
+
+**Fora do lote:**
+- **Correções desses achados:** mexem na classificação da API e no catálogo, e a decisão é do proprietário.
+- **Relatório O1:** continua com o proprietário.
+- **Gravação ou publicação da v3.**

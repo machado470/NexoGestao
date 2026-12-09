@@ -125,6 +125,7 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1329, #1330, #1331 (`4b7f012`) | `pages` 00:59:41, `api-docker` 01:01:08, `Production Compose validation` 01:02:17, `ci` 01:09:23, todos `success` | web `550baf4b…` 01:10:11, api `797c199b…` 01:10:46, `SUCCESS` (deploys de `cab13b5` e `6c6956c` `REMOVED`, substituídos) | sem deploy e sem gatilho, `e84109a` |
 | #1332 (`510a164`) | `pages` 01:26:31, `api-docker` 01:27:53, `Production Compose validation` 01:29:18, `ci` 01:34:58, todos `success` | web `c3d4af90…` 01:35:40, api `62946a7c…` 01:36:23, `SUCCESS` | sem deploy e sem gatilho, `e84109a` |
 | #1333 (`55ccf34`) | `pages` 01:51:54, `api-docker` 01:53:09, `Production Compose validation` 01:54:50, `ci` 01:58:50, todos `success` | web `27571067…` 01:59:30, api `976ef71d…` 02:00:20, `SUCCESS` (deploys de `510a164` `REMOVED`) | sem deploy e sem gatilho, `e84109a` |
+| #1334 (`1a3c8e9`) | `pages` 10:41:45, `api-docker` 10:42:47, `Production Compose validation` 10:44:22, `ci` 10:48:53, todos `success` | web `f729027b…` 10:49:31, api `576a6411…` 10:50:12, `SUCCESS` (deploys de `55ccf34` `REMOVED`) | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 
