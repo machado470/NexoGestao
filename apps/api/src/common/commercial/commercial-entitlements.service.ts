@@ -16,6 +16,21 @@ import {
   moduleRoleAccess,
   resolveEntitlements,
 } from './commercial-entitlements'
+import {
+  CriticalFeature,
+  MODULE_USAGE_NOT_MEASURED,
+  MODULE_USAGE_SOURCES,
+  USAGE_WINDOW_DAYS,
+  criticalFeatures,
+  deniedCriticalFeatures,
+} from './commercial-impact-usage'
+
+/**
+ * Seções opcionais do relatório de impacto (R6). Sem elas, a saída é idêntica à anterior.
+ * - `usage`: registros criados nos últimos 90 dias por módulo e módulos em uso que seriam perdidos;
+ * - `features`: acesso às funcionalidades críticas pela composição proposta (`featureAccess`).
+ */
+export type ImpactOptions = { usage?: boolean; features?: boolean }
 
 /**
  * MOD-03a — direitos comerciais por organização, sem aplicar restrições.
@@ -119,7 +134,7 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
    * Somente leitura e com número fixo de consultas por página (organizações, assinaturas,
    * overrides, snapshots e catálogo), qualquer que seja o tamanho da página.
    */
-  async projectionImpact(options: { limit?: number; cursor?: string } = {}, now = new Date()) {
+  async projectionImpact(options: { limit?: number; cursor?: string } & ImpactOptions = {}, now = new Date()) {
     assertPlatformCrossTenantRead(this.cls)
     const limit = clampImpactLimit(options.limit)
     const [catalog, organizations] = await Promise.all([
@@ -132,12 +147,13 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
       }),
     ])
     const page = organizations.slice(0, limit)
-    const tenants = await this.resolvePage(page, catalog.catalog, now)
+    const tenants = await this.resolvePage(page, catalog.catalog, now, options)
     return {
       enforcement: { active: false as const },
       catalogVersion: catalog.catalog.version,
       page: { limit, cursor: options.cursor ?? null, nextCursor: organizations.length > limit ? page[page.length - 1].id : null },
       ...summarizeImpact(tenants),
+      ...summarizeExtras(tenants, options),
       tenants,
     }
   }
@@ -146,10 +162,11 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
    * Resumo do impacto em todas as organizações, sem a lista nominal: total por plano e por
    * módulo. Percorre as páginas em sequência (memória constante); só leitura.
    */
-  async projectionImpactSummary(now = new Date()) {
+  async projectionImpactSummary(now = new Date(), options: ImpactOptions = {}) {
     assertPlatformCrossTenantRead(this.cls)
     const catalog = await this.catalog.getCurrent(now)
     const summary = emptyImpactSummary()
+    const extras = summarizeExtras([], options)
     let cursor: string | undefined
     for (;;) {
       const organizations = await this.prisma.organization.findMany({
@@ -159,17 +176,25 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
         take: IMPACT_MAX_PAGE,
       })
       if (!organizations.length) break
-      mergeImpactSummary(summary, summarizeImpact(await this.resolvePage(organizations, catalog.catalog, now)))
+      const tenants = await this.resolvePage(organizations, catalog.catalog, now, options)
+      mergeImpactSummary(summary, summarizeImpact(tenants))
+      mergeExtras(extras, summarizeExtras(tenants, options))
       if (organizations.length < IMPACT_MAX_PAGE) break
       cursor = organizations[organizations.length - 1].id
     }
-    return { enforcement: { active: false as const }, catalogVersion: catalog.catalog.version, ...summary }
+    return { enforcement: { active: false as const }, catalogVersion: catalog.catalog.version, ...summary, ...extras }
   }
 
-  private async resolvePage(organizations: ReadonlyArray<{ id: string; name: string }>, catalog: CommercialCatalog, now: Date): Promise<ImpactTenant[]> {
+  private async resolvePage(
+    organizations: ReadonlyArray<{ id: string; name: string }>,
+    catalog: CommercialCatalog,
+    now: Date,
+    options: ImpactOptions = {},
+  ): Promise<ImpactTenant[]> {
     if (!organizations.length) return []
     const orgIds = organizations.map((organization) => organization.id)
-    const [contexts, snapshots] = await Promise.all([
+    const features = options.features ? criticalFeatures() : null
+    const [contexts, snapshots, usage] = await Promise.all([
       this.policy.getContextsReadOnly(orgIds),
       this.prisma.subscriptionCommercialSnapshot.findMany({
         where: { orgId: { in: orgIds } },
@@ -177,19 +202,65 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
         distinct: ['orgId'],
         select: { orgId: true, entitlementPolicy: true, migrationKey: true, capturedAt: true },
       }),
+      options.usage ? this.countRecentUsage(orgIds, now) : Promise.resolve(null),
     ])
     const snapshotByOrg = new Map(snapshots.map((snapshot) => [snapshot.orgId, snapshot]))
     return organizations.map((organization) => {
       const resolved = resolveEntitlements(toEntitlementInput(catalog, contexts.get(organization.id)!, snapshotByOrg.get(organization.id) ?? null, now))
-      return {
+      const tenant: ImpactTenant = {
         orgId: organization.id,
         name: organization.name,
         plan: resolved.plan.code,
         policy: resolved.policy.key,
         projectedLosses: resolved.projectedLosses,
       }
+      if (usage) {
+        const counts = usage.get(organization.id) ?? emptyUsageCounts()
+        tenant.usage = counts
+        tenant.lossesInUse = resolved.projectedLosses.filter((id) => (counts[id] ?? 0) > 0)
+      }
+      if (features) {
+        const projected = new Set(resolved.modules.filter((module) => module.projected.granted).map((module) => module.id))
+        tenant.featureAccessDenied = deniedCriticalFeatures(features, projected)
+      }
+      return tenant
     })
   }
+
+  /**
+   * R6: registros criados nos últimos 90 dias, por organização e módulo. Uma consulta
+   * agregada (`groupBy orgId`) por tabela por página, qualquer que seja o tamanho da página.
+   */
+  private async countRecentUsage(orgIds: readonly string[], now: Date): Promise<Map<string, UsageCounts>> {
+    const since = new Date(now.getTime() - USAGE_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+    const jobs = Object.entries(MODULE_USAGE_SOURCES).flatMap(([moduleId, sources]) =>
+      (sources ?? []).map(async (source) => {
+        const delegate = (this.prisma as unknown as Record<string, { groupBy: (args: unknown) => Promise<Array<{ orgId: string; _count: { _all: number } }>> }>)[source.model]
+        const rows = await delegate.groupBy({
+          by: ['orgId'],
+          where: { orgId: { in: [...orgIds] }, createdAt: { gte: since }, ...(source.where ?? {}) },
+          _count: { _all: true },
+        })
+        return { moduleId: moduleId as CommercialModuleId, rows }
+      }),
+    )
+    const result = new Map<string, UsageCounts>()
+    for (const orgId of orgIds) result.set(orgId, emptyUsageCounts())
+    for (const { moduleId, rows } of await Promise.all(jobs)) {
+      for (const row of rows) {
+        const counts = result.get(row.orgId)
+        if (counts) counts[moduleId] = (counts[moduleId] ?? 0) + row._count._all
+      }
+    }
+    return result
+  }
+}
+
+type UsageCounts = Partial<Record<CommercialModuleId, number>>
+
+/** Zero para cada módulo medido: "sem uso" fica explícito, e os não medidos ficam de fora. */
+function emptyUsageCounts(): UsageCounts {
+  return Object.fromEntries(Object.keys(MODULE_USAGE_SOURCES).map((id) => [id, 0])) as UsageCounts
 }
 
 export const IMPACT_DEFAULT_PAGE = 100
@@ -200,7 +271,18 @@ export function clampImpactLimit(limit: number | undefined) {
   return Math.min(IMPACT_MAX_PAGE, Math.max(1, Math.trunc(limit!)))
 }
 
-type ImpactTenant = { orgId: string; name: string; plan: string; policy: string; projectedLosses: CommercialModuleId[] }
+type ImpactTenant = {
+  orgId: string
+  name: string
+  plan: string
+  policy: string
+  projectedLosses: CommercialModuleId[]
+  /** Só com `usage`. */
+  usage?: UsageCounts
+  lossesInUse?: CommercialModuleId[]
+  /** Só com `features`. */
+  featureAccessDenied?: string[]
+}
 type ImpactSummary = {
   tenantCount: number
   tenantsWithProjectedLosses: number
@@ -242,6 +324,108 @@ function mergeImpactSummary(target: ImpactSummary, source: ImpactSummary) {
     into.tenants += plan.tenants
     into.withLosses += plan.withLosses
     add(into.lossesByModule, plan.lossesByModule)
+  }
+}
+
+type CountMap = Record<string, number>
+type UsageSection = {
+  windowDays: number
+  notMeasured: Array<{ module: CommercialModuleId; reason: string }>
+  tenantsUsingByModule: CountMap
+  tenantsLosingUsedModules: number
+  lossesInUseByModule: CountMap
+  byPlan: Record<string, { tenantsLosingUsedModules: number; lossesInUseByModule: CountMap }>
+}
+type FeatureAccessSection = {
+  basis: 'projected_composition'
+  features: Array<Pick<CriticalFeature, 'id' | 'label' | 'route' | 'area' | 'requires'>>
+  tenantsWithDeniedFeatures: number
+  deniedByFeature: CountMap
+  byPlan: Record<string, { tenants: number; tenantsWithDeniedFeatures: number; deniedByFeature: CountMap }>
+}
+type ImpactExtras = { usage?: UsageSection; featureAccess?: FeatureAccessSection }
+
+const bump = (into: CountMap, key: string, by = 1) => {
+  into[key] = (into[key] ?? 0) + by
+}
+
+/** Seções R6 da página. Sem opções, devolve `{}` e a saída fica igual à anterior. */
+function summarizeExtras(tenants: readonly ImpactTenant[], options: ImpactOptions): ImpactExtras {
+  const extras: ImpactExtras = {}
+  if (options.usage) {
+    const usage: UsageSection = {
+      windowDays: USAGE_WINDOW_DAYS,
+      notMeasured: (Object.entries(MODULE_USAGE_NOT_MEASURED) as Array<[CommercialModuleId, string]>).map(([module, reason]) => ({ module, reason })),
+      tenantsUsingByModule: {},
+      tenantsLosingUsedModules: 0,
+      lossesInUseByModule: {},
+      byPlan: {},
+    }
+    for (const tenant of tenants) {
+      for (const [id, count] of Object.entries(tenant.usage ?? {})) if (count > 0) bump(usage.tenantsUsingByModule, id)
+      const lost = tenant.lossesInUse ?? []
+      const plan = (usage.byPlan[tenant.plan] ??= { tenantsLosingUsedModules: 0, lossesInUseByModule: {} })
+      if (lost.length) {
+        usage.tenantsLosingUsedModules += 1
+        plan.tenantsLosingUsedModules += 1
+      }
+      for (const id of lost) {
+        bump(usage.lossesInUseByModule, id)
+        bump(plan.lossesInUseByModule, id)
+      }
+    }
+    extras.usage = usage
+  }
+  if (options.features) {
+    const featureAccess: FeatureAccessSection = {
+      basis: 'projected_composition',
+      features: criticalFeatures().map(({ id, label, route, area, requires }) => ({ id, label, route, area, requires })),
+      tenantsWithDeniedFeatures: 0,
+      deniedByFeature: {},
+      byPlan: {},
+    }
+    for (const tenant of tenants) {
+      const denied = tenant.featureAccessDenied ?? []
+      const plan = (featureAccess.byPlan[tenant.plan] ??= { tenants: 0, tenantsWithDeniedFeatures: 0, deniedByFeature: {} })
+      plan.tenants += 1
+      if (denied.length) {
+        featureAccess.tenantsWithDeniedFeatures += 1
+        plan.tenantsWithDeniedFeatures += 1
+      }
+      for (const id of denied) {
+        bump(featureAccess.deniedByFeature, id)
+        bump(plan.deniedByFeature, id)
+      }
+    }
+    extras.featureAccess = featureAccess
+  }
+  return extras
+}
+
+function mergeCounts(into: CountMap, from: CountMap) {
+  for (const [key, count] of Object.entries(from)) bump(into, key, count)
+}
+
+function mergeExtras(target: ImpactExtras, source: ImpactExtras) {
+  if (target.usage && source.usage) {
+    mergeCounts(target.usage.tenantsUsingByModule, source.usage.tenantsUsingByModule)
+    target.usage.tenantsLosingUsedModules += source.usage.tenantsLosingUsedModules
+    mergeCounts(target.usage.lossesInUseByModule, source.usage.lossesInUseByModule)
+    for (const [code, plan] of Object.entries(source.usage.byPlan)) {
+      const into = (target.usage.byPlan[code] ??= { tenantsLosingUsedModules: 0, lossesInUseByModule: {} })
+      into.tenantsLosingUsedModules += plan.tenantsLosingUsedModules
+      mergeCounts(into.lossesInUseByModule, plan.lossesInUseByModule)
+    }
+  }
+  if (target.featureAccess && source.featureAccess) {
+    target.featureAccess.tenantsWithDeniedFeatures += source.featureAccess.tenantsWithDeniedFeatures
+    mergeCounts(target.featureAccess.deniedByFeature, source.featureAccess.deniedByFeature)
+    for (const [code, plan] of Object.entries(source.featureAccess.byPlan)) {
+      const into = (target.featureAccess.byPlan[code] ??= { tenants: 0, tenantsWithDeniedFeatures: 0, deniedByFeature: {} })
+      into.tenants += plan.tenants
+      into.tenantsWithDeniedFeatures += plan.tenantsWithDeniedFeatures
+      mergeCounts(into.deniedByFeature, plan.deniedByFeature)
+    }
   }
 }
 

@@ -29,11 +29,17 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
       data: { orgId: orgWithPlan, planId: pro.id, status: 'ACTIVE', currentPeriodStart: now, currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000) },
     })
     await prisma.tenantFeatureOverride.create({ data: { orgId: orgWithPlan, featureKey: 'module:governanca_avancada', enabled: true, reason: 'QA MOD-03a' } })
+    // R6: duas despesas recentes e uma antiga (fora da janela de 90 dias) na organização FREE.
+    const expense = (createdAt: Date) => ({ orgId: orgWithout, title: `QA R6 ${qa}`, amountCents: 100, category: 'WATER' as const, occurredAt: createdAt, createdAt })
+    await prisma.expense.createMany({
+      data: [expense(now), expense(new Date(now.getTime() - 10 * 86_400_000)), expense(new Date(now.getTime() - 120 * 86_400_000))],
+    })
     service.registerRoutes([{ path: '/finance/charges', roles: ['ADMIN', 'MANAGER'] }, { path: '/service-orders', roles: [] }])
   })
 
   afterAll(async () => {
     try {
+      await prisma.expense.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.tenantFeatureOverride.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.subscription.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.organization.deleteMany({ where: { id: { in: [orgWithPlan, orgWithout] } } })
@@ -100,5 +106,44 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
       const single = await service.resolve(orgId)
       expect(tenants.find((t) => t.orgId === orgId)).toMatchObject({ plan: single.plan.code, policy: single.policy.key, projectedLosses: single.projectedLosses })
     }
+  })
+
+  it('R6: uso e funcionalidades críticas numa transação READ ONLY, sem alterar a saída padrão', async () => {
+    const counts = async () => Promise.all([prisma.subscription.count(), prisma.expense.count(), prisma.tenantFeatureOverride.count()])
+    const before = await counts()
+    const collect = async (svc: CommercialEntitlementsService, options: { usage?: boolean; features?: boolean }) => {
+      const tenants: any[] = []
+      let cursor: string | undefined
+      do {
+        const page = await svc.projectionImpact({ limit: 500, cursor, ...options })
+        tenants.push(...page.tenants)
+        cursor = page.page.nextCursor ?? undefined
+      } while (cursor)
+      return tenants
+    }
+    const { plain, withR6, summary } = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY')
+      const svc = new CommercialEntitlementsService(tx as any, new CommercialPolicyService(tx as any, new TenantOperationsService()), new CommercialCatalogService(tx as any))
+      return {
+        plain: await collect(svc, {}),
+        withR6: await collect(svc, { usage: true, features: true }),
+        summary: await svc.projectionImpactSummary(undefined, { usage: true, features: true }),
+      }
+    })
+    expect(await counts()).toEqual(before)
+
+    // Sem flags, os campos de sempre; com flags, os mesmos valores mais as seções R6.
+    expect(plain.find((t) => t.orgId === orgWithout)).not.toHaveProperty('usage')
+    const free = withR6.find((t) => t.orgId === orgWithout)
+    const { usage, lossesInUse, featureAccessDenied, ...base } = free
+    expect(base).toEqual(plain.find((t) => t.orgId === orgWithout))
+
+    // Só as duas despesas dentro da janela contam; o FREE perderia o Financeiro, que usa.
+    expect(usage.financeiro).toBe(2)
+    expect(lossesInUse).toContain('financeiro')
+    expect(featureAccessDenied).toEqual(['lembrete_cobranca'])
+    expect(withR6.find((t) => t.orgId === orgWithPlan).featureAccessDenied).toEqual([])
+    expect(summary.usage!.lossesInUseByModule.financeiro).toBeGreaterThanOrEqual(1)
+    expect(summary.featureAccess!.tenantsWithDeniedFeatures).toBeGreaterThanOrEqual(1)
   })
 })
