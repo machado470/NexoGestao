@@ -85,6 +85,11 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   { prefix: '/payments', area: 'financeiro' },
   { prefix: '/invoices', area: 'financeiro' },
 
+  // CO-1 (Lote F, 09/12/2026; ver CO1_RULE_PREFIXES): a leitura mínima de responsáveis (id e nome das pessoas
+  // ativas) é do Nexo Core, porque OS e agenda escolhem responsável sem depender da Gestão de equipe.
+  // Precisa vir ANTES de `/people` (a primeira regra que casa vence). Só a área comercial muda:
+  // rota, papéis (ADMIN, MANAGER, STAFF, VIEWER), guardas e resposta continuam os mesmos.
+  { prefix: '/people/assignees', area: 'core' },
   // Gestão de equipe.
   { prefix: '/people', area: 'gestao_equipe' },
   { prefix: '/persons', area: 'gestao_equipe' },
@@ -121,6 +126,9 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
 
 /** Prefixos introduzidos pela GV-1 (aprovada em 08/12/2026). Os testes provam que só eles mudaram áreas. */
 export const GV1_RULE_PREFIXES = ['/governance/operational-state', '/risk/explain/person'] as const
+
+/** Prefixo introduzido pela CO-1 (Lote F): leitura mínima de responsáveis no Core. */
+export const CO1_RULE_PREFIXES = ['/people/assignees'] as const
 
 /** Prefixos introduzidos pela FI-1 (aprovada em 08/12/2026), exceções do Financeiro incluídas. */
 export const FI1_RULE_PREFIXES = [

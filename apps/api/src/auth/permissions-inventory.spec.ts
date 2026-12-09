@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { permissionsInventory, routeMetadataInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
-import { COMMERCIAL_AREA_RULES, COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS, FI1_RULE_PREFIXES, GV1_RULE_PREFIXES, buildAreaRoles, classifyRoutePath, classifyRoutePathWith, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
+import { COMMERCIAL_AREA_RULES, COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS, CO1_RULE_PREFIXES, FI1_RULE_PREFIXES, GV1_RULE_PREFIXES, buildAreaRoles, classifyRoutePath, classifyRoutePathWith, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -176,7 +176,9 @@ describe('API permissions inventory (§35)', () => {
         }
         return JSON.stringify([...areas].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
       }
-      expect(areaRolesWith(rulesBefore)).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
+      // A CO-1 (Lote F) muda a área de outra rota; fica fora desta comparação, que é só da sua própria mudança.
+      const withoutCo1 = (rules: typeof COMMERCIAL_AREA_RULES) => rules.filter((rule) => !(CO1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+      expect(areaRolesWith(withoutCo1(rulesBefore))).toBe(areaRolesWith(withoutCo1(COMMERCIAL_AREA_RULES)))
       // e o cálculo de produção (buildAreaRoles) é o mesmo cálculo com as regras atuais
       const current = JSON.stringify([...buildAreaRoles(routes)].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
       expect(current).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
@@ -255,7 +257,9 @@ describe('API permissions inventory (§35)', () => {
         }
         return JSON.stringify([...areas].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
       }
-      expect(areaRolesWith(rulesBefore)).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
+      // A CO-1 (Lote F) muda a área de outra rota; fica fora desta comparação, que é só da sua própria mudança.
+      const withoutCo1 = (rules: typeof COMMERCIAL_AREA_RULES) => rules.filter((rule) => !(CO1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+      expect(areaRolesWith(withoutCo1(rulesBefore))).toBe(areaRolesWith(withoutCo1(COMMERCIAL_AREA_RULES)))
     })
 
     it('fluxo OS -> cobrança -> recebimento: nenhuma rota do fluxo fica no Financeiro', () => {
@@ -293,6 +297,81 @@ describe('API permissions inventory (§35)', () => {
     const customer = inventory.filter((r) => /^[A-Z]+ \/(customers|risk\/customers)(\/|$)/.test(r.route))
     expect(customer.length).toBeGreaterThan(8)
     expect(customer.filter((r) => !r.roles.length || r.roles.includes('CONTRACTOR') || !r.guards.includes('RolesGuard')).map((r) => r.route)).toEqual([])
+  })
+
+  describe('CO-1 (Lote F): leitura mínima de responsáveis no Core', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+    const rulesBefore = COMMERCIAL_AREA_RULES.filter((rule) => !(CO1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+    const areaRolesWith = (rules: typeof COMMERCIAL_AREA_RULES) => {
+      const areas = new Map<string, { anyRole: boolean; roles: Set<string> }>()
+      for (const r of routes) {
+        if (!r.authenticated) continue
+        const area = classifyRoutePathWith(rules, r.path)
+        if (!area) continue
+        const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }
+        if (!r.roles.length) entry.anyRole = true
+        r.roles.forEach((role) => entry.roles.add(role))
+        areas.set(area, entry)
+      }
+      return new Map([...areas].map(([k, v]) => [k, `${v.anyRole}|${[...v.roles].sort().join(',')}`]))
+    }
+
+    it('a diferença sobre TODAS as rotas reais é exatamente GET /people/assignees (gestao_equipe -> core)', () => {
+      const changed = routes
+        .filter((r) => classifyRoutePathWith(rulesBefore, r.path) !== classifyRoutePath(r.path))
+        .map((r) => `${r.route}: ${classifyRoutePathWith(rulesBefore, r.path)} -> ${classifyRoutePath(r.path)}`)
+      expect(changed).toEqual(['GET /people/assignees: gestao_equipe -> core'])
+    })
+
+    it('RBAC intacto: papéis e guardas da leitura continuam os mesmos; o CRUD de /people segue só ADMIN', () => {
+      const pick = (route: string) => inventory.filter((r) => r.route === route).map((r) => `${r.roles.join(',')} | ${r.guards.join(',')}`)
+      expect(pick('GET /people/assignees')).toEqual(['ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard'])
+      expect(pick('GET /people')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
+      expect(pick('GET /people/operational-summary')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
+      const equipe = routes.filter((r) => classifyRoutePath(r.path) === 'gestao_equipe' && r.path.startsWith('/people'))
+      expect(equipe.length).toBeGreaterThan(0)
+      expect(equipe.map((r) => r.route)).not.toContain('GET /people/assignees')
+    })
+
+    it('papéis por área: o Core já atendia os quatro papéis; só a Gestão de equipe deixa de listar papéis vindos da leitura', () => {
+      const before = areaRolesWith(rulesBefore)
+      const after = areaRolesWith(COMMERCIAL_AREA_RULES)
+      expect(after.get('core')).toBe(before.get('core'))
+      for (const [area, roles] of before) {
+        if (area === 'gestao_equipe') continue
+        expect([area, after.get(area)]).toEqual([area, roles])
+      }
+      // STAFF e VIEWER vinham só da leitura; o módulo continua aberto a todos os papéis (anyRole) e o direito efetivo não muda (teste abaixo).
+      expect(after.get('gestao_equipe')).toBe('true|ADMIN,MANAGER')
+    })
+
+    it('direito efetivo por papel (moduleRoleAccess) é o mesmo antes e depois, em todos os módulos e papéis', () => {
+      const build = (rules: typeof COMMERCIAL_AREA_RULES) => {
+        const areas = new Map<string, { anyRole: boolean; roles: Set<string> }>()
+        for (const r of routes) {
+          if (!r.authenticated) continue
+          const area = classifyRoutePathWith(rules, r.path)
+          if (!area) continue
+          const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }
+          if (!r.roles.length) entry.anyRole = true
+          r.roles.forEach((role) => entry.roles.add(role))
+          areas.set(area, entry)
+        }
+        return areas
+      }
+      const before = build(rulesBefore)
+      const after = build(COMMERCIAL_AREA_RULES)
+      const decisions = (areaRoles: ReturnType<typeof build>) =>
+        [...new Set([...before.keys(), ...after.keys()])].sort().flatMap((id) =>
+          ['ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR'].map((role) => `${id}:${role}:${moduleRoleAccess({ id, effective: { granted: true } } as never, role, areaRoles as never).role}`),
+        )
+      expect(decisions(after)).toEqual(decisions(before))
+    })
+
+    it('guarda (A7): a leitura de responsáveis nunca recebe guarda de módulo', () => {
+      expect(commercialGuardApplies({ path: '/people/assignees', authenticated: true })).toEqual({ applies: false, area: 'core', reason: 'core' })
+      expect(commercialGuardApplies({ path: '/people/operational-summary', authenticated: true })).toEqual({ applies: true, area: 'gestao_equipe', reason: 'module' })
+    })
   })
 
   it('matches the reviewed inventory snapshot', () => {
