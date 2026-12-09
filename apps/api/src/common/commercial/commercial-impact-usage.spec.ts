@@ -23,14 +23,26 @@ const context = (planName: string) => ({
   featureOverrides: [],
 })
 
-/** Uso simulado: { orgId: { model: registros recentes } }. */
-function build(plans: Record<string, string>, usage: Record<string, Record<string, number>> = {}) {
+/**
+ * Uso simulado: `usage` = { orgId: { model: registros recentes } }; `older` = { orgId: { model: data } }
+ * para registros fora da janela. A consulta `_count` devolve os recentes; a `_max`, a data mais nova.
+ */
+function build(
+  plans: Record<string, string>,
+  usage: Record<string, Record<string, number>> = {},
+  older: Record<string, Record<string, Date>> = {},
+) {
   const ids = Object.keys(plans).sort()
   const groupBy = (model: string) =>
-    jest.fn(async ({ where }: any) =>
-      where.orgId.in
-        .filter((id: string) => (usage[id]?.[model] ?? 0) > 0)
-        .map((id: string) => ({ orgId: id, _count: { _all: usage[id][model] } })))
+    jest.fn(async ({ where, _max }: any) =>
+      where.orgId.in.flatMap((id: string) => {
+        if (_max) {
+          const at = (usage[id]?.[model] ?? 0) > 0 ? NOW : older[id]?.[model]
+          return at ? [{ orgId: id, _max: { createdAt: at } }] : []
+        }
+        const count = usage[id]?.[model] ?? 0
+        return count > 0 ? [{ orgId: id, _count: { _all: count } }] : []
+      }))
   const models = [...new Set(Object.values(MODULE_USAGE_SOURCES).flatMap((sources) => (sources ?? []).map((s) => s.model)))]
   const prisma: Record<string, any> = {
     subscriptionCommercialSnapshot: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
@@ -138,25 +150,65 @@ describe('R6 no relatório de impacto', () => {
     for (const module of Object.keys(MODULE_USAGE_NOT_MEASURED)) expect(a.usage).not.toHaveProperty(module)
   })
 
-  it('uso: janela de 90 dias e filtro da cobrança de OS', async () => {
+  it('uso: janela de 90 dias para a contagem, todo o histórico para a última atividade, filtro da cobrança de OS', async () => {
     const { service, prisma } = build({ a: 'FREE' })
     await service.projectionImpact({ usage: true }, NOW)
     const since = new Date(NOW.getTime() - 90 * 24 * 60 * 60 * 1000)
     expect(prisma.charge.groupBy).toHaveBeenCalledWith({
       by: ['orgId'],
-      where: { orgId: { in: ['a'] }, createdAt: { gte: since }, serviceOrderId: { not: null } },
+      where: { orgId: { in: ['a'] }, serviceOrderId: { not: null }, createdAt: { gte: since } },
       _count: { _all: true },
+    })
+    expect(prisma.charge.groupBy).toHaveBeenCalledWith({
+      by: ['orgId'],
+      where: { orgId: { in: ['a'] }, serviceOrderId: { not: null } },
+      _max: { createdAt: true },
     })
   })
 
-  it('uso: uma consulta por tabela por página, qualquer que seja o número de organizações', async () => {
+  it('precisão: pessoas só além dos administradores; WhatsApp só recebido ou entregue', async () => {
+    const { service, prisma } = build({ a: 'FREE' })
+    await service.projectionImpact({ usage: true }, NOW)
+    const where = (model: string) => prisma[model].groupBy.mock.calls[0][0].where
+    expect(where('person')).toMatchObject({ OR: [{ userId: null }, { user: { role: { not: 'ADMIN' } } }] })
+    expect(where('whatsAppMessage')).toMatchObject({ OR: [{ direction: 'INBOUND' }, { status: { in: ['SENT', 'DELIVERED', 'READ'] } }] })
+  })
+
+  it('uso antigo (fora da janela): última atividade e perdas de módulo parado, separadas das perdas em uso', async () => {
+    const before = new Date('2026-03-01T00:00:00Z')
+    const { service } = build({ a: 'FREE', b: 'FREE' }, { a: { expense: 2 } }, { b: { expense: before, inventoryProduct: before } })
+    const impact = await service.projectionImpact({ usage: true }, NOW)
+    const a = impact.tenants.find((t) => t.orgId === 'a')!
+    const b = impact.tenants.find((t) => t.orgId === 'b')!
+    expect(a.lastUsedAt).toMatchObject({ financeiro: NOW.toISOString(), estoque_produtos: null })
+    expect(a.lossesInDormantUse).toEqual([])
+    expect(b.usage!.financeiro).toBe(0)
+    expect(b.lossesInUse).toEqual([])
+    expect(b.lastUsedAt).toMatchObject({ financeiro: before.toISOString(), estoque_produtos: before.toISOString() })
+    expect(b.lossesInDormantUse!.sort()).toEqual(['estoque_produtos', 'financeiro'])
+    expect(impact.usage).toMatchObject({
+      tenantsLosingUsedModules: 1,
+      tenantsLosingDormantModules: 1,
+      lossesInDormantUseByModule: { financeiro: 1, estoque_produtos: 1 },
+      byPlan: { FREE: { tenantsLosingUsedModules: 1, tenantsLosingDormantModules: 1 } },
+    })
+  })
+
+  it('uso por fonte: cada tabela aparece em separado no resumo', async () => {
+    const { service } = build({ a: 'FREE', b: 'PRO' }, { a: { expense: 1, launch: 4 }, b: { launch: 1 } })
+    const impact = await service.projectionImpact({ usage: true }, NOW)
+    expect(impact.tenants.find((t) => t.orgId === 'a')!.usageBySource).toMatchObject({ 'financeiro.expense': 1, 'financeiro.launch': 4, 'financeiro.invoice': 0 })
+    expect(impact.usage!.tenantsUsingBySource).toEqual({ 'financeiro.expense': 1, 'financeiro.launch': 2 })
+  })
+
+  it('uso: duas consultas por tabela por página (contagem e última atividade), qualquer que seja o número de organizações', async () => {
     const calls = async (n: number) => {
       const plans = Object.fromEntries(Array.from({ length: n }, (_, i) => [`org-${String(i).padStart(4, '0')}`, 'FREE']))
       const { service, prisma, models } = build(plans)
       await service.projectionImpact({ limit: IMPACT_MAX_PAGE, usage: true, features: true }, NOW)
       return models.map((model) => prisma[model].groupBy.mock.calls.length)
     }
-    const expected = Object.values(MODULE_USAGE_SOURCES).flatMap((sources) => (sources ?? []).map(() => 1))
+    const expected = Object.values(MODULE_USAGE_SOURCES).flatMap((sources) => (sources ?? []).map(() => 2))
     expect(await calls(3)).toEqual(expected)
     expect(await calls(400)).toEqual(expected)
   })

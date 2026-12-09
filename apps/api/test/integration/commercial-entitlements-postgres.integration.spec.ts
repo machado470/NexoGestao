@@ -34,12 +34,20 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
     await prisma.expense.createMany({
       data: [expense(now), expense(new Date(now.getTime() - 10 * 86_400_000)), expense(new Date(now.getTime() - 120 * 86_400_000))],
     })
+    // Lote C: a pessoa do administrador não conta como uso de Gestão de equipe; um técnico sem usuário conta.
+    const admin = await prisma.user.create({ data: { orgId: orgWithout, email: `r6-admin-${qa}@test.invalid`, role: 'ADMIN', active: true } })
+    await prisma.person.create({ data: { orgId: orgWithout, userId: admin.id, name: 'QA R6 administrador', role: 'ADMIN' } })
+    await prisma.person.create({ data: { orgId: orgWithout, name: 'QA R6 técnico', role: 'TECH' } })
+    // Pessoa antiga (fora da janela) na outra organização: aparece só na última atividade.
+    await prisma.person.create({ data: { orgId: orgWithPlan, name: 'QA R6 antigo', role: 'TECH', createdAt: new Date(now.getTime() - 200 * 86_400_000) } })
     service.registerRoutes([{ path: '/finance/charges', roles: ['ADMIN', 'MANAGER'] }, { path: '/service-orders', roles: [] }])
   })
 
   afterAll(async () => {
     try {
       await prisma.expense.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
+      await prisma.person.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
+      await prisma.user.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.tenantFeatureOverride.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.subscription.deleteMany({ where: { orgId: { in: [orgWithPlan, orgWithout] } } })
       await prisma.organization.deleteMany({ where: { id: { in: [orgWithPlan, orgWithout] } } })
@@ -109,7 +117,7 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
   })
 
   it('R6: uso e funcionalidades críticas numa transação READ ONLY, sem alterar a saída padrão', async () => {
-    const counts = async () => Promise.all([prisma.subscription.count(), prisma.expense.count(), prisma.tenantFeatureOverride.count()])
+    const counts = async () => Promise.all([prisma.subscription.count(), prisma.expense.count(), prisma.person.count(), prisma.tenantFeatureOverride.count()])
     const before = await counts()
     const collect = async (svc: CommercialEntitlementsService, options: { usage?: boolean; features?: boolean }) => {
       const tenants: any[] = []
@@ -135,12 +143,21 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
     // Sem flags, os campos de sempre; com flags, os mesmos valores mais as seções R6.
     expect(plain.find((t) => t.orgId === orgWithout)).not.toHaveProperty('usage')
     const free = withR6.find((t) => t.orgId === orgWithout)
-    const { usage, lossesInUse, featureAccessDenied, ...base } = free
+    const { usage, usageBySource, lastUsedAt, lossesInUse, lossesInDormantUse, featureAccessDenied, ...base } = free
     expect(base).toEqual(plain.find((t) => t.orgId === orgWithout))
 
     // Só as duas despesas dentro da janela contam; o FREE perderia o Financeiro, que usa.
     expect(usage.financeiro).toBe(2)
     expect(lossesInUse).toContain('financeiro')
+    // Pessoas: o administrador fica de fora; só o técnico conta.
+    expect(usage.gestao_equipe).toBe(1)
+    expect(usageBySource['gestao_equipe.person']).toBe(1)
+    // Última atividade usa todo o histórico; Financeiro em uso não é "parado".
+    expect(lastUsedAt.financeiro).not.toBeNull()
+    expect(lossesInDormantUse).not.toContain('financeiro')
+    const pro = withR6.find((t) => t.orgId === orgWithPlan)
+    expect(pro.usage.gestao_equipe).toBe(0)
+    expect(pro.lastUsedAt.gestao_equipe).not.toBeNull()
     expect(featureAccessDenied).toEqual(['lembrete_cobranca'])
     expect(withR6.find((t) => t.orgId === orgWithPlan).featureAccessDenied).toEqual([])
     expect(summary.usage!.lossesInUseByModule.financeiro).toBeGreaterThanOrEqual(1)

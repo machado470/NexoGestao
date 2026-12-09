@@ -15,6 +15,11 @@ import { CommercialArea, classifyRoutePath, commercialExtraRequirements } from '
 
 export const USAGE_WINDOW_DAYS = 90
 
+/** Chave de uma fonte de uso no relatório: `<módulo>.<tabela>`. */
+export function usageSourceKey(moduleId: string, model: string): string {
+  return `${moduleId}.${model}`
+}
+
 export type CriticalFeatureDefinition = { id: string; label: string; route: string }
 
 /** Ciclo operacional que as PRs 2 a 4 protegeram, mais o lembrete (dependente do WhatsApp, decisão 5.2). */
@@ -88,8 +93,20 @@ export const MODULE_USAGE_SOURCES: Readonly<Partial<Record<CommercialModuleId, r
     { model: 'posPayment', label: 'pagamentos no PDV' },
   ],
   gestao_fiscal: [{ model: 'fiscalDraft', label: 'rascunhos fiscais' }],
-  gestao_equipe: [{ model: 'person', label: 'pessoas' }],
-  whatsapp: [{ model: 'whatsAppMessage', label: 'mensagens de WhatsApp' }],
+  // Todo cadastro cria a pessoa do administrador: sem o filtro, toda organização nova
+  // pareceria usar Gestão de equipe. Conta só pessoas sem usuário ou com usuário não ADMIN.
+  gestao_equipe: [
+    { model: 'person', label: 'pessoas além dos administradores', where: { OR: [{ userId: null }, { user: { role: { not: 'ADMIN' } } }] } },
+  ],
+  // Só mensagens recebidas ou efetivamente enviadas: filas, falhas e cancelamentos
+  // (por exemplo, lembretes automáticos sem provedor configurado) não são uso.
+  whatsapp: [
+    {
+      model: 'whatsAppMessage',
+      label: 'mensagens de WhatsApp recebidas ou entregues',
+      where: { OR: [{ direction: 'INBOUND' }, { status: { in: ['SENT', 'DELIVERED', 'READ'] } }] },
+    },
+  ],
 }
 
 /** Módulos sem medida confiável de uso, com o motivo (aparecem no relatório como não medidos). */
