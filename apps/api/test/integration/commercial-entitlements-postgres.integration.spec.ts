@@ -163,4 +163,35 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
     expect(summary.usage!.lossesInUseByModule.financeiro).toBeGreaterThanOrEqual(1)
     expect(summary.featureAccess!.tenantsWithDeniedFeatures).toBeGreaterThanOrEqual(1)
   })
+
+  it('Lote E: troca de plano grava snapshot novo de legado e muda só o projetado; acesso efetivo igual', async () => {
+    const free = await prisma.plan.findUniqueOrThrow({ where: { name: PlanName.FREE } })
+    const subscription = await prisma.subscription.findFirstOrThrow({ where: { orgId: orgWithPlan } })
+    const snapshotsBefore = await prisma.subscriptionCommercialSnapshot.findMany({ where: { orgId: orgWithPlan }, orderBy: { capturedAt: 'asc' } })
+    const before = await service.resolve(orgWithPlan)
+    try {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planId: free.id } })
+      const after = await service.resolve(orgWithPlan)
+      expect(before.plan.code).toBe('PRO')
+      expect(after.plan.code).toBe('FREE')
+      // A troca grava um snapshot novo (`PLAN_CHANGED`), só por acréscimo, ainda com a política de
+      // legado (o trigger do MOD-02b fixa `LEGACY_FULL_ACCESS` até o MOD-03b). Os anteriores não mudam.
+      expect(after.policy).toMatchObject({ key: before.policy.key, migrationKey: before.policy.migrationKey, source: 'snapshot', supported: true })
+      const snapshotsAfter = await prisma.subscriptionCommercialSnapshot.findMany({ where: { orgId: orgWithPlan }, orderBy: { capturedAt: 'asc' } })
+      expect(snapshotsAfter.slice(0, snapshotsBefore.length)).toEqual(snapshotsBefore)
+      expect(snapshotsAfter.slice(snapshotsBefore.length)).toEqual([
+        expect.objectContaining({ planId: free.id, reason: 'PLAN_CHANGED', entitlementPolicy: 'LEGACY_FULL_ACCESS', migrationKey: 'MOD-02b/2026-12-07' }),
+      ])
+      // Hoje nada é aplicado: o efetivo é o mesmo nos dois planos.
+      expect(after.modules.map((m) => [m.id, m.effective])).toEqual(before.modules.map((m) => [m.id, m.effective]))
+      // O projetado segue o plano de destino; o override de Governança atravessa a troca.
+      expect(before.projectedLosses).toEqual([])
+      expect(after.projectedLosses).toEqual(expect.arrayContaining(['financeiro', 'estoque_produtos', 'whatsapp']))
+      expect(after.projectedLosses).not.toContain('governanca_avancada')
+      expect(after.modules.find((m) => m.id === 'governanca_avancada')!.projected).toEqual({ granted: true, source: 'override' })
+    } finally {
+      await prisma.subscription.update({ where: { id: subscription.id }, data: { planId: subscription.planId } })
+    }
+    expect((await service.resolve(orgWithPlan)).plan.code).toBe('PRO')
+  })
 })

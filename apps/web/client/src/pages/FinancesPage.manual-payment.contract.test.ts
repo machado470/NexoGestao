@@ -6,6 +6,15 @@ const source = readFileSync(
   new URL("./FinancesPage.tsx", import.meta.url),
   "utf8"
 );
+/**
+ * Lote E: recebimento e cancelamento saíram da página para o componente compartilhado com a tela
+ * de OS (`useChargeSettlement`). As garantias do pagamento são verificadas no componente, e a
+ * página não pode voltar a ter uma segunda implementação.
+ */
+const settlement = readFileSync(
+  new URL("../components/ChargeSettlementDialogs.tsx", import.meta.url),
+  "utf8"
+);
 
 describe("FinancesPage authoritative finance contract", () => {
   it("consome carteira, indicadores e fila oficiais sem motor financeiro local", () => {
@@ -42,10 +51,27 @@ describe("FinancesPage authoritative finance contract", () => {
   });
 
   it("envia pagamento exato e idempotente sem identidade do navegador", () => {
-    expect(source).toContain("amountCents: exactAmount");
-    expect(source).toContain("createManualPaymentFlow()");
-    expect(source).not.toMatch(/\borgId\s*:/);
-    expect(source).not.toMatch(/\brole\s*:/);
+    expect(settlement).toContain("amountCents: exactAmount");
+    expect(settlement).toContain("createManualPaymentFlow()");
+    for (const file of [source, settlement]) {
+      expect(file).not.toMatch(/\borgId\s*:/);
+      expect(file).not.toMatch(/\brole\s*:/);
+    }
+  });
+
+  it("usa os diálogos compartilhados com a OS, sem segunda implementação (Lote E)", () => {
+    expect(source).toContain("useChargeSettlement({ refresh })");
+    expect(source).toContain("{settlement.dialogs}");
+    expect(source).toContain("settlement.openCancellation(charge)");
+    for (const duplicate of [
+      "finance.charges.pay.useMutation",
+      "finance.charges.cancel.useMutation",
+      "createManualPaymentFlow",
+      "parseManualPaymentCents",
+      "useFormDiscardGuard",
+      "cancellationReason",
+    ])
+      expect(source).not.toContain(duplicate);
   });
 
   it("usa composição, tabela, filtros e formulários modais canônicos", () => {
@@ -56,15 +82,14 @@ describe("FinancesPage authoritative finance contract", () => {
       "AppFiltersBar",
       "AppDataTable",
       "AppStatusBadge",
-      "AppForm",
-      "AppField",
-      "AppFieldGroup",
-      "AppFormActions",
-      "FormModal",
     ])
       expect(source).toContain(primitive);
+    // Formulários modais canônicos: nos diálogos compartilhados.
+    for (const primitive of ["AppForm", "AppField", "AppFieldGroup", "AppFormActions", "FormModal"])
+      expect(settlement).toContain(primitive);
     expect(source).not.toMatch(/className="fixed\s+inset/);
     expect(source).not.toContain("window.prompt");
+    expect(settlement).not.toContain("window.prompt");
   });
 
   it("mantém zero distinto de indisponibilidade e usa formatação monetária canônica", () => {
@@ -85,22 +110,22 @@ describe("FinancesPage authoritative finance contract", () => {
     expect(source).not.toMatch(
       /billing\.(?:status|plans|limits)|checkout|subscriptionStatus/i
     );
-    expect(source).not.toMatch(/localStorage|sessionStorage/);
+    for (const file of [source, settlement]) expect(file).not.toMatch(/localStorage|sessionStorage/);
   });
 
   it("preserva os dados após erro e fecha somente depois da confirmação do backend", () => {
-    expect(source).toContain("pay.mutateAsync(payload)");
-    expect(source).toMatch(/onConfirmed: result => \{\s*setPaying\(null\)/);
-    expect(source).toContain(
+    expect(settlement).toContain("pay.mutateAsync(payload)");
+    expect(settlement).toMatch(/onConfirmed: result => \{\s*setPaying\(null\)/);
+    expect(settlement).toContain(
       'outcome.status === "confirmed" && !outcome.refreshed'
     );
-    expect(source).toContain(
+    expect(settlement).toContain(
       "Não foi possível confirmar o resultado do pagamento."
     );
-    expect(source).toContain(
-      'aria-describedby={paymentError ? "payment-error" : undefined}'
+    expect(settlement).toContain(
+      'aria-describedby={paymentError ? "settlement-payment-error" : undefined}'
     );
-    expect(source).toContain("initialFocusRef={paymentInputRef}");
+    expect(settlement).toContain("initialFocusRef={paymentInputRef}");
   });
 
   it("só navega quando a fila fornece alvo oficial", () => {
