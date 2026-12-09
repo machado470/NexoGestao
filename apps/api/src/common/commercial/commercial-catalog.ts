@@ -302,6 +302,43 @@ export function getCommercialCatalog(): CommercialCatalog {
   return CATALOG
 }
 
+/**
+ * Proposta de catálogo v3 (A6 da sequência A1–A7), **só em código e em rascunho**.
+ *
+ * - Não é lida por `CommercialCatalogService` (o fallback de código continua sendo a v2),
+ *   não tem migração e não é gravada no banco. Registrar a versão como `DRAFT` é uma
+ *   escrita de dados e exige autorização explícita do proprietário, em entrega própria.
+ * - Publicar é outra decisão (MOD-07b, `COMMERCIAL_CATALOG_PUBLISHING_ENABLED`).
+ * - Preços idênticos aos da v2: a diferença de preços (`diffCatalogPrices`) é vazia.
+ *
+ * Mudanças em relação à v2, e só estas (o teste confere campo a campo):
+ * 1. Financeiro: `/finances`, a página real, entra no `includes`; `/finance` fica como apelido.
+ * 2. DB-1a: `/executive-dashboard` sai de Inteligência empresarial, e a tela inicial passa a
+ *    ser Core. A descrição do módulo acompanha. **Depende da aprovação formal da DB-1 (7.1 e 7.2).**
+ */
+export const COMMERCIAL_CATALOG_V3_DRAFT_VERSION = '2026-12-09.modular-v3'
+
+export const COMMERCIAL_CATALOG_V3_DRAFT_CHANGES: Readonly<Record<string, { includes?: readonly string[]; description?: string }>> = {
+  financeiro: {
+    includes: ['/finances', '/finance', '/expenses', '/invoices', '/financial-ledger', '/financial-health'],
+  },
+  inteligencia_empresarial: {
+    includes: ['/commercial-insights'],
+    description: 'Curva ABC e indicadores comerciais.',
+  },
+}
+
+const CATALOG_V3_DRAFT: CommercialCatalog = deepFreeze({
+  ...CATALOG,
+  version: COMMERCIAL_CATALOG_V3_DRAFT_VERSION,
+  modules: CATALOG.modules.map(module => ({ ...module, ...(COMMERCIAL_CATALOG_V3_DRAFT_CHANGES[module.id] ?? {}) })),
+})
+
+/** Proposta v3 em rascunho. Uso restrito a testes e à preparação da entrega de registro. */
+export function getCommercialCatalogV3Draft(): CommercialCatalog {
+  return CATALOG_V3_DRAFT
+}
+
 /** JSON com chaves ordenadas: mesma saída para o objeto do código e para o JSONB lido do banco. */
 export function canonicalCatalogJson(value: unknown): string {
   const sort = (input: unknown): unknown => {
