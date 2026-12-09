@@ -220,3 +220,24 @@ Uma PR, commits na ordem:
 
 **Fora do lote:** o relatório O1 (precisa da chave SSH do proprietário), a gravação da v3 como `DRAFT` (autorização específica) e qualquer mudança na produção.
 
+
+## 7. Lote D (09/12/2026): entregas que não dependem do relatório O1
+
+O relatório O1 continua com o proprietário (chave SSH). Este lote reúne tudo o que pode avançar sem ele, numa PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | `apps/api/src/demo/demo-inventory.ts` e a flag `--demo` no script do relatório. Na mesma transação `READ ONLY`, lista as empresas que geraram a demonstração oficial, com gestores ativos, OS ativas e cobranças de OS (em aberto, pagas, canceladas). Só ids e contagens. Testes unitário e em PostgreSQL real, que também prova que a transação recusa escrita. | Responder se há empresa de demonstração reaproveitável para validar a jornada da OS sem criar conta, empresa ou cobrança, e na mesma sessão SSH da O1. |
+| 2 | `apps/web/client/src/lib/home-kpi-commercial.ts`: modelo da decisão 7.3, inativo, com testes sobre as composições da v3 e contrato com os cartões de `ExecutiveDashboard.tsx`. | Deixar a regra pronta e testada para o MOD-06b. A tela não muda. |
+| 3 | Roteiro O1: alternativas investigadas, seção 5.4 (`--demo`) e seção 9 (PowerShell). Análise DB-1 §7.3, Plano Mestre §12.5 e política de deploy. | Documentação centralizada na mesma entrega. |
+
+**Fora do lote:**
+- **Execução da O1:** depende da chave SSH do proprietário.
+- **Aprovação da 7.3** e a ligação à tela (MOD-06b, bloqueado).
+- **Gravação da v3 como `DRAFT`:** pede autorização específica.
+- **Unificação dos diálogos de recebimento e cancelamento** entre `FinancesPage.tsx` e a tela de OS: é melhoria de código, sem relação com o relatório, e mexe em testes de contrato da tela de Finanças. Fica no backlog, para um lote próprio de qualidade.
+
+**Depende do relatório O1**, para o próximo lote:
+- ajustes da composição D5 ou overrides de legado (M-C) para módulos em uso;
+- conferência de `featureAccess`: só `lembrete_cobranca` negado no FREE e no STARTER;
+- se `--demo` achar uma empresa reaproveitável, a validação da jornada da OS pela interface.

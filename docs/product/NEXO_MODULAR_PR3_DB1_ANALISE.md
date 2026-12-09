@@ -85,7 +85,46 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 |---|---|---|
 | 7.1 | Alternativa da DB-1 | **DB-1a**: a tela inicial atual vira Core, sem tela nova. **Aprovada em 09/12/2026.** |
 | 7.2 | Descrição do módulo Inteligência empresarial no catálogo v3 | "Curva ABC e indicadores comerciais". **Aprovada em 09/12/2026.** |
-| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | **Pendente.** Decidir antes do MOD-06b. Sugestão: mostrar o cartão com "não incluído no plano", sem o número. |
+| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | **Preparada no Lote D, aguarda aprovação formal.** Diretriz do proprietário: preservar os indicadores do Core, ocultar valores exclusivos de módulos não contratados e oferecer a contratação. Proposta detalhada em 7.3 abaixo. |
+
+### 7.3 Proposta: indicadores da tela inicial (para aprovação)
+
+**Regra.** Cada cartão tem a **origem do número** (`core` ou o módulo que produz o dado) e o **atalho** (a tela que abre):
+
+| Situação | Número | Atalho |
+|---|---|---|
+| Origem Core ou módulo contratado, atalho Core ou contratado | mostrado | como hoje |
+| Origem de módulo **não contratado** | **oculto**, com "Disponível no módulo X" | opção de contratação (`/billing`) |
+| Origem Core ou contratada, atalho para tela de módulo **não contratado** | mostrado | opção de contratação (`/billing`) |
+
+**Cartões atuais** (`ExecutiveDashboard.tsx`) e o resultado com as composições da v3 (rascunho):
+
+| Cartão | Origem do número | Atalho (módulo) | FREE | STARTER | PRO / BUSINESS |
+|---|---|---|---|---|---|
+| Recebido na semana | Gestão de serviços: recebimentos das cobranças da OS (FI-1) | `/finances` (Financeiro) | número; atalho → contratar Financeiro | como hoje | como hoje |
+| O.S. em aberto | Gestão de serviços | `/service-orders` | como hoje | como hoje | como hoje |
+| Caixa em risco | Gestão de serviços: cobranças vencidas (FI-1) | `/finances` (Financeiro) | número; atalho → contratar Financeiro | como hoje | como hoje |
+| Falhas de comunicação | WhatsApp | `/whatsapp` | **oculto**, "Disponível no módulo WhatsApp", contratar | **oculto**, contratar | como hoje |
+| Clientes | Core | `/customers` | como hoje | como hoje | como hoje |
+| Agendamentos de hoje | Gestão de serviços | `/calendar` | como hoje | como hoje | como hoje |
+
+**Garantias** (todas testadas em `home-kpi-commercial.test.ts`):
+- inativa enquanto o interruptor `HOME_KPIS_APPLY_COMMERCIAL_STATE` for `false` **ou** a aplicação na API estiver desligada;
+- sem direitos lidos (carregando, erro, papel sem leitura), nada é ocultado;
+- nenhum número de origem Core ou Gestão de serviços some, em nenhum plano;
+- um módulo ausente do catálogo não conta como falta de direito;
+- teste de contrato: os rótulos e atalhos dos cartões da tela são os do modelo, então um cartão novo obriga a classificar sua origem.
+
+**Pontos para o proprietário aprovar:**
+1. **A regra acima**, incluindo o cartão visível sem o número, em vez de sumir com ele.
+2. **Destino da contratação:** `/billing`, a tela de assinatura de quem está logado. A página pública `/precos` fica para visitantes.
+3. **Atalho de Finanças no FREE:** a proposta troca o atalho pela contratação. A alternativa é apontar para a lista de OS, onde o FREE já recebe e cancela cobranças (PR 4b).
+
+**Fora desta decisão:**
+- os números continuam vindo de `/dashboard/metrics` para toda a organização, sem filtro na API (ponto 5.2);
+- a regra só esconde na tela. Ocultar também na resposta da API seria uma mudança no MOD-03b, com teste próprio.
+
+**Ligação à tela:** no MOD-06b, que continua bloqueado. A tela não muda neste lote.
 
 ## 8. Esforço e reversão
 
