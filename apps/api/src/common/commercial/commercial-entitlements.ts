@@ -66,6 +66,18 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   { prefix: '/service-acceptance', area: 'gestao_servicos' },
   { prefix: '/executions', area: 'gestao_servicos' },
 
+  // FI-1 (aprovada pelo proprietário em 08/12/2026; ver FI1_RULE_PREFIXES): o ciclo da cobrança da OS
+  // (criar, consultar, editar, cancelar, lembrar, registrar recebimento) pertence a Gestão de serviços.
+  // Ordem obrigatória (a primeira regra que casa vence): as exceções do Financeiro vêm antes de
+  // `/finance/charges`, e todas antes de `/finance` e `/payments`. Só a área comercial muda.
+  { prefix: '/finance/charges/stats', area: 'financeiro' }, // relatório
+  { prefix: '/finance/charges/revenue-by-month', area: 'financeiro' }, // relatório
+  { prefix: '/finance/charges/export', area: 'financeiro' }, // exportação
+  { prefix: '/finance/charges/automation', area: 'financeiro' }, // automação de vencidos
+  { prefix: '/finance/charges', area: 'gestao_servicos' }, // inclui `/:chargeId/remind` (ver COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS)
+  { prefix: '/finance/payments', area: 'gestao_servicos' },
+  { prefix: '/payments/charges', area: 'gestao_servicos' },
+
   // Financeiro.
   { prefix: '/finance', area: 'financeiro' },
   { prefix: '/expenses', area: 'financeiro' },
@@ -109,6 +121,31 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
 
 /** Prefixos introduzidos pela GV-1 (aprovada em 08/12/2026). Os testes provam que só eles mudaram áreas. */
 export const GV1_RULE_PREFIXES = ['/governance/operational-state', '/risk/explain/person'] as const
+
+/** Prefixos introduzidos pela FI-1 (aprovada em 08/12/2026), exceções do Financeiro incluídas. */
+export const FI1_RULE_PREFIXES = [
+  '/finance/charges/stats', '/finance/charges/revenue-by-month', '/finance/charges/export', '/finance/charges/automation',
+  '/finance/charges', '/finance/payments', '/payments/charges',
+] as const
+
+/**
+ * Dependências comerciais ALÉM da área da rota (FI-1, decisão 5.2). Planejamento: nada aqui é aplicado
+ * enquanto `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`. Quando o MOD-03b ativar restrições, uma rota daqui
+ * exige o módulo da sua área **e** cada módulo de `requires`.
+ *
+ * O lembrete de cobrança envia WhatsApp (`FinanceService.remindChargeInOrg` → `sendPaymentReminderWhatsApp`):
+ * pertence ao ciclo da cobrança (Gestão de serviços), mas o envio exige também o direito ao WhatsApp.
+ * O mesmo envio é disparado sem rota HTTP (`OperationalActionsService`, `GovernanceActionService`): por isso
+ * a verificação, quando ativada, deve ficar no ponto de envio, não só na guarda HTTP.
+ */
+export const COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS: ReadonlyArray<{ route: string; requires: readonly CommercialModuleId[]; reason: string }> = [
+  { route: 'POST /finance/charges/:chargeId/remind', requires: ['whatsapp'], reason: 'O lembrete de cobrança é enviado pelo WhatsApp.' },
+]
+
+/** Módulos exigidos além da área da rota (`'POST /x/:id'`). Lista vazia na maioria das rotas. Sem efeito hoje. */
+export function commercialExtraRequirements(route: string): readonly CommercialModuleId[] {
+  return COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS.find((entry) => entry.route === route)?.requires ?? []
+}
 
 /** Área comercial de um caminho (`/commerce/pos/sessions` → `vendas_pdv`). `null` = não classificado. */
 export function classifyRoutePath(path: string): CommercialArea | null {

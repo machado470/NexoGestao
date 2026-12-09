@@ -87,7 +87,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Compatibilidade | **Ninguém vê diferença hoje:** a flag está `false`, então todos continuam indo para `/executive-dashboard`. |
 | Critérios de aceitação | **Sem mudança para clientes atuais:** com a flag `false`, login, `/dashboard` e o menu levam ao mesmo destino de hoje. Há teste de rota e validação na homologação em desktop e celular.<br>**Reuso:** a tela básica usa só procedimentos existentes; nenhuma rota nova na API ou no BFF (contrato de rotas do BFF inalterado).<br>**Erro parcial:** falha de um procedimento mostra aviso local, sem quebrar a tela.<br>**Classificação:** `commercial-navigation` classifica a tela nova como `core`.<br>**Checks:** verdes. |
 
-### PR 4 — A3: FI-1 (depois da aprovação de FI-1)
+### PR 4 — A3: FI-1 (**aprovada em 08/12/2026, decisões 5.1 a 5.4; implementada, em revisão**)
 
 > Análise técnica, com medições no inventário real e decisões pendentes: `docs/product/NEXO_MODULAR_PR4_FI1_ANALISE.md`.
 
@@ -100,6 +100,16 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Testes | Classificação por subrota, incluindo cada exceção. Papéis por área: `gestao_servicos` ganha ADMIN/MANAGER por união; o teste "financial routes ... only for finance readers" continua verde, pois os papéis das rotas não mudam. Integração em PostgreSQL: o fluxo OS → cobrança → recebimento numa projeção sem `financeiro` não tem nenhuma rota do fluxo classificada fora de `gestao_servicos`/`core`. |
 | Compatibilidade | Só classificação. As rotas, os papéis e o web continuam iguais. A página `/finances` continua no módulo Financeiro. |
 | Critérios de aceitação | **Exceções:** cada exceção (`stats`, `revenue-by-month`, `export`, `automation`) continua em `financeiro`, com teste.<br>**Ciclo da cobrança:** todo endpoint do ciclo OS → cobrança → recebimento fica em `gestao_servicos` ou `core`.<br>**Papéis:** papéis das rotas financeiras iguais.<br>**Fotografia:** a diferença da fotografia lista só as subrotas reclassificadas.<br>**Checks:** verdes. |
+
+### PR 4b — Recebimento e cancelamento da cobrança na tela de OS (decisão 5.4)
+
+| Item | Conteúdo |
+|---|---|
+| Situação | **Aprovada como pré-requisito obrigatório do MOD-06b** (08/12/2026). |
+| Motivo | Achado 4.1 da análise FI-1: registrar o recebimento e cancelar a cobrança só existiam na tela Finanças, que o MOD-06b pode esconder de quem não tem o Financeiro. |
+| Mudança | Componente compartilhado de recebimento e cancelamento, usado na tela de OS. Reaproveita os procedimentos do BFF que já existem (`finance.charges.pay` e `finance.charges.cancel`) e o fluxo de pagamento manual (`createManualPaymentFlow`). **Sem rota nova na API nem no BFF.** |
+| Papéis | Os mesmos de hoje: ADMIN e MANAGER (`finance:update`, coerente com os papéis das rotas da API). |
+| Dependência | Nenhuma de código. Pode ser mergeada antes ou depois da PR 4. |
 
 ### PR 5 — A6: nova proposta de catálogo com `/finances` e os `includes` de DB-1 e FI-1 (depois das PRs 3 e 4)
 

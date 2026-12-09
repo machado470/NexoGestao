@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { permissionsInventory, routeMetadataInventory } from './permissions-inventory'
 import { FINANCE_READER_ROLES } from './finance-roles'
-import { COMMERCIAL_AREA_RULES, GV1_RULE_PREFIXES, buildAreaRoles, classifyRoutePath, classifyRoutePathWith, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
+import { COMMERCIAL_AREA_RULES, COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS, FI1_RULE_PREFIXES, GV1_RULE_PREFIXES, buildAreaRoles, classifyRoutePath, classifyRoutePathWith, commercialGuardApplies, moduleRoleAccess } from '../common/commercial/commercial-entitlements'
 
 /**
  * §35 — regressão de permissões de TODAS as rotas HTTP da API (metadados reais dos controladores). Qualquer mudança de
@@ -196,6 +196,83 @@ describe('API permissions inventory (§35)', () => {
         'POST /corrective-actions/person/:personId/reassess',
         'POST /governance/actions/execute',
       ])
+    })
+  })
+
+  describe('FI-1 (aprovada em 08/12/2026): só as 11 rotas do ciclo da cobrança mudam de área', () => {
+    const routes = routeMetadataInventory(join(__dirname, '..'))
+    const rulesBefore = COMMERCIAL_AREA_RULES.filter((rule) => !(FI1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+    const CYCLE = [
+      'DELETE /finance/charges/:id',
+      'GET /finance/charges',
+      'GET /finance/charges/:id',
+      'GET /finance/payments/:id',
+      'GET /payments/charges',
+      'PATCH /finance/charges/:id',
+      'POST /finance/charges',
+      'POST /finance/charges/:chargeId/pay',
+      'POST /finance/charges/:chargeId/remind',
+      'POST /finance/charges/:id/cancel',
+      'POST /payments/charges/:chargeId/pay',
+    ]
+
+    it('a diferença sobre TODAS as rotas reais é exatamente o ciclo aprovado (financeiro -> gestao_servicos)', () => {
+      const changed = routes
+        .filter((r) => classifyRoutePathWith(rulesBefore, r.path) !== classifyRoutePath(r.path))
+        .map((r) => `${r.route}: ${classifyRoutePathWith(rulesBefore, r.path)} -> ${classifyRoutePath(r.path)}`)
+        .sort()
+      expect(changed).toEqual(CYCLE.map((route) => `${route}: financeiro -> gestao_servicos`).sort())
+    })
+
+    it('papéis e guardas do ciclo continuam os mesmos (ADMIN/MANAGER; OperationalStateGuard onde já havia)', () => {
+      const rows = inventory.filter((r) => CYCLE.includes(r.route)).map((r) => `${r.route} | ${r.roles.join(',')} | ${r.guards.join(',')}`).sort()
+      expect(rows).toEqual([
+        'DELETE /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'GET /finance/charges | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'GET /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'GET /finance/payments/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'GET /payments/charges | ADMIN,MANAGER | JwtAuthGuard,RolesGuard',
+        'PATCH /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'POST /finance/charges | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'POST /finance/charges/:chargeId/pay | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'POST /finance/charges/:chargeId/remind | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'POST /finance/charges/:id/cancel | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        'POST /payments/charges/:chargeId/pay | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+      ])
+    })
+
+    it('papéis por área são iguais antes e depois da FI-1', () => {
+      const areaRolesWith = (rules: typeof COMMERCIAL_AREA_RULES) => {
+        const areas = new Map<string, { anyRole: boolean; roles: Set<string> }>()
+        for (const r of routes) {
+          if (!r.authenticated) continue
+          const area = classifyRoutePathWith(rules, r.path)
+          if (!area) continue
+          const entry = areas.get(area) ?? { anyRole: false, roles: new Set<string>() }
+          if (!r.roles.length) entry.anyRole = true
+          r.roles.forEach((role) => entry.roles.add(role))
+          areas.set(area, entry)
+        }
+        return JSON.stringify([...areas].map(([k, v]) => [k, v.anyRole, [...v.roles].sort()]).sort())
+      }
+      expect(areaRolesWith(rulesBefore)).toBe(areaRolesWith(COMMERCIAL_AREA_RULES))
+    })
+
+    it('fluxo OS -> cobrança -> recebimento: nenhuma rota do fluxo fica no Financeiro', () => {
+      const flow = ['POST /service-orders/:id/generate-charge', 'GET /finance/charges', 'GET /finance/charges/:id', 'POST /finance/charges/:chargeId/pay', 'POST /finance/charges/:id/cancel', 'GET /finance/payments/:id']
+      const areas = flow.map((route) => {
+        const found = routes.find((r) => r.route === route)
+        expect(found).toBeDefined()
+        return `${route}: ${classifyRoutePath(found!.path)}`
+      })
+      expect(areas.filter((line) => !line.endsWith(': gestao_servicos') && !line.endsWith(': core'))).toEqual([])
+    })
+
+    it('decisão 5.2: cada dependência extra aponta para uma rota real e autenticada', () => {
+      for (const entry of COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS) {
+        const found = routes.find((r) => r.route === entry.route)
+        expect([entry.route, Boolean(found?.authenticated)]).toEqual([entry.route, true])
+      }
     })
   })
 
