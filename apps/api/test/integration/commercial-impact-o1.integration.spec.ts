@@ -36,6 +36,10 @@ describeRealIntegration('Relatório O1 em transação READ ONLY (Lote I) / Postg
   })
 
   beforeAll(async () => {
+    // O CI roda as integrações antes do `pnpm build`: compila a API (sem apagar nada) quando o dist falta.
+    if (!existsSync(DIST)) {
+      execFileSync('pnpm', ['exec', 'nest', 'build'], { cwd: join(ROOT, 'apps', 'api'), stdio: 'inherit' })
+    }
     if (!existsSync(DIST)) throw new Error('API não compilada: rode `pnpm --filter ./apps/api build` antes deste teste.')
     const prices: Record<string, number> = { FREE: 0, STARTER: 4990, PRO: 13990, BUSINESS: 29990 }
     for (const name of [PlanName.FREE, PlanName.STARTER, PlanName.PRO, PlanName.BUSINESS]) {
@@ -51,7 +55,7 @@ describeRealIntegration('Relatório O1 em transação READ ONLY (Lote I) / Postg
     }
     // Piloto modular no FREE pela função oficial (Lote G).
     await prisma.$queryRaw`SELECT "commercial_append_policy_snapshot"(${orgs.FREE}, 'MODULAR_ENFORCED', 'LOTE-I/o1-qa', 'POLICY_CHANGED')`
-  })
+  }, 300000)
 
   afterAll(async () => {
     try {
