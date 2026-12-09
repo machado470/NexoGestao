@@ -10,6 +10,9 @@ import {
   classifyRoutePathWith,
   commercialGuardApplies,
   GV1_RULE_PREFIXES,
+  FI1_RULE_PREFIXES,
+  COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS,
+  commercialExtraRequirements,
   moduleRoleAccess,
   resolveEntitlements,
 } from './commercial-entitlements'
@@ -156,7 +159,7 @@ describe('MOD-03a: resolução de direitos', () => {
 
 describe('MOD-03a: direito comercial ∩ papel', () => {
   const areaRoles = buildAreaRoles([
-    { path: '/finance/charges', roles: ['ADMIN', 'MANAGER'] },
+    { path: '/finance/operational-queue', roles: ['ADMIN', 'MANAGER'] }, // Financeiro (antes da FI-1 o exemplo era /finance/charges)
     { path: '/finance/overview', roles: ['ADMIN'] },
     { path: '/service-orders', roles: [] },
     { path: '/desconhecida', roles: ['ADMIN'] },
@@ -208,7 +211,7 @@ describe('A7: rotas sem sessão nunca recebem guarda de módulo (commercialGuard
   })
 
   it('rota autenticada de módulo é elegível, com a área do módulo', () => {
-    expect(commercialGuardApplies({ path: '/finance/charges', authenticated: true })).toEqual({ applies: true, area: 'financeiro', reason: 'module' })
+    expect(commercialGuardApplies({ path: '/finance/overview', authenticated: true })).toEqual({ applies: true, area: 'financeiro', reason: 'module' })
     expect(commercialGuardApplies({ path: '/governance/runs', authenticated: true })).toEqual({ applies: true, area: 'governanca_avancada', reason: 'module' })
     expect(commercialGuardApplies({ path: '/commerce/pos/sessions', authenticated: true })).toEqual({ applies: true, area: 'vendas_pdv', reason: 'module' })
   })
@@ -267,5 +270,64 @@ describe('GV-1 (aprovada em 08/12/2026): estado operacional no Core e explicaç�
   it('guarda (A7): estado operacional nunca recebe guarda de módulo; explicação de risco é do módulo de equipe', () => {
     expect(commercialGuardApplies({ path: '/governance/operational-state', authenticated: true })).toEqual({ applies: false, area: 'core', reason: 'core' })
     expect(commercialGuardApplies({ path: '/risk/explain/person/:personId', authenticated: true })).toEqual({ applies: true, area: 'gestao_equipe', reason: 'module' })
+  })
+})
+
+describe('FI-1 (aprovada em 08/12/2026): ciclo da cobrança da OS em Gestão de serviços', () => {
+  it('o ciclo da cobrança passa para Gestão de serviços', () => {
+    for (const path of [
+      '/finance/charges', '/finance/charges/:id', '/finance/charges/:id/cancel', '/finance/charges/:chargeId/pay',
+      '/finance/charges/:chargeId/remind', '/finance/payments/:id', '/payments/charges', '/payments/charges/:chargeId/pay',
+    ]) {
+      expect([path, classifyRoutePath(path)]).toEqual([path, 'gestao_servicos'])
+    }
+  })
+
+  it('relatórios, exportação, automação e o restante do Financeiro continuam no módulo Financeiro', () => {
+    for (const path of [
+      '/finance/charges/stats', '/finance/charges/revenue-by-month', '/finance/charges/export', '/finance/charges/automation/overdue',
+      '/finance/overview', '/finance/operational-queue', '/finance/ledger/entries', '/expenses', '/launches', '/invoices/:id',
+      '/payments/checkout', '/payments/webhook/stripe', '/commerce/expenses',
+    ]) {
+      expect([path, classifyRoutePath(path)]).toEqual([path, 'financeiro'])
+    }
+  })
+
+  it('compara por segmento: prefixos parecidos não herdam a nova área', () => {
+    expect(classifyRoutePath('/finance/charges-legacy')).toBe('financeiro')
+    expect(classifyRoutePath('/finance/payments-report')).toBe('financeiro')
+    expect(classifyRoutePath('/payments/charges-summary')).toBe('financeiro')
+    expect(classifyRoutePath('/finance/charges/statsx')).toBe('gestao_servicos') // um id qualquer, não a exceção
+  })
+
+  it('ordem: exceções antes de /finance/charges, e todas as regras FI-1 antes de /finance e /payments', () => {
+    const index = (prefix: string) => COMMERCIAL_AREA_RULES.findIndex((rule) => rule.prefix === prefix)
+    for (const exception of ['/finance/charges/stats', '/finance/charges/revenue-by-month', '/finance/charges/export', '/finance/charges/automation']) {
+      expect(index(exception)).toBeGreaterThanOrEqual(0)
+      expect(index(exception)).toBeLessThan(index('/finance/charges'))
+    }
+    for (const prefix of FI1_RULE_PREFIXES) {
+      expect(index(prefix)).toBeLessThan(index('/finance'))
+      expect(index(prefix)).toBeLessThan(index('/payments'))
+    }
+  })
+
+  it('sem as regras da FI-1, a classificação volta à anterior (tudo no Financeiro)', () => {
+    const before = COMMERCIAL_AREA_RULES.filter((rule) => !(FI1_RULE_PREFIXES as readonly string[]).includes(rule.prefix))
+    expect(classifyRoutePathWith(before, '/finance/charges/:chargeId/pay')).toBe('financeiro')
+    expect(classifyRoutePathWith(before, '/payments/charges')).toBe('financeiro')
+  })
+
+  it('guarda (A7): o webhook da Stripe continua sem guarda; o ciclo é do módulo Gestão de serviços', () => {
+    expect(commercialGuardApplies({ path: '/payments/webhook/stripe', authenticated: false }).reason).toBe('unauthenticated')
+    expect(commercialGuardApplies({ path: '/finance/charges/:chargeId/pay', authenticated: true })).toEqual({ applies: true, area: 'gestao_servicos', reason: 'module' })
+  })
+
+  it('decisão 5.2: o lembrete exige também o WhatsApp (planejado; nada aplicado)', () => {
+    expect(commercialExtraRequirements('POST /finance/charges/:chargeId/remind')).toEqual(['whatsapp'])
+    expect(commercialExtraRequirements('POST /finance/charges/:chargeId/pay')).toEqual([])
+    const modules = new Set<string>(catalog.modules.map((m) => m.id))
+    expect(COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS.flatMap((entry) => entry.requires).filter((id) => !modules.has(id))).toEqual([])
+    expect(COMMERCIAL_ENTITLEMENTS_ENFORCED).toBe(false)
   })
 })
