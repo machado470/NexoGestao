@@ -109,6 +109,14 @@ railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.
 
 Guarde este arquivo **localmente**. Ele não vai para o repositório nem para PR: ids de organização são internos. O que entra no Plano Mestre é só o agregado.
 
+**5.3 (Depois do merge do Lote B) Uso por módulo e funcionalidades críticas (R6).** Mesma transação `READ ONLY`. Acrescenta as seções `usage` (registros dos últimos 90 dias por módulo e `lossesInUseByModule`) e `featureAccess` (funcionalidades críticas negadas pela composição proposta). O resto do JSON fica igual ao da 5.1.
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- sh -c 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features' > impacto-homolog-uso.json
+```
+
+Confira que o JSON tem `usage.windowDays` igual a `90` e `featureAccess.basis` igual a `projected_composition`. Só entram no Plano Mestre os agregados.
+
 **Códigos de saída:**
 
 | Código | Significado | O que fazer |

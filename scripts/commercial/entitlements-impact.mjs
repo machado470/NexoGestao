@@ -12,6 +12,11 @@
  * Uso (dentro do container da API, onde `apps/api/dist` existe):
  *   node scripts/commercial/entitlements-impact.mjs            # resumo por plano e módulo
  *   node scripts/commercial/entitlements-impact.mjs --tenants  # + lista por organização (id, plano, perdas; sem nomes)
+ *   node scripts/commercial/entitlements-impact.mjs --usage    # + R6: registros dos últimos 90 dias por módulo
+ *                                                              #   e módulos em uso que a composição tiraria
+ *   node scripts/commercial/entitlements-impact.mjs --features # + R6: acesso às funcionalidades críticas
+ *                                                              #   (`featureAccess`, separado de `projectedLosses`)
+ * As flags se combinam. Sem `--usage` e `--features`, a saída é a mesma de antes.
  *
  * Requer DATABASE_URL. Saída: JSON. Código 2 se faltar configuração ou a API não estiver compilada.
  */
@@ -40,6 +45,7 @@ const { CommercialCatalogService } = require(path.join(dist, 'commercial', 'comm
 const { TenantOperationsService } = require(path.join(dist, 'tenant-ops', 'tenant-ops.service.js'))
 
 const withTenants = process.argv.includes('--tenants')
+const options = { usage: process.argv.includes('--usage'), features: process.argv.includes('--features') }
 const prisma = new PrismaClient()
 
 try {
@@ -49,14 +55,15 @@ try {
       const catalog = new CommercialCatalogService(tx)
       const service = new CommercialEntitlementsService(tx, new CommercialPolicyService(tx, new TenantOperationsService()), catalog)
       const current = await catalog.getCurrent()
-      const summary = await service.projectionImpactSummary()
+      const summary = await service.projectionImpactSummary(undefined, options)
       let tenants
       if (withTenants) {
         tenants = []
         let cursor
         do {
-          const page = await service.projectionImpact({ limit: 500, cursor })
-          tenants.push(...page.tenants.map(({ orgId, plan, policy, projectedLosses }) => ({ orgId, plan, policy, projectedLosses })))
+          const page = await service.projectionImpact({ limit: 500, cursor, ...options })
+          // Sem nomes: só identificador, plano, política, perdas e, com as flags, as seções R6.
+          tenants.push(...page.tenants.map(({ name: _name, ...tenant }) => tenant))
           cursor = page.page.nextCursor ?? undefined
         } while (cursor)
       }
