@@ -58,6 +58,7 @@ import CreateServiceOrderModal from "@/components/CreateServiceOrderModal";
 import EditServiceOrderModal from "@/components/EditServiceOrderModal";
 import { EntityTimelineCard } from "@/components/app/OperationalCommandLayer";
 import { cn } from "@/lib/utils";
+import { isChargeSettleable, useChargeSettlement } from "@/components/ChargeSettlementDialogs";
 
 // Contract guard: Alertas compactos: atraso, parada, responsável e cobrança.
 // Contract guard: Número, cliente, serviço, status, responsável, prazo, atraso, valor.
@@ -654,10 +655,30 @@ export default function ServiceOrdersPage() {
     return [];
   }, [commandTarget, timeline, timezone]);
 
+  // FI-1 (decisão 5.4): recebimento e cancelamento da cobrança da OS sem depender da tela Finanças.
+  // Reaproveita o BFF (`finance.charges.pay`/`cancel`) e o fluxo oficial de pagamento manual.
+  const settlement = useChargeSettlement({
+    refresh: async () => {
+      try {
+        await refreshEverything(selectedOrder?.id ? String(selectedOrder.id) : undefined, true);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+  // Só a cobrança completa da lista oficial (com saldo, moeda e versão) abre os diálogos.
+  const selectedSettlementCharge = selectedOrder?.id
+    ? chargeByServiceOrderId.get(String(selectedOrder.id)) ?? null
+    : null;
+  const canSettleSelectedCharge =
+    canManageFinance && isChargeSettleable(selectedSettlementCharge);
+
   const anyActionPending =
     startExecutionMutation.isPending ||
     completeExecutionMutation.isPending ||
-    generateChargeMutation.isPending;
+    generateChargeMutation.isPending ||
+    settlement.busy;
   const isPendingAction = (
     orderId: string,
     type: "start" | "complete" | "charge"
@@ -1417,6 +1438,25 @@ export default function ServiceOrdersPage() {
                       ? "Cobrar / Gerar cobrança"
                       : "Cobrança (indisponível)"}
                   </Button>
+                  {canSettleSelectedCharge ? (
+                    <>
+                      <Button
+                        type="button"
+                        onClick={() => settlement.openPayment(selectedSettlementCharge!)}
+                        disabled={anyActionPending}
+                      >
+                        Registrar recebimento
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => settlement.openCancellation(selectedSettlementCharge!)}
+                        disabled={anyActionPending}
+                      >
+                        Cancelar cobrança
+                      </Button>
+                    </>
+                  ) : null}
                   <Button
                     type="button"
                     variant="outline"
@@ -1668,6 +1708,7 @@ export default function ServiceOrdersPage() {
           name: safeText(item?.name, "Pessoa"),
         }))}
       />
+      {settlement.dialogs}
     </AppPageShell>
   );
 }
