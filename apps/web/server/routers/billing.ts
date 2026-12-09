@@ -4,8 +4,17 @@ import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { nexoFetch, nexoPublicFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 
+/**
+ * Lote L (I-3): estado comercial da organização (`tenantEnforcementView` na API). Coerência API ⇔ BFF ⇔
+ * web: a tela só muda com `mode = enforce`; sombra e `inactive` nunca ligam nada, mesmo que um `active`
+ * incoerente chegue. Sem `mode` (API anterior à I-3, rollback da API), vale `inactive`.
+ */
+export const tenantEnforcementSchema = z
+  .object({ active: z.boolean(), mode: z.enum(["inactive", "shadow", "enforce"]).default("inactive") })
+  .transform(({ active, mode }) => ({ active: active && mode === "enforce", mode }));
+
 const tenantEntitlementsSchema = z.object({
-  enforcement: z.object({ active: z.boolean() }),
+  enforcement: tenantEnforcementSchema,
   policy: z.object({ key: z.string() }),
   catalogVersion: z.string(),
   plan: z.object({ code: z.string(), name: z.string() }),

@@ -93,6 +93,15 @@ export default function BillingPage() {
     const name = new URLSearchParams(window.location.search).get("plan");
     return name === "STARTER" || name === "PRO" || name === "BUSINESS" ? name : null;
   });
+  // Lote L (I-3): módulo vindo da contratação (`CommercialUpgradeNotice`), só para destacar.
+  const [requestedModule] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get("modulo");
+    return id && /^[a-z][a-z0-9_]{1,63}$/.test(id) ? id : null;
+  });
+  const entitlementsForModule = trpc.billing.entitlements.useQuery(undefined, { enabled: Boolean(requestedModule), retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+  const requestedModuleName = requestedModule
+    ? entitlementsForModule.data?.modules.find(module => module.id === requestedModule)?.name ?? null
+    : null;
   const [cancelOpen, setCancelOpen] = useState(false);
   const availabilityQuery = trpc.billing.availability.useQuery(undefined, { retry: false });
   const availability = availabilityQuery.isError ? undefined : availabilityQuery.data;
@@ -131,6 +140,8 @@ export default function BillingPage() {
       statusQuery.refetch(),
       plansQuery.refetch(),
       limitsQuery.refetch(),
+      // Lote L (I-3): menu, URL direta e seções releem os direitos com o plano novo.
+      utils.billing.entitlements.invalidate(),
     ]);
   };
 
@@ -147,6 +158,8 @@ export default function BillingPage() {
         utils.billing.availability.invalidate(),
         utils.billing.status.invalidate(),
         utils.billing.limits.invalidate(),
+        // Lote L (I-3): troca de plano relê os direitos (menu, URL direta e seções na hora).
+        utils.billing.entitlements.invalidate(),
       ]);
     },
     onError: error =>
@@ -161,6 +174,8 @@ export default function BillingPage() {
         utils.billing.availability.invalidate(),
         utils.billing.status.invalidate(),
         utils.billing.limits.invalidate(),
+        // Lote L (I-3): troca de plano relê os direitos (menu, URL direta e seções na hora).
+        utils.billing.entitlements.invalidate(),
       ]);
     },
     onError: error =>
@@ -208,6 +223,13 @@ export default function BillingPage() {
       />
 
       <AccountNavigation current="/billing" />
+
+      {requestedModule ? (
+        <p role="status" data-testid="billing-requested-module" className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 text-sm text-[var(--text-secondary)]">
+          {requestedModuleName ? `Você chegou aqui para contratar ${requestedModuleName}.` : "Você chegou aqui para contratar um módulo."}{" "}
+          Escolha abaixo o plano que inclui o módulo.
+        </p>
+      ) : null}
       {requestedPlan && <AppAlert><AppAlertTitle>Plano selecionado: {catalog.find(p=>p.name===requestedPlan)?.displayName ?? requestedPlan}</AppAlertTitle><AppAlertDescription>Confira o preço oficial abaixo e confirme a contratação quando o checkout estiver disponível.</AppAlertDescription></AppAlert>}
 
       {!availability || availability.status !== "available" ? (

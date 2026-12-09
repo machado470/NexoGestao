@@ -170,7 +170,7 @@ export default function GovernancePage() {
             description="Consultando a decisão operacional vigente."
           />
         ) : stateQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={stateQuery.error}
             title="Estado operacional indisponível"
             description="A fonte autoritativa não respondeu. Nenhum estado foi presumido."
             actionLabel="Tentar novamente"
@@ -237,7 +237,7 @@ export default function GovernancePage() {
           {nextActionLoading ? (
             <AppPageLoadingState title="Carregando decisão oficial" />
           ) : nextActionQuery.isError ? (
-            <AppPageErrorState
+            <AppPageErrorState error={nextActionQuery.error}
               title="Decisão indisponível"
               description="A recomendação oficial não pôde ser consultada."
               actionLabel="Tentar novamente"
@@ -289,7 +289,7 @@ export default function GovernancePage() {
           {scoreLoading ? (
             <AppPageLoadingState title="Carregando avaliação oficial" />
           ) : scoreQuery.isError ? (
-            <AppPageErrorState
+            <AppPageErrorState error={scoreQuery.error}
               title="Avaliação indisponível"
               description="A fonte da avaliação automática não respondeu."
               actionLabel="Tentar novamente"
@@ -343,7 +343,7 @@ export default function GovernancePage() {
         {signalsLoading ? (
           <AppPageLoadingState title="Carregando sinais oficiais" />
         ) : signalsQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={signalsQuery.error}
             title="Sinais indisponíveis"
             description="Não é possível afirmar que não há sinais enquanto a fonte estiver indisponível."
             actionLabel="Tentar novamente"

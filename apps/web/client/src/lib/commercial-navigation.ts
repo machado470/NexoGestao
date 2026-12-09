@@ -25,7 +25,11 @@ export type TenantModuleEntitlement = {
 };
 
 export type TenantEntitlements = {
-  enforcement: { active: boolean };
+  /**
+   * Lote L (I-3): estado comercial da organização (`tenantEnforcementView` na API, normalizado no BFF).
+   * Só `active = true` (estágio `enforce` com política modular) muda a tela; `shadow` nunca.
+   */
+  enforcement: { active: boolean; mode?: "inactive" | "shadow" | "enforce" };
   policy: { key: string };
   catalogVersion: string;
   plan: { code: string; name: string };

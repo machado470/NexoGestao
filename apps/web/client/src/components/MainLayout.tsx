@@ -55,6 +55,8 @@ import {
   navigationCommercialAttributes,
 } from "@/lib/commercial-navigation";
 import { CommercialEntitlementsProvider } from "@/lib/commercial-module-gate";
+import { onCommercialDenial } from "@/lib/commercial-denial-events";
+import { commercialUpgradeHref } from "@/components/CommercialUpgradeNotice";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   MAIN_CONTENT_ID,
@@ -151,6 +153,25 @@ export function MainLayout({ children }: MainLayoutProps) {
     refetchOnWindowFocus: false,
   });
   const entitlements = entitlementsQuery.data ?? null;
+  // Lote L (I-3): recusa comercial recebida por qualquer tela (`commercialDenialFromError`, no cache de
+  // consultas). Só ocorre com `enforce`; hoje (`off`) nunca é disparada. Um aviso por módulo a cada tela.
+  const entitlementsRef = useRef(entitlements);
+  entitlementsRef.current = entitlements;
+  const canManageBilling = Boolean(role && canAny(role, ["settings:manage"]));
+  useEffect(() => {
+    const shown = new Set<string>();
+    return onCommercialDenial((denial) => {
+      const key = denial.module ?? "_";
+      if (shown.has(key)) return;
+      shown.add(key);
+      const name = entitlementsRef.current?.modules.find((module) => module.id === denial.module)?.name ?? "Este módulo";
+      toast.info(`${name} não está incluído no plano da sua empresa.`, {
+        id: `commercial-denial-${key}`,
+        description: canManageBilling ? "Contrate o módulo para liberar esta área." : "Fale com o administrador da sua empresa para contratar o módulo.",
+        action: canManageBilling ? { label: "Ver planos", onClick: () => navigate(commercialUpgradeHref(denial.module)) } : undefined,
+      });
+    });
+  }, [location, canManageBilling, navigate]);
   const readingNotifications = useRef(new Set<string>());
   const [notificationReadState, setNotificationReadState] = useState<Record<string, "pending" | "error">>({});
   const clearNotificationReadState = (id: string) => setNotificationReadState(previous => {

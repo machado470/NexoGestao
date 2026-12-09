@@ -43,6 +43,11 @@ export function CommercialEntitlementsProvider({
   return createElement(CommercialEntitlementsContext.Provider, { value: value ?? null }, children);
 }
 
+/** Lote L (I-3): direitos publicados pelo layout (`null` fora dele, carregando ou com erro: falha aberta). */
+export function useCommercialEntitlements(): TenantEntitlements | null {
+  return useContext(CommercialEntitlementsContext);
+}
+
 /** `true` enquanto a seção do módulo pode consultar a API (sempre, com as restrições desligadas). */
 export function useModuleAvailable(moduleId: DegradableModuleId): boolean {
   return isModuleFeatureAvailable(moduleId, useContext(CommercialEntitlementsContext));

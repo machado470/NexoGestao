@@ -46,11 +46,19 @@ function tenant(catalog: CommercialCatalog, plan: TraditionalPlanCode, policy: s
   };
 }
 
-describe("MOD-06b: acesso direto por URL (não integrado)", () => {
-  it("interruptor desligado e nenhuma rota do App.tsx usa a decisão ainda", () => {
+describe("MOD-06b: acesso direto por URL (integrado no Lote L, interruptor desligado)", () => {
+  it("interruptor desligado; toda tela do layout passa pelo portão comercial, depois do RBAC", () => {
     expect(COMMERCIAL_NAVIGATION_HIDES_ITEMS).toBe(false);
-    expect(APP).not.toMatch(/commercialRouteAccess|commercial-route-access/);
     expect(ROUTES.length).toBeGreaterThan(30);
+    // `withMainLayout` é o único caminho das telas autenticadas com layout, e envolve a tela no portão.
+    const layout = APP.slice(APP.indexOf("function withMainLayout("), APP.indexOf("function protectedPage("));
+    expect(layout).toMatch(/<AppLayout>\s*<CommercialRouteGate>\s*<Page \/>\s*<\/CommercialRouteGate>\s*<\/AppLayout>/);
+    // RBAC antes: o `ProtectedRoute` decide o papel e só então monta a tela (com o portão dentro).
+    const protectedPage = APP.slice(APP.indexOf("function protectedPage("), APP.indexOf("function lazyProtectedPage("));
+    expect(protectedPage).toMatch(/const Wrapped = withMainLayout\(Page\)/);
+    expect(protectedPage).toMatch(/<ProtectedRoute\s+component=\{Wrapped\}/);
+    const guard = APP.slice(APP.indexOf("function ProtectedRoute("), APP.indexOf("function AuthRoute("));
+    expect(guard.indexOf("canAny(role, permissions)")).toBeLessThan(guard.indexOf("return <Component />"));
   });
 
   it("hoje (interruptor desligado) toda rota é permitida, em qualquer plano e política", () => {
