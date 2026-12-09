@@ -265,3 +265,24 @@ Continua independente do relatório O1. É uma PR, com commits na ordem:
 - **Correções desses achados:** mexem na classificação da API e no catálogo, e a decisão é do proprietário.
 - **Relatório O1:** continua com o proprietário.
 - **Gravação ou publicação da v3.**
+
+## 9. Lote F (09/12/2026): política nas mudanças de plano e desacoplamento entre módulos
+
+Resolve os quatro achados do Lote E (§8), sem depender do relatório O1. É uma PR, com commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | **Política herdada nas mudanças de plano** (migração `20261222090000_commercial_snapshot_policy_inheritance`, só funções). O trigger do snapshot herda a política e a chave de migração do snapshot mais recente da assinatura, ou da organização. Sem histórico, usa `LEGACY_FULL_ACCESS`, centralizado em `commercial_default_entitlement_policy()`. `capturedAt` usa `clock_timestamp()`. | Achado 3: uma troca de plano não reabre o acesso integral, e uma política restrita autorizada (ou exceção, por override) se mantém. Clientes atuais: resultado idêntico, porque todos estão no legado. |
+| 2 | **CO-1:** `GET /people/assignees` passa ao Core. Os testes provam três coisas: a diferença sobre todas as rotas é só essa; o RBAC não muda; o direito efetivo por papel é idêntico. | Achado 1: OS e agenda escolhem responsável sem a Gestão de equipe. |
+| 3 | **Gate de módulo** no web (`commercial-module-gate.tsx`), inativo pelo interruptor do MOD-06a. | Mecanismo único de degradação. Sem segunda leitura de direitos. |
+| 4 | **OS e agenda sem Estoque e sem Gestão de equipe:** materiais da OS, aviso de carga e capacidade da equipe degradam. Um teste da API prova que a OS não depende de Estoque. | Achado 2. |
+| 5 | **Desacoplamento de CRM, Financeiro, WhatsApp e Indicadores:** catálogo no orçamento, carteira de cobranças, contexto do cliente e envelhecimento de estoque degradam. A auditoria exige o gate em cada chamada cruzada. | Achado 4, por desacoplamento e não por `requires`. A v3 não muda. |
+| 6 | Plano Mestre, auditoria (§5), esta sequência e política de deploy. | Documentação na mesma entrega. |
+
+**Validação:**
+- **Planos e políticas.** Upgrades e downgrades: matriz de planos, mais PostgreSQL real com política restrita herdada em BUSINESS → FREE → STARTER.
+- **Exceções e isolamento.** Exceções autorizadas: o override sobrevive à troca. Multi-tenant: a organização vizinha continua no legado.
+- **Permissões.** RBAC da CO-1 testado.
+- **Jornada operacional.** Fluxo canônico ponta a ponta em PostgreSQL real.
+
+**Continua bloqueado:** MOD-03b e MOD-06b, até a validação do O1. A v3 não é gravada nem publicada.

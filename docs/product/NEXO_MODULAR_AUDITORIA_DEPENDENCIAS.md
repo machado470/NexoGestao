@@ -1,6 +1,6 @@
-# Nexo Modular — auditoria das dependências entre módulos (Lote E, 09/12/2026)
+# Nexo Modular — auditoria das dependências entre módulos (Lote E, tratada no Lote F, 09/12/2026)
 
-> Análise estática, sem efeito em tempo de execução. Prova: `apps/web/server/commercial-module-dependencies.audit.test.ts`. Uma dependência nova, ou uma da lista que deixe de existir, faz o teste falhar.
+> Análise estática. Prova: `apps/web/server/commercial-module-dependencies.audit.test.ts`. Uma dependência nova, ou uma da lista que deixe de existir, faz o teste falhar. **Lote F:** todas as dependências foram tratadas por desacoplamento (§5); o teste exige o gate do módulo de destino em cada arquivo que faz a chamada cruzada.
 
 ## 1. Método
 
@@ -17,7 +17,9 @@ Uma área de **outro módulo**, fora de `requires` (direto ou indireto), é uma 
 - toda rota de módulo tem tela ou é apelido de outra;
 - todo procedimento usado chega a uma rota da API classificada.
 
-## 2. Resultado
+## 2. Resultado da auditoria (Lote E)
+
+> Situação original, mantida como registro. O tratamento aplicado está na §5.
 
 | Tela (módulo) | Consulta | Tratamento proposto | Planos da v3 afetados |
 |---|---|---|---|
@@ -30,7 +32,7 @@ Uma área de **outro módulo**, fora de `requires` (direto ou indireto), é uma 
 
 **Declaradas e coerentes:** Compras → Estoque e Vendas e PDV → Estoque.
 
-## 3. Consequências para o plano
+## 3. Consequências para o plano (Lote E; superadas pela §5)
 
 1. **Pré-requisitos do MOD-03b (bloqueado):**
    - reclassificar a leitura de responsáveis (`/people/assignees` e o resumo operacional) como Core;
@@ -49,3 +51,40 @@ Uma área de **outro módulo**, fora de `requires` (direto ou indireto), é uma 
 - Conta só chamadas `trpc.*` alcançáveis pela página. Uma chamada montada dinamicamente não aparece.
 - Componentes compartilhados por várias telas, como a barra superior e o layout, ficam fora porque não são importados pelas páginas. A sessão (`session.me`) é Core.
 - Em arquivos com várias páginas (`CommercePages.tsx`), entram só a função da página e as declarações que ela usa.
+
+## 5. Tratamento aplicado (Lote F, 09/12/2026)
+
+O proprietário pediu para priorizar o **desacoplamento**. Nenhuma dependência virou `requires`, e a v3 continua só em código.
+
+**Mecanismo.** `useModuleAvailable(moduleId)` (`apps/web/client/src/lib/commercial-module-gate.tsx`):
+- decide se uma seção pode consultar a API de outro módulo;
+- usa o mesmo interruptor da navegação (MOD-06a). Com `COMMERCIAL_NAVIGATION_HIDES_ITEMS` desligado (hoje), ou com a API sem aplicar restrições, todo módulo fica disponível e **nada muda para os clientes**;
+- falha aberta: sem direitos lidos, o módulo conta como disponível;
+- os direitos vêm da leitura que o layout já faz (`billing.entitlements`), por contexto. Não há uma segunda chamada.
+
+| Tela (módulo) | Destino | Tratamento aplicado | Sem o módulo de destino |
+|---|---|---|---|
+| `/appointments`, `/calendar` e `/service-orders` | Gestão de equipe | **CO-1:** `GET /people/assignees` (id e nome) passa ao Core. O resumo operacional **degrada** | A atribuição de responsável continua. O aviso de carga some, e o calendário mostra um aviso no lugar da capacidade da equipe |
+| `/service-orders` | Estoque | **Degradar** | A seção de materiais some e não consulta a API. Criar, executar, concluir e cobrar a OS continuam |
+| `/quotes` (CRM) | Gestão de serviços | **Degradar** | A busca no catálogo dá lugar a um aviso. Os itens já incluídos continuam editáveis |
+| `/finances` (Financeiro) | Gestão de serviços | **Degradar** | A carteira de cobranças dá lugar a um aviso com o caminho `/billing`. Resumo, origem dos recebimentos e fila continuam |
+| `/whatsapp` | Gestão de serviços | **Degradar** | O contexto do cliente (agendamentos, OS e cobranças) fica vazio. A conversa continua |
+| `/commercial-insights` | Estoque | **Degradar** | O envelhecimento de estoque some. Os demais indicadores continuam |
+
+**CO-1 (rota de API).** Só a área comercial de `GET /people/assignees` muda. Papéis (ADMIN, MANAGER, STAFF e VIEWER), guardas e resposta continuam os mesmos, e o CRUD de `/people` segue restrito a ADMIN, na Gestão de equipe. Os testes provam três coisas:
+- a diferença sobre todas as rotas reais é só essa;
+- o direito efetivo por papel (`moduleRoleAccess`) é idêntico em todos os módulos;
+- a rota nunca recebe guarda de módulo.
+
+**OS sem Estoque (API).** O módulo de OS não importa nada de `commerce`, e o fluxo da OS até o recebimento só usa Gestão de serviços e Core (`service-orders-without-stock.spec.ts`). As reservas apontam para a OS, nunca o contrário.
+
+**Impacto nos planos da v3.** O FREE perde só seções degradáveis:
+- aviso de carga;
+- capacidade da equipe;
+- materiais da OS.
+
+Nenhuma chamada fica sem gate. Os pré-requisitos da §3.1 para o MOD-03b estão atendidos. **O MOD-03b e o MOD-06b continuam bloqueados até a validação do O1.**
+
+**Pontos para decisão do proprietário (não bloqueiam):**
+- no plano personalizado, um CRM sem Gestão de serviços não cria orçamento com itens novos, porque o orçamento usa o catálogo. Declarar o requisito na próxima versão do catálogo continua possível;
+- um Financeiro sem Gestão de serviços mostra só resumo e fila.
