@@ -213,6 +213,13 @@ describe('Lote I: validação do relatório O1', () => {
     const unknown = base()
     unknown.byPlan = { ...unknown.byPlan, GOLD: { tenants: 0, withLosses: 0, lossesByModule: {} } } as never
     expect(validateImpactReport(unknown).errors).toContain('plano desconhecido: GOLD')
+    // Codex #1339: módulo só nas perdas por plano, ausente do total, também é inconsistência.
+    const onlyByPlan = base()
+    onlyByPlan.lossesByModule = { whatsapp: 1 } as never
+    expect(validateImpactReport(onlyByPlan).errors).toContain('lossesByModule.financeiro difere da soma por plano')
+    const unknownByPlan = base()
+    unknownByPlan.byPlan.BUSINESS = { tenants: 1, withLosses: 0, lossesByModule: { modulo_x: 0 } } as never
+    expect(validateImpactReport(unknownByPlan).errors).toContain('módulo desconhecido em lossesByModule: modulo_x')
     const usage = base()
     usage.usage.lossesInUseByModule = { financeiro: 5 }
     expect(validateImpactReport(usage).valid).toBe(false)

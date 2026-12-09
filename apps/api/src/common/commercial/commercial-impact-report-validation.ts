@@ -84,7 +84,10 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   // 3. Perdas por módulo.
   const lossesByModule = (r.lossesByModule ?? {}) as Counts
   check(isCounts(lossesByModule), 'lossesByModule inválido')
-  for (const [id, count] of Object.entries(lossesByModule)) {
+  // União das chaves do total e de cada plano: um módulo presente só por plano também é conferido (ausente = 0).
+  const lossKeys = new Set([...Object.keys(lossesByModule), ...plans.flatMap((p) => Object.keys(p?.lossesByModule ?? {}))])
+  for (const id of lossKeys) {
+    const count = lossesByModule[id] ?? 0
     check(moduleIds.has(id), `módulo desconhecido em lossesByModule: ${id}`)
     check(count === sum(plans.map((p) => p.lossesByModule ?? {}), id), `lossesByModule.${id} difere da soma por plano`)
     check(count <= (r.tenantsWithProjectedLosses ?? 0), `lossesByModule.${id} maior que tenantsWithProjectedLosses`)
