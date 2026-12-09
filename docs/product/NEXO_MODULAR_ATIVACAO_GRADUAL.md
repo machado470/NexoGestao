@@ -36,7 +36,7 @@ Cada etapa só começa com o critério da anterior cumprido e autorização do p
 | Etapa | O que muda | Critério para avançar | Rollback |
 |---|---|---|---|
 | **0. Pré-requisitos** (hoje) | Nada. | **(a)** Relatório O1 validado (`--usage --features --demo --validate`, com `validation.valid = true`). **(b)** Guarda do MOD-03b implementada e testada (Lote H) e **registrada no `AppModule` com estágio `off` (Lote J, I-1, feito)**. **(c)** Catálogo v3 gravado e publicado com autorização. **(d)** Comunicação aos clientes. | — |
-| **1. Sombra global** | Estágio `shadow`. A guarda calcula e registra as recusas que faria para organizações `MODULAR_ENFORCED`, e nenhuma requisição é recusada. Ainda não há organização modular, então o registro deve ficar vazio. | Zero erros. Registro vazio. Latência da guarda desprezível. Critérios: `NEXO_MODULAR_MODO_SOMBRA.md` §5. | Estágio `off` (nova versão). |
+| **1. Sombra global** | Estágio `shadow`. A guarda calcula e registra as recusas que faria para organizações `MODULAR_ENFORCED`, e nenhuma requisição é recusada. Ainda não há organização modular, então o registro deve ficar vazio. | Zero erros. Registro de recusas vazio, com `protectedDecisions > 0` no resumo `commercial.shadow.summary` (guarda ativa). Latência da guarda desprezível. Mínimo de 7 dias. Critérios da etapa 1: `NEXO_MODULAR_MODO_SOMBRA.md` §5 (Lote M); o aceite numérico (amostra ≥ 1.000) é da etapa 2. | Estágio `off` (nova versão). |
 | **2. Piloto interno** | Uma organização de demonstração ou da equipe passa a `MODULAR_ENFORCED` pela função oficial. Ainda em `shadow`. | Recusas registradas iguais às esperadas pelo relatório de impacto. Nenhuma tela do Core quebra (gates e auditoria do Lote G). | `POLICY_ROLLBACK` para a organização. |
 | **3. Aplicação no piloto** | Estágio `enforce` (restringe só o piloto) e, juntos, `COMMERCIAL_NAVIGATION_HIDES_ITEMS` e `HOME_KPIS_APPLY_COMMERCIAL_STATE` (MOD-06b). | Jornada operacional completa do piloto sem erro. Contratação por `/billing`. | Organização: `POLICY_ROLLBACK`. Global: estágio `off`. |
 | **4. Novos clientes** | Assinaturas novas passam a nascer `MODULAR_ENFORCED`. É uma decisão à parte, que exige mudar `commercial_default_entitlement_policy()` por migração. | Semanas sem incidentes no piloto. | Migração que volta o padrão ao legado. Clientes já criados: `POLICY_ROLLBACK`. |
@@ -102,6 +102,8 @@ A ordem segura é web, BFF e API, mas qualquer uma, sozinha, já deixa o cliente
 | `apps/web/server/billing-entitlements.test.ts` (Lote L) | BFF: `mode` repassado, ausente vira `inactive` (rollback da API), `active` só com `enforce`, modo desconhecido recusado. |
 | `apps/web/client/src/lib/commercial-route-gate.test.tsx` (Lote L) | Portão da URL: DOM idêntico em `off` e `shadow` (inclusive com o interruptor ligado), aviso de upgrade só em `enforce` sem o módulo, Core e `/billing` sempre liberados, papel sem `settings:manage` sem botão de contratação, rollback do web, recusa nas seções, invalidação dos direitos e nenhuma retentativa de recusa comercial. |
 | `apps/api/src/execution/execution.runner.commercial-skip.spec.ts` (Lote L) | Lembrete e link de pagamento pulados por falta do módulo viram bloqueio `commercial_module_not_included`, nunca sucesso; o envio enfileirado continua sucesso. Provado por mutação. |
+| `apps/api/src/common/commercial/commercial-stage-coherence.spec.ts` (Lote M) | I-1, I-2 e I-3 concordam em todo estágio × política × plano × módulo: o que a guarda recusa, o ponto assíncrono do mesmo módulo recusa e o web mostra como não contratado; sombra só projeta; `off` não lê direitos. Provado por mutação. |
+| `apps/api/src/common/commercial/commercial-module-guard.spec.ts` (Lote M) | Resumo agregado `commercial.shadow.summary` sem dados de organização, decisões protegidas e silêncio total em `off`. |
 
 ## 7. Lote J (09/12/2026): etapa I-1 — guarda registrada com estágio `off`
 
@@ -152,3 +154,17 @@ A ordem segura é web, BFF e API, mas qualquer uma, sozinha, já deixa o cliente
 **Defeito anterior encontrado (fora do escopo, não corrigido):** o `EnforcementJob` pega e solta a trava consultiva `pg_try_advisory_lock(910077)` em consultas separadas do pool. Se a liberação cair em outra conexão, a trava fica presa na primeira e as execuções seguintes registram "Execução ignorada: lock já está em uso", inclusive em produção. Sugestão: fazer as duas operações na mesma transação (`pg_try_advisory_xact_lock`) ou numa conexão dedicada, em PR própria. O teste de integração da I-2 contorna o efeito encerrando a conexão presa antes de cada execução.
 
 **Pendência obrigatória antes da I-4 (estágio `shadow`):** O1 na homologação com `validation.valid = true` (inalterada). **Não iniciada:** I-4.
+
+## 10. Lote M (09/12/2026): preparação da I-4 (modo sombra), estágio `off`
+
+| Item | Situação |
+|---|---|
+| Trava do motor de governança | **Correção em PR independente (#1343, aguardando autorização de merge):** trava de transação (`pg_try_advisory_xact_lock`) numa transação aberta durante toda a execução, aquisição e liberação na mesma sessão; concorrência, erro, queda da conexão, tempo esgotado e convivência com a versão anterior provados em PostgreSQL real. Nos logs disponíveis da homologação o defeito não aparece nem é descartado: o motor não registra nada quando executa, e os logs do deploy anterior não estão mais listados. |
+| Relatório O1 | Reverificado depois da I-1, I-2 e I-3 (local, `valid = true`). O relatório passa a trazer `commercialStage` do próprio build, e a validação recusa estágio diferente de `off`. Roteiro curto e filtro dos agregados (sem ids) em `homologacao-impacto-o1-railway-ssh.md` §10. Na homologação continua dependendo da chave SSH do proprietário. |
+| Critérios de aceite | Revisados: os números do `SHADOW_ACCEPTANCE` são da etapa 2 (piloto); a etapa 1 tem critérios próprios (guarda ativa, registro vazio, zero falhas, 7 dias), em `NEXO_MODULAR_MODO_SOMBRA.md` §5. |
+| Métricas e observabilidade | Lacuna corrigida: o instantâneo era só em memória e o Prometheus não é público na Railway. Agora há o resumo agregado `commercial.shadow.summary` no log (a cada 500 decisões e no encerramento, por instância, sem organização, rota ou papel) e a contagem `protectedDecisions`. Em `off` nada é registrado (a guarda e as portas nem chamam o registrador). |
+| Rollback do modo sombra | Estágio `off` numa nova versão (deploy automático da homologação); sem dado, migração ou variável. Como a sombra não muda respostas nem telas, o rollback não tem efeito para os clientes. |
+| Coerência I-1, I-2 e I-3 | Teste novo sobre todas as combinações (§6). |
+| Clientes | Estágio `off`, interruptores do web desligados, todos em `LEGACY_FULL_ACCESS`. |
+
+**A I-4 não foi iniciada.** Lista de verificação em `NEXO_MODULAR_MODO_SOMBRA.md` §7.4: O1 validado na homologação, autorização específica do proprietário, PR #1343 em `main` e na homologação, coerência das etapas e rollback ensaiado.

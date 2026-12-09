@@ -1,5 +1,7 @@
 # Relatório de impacto D4/D5 na homologação — opção O1 (`railway ssh`, somente leitura)
 
+> **Situação (09/12/2026, Lote M — preparação da I-4):** o O1 é o **último pré-requisito técnico antes do modo sombra (I-4)**. O script foi reverificado em PostgreSQL local depois das etapas I-1, I-2 e I-3 (`--usage --features --demo --validate`, `valid = true`, `readOnly = true`). Desde o Lote M o relatório traz `commercialStage`, o estágio comercial do próprio build em execução, e a validação **recusa** o relatório se ele não for `off`. Na homologação, **continua não executado**: depende da chave SSH do proprietário (§3). Roteiro curto na §10.
+
 > **Situação (09/12/2026, Lote I):** procedimento preparado e **validado de ponta a ponta em PostgreSQL local** (mesmo script, todas as flags, transação `READ ONLY` comprovada, banco sem alteração); **na homologação continua não executado**. Depois do deploy do Lote I, acrescente `--validate`: a própria saída traz o campo `validation` (§8.2).
 > **Situação anterior (Lote D):** procedimento preparado, **não executado**. A execução depende de o proprietário registrar a própria chave SSH na Railway e rodar os comandos na própria máquina. **No Windows, use a seção 9 (PowerShell).**
 > Em 09/12/2026 o Claude tentou rodar pela sessão na nuvem: a CLI respondeu `No SSH keys found in your SSH agent or ~/.ssh/`. Registrar uma chave na conta é mudar credenciais, o que o Claude não faz. Também não há computador do proprietário conectado à sessão.
@@ -325,3 +327,26 @@ Remove-Item "$env:USERPROFILE\.ssh\railway_nexo_homolog", "$env:USERPROFILE\.ssh
 ```powershell
 railway logout
 ```
+
+## 10. Roteiro curto antes da I-4 (Lote M)
+
+Use depois do deploy automático da `main` que contém o Lote M. Cada passo usa os comandos das seções indicadas; nada aqui muda a homologação.
+
+1. **Pré-verificação (§4).** Ambiente `homologacao`, serviço `api`, `script-ok`, `dist-ok`, `demo-ok` e `database-url-presente`.
+2. **Execução única (§5.3 com `--demo --validate`).** Gere `impacto-homolog-uso.json` só no seu computador.
+3. **Conferência rápida:**
+
+   ```bash
+   jq '{readOnly, commercialStage, enforcement, valid: .validation.valid, errors: .validation.errors}' impacto-homolog-uso.json
+   ```
+
+   Esperado: `readOnly: true`, `commercialStage: "off"`, `enforcement.active: false`, `valid: true`, `errors: []`. Se `commercialStage` vier ausente, o deploy é anterior ao Lote M: pare e avise.
+4. **O que enviar ao Claude:** só os agregados. O filtro deixa de fora `demo.items`, que traz ids de organização (testado sobre o relatório local):
+
+   ```bash
+   jq '{generatedAt, readOnly, commercialStage, catalog, tenantCount, tenantsWithProjectedLosses, byPlan, lossesByModule, usage, featureAccess, demo: (.demo | {scope, organizations, reusable}), validation}' impacto-homolog-uso.json
+   ```
+
+5. **Encerramento (§6):** remova a chave SSH da conta no mesmo dia.
+
+**Depois do O1:** o modo sombra (I-4) continua exigindo **autorização específica do proprietário**, separada da validação do O1. O estágio só muda por uma nova versão do código (`COMMERCIAL_ENFORCEMENT_STAGE`), nunca por variável.
