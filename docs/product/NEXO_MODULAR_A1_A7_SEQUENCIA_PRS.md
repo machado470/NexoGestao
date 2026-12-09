@@ -75,7 +75,7 @@ Cada aprovação é registrada no Plano Mestre §12.5. A PR 1 não depende de al
 | Compatibilidade | Muda só a classificação comercial, usada na projeção e no relatório. Papéis e guardas atuais da API não mudam. **Efeito esperado no relatório:** nenhum plano perde o painel por causa da Governança. |
 | Critérios de aceitação | **Classificação:** `classifyRoutePath` devolve `core` para `/governance/operational-state` e `gestao_equipe` para `/risk/explain/person/:id`. Nenhuma outra rota muda de área: o teste do inventário lista exatamente essas duas rotas; fotografia do §35 inalterada.<br>**Papéis:** papéis e guardas da API iguais (os testes §34 e §37 verdes).<br>**Projeção:** a projeção de um tenant FREE inclui o estado operacional no Core.<br>**Checks:** verdes. |
 
-### PR 3 — A1 e A8: DB-1 (**DB-1a preparada no Lote B, seção 5; aguarda aprovação 7.1 e 7.2**)
+### PR 3 — A1 e A8: DB-1 (**DB-1a aprovada em 09/12/2026 (7.1 e 7.2) e implementada no Lote B, #1332**)
 
 > Análise técnica (recomenda DB-1a: a tela inicial atual vira Core, sem tela nova): `docs/product/NEXO_MODULAR_PR3_DB1_ANALISE.md`.
 
@@ -207,4 +207,16 @@ Uma PR, três commits na ordem das dependências (cada um reversível sozinho):
 **Separado deste lote, por ser escrita de dados (migração sensível):** o registro da v3 como `DRAFT` no banco (migração no `preDeploy`, que grava na homologação e depois na produção). Exige autorização explícita. A publicação continua outra decisão (MOD-07b, `COMMERCIAL_CATALOG_PUBLISHING_ENABLED`).
 
 **Próximo passo de dados:** rodar o relatório O1 na homologação com `--usage --features` (somente leitura), quando a O1 for executada.
+
+## 6. Lote C (09/12/2026): precisão da medição, jornada da OS e registro das aprovações
+
+Uma PR, commits na ordem:
+
+| Commit | O que entra | Por quê |
+|---|---|---|
+| 1 | Precisão da R6: pessoas sem o administrador; WhatsApp só recebido ou entregue; última atividade por módulo (`lastUsedAt`, todo o histórico) e `lossesInDormantUse`; uso por fonte (`tenantsUsingBySource`). Duas consultas agregadas por tabela por página. | Sem a correção, toda organização nova pareceria usar Gestão de equipe (a pessoa do administrador), e o FREE apareceria perdendo um módulo em uso que nunca usou. Lembretes automáticos sem provedor contavam como uso de WhatsApp. Clientes sazonais ficavam invisíveis fora dos 90 dias. |
+| 2 | E2E em PostgreSQL real da jornada de recebimento e cancelamento pela OS (PR 4b). | A homologação confirmou o código publicado e as rotas, mas a jornada completa pela interface pede uma conta de QA (seção 7 do registro no Plano Mestre). O teste cobre a mesma jornada pela API. |
+| 3 | Documentação: aprovação da DB-1a, situação da O1, leitura e limitações do relatório (roteiro O1 §8.1), Plano Mestre §12.5. | Centralizada na mesma entrega. |
+
+**Fora do lote:** o relatório O1 (precisa da chave SSH do proprietário), a gravação da v3 como `DRAFT` (autorização específica) e qualquer mudança na produção.
 
