@@ -68,7 +68,57 @@ Além dos números, para avançar da etapa 2 para a 3 (`NEXO_MODULAR_ATIVACAO_GR
 
 1. Validação do relatório O1.
 2. Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` no `AppModule` (com estágio `off`, sem efeito) e, numa entrega seguinte, estágio `shadow`.
-3. Expor o modo por organização no `forTenant` (`enforcement.active` hoje é sempre `false`) para o web.
-4. Envios de WhatsApp sem rota HTTP (`OperationalActionsService`, `GovernanceActionService`): a exigência do WhatsApp precisa ser verificada no ponto de envio, não só na guarda HTTP.
+3. Expor o modo por organização no `forTenant` (`enforcement.active` hoje é sempre `false`) para o web — **regra preparada no Lote I** (`tenantEnforcementView`, §7.3).
+4. ~~Envios de WhatsApp sem rota HTTP~~ — **auditado no Lote I** (§7): todo envio passa por um único ponto (`WhatsAppService.enqueueMessage`), e a decisão desse ponto está preparada.
 5. Usar `commercialRouteAccess` nas rotas do `App.tsx` e `commercialDenialFromError` nas telas, com o interruptor ainda desligado.
 6. Cache curto dos direitos por organização antes do `enforce`, se a latência medida na sombra pedir.
+
+## 7. Lote I (09/12/2026): fluxos assíncronos, ensaio da integração e coerência
+
+### 7.1 Fluxos sem rota HTTP
+
+`commercial-async-actions.ts` classifica **todo** agendador (`@Cron`) e toda fila (`Worker`) da API. Um fluxo novo faz o teste falhar até ser classificado.
+
+| Fluxo | Área | Tratamento |
+|---|---|---|
+| `WhatsAppService.enqueueMessage` (todas as origens: tela, automação, OS, agenda, cobrança, governança, demonstração) | WhatsApp | **Ponto `whatsapp.outbound`**: único lugar que cria mensagem de saída (provado por teste) |
+| Despacho e recuperação (`WhatsAppProcessor`, `WhatsAppDispatcherJob`, DLQ) | WhatsApp | Só entregam mensagens já admitidas pelo ponto; o claim já exige assinatura válida |
+| Agenda de relatório financeiro (`FinancialReportScheduler`) | Financeiro | **Ponto `financeiro.report_schedule`**: uma agenda criada antes de um downgrade continuaria enviando |
+| Motor de governança (`EnforcementScheduler`) | Governança avançada | **Ponto `governanca.enforcement_run`**: roda para todas as organizações |
+| Executor, vencimento de cobranças, lembretes enfileirados, automação | Gestão de serviços / Core | Processam dados criados por rotas cobertas; o WhatsApp deles passa pelo ponto `whatsapp.outbound` |
+| Estado operacional, notificações, webhooks de provedores, monitor do razão | Core / plataforma | Nunca restringidos (webhook bloqueado perderia eventos de pagamento) |
+
+**Decisão registrada:** mensagens já enfileiradas antes de uma restrição são entregues (o ponto é a admissão, não o despacho). Isso evita perder mensagens em trânsito num downgrade ou num rollback.
+
+Os pontos usam `commercialAsyncDecision`, a **mesma** decisão da guarda HTTP (`decideRequiredModules`). Nenhum deles está ligado: os serviços não chamam a decisão neste lote.
+
+### 7.2 Ensaio HTTP da integração (só no teste)
+
+`commercial-shadow-integration.http.spec.ts` registra a guarda como `APP_INTERCEPTOR` num app de teste com o RBAC e o filtro global reais e percorre as etapas do roteiro:
+- `off`: tudo passa e nenhum direito é lido;
+- `shadow`: a rota executa, a resposta não muda e a recusa projetada é registrada;
+- `enforce`: 403 com o contrato comercial e o handler não executa;
+- papel sem permissão recebe a recusa de papel, **sem** leitura de direitos (RBAC primeiro);
+- sem sessão: 401; Core: nunca consulta direitos;
+- legado e plano com o módulo passam; rollback vale na requisição seguinte;
+- falha ao ler direitos nunca bloqueia.
+
+### 7.3 Coerência API ⇔ BFF ⇔ web
+
+`tenantEnforcementView(política, estágio)` é o que o `forTenant` deve expor quando integrado:
+- com `off`, idêntico ao de hoje (`{ active: false, mode: 'inactive' }`);
+- **sombra nunca muda a tela** (`active: false`);
+- só `enforce` com política modular liga o web.
+
+A auditoria web cobre todas as rotas do `App.tsx` com essa regra: off e sombra não pedem contratação em nenhuma rota; legado nunca; rollback devolve todas as telas.
+
+### 7.4 Integração gradual proposta (cada passo exige autorização própria)
+
+| Passo | Mudança | Efeito com estágio `off` | Rollback |
+|---|---|---|---|
+| I-1 | Registrar `COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER` e `CommercialShadowRecorder` no `AppModule` | Nenhum: a guarda não lê direitos | Remover o provider |
+| I-2 | Chamar `commercialAsyncDecision` nos três pontos assíncronos | Nenhum: a decisão não lê direitos | Remover a chamada |
+| I-3 | `forTenant` passa a usar `tenantEnforcementView` | Nenhum: saída idêntica | Reverter |
+| I-4 | Estágio `shadow` (etapa 1 do roteiro de ativação) | Registro; nenhuma resposta muda | Estágio `off` |
+
+O relatório O1 validado (`--validate`) continua sendo pré-requisito do I-4.

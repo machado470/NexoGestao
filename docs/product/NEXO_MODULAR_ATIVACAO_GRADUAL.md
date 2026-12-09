@@ -16,6 +16,9 @@
 | Navegação | `isNavigationItemVisible` (MOD-06a) | Mesmo interruptor `COMMERCIAL_NAVIGATION_HIDES_ITEMS` do gate. |
 | Guarda do MOD-03b (Lote H) | `CommercialModuleInterceptor`, `commercialAccessDecision`, `CommercialShadowRecorder` | **Preparada e não registrada.** Decide `allow`/`would_deny`/`deny`, recusa com 403 `COMMERCIAL_MODULE_NOT_INCLUDED` e registra a sombra. Detalhes em `NEXO_MODULAR_MODO_SOMBRA.md`. |
 | URL direta e recusa no web (Lote H) | `commercialRouteAccess`, `commercialDenialFromError` | **Preparados e não usados.** Mesma regra do menu e do gate. |
+| Fluxos assíncronos (Lote I) | `commercialAsyncDecision`, `COMMERCIAL_ASYNC_FLOWS` | **Preparados e não ligados.** Pontos `whatsapp.outbound`, `financeiro.report_schedule` e `governanca.enforcement_run`, com a mesma decisão da guarda. |
+| Modo por organização (Lote I) | `tenantEnforcementView` | **Não usado.** Sombra nunca muda a tela; só `enforce` com política modular liga o web. |
+| Validação do O1 (Lote I) | `entitlements-impact.mjs --validate`, `validate-impact-report.mjs` | Confere garantia de leitura, totais, ids, privacidade e cobertura. |
 
 ## 2. Proteção dos clientes legados
 
@@ -32,7 +35,7 @@ Cada etapa só começa com o critério da anterior cumprido e autorização do p
 
 | Etapa | O que muda | Critério para avançar | Rollback |
 |---|---|---|---|
-| **0. Pré-requisitos** (hoje) | Nada. | **(a)** Relatório O1 validado (`--usage --features --demo`). **(b)** Guarda do MOD-03b implementada e testada (feito no Lote H, não registrada), consultando `commercialGuardApplies` e `commercialEnforcementMode`; registrá-la no `AppModule` com estágio `off`. **(c)** Catálogo v3 gravado e publicado com autorização. **(d)** Comunicação aos clientes. | — |
+| **0. Pré-requisitos** (hoje) | Nada. | **(a)** Relatório O1 validado (`--usage --features --demo --validate`, com `validation.valid = true`). **(b)** Guarda do MOD-03b implementada e testada (feito no Lote H, não registrada), consultando `commercialGuardApplies` e `commercialEnforcementMode`; registrá-la no `AppModule` com estágio `off`. **(c)** Catálogo v3 gravado e publicado com autorização. **(d)** Comunicação aos clientes. | — |
 | **1. Sombra global** | Estágio `shadow`. A guarda calcula e registra as recusas que faria para organizações `MODULAR_ENFORCED`, e nenhuma requisição é recusada. Ainda não há organização modular, então o registro deve ficar vazio. | Zero erros. Registro vazio. Latência da guarda desprezível. Critérios: `NEXO_MODULAR_MODO_SOMBRA.md` §5. | Estágio `off` (nova versão). |
 | **2. Piloto interno** | Uma organização de demonstração ou da equipe passa a `MODULAR_ENFORCED` pela função oficial. Ainda em `shadow`. | Recusas registradas iguais às esperadas pelo relatório de impacto. Nenhuma tela do Core quebra (gates e auditoria do Lote G). | `POLICY_ROLLBACK` para a organização. |
 | **3. Aplicação no piloto** | Estágio `enforce` (restringe só o piloto) e, juntos, `COMMERCIAL_NAVIGATION_HIDES_ITEMS` e `HOME_KPIS_APPLY_COMMERCIAL_STATE` (MOD-06b). | Jornada operacional completa do piloto sem erro. Contratação por `/billing`. | Organização: `POLICY_ROLLBACK`. Global: estágio `off`. |
