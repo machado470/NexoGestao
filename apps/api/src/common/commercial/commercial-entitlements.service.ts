@@ -23,6 +23,7 @@ import {
   USAGE_WINDOW_DAYS,
   criticalFeatures,
   deniedCriticalFeatures,
+  usageSourceKey,
 } from './commercial-impact-usage'
 
 /**
@@ -215,9 +216,15 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
         projectedLosses: resolved.projectedLosses,
       }
       if (usage) {
-        const counts = usage.get(organization.id) ?? emptyUsageCounts()
-        tenant.usage = counts
-        tenant.lossesInUse = resolved.projectedLosses.filter((id) => (counts[id] ?? 0) > 0)
+        const measured = usage.get(organization.id) ?? emptyTenantUsage()
+        tenant.usage = measured.counts
+        tenant.usageBySource = measured.bySource
+        tenant.lastUsedAt = measured.lastUsedAt
+        tenant.lossesInUse = resolved.projectedLosses.filter((id) => (measured.counts[id] ?? 0) > 0)
+        // Uso antigo, fora da janela de 90 dias: clientes sazonais ou parados (D4 §5.1).
+        tenant.lossesInDormantUse = resolved.projectedLosses.filter(
+          (id) => (measured.counts[id] ?? 0) === 0 && measured.lastUsedAt[id] != null,
+        )
       }
       if (features) {
         const projected = new Set(resolved.modules.filter((module) => module.projected.granted).map((module) => module.id))
@@ -228,28 +235,42 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
   }
 
   /**
-   * R6: registros criados nos últimos 90 dias, por organização e módulo. Uma consulta
-   * agregada (`groupBy orgId`) por tabela por página, qualquer que seja o tamanho da página.
+   * R6: por organização e módulo, registros criados nos últimos 90 dias e data do registro
+   * mais recente (todo o histórico). Duas consultas agregadas (`groupBy orgId`) por tabela por
+   * página, qualquer que seja o tamanho da página.
    */
-  private async countRecentUsage(orgIds: readonly string[], now: Date): Promise<Map<string, UsageCounts>> {
+  private async countRecentUsage(orgIds: readonly string[], now: Date): Promise<Map<string, TenantUsage>> {
     const since = new Date(now.getTime() - USAGE_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+    type Row = { orgId: string; _count?: { _all: number }; _max?: { createdAt: Date | null } }
+    const prisma = this.prisma as unknown as Record<string, { groupBy: (args: unknown) => Promise<Row[]> }>
     const jobs = Object.entries(MODULE_USAGE_SOURCES).flatMap(([moduleId, sources]) =>
       (sources ?? []).map(async (source) => {
-        const delegate = (this.prisma as unknown as Record<string, { groupBy: (args: unknown) => Promise<Array<{ orgId: string; _count: { _all: number } }>> }>)[source.model]
-        const rows = await delegate.groupBy({
-          by: ['orgId'],
-          where: { orgId: { in: [...orgIds] }, createdAt: { gte: since }, ...(source.where ?? {}) },
-          _count: { _all: true },
-        })
-        return { moduleId: moduleId as CommercialModuleId, rows }
+        const delegate = prisma[source.model]
+        const base = { orgId: { in: [...orgIds] }, ...(source.where ?? {}) }
+        const [recent, latest] = await Promise.all([
+          delegate.groupBy({ by: ['orgId'], where: { ...base, createdAt: { gte: since } }, _count: { _all: true } }),
+          delegate.groupBy({ by: ['orgId'], where: base, _max: { createdAt: true } }),
+        ])
+        return { moduleId: moduleId as CommercialModuleId, key: usageSourceKey(moduleId, source.model), recent, latest }
       }),
     )
-    const result = new Map<string, UsageCounts>()
-    for (const orgId of orgIds) result.set(orgId, emptyUsageCounts())
-    for (const { moduleId, rows } of await Promise.all(jobs)) {
-      for (const row of rows) {
-        const counts = result.get(row.orgId)
-        if (counts) counts[moduleId] = (counts[moduleId] ?? 0) + row._count._all
+    const result = new Map<string, TenantUsage>()
+    for (const orgId of orgIds) result.set(orgId, emptyTenantUsage())
+    for (const { moduleId, key, recent, latest } of await Promise.all(jobs)) {
+      for (const row of recent) {
+        const usage = result.get(row.orgId)
+        if (!usage) continue
+        const count = row._count?._all ?? 0
+        usage.counts[moduleId] = (usage.counts[moduleId] ?? 0) + count
+        usage.bySource[key] = (usage.bySource[key] ?? 0) + count
+      }
+      for (const row of latest) {
+        const usage = result.get(row.orgId)
+        const at = row._max?.createdAt
+        if (!usage || !at) continue
+        const iso = new Date(at).toISOString()
+        const current = usage.lastUsedAt[moduleId]
+        if (!current || iso > current) usage.lastUsedAt[moduleId] = iso
       }
     }
     return result
@@ -258,9 +279,20 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
 
 type UsageCounts = Partial<Record<CommercialModuleId, number>>
 
-/** Zero para cada módulo medido: "sem uso" fica explícito, e os não medidos ficam de fora. */
-function emptyUsageCounts(): UsageCounts {
-  return Object.fromEntries(Object.keys(MODULE_USAGE_SOURCES).map((id) => [id, 0])) as UsageCounts
+type TenantUsage = {
+  counts: UsageCounts
+  bySource: Record<string, number>
+  lastUsedAt: Partial<Record<CommercialModuleId, string | null>>
+}
+
+/** Zero e `null` para cada módulo medido: "sem uso" fica explícito, e os não medidos ficam de fora. */
+function emptyTenantUsage(): TenantUsage {
+  const measured = Object.entries(MODULE_USAGE_SOURCES)
+  return {
+    counts: Object.fromEntries(measured.map(([id]) => [id, 0])) as UsageCounts,
+    bySource: Object.fromEntries(measured.flatMap(([id, sources]) => (sources ?? []).map((source) => [usageSourceKey(id, source.model), 0]))),
+    lastUsedAt: Object.fromEntries(measured.map(([id]) => [id, null])),
+  }
 }
 
 export const IMPACT_DEFAULT_PAGE = 100
@@ -279,7 +311,10 @@ type ImpactTenant = {
   projectedLosses: CommercialModuleId[]
   /** Só com `usage`. */
   usage?: UsageCounts
+  usageBySource?: Record<string, number>
+  lastUsedAt?: Partial<Record<CommercialModuleId, string | null>>
   lossesInUse?: CommercialModuleId[]
+  lossesInDormantUse?: CommercialModuleId[]
   /** Só com `features`. */
   featureAccessDenied?: string[]
 }
@@ -332,9 +367,12 @@ type UsageSection = {
   windowDays: number
   notMeasured: Array<{ module: CommercialModuleId; reason: string }>
   tenantsUsingByModule: CountMap
+  tenantsUsingBySource: CountMap
   tenantsLosingUsedModules: number
   lossesInUseByModule: CountMap
-  byPlan: Record<string, { tenantsLosingUsedModules: number; lossesInUseByModule: CountMap }>
+  tenantsLosingDormantModules: number
+  lossesInDormantUseByModule: CountMap
+  byPlan: Record<string, { tenantsLosingUsedModules: number; lossesInUseByModule: CountMap; tenantsLosingDormantModules: number; lossesInDormantUseByModule: CountMap }>
 }
 type FeatureAccessSection = {
   basis: 'projected_composition'
@@ -344,6 +382,8 @@ type FeatureAccessSection = {
   byPlan: Record<string, { tenants: number; tenantsWithDeniedFeatures: number; deniedByFeature: CountMap }>
 }
 type ImpactExtras = { usage?: UsageSection; featureAccess?: FeatureAccessSection }
+
+const emptyUsagePlan = () => ({ tenantsLosingUsedModules: 0, lossesInUseByModule: {}, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {} })
 
 const bump = (into: CountMap, key: string, by = 1) => {
   into[key] = (into[key] ?? 0) + by
@@ -357,14 +397,19 @@ function summarizeExtras(tenants: readonly ImpactTenant[], options: ImpactOption
       windowDays: USAGE_WINDOW_DAYS,
       notMeasured: (Object.entries(MODULE_USAGE_NOT_MEASURED) as Array<[CommercialModuleId, string]>).map(([module, reason]) => ({ module, reason })),
       tenantsUsingByModule: {},
+      tenantsUsingBySource: {},
       tenantsLosingUsedModules: 0,
       lossesInUseByModule: {},
+      tenantsLosingDormantModules: 0,
+      lossesInDormantUseByModule: {},
       byPlan: {},
     }
     for (const tenant of tenants) {
       for (const [id, count] of Object.entries(tenant.usage ?? {})) if (count > 0) bump(usage.tenantsUsingByModule, id)
+      for (const [key, count] of Object.entries(tenant.usageBySource ?? {})) if (count > 0) bump(usage.tenantsUsingBySource, key)
       const lost = tenant.lossesInUse ?? []
-      const plan = (usage.byPlan[tenant.plan] ??= { tenantsLosingUsedModules: 0, lossesInUseByModule: {} })
+      const dormant = tenant.lossesInDormantUse ?? []
+      const plan = (usage.byPlan[tenant.plan] ??= emptyUsagePlan())
       if (lost.length) {
         usage.tenantsLosingUsedModules += 1
         plan.tenantsLosingUsedModules += 1
@@ -372,6 +417,14 @@ function summarizeExtras(tenants: readonly ImpactTenant[], options: ImpactOption
       for (const id of lost) {
         bump(usage.lossesInUseByModule, id)
         bump(plan.lossesInUseByModule, id)
+      }
+      if (dormant.length) {
+        usage.tenantsLosingDormantModules += 1
+        plan.tenantsLosingDormantModules += 1
+      }
+      for (const id of dormant) {
+        bump(usage.lossesInDormantUseByModule, id)
+        bump(plan.lossesInDormantUseByModule, id)
       }
     }
     extras.usage = usage
@@ -409,12 +462,17 @@ function mergeCounts(into: CountMap, from: CountMap) {
 function mergeExtras(target: ImpactExtras, source: ImpactExtras) {
   if (target.usage && source.usage) {
     mergeCounts(target.usage.tenantsUsingByModule, source.usage.tenantsUsingByModule)
+    mergeCounts(target.usage.tenantsUsingBySource, source.usage.tenantsUsingBySource)
     target.usage.tenantsLosingUsedModules += source.usage.tenantsLosingUsedModules
     mergeCounts(target.usage.lossesInUseByModule, source.usage.lossesInUseByModule)
+    target.usage.tenantsLosingDormantModules += source.usage.tenantsLosingDormantModules
+    mergeCounts(target.usage.lossesInDormantUseByModule, source.usage.lossesInDormantUseByModule)
     for (const [code, plan] of Object.entries(source.usage.byPlan)) {
-      const into = (target.usage.byPlan[code] ??= { tenantsLosingUsedModules: 0, lossesInUseByModule: {} })
+      const into = (target.usage.byPlan[code] ??= emptyUsagePlan())
       into.tenantsLosingUsedModules += plan.tenantsLosingUsedModules
       mergeCounts(into.lossesInUseByModule, plan.lossesInUseByModule)
+      into.tenantsLosingDormantModules += plan.tenantsLosingDormantModules
+      mergeCounts(into.lossesInDormantUseByModule, plan.lossesInDormantUseByModule)
     }
   }
   if (target.featureAccess && source.featureAccess) {

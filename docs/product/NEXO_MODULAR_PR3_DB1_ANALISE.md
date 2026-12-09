@@ -1,6 +1,7 @@
 # Nexo Modular — análise técnica da PR 3 (DB-1)
 
-> **Situação (09/12/2026):** a DB-1a está **preparada** no Lote B (sequência A1–A7, seção 5): a v3 em código, sem `/executive-dashboard` em Inteligência empresarial, e a invariante web do destino inicial. Nada muda para clientes, e a v3 não é gravada nem lida. O merge depende da aprovação formal da DB-1 (decisões 7.1 e 7.2).
+> **Aprovada em 09/12/2026:** o proprietário aprovou formalmente a **DB-1a** (7.1) e a descrição **"Curva ABC e indicadores comerciais"** (7.2). A decisão 7.3 continua pendente e fica para o MOD-06b.
+> **Situação (09/12/2026):** a DB-1a está **implementada** no Lote B (#1332, mergeada) (sequência A1–A7, seção 5): a v3 em código, sem `/executive-dashboard` em Inteligência empresarial, e a invariante web do destino inicial. Nada muda para clientes, e a v3 não é gravada nem lida. O merge depende da aprovação formal da DB-1 (decisões 7.1 e 7.2).
 > Sequência: PR 3 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`. Base: `main` `5b023c1`, já com GV-1 e com a FI-1 em revisão (#1329).
 > Fontes: `App.tsx`, `AuthContext.tsx`, `MainLayout.tsx`, `ExecutiveDashboard.tsx`, BFF `server/routers/dashboard.ts`, `commercial-navigation.ts`, catálogo `2026-12-07.modular-v2` e inventário §35.
 
@@ -82,9 +83,9 @@ A DB-1a **não tem PR de código própria na API**. Ela se divide assim:
 
 | # | Decisão | Recomendação |
 |---|---|---|
-| 7.1 | Alternativa da DB-1 | **DB-1a**: a tela inicial atual vira Core, sem tela nova. |
-| 7.2 | Descrição do módulo Inteligência empresarial no catálogo v3 | "Curva ABC e indicadores comerciais". |
-| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | Decidir antes do MOD-06b. Sugestão: mostrar o cartão com "não incluído no plano", sem o número. |
+| 7.1 | Alternativa da DB-1 | **DB-1a**: a tela inicial atual vira Core, sem tela nova. **Aprovada em 09/12/2026.** |
+| 7.2 | Descrição do módulo Inteligência empresarial no catálogo v3 | "Curva ABC e indicadores comerciais". **Aprovada em 09/12/2026.** |
+| 7.3 | KPIs de módulos não contratados na tela inicial (ponto 5.2) | **Pendente.** Decidir antes do MOD-06b. Sugestão: mostrar o cartão com "não incluído no plano", sem o número. |
 
 ## 8. Esforço e reversão
 
