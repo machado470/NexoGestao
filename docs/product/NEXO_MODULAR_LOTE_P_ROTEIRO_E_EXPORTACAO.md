@@ -67,33 +67,37 @@ Testado em `apps/api/test/integration/commercial-i4-lote-p-scripts.integration.s
 ```bash
 cd ~/NexoGestao && git pull && pnpm install && pnpm --filter ./apps/api build
 umask 077 && head -c 24 /dev/urandom | base64 > ~/.nexo-i4-salt
+mkdir -p ~/nexo-i4
 railway whoami
 ```
 
-PowerShell (sal):
+PowerShell (sal e pasta de saída):
 
 ```powershell
 $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) | Out-File -Encoding ascii -NoNewline "$env:USERPROFILE\.nexo-i4-salt"
+New-Item -ItemType Directory -Force "$env:USERPROFILE\nexo-i4" | Out-Null
 ```
+
+A pasta de saída precisa existir **antes** do agendamento: o redirecionamento `>> .../cron.log` é aberto pelo shell antes do Node rodar.
 
 ### 2.2 Agendamento (todo dia às 01:30 UTC; exporta o dia UTC anterior)
 
 **WSL, Linux ou macOS (cron)**: `crontab -e` e acrescente (troque `<D0>` pela data do D0):
 
 ```cron
-30 1 * * * cd $HOME/NexoGestao && /usr/bin/env node scripts/commercial/i4-daily-export.mjs --from <D0> >> $HOME/nexo-i4/cron.log 2>&1
+30 1 * * * mkdir -p $HOME/nexo-i4 && cd $HOME/NexoGestao && /usr/bin/env node scripts/commercial/i4-daily-export.mjs --from <D0> >> $HOME/nexo-i4/cron.log 2>&1
 ```
 
 O cron do WSL só roda com o WSL aberto. Para não depender disso, use o Agendador do Windows chamando o WSL:
 
 ```powershell
-schtasks /Create /TN "Nexo I4 export" /SC DAILY /ST 22:30 /TR "wsl.exe -e bash -lc 'cd ~/NexoGestao && node scripts/commercial/i4-daily-export.mjs --from <D0> >> ~/nexo-i4/cron.log 2>&1'"
+schtasks /Create /TN "Nexo I4 export" /SC DAILY /ST 22:30 /TR "wsl.exe -e bash -lc 'mkdir -p ~/nexo-i4 && cd ~/NexoGestao && node scripts/commercial/i4-daily-export.mjs --from <D0> >> ~/nexo-i4/cron.log 2>&1'"
 ```
 
 **Windows sem WSL** (Node e CLI da Railway no Windows):
 
 ```powershell
-schtasks /Create /TN "Nexo I4 export" /SC DAILY /ST 22:30 /TR "cmd /c cd /d %USERPROFILE%\NexoGestao && node scripts\commercial\i4-daily-export.mjs --from <D0> --salt-file %USERPROFILE%\.nexo-i4-salt --out-dir %USERPROFILE%\nexo-i4 >> %USERPROFILE%\nexo-i4\cron.log 2>&1"
+schtasks /Create /TN "Nexo I4 export" /SC DAILY /ST 22:30 /TR "cmd /c (if not exist %USERPROFILE%\nexo-i4 mkdir %USERPROFILE%\nexo-i4) && cd /d %USERPROFILE%\NexoGestao && node scripts\commercial\i4-daily-export.mjs --from <D0> --salt-file %USERPROFILE%\.nexo-i4-salt --out-dir %USERPROFILE%\nexo-i4 >> %USERPROFILE%\nexo-i4\cron.log 2>&1"
 ```
 
 22:30 em Brasília (UTC−3) = 01:30 UTC. O Agendador usa a hora local; o script sempre exporta o **dia UTC anterior**.
