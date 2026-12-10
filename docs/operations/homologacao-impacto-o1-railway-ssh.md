@@ -401,3 +401,53 @@ Esperado: `readOnly: true`, `commercialStage: "off"`, `enforcement.active: false
 - Não rode com `--tenants` para enviar: essa lista é só para conferência local.
 - Encerramento (§6 ou §9): remova a chave SSH da conta no mesmo dia.
 - O O1 não ativa nada. A I-4 (estágio `shadow`) continua exigindo a validação deste relatório **e** a sua autorização específica.
+
+## 12. Identidade do servidor SSH na primeira conexão (Lote N, 10/12/2026)
+
+### 12.1 A limitação
+
+Na primeira execução, o `railway ssh` (CLI 5.x) usa o `ssh` do sistema contra `ssh.railway.com`, e o OpenSSH pede para confirmar a chave do servidor. **A Railway não publica impressões digitais oficiais dessa chave.**
+
+- A documentação oficial (`docs.railway.com/cli/ssh` e a referência da CLI) não fala em impressão digital, `known_hosts`, rotação de chaves nem verificação da identidade do servidor.
+- Segundo o proprietário, uma resposta do bot oficial da Railway no fórum Station diz que existem vários servidores com chaves diferentes, sujeitas a mudança, sem impressões digitais publicadas. O Claude não conseguiu abrir esse tópico (`station.railway.com` não é alcançável no ambiente dele), então essa informação não foi conferida.
+- Não há registro SSHFP conferido: o ambiente do Claude não tem DNS fora do proxy, e o proprietário pode consultar (§12.3).
+- A própria CLI aceita a chave no primeiro uso (`StrictHostKeyChecking=accept-new`) nos encaminhamentos de porta.
+
+**Decisão: não desabilitar a verificação.** Sem `StrictHostKeyChecking=no` e sem `UserKnownHostsFile=/dev/null`.
+
+### 12.2 Avaliação de risco
+
+| Ameaça | Por que é limitada | Mitigação |
+|---|---|---|
+| Alguém no caminho de rede se passa pelo servidor na primeira conexão | A autenticação é por chave pública: a assinatura do cliente fica presa à sessão daquele servidor e não serve para entrar no servidor verdadeiro. A chave privada nunca sai do computador. Um impostor **não** entra na homologação nem no banco. | Comparar a impressão digital por duas redes (§12.3) |
+| O impostor devolve um relatório falso (integridade) | É o risco real: uma decisão tomada sobre números falsos. | A pré-verificação mostra o commit em vigor, que o Claude confere pela API autenticada da Railway (HTTPS). Os totais também podem ser conferidos pelo endpoint HTTPS `GET /v1/admin/commercial/entitlements/impact/summary` (só `tenantCount`, `byPlan`, `lossesByModule`; exige login de administrador da plataforma). |
+| Vazamento do que o proprietário envia | Os comandos não levam segredo: a `DATABASE_URL` só é lida dentro do container e nunca é enviada nem impressa. | Nenhuma |
+| Reuso de credenciais do computador | Só com encaminhamento do agente SSH ou do X11. | `ForwardAgent no` e `ForwardX11 no` (§12.3) |
+| Dados do relatório | Sem `--aggregates`, o relatório traz `demo.items` (ids de organização, sem nomes). Num impostor, os dados reais nem existem. | Enviar só o filtro `jq` (§10) |
+
+**Conclusão:** aceitar a chave depois das conferências da §12.3 tem risco baixo e aceitável para um relatório somente leitura da homologação. O risco que sobra, um relatório forjado, é coberto pela conferência do commit e dos totais.
+
+### 12.3 Conferências antes de aceitar a chave (no WSL)
+
+1. Isolar as chaves da Railway num arquivo próprio e desligar encaminhamentos, **sem** desligar a verificação. Este bloco no `~/.ssh/config` do seu computador não muda nada na Railway:
+
+   ```bash
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   printf '%s\n' 'Host ssh.railway.com' '  UserKnownHostsFile ~/.ssh/known_hosts_railway' '  StrictHostKeyChecking ask' '  ForwardAgent no' '  ForwardX11 no' >> ~/.ssh/config
+   chmod 600 ~/.ssh/config
+   ```
+
+2. Ver a impressão digital por fora da sessão e procurar um registro no DNS (o resultado mais provável é vazio):
+
+   ```bash
+   ssh-keyscan -t ed25519 ssh.railway.com 2>/dev/null | ssh-keygen -lf -
+   dig +short SSHFP ssh.railway.com
+   ```
+
+3. Repetir o `ssh-keyscan` por **outra rede** (por exemplo, o roteador do celular) e anotar as duas impressões digitais `SHA256:…`.
+4. Aceitar (`yes`) só se a impressão digital do pedido de confirmação for igual à das duas redes. Se forem diferentes entre si, pode ser só a rotação ou a existência de vários servidores. Nesse caso, aceite apenas se a pré-verificação mostrar o commit conferido pelo Claude, e confira os totais pelo endpoint HTTPS.
+5. Anotar a impressão digital aceita e a data, e informar ao Claude para o registro.
+
+### 12.4 Encerramento
+
+No mesmo dia: remover a chave da conta (`railway ssh keys remove`), apagar a chave local (§6) e, se quiser, `rm ~/.ssh/known_hosts_railway` e o bloco `Host ssh.railway.com` do `~/.ssh/config`.
