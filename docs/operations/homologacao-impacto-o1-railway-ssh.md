@@ -393,6 +393,8 @@ railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$e
 jq '{readOnly, commercialStage, enforcement, aggregatesOnly, valid: .validation.valid, errors: .validation.errors, tenants: .tenantCount, demo}' o1-homologacao-agregados.json
 ```
 
+**Sem jq (Lote P):** `node scripts/commercial/o1-conferencia.mjs o1-homologacao-agregados.json` (só Node.js; recusa arquivo não agregado e nunca imprime ids; código 0 = ok, 3 = reprovado). Detalhes em `docs/product/NEXO_MODULAR_LOTE_P_ROTEIRO_E_EXPORTACAO.md` §3.
+
 Esperado: `readOnly: true`, `commercialStage: "off"`, `enforcement.active: false`, `aggregatesOnly: true`, `valid: true`, `errors: []`, e `demo` só com `scope`, `organizations` e `reusable`. Se o comando terminar com código 3, a validação reprovou: envie só o campo `validation`. Sem `jq` no Windows, abra o arquivo no editor e confira os mesmos campos no início e no fim.
 
 ### 11.4 O que enviar e o que não fazer

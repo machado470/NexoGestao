@@ -18,7 +18,7 @@ Observar a guarda comercial em `shadow` na homologação por 7 dias e decidir a 
 | 6 | `apps/api` compilado na máquina do proprietário (os scripts de exportação usam o `dist`) | `pnpm install && pnpm --filter ./apps/api build` |
 | 7 | Plano de tráfego aprovado (§3) | **[autorização]** |
 | 8 | Autorização específica para `shadow` na homologação | **[autorização]** |
-| 9 | **Resumo periódico por tempo no registrador da sombra** (§3.3), integrado e homologado em `off` antes do D0 | **A implementar** (PR própria, depois da autorização) |
+| 9 | **Resumo periódico por tempo no registrador da sombra** (§3.3), integrado e homologado em `off` antes do D0 | **Implementado** em PR própria (resumo `hourly`, `SHADOW_SUMMARY_INTERVAL_MS`); merge pendente de autorização |
 
 ## 3. Plano de tráfego
 
@@ -65,6 +65,8 @@ Com o tráfego planejado (cerca de 60 a 70 decisões por dia, uns 400 na janela)
 2. Opcionalmente, um resumo diário mesmo sem decisões, para marcar a passagem do tempo.
 
 Com isso, há resumos ao longo de toda a janela, e o último fica a menos de 1 h do relatório. Testes de unidade com relógio falso e uma regressão do caso "menos de 500 decisões em 7 dias produz resumos e passa em `duracao`". Integração em `off` (sem efeito: o registrador só roda em `shadow`). Gerar tráfego extra só para cruzar 500 decisões **não** é a solução: mediria a ferramenta, e não o uso, e o último resumo continuaria sem data garantida.
+
+**Roteiro detalhado, exportação automatizada e O1 sem jq:** `NEXO_MODULAR_LOTE_P_ROTEIRO_E_EXPORTACAO.md`.
 
 ## 4. Exportação diária dos logs
 
@@ -127,7 +129,7 @@ grep -c '"event":"commercial.shadow' i4-$D.jsonl
 
 ### 5.1 Exportação final e relatório (D8)
 
-A duração é medida do `startedAt` da instância (deploy do D0) até o último resumo exportado. Como cada exportação diária cobre o dia UTC anterior, a do D8 traz o D7. Ainda falta o trecho do D8 até as 7 × 24 h desde o deploy do D0. Por isso, no D8, **depois** de passadas 7 × 24 h desde o deploy do D0, exporte também o trecho do D8 até agora:
+A duração é medida do `startedAt` da instância (deploy do D0) até o último resumo exportado. Com o resumo por hora (pré-condição 9), o último resumo sai até 1 h depois da última decisão. Por isso a sessão de tráfego do **D7 começa depois do horário do deploy do D0**, e a exportação parcial do D8 roda pelo menos 1 h depois do fim dessa sessão. Como cada exportação diária cobre o dia UTC anterior, a do D8 traz o D7. Ainda falta o trecho do D8 até as 7 × 24 h desde o deploy do D0. Por isso, no D8, **depois** de passadas 7 × 24 h desde o deploy do D0, exporte também o trecho do D8 até agora:
 
 ```bash
 D8=2026-12-19   # exemplo
