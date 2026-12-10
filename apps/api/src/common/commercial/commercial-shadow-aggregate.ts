@@ -204,7 +204,8 @@ export function parseShadowLogLines(text: string): unknown[] {
     if (!line.includes('commercial.')) continue
     const whole = tryJson(line)
     const message = whole && typeof (whole as { message?: unknown }).message === 'string' ? (whole as { message: string }).message : null
-    const value = message !== null ? embeddedJson(message) : whole ?? embeddedJson(line)
+    // Lote O: `railway logs --json` pode trazer o evento já como atributos (`message` vazia).
+    const value = isSummary(whole) || isEvent(whole) ? whole : message ? embeddedJson(message) : whole ?? embeddedJson(line)
     if (isSummary(value) || isEvent(value)) parsed.push(value)
   }
   return parsed
