@@ -25,14 +25,46 @@ describeRealIntegration('Scripts do Lote P (exportação diária e conferência 
       return { code: e.status ?? -1, out: e.stdout ?? '', err: e.stderr ?? '' }
     }
   }
-  /** CLI falsa: grava os argumentos recebidos e imprime as linhas do arquivo `lines` (ou nada). */
-  const fakeCli = (name: string, lines: string[], exitCode = 0) => {
+  /**
+   * CLI falsa, fiel ao que a CLI da Railway faz (achados do Codex na #1350): `deployment list --json` devolve
+   * os deploys; `logs <deploy> --since --until --lines N` devolve só as linhas daquele deploy dentro da janela
+   * (inclusive nas pontas) e, se passar de N, só as **últimas** N. Linhas sem `timestamp` vêm em toda consulta.
+   * Grava cada chamada em `<bin>.args`.
+   */
+  type Deployment = { id: string; status: string; createdAt: string; lines?: string[] }
+  const fakeRailway = (name: string, deployments: Deployment[], options: { exitCode?: number; listExitCode?: number } = {}) => {
     const bin = join(dir, name)
-    writeFileSync(join(dir, `${name}.out`), lines.join('\n'))
-    writeFileSync(bin, `#!/bin/sh\necho "$@" > "${bin}.args"\ncat "${bin}.out"\nexit ${exitCode}\n`)
+    writeFileSync(`${bin}.json`, JSON.stringify({ deployments, ...options }))
+    writeFileSync(`${bin}.args`, '')
+    writeFileSync(
+      bin,
+      `#!${process.execPath}
+const fs = require('fs')
+const cfg = JSON.parse(fs.readFileSync(${JSON.stringify(`${bin}.json`)}, 'utf8'))
+const a = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(`${bin}.args`)}, a.join(' ') + '\\n')
+const opt = (n) => a[a.indexOf(n) + 1]
+if (a[0] === 'deployment') {
+  if (cfg.listExitCode) process.exit(cfg.listExitCode)
+  process.stdout.write(JSON.stringify(cfg.deployments.map(({ lines, ...d }) => d), null, 2))
+  process.exit(0)
+}
+if (cfg.exitCode) process.exit(cfg.exitCode)
+const dep = cfg.deployments.find((d) => d.id === a[1]) || { lines: [] }
+const since = Date.parse(opt('--since')), until = Date.parse(opt('--until')), limit = Number(opt('--lines') || 500)
+let out = (dep.lines || []).filter((l) => { let t; try { t = Date.parse(JSON.parse(l).timestamp) } catch {} return t === undefined || Number.isNaN(t) || (t >= since && t <= until) })
+if (out.length > limit) out = out.slice(out.length - limit)
+process.stdout.write(out.join('\\n'))
+`,
+    )
     chmodSync(bin, 0o755)
     return bin
   }
+  /** Um só deploy ativo com as linhas dadas (ou a CLI falhando com `exitCode`). */
+  const fakeCli = (name: string, lines: string[], exitCode = 0) =>
+    fakeRailway(name, [{ id: 'dep-atual', status: 'SUCCESS', createdAt: '2026-12-01T00:00:00Z', lines }], { exitCode })
+  const calls = (bin: string) => readFileSync(`${bin}.args`, 'utf8').trim().split('\n')
+  const P = '-p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api'
   const http = (at: string) => JSON.stringify({
     timestamp: at,
     attributes: [
@@ -54,14 +86,17 @@ describeRealIntegration('Scripts do Lote P (exportação diária e conferência 
     const out = join(dir, 'out')
     const result = run('i4-daily-export.mjs', ['--date', '2026-12-09', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin })
     expect(result.code).toBe(0)
-    expect(readFileSync(`${bin}.args`, 'utf8').trim()).toBe('logs -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api --since 2026-12-09T00:00:00Z --until 2026-12-10T00:00:00Z --json')
+    expect(calls(bin)).toEqual([
+      `deployment list ${P} --limit 100 --json`,
+      `logs dep-atual ${P} --since 2026-12-09T00:00:00.000Z --until 2026-12-10T00:00:00.000Z --lines 5000 --json`,
+    ])
     const text = readFileSync(join(out, 'i4-2026-12-09.jsonl'), 'utf8')
     const lines = text.trim().split('\n').map((line) => JSON.parse(line))
     expect(lines).toHaveLength(2)
     expect(lines[0]).toEqual({ event: 'http_request', timestamp: '2026-12-09T10:00:00.000Z', route: 'GET /service-orders/:id', status: 200, latencyMs: 15, authenticated: true })
     expect(lines[1]).toMatchObject({ event: 'commercial.shadow.summary', reason: 'hourly', orgId: expect.stringMatching(/^org_[0-9a-f]{12}$/) })
     expect(text).not.toMatch(/3f0c1a2b|203\.0\.113|u-1/)
-    expect(readFileSync(join(out, 'i4-export.log'), 'utf8')).toMatch(/dia=2026-12-09 lidas=3 mantidas=2/)
+    expect(readFileSync(join(out, 'i4-export.log'), 'utf8')).toMatch(/dia=2026-12-09 lidas=3 mantidas=2 deploys=1 consultas=1/)
   })
 
   it('não sobrescreve um dia com mais linhas; aponta lacunas (código 6); sem logs (4); formato desconhecido (5)', () => {
@@ -85,9 +120,52 @@ describeRealIntegration('Scripts do Lote P (exportação diária e conferência 
     const out = join(dir, 'out3')
     expect(run('i4-daily-export.mjs', ['--date', today, '--until-now', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin }).code).toBe(0)
     expect(existsSync(join(out, `i4-${today}-parcial.jsonl`))).toBe(true)
-    expect(readFileSync(`${bin}.args`, 'utf8')).toMatch(new RegExp(`--since ${today}T00:00:00Z --until ${today}T\\d{2}:\\d{2}:\\d{2}Z --json`))
+    expect(calls(bin)[1]).toMatch(new RegExp(`--since ${today}T00:00:00\\.000Z --until ${today}T\\d{2}:\\d{2}:\\d{2}\\.000Z --lines 5000 --json`))
     expect(run('i4-daily-export.mjs', ['--date', today, '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin }).code).toBe(2)
     expect(run('i4-daily-export.mjs', ['--date', '2026-12-08', '--out-dir', out, '--salt-file', join(dir, 'nao-existe')], { NEXO_RAILWAY_BIN: bin }).code).toBe(2)
+  })
+
+  it('redeploy no meio do dia: exporta todos os deploys que atenderam (inclusive REMOVED), sem FAILED nem antigos (Codex #1350)', () => {
+    const bin = fakeRailway('railway-redeploy', [
+      { id: 'dep-novo', status: 'SUCCESS', createdAt: '2026-12-09T12:00:00Z', lines: [`{"timestamp":"2026-12-09T13:00:00Z","message":${JSON.stringify(`[Nest] 1 - LOG [CommercialShadow] ${shadow}`)}}`, 'Starting Container'] },
+      { id: 'dep-falhou', status: 'FAILED', createdAt: '2026-12-09T11:00:00Z', lines: [http('2026-12-09T11:01:00Z')] },
+      { id: 'dep-velho', status: 'REMOVED', createdAt: '2026-12-08T20:00:00Z', lines: [http('2026-12-08T21:00:00Z'), http('2026-12-09T10:00:00Z')] },
+      { id: 'dep-antigo', status: 'REMOVED', createdAt: '2026-12-01T00:00:00Z', lines: [http('2026-12-09T09:00:00Z')] },
+      { id: 'dep-ponte', status: 'REMOVED', createdAt: '2026-12-02T00:00:00Z', lines: [] },
+    ])
+    const out = join(dir, 'out-redeploy')
+    const result = run('i4-daily-export.mjs', ['--date', '2026-12-09', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin })
+    expect(result.code).toBe(0)
+    const asked = calls(bin).filter((line) => line.startsWith('logs ')).map((line) => line.split(' ')[1])
+    expect(asked).toEqual(['dep-ponte', 'dep-velho', 'dep-novo'])
+    const lines = readFileSync(join(out, 'i4-2026-12-09.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    expect(lines.map((line) => line.event)).toEqual(['http_request', 'commercial.shadow.summary'])
+    expect(lines[0].timestamp).toBe('2026-12-09T10:00:00.000Z')
+  })
+
+  it('mais linhas que o limite da CLI: divide a janela até caber e não perde nem repete linhas; saturado em 1 minuto não grava (7) (Codex #1350)', () => {
+    const many = Array.from({ length: 12000 }, (_, i) => http(new Date(Date.parse('2026-12-07T00:00:00Z') + i * 7000).toISOString()))
+    const bin = fakeCli('railway-many', many)
+    const out = join(dir, 'out-many')
+    const result = run('i4-daily-export.mjs', ['--date', '2026-12-07', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin })
+    expect(result.code).toBe(0)
+    const kept = readFileSync(join(out, 'i4-2026-12-07.jsonl'), 'utf8').trim().split('\n')
+    expect(kept).toHaveLength(12000)
+    expect(new Set(kept.map((line) => JSON.parse(line).timestamp)).size).toBe(12000)
+    expect(calls(bin).length).toBeGreaterThan(3)
+
+    const burst = Array.from({ length: 5001 }, () => http('2026-12-06T10:00:00.000Z')).map((line, i) => line.replace('"latencyMs","value":"15"', `"latencyMs","value":"${i}"`))
+    const saturated = run('i4-daily-export.mjs', ['--date', '2026-12-06', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: fakeCli('railway-burst', burst) })
+    expect(saturated.code).toBe(7)
+    expect(saturated.err).toMatch(/exportação incompleta, nada gravado/)
+    expect(existsSync(join(out, 'i4-2026-12-06.jsonl'))).toBe(false)
+  })
+
+  it('lista de deploys cortada antes do início do dia (7) e falha ao listar deploys (4)', () => {
+    const recent = Array.from({ length: 100 }, (_, i) => ({ id: `dep-${i}`, status: 'REMOVED', createdAt: new Date(Date.parse('2026-12-09T01:00:00Z') + i * 60000).toISOString() }))
+    const out = join(dir, 'out-list')
+    expect(run('i4-daily-export.mjs', ['--date', '2026-12-09', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: fakeRailway('railway-cut', recent) }).code).toBe(7)
+    expect(run('i4-daily-export.mjs', ['--date', '2026-12-09', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: fakeRailway('railway-nolist', [], { listExitCode: 1 }) }).code).toBe(4)
   })
 
   const o1 = (extra: Record<string, unknown> = {}) => ({

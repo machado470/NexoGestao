@@ -518,6 +518,8 @@ Nada é criado na Railway: só leitura dos logs pela CLI já autenticada. O arqu
 
 2. Todo dia, exportar o dia anterior (UTC), já limpo:
 
+   > **Substituído pelo Lote P (achados do Codex na #1350).** Este comando manual lê só o deploy mais recente e no máximo 500 linhas, as últimas da janela: um redeploy no dia ou um dia com mais de 500 linhas ficaria incompleto. Na janela da I-4, use `node scripts/commercial/i4-daily-export.mjs` (§2 de `NEXO_MODULAR_LOTE_P_ROTEIRO_E_EXPORTACAO.md`), que exporta todos os deploys do dia e divide a janela até caber.
+
    ```bash
    railway logs -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api --since 2026-12-11T00:00:00Z --until 2026-12-12T00:00:00Z --json | node scripts/commercial/export-logs-sanitize.mjs - --salt-file ~/.nexo-i4-salt > i4-2026-12-11.jsonl
    ```

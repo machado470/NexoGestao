@@ -55,8 +55,12 @@ No D1, depois da exportação do D0 (§2), confira `successByArea` (§2.3).
 ## 2. Exportação diária automatizada
 
 `scripts/commercial/i4-daily-export.mjs` roda na sua máquina e usa só o que já existe:
-- a CLI da Railway autenticada, somente leitura (`railway logs`);
+- a CLI da Railway autenticada, somente leitura (`railway deployment list` e `railway logs`), em versão atual (`railway upgrade`), que tenha `deployment list --json`;
 - a exportação segura do Lote O.
+
+Como a exportação fica completa (achados do Codex na #1350, conferidos no código da CLI e na API da homologação em 10/12):
+- **Todos os deploys do dia.** Sem o id, `railway logs` lê só o deploy bem-sucedido mais recente; um redeploy no meio do dia perderia a parte anterior. O script lista os deploys e exporta cada um que pode ter atendido no dia, inclusive os já substituídos (`REMOVED`, cujos logs seguem na retenção).
+- **Sem corte de linhas.** A CLI faz uma só consulta, com 500 linhas por padrão, e fica com as últimas da janela (na homologação, 501 de 2.538 linhas de um deploy). O script pede 5.000 por consulta (o máximo aceito) e, se a resposta chega ao limite, divide a janela ao meio até caber, sem repetir linhas. Se nem 1 minuto couber, não grava nada (código 7).
 
 Não cria serviço, drain nem credencial, e nada vai para a Railway ou o GitHub. O texto bruto fica só na memória.
 
@@ -120,9 +124,10 @@ O que conferir:
 | Código | Significado | O que fazer |
 |---|---|---|
 | 0 | ok | — |
-| 4 | a CLI não trouxe logs ou falhou (login expirado: `railway login`) | Repita no mesmo dia |
+| 4 | a CLI não trouxe logs ou falhou (login expirado: `railway login`; CLI antiga sem `deployment list --json`: `railway upgrade`) | Repita no mesmo dia |
 | 5 | formato da CLI mudou | Envie ao Claude só as chaves de uma linha bruta, nunca a linha |
 | 6 | exportação ok, mas há dias faltantes desde `--from` | Exporte-os com `--date` enquanto estiverem nos 7 dias de retenção |
+| 7 | exportação incompleta, nada gravado (mais de 5.000 linhas em 1 minuto, ou mais de 100 deploys desde o dia) | Avise o Claude; não é falha de tráfego |
 
 Um arquivo do mesmo dia com mais linhas nunca é sobrescrito: um dia que já saiu da retenção não apaga o que foi salvo.
 
