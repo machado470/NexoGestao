@@ -183,3 +183,22 @@ A ordem segura é web, BFF e API, mas qualquer uma, sozinha, já deixa o cliente
 | Clientes | Estágio `off`, interruptores do web desligados, todos em `LEGACY_FULL_ACCESS`. Nada foi ativado. |
 
 **A I-4 não foi iniciada.** Faltam: (1) o O1 executado pelo proprietário na homologação, com `valid = true` e `commercialStage = off`; (2) a autorização específica do proprietário para o estágio `shadow`.
+
+## 12. Lote O (10/12/2026): prontidão da I-4, estágio `off`
+
+| Item | Situação |
+|---|---|
+| `main` e homologação | `2615347` (merge do #1346): quatro workflows `success`, api e web `SUCCESS` depois do `ci`, `health`, `readiness` e `liveness` 200. Produção em `e84109a`. |
+| Uso da Governança avançada | Medido por ações de usuário executadas (`RUN_GOVERNANCE_CHECK`, `RECALCULATE_RISK`); execuções automáticas não contam. Medição parcial: sem registro, a perda fica "sem medida" (`lossesUnmeasured`), nunca "sem uso". |
+| Decisões por módulo | `byModule` no resumo da sombra, sem organização, rota ou papel (`NEXO_MODULAR_MODO_SOMBRA.md` §9.1). |
+| Linha de base | Gravada a partir do log `http_request` (§9.2 do modo sombra): rotas de módulo com p95 de 58 ms; tráfego baixo e concentrado. |
+| Produção protegida | O estágio pedido só vale em ambientes autorizados por nome e id; `shadow` só na homologação; produção em `off` mesmo com o commit da I-4 (§9.4 do modo sombra). |
+| Critérios da I-4 | Objetivos e fixos em código (`I4_ACCEPTANCE`, §9.3 do modo sombra). |
+| Retenção de logs | 7 dias na homologação, igual à janela mínima; exportação segura diária (runbook do O1 §14). |
+| SSH | Corrigido: a coincidência do commit não autentica o servidor; o O1 é não autenticado até a conferência por HTTPS (runbook do O1 §12.2). |
+| Clientes | Estágio `off`, interruptores do web desligados, todos em `LEGACY_FULL_ACCESS`. Nada foi ativado. |
+
+**Rollback da I-4 atualizado:** continua sendo uma nova versão com `COMMERCIAL_ENFORCEMENT_STAGE_CODE = 'off'`. Alternativa equivalente e mais estreita: retirar `homologacao` de `COMMERCIAL_STAGE_ENVIRONMENTS.shadow`.
+
+**A I-4 não foi iniciada.** Faltam, do proprietário: autorização específica para `shadow`; tráfego planejado na homologação durante a janela; exportação diária dos logs (ou plano com retenção maior).
+
