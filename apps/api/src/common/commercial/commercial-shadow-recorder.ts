@@ -43,12 +43,20 @@ import { COMMERCIAL_ENFORCEMENT_STAGE, type CommercialEnforcementStage } from '.
  * catálogo (no máximo `SHADOW_MODULE_LIMIT`, o excedente vai para `other`); nunca organização, rota ou papel.
  * Entra no instantâneo, no resumo agregado e no contador OTEL (`outcome=protected`). É a base dos critérios
  * de cobertura da I-4 (`commercial-i4-readiness.ts`).
+ *
+ * Lote P (pré-condição 9 da janela da I-4): com pouco tráfego (menos de `SHADOW_SUMMARY_EVERY` decisões na
+ * janela) o resumo por contagem pode nunca sair, e o de encerramento não sai num redeploy. Por isso há também
+ * um resumo **por tempo** (`reason: 'hourly'`), a cada `SHADOW_SUMMARY_INTERVAL_MS`, só se houve decisão
+ * desde o último resumo. O relógio só é ligado na primeira decisão registrada (em `off` o registrador nem é
+ * chamado, então não há relógio), não segura o processo (`unref`) e é desligado no encerramento.
  */
 export const SHADOW_KEY_LIMIT = 1000
 export const SHADOW_OVERFLOW_KEY = 'overflow'
 export const SHADOW_LOG_EVENT = 'commercial.shadow.would_deny'
 export const SHADOW_SUMMARY_EVENT = 'commercial.shadow.summary'
 export const SHADOW_SUMMARY_EVERY = 500
+/** Lote P: resumo por tempo, se houve decisão desde o último resumo. */
+export const SHADOW_SUMMARY_INTERVAL_MS = 60 * 60 * 1000
 /** Áreas distintas no `byModule`; o catálogo tem 13 (Core e 12 módulos). Excedente em `other`. */
 export const SHADOW_MODULE_LIMIT = 32
 export const SHADOW_MODULE_OTHER = 'other'
@@ -70,7 +78,7 @@ export type ShadowRecordInput = {
 export const SHADOW_RESOLUTION_FAILED_EVENT = 'commercial.shadow.resolution_failed'
 export const SHADOW_ENFORCE_DENY_EVENT = 'commercial.enforce.deny'
 
-export type ShadowSummaryReason = 'periodic' | 'critical' | 'shutdown'
+export type ShadowSummaryReason = 'periodic' | 'hourly' | 'critical' | 'shutdown'
 
 export type ShadowSnapshot = {
   evaluated: number
@@ -110,11 +118,14 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
   private seq = 0
   /** Decisões e falhas contadas desde o último resumo emitido (qualquer motivo). */
   private sinceSummary = 0
+  /** Relógio do resumo por tempo; ligado na primeira decisão contada. */
+  private hourly: ReturnType<typeof setInterval> | null = null
 
   record(input: ShadowRecordInput) {
     if (input.stage) this.stages.add(input.stage)
     if (!this.count(input)) return
     this.sinceSummary += 1
+    this.startHourly()
     if (this.flushCritical()) return
     this.maybeSummarize()
   }
@@ -174,6 +185,7 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     const name = input.error instanceof Error ? input.error.name : typeof input.error
     this.countResolutionFailure({ ...input, error: name })
     this.sinceSummary += 1
+    this.startHourly()
     if (!this.flushCritical()) this.maybeSummarize()
   }
 
@@ -224,6 +236,7 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
 
   /** Só com os ganchos de encerramento do Nest ligados (`app.close()`, testes); ver o comentário da classe. */
   onApplicationShutdown() {
+    this.stopHourly()
     if (this.evaluated + this.protectedDecisions + this.resolutionFailures > 0) this.emit('shutdown')
   }
 
@@ -250,6 +263,24 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     for (const [kind] of fresh) this.criticalSeen.add(kind)
     this.emit('critical')
     return true
+  }
+
+  /** Lote P: liga o resumo por tempo uma vez; não segura o processo. */
+  private startHourly() {
+    if (this.hourly) return
+    this.hourly = setInterval(() => this.hourlyTick(), SHADOW_SUMMARY_INTERVAL_MS)
+    this.hourly.unref?.()
+  }
+
+  /** Resumo por tempo só se houve decisão ou falha desde o último resumo (de qualquer motivo). */
+  private hourlyTick() {
+    if (this.sinceSummary > 0) this.emit('hourly')
+  }
+
+  private stopHourly() {
+    if (!this.hourly) return
+    clearInterval(this.hourly)
+    this.hourly = null
   }
 
   private maybeSummarize() {
