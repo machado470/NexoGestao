@@ -447,7 +447,7 @@ export function MainLayout({ children }: MainLayoutProps) {
     : viewportSidebarMode === "push"
       ? "push"
       : "overlay";
-  const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed);
+  const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed, premiumSkin);
   const desktopSidebarWidth = sidebarLayout.sidebarWidth;
   const isDesktopCollapsedSidebar = sidebarCollapsed && !isMobile;
 
@@ -607,13 +607,13 @@ export function MainLayout({ children }: MainLayoutProps) {
             <nav
               id={SIDEBAR_NAV_ID}
               aria-label="Navegação principal"
-              className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3"
+              className={cn("min-h-0 flex-1 overflow-y-auto px-2.5 py-3", premiumSkin && "py-4")}
             >
-              <div className="space-y-5">
+              <div className={premiumSkin ? "space-y-4" : "space-y-5"}>
                 {visibleSections.map(section => (
-                  <section key={section.id} className="space-y-2">
+                  <section key={section.id} className={premiumSkin ? "space-y-1.5" : "space-y-2"}>
                     {!sidebarCollapsed || isMobile ? (
-                      <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--text-muted)]">
+                      <p className={cn("px-2 text-[10px] font-semibold uppercase text-[var(--text-muted)]", premiumSkin ? "tracking-[0.12em]" : "tracking-[0.24em]")}>
                         {section.label}
                       </p>
                     ) : null}
@@ -707,7 +707,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                     {isMobile ? <>
                       <button type="button" onClick={() => handleNavigate("/executive-dashboard")} className="min-h-11 min-w-0 flex-1 truncate text-left text-base font-semibold tracking-tight" aria-label="NexoGestão, início">NexoGestão<span className="text-[var(--nx-brand-text,var(--accent-primary))]">.</span></button>
                       <button type="button" className="nexo-topbar-control" aria-label="Buscar" onClick={() => setMobileSearchOpen(true)}><Search className="h-5 w-5" /></button>
-                    </> : <div className="nexo-topbar-search-slot min-w-0 self-center"><GlobalSearch /></div>}
+                    </> : <div className="nexo-topbar-search-slot min-w-0 self-center"><GlobalSearch keyboardShortcut={premiumSkin} /></div>}
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 md:gap-2">

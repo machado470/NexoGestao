@@ -1,5 +1,7 @@
 export const SIDEBAR_COLLAPSED_WIDTH = 88;
 export const SIDEBAR_EXPANDED_WIDTH = 292;
+/** Premium V5: compact expanded rail; legacy width remains available for rollback. */
+export const PREMIUM_SIDEBAR_EXPANDED_WIDTH = 252;
 /** Below this width the app uses the mobile navigation (same as useIsMobile). */
 export const SIDEBAR_MOBILE_BREAKPOINT = 768;
 /** From this width the expanded sidebar takes real space instead of overlaying. */
@@ -30,7 +32,8 @@ export function resolveSidebarMode(viewportWidth: number): SidebarMode {
 
 export function resolveSidebarLayout(
   mode: SidebarMode,
-  collapsed: boolean
+  collapsed: boolean,
+  premium = false
 ): SidebarLayout {
   if (mode === "mobile") {
     return {
@@ -43,7 +46,9 @@ export function resolveSidebarLayout(
     };
   }
 
-  const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
+  const sidebarWidth = collapsed
+    ? SIDEBAR_COLLAPSED_WIDTH
+    : premium ? PREMIUM_SIDEBAR_EXPANDED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
 
   if (mode === "push") {
     return {
