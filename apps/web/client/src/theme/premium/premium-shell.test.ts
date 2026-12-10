@@ -120,7 +120,7 @@ describe("Premium shell CSS (PR 2)", () => {
     ]);
   });
 
-  it("does not change layout or responsive behaviour (colours, borders and shadows only)", () => {
+  it("restricts layout changes to the FRONT-02 desktop shell hooks", () => {
     const allowed =
       /^(background(-color|-image)?|border(-top|-right|-bottom)?(-color)?|box-shadow|color|outline(-offset)?|cursor|font-weight)$/;
     for (const rule of parsed) {
@@ -129,9 +129,16 @@ describe("Premium shell CSS (PR 2)", () => {
         .map(line => line.trim())
         .filter(Boolean)) {
         const property = declaration.split(":")[0].trim();
-        expect(property, `${rule.selectors[0]} → ${declaration}`).toMatch(
-          allowed
+        const desktopLayoutProperties: Record<string, string[]> = {
+          '.app-root[data-skin="premium"] .nexo-sidebar-header': ["min-height"],
+          '.app-root[data-skin="premium"] .nexo-topbar:not([data-mobile-header]) .nexo-topbar-grid': ["min-height", "padding"],
+          '.app-root[data-skin="premium"] .nexo-topbar:not([data-mobile-header]) .nexo-topbar-content-grid': ["grid-template-columns"],
+          '.app-root[data-skin="premium"] .nexo-sidebar-item-active::before': ["display"],
+        };
+        const permittedLayout = rule.selectors.every(selector =>
+          desktopLayoutProperties[selector]?.includes(property)
         );
+        if (!permittedLayout) expect(property, `${rule.selectors[0]} → ${declaration}`).toMatch(allowed);
       }
     }
   });
