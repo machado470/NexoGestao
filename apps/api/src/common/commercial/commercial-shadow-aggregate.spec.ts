@@ -2,7 +2,7 @@ import { commercialAccessDecision } from './commercial-access-decision'
 import { getCommercialCatalog, type TraditionalPlanCode } from './commercial-catalog'
 import { resolveEntitlements, type CommercialEnforcementStage } from './commercial-entitlements'
 import { aggregateShadowSummaries, evaluateShadowStage1, parseShadowLogLines } from './commercial-shadow-aggregate'
-import { CommercialShadowRecorder, SHADOW_SUMMARY_EVERY } from './commercial-shadow-recorder'
+import { CommercialShadowRecorder, SHADOW_MODULE_LIMIT, SHADOW_MODULE_OTHER, SHADOW_SUMMARY_EVERY } from './commercial-shadow-recorder'
 
 /**
  * Lote N — reinícios e múltiplas réplicas não podem levar a uma conclusão errada no aceite do modo sombra.
@@ -145,7 +145,7 @@ describe('Lote N: agregação do modo sombra entre réplicas e reinícios', () =
   })
 
   it('etapa 1 avalia só os totais (guarda ativa e registro vazio)', () => {
-    const base = { evaluated: 0, allowed: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 0, protectedDecisions: 5, overflow: false }
+    const base = { evaluated: 0, allowed: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 0, protectedDecisions: 5, byModule: {}, overflow: false }
     expect(evaluateShadowStage1(base)).toEqual({ accepted: true, failures: [] })
     expect(evaluateShadowStage1({ ...base, protectedDecisions: 0 }).failures).toEqual(['guarda_sem_decisoes'])
     expect(evaluateShadowStage1({ ...base, denied: 1, overflow: true }).failures).toEqual(['recusa_real_no_modo_sombra', 'chaves_excedidas'])
@@ -165,5 +165,66 @@ describe('Lote N: leitura da exportação de logs', () => {
       'commercial. {quebrado',
     ].join('\n')
     expect(parseShadowLogLines(text)).toEqual([event, summary, event])
+  })
+})
+
+describe('Lote O: decisões por módulo (sem identificador de organização)', () => {
+  const SERVICES = { method: 'GET', path: '/service-orders', authenticated: true }
+  const legacyServices = () => commercialAccessDecision(SERVICES, () => entitlements('FREE', 'LEGACY_FULL_ACCESS'), 'shadow')
+
+  it('conta protegidas, permitidas e recusas projetadas por área; o resumo não leva organização, rota nem papel', () => {
+    const { lines, replica } = harness()
+    const recorder = replica()
+    feed(recorder, 'org-legado-1', legacy(), 3)
+    for (let i = 0; i < 2; i += 1) recorder.record({ orgId: 'org-legado-2', role: 'STAFF', method: 'GET', path: SERVICES.path, decision: legacyServices(), stage: 'shadow' })
+    feed(recorder, 'org-piloto', allowed(), 4)
+    feed(recorder, 'org-piloto', wouldDeny(), 1)
+    expect(recorder.snapshot().byModule).toEqual({
+      financeiro: { protected: 3, allowed: 4, wouldDeny: 1, denied: 0 },
+      gestao_servicos: { protected: 2, allowed: 0, wouldDeny: 0, denied: 0 },
+    })
+    const summary = recorder.summary()
+    expect(summary.byModule).toEqual(recorder.snapshot().byModule)
+    const text = JSON.stringify(lines.filter((line) => (line as { event: string }).event === 'commercial.shadow.summary').concat(summary))
+    expect(text).not.toMatch(/org-|STAFF|ADMIN|\/service-orders|\/finance/)
+  })
+
+  it('agregador: soma o byModule do último resumo de cada instância; resumo sem byModule (build anterior) é sinalizado', () => {
+    const { lines, replica } = harness()
+    const a = replica()
+    const b = replica()
+    feed(a, 'o1', legacy(), SHADOW_SUMMARY_EVERY)
+    feed(a, 'o1', legacy(), SHADOW_SUMMARY_EVERY)
+    feed(b, 'o2', legacy(), SHADOW_SUMMARY_EVERY)
+    const report = aggregateShadowSummaries(spanned(lines, 8), { stage: 'shadow' })
+    expect(report.totals.byModule).toEqual({ financeiro: { protected: SHADOW_SUMMARY_EVERY * 3, allowed: 0, wouldDeny: 0, denied: 0 } })
+    expect(report.summaries.withoutByModule).toBe(0)
+
+    const old = spanned(lines, 8).map((line) => {
+      const { byModule: _drop, ...rest } = line as Record<string, unknown>
+      return rest
+    })
+    const legacyReport = aggregateShadowSummaries(old, { stage: 'shadow' })
+    expect(legacyReport.summaries.withoutByModule).toBe(2)
+    expect(legacyReport.totals.byModule).toEqual({})
+  })
+
+  it('agregador ignora contagens inválidas (negativas, frações, texto)', () => {
+    const forged = [{ event: 'commercial.shadow.summary', instance: 'i1', stage: 'shadow', build: null, startedAt: '2026-12-01T00:00:00.000Z', at: '2026-12-09T00:00:00.000Z', seq: 1, reason: 'periodic',
+      evaluated: 0, allowed: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 0, protectedDecisions: 5, keys: 0, overflow: false,
+      byModule: { financeiro: { protected: -3, allowed: 1.5, wouldDeny: 'x', denied: 2 } } }]
+    expect(aggregateShadowSummaries(forged, { stage: 'shadow' }).totals.byModule).toEqual({ financeiro: { protected: 0, allowed: 0, wouldDeny: 0, denied: 2 } })
+  })
+
+  it('chaves limitadas: só ids de área; texto livre vira unknown e o excedente vai para other', () => {
+    const recorder = harness().replica()
+    const bump = (recorder as unknown as { bumpModule: (area: string, outcome: 'protected') => void }).bumpModule.bind(recorder)
+    bump('Org Cliente 123', 'protected')
+    bump('GET /finance/x', 'protected')
+    for (let i = 0; i < SHADOW_MODULE_LIMIT + 5; i += 1) bump(`area_${i}`, 'protected')
+    const byModule = recorder.snapshot().byModule
+    expect(Object.keys(byModule)).toHaveLength(SHADOW_MODULE_LIMIT + 1)
+    expect(byModule.unknown.protected).toBe(2)
+    expect(byModule[SHADOW_MODULE_OTHER].protected).toBe(6)
   })
 })
