@@ -23,6 +23,7 @@ import {
 import {
   CriticalFeature,
   MODULE_USAGE_NOT_MEASURED,
+  MODULE_USAGE_PARTIAL,
   MODULE_USAGE_SOURCES,
   USAGE_WINDOW_DAYS,
   criticalFeatures,
@@ -239,6 +240,8 @@ export class CommercialEntitlementsService implements OnApplicationBootstrap {
         tenant.lossesInDormantUse = resolved.projectedLosses.filter(
           (id) => (measured.counts[id] ?? 0) === 0 && measured.lastUsedAt[id] != null,
         )
+        // Lote O: ausência de medida não é ausência de uso.
+        tenant.lossesUnmeasured = resolved.projectedLosses.filter((id) => isUnmeasuredLoss(id, measured))
       }
       if (features) {
         const projected = new Set(resolved.modules.filter((module) => module.projected.granted).map((module) => module.id))
@@ -329,6 +332,8 @@ type ImpactTenant = {
   lastUsedAt?: Partial<Record<CommercialModuleId, string | null>>
   lossesInUse?: CommercialModuleId[]
   lossesInDormantUse?: CommercialModuleId[]
+  /** Lote O: perdas em módulos sem medida, ou medidos em parte e sem nenhum registro. */
+  lossesUnmeasured?: CommercialModuleId[]
   /** Só com `features`. */
   featureAccessDenied?: string[]
 }
@@ -380,13 +385,24 @@ type CountMap = Record<string, number>
 type UsageSection = {
   windowDays: number
   notMeasured: Array<{ module: CommercialModuleId; reason: string }>
+  partiallyMeasured: Array<{ module: CommercialModuleId; reason: string }>
   tenantsUsingByModule: CountMap
   tenantsUsingBySource: CountMap
   tenantsLosingUsedModules: number
   lossesInUseByModule: CountMap
   tenantsLosingDormantModules: number
   lossesInDormantUseByModule: CountMap
-  byPlan: Record<string, { tenantsLosingUsedModules: number; lossesInUseByModule: CountMap; tenantsLosingDormantModules: number; lossesInDormantUseByModule: CountMap }>
+  tenantsLosingUnmeasuredModules: number
+  lossesUnmeasuredByModule: CountMap
+  byPlan: Record<string, UsagePlan>
+}
+type UsagePlan = {
+  tenantsLosingUsedModules: number
+  lossesInUseByModule: CountMap
+  tenantsLosingDormantModules: number
+  lossesInDormantUseByModule: CountMap
+  tenantsLosingUnmeasuredModules: number
+  lossesUnmeasuredByModule: CountMap
 }
 type FeatureAccessSection = {
   basis: 'projected_composition'
@@ -397,7 +413,24 @@ type FeatureAccessSection = {
 }
 type ImpactExtras = { usage?: UsageSection; featureAccess?: FeatureAccessSection }
 
-const emptyUsagePlan = () => ({ tenantsLosingUsedModules: 0, lossesInUseByModule: {}, tenantsLosingDormantModules: 0, lossesInDormantUseByModule: {} })
+const emptyUsagePlan = (): UsagePlan => ({
+  tenantsLosingUsedModules: 0,
+  lossesInUseByModule: {},
+  tenantsLosingDormantModules: 0,
+  lossesInDormantUseByModule: {},
+  tenantsLosingUnmeasuredModules: 0,
+  lossesUnmeasuredByModule: {},
+})
+
+/**
+ * Lote O: perda projetada sem medida. Módulo sem medida (`MODULE_USAGE_NOT_MEASURED`), ou medido em parte
+ * (`MODULE_USAGE_PARTIAL`) sem registro na janela nem antes. Nunca é tratada como dormente nem como sem uso.
+ */
+function isUnmeasuredLoss(id: CommercialModuleId, measured: TenantUsage): boolean {
+  if (id in MODULE_USAGE_NOT_MEASURED) return true
+  if (!(id in MODULE_USAGE_PARTIAL)) return false
+  return (measured.counts[id] ?? 0) === 0 && measured.lastUsedAt[id] == null
+}
 
 const bump = (into: CountMap, key: string, by = 1) => {
   into[key] = (into[key] ?? 0) + by
@@ -410,12 +443,15 @@ function summarizeExtras(tenants: readonly ImpactTenant[], options: ImpactOption
     const usage: UsageSection = {
       windowDays: USAGE_WINDOW_DAYS,
       notMeasured: (Object.entries(MODULE_USAGE_NOT_MEASURED) as Array<[CommercialModuleId, string]>).map(([module, reason]) => ({ module, reason })),
+      partiallyMeasured: (Object.entries(MODULE_USAGE_PARTIAL) as Array<[CommercialModuleId, string]>).map(([module, reason]) => ({ module, reason })),
       tenantsUsingByModule: {},
       tenantsUsingBySource: {},
       tenantsLosingUsedModules: 0,
       lossesInUseByModule: {},
       tenantsLosingDormantModules: 0,
       lossesInDormantUseByModule: {},
+      tenantsLosingUnmeasuredModules: 0,
+      lossesUnmeasuredByModule: {},
       byPlan: {},
     }
     for (const tenant of tenants) {
@@ -439,6 +475,15 @@ function summarizeExtras(tenants: readonly ImpactTenant[], options: ImpactOption
       for (const id of dormant) {
         bump(usage.lossesInDormantUseByModule, id)
         bump(plan.lossesInDormantUseByModule, id)
+      }
+      const unmeasured = tenant.lossesUnmeasured ?? []
+      if (unmeasured.length) {
+        usage.tenantsLosingUnmeasuredModules += 1
+        plan.tenantsLosingUnmeasuredModules += 1
+      }
+      for (const id of unmeasured) {
+        bump(usage.lossesUnmeasuredByModule, id)
+        bump(plan.lossesUnmeasuredByModule, id)
       }
     }
     extras.usage = usage
@@ -481,12 +526,16 @@ function mergeExtras(target: ImpactExtras, source: ImpactExtras) {
     mergeCounts(target.usage.lossesInUseByModule, source.usage.lossesInUseByModule)
     target.usage.tenantsLosingDormantModules += source.usage.tenantsLosingDormantModules
     mergeCounts(target.usage.lossesInDormantUseByModule, source.usage.lossesInDormantUseByModule)
+    target.usage.tenantsLosingUnmeasuredModules += source.usage.tenantsLosingUnmeasuredModules
+    mergeCounts(target.usage.lossesUnmeasuredByModule, source.usage.lossesUnmeasuredByModule)
     for (const [code, plan] of Object.entries(source.usage.byPlan)) {
       const into = (target.usage.byPlan[code] ??= emptyUsagePlan())
       into.tenantsLosingUsedModules += plan.tenantsLosingUsedModules
       mergeCounts(into.lossesInUseByModule, plan.lossesInUseByModule)
       into.tenantsLosingDormantModules += plan.tenantsLosingDormantModules
       mergeCounts(into.lossesInDormantUseByModule, plan.lossesInDormantUseByModule)
+      into.tenantsLosingUnmeasuredModules += plan.tenantsLosingUnmeasuredModules
+      mergeCounts(into.lossesUnmeasuredByModule, plan.lossesUnmeasuredByModule)
     }
   }
   if (target.featureAccess && source.featureAccess) {

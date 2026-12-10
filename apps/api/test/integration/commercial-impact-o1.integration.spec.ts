@@ -53,6 +53,27 @@ describeRealIntegration('Relatório O1 em transação READ ONLY (Lote I) / Postg
       await prisma.organization.create({ data: { id, name: `Lote I ${qa} ${plan}`, slug: `lote-i-${id.slice(0, 8)}` } })
       await prisma.subscription.create({ data: { orgId: id, planId: plans[plan], status: 'ACTIVE', ...period } })
     }
+    // Lote O: duas organizações PRO a mais para a medição da Governança avançada. Uma com ações de
+    // usuário executadas; a outra só com execuções automáticas (GovernanceRun) e uma ação pedida e não
+    // executada, que não podem contar como uso.
+    for (const key of ['PRO_USER', 'PRO_AUTO'] as const) {
+      const id = randomUUID()
+      orgs[key] = id
+      await prisma.organization.create({ data: { id, name: `Lote I ${qa} ${key}`, slug: `lote-o-${id.slice(0, 8)}` } })
+      await prisma.subscription.create({ data: { orgId: id, planId: plans.PRO, status: 'ACTIVE', ...period } })
+    }
+    const action = (orgId: string, actionType: string, status: 'EXECUTED' | 'REQUESTED', i: number) => ({
+      orgId, actionType, entityType: 'organization', entityId: orgId, logicalKey: `lote-o-${qa}-${actionType}-${i}`,
+      status, requestedAt: now, requestedByUserId: `user-${qa}`, origin: 'dashboard',
+      ...(status === 'EXECUTED' ? { executedAt: now, executedByUserId: `user-${qa}` } : {}),
+    })
+    await prisma.operationalActionExecution.createMany({ data: [
+      action(orgs.PRO_USER, 'RUN_GOVERNANCE_CHECK', 'EXECUTED', 1),
+      action(orgs.PRO_USER, 'RECALCULATE_RISK', 'EXECUTED', 2),
+      action(orgs.PRO_USER, 'SEND_PAYMENT_REMINDER', 'EXECUTED', 3),
+      action(orgs.PRO_AUTO, 'RUN_GOVERNANCE_CHECK', 'REQUESTED', 4),
+    ] })
+    await prisma.governanceRun.create({ data: { orgId: orgs.PRO_AUTO, startedAt: now, finishedAt: now, bucket: `lote-o-${qa}` } })
     // Piloto modular no FREE pela função oficial (Lote G).
     await prisma.$queryRaw`SELECT "commercial_append_policy_snapshot"(${orgs.FREE}, 'MODULAR_ENFORCED', 'LOTE-I/o1-qa', 'POLICY_CHANGED')`
   }, 300000)
@@ -60,6 +81,8 @@ describeRealIntegration('Relatório O1 em transação READ ONLY (Lote I) / Postg
   afterAll(async () => {
     try {
       const ids = Object.values(orgs)
+      await prisma.operationalActionExecution.deleteMany({ where: { orgId: { in: ids } } })
+      await prisma.governanceRun.deleteMany({ where: { orgId: { in: ids } } })
       await prisma.subscription.deleteMany({ where: { orgId: { in: ids } } })
       await prisma.organization.deleteMany({ where: { id: { in: ids } } })
     } finally {
@@ -93,6 +116,26 @@ describeRealIntegration('Relatório O1 em transação READ ONLY (Lote I) / Postg
     expect(mine.get(orgs.FREE)!.projectedLosses).toEqual(expect.arrayContaining(['financeiro', 'whatsapp']))
     expect(mine.get(orgs.BUSINESS)).toMatchObject({ policy: 'LEGACY_FULL_ACCESS' })
     expect(output).not.toContain(`Lote I ${qa}`)
+  })
+
+  it('Lote O: governança conta só ações de usuário executadas; execução automática nunca é uso', () => {
+    const report = JSON.parse(run(SCRIPT, ['--usage', '--tenants', '--validate']))
+    expect(report.validation.valid).toBe(true)
+    const mine = new Map((report.tenants as Array<Record<string, any>>).map((t) => [t.orgId, t]))
+    const user = mine.get(orgs.PRO_USER)!
+    const auto = mine.get(orgs.PRO_AUTO)!
+    expect(user.projectedLosses).toEqual(['governanca_avancada'])
+    expect(user.usage.governanca_avancada).toBe(2)
+    expect(user.lossesInUse).toEqual(['governanca_avancada'])
+    expect(user.lossesUnmeasured).toEqual([])
+    // GovernanceRun e ação apenas pedida: zero, e a perda fica sem medida (nunca "sem uso").
+    expect(auto.usage.governanca_avancada).toBe(0)
+    expect(auto.lastUsedAt.governanca_avancada).toBeNull()
+    expect(auto.lossesInUse).toEqual([])
+    expect(auto.lossesInDormantUse).toEqual([])
+    expect(auto.lossesUnmeasured).toEqual(['governanca_avancada'])
+    expect(report.usage.tenantsLosingUnmeasuredModules).toBeGreaterThanOrEqual(1)
+    expect(report.validation.warnings.join(' ')).toMatch(/sem medida de uso/)
   })
 
   it('o validador avulso confere um relatório salvo e recusa um adulterado', () => {
