@@ -58,7 +58,7 @@ export function GlobalSearch({
       if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey ||
           !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
       // Do not steal focus from a modal/dialog or a hidden search input.
-      if (document.querySelector('[role="dialog"][aria-modal="true"]') ||
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') ||
           !inputRef.current || inputRef.current.getClientRects().length === 0) return;
       event.preventDefault();
       inputRef.current.focus();
@@ -167,7 +167,7 @@ export function GlobalSearch({
           aria-label="Busca global"
           aria-keyshortcuts={shortcutEnabled ? "Control+K Meta+K" : undefined}
           onKeyDown={event => {
-            if (event.key === "Escape" && isOpen) setIsOpen(false);
+            if (shortcutEnabled && event.key === "Escape" && isOpen) setIsOpen(false);
           }}
           placeholder={
             canQuery
