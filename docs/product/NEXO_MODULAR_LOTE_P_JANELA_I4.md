@@ -109,7 +109,22 @@ grep -c '"event":"commercial.shadow' i4-$D.jsonl
 | p99 da guarda | aumento ≤ max(50 ms, 30%) sobre 87 ms |
 | Taxa de 5xx | aumento ≤ 0,5 ponto percentual |
 
-Relatório no D8:
+### 5.1 Exportação final e relatório (D8)
+
+A duração é medida do `startedAt` da instância (deploy do D0) até o último resumo exportado. Como cada exportação diária cobre o dia UTC anterior, a do D8 traz o D7. Ainda falta o trecho do D8 até as 7 × 24 h desde o deploy do D0. Por isso, no D8, **depois** de passadas 7 × 24 h desde o deploy do D0, exporte também o trecho do D8 até agora:
+
+```bash
+D8=2026-12-19   # exemplo
+railway logs -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api --since ${D8}T00:00:00Z --until $(date -u +%Y-%m-%dT%H:%M:%SZ) --json | node scripts/commercial/export-logs-sanitize.mjs - --salt-file ~/.nexo-i4-salt > i4-$D8-parcial.jsonl
+```
+
+```powershell
+$D8='2026-12-19'; $Agora=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+railway logs -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api --since "${D8}T00:00:00Z" --until $Agora --json | node scripts/commercial/export-logs-sanitize.mjs - --salt-file "$env:USERPROFILE\.nexo-i4-salt" | Out-File -Encoding utf8 "i4-$D8-parcial.jsonl"
+```
+
+Só então gere o relatório. Se `duracao` reprovar por poucas horas, repita a exportação parcial mais tarde e gere o relatório de novo; não é preciso repetir a janela.
+
 
 ```bash
 cat i4-2026-12-*.jsonl > janela.jsonl
@@ -126,9 +141,10 @@ Códigos de saída: 0 aceita, 3 reprova (`i4.failures` lista os critérios), 2 s
 |---|---|---|
 | D-1 | O1 agregado (pré-condição 3), aprovação do plano de tráfego e da escrita de dados de teste | proprietário **[autorização]** |
 | D0 | PR da I-4: `COMMERCIAL_ENFORCEMENT_STAGE_CODE` de `'off'` para `'shadow'`, com prova de que fora da homologação o efetivo fica `off`. CI, Codex, merge **[autorização]**. Conferência do boot: `requested:"shadow"`, `effective:"shadow"` na homologação; produção sem deploy | Claude prepara; merge pelo proprietário |
-| D1–D7 | Roteiro diário (§3) e exportação do dia anterior (§4) | proprietário |
+| D1–D7 | Roteiro diário (§3) | proprietário |
+| D1–D8 | Exportação do dia UTC anterior (§4.2): em D1 sai o D0, em D8 sai o D7 | proprietário |
 | D1–D7 | Leitura diária da exportação; alerta se o ritmo não cumprir a meta | Claude |
-| D8 | Relatório `--criteria i4` e registro no Plano Mestre | Claude |
+| D8 | **Exportação final antes do relatório** (§5.1): do início do D8 até o momento do relatório, para que os resumos cubram pelo menos 7 dias desde o `startedAt` do deploy do D0. Depois, relatório `--criteria i4` e registro no Plano Mestre | proprietário e Claude |
 | D8 | Decisão: seguir para a I-5 (piloto) ou repetir a janela. Em qualquer caso, voltar a `off` é um reverter de uma linha | proprietário **[autorização]** |
 
 ## 7. Riscos
