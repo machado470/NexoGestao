@@ -18,6 +18,7 @@ Observar a guarda comercial em `shadow` na homologação por 7 dias e decidir a 
 | 6 | `apps/api` compilado na máquina do proprietário (os scripts de exportação usam o `dist`) | `pnpm install && pnpm --filter ./apps/api build` |
 | 7 | Plano de tráfego aprovado (§3) | **[autorização]** |
 | 8 | Autorização específica para `shadow` na homologação | **[autorização]** |
+| 9 | **Resumo periódico por tempo no registrador da sombra** (§3.3), integrado e homologado em `off` antes do D0 | **A implementar** (PR própria, depois da autorização) |
 
 ## 3. Plano de tráfego
 
@@ -49,6 +50,21 @@ Sem uso planejado, a janela reprova por falta de tráfego, e não por defeito da
 
 - **Escrita de dados:** a observação funciona só com leitura. Avanços de status e cobranças **de teste** em OS **de teste** já existentes são opcionais e dependem de autorização (alteram dados da homologação, nunca de produção).
 - **Acompanhamento:** no fim de cada dia, a contagem do `perDay` e do `byArea` da exportação mostra se o ritmo cumpre a meta (§4.3).
+
+### 3.3 Lacuna encontrada na revisão (Codex, PR #1349): resumos com pouco tráfego
+
+O `CommercialShadowRecorder` hoje só emite `commercial.shadow.summary` em três casos:
+- a cada 500 decisões (`SHADOW_SUMMARY_EVERY`);
+- numa falha crítica;
+- no encerramento do Nest. O `main.ts` não chama `enableShutdownHooks`, então na prática esse resumo não sai num redeploy.
+
+Com o tráfego planejado (cerca de 60 a 70 decisões por dia, uns 400 na janela), pode não sair **nenhum** resumo: o relatório reprova em `sem_resumos`. Se sair um só antes do 7º dia, `duracao` reprova, e nenhuma exportação posterior cria outro. Esperar mais ou exportar de novo não resolve.
+
+**Correção proposta (pré-condição 9):**
+1. Emitir também um resumo periódico **por tempo**: a cada hora, se houve decisão desde o último resumo, com o mesmo formato e `reason: 'periodic'`.
+2. Opcionalmente, um resumo diário mesmo sem decisões, para marcar a passagem do tempo.
+
+Com isso, há resumos ao longo de toda a janela, e o último fica a menos de 1 h do relatório. Testes de unidade com relógio falso e uma regressão do caso "menos de 500 decisões em 7 dias produz resumos e passa em `duracao`". Integração em `off` (sem efeito: o registrador só roda em `shadow`). Gerar tráfego extra só para cruzar 500 decisões **não** é a solução: mediria a ferramenta, e não o uso, e o último resumo continuaria sem data garantida.
 
 ## 4. Exportação diária dos logs
 
@@ -140,6 +156,7 @@ Códigos de saída: 0 aceita, 3 reprova (`i4.failures` lista os critérios), 2 s
 | Dia | Ação | Quem |
 |---|---|---|
 | D-1 | O1 agregado (pré-condição 3), aprovação do plano de tráfego e da escrita de dados de teste | proprietário **[autorização]** |
+| D-1 | PR do resumo periódico por tempo (pré-condição 9), CI, Codex, merge **[autorização]** e homologação em `off` | Claude prepara; merge pelo proprietário |
 | D0 | PR da I-4: `COMMERCIAL_ENFORCEMENT_STAGE_CODE` de `'off'` para `'shadow'`, com prova de que fora da homologação o efetivo fica `off`. CI, Codex, merge **[autorização]**. Conferência do boot: `requested:"shadow"`, `effective:"shadow"` na homologação; produção sem deploy | Claude prepara; merge pelo proprietário |
 | D1–D7 | Roteiro diário (§3) | proprietário |
 | D1–D8 | Exportação do dia UTC anterior (§4.2): em D1 sai o D0, em D8 sai o D7 | proprietário |
@@ -156,4 +173,5 @@ Códigos de saída: 0 aceita, 3 reprova (`i4.failures` lista os critérios), 2 s
 | Formato da CLI (`railway logs --json`) não documentado | Leitor aceita três formatos; diagnóstico só pelas chaves |
 | `shadow` em produção por engano | Estágio filtrado por nome **e** id do ambiente; provado sobre o `dist` compilado; boot registra `blocked` |
 | Latência da guarda medida com poucas amostras | Piso absoluto de 25 ms (p95) e 50 ms (p99) |
+| Nenhum resumo com tráfego baixo (< 500 decisões) | Resumo periódico por tempo antes do D0 (§3.3); sem ele, a janela não começa |
 | Homologação com uma só organização (PRO) | A I-4 valida a guarda, não o impacto comercial. O impacto por plano segue no O1 e na I-5 |
