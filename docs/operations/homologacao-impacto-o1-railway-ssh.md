@@ -451,3 +451,38 @@ Na primeira execução, o `railway ssh` (CLI 5.x) usa o `ssh` do sistema contra 
 ### 12.4 Encerramento
 
 No mesmo dia: remover a chave da conta (`railway ssh keys remove`), apagar a chave local (§6) e, se quiser, `rm ~/.ssh/known_hosts_railway` e o bloco `Host ssh.railway.com` do `~/.ssh/config`.
+
+## 13. Execução do O1 na homologação (Lote N, 09/12/2026 às 23:41 BRT = 10/12/2026 02:41 UTC)
+
+Executado pelo proprietário pelo Railway SSH (WSL2, CLI 5.80.0), com `--usage --features --demo --validate --aggregates`, depois do merge da PR #1345.
+
+**Conferências independentes do Claude, pela API autenticada da Railway e do GitHub:**
+- `main` e homologação (api e web) em `289657374861e8fea8a39c352ac1e3ec517263c9`, `SUCCESS` (api às 02:21:18 UTC).
+- Workflows `success`: `pages` 02:09:18, `api-docker` 02:11:07, `Production Compose validation` 02:12:22 e `ci` 02:19:56 UTC.
+- `health`, `readiness` e `liveness` 200.
+- Produção em `e84109a`, sem deploy.
+
+**Resultado informado pelo proprietário:**
+
+| Campo | Valor |
+|---|---|
+| Código de saída | 0 |
+| `readOnly` | `true` |
+| `commercialStage` | `off` |
+| `enforcement.active` | `false` |
+| `validation.valid` / `errors` | `true` / `[]` |
+| `aggregatesOnly` | `true` |
+| Catálogo | `2026-12-07.modular-v2`, `proposal`, fonte `database` |
+| `tenantCount` | 1 (plano PRO) |
+| `tenantsWithProjectedLosses` | 1, só `governanca_avancada` |
+| `tenantsLosingUsedModules` / `tenantsLosingDormantModules` | 0 / 0 |
+| `tenantsWithDeniedFeatures` | 0 |
+| Janela de uso | 90 dias |
+| Uso identificado | `comercial_crm`, `gestao_servicos` |
+| Uso **não mensurado** | `inteligencia_empresarial`, `governanca_avancada`, `ecommerce` |
+| Planos sem organização | FREE, STARTER, BUSINESS |
+| `DEMO_BOOTSTRAP` | `organizations` 0, `reusable` 0 |
+
+**Identidade do servidor SSH:** aceita no primeiro uso (TOFU). As impressões digitais foram consistentes na mesma rede, mas não houve autenticação independente (sem impressão digital oficial, sem segunda rede). O commit mostrado na pré-verificação coincide com o conferido pelo Claude pela API autenticada, o que reduz o risco de um relatório forjado (§12.2). A conferência dos totais pelo endpoint HTTPS de resumo não foi feita.
+
+**Leitura:** o relatório é válido e somente leitura, mas **sustenta pouca decisão**, porque a homologação tem uma organização e só o plano PRO. A auditoria está no Plano Mestre (Lote N, O1). Ausência de medida não é ausência de uso: `tenantsLosingUsedModules = 0` não prova que a governança avançada não é usada.
