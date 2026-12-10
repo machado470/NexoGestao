@@ -143,7 +143,10 @@ describeRealIntegration('Direitos comerciais (MOD-03a) / PostgreSQL real', () =>
     // Sem flags, os campos de sempre; com flags, os mesmos valores mais as seções R6.
     expect(plain.find((t) => t.orgId === orgWithout)).not.toHaveProperty('usage')
     const free = withR6.find((t) => t.orgId === orgWithout)
-    const { usage, usageBySource, lastUsedAt, lossesInUse, lossesInDormantUse, featureAccessDenied, ...base } = free
+    const { usage, usageBySource, lastUsedAt, lossesInUse, lossesInDormantUse, lossesUnmeasured, featureAccessDenied, ...base } = free
+    // Lote O: perdas em módulos sem medida (ou medidos em parte, sem registro) ficam à parte, nunca "sem uso".
+    expect(lossesUnmeasured).toEqual(expect.arrayContaining(['governanca_avancada', 'inteligencia_empresarial']))
+    expect(lossesUnmeasured.filter((id: string) => (lossesInUse ?? []).includes(id))).toEqual([])
     expect(base).toEqual(plain.find((t) => t.orgId === orgWithout))
 
     // Só as duas despesas dentro da janela contam; o FREE perderia o Financeiro, que usa.
