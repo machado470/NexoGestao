@@ -165,6 +165,7 @@ describe('MOD-03b: registrador do modo sombra', () => {
     recorder.record({ orgId: 'o3', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('shadow', 'STARTER') })
     expect(recorder.snapshot()).toEqual({
       evaluated: 3, allowed: 1, wouldDeny: 2, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 2, protectedDecisions: 0,
+      byModule: { financeiro: { protected: 0, allowed: 1, wouldDeny: 2, denied: 0 } },
       byKey: { 'would_deny|financeiro|GET /finance/charges/stats|ADMIN': 1, 'would_deny|financeiro|GET /finance/charges/stats|STAFF': 1 },
     })
     expect(warn).toHaveBeenCalledTimes(2)
@@ -267,7 +268,7 @@ describe('MOD-03b: registrador do modo sombra', () => {
   })
 
   it('critérios de aceite: amostra, taxa projetada, falhas de resolução e nenhuma recusa real', () => {
-    const base = { evaluated: 2000, allowed: 1990, wouldDeny: 10, denied: 0, resolutionFailures: 0, byKey: {}, organizationsWouldDeny: 1, protectedDecisions: 0 }
+    const base = { evaluated: 2000, allowed: 1990, wouldDeny: 10, denied: 0, resolutionFailures: 0, byKey: {}, organizationsWouldDeny: 1, protectedDecisions: 0, byModule: {} }
     expect(evaluateShadowAcceptance(base)).toEqual({ accepted: true, wouldDenyRate: 0.005, failures: [] })
     expect(evaluateShadowAcceptance({ ...base, evaluated: 10 }).failures).toEqual(['amostra_insuficiente', 'taxa_de_recusa_projetada_alta'])
     expect(evaluateShadowAcceptance({ ...base, wouldDeny: 100 }).failures).toEqual(['taxa_de_recusa_projetada_alta'])

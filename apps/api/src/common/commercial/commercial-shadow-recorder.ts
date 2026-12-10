@@ -37,12 +37,25 @@ import { COMMERCIAL_ENFORCEMENT_STAGE, type CommercialEnforcementStage } from '.
  *   (`aggregateShadowSummaries`) também conta os eventos individuais (`would_deny`, `deny`,
  *   `resolution_failed`, um por linha de log) e usa o maior valor. Faltar decisão avaliada só reduz o
  *   denominador: a taxa sai **maior**, nunca menor (conclusão conservadora).
+ *
+ * Lote O (prontidão da I-4): `byModule` conta as decisões **por área comercial** (o módulo da rota ou da
+ * porta assíncrona): protegidas, permitidas, recusas projetadas e reais. As chaves são só ids de área do
+ * catálogo (no máximo `SHADOW_MODULE_LIMIT`, o excedente vai para `other`); nunca organização, rota ou papel.
+ * Entra no instantâneo, no resumo agregado e no contador OTEL (`outcome=protected`). É a base dos critérios
+ * de cobertura da I-4 (`commercial-i4-readiness.ts`).
  */
 export const SHADOW_KEY_LIMIT = 1000
 export const SHADOW_OVERFLOW_KEY = 'overflow'
 export const SHADOW_LOG_EVENT = 'commercial.shadow.would_deny'
 export const SHADOW_SUMMARY_EVENT = 'commercial.shadow.summary'
 export const SHADOW_SUMMARY_EVERY = 500
+/** Áreas distintas no `byModule`; o catálogo tem 13 (Core e 12 módulos). Excedente em `other`. */
+export const SHADOW_MODULE_LIMIT = 32
+export const SHADOW_MODULE_OTHER = 'other'
+export const SHADOW_MODULE_UNKNOWN = 'unknown'
+
+/** Decisões de uma área comercial. Só contagens: sem organização, rota ou papel. */
+export type ShadowModuleCounts = { protected: number; allowed: number; wouldDeny: number; denied: number }
 
 export type ShadowRecordInput = {
   orgId: string
@@ -69,6 +82,8 @@ export type ShadowSnapshot = {
   organizationsWouldDeny: number
   /** Decisões de organizações protegidas (legado, política desconhecida): nunca projetadas nem recusadas. */
   protectedDecisions: number
+  /** Lote O: decisões por área comercial (ids do catálogo), ordenadas. */
+  byModule: Record<string, ShadowModuleCounts>
 }
 
 @Injectable()
@@ -86,6 +101,7 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
   private readonly byKey = new Map<string, number>()
   private readonly orgsWouldDeny = new Set<string>()
   private protectedDecisions = 0
+  private readonly byModule = new Map<string, ShadowModuleCounts>()
   private readonly instanceId = randomUUID().slice(0, 8)
   private readonly startedAt = new Date().toISOString()
   private readonly build = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? null
@@ -114,6 +130,8 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
       }
       if (decision.reason !== 'legacy_protected' && decision.reason !== 'unknown_policy') return false
       this.protectedDecisions += 1
+      this.bumpModule(decision.area, 'protected')
+      this.counter.add(1, { outcome: 'protected', module: this.moduleKey(decision.area), role: input.role || 'UNKNOWN' })
       return true
     }
     this.evaluated += 1
@@ -122,10 +140,16 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     this.counter.add(1, { outcome: decision.outcome, module, role })
     if (decision.outcome === 'allow') {
       this.allowed += 1
+      this.bumpModule(decision.area, 'allowed')
       return true
     }
-    if (decision.outcome === 'deny') this.denied += 1
-    else this.wouldDeny += 1
+    if (decision.outcome === 'deny') {
+      this.denied += 1
+      this.bumpModule(decision.area, 'denied')
+    } else {
+      this.wouldDeny += 1
+      this.bumpModule(decision.area, 'wouldDeny')
+    }
     if (this.orgsWouldDeny.size < SHADOW_KEY_LIMIT) this.orgsWouldDeny.add(input.orgId)
     this.bump(`${decision.outcome}|${module}|${input.method.toUpperCase()} ${input.path}|${role}`)
     this.logger.warn(
@@ -170,6 +194,7 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
       byKey: Object.fromEntries([...this.byKey.entries()].sort(([a], [b]) => a.localeCompare(b))),
       organizationsWouldDeny: this.orgsWouldDeny.size,
       protectedDecisions: this.protectedDecisions,
+      byModule: Object.fromEntries([...this.byModule.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, counts]) => [key, { ...counts }])),
     }
   }
 
@@ -229,6 +254,19 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
 
   private maybeSummarize() {
     if (this.sinceSummary >= SHADOW_SUMMARY_EVERY) this.emit('periodic')
+  }
+
+  /** Id de área do catálogo; nunca texto livre (organização, rota, papel). */
+  private moduleKey(area: string | null | undefined): string {
+    const key = typeof area === 'string' && /^[a-z][a-z0-9_]{0,40}$/.test(area) ? area : SHADOW_MODULE_UNKNOWN
+    return this.byModule.has(key) || this.byModule.size < SHADOW_MODULE_LIMIT ? key : SHADOW_MODULE_OTHER
+  }
+
+  private bumpModule(area: string | null | undefined, outcome: keyof ShadowModuleCounts) {
+    const key = this.moduleKey(area)
+    const counts = this.byModule.get(key) ?? { protected: 0, allowed: 0, wouldDeny: 0, denied: 0 }
+    counts[outcome] += 1
+    this.byModule.set(key, counts)
   }
 
   private bump(key: string) {

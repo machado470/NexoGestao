@@ -187,3 +187,64 @@ A trava corrigida no #1343 está na `main` e na homologação (`d64868f`). Na ho
 2. Ligar o agendador muda o comportamento da produção (estados de pessoas e ações corretivas a cada 5 minutos). **É decisão do proprietário**, fora deste lote. Um teste (`enforcement.job.lock.spec.ts`) e uma verificação na aplicação completa (`commercial-guard-i1.integration.spec.ts`) falham quando alguém o ligar, para esta seção ser revista junto.
 3. O ponto assíncrono `governanca.enforcement_run` não terá decisões na sombra enquanto o agendador estiver fora: o aceite da I-4 não depende dele.
 4. Para a validação futura, o job passou a emitir uma linha estruturada por execução: `{"event":"governance.enforcement.run","outcome":"executed|skipped_locked|failed","organizations","processed","skippedDebounce","skippedCommercial","durationMs"}`, sem dados de organização.
+
+## 9. Lote O (10/12/2026): prontidão da I-4
+
+Estágio pedido continua `off`. Nada foi ativado.
+
+### 9.1 Decisões por módulo, sem identificar organizações
+
+O instantâneo e o resumo `commercial.shadow.summary` ganham `byModule`: para cada área comercial, `protected`, `allowed`, `wouldDeny` e `denied`. As chaves são só ids de área do catálogo (`SHADOW_MODULE_LIMIT = 32`; excedente em `other`; texto que não é id vira `unknown`). Nunca organização, rota ou papel. O contador OTEL ganha `outcome=protected`. O agregador soma o `byModule` do último resumo de cada instância, ignora contagens inválidas e conta em `summaries.withoutByModule` os resumos de builds anteriores (que reprovam o critério de cobertura).
+
+### 9.2 Linha de base de latência e tráfego (infraestrutura existente)
+
+Fonte: o log `http_request` do `RequestLoggerMiddleware`, que já existia. Na Railway ele chega como log estruturado (campos em `attributes`, `message` vazia). `commercial-traffic-baseline.ts` lê os três formatos, descarta identificadores, normaliza a rota e calcula contagens e percentis (p50, p95, p99) por área, com a saúde à parte. As métricas HTTP da borda da Railway **não servem**: só veem o tráfego público, e o web chama a API pela rede privada.
+
+**Linha de base da homologação** (03/12 15:15 a 10/12 03:12 UTC, estágio `off`, 44 deploys; evidência agregada em `docs/operations/evidencias/i4-linha-de-base-homologacao-2026-12-10.json`):
+
+| Recorte | Requisições | p50 | p95 | p99 |
+|---|---|---|---|---|
+| Tudo menos saúde | 991 | 14 ms | 42 ms | 91 ms |
+| Rotas de módulo (passam pela guarda) | 329 | 16 ms | 58 ms | 87 ms |
+| Core | 660 | 13 ms | 34 ms | 93 ms |
+| Saúde | 87 | 15 ms | 36 ms | 73 ms |
+
+Por dia (sem saúde): 396, 195, 215, 163, 10, 6, 6. Status: 1.043 2xx, 34 4xx, 1 5xx. Rotas de módulo por área: `gestao_servicos` 193, `financeiro` 70, `estoque_produtos` 29, `comercial_crm` 22, `vendas_pdv` 8, `whatsapp` 3, `compras_fornecedores` 2, `gestao_equipe` 1, `inteligencia_empresarial` 1.
+
+**Leitura:** o tráfego da homologação é baixo e irregular (de 03 a 06/12 houve uso; desde 07/12, 6 a 10 requisições por dia). Com esse padrão, os critérios de tráfego da §9.3 **não** seriam cumpridos em 7 dias. A I-4 precisa de uso planejado da homologação durante a janela (decisão do proprietário; nenhum gerador de tráfego foi criado e nenhuma organização foi criada).
+
+### 9.3 Critérios objetivos de aceite da I-4 (`I4_ACCEPTANCE`, `commercial-i4-readiness.ts`)
+
+Etapa 1 do roteiro (sombra global, todos em `LEGACY_FULL_ACCESS`). Todos obrigatórios; faltou dado, reprova.
+
+| Critério | Valor | Fonte |
+|---|---|---|
+| Etapa 1 do Lote M/N | `stage1.accepted` (guarda ativa, `wouldDeny = 0`, `denied = 0`, `resolutionFailures = 0`, sem `overflow`, sem estágio misto) | resumos e eventos |
+| Duração | ≥ 7 dias do primeiro resumo ao último | resumos |
+| Dias com tráfego | ≥ 5 dias distintos (UTC) com requisições | `http_request` da janela |
+| Tráfego mínimo | ≥ 300 decisões protegidas | `protectedDecisions` |
+| Módulos obrigatórios | `gestao_servicos`, `financeiro` e `comercial_crm`, cada um com ≥ 20 decisões protegidas | `byModule` |
+| Cobertura | ≥ 4 módulos com decisão protegida; toda área de módulo com ≥ 10 requisições bem-sucedidas na janela tem decisão protegida; nenhum resumo sem `byModule` | `byModule` × `http_request` |
+| Alcance da guarda | decisões protegidas ÷ requisições bem-sucedidas a rotas de módulo ≥ 0,8 | idem |
+| Amostra de latência | ≥ 200 requisições a rotas de módulo na linha de base e na janela | `http_request` |
+| Latência p95 (rotas de módulo) | aumento ≤ o maior entre 25 ms e 20% | linha de base em `off` × janela |
+| Latência p99 (rotas de módulo) | aumento ≤ o maior entre 50 ms e 30% | idem |
+| Erros | taxa de 5xx sobe no máximo 0,5 ponto percentual | idem |
+
+Relatório: `shadow-acceptance-report.mjs <janela> --criteria i4 --baseline baseline.json` (runbook do O1, §14.3). Os números ficam fixos por teste; mudá-los exige revisão.
+
+**Por que esses números:** 300 decisões em 7 dias é cerca de 43 por dia, uso normal de uma equipe pequena, e ainda pouco diante da linha de base (329 em 6,5 dias, concentradas em 4 dias). Os módulos obrigatórios são os fluxos diários (OS, financeiro e orçamentos). O limite de latência tem piso absoluto porque, com poucas amostras, 20% de 58 ms (cerca de 12 ms) estaria dentro do ruído.
+
+### 9.4 Proteção efetiva contra a sombra em produção
+
+Homologação e produção recebem o mesmo código. Antes do Lote O, a I-4 seria um commit mudando a constante do estágio para `shadow`, e o próximo deploy manual da produção levaria a sombra junto. Agora:
+
+- `COMMERCIAL_ENFORCEMENT_STAGE_CODE` é o estágio **pedido** no código.
+- `COMMERCIAL_ENFORCEMENT_STAGE`, o que vale, é o pedido filtrado pelo ambiente (`effectiveCommercialStage`): só vale nos ambientes de `COMMERCIAL_STAGE_ENVIRONMENTS`, conferidos pelo **nome e pelo id** que a própria Railway fornece (`RAILWAY_ENVIRONMENT_NAME`, `RAILWAY_ENVIRONMENT_ID`).
+- `shadow`: só `homologacao` (`0fc45621-…`). `enforce`: nenhum ambiente.
+- Produção, ambiente desconhecido, máquina local e CI: `off`, qualquer que seja o pedido. A guarda, as portas assíncronas e o `forTenant` usam o estágio efetivo, então nenhuma camada lê direitos nem registra.
+- No boot: `{"event":"commercial.stage","requested":"shadow","effective":"off","environment":"production","blocked":"environment_not_allowed"}` como erro.
+- Testes: função pura; lista sem produção (por nome e id); nenhuma variável de estágio lida em lugar nenhum; e **regressão sobre o módulo compilado**, simulando o commit da I-4: em produção o estágio efetivo é `off` e a guarda não consulta direitos; na homologação vale `shadow`. Mutação (filtro de ambiente removido) detectada nos dois níveis de teste.
+
+Bloqueia em vez de avisar e não derruba a produção: a API sobe normalmente, em `off`, que é o comportamento atual. Ampliar a lista é mudança de código revisada.
+

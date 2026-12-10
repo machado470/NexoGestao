@@ -362,13 +362,13 @@ A linha remota vai **entre aspas simples, como um único argumento**, sem `sh -c
 Bash (Linux, macOS, Git Bash):
 
 ```bash
-railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE_CODE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
 ```
 
 PowerShell (Windows):
 
 ```powershell
-railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE_CODE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
 ```
 
 Esperado, nesta ordem: `ambiente=homologacao servico=api commit=<sha da main em vigor>` (hoje `d64868f…`; depois do merge do Lote N, o commit dele), `estagio='off';`, `database-url-presente`, `script-ok`, `demo-ok` e `agregados-ok` (ou `agregados-ausente` antes do deploy do Lote N). **Pare** se o ambiente não for `homologacao`, se o estágio não for `'off'` ou se faltar algum `ok`.
@@ -420,12 +420,12 @@ Na primeira execução, o `railway ssh` (CLI 5.x) usa o `ssh` do sistema contra 
 | Ameaça | Por que é limitada | Mitigação |
 |---|---|---|
 | Alguém no caminho de rede se passa pelo servidor na primeira conexão | A autenticação é por chave pública: a assinatura do cliente fica presa à sessão daquele servidor e não serve para entrar no servidor verdadeiro. A chave privada nunca sai do computador. Um impostor **não** entra na homologação nem no banco. | Comparar a impressão digital por duas redes (§12.3) |
-| O impostor devolve um relatório falso (integridade) | É o risco real: uma decisão tomada sobre números falsos. | A pré-verificação mostra o commit em vigor, que o Claude confere pela API autenticada da Railway (HTTPS). Os totais também podem ser conferidos pelo endpoint HTTPS `GET /v1/admin/commercial/entitlements/impact/summary` (só `tenantCount`, `byPlan`, `lossesByModule`; exige login de administrador da plataforma). |
+| O impostor devolve um relatório falso (integridade) | É o risco real: uma decisão tomada sobre números falsos. | **Correção do Lote O:** o commit mostrado na pré-verificação **não** é mitigação. Quem imprime o commit é o próprio servidor do outro lado da conexão; os hashes de commit são públicos no GitHub, e um impostor imprimiria o mesmo valor. A coincidência com o commit conferido pelo Claude pela API da Railway **não autentica o servidor** nem o relatório. Mitigação real, por um canal autenticado de forma independente (TLS do domínio da homologação): conferir os totais pelo endpoint HTTPS `GET /v1/admin/commercial/entitlements/impact/summary` (`tenantCount`, `byPlan`, `lossesByModule`; exige login de administrador da plataforma). Enquanto essa conferência não for feita, o relatório é **não autenticado** e não sustenta decisão (D4, D5, migração ou piloto). |
 | Vazamento do que o proprietário envia | Os comandos não levam segredo: a `DATABASE_URL` só é lida dentro do container e nunca é enviada nem impressa. | Nenhuma |
 | Reuso de credenciais do computador | Só com encaminhamento do agente SSH ou do X11. | `ForwardAgent no` e `ForwardX11 no` (§12.3) |
 | Dados do relatório | Sem `--aggregates`, o relatório traz `demo.items` (ids de organização, sem nomes). Num impostor, os dados reais nem existem. | Enviar só o filtro `jq` (§10) |
 
-**Conclusão:** aceitar a chave depois das conferências da §12.3 tem risco baixo e aceitável para um relatório somente leitura da homologação. O risco que sobra, um relatório forjado, é coberto pela conferência do commit e dos totais.
+**Conclusão (corrigida no Lote O):** aceitar a chave depois das conferências da §12.3 tem risco baixo de **acesso** (um impostor não entra na homologação). O risco de **integridade** (relatório forjado) continua aberto até a conferência dos totais pelo endpoint HTTPS; a coincidência do commit não o reduz, porque o commit é impresso pelo próprio servidor que se quer autenticar. Este documento dizia o contrário nas versões do Lote N; a afirmação estava errada.
 
 ### 12.3 Conferências antes de aceitar a chave (no WSL)
 
@@ -445,7 +445,7 @@ Na primeira execução, o `railway ssh` (CLI 5.x) usa o `ssh` do sistema contra 
    ```
 
 3. Repetir o `ssh-keyscan` por **outra rede** (por exemplo, o roteador do celular) e anotar as duas impressões digitais `SHA256:…`.
-4. Aceitar (`yes`) só se a impressão digital do pedido de confirmação for igual à das duas redes. Se forem diferentes entre si, pode ser só a rotação ou a existência de vários servidores. Nesse caso, aceite apenas se a pré-verificação mostrar o commit conferido pelo Claude, e confira os totais pelo endpoint HTTPS.
+4. Aceitar (`yes`) só se a impressão digital do pedido de confirmação for igual à das duas redes. Se forem diferentes entre si, pode ser só a rotação ou a existência de vários servidores; **não** há como distinguir isso de um ataque sem impressão digital oficial. O commit da pré-verificação não ajuda nessa decisão (Lote O, §12.2). Se aceitar mesmo assim, trate o relatório como não autenticado até conferir os totais pelo endpoint HTTPS.
 5. Anotar a impressão digital aceita e a data, e informar ao Claude para o registro.
 
 ### 12.4 Encerramento
@@ -483,6 +483,61 @@ Executado pelo proprietário pelo Railway SSH (WSL2, CLI 5.80.0), com `--usage -
 | Planos sem organização | FREE, STARTER, BUSINESS |
 | `DEMO_BOOTSTRAP` | `organizations` 0, `reusable` 0 |
 
-**Identidade do servidor SSH:** aceita no primeiro uso (TOFU). As impressões digitais foram consistentes na mesma rede, mas não houve autenticação independente (sem impressão digital oficial, sem segunda rede). O commit mostrado na pré-verificação coincide com o conferido pelo Claude pela API autenticada, o que reduz o risco de um relatório forjado (§12.2). A conferência dos totais pelo endpoint HTTPS de resumo não foi feita.
+**Identidade do servidor SSH:** aceita no primeiro uso (TOFU). As impressões digitais foram consistentes na mesma rede, mas não houve autenticação independente (sem impressão digital oficial, sem segunda rede). O commit mostrado na pré-verificação coincide com o conferido pelo Claude pela API autenticada. **Correção do Lote O:** essa coincidência **não autentica o servidor** nem reduz o risco de relatório forjado, porque é o próprio servidor que imprime o commit (público no GitHub). A conferência dos totais pelo endpoint HTTPS de resumo não foi feita: **o relatório do O1 é não autenticado** e não pode sustentar D4, D5, migração ou piloto até essa conferência. Para a etapa 1 da I-4 (todos legados, nenhuma resposta muda) ele não é usado como base de decisão.
 
 **Leitura:** o relatório é válido e somente leitura, mas **sustenta pouca decisão**, porque a homologação tem uma organização e só o plano PRO. A auditoria está no Plano Mestre (Lote N, O1). Ausência de medida não é ausência de uso: `tenantsLosingUsedModules = 0` não prova que a governança avançada não é usada.
+
+**Lote O:** a partir do build do Lote O, a pré-verificação lê `COMMERCIAL_ENFORCEMENT_STAGE_CODE` (o estágio **pedido** no código); o estágio que vale é o pedido filtrado pelo ambiente (§14.4). Em builds anteriores, a linha `estagio=` sai vazia; isso não é erro.
+
+## 14. Retenção de logs da Railway e exportação segura (Lote O, 10/12/2026)
+
+### 14.1 Retenção
+
+| Fonte | Retenção | Como foi verificado |
+|---|---|---|
+| Logs da aplicação (deploy) | **7 dias** no plano da homologação | Documentação da Railway (`docs.railway.com/observability/logs`, "Log retention": Free 3 dias, Trial e Hobby 7, Pro 30, Enterprise até 90) e observação direta pela API autenticada da Railway, somente leitura: o deploy de 29/11 só tem logs a partir de 03/12 03:11 UTC, sete dias exatos antes da consulta (10/12 03:11 UTC). |
+| Logs HTTP da borda e rastros | A mesma dos logs | Documentação (`docs.railway.com/guides/observability`). |
+| Métricas de CPU, memória, rede | 90 dias | Documentação. |
+| Métricas HTTP da borda (`httpDurationMetrics`) | Desde a criação do serviço (29/11), pelo menos | API da Railway. **Só veem o tráfego público:** o web chama a API pela rede privada, então a borda contou 67 requisições em 7 dias contra 1.078 nos logs da aplicação. Não servem de linha de base. |
+
+Outros fatos da documentação que afetam a I-4: limite de **500 linhas de log por segundo por réplica** (o excesso é descartado com aviso); a Railway **não tem log drain** (só encaminhador próprio, como Vector ou Fluent Bit, ou OpenTelemetry); o `railway logs` busca histórico com `--since`/`--until` ou `--lines` e imprime JSON com `--json`; o filtro `@atributo:valor` está marcado como obsoleto (substituto: RailQL, `railway o11y query`).
+
+**Consequência:** a observação mínima da I-4 (7 dias) é igual à retenção. Um relatório no 8º dia já perdeu o 1º. Os logs precisam ser exportados **todo dia** durante a janela, ou a homologação precisa de um plano com retenção maior (decisão do proprietário; não alterado).
+
+### 14.2 Exportação segura (diária, na máquina do proprietário)
+
+Nada é criado na Railway: só leitura dos logs pela CLI já autenticada. O arquivo bruto nunca é gravado em disco: passa direto pela limpeza.
+
+1. Uma vez, criar o sal local (fica só no seu computador; o mesmo em todos os dias da janela):
+
+   ```bash
+   umask 077 && head -c 24 /dev/urandom | base64 > ~/.nexo-i4-salt
+   ```
+
+2. Todo dia, exportar o dia anterior (UTC), já limpo:
+
+   ```bash
+   railway logs -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api --since 2026-12-11T00:00:00Z --until 2026-12-12T00:00:00Z --json | node scripts/commercial/export-logs-sanitize.mjs - --salt-file ~/.nexo-i4-salt > i4-2026-12-11.jsonl
+   ```
+
+3. Conferir a contagem no stderr (`linhas lidas`, `mantidas`). Se `lidas` for 0, a CLI não trouxe logs: repetir antes que o dia saia da retenção.
+
+O arquivo limpo só tem: eventos do modo sombra (organização trocada por pseudônimo `org_…` com o sal) e `http_request` reduzido a horário, rota normalizada (sem query e com `:id`), status e latência. Sem organização, usuário, IP, agente, `requestId` ou `traceId` (`apps/api/src/common/commercial/commercial-log-export.ts`, testado em `commercial-i4-readiness.spec.ts` e `commercial-i4-scripts.integration.spec.ts`). Pode ser enviado ao Claude.
+
+**Limite conhecido:** o formato exato do `railway logs --json` não está documentado; o leitor aceita os três formatos vistos (JSON puro, objeto com `attributes` e linha do Nest dentro de `message`). Na primeira exportação, confira se `mantidas` > 0; se for 0 com `lidas` > 0, envie ao Claude **só** a lista de chaves de uma linha (`head -1 | jq -c keys`), nunca a linha.
+
+### 14.3 Linha de base e relatório da I-4
+
+```bash
+cat i4-base-*.jsonl > base.jsonl && node scripts/commercial/traffic-baseline.mjs base.jsonl > baseline.json
+```
+
+```bash
+cat i4-2026-12-*.jsonl > janela.jsonl && node scripts/commercial/shadow-acceptance-report.mjs janela.jsonl --criteria i4 --baseline baseline.json --build <7 caracteres do commit da I-4>
+```
+
+Código 0 = critérios da I-4 cumpridos; 3 = não cumpridos (a lista `i4.failures` diz quais); 2 = argumento ou build ausente. Os critérios estão em `NEXO_MODULAR_MODO_SOMBRA.md` §9.
+
+### 14.4 Estágio por ambiente
+
+O estágio pedido no código (`COMMERCIAL_ENFORCEMENT_STAGE_CODE`) só vale nos ambientes da lista `COMMERCIAL_STAGE_ENVIRONMENTS`, conferidos por nome **e** id da Railway: `shadow` só na `homologacao`; `enforce` em nenhum. Em produção, sem ambiente da Railway (local, CI) ou em qualquer outro ambiente, o estágio efetivo é `off`, e o boot registra `{"event":"commercial.stage","requested":…,"effective":"off","blocked":…}` como erro. Detalhes em `NEXO_MODULAR_MODO_SOMBRA.md` §9.4.

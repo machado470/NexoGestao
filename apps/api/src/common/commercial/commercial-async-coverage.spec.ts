@@ -312,6 +312,44 @@ describe('Lote I: validação do relatório O1', () => {
     expect(validateImpactReport({ ...base(), tenants: wrongUse }).errors).toContain('tenants[2]: lossesInUse inclui agenda fora de projectedLosses')
   })
 
+  it('Lote O: perdas sem medida são reconciliadas e geram alerta; relatório anterior só gera alerta', () => {
+    const withUnmeasured = () => {
+      const report = base() as Record<string, any>
+      report.usage.tenantsLosingUnmeasuredModules = 1
+      report.usage.lossesUnmeasuredByModule = { whatsapp: 1 }
+      report.usage.byPlan.FREE.tenantsLosingUnmeasuredModules = 1
+      report.usage.byPlan.FREE.lossesUnmeasuredByModule = { whatsapp: 1 }
+      report.usage.byPlan.BUSINESS.tenantsLosingUnmeasuredModules = 0
+      report.usage.byPlan.BUSINESS.lossesUnmeasuredByModule = {}
+      return report
+    }
+    const ok = validateImpactReport(withUnmeasured())
+    expect(ok.errors).toEqual([])
+    expect(ok.warnings.join(' ')).toMatch(/1 organização\(ões\) perderiam módulos sem medida de uso \(whatsapp\): uso desconhecido, não ausente/)
+    expect(ok.warnings.join(' ')).not.toMatch(/build anterior ao Lote O/)
+    expect(validateImpactReport(base()).warnings.join(' ')).toMatch(/build anterior ao Lote O/)
+
+    const hidden = withUnmeasured()
+    hidden.usage.tenantsLosingUnmeasuredModules = 0
+    expect(validateImpactReport(hidden).errors).toContain('usage.tenantsLosingUnmeasuredModules difere da soma por plano')
+    const byModule = withUnmeasured()
+    byModule.usage.lossesUnmeasuredByModule = {}
+    expect(validateImpactReport(byModule).errors).toContain('usage.lossesUnmeasuredByModule.whatsapp difere da soma por plano')
+    const negative = withUnmeasured()
+    negative.usage.byPlan.BUSINESS.tenantsLosingUnmeasuredModules = -1
+    expect(validateImpactReport(negative).errors).toContain('usage.byPlan.BUSINESS: contagens devem ser inteiros não negativos')
+
+    // Na lista de organizações, uma perda tem uma só classificação de uso.
+    const tenants = [
+      { orgId: 'o1', plan: 'FREE', policy: 'MODULAR_ENFORCED', projectedLosses: ['financeiro', 'whatsapp'], lossesInUse: ['financeiro'], lossesUnmeasured: ['financeiro'] },
+      { orgId: 'o2', plan: 'FREE', policy: 'MODULAR_ENFORCED', projectedLosses: ['financeiro'] },
+      { orgId: 'o3', plan: 'BUSINESS', policy: 'LEGACY_FULL_ACCESS', projectedLosses: [], lossesUnmeasured: ['agenda'] },
+    ]
+    const errors = validateImpactReport({ ...base(), tenants }).errors
+    expect(errors).toContain('tenants[0]: perda classificada em mais de uma categoria de uso')
+    expect(errors).toContain('tenants[2]: lossesUnmeasured inclui agenda fora de projectedLosses')
+  })
+
   it('recusa dados pessoais em qualquer seção', () => {
     const report = base() as Record<string, any>
     report.tenants = [{ orgId: 'o1', name: 'Empresa' }, { orgId: 'o2' }, { orgId: 'o3', contact: 'pessoa@empresa.com.br' }]

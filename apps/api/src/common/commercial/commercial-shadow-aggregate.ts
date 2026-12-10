@@ -5,10 +5,12 @@ import {
   SHADOW_OVERFLOW_KEY,
   SHADOW_RESOLUTION_FAILED_EVENT,
   SHADOW_SUMMARY_EVENT,
+  type ShadowModuleCounts,
   type ShadowSnapshot,
   type ShadowSummary,
   evaluateShadowAcceptance,
 } from './commercial-shadow-recorder'
+import { logEventFields } from './commercial-traffic-baseline'
 
 /**
  * Lote N — relatório de aceite do modo sombra a partir dos **logs** (todas as réplicas, todos os reinícios).
@@ -29,6 +31,9 @@ import {
  * 4. **Organizações afetadas**: conjuntos por réplica não se somam; vale o número de organizações
  *    distintas nos eventos (exato), ou o maior valor por instância quando não houver eventos.
  * 5. **Duração**: do primeiro `startedAt` ao último `at`, para o critério de 7 dias.
+ * 6. **Por módulo (Lote O)**: soma do `byModule` do último resumo de cada instância. Resumos sem `byModule`
+ *    (build anterior ao Lote O) contam em `summaries.withoutByModule`: a cobertura por módulo fica
+ *    incompleta e o critério de cobertura da I-4 reprova.
  */
 export type ShadowAggregateOptions = {
   stage: Exclude<CommercialEnforcementStage, 'off'>
@@ -44,7 +49,7 @@ export type ShadowAggregate = {
   stage: ShadowAggregateOptions['stage']
   build: string | null
   instances: number
-  summaries: { used: number; duplicatesOrOlder: number; otherStage: number; mixedStage: number; otherBuild: number }
+  summaries: { used: number; duplicatesOrOlder: number; otherStage: number; mixedStage: number; otherBuild: number; withoutByModule: number }
   events: { wouldDeny: number; denied: number; resolutionFailures: number; otherStage: number }
   totals: Omit<ShadowSnapshot, 'byKey'> & { overflow: boolean }
   /** Eventos acima dos resumos: houve decisões depois do último resumo de alguma instância. */
@@ -83,7 +88,7 @@ export function evaluateShadowStage1(totals: ShadowAggregate['totals']) {
 export function aggregateShadowSummaries(lines: unknown[], options: ShadowAggregateOptions): ShadowAggregate {
   const minDays = options.minDays ?? 7
   const build = options.build ? options.build.slice(0, 7) : null
-  const summaries = { used: 0, duplicatesOrOlder: 0, otherStage: 0, mixedStage: 0, otherBuild: 0 }
+  const summaries = { used: 0, duplicatesOrOlder: 0, otherStage: 0, mixedStage: 0, otherBuild: 0, withoutByModule: 0 }
   const latest = new Map<string, ShadowSummary>()
 
   for (const line of lines) {
@@ -129,8 +134,10 @@ export function aggregateShadowSummaries(lines: unknown[], options: ShadowAggreg
     resolutionFailures,
     organizationsWouldDeny: Math.max(orgsFromEvents.size, ...used.map((summary) => summary.organizationsWouldDeny || 0), 0),
     protectedDecisions: sum('protectedDecisions'),
+    byModule: sumByModule(used),
     overflow: used.some((summary) => summary.overflow),
   }
+  summaries.withoutByModule = used.filter((summary) => !isByModule(summary.byModule)).length
   const summariesIncomplete = events.wouldDeny > sum('wouldDeny') || events.denied > sum('denied') || events.resolutionFailures > sum('resolutionFailures')
 
   const started = used.map((summary) => Date.parse(summary.startedAt)).filter(Number.isFinite)
@@ -165,10 +172,31 @@ export function aggregateShadowSummaries(lines: unknown[], options: ShadowAggreg
   }
 }
 
+function isByModule(value: unknown): value is Record<string, Partial<ShadowModuleCounts>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Soma por área do último resumo de cada instância; só contagens inteiras e não negativas entram. */
+function sumByModule(used: readonly ShadowSummary[]): Record<string, ShadowModuleCounts> {
+  const totals: Record<string, ShadowModuleCounts> = {}
+  for (const summary of used) {
+    if (!isByModule(summary.byModule)) continue
+    for (const [key, counts] of Object.entries(summary.byModule)) {
+      const into = (totals[key] ??= { protected: 0, allowed: 0, wouldDeny: 0, denied: 0 })
+      for (const outcome of ['protected', 'allowed', 'wouldDeny', 'denied'] as const) {
+        const value = Number(counts?.[outcome])
+        if (Number.isInteger(value) && value > 0) into[outcome] += value
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(totals).sort(([a], [b]) => a.localeCompare(b)))
+}
+
 /**
  * Lê uma exportação de logs: uma linha por registro, seja o JSON do evento puro, seja um objeto da Railway
- * com o evento em `message` (com ou sem o prefixo do Nest antes do `{`). Linhas que não são eventos do
- * modo sombra são ignoradas.
+ * com o evento em `message` (com ou sem o prefixo do Nest antes do `{`) ou em `attributes` (log
+ * estruturado, `message` vazia; lista `{key,value}` ou objeto). Linhas que não são eventos do modo sombra
+ * são ignoradas.
  */
 export function parseShadowLogLines(text: string): unknown[] {
   const parsed: unknown[] = []
@@ -177,8 +205,8 @@ export function parseShadowLogLines(text: string): unknown[] {
     const line = raw.replace(/\u001b\[[0-9;]*m/g, '').trim()
     if (!line.includes('commercial.')) continue
     const whole = tryJson(line)
-    const message = whole && typeof (whole as { message?: unknown }).message === 'string' ? (whole as { message: string }).message : null
-    const value = message !== null ? embeddedJson(message) : whole ?? embeddedJson(line)
+    // Lote O (Codex #1347): `railway logs --json` pode trazer o evento como atributos (`message` vazia).
+    const value = whole && typeof whole === 'object' && !Array.isArray(whole) ? logEventFields(whole as Record<string, unknown>) : embeddedJson(line)
     if (isSummary(value) || isEvent(value)) parsed.push(value)
   }
   return parsed

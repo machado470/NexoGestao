@@ -136,6 +136,8 @@ query ($p: String!, $e: String!, $s: String!) {
 | #1342 (`40c26dc`) | `pages` 22:00:29, `api-docker` 22:01:57, `Production Compose validation` 22:03:19, `ci` 22:08:09, todos `success` | web `7add7008…` (22:08:48) e api `c2063c7e…` (22:09:45) em `40c26dc7`, `SUCCESS`, depois do `ci`; `preDeploy` sem migrações pendentes (130 encontradas); `/v1/health` 200, `/v1/health/readiness` `ready` (banco, Prisma e fila ok), `/v1/health/liveness` 200 | sem deploy e sem gatilho, `e84109a` |
 | #1343 (`855a5eb`) | `pages` 22:38:04, `api-docker` 22:39:39, `Production Compose validation` 22:41:16, `ci` 22:47:42, todos `success` | web `eaa4b9a8…` e api `de1f9c48…` (22:49:03) em `855a5eb`, `SUCCESS`, depois do `ci`; `/v1/health`, `/v1/health/readiness` e `/v1/health/liveness` 200; nenhum log do `EnforcementJob` (agendador não registrado, Lote N) | sem deploy e sem gatilho, `e84109a` |
 | #1344 (`d64868f`) | `pages` 23:02:45, `api-docker` 23:04:18, `Production Compose validation` 23:05:40, `ci` 23:10:42, todos `success` | deploys criados às 23:01:58 e mantidos em `WAITING` até o `ci`; web `1a9f6dae…` (23:11:29) e api `2a467996…` (23:12:07) em `d64868f`, `SUCCESS`; `preDeploy` sem migrações pendentes (130 encontradas); `/v1/health`, `/v1/health/readiness` e `/v1/health/liveness` 200; nenhum erro, nenhum log de trava | sem deploy e sem gatilho, `e84109a` |
+| #1345 (`2896573`) | `pages` 02:09:18, `api-docker` 02:11:07, `Production Compose validation` 02:12:22, `ci` 02:19:56, todos `success` | api `ef3118f4…` (02:21:18) e web em `2896573`, `SUCCESS`, depois do `ci`; `/v1/health`, `/v1/health/readiness` e `/v1/health/liveness` 200 | sem deploy e sem gatilho, `e84109a` |
+| #1346 (`2615347`) | `pages` 02:58:31, `api-docker` 02:59:34, `Production Compose validation` 03:01:25, `ci` 03:05:44, todos `success` | deploys criados às 02:57:47; api `61b3c72d…` e web `5bf1b45e…` em `2615347`, `SUCCESS`, depois do `ci`; `/v1/health`, `/v1/health/readiness` e `/v1/health/liveness` 200 | sem deploy e sem gatilho, `e84109a` |
 
 ## 5. O que não fazer
 
@@ -143,3 +145,8 @@ query ($p: String!, $e: String!, $s: String!) {
 - Não religar o deploy automático em produção para "testar".
 - Não disparar deploy manual na homologação para simular o automático: a validação é o merge.
 - Não registrar tokens, URLs de banco ou chaves neste repositório.
+
+## Estágio comercial e deploy de produção (Lote O, 10/12/2026)
+
+Homologação e produção recebem o mesmo código, e o deploy de produção é manual. O estágio comercial pedido no código (`COMMERCIAL_ENFORCEMENT_STAGE_CODE`) **só vale nos ambientes autorizados em código**, conferidos pelo nome e pelo id do ambiente da Railway (`COMMERCIAL_STAGE_ENVIRONMENTS`): `shadow` só na `homologacao`, `enforce` em nenhum. Num deploy de produção de um commit posterior à I-4, a API sobe normalmente com o estágio efetivo `off` e registra no boot `{"event":"commercial.stage","requested":"shadow","effective":"off","environment":"production","blocked":"environment_not_allowed"}`. Levar qualquer estágio à produção exige uma mudança revisada dessa lista, e o teste `commercial-stage-environment.spec.ts` recusa a produção em qualquer estágio. Antes de um deploy manual de produção, conferir nos logs do boot da homologação a linha `commercial.stage` do mesmo commit.
+

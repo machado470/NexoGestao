@@ -388,3 +388,15 @@ PR própria, sem mudança de estágio, de catálogo, de política ou de banco:
 4. `entitlements-impact.mjs --aggregates` e validação de relatório só de agregados.
 5. Rollback `shadow` → `off` e agendador do motor fora do `AppModule`, provados em `commercial-guard-i1.integration.spec.ts`.
 6. Documentação: `NEXO_MODULAR_MODO_SOMBRA.md` §8, `NEXO_MODULAR_ATIVACAO_GRADUAL.md` §11, runbook do O1 §11, política de deploy (#1343 e #1344) e Plano Mestre.
+
+## 18. Lote O (10/12/2026): prontidão da I-4, estágio `off`
+
+PR própria, sem mudança de estágio efetivo, de catálogo, de política ou de banco:
+
+1. `commercial-impact-usage.ts` e `commercial-entitlements.service.ts`: fonte de uso da Governança avançada (ações de usuário executadas), `MODULE_USAGE_PARTIAL`, `lossesUnmeasured` e totais por plano; validador reconcilia e alerta.
+2. `commercial-shadow-recorder.ts` e `commercial-shadow-aggregate.ts`: `byModule` limitado a ids de área; `outcome=protected` no OTEL; soma por instância e `summaries.withoutByModule`.
+3. `commercial-traffic-baseline.ts`, `commercial-log-export.ts` e `commercial-i4-readiness.ts` (novos, puros); scripts `export-logs-sanitize.mjs`, `traffic-baseline.mjs` e `shadow-acceptance-report.mjs --criteria i4`.
+4. `commercial-entitlements.ts`: `COMMERCIAL_ENFORCEMENT_STAGE_CODE`, `COMMERCIAL_STAGE_ENVIRONMENTS` e `effectiveCommercialStage`; linha de boot `commercial.stage` no `CommercialModule`.
+5. Testes: unidade, integração em PostgreSQL (uso de governança), ponta a ponta dos scripts e regressão do estágio sobre o módulo compilado.
+6. Documentação: `NEXO_MODULAR_MODO_SOMBRA.md` §9, `NEXO_MODULAR_ATIVACAO_GRADUAL.md` §12, runbook do O1 §12 (correção do SSH) e §14 (retenção e exportação), política de deploy (#1345, #1346 e estágio por ambiente), evidência da linha de base e Plano Mestre.
+

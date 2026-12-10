@@ -61,6 +61,9 @@ export function deniedCriticalFeatures(features: readonly CriticalFeature[], pro
     .map((feature) => feature.id)
 }
 
+/** Lote O: ações operacionais de Governança avançada executadas por usuários (nunca automáticas). */
+export const GOVERNANCE_USER_ACTION_TYPES = ['RUN_GOVERNANCE_CHECK', 'RECALCULATE_RISK'] as const
+
 /** Tabela contada para um módulo: delegate do Prisma, com filtro opcional. */
 export type UsageSource = { model: string; label: string; where?: Record<string, unknown> }
 
@@ -107,11 +110,33 @@ export const MODULE_USAGE_SOURCES: Readonly<Partial<Record<CommercialModuleId, r
       where: { OR: [{ direction: 'INBOUND' }, { status: { in: ['SENT', 'DELIVERED', 'READ'] } }] },
     },
   ],
+  // Lote O: só ações de usuário. Execuções automáticas (GovernanceRun do motor e do GovernanceRunJob, ações
+  // corretivas criadas pelo motor) nunca contam: se o agendador for ligado, elas existiriam para toda
+  // organização. Toda execução operacional exige um usuário (`requestedByUserId`, origem `dashboard`);
+  // conta só a executada por um usuário.
+  governanca_avancada: [
+    {
+      model: 'operationalActionExecution',
+      label: 'verificações de governança e recálculos de risco executados por usuários',
+      where: { actionType: { in: [...GOVERNANCE_USER_ACTION_TYPES] }, status: 'EXECUTED', executedByUserId: { not: null } },
+    },
+  ],
 }
 
-/** Módulos sem medida confiável de uso, com o motivo (aparecem no relatório como não medidos). */
+/**
+ * Lote O: módulos medidos **em parte**. Contagem acima de zero prova uso; zero não prova ausência de uso,
+ * porque parte do módulo (leituras) não deixa registro. Sem nenhum registro, a perda projetada é
+ * classificada como **sem medida** (`lossesUnmeasured`), nunca como dormente ou sem uso.
+ */
+export const MODULE_USAGE_PARTIAL: Readonly<Partial<Record<CommercialModuleId, string>>> = {
+  governanca_avancada: 'Leituras (painéis de governança, risco e ações corretivas) não deixam registro; só ações de usuário são contadas.',
+}
+
+/**
+ * Módulos sem medida confiável de uso, com o motivo (aparecem no relatório como não medidos). Perda projetada
+ * num deles é **sem medida** (`lossesUnmeasured`): ausência de medida não é ausência de uso.
+ */
 export const MODULE_USAGE_NOT_MEASURED: Readonly<Partial<Record<CommercialModuleId, string>>> = {
   inteligencia_empresarial: 'Telas só de leitura: não criam registros.',
-  governanca_avancada: 'As execuções de governança são criadas pelo agendador para toda organização, não por uso.',
   ecommerce: 'Módulo indisponível.',
 }

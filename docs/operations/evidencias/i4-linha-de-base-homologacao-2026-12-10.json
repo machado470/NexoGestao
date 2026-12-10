@@ -1,0 +1,136 @@
+{
+  "generatedAt": "2026-12-10T03:20:00.000Z",
+  "kind": "nexo.traffic-baseline",
+  "requests": 1078,
+  "firstAt": "2026-12-03T15:15:27.486Z",
+  "lastAt": "2026-12-10T03:12:01.430Z",
+  "spanDays": 6.5,
+  "perDay": {
+    "2026-12-03": 396,
+    "2026-12-04": 195,
+    "2026-12-05": 215,
+    "2026-12-06": 163,
+    "2026-12-07": 10,
+    "2026-12-08": 6,
+    "2026-12-09": 6
+  },
+  "status": {
+    "2xx": 1043,
+    "3xx": 0,
+    "4xx": 34,
+    "5xx": 1
+  },
+  "health": {
+    "count": 87,
+    "p50": 15,
+    "p95": 36,
+    "p99": 73,
+    "max": 73
+  },
+  "overall": {
+    "count": 991,
+    "p50": 14,
+    "p95": 42,
+    "p99": 91,
+    "max": 398
+  },
+  "byArea": {
+    "comercial_crm": {
+      "count": 22,
+      "p50": 18,
+      "p95": 63,
+      "p99": 78,
+      "max": 78
+    },
+    "compras_fornecedores": {
+      "count": 2,
+      "p50": 7,
+      "p95": 7,
+      "p99": 7,
+      "max": 7
+    },
+    "core": {
+      "count": 660,
+      "p50": 13,
+      "p95": 34,
+      "p99": 93,
+      "max": 338
+    },
+    "estoque_produtos": {
+      "count": 29,
+      "p50": 12,
+      "p95": 23,
+      "p99": 34,
+      "max": 34
+    },
+    "financeiro": {
+      "count": 70,
+      "p50": 24,
+      "p95": 78,
+      "p99": 97,
+      "max": 97
+    },
+    "gestao_equipe": {
+      "count": 1,
+      "p50": 28,
+      "p95": 28,
+      "p99": 28,
+      "max": 28
+    },
+    "gestao_servicos": {
+      "count": 193,
+      "p50": 16,
+      "p95": 46,
+      "p99": 91,
+      "max": 398
+    },
+    "inteligencia_empresarial": {
+      "count": 1,
+      "p50": 15,
+      "p95": 15,
+      "p99": 15,
+      "max": 15
+    },
+    "unclassified": {
+      "count": 2,
+      "p50": 2,
+      "p95": 11,
+      "p99": 11,
+      "max": 11
+    },
+    "vendas_pdv": {
+      "count": 8,
+      "p50": 14,
+      "p95": 20,
+      "p99": 20,
+      "max": 20
+    },
+    "whatsapp": {
+      "count": 3,
+      "p50": 16,
+      "p95": 37,
+      "p99": 37,
+      "max": 37
+    }
+  },
+  "guarded": {
+    "count": 329,
+    "p50": 16,
+    "p95": 58,
+    "p99": 87,
+    "max": 398
+  },
+  "successByArea": {
+    "comercial_crm": 21,
+    "compras_fornecedores": 2,
+    "core": 634,
+    "estoque_produtos": 29,
+    "financeiro": 70,
+    "gestao_equipe": 1,
+    "gestao_servicos": 188,
+    "inteligencia_empresarial": 1,
+    "vendas_pdv": 8,
+    "whatsapp": 3
+  },
+  "source": "homologação, serviço api, logs http_request de 44 deploys (03/12 15:15 a 10/12 03:12 UTC), via exportação segura do Lote O; estágio off"
+}

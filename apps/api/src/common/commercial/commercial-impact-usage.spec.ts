@@ -5,7 +5,9 @@ import { getCommercialCatalog } from './commercial-catalog'
 import { CommercialEntitlementsService, IMPACT_MAX_PAGE } from './commercial-entitlements.service'
 import {
   CRITICAL_FEATURES,
+  GOVERNANCE_USER_ACTION_TYPES,
   MODULE_USAGE_NOT_MEASURED,
+  MODULE_USAGE_PARTIAL,
   MODULE_USAGE_SOURCES,
   USAGE_WINDOW_DAYS,
   criticalFeatures,
@@ -221,5 +223,76 @@ describe('R6 no relatório de impacto', () => {
     expect(summary.usage).toMatchObject({ tenantsLosingUsedModules: n, lossesInUseByModule: { financeiro: n } })
     expect(summary.featureAccess).toMatchObject({ tenantsWithDeniedFeatures: n, byPlan: { FREE: { tenants: n } } })
     expect(JSON.stringify(summary)).not.toMatch(/org-0/)
+  })
+})
+
+describe('Lote O: uso da Governança avançada', () => {
+  it('fonte: só ações de usuário executadas (verificação de governança, recálculo de risco); execuções automáticas ficam fora', () => {
+    expect(MODULE_USAGE_SOURCES.governanca_avancada).toEqual([
+      expect.objectContaining({
+        model: 'operationalActionExecution',
+        where: { actionType: { in: ['RUN_GOVERNANCE_CHECK', 'RECALCULATE_RISK'] }, status: 'EXECUTED', executedByUserId: { not: null } },
+      }),
+    ])
+    expect([...GOVERNANCE_USER_ACTION_TYPES]).toEqual(['RUN_GOVERNANCE_CHECK', 'RECALCULATE_RISK'])
+    // GovernanceRun e CorrectiveAction são escritos pelo motor automático: nunca contam como uso.
+    const models = Object.values(MODULE_USAGE_SOURCES).flatMap((sources) => (sources ?? []).map((s) => s.model))
+    expect(models).not.toContain('governanceRun')
+    expect(models).not.toContain('correctiveAction')
+    expect(MODULE_USAGE_NOT_MEASURED).not.toHaveProperty('governanca_avancada')
+    expect(Object.keys(MODULE_USAGE_PARTIAL)).toEqual(['governanca_avancada'])
+  })
+
+  it('PRO com ações de governança: perda em uso, não sem medida', async () => {
+    const { service, prisma } = build({ a: 'PRO' }, { a: { operationalActionExecution: 2 } })
+    const impact = await service.projectionImpact({ usage: true }, NOW)
+    const a = impact.tenants[0]
+    expect(a.projectedLosses).toEqual(['governanca_avancada'])
+    expect(a.usage!.governanca_avancada).toBe(2)
+    expect(a.lossesInUse).toEqual(['governanca_avancada'])
+    expect(a.lossesUnmeasured).toEqual([])
+    expect(prisma.operationalActionExecution.groupBy.mock.calls[0][0].where).toMatchObject({
+      actionType: { in: ['RUN_GOVERNANCE_CHECK', 'RECALCULATE_RISK'] },
+      status: 'EXECUTED',
+      executedByUserId: { not: null },
+    })
+  })
+
+  it('PRO sem nenhum registro: perda sem medida (leituras não deixam registro), nunca dormente nem sem uso', async () => {
+    const impact = await build({ a: 'PRO' }).service.projectionImpact({ usage: true }, NOW)
+    const a = impact.tenants[0]
+    expect(a.lossesInUse).toEqual([])
+    expect(a.lossesInDormantUse).toEqual([])
+    expect(a.lossesUnmeasured).toEqual(['governanca_avancada'])
+    expect(impact.usage).toMatchObject({
+      tenantsLosingUsedModules: 0,
+      tenantsLosingDormantModules: 0,
+      tenantsLosingUnmeasuredModules: 1,
+      lossesUnmeasuredByModule: { governanca_avancada: 1 },
+      byPlan: { PRO: { tenantsLosingUnmeasuredModules: 1, lossesUnmeasuredByModule: { governanca_avancada: 1 } } },
+    })
+    expect(impact.usage!.partiallyMeasured).toEqual([{ module: 'governanca_avancada', reason: MODULE_USAGE_PARTIAL.governanca_avancada }])
+  })
+
+  it('PRO com ação antiga (fora da janela): dormente, não sem medida', async () => {
+    const before = new Date('2026-03-01T00:00:00Z')
+    const impact = await build({ a: 'PRO' }, {}, { a: { operationalActionExecution: before } }).service.projectionImpact({ usage: true }, NOW)
+    expect(impact.tenants[0]).toMatchObject({ lossesInUse: [], lossesInDormantUse: ['governanca_avancada'], lossesUnmeasured: [] })
+  })
+
+  it('FREE: módulos sem medida (inteligência, e-commerce) aparecem como perdas sem medida', async () => {
+    const impact = await build({ a: 'FREE' }).service.projectionImpact({ usage: true }, NOW)
+    const unmeasured = impact.tenants[0].lossesUnmeasured!
+    for (const module of Object.keys(MODULE_USAGE_NOT_MEASURED)) {
+      if (impact.tenants[0].projectedLosses.includes(module as any)) expect(unmeasured).toContain(module)
+    }
+    expect(unmeasured).toContain('governanca_avancada')
+  })
+
+  it('resumo entre páginas: soma as perdas sem medida', async () => {
+    const n = IMPACT_MAX_PAGE + 2
+    const plans = Object.fromEntries(Array.from({ length: n }, (_, i) => [`org-${String(i).padStart(5, '0')}`, 'PRO']))
+    const summary = await build(plans).service.projectionImpactSummary(NOW, { usage: true })
+    expect(summary.usage).toMatchObject({ tenantsLosingUnmeasuredModules: n, lossesUnmeasuredByModule: { governanca_avancada: n } })
   })
 })

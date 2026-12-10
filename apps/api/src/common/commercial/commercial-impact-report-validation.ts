@@ -87,9 +87,12 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
       if (!Array.isArray(losses)) return void check(false, `tenants[${i}]: projectedLosses inválido`)
       check(new Set(losses).size === losses.length, `tenants[${i}]: projectedLosses com módulo repetido`)
       for (const id of losses) check(moduleIds.has(String(id)), `tenants[${i}]: módulo desconhecido em projectedLosses: ${id}`)
-      for (const key of ['lossesInUse', 'lossesInDormantUse'] as const) {
+      for (const key of ['lossesInUse', 'lossesInDormantUse', 'lossesUnmeasured'] as const) {
         for (const id of (tenant?.[key] ?? []) as unknown[]) check(losses.includes(id), `tenants[${i}]: ${key} inclui ${id} fora de projectedLosses`)
       }
+      // Lote O: uma perda é em uso, dormente ou sem medida, nunca duas coisas ao mesmo tempo.
+      const classified = ['lossesInUse', 'lossesInDormantUse', 'lossesUnmeasured'].flatMap((key) => (tenant?.[key] ?? []) as unknown[])
+      check(new Set(classified).size === classified.length, `tenants[${i}]: perda classificada em mais de uma categoria de uso`)
       const into = (derived[plan] ??= { tenants: 0, withLosses: 0, lossesByModule: {} })
       into.tenants += 1
       if (losses.length) {
@@ -155,9 +158,11 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
     const usagePlans = (usage.byPlan ?? {}) as Record<string, Record<string, any>>
     check(usagePlans && typeof usagePlans === 'object' && !Array.isArray(usagePlans), 'usage.byPlan inválido')
     for (const [code, plan] of Object.entries(usagePlans)) {
-      check(isCount(plan?.tenantsLosingUsedModules ?? 0) && isCount(plan?.tenantsLosingDormantModules ?? 0), `usage.byPlan.${code}: contagens devem ser inteiros não negativos`)
+      check(isCount(plan?.tenantsLosingUsedModules ?? 0) && isCount(plan?.tenantsLosingDormantModules ?? 0) && isCount(plan?.tenantsLosingUnmeasuredModules ?? 0), `usage.byPlan.${code}: contagens devem ser inteiros não negativos`)
       check(code in byPlan, `usage.byPlan.${code} sem plano correspondente em byPlan`)
-      check((plan?.tenantsLosingUsedModules ?? 0) <= (byPlan[code]?.withLosses ?? 0), `usage.byPlan.${code}: tenantsLosingUsedModules maior que withLosses`)
+      for (const key of ['tenantsLosingUsedModules', 'tenantsLosingUnmeasuredModules'] as const) {
+        check((plan?.[key] ?? 0) <= (byPlan[code]?.withLosses ?? 0), `usage.byPlan.${code}: ${key} maior que withLosses`)
+      }
       for (const [id, count] of Object.entries((plan?.lossesInUseByModule ?? {}) as Counts)) {
         check(count <= (byPlan[code]?.lossesByModule?.[id] ?? 0), `usage.byPlan.${code}.lossesInUseByModule.${id} maior que byPlan.${code}.lossesByModule.${id}`)
       }
@@ -167,7 +172,15 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
       check(Number.isInteger(usage[key]) && usage[key] >= 0, `usage.${key} inválido`)
       check(usage[key] === parts.reduce((t, p) => t + (p?.[key] ?? 0), 0), `usage.${key} difere da soma por plano`)
     }
-    for (const key of ['lossesInUseByModule', 'lossesInDormantUseByModule'] as const) {
+    // Lote O: perdas sem medida. Ausente = relatório anterior ao Lote O (alerta abaixo).
+    if (usage.tenantsLosingUnmeasuredModules !== undefined) {
+      const key = 'tenantsLosingUnmeasuredModules'
+      check(Number.isInteger(usage[key]) && usage[key] >= 0 && usage[key] <= (r.tenantsWithProjectedLosses ?? 0), `usage.${key} inválido`)
+      check(usage[key] === parts.reduce((t, p) => t + (p?.[key] ?? 0), 0), `usage.${key} difere da soma por plano`)
+    } else {
+      warnings.push('relatório sem perdas sem medida (build anterior ao Lote O): perdas em módulos não medidos não estão separadas')
+    }
+    for (const key of ['lossesInUseByModule', 'lossesInDormantUseByModule', 'lossesUnmeasuredByModule'] as const) {
       reconcileCounts(`usage.${key}`, usage[key], parts.map((p) => p?.[key]), lossesByModule)
     }
     check(usage.tenantsLosingUsedModules <= (r.tenantsWithProjectedLosses ?? 0), 'usage.tenantsLosingUsedModules maior que organizações com perdas')
@@ -178,6 +191,11 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
     }
     const losingUsed = Math.max(Number(usage.tenantsLosingUsedModules) || 0, parts.reduce((t, p) => t + (p?.tenantsLosingUsedModules ?? 0), 0))
     if (losingUsed > 0) warnings.push(`${losingUsed} organização(ões) perderiam módulos em uso: decisão D4 antes de qualquer restrição`)
+    const unmeasured = Number(usage.tenantsLosingUnmeasuredModules) || 0
+    if (unmeasured > 0) {
+      const modules = Object.keys((usage.lossesUnmeasuredByModule ?? {}) as Counts).sort().join(', ')
+      warnings.push(`${unmeasured} organização(ões) perderiam módulos sem medida de uso (${modules}): uso desconhecido, não ausente; exige verificação antes de qualquer restrição`)
+    }
   }
   if (r.featureAccess) {
     const access = r.featureAccess

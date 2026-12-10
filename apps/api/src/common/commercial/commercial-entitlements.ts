@@ -54,11 +54,51 @@ export const COMMERCIAL_ENTITLEMENT_POLICIES = {
 export type CommercialEnforcementStage = 'off' | 'shadow' | 'enforce'
 
 /**
- * Estágio global da ativação. `off` até a validação do O1 e a autorização do proprietário.
+ * Estágio global **pedido** no código. `off` até a validação do O1 e a autorização do proprietário.
  * Ordem prevista: `off` → `shadow` (só registra) → `enforce` (só para `MODULAR_ENFORCED`).
  * Rollback global: voltar a `off`. Rollback de uma organização: política `LEGACY_FULL_ACCESS`.
+ *
+ * Lote O: o estágio que vale (`COMMERCIAL_ENFORCEMENT_STAGE`) é este **filtrado pelo ambiente**
+ * (`effectiveCommercialStage`). Como homologação e produção recebem o mesmo código, mudar esta constante
+ * para `shadow` (I-4) sem o filtro levaria a sombra à produção no próximo deploy manual.
  */
-export const COMMERCIAL_ENFORCEMENT_STAGE: CommercialEnforcementStage = 'off'
+export const COMMERCIAL_ENFORCEMENT_STAGE_CODE: CommercialEnforcementStage = 'off'
+
+/**
+ * Lote O — onde cada estágio diferente de `off` pode valer: ambiente da Railway identificado pelo **nome e
+ * pelo id** (`RAILWAY_ENVIRONMENT_NAME` e `RAILWAY_ENVIRONMENT_ID`, fornecidos pela própria Railway). Fora
+ * da lista (produção, ambiente desconhecido, máquina local, CI), o estágio efetivo é `off`, qualquer que
+ * seja o pedido. Ampliar a lista é mudança de código revisada em PR; o teste
+ * `commercial-stage-environment.spec.ts` recusa a produção em qualquer estágio.
+ */
+export const COMMERCIAL_STAGE_ENVIRONMENTS: Readonly<Record<Exclude<CommercialEnforcementStage, 'off'>, ReadonlyArray<{ name: string; id: string }>>> = {
+  shadow: [{ name: 'homologacao', id: '0fc45621-e49d-412b-a292-100c4f5f4985' }],
+  enforce: [],
+}
+
+export type EffectiveCommercialStage = {
+  requested: CommercialEnforcementStage
+  stage: CommercialEnforcementStage
+  environment: string | null
+  /** Motivo do bloqueio quando o pedido não vale neste ambiente; `null` quando vale (ou é `off`). */
+  blocked: null | 'environment_not_allowed' | 'environment_unknown'
+}
+
+/** Estágio efetivo para o ambiente. Puro: recebe o ambiente, nunca lê variável de estágio. */
+export function effectiveCommercialStage(requested: CommercialEnforcementStage, env: Record<string, string | undefined>): EffectiveCommercialStage {
+  const name = String(env.RAILWAY_ENVIRONMENT_NAME ?? '').trim()
+  const id = String(env.RAILWAY_ENVIRONMENT_ID ?? '').trim()
+  const environment = name || null
+  if (requested === 'off') return { requested, stage: 'off', environment, blocked: null }
+  if (!name || !id) return { requested, stage: 'off', environment, blocked: 'environment_unknown' }
+  const allowed = (COMMERCIAL_STAGE_ENVIRONMENTS[requested] ?? []).some((entry) => entry.name === name && entry.id === id)
+  return allowed ? { requested, stage: requested, environment, blocked: null } : { requested, stage: 'off', environment, blocked: 'environment_not_allowed' }
+}
+
+export const COMMERCIAL_STAGE_RESOLUTION: EffectiveCommercialStage = effectiveCommercialStage(COMMERCIAL_ENFORCEMENT_STAGE_CODE, process.env)
+
+/** Estágio que vale neste processo: o pedido no código, filtrado pelo ambiente (ver acima). */
+export const COMMERCIAL_ENFORCEMENT_STAGE: CommercialEnforcementStage = COMMERCIAL_STAGE_RESOLUTION.stage
 
 /**
  * Só para testes: o estágio vem da constante versionada, nunca de variável de ambiente. Nenhum módulo o
