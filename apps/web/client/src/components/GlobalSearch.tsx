@@ -34,9 +34,11 @@ function getResultIcon(type: SearchResult["type"]) {
 
 export function GlobalSearch({
   compact = false,
+  keyboardShortcut = false,
   onNavigate,
 }: {
   compact?: boolean;
+  keyboardShortcut?: boolean;
   onNavigate?: () => void;
 }) {
   const { isAuthenticated, isInitializing, role } = useAuth();
@@ -47,6 +49,23 @@ export function GlobalSearch({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const shortcutEnabled = keyboardShortcut && !compact && canQuery;
+
+  useEffect(() => {
+    if (!shortcutEnabled) return;
+    function handleShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      // Do not steal focus from a modal/dialog or a hidden search input.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]') ||
+          !inputRef.current || inputRef.current.getClientRects().length === 0) return;
+      event.preventDefault();
+      inputRef.current.focus();
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [shortcutEnabled]);
 
   const globalSearchQuery = trpc.globalSearch.search.useQuery(
     {
@@ -143,8 +162,13 @@ export function GlobalSearch({
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-[var(--modal-section-muted)]" />
 
         <input
+          ref={inputRef}
           type="text"
           aria-label="Busca global"
+          aria-keyshortcuts={shortcutEnabled ? "Control+K Meta+K" : undefined}
+          onKeyDown={event => {
+            if (event.key === "Escape" && isOpen) setIsOpen(false);
+          }}
           placeholder={
             canQuery
               ? compact
@@ -159,8 +183,12 @@ export function GlobalSearch({
             setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}
-          className="h-full min-w-0 w-full bg-transparent py-2 pl-9 pr-9 text-base text-[var(--app-overlay-text)] placeholder:text-[var(--modal-section-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className={`h-full min-w-0 w-full bg-transparent py-2 pl-9 ${shortcutEnabled && !query ? "pr-16" : "pr-9"} text-base text-[var(--app-overlay-text)] placeholder:text-[var(--modal-section-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
         />
+
+        {shortcutEnabled && !query ? (
+          <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-[var(--field-border)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">Ctrl K</kbd>
+        ) : null}
 
         {query ? (
           <button
