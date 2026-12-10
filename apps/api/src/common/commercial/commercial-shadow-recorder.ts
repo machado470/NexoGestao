@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import { metrics } from '@opentelemetry/api'
 import type { CommercialAccessDecision } from './commercial-access-decision'
+import { COMMERCIAL_ENFORCEMENT_STAGE, type CommercialEnforcementStage } from './commercial-entitlements'
 
 /**
  * MOD-03b — registro do modo sombra. Cada decisão que **recusaria** (`would_deny`) vira:
@@ -20,12 +21,22 @@ import type { CommercialAccessDecision } from './commercial-access-decision'
  * pública na Railway. Por isso o registrador também publica no log um **resumo agregado**
  * (`commercial.shadow.summary`) a cada `SHADOW_SUMMARY_EVERY` decisões, com um id da instância: o relatório
  * de aceite soma o último resumo de cada instância. Também no encerramento, mas só onde os ganchos de
- * encerramento do Nest estão ligados (`app.close()`; o `main.ts` não chama `enableShutdownHooks`): num
- * reinício, até `SHADOW_SUMMARY_EVERY - 1` decisões da instância podem ficar fora do relatório, o que não
- * muda a taxa de recusa projetada. Conta ainda as decisões de
- * organizações protegidas (legado ou política desconhecida), que provam a guarda ativa na etapa 1 do
- * roteiro, em que o registro de recusas deve ficar vazio. Em `off` nada disso acontece: a guarda e as
- * portas nem chamam o registrador.
+ * encerramento do Nest estão ligados (`app.close()`; o `main.ts` não chama `enableShutdownHooks`). Conta
+ * ainda as decisões de organizações protegidas (legado ou política desconhecida), que provam a guarda ativa
+ * na etapa 1 do roteiro, em que o registro de recusas deve ficar vazio. Em `off` nada disso acontece: a
+ * guarda e as portas nem chamam o registrador.
+ *
+ * Lote N (validação final antes da I-4):
+ * - `resolution_unavailable` (direitos ausentes sem exceção) conta como **falha de resolução**, igual à
+ *   exceção: antes era descartada em silêncio e o aceite podia aprovar sem ver a falha.
+ * - Reinícios e réplicas: o resumo leva `stage`, `build`, `startedAt`, `at` e `seq` (crescente por
+ *   instância), e é emitido **na hora** no primeiro evento crítico de cada tipo (primeira falha, primeira
+ *   recusa real, primeira recusa projetada, primeiro estouro de chaves). Assim o último resumo de uma
+ *   instância nunca esconde um evento crítico, mesmo que ela reinicie logo depois. Decisões entre o último
+ *   resumo e um reinício ainda podem faltar no resumo; por isso o agregador
+ *   (`aggregateShadowSummaries`) também conta os eventos individuais (`would_deny`, `deny`,
+ *   `resolution_failed`, um por linha de log) e usa o maior valor. Faltar decisão avaliada só reduz o
+ *   denominador: a taxa sai **maior**, nunca menor (conclusão conservadora).
  */
 export const SHADOW_KEY_LIMIT = 1000
 export const SHADOW_OVERFLOW_KEY = 'overflow'
@@ -39,7 +50,14 @@ export type ShadowRecordInput = {
   method: string
   path: string
   decision: CommercialAccessDecision
+  /** Estágio de quem chamou (guarda HTTP ou porta assíncrona); vai no resumo para não misturar etapas. */
+  stage?: CommercialEnforcementStage
 }
+
+export const SHADOW_RESOLUTION_FAILED_EVENT = 'commercial.shadow.resolution_failed'
+export const SHADOW_ENFORCE_DENY_EVENT = 'commercial.enforce.deny'
+
+export type ShadowSummaryReason = 'periodic' | 'critical' | 'shutdown'
 
 export type ShadowSnapshot = {
   evaluated: number
@@ -69,9 +87,20 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
   private readonly orgsWouldDeny = new Set<string>()
   private protectedDecisions = 0
   private readonly instanceId = randomUUID().slice(0, 8)
+  private readonly startedAt = new Date().toISOString()
+  private readonly build = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? null
+  private readonly stages = new Set<CommercialEnforcementStage>()
+  private readonly criticalSeen = new Set<string>()
+  private seq = 0
+  /** Decisões e falhas contadas desde o último resumo emitido (qualquer motivo). */
+  private sinceSummary = 0
 
   record(input: ShadowRecordInput) {
-    if (this.count(input)) this.maybeSummarize()
+    if (input.stage) this.stages.add(input.stage)
+    if (!this.count(input)) return
+    this.sinceSummary += 1
+    if (this.flushCritical()) return
+    this.maybeSummarize()
   }
 
   /** Conta a decisão; devolve se ela entra no resumo (avaliada ou protegida). */
@@ -79,6 +108,10 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     const { decision } = input
     if (decision.mode === 'not_applicable') return false
     if (decision.mode === 'off') {
+      if (decision.reason === 'resolution_unavailable') {
+        this.countResolutionFailure({ orgId: input.orgId, method: input.method, path: input.path, error: 'unavailable', stage: input.stage })
+        return true
+      }
       if (decision.reason !== 'legacy_protected' && decision.reason !== 'unknown_policy') return false
       this.protectedDecisions += 1
       return true
@@ -97,24 +130,34 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
     this.bump(`${decision.outcome}|${module}|${input.method.toUpperCase()} ${input.path}|${role}`)
     this.logger.warn(
       JSON.stringify({
-        event: decision.outcome === 'deny' ? 'commercial.enforce.deny' : SHADOW_LOG_EVENT,
+        event: decision.outcome === 'deny' ? SHADOW_ENFORCE_DENY_EVENT : SHADOW_LOG_EVENT,
         orgId: input.orgId,
         role,
         route: `${input.method.toUpperCase()} ${input.path}`,
         area: decision.area,
         missing: decision.missing,
         mode: decision.mode,
+        instance: this.instanceId,
+        stage: input.stage,
       }),
     )
     return true
   }
 
   /** Falha ao resolver direitos: a requisição segue (falha segura) e a falha é contada. */
-  recordResolutionFailure(input: { orgId: string; method: string; path: string; error: unknown }) {
+  recordResolutionFailure(input: { orgId: string; method: string; path: string; error: unknown; stage?: CommercialEnforcementStage }) {
+    if (input.stage) this.stages.add(input.stage)
+    const name = input.error instanceof Error ? input.error.name : typeof input.error
+    this.countResolutionFailure({ ...input, error: name })
+    this.sinceSummary += 1
+    if (!this.flushCritical()) this.maybeSummarize()
+  }
+
+  /** Exceção ao resolver (`error` = nome do erro) ou direitos ausentes (`error` = `unavailable`). */
+  private countResolutionFailure(input: { orgId: string; method: string; path: string; error: string; stage?: CommercialEnforcementStage }) {
     this.resolutionFailures += 1
     this.counter.add(1, { outcome: 'resolution_failed', module: 'unknown', role: 'UNKNOWN' })
-    const name = input.error instanceof Error ? input.error.name : typeof input.error
-    this.logger.error(JSON.stringify({ event: 'commercial.shadow.resolution_failed', orgId: input.orgId, route: `${input.method.toUpperCase()} ${input.path}`, error: name }))
+    this.logger.error(JSON.stringify({ event: SHADOW_RESOLUTION_FAILED_EVENT, orgId: input.orgId, route: `${input.method.toUpperCase()} ${input.path}`, error: input.error, instance: this.instanceId, stage: input.stage }))
   }
 
   snapshot(): ShadowSnapshot {
@@ -131,13 +174,20 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
   }
 
   /** Resumo agregado no log (sem organização, rota ou papel): base do relatório de aceite entre réplicas. */
-  summary() {
+  summary(reason: ShadowSummaryReason = 'periodic'): ShadowSummary {
     const snapshot = this.snapshot()
     const { byKey, ...counts } = snapshot
     const acceptance = evaluateShadowAcceptance(snapshot)
+    this.seq += 1
     return {
       event: SHADOW_SUMMARY_EVENT,
       instance: this.instanceId,
+      stage: this.stageLabel(),
+      build: this.build,
+      startedAt: this.startedAt,
+      at: new Date().toISOString(),
+      seq: this.seq,
+      reason,
       ...counts,
       keys: Object.keys(byKey).length,
       overflow: Boolean(byKey[SHADOW_OVERFLOW_KEY]),
@@ -149,17 +199,58 @@ export class CommercialShadowRecorder implements OnApplicationShutdown {
 
   /** Só com os ganchos de encerramento do Nest ligados (`app.close()`, testes); ver o comentário da classe. */
   onApplicationShutdown() {
-    if (this.evaluated + this.protectedDecisions + this.resolutionFailures > 0) this.logger.log(JSON.stringify(this.summary()))
+    if (this.evaluated + this.protectedDecisions + this.resolutionFailures > 0) this.emit('shutdown')
+  }
+
+  private stageLabel(): CommercialEnforcementStage | 'mixed' {
+    if (this.stages.size > 1) return 'mixed'
+    return [...this.stages][0] ?? COMMERCIAL_ENFORCEMENT_STAGE
+  }
+
+  private emit(reason: ShadowSummaryReason) {
+    this.sinceSummary = 0
+    this.logger.log(JSON.stringify(this.summary(reason)))
+  }
+
+  /** Primeiro evento crítico de cada tipo: resumo imediato, para o último resumo nunca o esconder. */
+  private flushCritical(): boolean {
+    const critical: Array<[string, boolean]> = [
+      ['resolution', this.resolutionFailures > 0],
+      ['deny', this.denied > 0],
+      ['would_deny', this.wouldDeny > 0],
+      ['overflow', this.byKey.has(SHADOW_OVERFLOW_KEY)],
+    ]
+    const fresh = critical.filter(([kind, hit]) => hit && !this.criticalSeen.has(kind))
+    if (!fresh.length) return false
+    for (const [kind] of fresh) this.criticalSeen.add(kind)
+    this.emit('critical')
+    return true
   }
 
   private maybeSummarize() {
-    if ((this.evaluated + this.protectedDecisions) % SHADOW_SUMMARY_EVERY === 0) this.logger.log(JSON.stringify(this.summary()))
+    if (this.sinceSummary >= SHADOW_SUMMARY_EVERY) this.emit('periodic')
   }
 
   private bump(key: string) {
     const target = this.byKey.has(key) || this.byKey.size < SHADOW_KEY_LIMIT ? key : SHADOW_OVERFLOW_KEY
     this.byKey.set(target, (this.byKey.get(target) ?? 0) + 1)
   }
+}
+
+export type ShadowSummary = Omit<ShadowSnapshot, 'byKey'> & {
+  event: typeof SHADOW_SUMMARY_EVENT
+  instance: string
+  stage: CommercialEnforcementStage | 'mixed'
+  build: string | null
+  startedAt: string
+  at: string
+  seq: number
+  reason: ShadowSummaryReason
+  keys: number
+  overflow: boolean
+  wouldDenyRate: number
+  accepted: boolean
+  failures: string[]
 }
 
 /**

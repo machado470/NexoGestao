@@ -28,6 +28,11 @@ const ENFORCEMENT_LOCK_MAX_WAIT_MS = 10_000
 
 export type EnforcementRunOutcome = 'executed' | 'skipped_locked'
 
+/** Lote N: linha estruturada por execução, para provar nos logs que o motor rodou e soltou a trava. */
+export const ENFORCEMENT_RUN_LOG_EVENT = 'governance.enforcement.run'
+
+type EnforcementRunStats = { organizations: number; processed: number; skippedDebounce: number; skippedCommercial: number }
+
 function envInt(name: string, fallback: number): number {
   const raw = (process.env[name] ?? '').trim()
   const n = Number(raw)
@@ -56,11 +61,18 @@ export class EnforcementJob {
   ) {}
 
   async run(): Promise<EnforcementRunOutcome> {
-    const outcome = await this.withRunLock(() => this.runLocked())
-    if (outcome === 'skipped_locked') {
-      console.log('[EnforcementJob] Execução ignorada: lock já está em uso.')
+    const startedAt = Date.now()
+    const stats: EnforcementRunStats = { organizations: 0, processed: 0, skippedDebounce: 0, skippedCommercial: 0 }
+    let outcome: EnforcementRunOutcome | 'failed' = 'failed'
+    try {
+      outcome = await this.withRunLock(() => this.runLocked(stats))
+      if (outcome === 'skipped_locked') {
+        console.log('[EnforcementJob] Execução ignorada: lock já está em uso.')
+      }
+      return outcome
+    } finally {
+      console.log(JSON.stringify({ event: ENFORCEMENT_RUN_LOG_EVENT, outcome, ...stats, durationMs: Date.now() - startedAt }))
     }
-    return outcome
   }
 
   /**
@@ -93,7 +105,7 @@ export class EnforcementJob {
     }
   }
 
-  private async runLocked(): Promise<void> {
+  private async runLocked(stats: EnforcementRunStats): Promise<void> {
     const lockHoldMs = envInt('ENFORCEMENT_LOCK_HOLD_MS', 0)
     if (lockHoldMs > 0) {
       console.log(`[EnforcementJob] lock hold ${lockHoldMs}ms (teste)`)
@@ -106,6 +118,7 @@ export class EnforcementJob {
     const orgs = await this.prisma.organization.findMany({
       select: { id: true },
     })
+    stats.organizations = orgs.length
 
     for (const org of orgs) {
       const recent = await this.prisma.governanceRun.findFirst({
@@ -121,6 +134,7 @@ export class EnforcementJob {
         console.log(
           `[EnforcementJob] Org ${org.id}: ignorado (debounce ${debounceSeconds}s). lastStartedAt=${recent.startedAt.toISOString()}`,
         )
+        stats.skippedDebounce += 1
         continue
       }
 
@@ -130,6 +144,7 @@ export class EnforcementJob {
       const admission = await admitOrProceed(this.commercialGate, 'governanca.enforcement_run', org.id)
       if (!admission.proceed) {
         console.log(`[EnforcementJob] Org ${org.id}: ignorado (módulo governanca_avancada não contratado).`)
+        stats.skippedCommercial += 1
         continue
       }
 
@@ -167,6 +182,7 @@ export class EnforcementJob {
         suspendedCount: engineResult.suspendedCount,
         openCorrectivesCount,
       })
+      stats.processed += 1
     }
   }
 }

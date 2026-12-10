@@ -195,8 +195,11 @@ export function validateImpactReport(report: unknown, catalog: CommercialCatalog
   }
   if (r.demo) {
     check(isCount(r.demo.organizations) && isCount(r.demo.reusable) && r.demo.reusable <= r.demo.organizations, 'demo: contagens inválidas')
-    check(Array.isArray(r.demo.items) && r.demo.items.length === r.demo.organizations, 'demo: items difere de organizations')
+    // Lote N: `--aggregates` tira a lista de ids depois da validação do relatório inteiro.
+    if (r.aggregatesOnly !== true) check(Array.isArray(r.demo.items) && r.demo.items.length === r.demo.organizations, 'demo: items difere de organizations')
+    else check(r.demo.items === undefined, 'demo: relatório só de agregados não pode ter items')
   }
+  if (r.aggregatesOnly === true) check(r.tenants === undefined, 'relatório só de agregados não pode ter tenants')
   // Com `--tenants`, o resumo é recalculado a partir da lista: o detalhe por organização não pode contradizer os totais.
   if (r.tenants !== undefined) {
     check(Array.isArray(r.tenants), 'tenants deve ser uma lista')

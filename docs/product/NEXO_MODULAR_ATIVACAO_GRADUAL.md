@@ -168,3 +168,18 @@ A ordem segura é web, BFF e API, mas qualquer uma, sozinha, já deixa o cliente
 | Clientes | Estágio `off`, interruptores do web desligados, todos em `LEGACY_FULL_ACCESS`. |
 
 **A I-4 não foi iniciada.** Lista de verificação em `NEXO_MODULAR_MODO_SOMBRA.md` §7.4: O1 validado na homologação, autorização específica do proprietário, PR #1343 em `main` e na homologação, coerência das etapas e rollback ensaiado.
+
+## 11. Lote N (09/12/2026): validação final antes da I-4, estágio `off`
+
+| Item | Situação |
+|---|---|
+| `main` e homologação | `d64868f` (merge do #1344): quatro workflows `success`, deploy automático depois do `ci` (api e web `SUCCESS`), sem migração pendente, `health`, `readiness` e `liveness` 200. Produção continua em `e84109a`. |
+| Integração PostgreSQL completa sobre a `main` | `d64868f` sem alterações: 48 suítes e 324 testes aprovados (10 suítes e 20 testes pulados por exigirem infraestrutura externa). Com o Lote N: ver o relatório da PR. |
+| Trava do motor de governança na homologação | Nenhum erro e nenhuma execução pulada desde `855a5eb`. **Achado:** o agendador do motor não está registrado em nenhum módulo; o motor não roda sozinho (`NEXO_MODULAR_MODO_SOMBRA.md` §8.5). Validação positiva na homologação depende de ligar o agendador, decisão do proprietário. O job passou a registrar uma linha por execução. |
+| `resolution_unavailable` | Passa a contar como falha de resolução (antes era descartado em silêncio); reprova o aceite (§8.1 do modo sombra). |
+| Reinícios e réplicas | Resumo crítico imediato, `stage`/`build`/`startedAt`/`seq` no resumo, agregador conservador e script `shadow-acceptance-report.mjs` (§8.2 e §8.3 do modo sombra). |
+| Rollback | Provado em PostgreSQL real (`shadow` → `off`: respostas idênticas, sem consulta nem registro) e medido: cerca de 10 minutos do merge ao deploy da homologação (§8.4 do modo sombra). |
+| O1 | Comando exato para o proprietário em `docs/operations/homologacao-impacto-o1-railway-ssh.md` §11 (pré-verificação com commit e estágio, execução com `--aggregates`, conferência). O O1 continua **não executado** na homologação. |
+| Clientes | Estágio `off`, interruptores do web desligados, todos em `LEGACY_FULL_ACCESS`. Nada foi ativado. |
+
+**A I-4 não foi iniciada.** Faltam: (1) o O1 executado pelo proprietário na homologação, com `valid = true` e `commercialStage = off`; (2) a autorização específica do proprietário para o estágio `shadow`.

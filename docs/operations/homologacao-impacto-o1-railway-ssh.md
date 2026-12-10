@@ -350,3 +350,104 @@ Use depois do deploy automático da `main` que contém o Lote M. Cada passo usa 
 5. **Encerramento (§6):** remova a chave SSH da conta no mesmo dia.
 
 **Depois do O1:** o modo sombra (I-4) continua exigindo **autorização específica do proprietário**, separada da validação do O1. O estágio só muda por uma nova versão do código (`COMMERCIAL_ENFORCEMENT_STAGE`), nunca por variável.
+
+## 11. Comando exato do O1 para o proprietário (Lote N)
+
+Pré-requisitos: chave da §3 cadastrada (`railway ssh keys` mostra `nexo-homolog-impacto-2026-12`), login com a sua conta (sem `RAILWAY_TOKEN`). Todos os comandos só **leem**: a pré-verificação não abre o banco, e o relatório roda numa transação `READ ONLY`. A saída fica só no seu computador.
+
+### 11.1 Pré-verificação (ambiente, serviço, commit e estágio)
+
+A linha remota vai **entre aspas simples, como um único argumento**, sem `sh -c` e sem aspas duplas dentro. Motivo: versões antigas da CLI da Railway juntam os argumentos com espaços antes de enviá-los (a atual cita cada um), e o PowerShell 5.1 remove aspas duplas internas ao chamar programas. Com um argumento só, o comando chega igual nas duas versões e nos dois terminais (testado localmente com `sh -c` sobre o repositório).
+
+Bash (Linux, macOS, Git Bash):
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+```
+
+PowerShell (Windows):
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'echo ambiente=$RAILWAY_ENVIRONMENT_NAME servico=$RAILWAY_SERVICE_NAME commit=$RAILWAY_GIT_COMMIT_SHA; cd /app && printf estagio= && sed -n s/^exports.COMMERCIAL_ENFORCEMENT_STAGE.=.//p apps/api/dist/common/commercial/commercial-entitlements.js; test ${#DATABASE_URL} -gt 0 && echo database-url-presente; test -f scripts/commercial/entitlements-impact.mjs && echo script-ok; test -f apps/api/dist/demo/demo-inventory.js && echo demo-ok; grep -q aggregatesOnly scripts/commercial/entitlements-impact.mjs && echo agregados-ok || echo agregados-ausente'
+```
+
+Esperado, nesta ordem: `ambiente=homologacao servico=api commit=<sha da main em vigor>` (hoje `d64868f…`; depois do merge do Lote N, o commit dele), `estagio='off';`, `database-url-presente`, `script-ok`, `demo-ok` e `agregados-ok` (ou `agregados-ausente` antes do deploy do Lote N). **Pare** se o ambiente não for `homologacao`, se o estágio não for `'off'` ou se faltar algum `ok`.
+
+### 11.2 Execução (uma vez)
+
+**Com `agregados-ok`** (homologação já com o Lote N): o relatório sai **sem nenhum id de organização**, e a validação é feita sobre o relatório completo antes de tirar as listas.
+
+```bash
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i ~/.ssh/railway_nexo_homolog -- 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate --aggregates' > o1-homologacao-agregados.json
+```
+
+```powershell
+railway ssh -p 598bd00d-391e-43db-9b63-87fdf4ba057d -e homologacao -s api -i "$env:USERPROFILE\.ssh\railway_nexo_homolog" -- 'cd /app && node scripts/commercial/entitlements-impact.mjs --usage --features --demo --validate --aggregates' | Out-File -Encoding utf8 o1-homologacao-agregados.json
+```
+
+**Com `agregados-ausente`** (homologação ainda em `d64868f`): rode o mesmo comando **sem** `--aggregates`, gravando em `impacto-homolog-uso.json`, e envie só o resultado do filtro `jq` da §10, passo 4 (deixa de fora `demo.items`).
+
+### 11.3 Conferência antes de enviar
+
+```bash
+jq '{readOnly, commercialStage, enforcement, aggregatesOnly, valid: .validation.valid, errors: .validation.errors, tenants: .tenantCount, demo}' o1-homologacao-agregados.json
+```
+
+Esperado: `readOnly: true`, `commercialStage: "off"`, `enforcement.active: false`, `aggregatesOnly: true`, `valid: true`, `errors: []`, e `demo` só com `scope`, `organizations` e `reusable`. Se o comando terminar com código 3, a validação reprovou: envie só o campo `validation`. Sem `jq` no Windows, abra o arquivo no editor e confira os mesmos campos no início e no fim.
+
+### 11.4 O que enviar e o que não fazer
+
+- Envie o arquivo `o1-homologacao-agregados.json` inteiro (não tem ids nem nomes), ou só o resultado do filtro da §10 no caso `agregados-ausente`.
+- Não rode com `--tenants` para enviar: essa lista é só para conferência local.
+- Encerramento (§6 ou §9): remova a chave SSH da conta no mesmo dia.
+- O O1 não ativa nada. A I-4 (estágio `shadow`) continua exigindo a validação deste relatório **e** a sua autorização específica.
+
+## 12. Identidade do servidor SSH na primeira conexão (Lote N, 10/12/2026)
+
+### 12.1 A limitação
+
+Na primeira execução, o `railway ssh` (CLI 5.x) usa o `ssh` do sistema contra `ssh.railway.com`, e o OpenSSH pede para confirmar a chave do servidor. **A Railway não publica impressões digitais oficiais dessa chave.**
+
+- A documentação oficial (`docs.railway.com/cli/ssh` e a referência da CLI) não fala em impressão digital, `known_hosts`, rotação de chaves nem verificação da identidade do servidor.
+- Segundo o proprietário, uma resposta do bot oficial da Railway no fórum Station diz que existem vários servidores com chaves diferentes, sujeitas a mudança, sem impressões digitais publicadas. O Claude não conseguiu abrir esse tópico (`station.railway.com` não é alcançável no ambiente dele), então essa informação não foi conferida.
+- Não há registro SSHFP conferido: o ambiente do Claude não tem DNS fora do proxy, e o proprietário pode consultar (§12.3).
+- A própria CLI aceita a chave no primeiro uso (`StrictHostKeyChecking=accept-new`) nos encaminhamentos de porta.
+
+**Decisão: não desabilitar a verificação.** Sem `StrictHostKeyChecking=no` e sem `UserKnownHostsFile=/dev/null`.
+
+### 12.2 Avaliação de risco
+
+| Ameaça | Por que é limitada | Mitigação |
+|---|---|---|
+| Alguém no caminho de rede se passa pelo servidor na primeira conexão | A autenticação é por chave pública: a assinatura do cliente fica presa à sessão daquele servidor e não serve para entrar no servidor verdadeiro. A chave privada nunca sai do computador. Um impostor **não** entra na homologação nem no banco. | Comparar a impressão digital por duas redes (§12.3) |
+| O impostor devolve um relatório falso (integridade) | É o risco real: uma decisão tomada sobre números falsos. | A pré-verificação mostra o commit em vigor, que o Claude confere pela API autenticada da Railway (HTTPS). Os totais também podem ser conferidos pelo endpoint HTTPS `GET /v1/admin/commercial/entitlements/impact/summary` (só `tenantCount`, `byPlan`, `lossesByModule`; exige login de administrador da plataforma). |
+| Vazamento do que o proprietário envia | Os comandos não levam segredo: a `DATABASE_URL` só é lida dentro do container e nunca é enviada nem impressa. | Nenhuma |
+| Reuso de credenciais do computador | Só com encaminhamento do agente SSH ou do X11. | `ForwardAgent no` e `ForwardX11 no` (§12.3) |
+| Dados do relatório | Sem `--aggregates`, o relatório traz `demo.items` (ids de organização, sem nomes). Num impostor, os dados reais nem existem. | Enviar só o filtro `jq` (§10) |
+
+**Conclusão:** aceitar a chave depois das conferências da §12.3 tem risco baixo e aceitável para um relatório somente leitura da homologação. O risco que sobra, um relatório forjado, é coberto pela conferência do commit e dos totais.
+
+### 12.3 Conferências antes de aceitar a chave (no WSL)
+
+1. Isolar as chaves da Railway num arquivo próprio e desligar encaminhamentos, **sem** desligar a verificação. Este bloco no `~/.ssh/config` do seu computador não muda nada na Railway:
+
+   ```bash
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   printf '%s\n' 'Host ssh.railway.com' '  UserKnownHostsFile ~/.ssh/known_hosts_railway' '  StrictHostKeyChecking ask' '  ForwardAgent no' '  ForwardX11 no' >> ~/.ssh/config
+   chmod 600 ~/.ssh/config
+   ```
+
+2. Ver a impressão digital por fora da sessão e procurar um registro no DNS (o resultado mais provável é vazio):
+
+   ```bash
+   ssh-keyscan -t ed25519 ssh.railway.com 2>/dev/null | ssh-keygen -lf -
+   dig +short SSHFP ssh.railway.com
+   ```
+
+3. Repetir o `ssh-keyscan` por **outra rede** (por exemplo, o roteador do celular) e anotar as duas impressões digitais `SHA256:…`.
+4. Aceitar (`yes`) só se a impressão digital do pedido de confirmação for igual à das duas redes. Se forem diferentes entre si, pode ser só a rotação ou a existência de vários servidores. Nesse caso, aceite apenas se a pré-verificação mostrar o commit conferido pelo Claude, e confira os totais pelo endpoint HTTPS.
+5. Anotar a impressão digital aceita e a data, e informar ao Claude para o registro.
+
+### 12.4 Encerramento
+
+No mesmo dia: remover a chave da conta (`railway ssh keys remove`), apagar a chave local (§6) e, se quiser, `rm ~/.ssh/known_hosts_railway` e o bloco `Host ssh.railway.com` do `~/.ssh/config`.

@@ -46,7 +46,7 @@
 - **OTEL**: `nexo_commercial_shadow_decisions_total{outcome=allow|would_deny|deny|resolution_failed, module, role}`. Cardinalidade fixa (12 módulos × papéis × 4 resultados).
 - **Instantâneo** (`snapshot()`): avaliadas, permitidas, recusas projetadas, recusas reais, falhas, contagem por `resultado|módulo|rota|papel` e organizações afetadas. Base para o relatório de aceite.
 - **Auditoria de mudanças**: trocas de política continuam no histórico imutável de snapshots (`POLICY_CHANGED`/`POLICY_ROLLBACK`, Lote G).
-- **Resumo agregado (Lote M)**, nível `log`: `{"event":"commercial.shadow.summary","instance",evaluated,allowed,wouldDeny,denied,resolutionFailures,organizationsWouldDeny,protectedDecisions,keys,overflow,wouldDenyRate,accepted,failures}`, a cada 500 decisões, por instância. Sem organização, rota ou papel. No encerramento só é emitido onde os ganchos do Nest estão ligados (o `main.ts` não chama `enableShutdownHooks`); por isso, num reinício, até 499 decisões da instância ficam fora do relatório, o que não muda a taxa de recusa projetada. **É a fonte do relatório de aceite:** o instantâneo fica em memória, por réplica, e a porta do Prometheus (9464, só com `OTEL_ENABLED=true`, hoje ausente na homologação) não é pública na Railway. Para o relatório, filtre `commercial.shadow.summary` nos logs da Railway e some o último resumo de cada `instance`.
+- **Resumo agregado (Lote M)**, nível `log`: `{"event":"commercial.shadow.summary","instance",evaluated,allowed,wouldDeny,denied,resolutionFailures,organizationsWouldDeny,protectedDecisions,keys,overflow,wouldDenyRate,accepted,failures}`, a cada 500 decisões, por instância. Sem organização, rota ou papel. No encerramento só é emitido onde os ganchos do Nest estão ligados (o `main.ts` não chama `enableShutdownHooks`). **Correção do Lote N:** este documento dizia que as até 499 decisões perdidas num reinício "não mudam a taxa de recusa projetada"; isso era falso, porque as decisões perdidas podem ser justamente recusas projetadas. O tratamento correto está na §8. **É a fonte do relatório de aceite:** o instantâneo fica em memória, por réplica, e a porta do Prometheus (9464, só com `OTEL_ENABLED=true`, hoje ausente na homologação) não é pública na Railway. Para o relatório, use `scripts/commercial/shadow-acceptance-report.mjs` sobre a exportação dos logs (§8.3); não some resumos à mão.
 - **Decisões protegidas (Lote M)**: `protectedDecisions` conta as decisões de organizações legadas ou com política desconhecida. Na etapa 1 do roteiro (só legado), prova que a guarda e as portas estão ativas enquanto o registro de recusas fica vazio.
 
 ## 5. Critérios de aceite do modo sombra (`SHADOW_ACCEPTANCE`)
@@ -139,6 +139,51 @@ O relatório O1 validado (`--validate`) **na homologação** continua sendo pré
 **Lista de verificação da I-4 (Lote M).** A I-4 só começa com todos:
 1. O1 na homologação com `validation.valid = true` e `commercialStage = off` (`docs/operations/homologacao-impacto-o1-railway-ssh.md` §10);
 2. autorização específica do proprietário para o estágio `shadow`;
-3. trava do motor de governança corrigida (PR #1343, em `main` desde `855a5eb`; confirmar o deploy na homologação), para que os ciclos do motor não sejam pulados durante a observação;
+3. trava do motor de governança corrigida (PR #1343, em `main` desde `855a5eb`, na homologação desde `855a5eb` e `d64868f`). **Lote N:** o agendador do motor não está registrado (§8.5); a trava não afeta a observação da sombra enquanto ele estiver fora;
 4. coerência das etapas I-1, I-2 e I-3 (`commercial-stage-coherence.spec.ts`, Lote M);
 5. rollback ensaiado: nova versão com `off` (o mesmo deploy automático da homologação).
+6. **Lote N:** a validação final antes da I-4 está na §8 (contagem de `resolution_unavailable`, réplicas e reinícios, rollback e motor de governança).
+
+## 8. Lote N (09/12/2026): validação final antes da I-4
+
+### 8.1 `resolution_unavailable` passa a contar como falha de resolução
+
+`decideRequiredModules` devolve `reason: resolution_unavailable` (com `mode: off`, permitindo) quando a resolução de direitos não traz resultado, sem lançar exceção. O registrador descartava essa decisão em silêncio, como qualquer outra de `mode: off`: o aceite podia aprovar com `resolutionFailures = 0` mesmo sem ter decidido nada para aquela organização. Agora ela conta como **falha de resolução**, igual à exceção: `resolutionFailures + 1`, contador OTEL `outcome=resolution_failed` e o log `commercial.shadow.resolution_failed` com `error: "unavailable"`. A porta assíncrona já contava a exceção e não chama `record` nesse caminho, então não há contagem dupla.
+
+### 8.2 Reinícios e réplicas
+
+| Risco | Antes | Agora |
+|---|---|---|
+| Recusa projetada ou falha logo antes de um reinício | Até 499 decisões sem resumo; uma recusa podia sumir do aceite | O **primeiro** evento crítico de cada tipo (falha, recusa real, recusa projetada, estouro de chaves) gera resumo **na hora**; o agregador também conta os eventos individuais (um por linha) e usa o maior valor |
+| Várias réplicas | Somar à mão o último resumo de cada `instance` | `aggregateShadowSummaries`: último resumo por instância pelo `seq` crescente |
+| Linha duplicada na exportação | Contava duas vezes | Dedupe pelo `seq` (o mesmo resumo não soma duas vezes) |
+| Janela que atravessa rollback ou deploy | Misturava etapas | Resumo leva `stage` e `build` (`RAILWAY_GIT_COMMIT_SHA`); o agregador filtra; estágio misto reprova |
+| Organizações afetadas em réplicas | Soma de conjuntos (contaria a mesma organização várias vezes) | Organizações distintas nos eventos |
+| Duração mínima de 7 dias | Conferência manual | `spanDays` do primeiro `startedAt` ao último `at`; `duracao_insuficiente` abaixo de 7 |
+| Periodicidade | `(avaliadas + protegidas) % 500`, que uma falha podia pular | Contador desde o último resumo, de qualquer motivo |
+
+Todas as regras são **conservadoras**: faltar decisão avaliada só reduz o denominador, e a taxa projetada sai maior, nunca menor. A etapa 1 tem avaliador próprio (`evaluateShadowStage1`: guarda ativa, registro de recusas vazio, nenhuma falha, sem estouro, 7 dias); a etapa 2 continua com `SHADOW_ACCEPTANCE`.
+
+Provas (`commercial-shadow-aggregate.spec.ts`, com registradores reais): duas réplicas e um reinício; recusa projetada antes de um reinício (só os resumos mostrariam 1 de 30; o aceite mostra 30); falha seguida de reinício; exportação com linhas duplicadas; mesma organização em duas réplicas; filtro de estágio e de build; duração; leitura da exportação (JSON puro, objeto da Railway, linha do Nest com cores). Seis mutações conferidas, todas detectadas: falha `unavailable` ignorada; sem resumo crítico; agregador sem os eventos; soma de todos os resumos; sem filtro de estágio; organizações somadas entre réplicas.
+
+### 8.3 Relatório de aceite a partir dos logs
+
+```bash
+node scripts/commercial/shadow-acceptance-report.mjs logs-homologacao.txt --stage shadow --criteria stage1
+```
+
+Entrada: a exportação dos logs do serviço `api` da homologação no período (uma linha por registro). Saída: JSON com `instances`, `summaries`, `events`, `totals`, `summariesIncomplete`, `spanDays`, `stage1` e `pilot`. Código 0 quando os critérios escolhidos passam e 3 quando não passam. Não lê banco nem rede. **Pendência:** confirmar a retenção de logs do plano da Railway. Se for menor que 7 dias, exporte os logs em partes durante a observação.
+
+### 8.4 Rollback da I-4 (`shadow` → `off`)
+
+- **Prova em PostgreSQL real** (`commercial-guard-i1.integration.spec.ts`, Lote N): com o `AppModule` em `shadow`, as respostas são idênticas às de `off` (inclusive para a organização modular sem os módulos), e as decisões ficam registradas (2 recusas projetadas, decisões protegidas do legado, nenhuma falha), lidas pelo agregador. Depois, em `off`, as respostas são idênticas de novo, sem nenhuma consulta de direitos e nenhum registro.
+- **Procedimento:** reverter o commit que mudou `COMMERCIAL_ENFORCEMENT_STAGE` → PR → merge → deploy automático da homologação depois do `ci`. Medido no merge de `d64868f` (09/12/2026): deploy criado às 23:01:58, `ci` verde às 23:10:42 e api em SUCCESS às 23:12:07, ou seja, **cerca de 10 minutos**. Nada de banco, variável ou volume muda. As mensagens já admitidas continuam (decisão do Lote I). Em sombra não há recusa a desfazer.
+
+### 8.5 Motor de governança: trava corrigida, agendador não registrado
+
+A trava corrigida no #1343 está na `main` e na homologação (`d64868f`). Na homologação não há **nenhuma** linha do `EnforcementJob` (nem "lock já está em uso", nem "limite da trava", nem erro) desde os deploys de `855a5eb` e `d64868f`. A investigação do Lote N mostrou o motivo: o `EnforcementScheduler` (a cada 5 minutos) só está no `JobsModule`, que **nenhum módulo importa**. O motor não roda sozinho na homologação nem na produção; o `EnforcementJob` existe no `AppModule`, mas sem chamador. Consequências:
+
+1. A trava só é exercida pelos testes (7 cenários em PostgreSQL real no #1343). Na homologação, a validação possível é a **ausência de falhas**; uma prova positiva exige ligar o agendador.
+2. Ligar o agendador muda o comportamento da produção (estados de pessoas e ações corretivas a cada 5 minutos). **É decisão do proprietário**, fora deste lote. Um teste (`enforcement.job.lock.spec.ts`) e uma verificação na aplicação completa (`commercial-guard-i1.integration.spec.ts`) falham quando alguém o ligar, para esta seção ser revista junto.
+3. O ponto assíncrono `governanca.enforcement_run` não terá decisões na sombra enquanto o agendador estiver fora: o aceite da I-4 não depende dele.
+4. Para a validação futura, o job passou a emitir uma linha estruturada por execução: `{"event":"governance.enforcement.run","outcome":"executed|skipped_locked|failed","organizations","processed","skippedDebounce","skippedCommercial","durationMs"}`, sem dados de organização.

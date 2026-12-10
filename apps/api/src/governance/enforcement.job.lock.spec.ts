@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { ENFORCEMENT_LOCK_KEY, EnforcementJob } from './enforcement.job'
+import { ENFORCEMENT_LOCK_KEY, ENFORCEMENT_RUN_LOG_EVENT, EnforcementJob } from './enforcement.job'
 
 /**
  * Lote M — a trava do motor de governança é de transação, numa única sessão (ver `enforcement.job.ts`).
@@ -75,5 +75,40 @@ describe('EnforcementJob: trava na mesma sessão', () => {
       if (previous === undefined) delete process.env.ENFORCEMENT_LOCK_MAX_MS
       else process.env.ENFORCEMENT_LOCK_MAX_MS = previous
     }
+  })
+
+  it('Lote N: uma linha estruturada por execução (executada, pulada ou com erro), sem dados de organização', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const runs = () => log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(ENFORCEMENT_RUN_LOG_EVENT)).map((line) => JSON.parse(line))
+    try {
+      await new EnforcementJob(fakePrisma(true).prisma as any, {} as any, {} as any).run()
+      await new EnforcementJob(fakePrisma(false).prisma as any, {} as any, {} as any).run()
+      const failing = fakePrisma(true)
+      failing.prisma.organization.findMany.mockRejectedValueOnce(new Error('falha'))
+      await expect(new EnforcementJob(failing.prisma as any, {} as any, {} as any).run()).rejects.toThrow('falha')
+      expect(runs()).toEqual([
+        { event: ENFORCEMENT_RUN_LOG_EVENT, outcome: 'executed', organizations: 0, processed: 0, skippedDebounce: 0, skippedCommercial: 0, durationMs: expect.any(Number) },
+        { event: ENFORCEMENT_RUN_LOG_EVENT, outcome: 'skipped_locked', organizations: 0, processed: 0, skippedDebounce: 0, skippedCommercial: 0, durationMs: expect.any(Number) },
+        { event: ENFORCEMENT_RUN_LOG_EVENT, outcome: 'failed', organizations: 0, processed: 0, skippedDebounce: 0, skippedCommercial: 0, durationMs: expect.any(Number) },
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
+/**
+ * Lote N — achado: o agendador do motor (`EnforcementScheduler`, a cada 5 min) só está no `JobsModule`, que
+ * nenhum módulo importa. Na homologação e na produção o motor não roda sozinho; a trava só é exercida pelos
+ * testes. Ligar o agendador muda o comportamento da produção (estados de pessoas e ações corretivas) e é
+ * decisão do proprietário. Este teste falha quando alguém o ligar, para a documentação ser revista junto.
+ */
+describe('EnforcementScheduler: estado registrado no Lote N', () => {
+  const read = (file: string) => readFileSync(path.join(__dirname, '..', file), 'utf8')
+
+  it('o agendador só está no JobsModule, e o JobsModule não é importado pelo AppModule nem pelo GovernanceModule', () => {
+    expect(read('jobs.module.ts')).toContain('EnforcementScheduler')
+    expect(read('app.module.ts')).not.toMatch(/JobsModule|EnforcementScheduler/)
+    expect(read('governance/governance.module.ts')).not.toMatch(/JobsModule|EnforcementScheduler/)
   })
 })

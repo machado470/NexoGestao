@@ -44,12 +44,12 @@ export class CommercialAsyncGate {
     try {
       resolved = await this.entitlements.resolve(orgId)
     } catch (error) {
-      this.recorder.recordResolutionFailure({ orgId, method: 'ASYNC', path, error })
+      this.recorder.recordResolutionFailure({ orgId, method: 'ASYNC', path, error, stage: this.stage })
       const off = OFF(action)
       return { proceed: true, decision: { ...off.decision, reason: 'resolution_unavailable', mode: this.stage } }
     }
     const decision = commercialAsyncDecision(action, () => resolved, this.stage)
-    this.recorder.record({ orgId, role: 'SYSTEM', method: 'ASYNC', path, decision })
+    this.recorder.record({ orgId, role: 'SYSTEM', method: 'ASYNC', path, decision, stage: this.stage })
     return { proceed: decision.allowed, decision }
   }
 }

@@ -36,7 +36,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core'
 import { AppModule } from '../../app.module'
 import { OrgContextInterceptor } from '../../auth/org-context.interceptor'
 import { TENANT_ACCESS_INTERCEPTOR_PROVIDER } from '../guards/tenant-access.guard'
-import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, SHADOW_SUMMARY_EVENT, SHADOW_SUMMARY_EVERY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
+import { CommercialShadowRecorder, SHADOW_ACCEPTANCE, SHADOW_KEY_LIMIT, SHADOW_OVERFLOW_KEY, SHADOW_SUMMARY_EVENT, SHADOW_RESOLUTION_FAILED_EVENT, SHADOW_SUMMARY_EVERY, evaluateShadowAcceptance } from './commercial-shadow-recorder'
 
 const SRC = join(__dirname, '..', '..')
 
@@ -169,7 +169,7 @@ describe('MOD-03b: registrador do modo sombra', () => {
     })
     expect(warn).toHaveBeenCalledTimes(2)
     const event = JSON.parse((warn.mock.calls[0] as unknown[])[0] as string)
-    expect(event).toEqual({ event: 'commercial.shadow.would_deny', orgId: 'o1', role: 'ADMIN', route: 'GET /finance/charges/stats', area: 'financeiro', missing: ['financeiro'], mode: 'shadow' })
+    expect(event).toEqual({ event: 'commercial.shadow.would_deny', orgId: 'o1', role: 'ADMIN', route: 'GET /finance/charges/stats', area: 'financeiro', missing: ['financeiro'], mode: 'shadow', instance: expect.stringMatching(/^[0-9a-f]{8}$/) })
   })
 
   it('Lote M: resumo agregado no log a cada SHADOW_SUMMARY_EVERY decisões, sem dados de organização, e no encerramento', () => {
@@ -194,6 +194,66 @@ describe('MOD-03b: registrador do modo sombra', () => {
     expect(JSON.stringify(summary)).not.toMatch(/"o"|orgId|finance\/charges|ADMIN/)
     recorder.onApplicationShutdown()
     expect(log).toHaveBeenCalledTimes(2)
+  })
+
+  it('Lote N: resolution_unavailable conta como falha de resolução (antes era descartada) e reprova o aceite', () => {
+    const recorder = new CommercialShadowRecorder()
+    const logger = (recorder as unknown as { logger: { error: () => void; log: () => void } }).logger
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => undefined)
+    jest.spyOn(logger, 'log').mockImplementation(() => undefined)
+    const unavailable = commercialAccessDecision(FINANCE, () => null, 'shadow')
+    expect(unavailable).toMatchObject({ outcome: 'allow', mode: 'off', reason: 'resolution_unavailable' })
+    recorder.record({ orgId: 'o1', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: unavailable, stage: 'shadow' })
+    expect(recorder.snapshot()).toMatchObject({ evaluated: 0, resolutionFailures: 1, protectedDecisions: 0 })
+    expect(JSON.parse((error.mock.calls[0] as unknown[])[0] as string)).toEqual({
+      event: SHADOW_RESOLUTION_FAILED_EVENT, orgId: 'o1', route: 'GET /finance/charges/stats', error: 'unavailable', instance: expect.any(String), stage: 'shadow',
+    })
+    expect(evaluateShadowAcceptance(recorder.snapshot()).failures).toContain('falhas_de_resolucao')
+  })
+
+  it('Lote N: primeiro evento crítico de cada tipo gera resumo na hora, com estágio, build, início e sequência', () => {
+    const previous = process.env.RAILWAY_GIT_COMMIT_SHA
+    process.env.RAILWAY_GIT_COMMIT_SHA = 'abcdef0123456789'
+    try {
+      const recorder = new CommercialShadowRecorder()
+      const logger = (recorder as unknown as { logger: { warn: () => void; error: () => void; log: () => void } }).logger
+      jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
+      jest.spyOn(logger, 'error').mockImplementation(() => undefined)
+      const log = jest.spyOn(logger, 'log').mockImplementation(() => undefined)
+      const summaries = () => log.mock.calls.map((call) => JSON.parse((call as unknown[])[0] as string))
+      const legacy = commercialAccessDecision(FINANCE, () => entitlements('FREE', LEGACY_FULL_ACCESS), 'shadow')
+      recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: legacy, stage: 'shadow' })
+      expect(log).not.toHaveBeenCalled()
+      recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('shadow'), stage: 'shadow' })
+      recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: finance('shadow'), stage: 'shadow' })
+      recorder.recordResolutionFailure({ orgId: 'o', method: 'GET', path: FINANCE.path, error: new TypeError('x'), stage: 'shadow' })
+      recorder.recordResolutionFailure({ orgId: 'o', method: 'GET', path: FINANCE.path, error: new TypeError('x'), stage: 'shadow' })
+      // Um resumo para a primeira recusa projetada e outro para a primeira falha; repetições não geram resumo.
+      expect(summaries()).toEqual([
+        expect.objectContaining({ reason: 'critical', seq: 1, wouldDeny: 1, resolutionFailures: 0, stage: 'shadow', build: 'abcdef0' }),
+        expect.objectContaining({ reason: 'critical', seq: 2, wouldDeny: 2, resolutionFailures: 1 }),
+      ])
+      expect(Date.parse(summaries()[0].startedAt)).toBeLessThanOrEqual(Date.parse(summaries()[0].at))
+      // O periódico conta desde o último resumo (decisões e falhas), sem pular múltiplos.
+      // Desde o último resumo: 1 falha repetida + 498 protegidas = 499; a falha seguinte fecha 500.
+      for (let i = 0; i < SHADOW_SUMMARY_EVERY - 2; i += 1) recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: legacy, stage: 'shadow' })
+      expect(log).toHaveBeenCalledTimes(2)
+      recorder.recordResolutionFailure({ orgId: 'o', method: 'GET', path: FINANCE.path, error: new TypeError('x'), stage: 'shadow' })
+      expect(summaries()[2]).toMatchObject({ reason: 'periodic', seq: 3, resolutionFailures: 3, protectedDecisions: SHADOW_SUMMARY_EVERY - 1 })
+    } finally {
+      if (previous === undefined) delete process.env.RAILWAY_GIT_COMMIT_SHA
+      else process.env.RAILWAY_GIT_COMMIT_SHA = previous
+    }
+  })
+
+  it('Lote N: estágios diferentes na mesma instância viram "mixed" (o agregador descarta)', () => {
+    const recorder = new CommercialShadowRecorder()
+    jest.spyOn((recorder as unknown as { logger: { log: () => void } }).logger, 'log').mockImplementation(() => undefined)
+    const legacy = commercialAccessDecision(FINANCE, () => entitlements('FREE', LEGACY_FULL_ACCESS), 'shadow')
+    recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: legacy, stage: 'shadow' })
+    expect(recorder.summary().stage).toBe('shadow')
+    recorder.record({ orgId: 'o', role: 'ADMIN', method: 'GET', path: FINANCE.path, decision: legacy, stage: 'enforce' })
+    expect(recorder.summary().stage).toBe('mixed')
   })
 
   it('chaves limitadas: excedente vai para overflow e reprova o aceite', () => {

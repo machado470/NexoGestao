@@ -226,6 +226,17 @@ describe('Lote I: validação do relatório O1', () => {
     expect(legacy.warnings.join(' ')).toMatch(/estágio comercial ausente/)
   })
 
+  it('Lote N: relatório só de agregados (--aggregates) é válido sem ids; com ids ou tenants, não', () => {
+    const { items: _items, ...demoTotals } = base().demo
+    const aggregates = { ...base(), commercialStage: 'off', aggregatesOnly: true, demo: demoTotals }
+    expect(validateImpactReport(aggregates)).toMatchObject({ valid: true, errors: [] })
+    expect(JSON.stringify(aggregates)).not.toContain('o1')
+    expect(validateImpactReport({ ...aggregates, demo: base().demo }).errors.join(' ')).toMatch(/não pode ter items/)
+    expect(validateImpactReport({ ...aggregates, tenants: [] }).errors.join(' ')).toMatch(/não pode ter tenants/)
+    // Sem a marca, a lista de ids continua obrigatória.
+    expect(validateImpactReport({ ...base(), demo: demoTotals }).valid).toBe(false)
+  })
+
   it('recusa totais inconsistentes e ids desconhecidos', () => {
     expect(validateImpactReport({ ...base(), tenantCount: 4 }).valid).toBe(false)
     expect(validateImpactReport({ ...base(), lossesByModule: { financeiro: 1, whatsapp: 1 } }).valid).toBe(false)

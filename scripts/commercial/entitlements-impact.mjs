@@ -20,6 +20,8 @@
  *                                                              #   oficial e cobranças de OS em aberto (só ids e contagens)
  *   node scripts/commercial/entitlements-impact.mjs --validate # + Lote I: confere a própria saída (somente leitura,
  *                                                              #   totais, ids, sem dados pessoais, cobertura) em `validation`
+ *   node scripts/commercial/entitlements-impact.mjs --aggregates # + Lote N: só agregados na saída (tira `tenants` e os ids
+ *                                                              #   de `demo.items` DEPOIS da validação, que vê o relatório inteiro)
  * As flags se combinam. Sem `--usage`, `--features` e `--demo`, a saída é a mesma de antes.
  *
  * Requer DATABASE_URL. Saída: JSON. Código 2 se faltar configuração ou a API não estiver compilada.
@@ -66,6 +68,8 @@ if (withValidation && !existsSync(validationModule)) {
 const { validateImpactReport } = withValidation ? require(validationModule) : {}
 
 const withTenants = process.argv.includes('--tenants')
+// Lote N: relatório para circular (chat, Plano Mestre) sem nenhum id de organização.
+const aggregatesOnly = process.argv.includes('--aggregates')
 const options = { usage: process.argv.includes('--usage'), features: process.argv.includes('--features') }
 const prisma = new PrismaClient()
 
@@ -103,7 +107,8 @@ try {
     { timeout: 300_000, maxWait: 30_000 },
   )
   // Lote I: validação depois da transação (pura, sobre o JSON); não lê o banco.
-  const output = withValidation ? { ...report, validation: validateImpactReport(report) } : report
+  const validated = withValidation ? { ...report, validation: validateImpactReport(report) } : report
+  const output = aggregatesOnly ? onlyAggregates(validated) : validated
   console.log(JSON.stringify(output, null, 2))
   if (withValidation && !output.validation.valid) process.exitCode = 3
 } catch (error) {
@@ -111,4 +116,15 @@ try {
   process.exitCode = 1
 } finally {
   await prisma.$disconnect()
+}
+
+/** Lote N: remove as listas com ids (organizações e itens da demonstração); mantém totais e validação. */
+function onlyAggregates(report) {
+  const { tenants: _tenants, demo, ...rest } = report
+  const output = { ...rest, aggregatesOnly: true }
+  if (demo) {
+    const { items: _items, ...demoTotals } = demo
+    output.demo = demoTotals
+  }
+  return output
 }

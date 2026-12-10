@@ -377,3 +377,14 @@ Parte da `main` `40c26dc`: os quatro workflows verdes, homologação com web e a
 | Lote M | Estágio no relatório O1 e validação exigindo `off`; resumo agregado e decisões protegidas no registrador da sombra; teste de coerência I-1/I-2/I-3; revisão dos critérios, da observabilidade e do rollback; Plano Mestre. | Deixar a I-4 pronta para começar quando houver O1 validado e autorização. |
 
 **Continua bloqueado:** O1 na homologação, I-4, interruptores do web, catálogo v3 e troca de política de qualquer cliente.
+
+## 17. Lote N (09/12/2026): validação final antes da I-4, estágio `off`
+
+PR própria, sem mudança de estágio, de catálogo, de política ou de banco:
+
+1. `commercial-shadow-recorder.ts`: `resolution_unavailable` conta como falha de resolução; resumo imediato no primeiro evento crítico de cada tipo; resumo com `stage`, `build`, `startedAt`, `at`, `seq` e `reason`; eventos com `instance` e `stage`; periodicidade desde o último resumo.
+2. `commercial-shadow-aggregate.ts` (novo, puro): `aggregateShadowSummaries`, `evaluateShadowStage1` e `parseShadowLogLines`; script `scripts/commercial/shadow-acceptance-report.mjs`.
+3. `enforcement.job.ts`: linha `governance.enforcement.run` por execução; teste que registra o agendador como não registrado.
+4. `entitlements-impact.mjs --aggregates` e validação de relatório só de agregados.
+5. Rollback `shadow` → `off` e agendador do motor fora do `AppModule`, provados em `commercial-guard-i1.integration.spec.ts`.
+6. Documentação: `NEXO_MODULAR_MODO_SOMBRA.md` §8, `NEXO_MODULAR_ATIVACAO_GRADUAL.md` §11, runbook do O1 §11, política de deploy (#1343 e #1344) e Plano Mestre.
