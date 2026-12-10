@@ -141,7 +141,7 @@ export function parseHttpRequestLines(text: string): HttpRequestRecord[] {
 export function toRecord(value: unknown): HttpRequestRecord | null {
   if (!value || typeof value !== 'object') return null
   const outer = value as Record<string, unknown>
-  const fields = flatten(outer)
+  const fields = logEventFields(outer)
   if (fields.event !== 'http_request') return null
   const route = typeof fields.route === 'string' ? fields.route : ''
   const space = route.indexOf(' ')
@@ -153,8 +153,12 @@ export function toRecord(value: unknown): HttpRequestRecord | null {
   return { at: Number.isFinite(stamp) ? stamp : null, method: route.slice(0, space).toUpperCase(), path: normalizeRequestPath(route.slice(space + 1)), status, latencyMs }
 }
 
-/** Campos do evento: do próprio objeto, de `attributes` (lista ou objeto) ou do JSON em `message`. */
-function flatten(outer: Record<string, unknown>): Record<string, unknown> {
+/**
+ * Campos do evento de um registro de log: do próprio objeto, de `attributes` (lista `{key,value}` com
+ * valores em JSON, ou objeto) ou do JSON em `message` (com ou sem prefixo do Nest). Usado também pelo
+ * leitor dos eventos do modo sombra (`parseShadowLogLines`).
+ */
+export function logEventFields(outer: Record<string, unknown>): Record<string, unknown> {
   if (outer.event !== undefined) return outer
   const attributes = outer.attributes
   if (Array.isArray(attributes)) {

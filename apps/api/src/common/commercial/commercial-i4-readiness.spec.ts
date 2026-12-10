@@ -107,6 +107,12 @@ describe('Lote O: exportação segura dos logs', () => {
     expect(parseShadowLogLines(JSON.stringify(safe))).toHaveLength(1)
   })
 
+  it('Codex #1347: resumo da sombra vindo em attributes (message vazia) é mantido na exportação', () => {
+    const summary = { event: 'commercial.shadow.summary', instance: 'abcd1234', stage: 'shadow', seq: 2, protectedDecisions: 4, byModule: { financeiro: { protected: 4, allowed: 0, wouldDeny: 0, denied: 0 } } }
+    const line = JSON.stringify({ timestamp: new Date(START).toISOString(), message: '', attributes: Object.entries(summary).map(([key, value]) => ({ key, value: JSON.stringify(value) })) })
+    expect(sanitizeLogLine(line, SALT)).toEqual(summary)
+  })
+
   it('descarta qualquer outra linha e exige sal', () => {
     const text = ['[Nest] 1 - LOG [ExecutionRunner] {"event":"execution_runner_cycle","orgId":"x"}', '', 'Starting Container', railwayLine('GET /v1/customers', 200, 5, START)].join('\n')
     expect(sanitizeLogText(text, SALT)).toMatchObject({ read: 3, kept: 1 })

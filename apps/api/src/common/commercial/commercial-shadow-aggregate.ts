@@ -10,6 +10,7 @@ import {
   type ShadowSummary,
   evaluateShadowAcceptance,
 } from './commercial-shadow-recorder'
+import { logEventFields } from './commercial-traffic-baseline'
 
 /**
  * Lote N — relatório de aceite do modo sombra a partir dos **logs** (todas as réplicas, todos os reinícios).
@@ -193,8 +194,9 @@ function sumByModule(used: readonly ShadowSummary[]): Record<string, ShadowModul
 
 /**
  * Lê uma exportação de logs: uma linha por registro, seja o JSON do evento puro, seja um objeto da Railway
- * com o evento em `message` (com ou sem o prefixo do Nest antes do `{`). Linhas que não são eventos do
- * modo sombra são ignoradas.
+ * com o evento em `message` (com ou sem o prefixo do Nest antes do `{`) ou em `attributes` (log
+ * estruturado, `message` vazia; lista `{key,value}` ou objeto). Linhas que não são eventos do modo sombra
+ * são ignoradas.
  */
 export function parseShadowLogLines(text: string): unknown[] {
   const parsed: unknown[] = []
@@ -203,9 +205,8 @@ export function parseShadowLogLines(text: string): unknown[] {
     const line = raw.replace(/\u001b\[[0-9;]*m/g, '').trim()
     if (!line.includes('commercial.')) continue
     const whole = tryJson(line)
-    const message = whole && typeof (whole as { message?: unknown }).message === 'string' ? (whole as { message: string }).message : null
-    // Lote O: `railway logs --json` pode trazer o evento já como atributos (`message` vazia).
-    const value = isSummary(whole) || isEvent(whole) ? whole : message ? embeddedJson(message) : whole ?? embeddedJson(line)
+    // Lote O (Codex #1347): `railway logs --json` pode trazer o evento como atributos (`message` vazia).
+    const value = whole && typeof whole === 'object' && !Array.isArray(whole) ? logEventFields(whole as Record<string, unknown>) : embeddedJson(line)
     if (isSummary(value) || isEvent(value)) parsed.push(value)
   }
   return parsed

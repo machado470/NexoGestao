@@ -228,3 +228,21 @@ describe('Lote O: decisões por módulo (sem identificador de organização)', (
     expect(byModule[SHADOW_MODULE_OTHER].protected).toBe(6)
   })
 })
+
+describe('Lote O (Codex #1347): eventos da sombra como log estruturado da Railway', () => {
+  const summary = { event: 'commercial.shadow.summary', instance: 'abcd1234', stage: 'shadow', build: 'abc1234', startedAt: '2026-12-01T00:00:00.000Z', at: '2026-12-09T00:00:00.000Z', seq: 3, reason: 'periodic',
+    evaluated: 0, allowed: 0, wouldDeny: 0, denied: 0, resolutionFailures: 0, organizationsWouldDeny: 0, protectedDecisions: 7, keys: 0, overflow: false, byModule: { financeiro: { protected: 7, allowed: 0, wouldDeny: 0, denied: 0 } } }
+  const event = { event: 'commercial.shadow.would_deny', orgId: 'o1', role: 'ADMIN', route: 'GET /finance/charges/stats', area: 'financeiro', missing: ['financeiro'], mode: 'shadow', instance: 'abcd1234', stage: 'shadow' }
+
+  it('lê o evento em attributes (lista com valores em JSON, ou objeto) com message vazia', () => {
+    const list = (value: Record<string, unknown>) => JSON.stringify({ timestamp: '2026-12-09T00:00:00Z', message: '', attributes: Object.entries(value).map(([key, v]) => ({ key, value: JSON.stringify(v) })) })
+    const object = (value: Record<string, unknown>) => JSON.stringify({ timestamp: '2026-12-09T00:00:00Z', message: '', attributes: value })
+    const flat = (value: Record<string, unknown>) => JSON.stringify({ timestamp: '2026-12-09T00:00:00Z', message: '', level: 'info', ...value })
+    const text = [list(summary), object(event), flat(summary), list({ event: 'http_request', route: 'GET /v1/x' })].join('\n')
+    expect(parseShadowLogLines(text)).toEqual([summary, event, expect.objectContaining(summary)])
+    const report = aggregateShadowSummaries(parseShadowLogLines(list(summary)), { stage: 'shadow' })
+    expect(report.totals).toMatchObject({ protectedDecisions: 7, byModule: { financeiro: { protected: 7 } } })
+    expect(report.summaries.used).toBe(1)
+  })
+})
+
