@@ -24,6 +24,21 @@
 
   .app-root[data-skin="premium"] .nexo-sidebar-header {
     border-color: var(--nx-line);
+    min-height: 64px;
+  }
+
+  /* FRONT-02: retain mobile geometry, compact only the desktop header. */
+  .app-root[data-skin="premium"] .nexo-topbar:not([data-mobile-header]) .nexo-topbar-grid {
+    min-height: 64px;
+    padding: 0.625rem 1rem;
+  }
+
+  .app-root[data-skin="premium"] .nexo-topbar:not([data-mobile-header]) .nexo-topbar-content-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-root[data-skin="premium"] .nexo-sidebar-item-active::before {
+    display: none;
   }
 
   .app-root[data-skin="premium"] .nexo-sidebar-item {
@@ -83,7 +98,8 @@
   }
 
   .app-root[data-skin="premium"] .nexo-topbar-control:focus-visible,
-  .app-root[data-skin="premium"] .nexo-search-input:focus-visible {
+  .app-root[data-skin="premium"] .nexo-search-input:focus-visible,
+  .app-root[data-skin="premium"] .nexo-search-input:focus-within {
     outline: 2px solid var(--nx-focus);
     outline-offset: 2px;
     box-shadow: none;
