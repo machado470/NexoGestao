@@ -205,11 +205,11 @@ Fonte: o log `http_request` do `RequestLoggerMiddleware`, que já existia. Na Ra
 | Recorte | Requisições | p50 | p95 | p99 |
 |---|---|---|---|---|
 | Tudo menos saúde | 991 | 14 ms | 42 ms | 91 ms |
-| Rotas de módulo (passam pela guarda) | 329 | 16 ms | 58 ms | 87 ms |
+| Rotas de módulo com sessão de usuário (passam pela guarda) | 323 | 16 ms | 58 ms | 87 ms |
 | Core | 660 | 13 ms | 34 ms | 93 ms |
 | Saúde | 87 | 15 ms | 36 ms | 73 ms |
 
-Por dia (sem saúde): 396, 195, 215, 163, 10, 6, 6. Status: 1.043 2xx, 34 4xx, 1 5xx. Rotas de módulo por área: `gestao_servicos` 193, `financeiro` 70, `estoque_produtos` 29, `comercial_crm` 22, `vendas_pdv` 8, `whatsapp` 3, `compras_fornecedores` 2, `gestao_equipe` 1, `inteligencia_empresarial` 1.
+Por dia (sem saúde): 396, 195, 215, 163, 10, 6, 6. Status: 1.043 2xx, 34 4xx, 1 5xx. Rotas de módulo por área: `gestao_servicos` 193, `financeiro` 70, `estoque_produtos` 29, `comercial_crm` 22, `vendas_pdv` 8, `whatsapp` 3, `compras_fornecedores` 2, `gestao_equipe` 1, `inteligencia_empresarial` 1. Seis delas não tinham sessão de usuário (`publicByArea`: 4 de `gestao_servicos`, 2 de `comercial_crm`): rotas `@Public()`, que a guarda comercial ignora, e por isso ficam fora de "passam pela guarda" e da cobertura (revisão do Codex na PR #1347). A autenticação vem do `userId` do log; a exportação segura guarda só o booleano `authenticated`, nunca o usuário.
 
 **Leitura:** o tráfego da homologação é baixo e irregular (de 03 a 06/12 houve uso; desde 07/12, 6 a 10 requisições por dia). Com esse padrão, os critérios de tráfego da §9.3 **não** seriam cumpridos em 7 dias. A I-4 precisa de uso planejado da homologação durante a janela (decisão do proprietário; nenhum gerador de tráfego foi criado e nenhuma organização foi criada).
 
@@ -233,7 +233,7 @@ Etapa 1 do roteiro (sombra global, todos em `LEGACY_FULL_ACCESS`). Todos obrigat
 
 Relatório: `shadow-acceptance-report.mjs <janela> --criteria i4 --baseline baseline.json` (runbook do O1, §14.3). Os números ficam fixos por teste; mudá-los exige revisão.
 
-**Por que esses números:** 300 decisões em 7 dias é cerca de 43 por dia, uso normal de uma equipe pequena, e ainda pouco diante da linha de base (329 em 6,5 dias, concentradas em 4 dias). Os módulos obrigatórios são os fluxos diários (OS, financeiro e orçamentos). O limite de latência tem piso absoluto porque, com poucas amostras, 20% de 58 ms (cerca de 12 ms) estaria dentro do ruído.
+**Por que esses números:** 300 decisões em 7 dias é cerca de 43 por dia, uso normal de uma equipe pequena, e ainda pouco diante da linha de base (323 em 6,5 dias, concentradas em 4 dias). Os módulos obrigatórios são os fluxos diários (OS, financeiro e orçamentos). O limite de latência tem piso absoluto porque, com poucas amostras, 20% de 58 ms (cerca de 12 ms) estaria dentro do ruído.
 
 ### 9.4 Proteção efetiva contra a sombra em produção
 

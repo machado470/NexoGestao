@@ -24,6 +24,12 @@ export type HttpRequestRecord = {
   path: string
   status: number
   latencyMs: number
+  /**
+   * Requisição com sessão de usuário (`userId` no log). Só essas passam pela guarda comercial: rotas
+   * `@Public()` (webhooks, links de clientes) são ignoradas por ela (Codex #1347). `null` = desconhecido
+   * (log sem o campo); conta como autenticada, o lado conservador para a cobertura.
+   */
+  authenticated: boolean | null
 }
 
 export type LatencyStats = { count: number; p50: number | null; p95: number | null; p99: number | null; max: number | null }
@@ -43,10 +49,12 @@ export type TrafficBaseline = {
   overall: LatencyStats
   /** Por área comercial (`core`, ids de módulo) e `unclassified`. Só as áreas de módulo passam pela guarda. */
   byArea: Record<string, LatencyStats>
-  /** Requisições que a guarda comercial avaliaria (área de módulo). */
+  /** Requisições que a guarda comercial avaliaria: área de módulo **e** sessão de usuário. */
   guarded: LatencyStats
-  /** Requisições bem-sucedidas (status < 400) por área: as que chegam à guarda (depois da autenticação). */
+  /** Requisições autenticadas e bem-sucedidas (status < 400) por área: as que chegam à guarda. */
   successByArea: Record<string, number>
+  /** Requisições sem sessão de usuário (rotas públicas) a áreas de módulo: fora da guarda, só informativas. */
+  publicByArea: Record<string, number>
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -86,11 +94,17 @@ export function buildTrafficBaseline(records: readonly HttpRequestRecord[], rang
   const guarded: number[] = []
   const byArea = new Map<string, number[]>()
   const successByArea: Record<string, number> = {}
-  const times: number[] = []
+  const publicByArea: Record<string, number> = {}
+  let first: number | null = null
+  let last: number | null = null
   for (const record of inRange) {
     const klass = `${Math.min(5, Math.max(2, Math.floor(record.status / 100)))}xx` as keyof typeof status
     status[klass] += 1
-    if (record.at !== null) times.push(record.at)
+    // Sem espalhar o vetor em Math.min/max: exportações grandes estouram a pilha (Codex #1347).
+    if (record.at !== null) {
+      if (first === null || record.at < first) first = record.at
+      if (last === null || record.at > last) last = record.at
+    }
     const area = requestArea(record.path)
     if (area === 'health') {
       health.push(record.latencyMs)
@@ -104,11 +118,14 @@ export function buildTrafficBaseline(records: readonly HttpRequestRecord[], rang
     const list = byArea.get(area) ?? []
     list.push(record.latencyMs)
     byArea.set(area, list)
+    const moduleArea = area !== 'core' && area !== 'unclassified'
+    if (record.authenticated === false) {
+      if (moduleArea) publicByArea[area] = (publicByArea[area] ?? 0) + 1
+      continue
+    }
     if (record.status < 400) successByArea[area] = (successByArea[area] ?? 0) + 1
-    if (area !== 'core' && area !== 'unclassified') guarded.push(record.latencyMs)
+    if (moduleArea) guarded.push(record.latencyMs)
   }
-  const first = times.length ? Math.min(...times) : null
-  const last = times.length ? Math.max(...times) : null
   return {
     requests: inRange.length,
     firstAt: first === null ? null : new Date(first).toISOString(),
@@ -121,6 +138,7 @@ export function buildTrafficBaseline(records: readonly HttpRequestRecord[], rang
     byArea: Object.fromEntries([...byArea.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([area, values]) => [area, latencyStats(values)])),
     guarded: latencyStats(guarded),
     successByArea: Object.fromEntries(Object.entries(successByArea).sort(([a], [b]) => a.localeCompare(b))),
+    publicByArea: Object.fromEntries(Object.entries(publicByArea).sort(([a], [b]) => a.localeCompare(b))),
   }
 }
 
@@ -150,7 +168,15 @@ export function toRecord(value: unknown): HttpRequestRecord | null {
   const latencyMs = Number(fields.latencyMs)
   if (!Number.isInteger(status) || status < 100 || status > 599 || !Number.isFinite(latencyMs) || latencyMs < 0) return null
   const stamp = typeof outer.timestamp === 'string' ? Date.parse(outer.timestamp) : NaN
-  return { at: Number.isFinite(stamp) ? stamp : null, method: route.slice(0, space).toUpperCase(), path: normalizeRequestPath(route.slice(space + 1)), status, latencyMs }
+  return { at: Number.isFinite(stamp) ? stamp : null, method: route.slice(0, space).toUpperCase(), path: normalizeRequestPath(route.slice(space + 1)), status, latencyMs, authenticated: authenticatedFrom(fields) }
+}
+
+/** `authenticated` da exportação segura; senão, presença de `userId` no log bruto; senão, desconhecido. */
+function authenticatedFrom(fields: Record<string, unknown>): boolean | null {
+  if (typeof fields.authenticated === 'boolean') return fields.authenticated
+  if (!('userId' in fields)) return null
+  const user = fields.userId
+  return typeof user === 'string' ? user.length > 0 && user !== 'null' : user !== null && user !== undefined
 }
 
 /**

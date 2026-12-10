@@ -52,9 +52,9 @@ describe('Lote O: linha de base de tráfego (logs http_request)', () => {
     ].join('\n')
     const records = parseHttpRequestLines(text)
     expect(records).toEqual([
-      { at: START, method: 'GET', path: '/finance/charges/:id', status: 200, latencyMs: 30 },
-      { at: null, method: 'GET', path: '/customers', status: 200, latencyMs: 12 },
-      { at: null, method: 'POST', path: '/service-orders', status: 201, latencyMs: 40 },
+      { at: START, method: 'GET', path: '/finance/charges/:id', status: 200, latencyMs: 30, authenticated: true },
+      { at: null, method: 'GET', path: '/customers', status: 200, latencyMs: 12, authenticated: true },
+      { at: null, method: 'POST', path: '/service-orders', status: 201, latencyMs: 40, authenticated: null },
     ])
     expect(JSON.stringify(records)).not.toMatch(/3f0c1a2b|9a9a9a9a|203\.0\.113|Mozilla/)
     expect(toRecord({ event: 'outro' })).toBeNull()
@@ -64,11 +64,11 @@ describe('Lote O: linha de base de tráfego (logs http_request)', () => {
     expect(latencyStats([5, 1, 3, 2, 4])).toEqual({ count: 5, p50: 3, p95: 5, p99: 5, max: 5 })
     expect(latencyStats([])).toEqual({ count: 0, p50: null, p95: null, p99: null, max: null })
     const records: HttpRequestRecord[] = [
-      { at: START, method: 'GET', path: '/health/readiness', status: 200, latencyMs: 10 },
-      { at: START + 1000, method: 'GET', path: '/finance/charges/stats', status: 200, latencyMs: 20 },
-      { at: START + DAY, method: 'GET', path: '/finance/charges/stats', status: 401, latencyMs: 2 },
-      { at: START + DAY, method: 'GET', path: '/customers', status: 500, latencyMs: 90 },
-      { at: START + 3 * DAY, method: 'GET', path: '/service-orders', status: 200, latencyMs: 30 },
+      { at: START, method: 'GET', path: '/health/readiness', status: 200, latencyMs: 10, authenticated: null },
+      { at: START + 1000, method: 'GET', path: '/finance/charges/stats', status: 200, latencyMs: 20, authenticated: true },
+      { at: START + DAY, method: 'GET', path: '/finance/charges/stats', status: 401, latencyMs: 2, authenticated: null },
+      { at: START + DAY, method: 'GET', path: '/customers', status: 500, latencyMs: 90, authenticated: true },
+      { at: START + 3 * DAY, method: 'GET', path: '/service-orders', status: 200, latencyMs: 30, authenticated: true },
     ]
     const baseline = buildTrafficBaseline(records)
     expect(baseline).toMatchObject({
@@ -84,6 +84,27 @@ describe('Lote O: linha de base de tráfego (logs http_request)', () => {
     expect(Object.keys(baseline.byArea)).toEqual(['core', 'financeiro', 'gestao_servicos'])
     expect(buildTrafficBaseline(records, { from: START + DAY, to: START + 2 * DAY }).requests).toBe(2)
   })
+
+  it('Codex #1347: rota pública (sem userId) não conta como tráfego da guarda; vai para publicByArea', () => {
+    const webhook = JSON.stringify({ event: 'http_request', userId: null, orgId: null, route: 'POST /v1/whatsapp/webhooks/meta', status: 200, latencyMs: 5 })
+    const [record] = parseHttpRequestLines(webhook)
+    expect(record.authenticated).toBe(false)
+    expect(requestArea(record.path)).not.toBe('core')
+    const baseline = buildTrafficBaseline([record, { ...record, authenticated: true }])
+    expect(baseline.guarded.count).toBe(1)
+    expect(baseline.publicByArea).toEqual({ [requestArea(record.path)]: 1 })
+    expect(Object.values(baseline.successByArea).reduce((a, b) => a + b, 0)).toBe(1)
+    expect(toRecord({ event: 'http_request', route: 'GET /x', status: 200, latencyMs: 1, userId: '' })?.authenticated).toBe(false)
+    expect(toRecord({ event: 'http_request', route: 'GET /x', status: 200, latencyMs: 1, authenticated: true })?.authenticated).toBe(true)
+  })
+
+  it('Codex #1347: exportação grande (150 mil registros) não estoura a pilha e mantém a janela', () => {
+    const many: HttpRequestRecord[] = Array.from({ length: 150_000 }, (_, i) => ({ at: START + (i % 1000) * 1000, method: 'GET', path: '/service-orders', status: 200, latencyMs: 10, authenticated: true }))
+    const baseline = buildTrafficBaseline(many)
+    expect(baseline.requests).toBe(150_000)
+    expect(baseline.firstAt).toBe(new Date(START).toISOString())
+    expect(baseline.lastAt).toBe(new Date(START + 999_000).toISOString())
+  })
 })
 
 describe('Lote O: exportação segura dos logs', () => {
@@ -91,7 +112,7 @@ describe('Lote O: exportação segura dos logs', () => {
 
   it('http_request vira só {event, timestamp, route normalizada, status, latencyMs}', () => {
     expect(sanitizeLogLine(railwayLine(`GET /v1/service-orders/${ORG}?q=1`, 200, 33, START), SALT)).toEqual({
-      event: 'http_request', timestamp: new Date(START).toISOString(), route: 'GET /service-orders/:id', status: 200, latencyMs: 33,
+      event: 'http_request', timestamp: new Date(START).toISOString(), route: 'GET /service-orders/:id', status: 200, latencyMs: 33, authenticated: true,
     })
   })
 
@@ -131,8 +152,8 @@ describe('Lote O: critérios objetivos da I-4', () => {
   const ROUTES: Record<string, string> = { gestao_servicos: '/service-orders', financeiro: '/finance/charges/stats', comercial_crm: '/service-quotes', estoque_produtos: '/commerce/products' }
 
   /** Janela sintética: `days` dias, `perDay` requisições por módulo, latência `latency(i)`; resumos reais do registrador. */
-  function window(options: { days?: number; perDay?: number; modules?: string[]; latency?: (i: number) => number; skipRecorder?: string[] } = {}) {
-    const { days = 8, perDay = 15, modules = Object.keys(ROUTES), latency = () => 20, skipRecorder = [] } = options
+  function window(options: { days?: number; perDay?: number; modules?: string[]; latency?: (i: number) => number; skipRecorder?: string[]; extraHttp?: HttpRequestRecord[] } = {}) {
+    const { days = 8, perDay = 15, modules = Object.keys(ROUTES), latency = () => 20, skipRecorder = [], extraHttp = [] } = options
     const lines: unknown[] = []
     const http: HttpRequestRecord[] = []
     const recorder = new CommercialShadowRecorder()
@@ -141,15 +162,15 @@ describe('Lote O: critérios objetivos da I-4', () => {
     for (let day = 0; day < days; day += 1) {
       for (const module of modules) {
         for (let n = 0; n < perDay; n += 1) {
-          http.push({ at: START + day * DAY + n * 1000, method: 'GET', path: ROUTES[module], status: 200, latencyMs: latency(i++) })
+          http.push({ at: START + day * DAY + n * 1000, method: 'GET', path: ROUTES[module], status: 200, latencyMs: latency(i++), authenticated: true })
           if (!skipRecorder.includes(module)) recorder.record({ orgId: `org-${n}`, role: 'ADMIN', method: 'GET', path: ROUTES[module], decision: legacy(ROUTES[module]), stage: 'shadow' })
         }
       }
     }
     const summary = { ...recorder.summary(), startedAt: new Date(START).toISOString(), at: new Date(START + days * DAY).toISOString() }
-    return { shadow: aggregateShadowSummaries([...lines, summary], { stage: 'shadow' }), candidate: buildTrafficBaseline(http) }
+    return { shadow: aggregateShadowSummaries([...lines, summary], { stage: 'shadow' }), candidate: buildTrafficBaseline([...http, ...extraHttp]) }
   }
-  const baseline = (latency = 20) => buildTrafficBaseline(Array.from({ length: 400 }, (_, i) => ({ at: START - 8 * DAY + i * 60_000, method: 'GET', path: '/service-orders', status: 200, latencyMs: latency })))
+  const baseline = (latency = 20) => buildTrafficBaseline(Array.from({ length: 400 }, (_, i) => ({ at: START - 8 * DAY + i * 60_000, method: 'GET', path: '/service-orders', status: 200, latencyMs: latency, authenticated: true })))
 
   it('janela completa (8 dias, 4 módulos, latência igual) é aceita', () => {
     const { shadow, candidate } = window()
@@ -171,6 +192,13 @@ describe('Lote O: critérios objetivos da I-4', () => {
     const { shadow, candidate } = window({ skipRecorder: ['estoque_produtos', 'comercial_crm'] })
     const failures = evaluateI4Readiness({ shadow, candidate, baseline: baseline() }).failures
     expect(failures).toEqual(expect.arrayContaining(['cobertura_do_trafego', 'alcance_da_guarda']))
+  })
+
+  it('Codex #1347: tráfego de webhook público (área de módulo, sem sessão) não reprova cobertura nem alcance', () => {
+    const webhooks: HttpRequestRecord[] = Array.from({ length: 600 }, (_, i) => ({ at: START + i * 60_000, method: 'POST', path: '/whatsapp/webhooks/:id', status: 200, latencyMs: 5, authenticated: false }))
+    const { shadow, candidate } = window({ extraHttp: webhooks })
+    expect(Object.values(candidate.publicByArea)).toEqual([600])
+    expect(evaluateI4Readiness({ shadow, candidate, baseline: baseline() }).failures).toEqual([])
   })
 
   it('latência: p95 acima do limite (o maior entre 25 ms e 20%) reprova; dentro do limite aceita', () => {

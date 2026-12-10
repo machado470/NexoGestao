@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T03:20:00.000Z",
+  "generatedAt": "2026-12-10T04:40:00.000Z",
   "kind": "nexo.traffic-baseline",
   "requests": 1078,
   "firstAt": "2026-12-03T15:15:27.486Z",
@@ -114,16 +114,16 @@
     }
   },
   "guarded": {
-    "count": 329,
+    "count": 323,
     "p50": 16,
     "p95": 58,
     "p99": 87,
     "max": 398
   },
   "successByArea": {
-    "comercial_crm": 21,
+    "comercial_crm": 19,
     "compras_fornecedores": 2,
-    "core": 634,
+    "core": 617,
     "estoque_produtos": 29,
     "financeiro": 70,
     "gestao_equipe": 1,
@@ -132,5 +132,9 @@
     "vendas_pdv": 8,
     "whatsapp": 3
   },
-  "source": "homologação, serviço api, logs http_request de 44 deploys (03/12 15:15 a 10/12 03:12 UTC), via exportação segura do Lote O; estágio off"
+  "publicByArea": {
+    "comercial_crm": 2,
+    "gestao_servicos": 4
+  },
+  "source": "homologação, serviço api, logs http_request de 44 deploys (03/12 15:15 a 10/12 03:12 UTC), via exportação segura do Lote O; estágio off; recalculada após a revisão do Codex na PR #1347 (rotas públicas fora de guarded)"
 }

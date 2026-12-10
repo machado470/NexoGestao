@@ -11,14 +11,15 @@ import { toRecord } from './commercial-traffic-baseline'
  *
  * - eventos do modo sombra (`commercial.shadow.*`, `commercial.enforce.deny`), com o `orgId` trocado por um
  *   pseudônimo (`org_` + 12 hexadecimais de SHA-256 com sal): o relatório só conta organizações distintas;
- * - `http_request` reduzido a `{event, timestamp, route, status, latencyMs}`, com a rota normalizada (sem
- *   query, ids trocados por `:id`); `orgId`, `userId`, `ip`, `userAgent`, `requestId` e `traceId` saem.
+ * - `http_request` reduzido a `{event, timestamp, route, status, latencyMs, authenticated}`, com a rota
+ *   normalizada (sem query, ids trocados por `:id`) e só um booleano de sessão; `orgId`, `userId`, `ip`,
+ *   `userAgent`, `requestId` e `traceId` saem.
  *
  * Qualquer outra linha é descartada. Sem segredo: o sal é escolhido pelo proprietário na exportação (o
  * mesmo em todos os dias da janela, para a contagem de organizações distintas não dobrar).
  */
 export type SanitizedLine =
-  | { event: 'http_request'; timestamp: string | null; route: string; status: number; latencyMs: number }
+  | { event: 'http_request'; timestamp: string | null; route: string; status: number; latencyMs: number; authenticated: boolean | null }
   | Record<string, unknown>
 
 const SHADOW_KEEP = new Set(['event', 'instance', 'stage', 'build', 'startedAt', 'at', 'seq', 'reason', 'evaluated', 'allowed', 'wouldDeny', 'denied', 'resolutionFailures', 'organizationsWouldDeny', 'protectedDecisions', 'byModule', 'keys', 'overflow', 'wouldDenyRate', 'accepted', 'failures', 'role', 'route', 'area', 'missing', 'mode', 'error', 'orgId'])
@@ -54,6 +55,8 @@ export function sanitizeLogLine(line: string, salt: string): SanitizedLine | nul
         route: `${record.method} ${record.path}`,
         status: record.status,
         latencyMs: record.latencyMs,
+        // Só o fato de haver sessão (a guarda comercial ignora rotas públicas); nunca o usuário.
+        authenticated: record.authenticated,
       }
     }
   }
