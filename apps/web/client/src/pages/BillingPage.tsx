@@ -34,6 +34,8 @@ import {
   type BillingPlanName,
 } from "@/lib/billing-plan-catalog";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 
 type SubscriptionStatus =
   | "ACTIVE"
@@ -88,6 +90,8 @@ function formatDate(value: unknown): string {
 export default function BillingPage() {
   const { role } = useAuth();
   const canManage = role === "ADMIN";
+  const premiumSkin = isPremiumSkinEnabled();
+  const showModuleRights = premiumSkin && canManage;
   const [checkoutPlan, setCheckoutPlan] = useState<BillingPlanName | null>(null);
   const [requestedPlan] = useState(() => {
     const name = new URLSearchParams(window.location.search).get("plan");
@@ -98,10 +102,11 @@ export default function BillingPage() {
     const id = new URLSearchParams(window.location.search).get("modulo");
     return id && /^[a-z][a-z0-9_]{1,63}$/.test(id) ? id : null;
   });
-  const entitlementsForModule = trpc.billing.entitlements.useQuery(undefined, { enabled: Boolean(requestedModule), retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+  const entitlementsForModule = trpc.billing.entitlements.useQuery(undefined, { enabled: Boolean(requestedModule) || showModuleRights, retry: false, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
   const requestedModuleName = requestedModule
     ? entitlementsForModule.data?.modules.find(module => module.id === requestedModule)?.name ?? null
     : null;
+  const moduleRights = entitlementsForModule.isSuccess && !entitlementsForModule.isFetching && !entitlementsForModule.isError ? entitlementsForModule.data : undefined;
   const [cancelOpen, setCancelOpen] = useState(false);
   const availabilityQuery = trpc.billing.availability.useQuery(undefined, { retry: false });
   const availability = availabilityQuery.isError ? undefined : availabilityQuery.data;
@@ -194,7 +199,7 @@ export default function BillingPage() {
   return (
     <AppPageShell className="gap-4 p-3 md:p-5">
       <AppOperationalHeader
-        title="Assinatura e planos"
+        title={premiumSkin ? "Nexo Modular · Assinatura e planos" : "Assinatura e planos"}
         description="Plano e assinatura da organização para utilizar o NexoGestão."
         secondaryActions={
           <Button
@@ -202,7 +207,7 @@ export default function BillingPage() {
             variant="outline"
             onClick={refresh}
             disabled={
-              availabilityQuery.isFetching || statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching
+              availabilityQuery.isFetching || statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching || (showModuleRights && entitlementsForModule.isFetching)
             }
           >
             <RefreshCw className="mr-2 size-4" aria-hidden="true" />
@@ -223,6 +228,13 @@ export default function BillingPage() {
       />
 
       <AccountNavigation current="/billing" />
+      {showModuleRights ? (
+        <nav aria-label="Seções da assinatura" className="flex flex-wrap gap-2">
+          {([["nexo-module-rights", "Direitos dos módulos"], ["nexo-available-plans", "Planos disponíveis"], ["nexo-personalized-plan", "Personalizar plano"]] as const).map(([id, label]) => (
+            <Button key={id} type="button" variant="outline" size="sm" onClick={() => { const target = document.getElementById(id); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}>{label}</Button>
+          ))}
+        </nav>
+      ) : null}
 
       {requestedModule ? (
         <p role="status" data-testid="billing-requested-module" className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 text-sm text-[var(--text-secondary)]">
@@ -268,10 +280,10 @@ export default function BillingPage() {
             description="O serviço informou que esta organização não possui assinatura. Isso não foi convertido em uma assinatura ativa."
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "md:gap-4")}>
             <AppSectionCard className="min-w-0 p-4">
               <p className="text-xs text-[var(--text-muted)]">Plano</p>
-              <p className="mt-1 truncate font-semibold text-[var(--text-primary)]">
+              <p className={cn("mt-1 font-semibold text-[var(--text-primary)]", premiumSkin ? "break-words md:text-xl" : "truncate")}>
                 {currentPlan?.displayName ?? "Catálogo indisponível"}
               </p>
             </AppSectionCard>
@@ -286,7 +298,7 @@ export default function BillingPage() {
             </AppSectionCard>
             <AppSectionCard className="min-w-0 p-4">
               <p className="text-xs text-[var(--text-muted)]">Preço no catálogo</p>
-              <p className="mt-1 break-words font-semibold text-[var(--text-primary)]">
+              <p className={cn("mt-1 break-words font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-2xl tabular-nums")}>
                 {currentPlan ? formatPlanPrice(currentPlan.priceCents) : "Não informado"}
               </p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">{formatPlanPeriod(currentPlan?.billingInterval)}</p>
@@ -310,6 +322,40 @@ export default function BillingPage() {
         ) : null}
       </AppSectionBlock>
 
+      {showModuleRights ? (
+        <section id="nexo-module-rights" tabIndex={-1} aria-label="Direitos dos módulos" className="min-w-0 scroll-mt-24">
+          <AppSectionBlock title="Direitos dos módulos" subtitle="Consulta comercial da organização. Direitos concedidos não comprovam contratação individual nem disponibilidade operacional.">
+            {entitlementsForModule.isFetching || entitlementsForModule.isLoading ? (
+              <AppPageLoadingState title="Consultando direitos comerciais" />
+            ) : entitlementsForModule.isError || !moduleRights ? (
+              <AppPageErrorState title="Direitos comerciais indisponíveis" description="Nenhum direito ou estado de aplicação foi presumido." onAction={() => void entitlementsForModule.refetch()} />
+            ) : (
+              <div className="space-y-4">
+                <AppSectionCard className="min-w-0 space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="break-words font-semibold">{moduleRights.plan.name}</h3>
+                    <AppStatusBadge tone="neutral" label={moduleRights.enforcement.active ? "Aplicação comercial ativa" : moduleRights.enforcement.mode === "shadow" ? "Modo sombra · sem aplicação" : "Aplicação comercial inativa"} />
+                  </div>
+                  <p className="break-words text-xs text-[var(--text-secondary)]">Catálogo: {moduleRights.catalogVersion} · Política: {moduleRights.policy.key}</p>
+                  <p className="text-sm text-[var(--text-secondary)]">Esta consulta não altera direitos, permissões nem regras de aplicação.</p>
+                </AppSectionCard>
+                {moduleRights.modules.length ? (
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {moduleRights.modules.map(module => (
+                      <AppSectionCard key={module.id} className="min-w-0 space-y-2 p-4">
+                        <h3 className="break-words font-semibold">{module.name}</h3>
+                        <AppStatusBadge tone="neutral" label={module.granted ? "Direito concedido" : "Direito não concedido"} />
+                        <p className="text-xs text-[var(--text-secondary)]">{module.roleAllowed ? "Papel autorizado no contrato" : "Papel não autorizado no contrato"}</p>
+                      </AppSectionCard>
+                    ))}
+                  </div>
+                ) : <AppPageEmptyState title="Nenhum módulo retornado" description="A fonte consultada não retornou módulos para apresentação." />}
+              </div>
+            )}
+          </AppSectionBlock>
+        </section>
+      ) : null}
+
       <AppSectionBlock
         title="Uso e limites"
         subtitle="Veja quanto sua empresa já usou dos limites do plano."
@@ -323,7 +369,7 @@ export default function BillingPage() {
             onAction={() => void limitsQuery.refetch()}
           />
         ) : usage.length ? (
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <dl className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", premiumSkin ? "md:gap-4 2xl:grid-cols-4" : "xl:grid-cols-5")}>
             {usage.map(([key, item]) => {
               const used = typeof item.used === "number" && Number.isFinite(item.used) && item.used >= 0 ? item.used : null;
               const limit = typeof item.limit === "number" && Number.isFinite(item.limit) && item.limit >= 0 ? item.limit : null;
@@ -333,7 +379,7 @@ export default function BillingPage() {
               return (
                 <AppSectionCard key={key} className="min-w-0 p-4">
                   <dt className="text-xs text-[var(--text-muted)]">{USAGE_LABELS[key]}</dt>
-                  <dd className="mt-1 break-words font-semibold text-[var(--text-primary)]">
+                  <dd className={cn("mt-1 break-words font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-xl tabular-nums")}>
                     {used === null ? "Uso não informado" : used.toLocaleString("pt-BR")} / {unlimited ? "Ilimitado" : limit === null ? "Limite não informado" : formatPlanQuota(limit)}
                     {remaining !== null && limit !== null && used !== null ? (
                       <>
@@ -410,6 +456,7 @@ export default function BillingPage() {
         <AppAlertDescription>{CONFIGURABLE_AUTOMATION_NOTICE}</AppAlertDescription>
       </AppAlert>
 
+      <section id="nexo-available-plans" tabIndex={-1} className="min-w-0 scroll-mt-24" aria-label="Planos disponíveis">
       <AppSectionBlock
         title="Planos disponíveis"
         subtitle="Compare preços e limites oficiais. Consumo de serviços externos depende das condições comerciais e da disponibilidade da integração."
@@ -423,11 +470,11 @@ export default function BillingPage() {
             onAction={() => void plansQuery.refetch()}
           />
         ) : checkoutOptions.length ? (
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className={cn("grid gap-3 lg:grid-cols-3", premiumSkin && "lg:grid-cols-2 2xl:grid-cols-3 md:gap-4")}>
             {checkoutOptions.map(plan => (
               <AppSectionCard
                 key={plan.name}
-                className={"flex min-w-0 flex-col justify-between gap-4 p-4 "+(requestedPlan===plan.name?"ring-2 ring-orange-500":"")}
+                className={cn("flex min-w-0 flex-col justify-between gap-4 p-4", premiumSkin && "md:p-5", requestedPlan === plan.name && "border-[var(--accent-primary)]")}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -438,7 +485,7 @@ export default function BillingPage() {
                       <AppStatusBadge label="Plano atual" tone="success" />
                     ) : null}
                   </div>
-                  <p className="mt-2 text-xl font-semibold text-[var(--text-primary)]">
+                  <p className={cn("mt-2 break-words text-xl font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-3xl tabular-nums")}>
                     {formatPlanPrice(plan.priceCents)}
                   </p>
                   <p className="text-xs text-[var(--text-muted)]">{formatPlanPeriod(plan.billingInterval)}</p>
@@ -484,7 +531,8 @@ export default function BillingPage() {
         ) : null}
       </AppSectionBlock>
 
-      {canManage ? <AppSectionBlock title="Plano personalizado"><PersonalizedPlan /></AppSectionBlock> : null}
+      </section>
+      {canManage ? <section id="nexo-personalized-plan" tabIndex={-1} aria-label="Plano personalizado" className="min-w-0 scroll-mt-24"><AppSectionBlock title="Plano personalizado" subtitle={premiumSkin ? "Monte uma proposta a partir do catálogo oficial. Não ativa módulos nem gera cobrança." : undefined}><PersonalizedPlan /></AppSectionBlock></section> : null}
 
       <ConfirmModal
         open={checkoutPlan !== null}
