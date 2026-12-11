@@ -16,7 +16,7 @@ import { createContext, createElement, useContext, type ReactNode } from "react"
 import { COMMERCIAL_NAVIGATION_HIDES_ITEMS, type TenantEntitlements } from "./commercial-navigation";
 
 /** Módulos que hoje têm seções degradáveis em telas de outros módulos. */
-export type DegradableModuleId = "estoque_produtos" | "gestao_equipe" | "gestao_servicos";
+export type DegradableModuleId = "estoque_produtos" | "gestao_equipe" | "gestao_servicos" | "inteligencia_empresarial";
 
 /** Regra pura: o módulo só fica indisponível com o interruptor ligado, a API aplicando e o módulo não concedido. */
 export function isModuleFeatureAvailable(
