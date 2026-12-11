@@ -5,6 +5,9 @@ import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { AppFiltersBar } from "@/components/internal-page-system";
 import type { CommercialInsights } from "@shared/commerce";
 import { ReadState, Workspace, money, muted, panel } from "./CommercePages";
@@ -26,9 +29,9 @@ export function FlowTile({
   definition: string;
 }) {
   return (
-    <article className="flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--border-subtle)] p-4">
+    <article className={cn("flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--border-subtle)] p-4", isPremiumSkinEnabled() && "md:gap-2 md:bg-[var(--surface-elevated)] md:p-5")}>
       <h3 className={muted}>{title}</h3>
-      <p className="truncate text-2xl font-semibold tabular-nums" title={value}>
+      <p className={cn("text-2xl font-semibold tabular-nums", isPremiumSkinEnabled() ? "break-words [overflow-wrap:anywhere]" : "truncate")} title={value}>
         {value}
       </p>
       <p className="text-sm">{detail}</p>
@@ -64,7 +67,7 @@ function DailyChart({ data }: { data: CommercialInsights }) {
         <div className="relative">
           <span className="absolute right-0 top-0 text-[10px] text-[var(--text-muted)]">{money(max, data.currency)}</span>
           <div
-            className="flex h-40 items-end gap-px border-b border-[var(--border-subtle)] pt-4"
+            className={cn("flex h-40 items-end gap-px border-b border-[var(--border-subtle)] pt-4", isPremiumSkinEnabled() && "md:h-64 md:gap-1")}
             role="list"
             aria-label="Valores diários registrados e expedidos"
           >
@@ -145,6 +148,7 @@ function DailyChart({ data }: { data: CommercialInsights }) {
  * Não substitui nem altera o Dashboard executivo; todos os números vêm de GET /commerce/insights.
  */
 export function CommercialInsightsPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const [month, setMonth] = useState("");
   const insights = trpc.commerce.insights.useQuery({ month: month || undefined }, transientReadOptions);
@@ -166,6 +170,12 @@ export function CommercialInsightsPage() {
           <span>Mês (vazio = mês atual)</span>
           <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
         </label>
+        {premiumSkin ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" disabled={insights.isFetching} onClick={() => void insights.refetch()}>{insights.isFetching ? "Atualizando…" : "Atualizar indicadores"}</Button>
+            {month ? <Button type="button" variant="ghost" onClick={() => setMonth("")}>Voltar ao mês atual</Button> : null}
+          </div>
+        ) : null}
       </AppFiltersBar>
       <ReadState query={insights}>
         {data ? (
@@ -180,7 +190,7 @@ export function CommercialInsightsPage() {
                   {data.timezone}
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "md:gap-4")}>
                 <FlowTile
                   title="Registradas"
                   value={money(data.registered.totalCents, data.currency)}
@@ -206,9 +216,11 @@ export function CommercialInsightsPage() {
                   definition={data.definitions.returned}
                 />
               </div>
-              <DailyChart data={data} />
+              <div className={cn("min-w-0", premiumSkin && "md:rounded-xl md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4")}>
+                <DailyChart data={data} />
+              </div>
             </section>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className={cn("grid gap-4", premiumSkin ? "xl:grid-cols-2 xl:items-start" : "lg:grid-cols-2")}>
               <section aria-labelledby="stock-title" className={`${panel} space-y-3`}>
                 <h2 id="stock-title" className="text-lg font-semibold">
                   Estoque agora
@@ -257,14 +269,14 @@ export function CommercialInsightsPage() {
                   Classes: A {data.abc.classes.A} · B {data.abc.classes.B} · C {data.abc.classes.C}.
                 </p>
                 {data.abc.top.length ? (
-                  <ol className="space-y-1 text-sm">
+                  <ol className={cn("space-y-1 text-sm", premiumSkin && "md:space-y-2")}>
                     {data.abc.top.map(row => (
-                      <li key={row.productId} className="flex min-w-0 justify-between gap-2">
-                        <span className="min-w-0 truncate" title={row.name}>
+                      <li key={row.productId} className={cn("flex min-w-0 justify-between gap-2", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:p-3")}>
+                        <span className={cn("min-w-0", premiumSkin ? "break-words" : "truncate")} title={row.name}>
                           <strong className="mr-1">{row.abcClass}</strong>
                           {row.name}
                         </span>
-                        <span className="tabular-nums">{row.sharePct}%</span>
+                        <span className="shrink-0 tabular-nums">{row.sharePct}%</span>
                       </li>
                     ))}
                   </ol>
