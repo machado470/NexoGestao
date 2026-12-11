@@ -130,7 +130,7 @@ export function MobileHome({
               </span>
             </button>
           ))}
-          {secondary.length > 0 ? <details className="col-span-full rounded-lg border border-[var(--border-subtle)] px-2.5"><summary className="min-h-11 cursor-pointer py-3 text-xs text-[var(--text-secondary)]">Riscos e comunicação</summary><div className="divide-y divide-[var(--border-subtle)]">{secondary.map(item => <button key={item.label} type="button" onClick={() => navigate(item.path)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-xs"><span className="text-[var(--nx-brand-text,var(--accent-primary))]">{item.icon}</span><span className="min-w-0 flex-1">{item.label}</span><strong className="tabular-nums">{item.value}</strong><ArrowRight aria-hidden="true" className="size-3 shrink-0" /></button>)}</div></details> : null}
+          {secondary.length > 0 ? <div className="col-span-full rounded-lg border border-[var(--border-subtle)] px-2.5"><p className="pt-2 text-[10px] font-medium text-[var(--text-secondary)]">Riscos e comunicação</p><div className="divide-y divide-[var(--border-subtle)]">{secondary.map(item => <button key={item.label} type="button" onClick={() => navigate(item.path)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-xs"><span className="text-[var(--nx-brand-text,var(--accent-primary))]">{item.icon}</span><span className="min-w-0 flex-1">{item.label}</span><strong className="tabular-nums">{item.value}</strong><ArrowRight aria-hidden="true" className="size-3 shrink-0" /></button>)}</div></div> : null}
         </section>
       ) : null}
       {!empty && allowed.length > 0 ? (
