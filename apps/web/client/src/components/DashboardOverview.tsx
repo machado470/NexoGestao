@@ -121,7 +121,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
         <p className="text-xs text-[var(--text-secondary)]">Recebimentos registrados; saídas e resultado líquido não estão neste histórico.</p>
         <Link href="/finances" className={detailLink}>Explorar financeiro →</Link>
       </div> : null}
-      {active.id === "customers" ? loading ? <AppPageLoadingState title="Carregando clientes" /> : error ? <AppPageErrorState title="Clientes indisponíveis" onAction={onRetry} /> : <div className="space-y-3">
+      {active.id === "customers" ? loading ? <AppPageLoadingState title="Carregando clientes" /> : error ? <AppPageErrorState title="Clientes indisponíveis" description="Não foi possível consultar os indicadores de clientes." onAction={onRetry} /> : <div className="space-y-3">
         <div className={metricGrid}><Metric label="Clientes cadastrados" value={number(metrics.createdCustomers)} /><Metric label="Clientes ativos" value={number(metrics.totalCustomers)} /></div>
         <div className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><BarChart3 aria-hidden="true" className="size-4 shrink-0" /><p>Novos clientes por período e recorrência precisam de uma leitura específica. Os totais acima representam a carteira atual.</p></div>
         <Link href="/customers" className={detailLink}>Explorar clientes →</Link>
