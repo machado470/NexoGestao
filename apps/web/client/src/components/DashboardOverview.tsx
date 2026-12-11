@@ -44,11 +44,12 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
   const [preferred, setPreferred] = useState<Tab>("sales");
   const [month, setMonth] = useState("");
   const stockAvailable = useModuleAvailable("estoque_produtos");
+  const insightsAvailable = useModuleAvailable("inteligencia_empresarial");
   const entitlements = useCommercialEntitlements();
   const tabs = tabDefinitions.filter(tab => isNavigationItemVisible(canVisitMobileRoute(role, tab.route), describeNavigationRoute(tab.route, entitlements), entitlements) &&
-    ((tab.id !== "sales" && tab.id !== "stock") || stockAvailable));
+    ((tab.id !== "sales" && tab.id !== "stock") || (role === "ADMIN" && stockAvailable && insightsAvailable)));
   const active = tabs.find(tab => tab.id === preferred) ?? tabs[0];
-  const commercialRead = active?.id === "sales" || active?.id === "stock";
+  const commercialRead = role === "ADMIN" && insightsAvailable && stockAvailable && (active?.id === "sales" || active?.id === "stock");
   const insights = trpc.commerce.insights.useQuery(
     { month: active?.id === "sales" ? month || undefined : undefined },
     { enabled: commercialRead, retry: false }
