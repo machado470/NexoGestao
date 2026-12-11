@@ -41,6 +41,7 @@ import {
 } from "@/lib/query-helpers";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 
 type LoadStatus = "IDLE" | "NORMAL" | "BUSY" | "OVERLOADED";
 type CapacityStatus = "UNDER_CAPACITY" | "AT_CAPACITY" | "OVER_CAPACITY";
@@ -210,6 +211,7 @@ function timelineTitle(event: TeamTimelineEvent) {
 }
 
 export default function PeoplePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone, ready: localeReady } = useOrganizationLocale();
   const formatDateTime = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
 
@@ -324,6 +326,13 @@ export default function PeoplePage() {
     roleFilter,
   ]);
 
+  const teamSummaryReady = summaryQuery.isSuccess && !summaryQuery.isFetching && !summaryQuery.isError && Array.isArray(payload?.people);
+  const teamMetrics = [
+    { label: "Pessoas exibidas", value: filteredPeople.length },
+    { label: "Ativas", value: filteredPeople.filter(person => person.status === "ACTIVE").length },
+    { label: "Disponíveis", value: filteredPeople.filter(person => person.availabilityStatus === "AVAILABLE").length },
+    { label: "Acima da capacidade", value: filteredPeople.filter(person => person.capacityStatus === "OVER_CAPACITY").length },
+  ];
   const refresh = () => void summaryQuery.refetch();
   const submitAvailability = () => {
     if (!selectedPersonId || availabilityPending.current || deletionPending.current || deleteAvailabilityException.isPending) return;
@@ -377,10 +386,12 @@ export default function PeoplePage() {
         contextChips={
           <>
             <AppStatusBadge
-              label={`${people.length} pessoa(s)`}
+              label={premiumSkin && !teamSummaryReady ? "Quantidade não confirmada" : `${people.length} pessoa(s)`}
               tone="neutral"
             />
-            {summaryQuery.data ? (
+            {premiumSkin && summaryQuery.isFetching ? (
+              <AppStatusBadge label="Consultando resumo operacional" tone="neutral" />
+            ) : (premiumSkin ? teamSummaryReady : Boolean(summaryQuery.data)) ? (
               <AppStatusBadge
                 label="Resumo operacional atualizado"
                 tone="success"
@@ -395,6 +406,17 @@ export default function PeoplePage() {
         }
       />
 
+      {premiumSkin ? (
+        <section aria-label="Indicadores da equipe" className="hidden min-w-0 grid-cols-2 gap-3 md:grid xl:grid-cols-4">
+          {teamMetrics.map(metric => (
+            <AppSectionCard key={metric.label} className="min-w-0 space-y-2 p-4">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
+              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{teamSummaryReady ? metric.value : "—"}</strong>
+              <p className="text-xs text-[var(--text-muted)]">Resumo oficial filtrado</p>
+            </AppSectionCard>
+          ))}
+        </section>
+      ) : null}
       <AppFiltersBar className="min-w-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
         <div className="min-w-0 flex-1 md:min-w-[16rem]">
           <label htmlFor="people-search" className="sr-only">
@@ -480,14 +502,17 @@ export default function PeoplePage() {
         </span>
 
 </ResponsiveDetails>
+        {premiumSkin && (queryText || registrationFilter !== "all" || availabilityFilter !== "all" || priorityFilter !== "all" || roleFilter !== "all") ? (
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setQueryText(""); setRegistrationFilter("all"); setAvailabilityFilter("all"); setPriorityFilter("all"); setRoleFilter("all"); }}>Limpar filtros</Button>
+        ) : null}
 </AppFiltersBar>
 
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className={cn("grid min-w-0 grid-cols-1 gap-4", premiumSkin ? "2xl:grid-cols-12" : "xl:grid-cols-12")}>
         <AppSectionBlock
           title="Equipe operacional"
           subtitle="Pessoas na ordem oficial, com disponibilidade, capacidade, contexto e recomendação."
-          className={`min-w-0 xl:col-span-7 ${mobile.listClass}`}
+          className={cn("min-w-0", premiumSkin ? "2xl:col-span-7" : "xl:col-span-7", mobile.listClass)}
           compact
         >
           {summaryQuery.isLoading || (summaryQuery.isFetching && !payload) ? (
@@ -520,6 +545,7 @@ export default function PeoplePage() {
                     key={person.personId}
                     className={cn(
                       "min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3",
+                      premiumSkin && "md:p-4",
                       selectedPersonId === person.personId &&
                         "border-[var(--accent-primary)] bg-[var(--accent-soft)]/25"
                     )}
@@ -531,6 +557,7 @@ export default function PeoplePage() {
                         onClick={() => { setSelectedPersonId(person.personId); mobile.open(); }}
                       >
                         <div className="flex flex-wrap items-center gap-2">
+                          {premiumSkin ? <span aria-hidden="true" className="hidden size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--nx-brand-text)] md:grid">{person.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR") || "?"}</span> : null}
                           <h3 className="break-words text-sm font-semibold text-[var(--text-primary)]">
                             {person.name}
                           </h3>
@@ -637,7 +664,7 @@ export default function PeoplePage() {
         <AppContextWorkspace
           title="Detalhe da pessoa"
           subtitle="Contexto oficial e fatos relacionados à pessoa selecionada."
-          className={`min-w-0 xl:col-span-5 ${mobile.detailClass}`}
+          className={cn("min-w-0", premiumSkin ? "2xl:col-span-5" : "xl:col-span-5", mobile.detailClass)}
         >
           {!selectedPerson ? (
             <AppPageEmptyState
