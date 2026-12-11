@@ -18,6 +18,8 @@ import {
 } from "@/components/internal-page-system";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import type { AppRouter } from "../../../server/routers";
 import { OutboxHealthSection } from "./OutboxHealthSection";
 
@@ -45,6 +47,7 @@ const reasonLabels: Record<string, string> = {
 };
 
 export default function OperationalCockpitPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const [autoRefresh, setAutoRefresh] = useState(false);
   const tenantSummary = trpc.operations.tenantSummary.useQuery(undefined, {
     refetchInterval: autoRefresh ? 30_000 : false,
@@ -72,6 +75,7 @@ export default function OperationalCockpitPage() {
           <Button
             size="sm"
             variant="outline"
+            aria-pressed={autoRefresh}
             onClick={() => setAutoRefresh(value => !value)}
           >
             {autoRefresh ? "Auto-refresh ligado" : "Auto-refresh desligado"}
@@ -101,7 +105,7 @@ export default function OperationalCockpitPage() {
             </AppAlertDescription>
           </AppAlert>
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div className={cn("grid grid-cols-1 gap-4", premiumSkin ? "2xl:grid-cols-2 2xl:items-start" : "xl:grid-cols-2")}>
             <ResourcesSection fact={tenantSummary.data.facts[0]} />
             <WhatsAppSection fact={tenantSummary.data.facts[1]} />
             <WebhooksSection fact={tenantSummary.data.facts[2]} />
@@ -263,8 +267,8 @@ function FactSection({
       subtitle={`Observado em ${formatTimestamp(fact.observedAt)}`}
       compact
     >
-      <AppSectionCard className="space-y-3 p-3">
-        <div className="flex items-center justify-between gap-3">
+      <AppSectionCard className={cn("space-y-3 p-3", isPremiumSkinEnabled() && "md:space-y-4 md:p-4")}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-[var(--text-secondary)]">
             {statusContext}
           </span>
@@ -291,14 +295,14 @@ function FactRow({
   detail?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-t border-[var(--border-subtle)] pt-2 first:border-0 first:pt-0">
-      <div>
+    <div className={cn("flex items-start justify-between gap-4 border-t border-[var(--border-subtle)] pt-2 first:border-0 first:pt-0", isPremiumSkinEnabled() && "min-w-0 flex-wrap md:pt-3")}>
+      <div className="min-w-0 flex-1 break-words">
         <p className="text-sm text-[var(--text-primary)]">{label}</p>
         {detail ? (
           <p className="text-xs text-[var(--text-secondary)]">{detail}</p>
         ) : null}
       </div>
-      <span className="text-sm font-medium text-[var(--text-primary)]">
+      <span className="min-w-0 break-words text-sm font-medium tabular-nums text-[var(--text-primary)]">
         {value}
       </span>
     </div>
