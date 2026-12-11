@@ -85,7 +85,7 @@ export function MobileHome({
   ];
   const premiumSkin = isPremiumSkinEnabled();
   const entitlements = useCommercialEntitlements();
-  const allowed = shortcuts.filter(item => role && can(role, item.permission));
+  const allowed = shortcuts.filter(item => role && can(role, item.permission) && commercialRouteAccess(item.path, entitlements).kind === "allow");
   const canOpen = (path: string) => canVisitMobileRoute(role, path) && commercialRouteAccess(path, entitlements).kind === "allow";
   const featuredActions = [
     ...(canOpen("/pos") ? [{ label: "Nova venda", path: "/pos", Icon: ShoppingCart }] : []),
@@ -97,7 +97,7 @@ export function MobileHome({
   const compactLabels: Record<string, string> = { "Cadastrar cliente": "Novo cliente", "Novo agendamento": "Agendar", "Nova O.S.": "Nova O.S.", "Cobrar": "Cobrar" };
   const primaryOrder = ["Recebido na semana", "O.S. em aberto", "Clientes", "Agendamentos de hoje"];
   const primary = premiumSkin ? primarySummary ?? summary.filter(item => primaryOrder.includes(item.label)).sort((a, b) => primaryOrder.indexOf(a.label) - primaryOrder.indexOf(b.label)) : summary;
-  const secondary = premiumSkin ? summary.filter(item => !primary.some(main => main.label === item.label)) : [];
+  const secondary = premiumSkin && !empty ? summary.filter(item => !primary.some(main => main.label === item.label || (main.label === "Clientes ativos" && item.label === "Clientes"))) : [];
   const tones: Record<string, string> = { "Recebido na semana": "#b990ef", "O.S. em aberto": "var(--success)", "Clientes": "var(--info)", "Agendamentos de hoje": "var(--accent-primary)" };
   const firstName = name?.trim().split(/\s+/)[0] ?? "";
   const displayName = firstName ? firstName.charAt(0).toLocaleUpperCase("pt-BR") + firstName.slice(1) : "";
@@ -147,7 +147,7 @@ export function MobileHome({
               aria-label={item.label + ": " + item.value + ". Consultar"}
               className="relative isolate flex min-w-0 flex-col items-start justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]" style={{ minHeight: "104px", backgroundImage: "linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 94%, var(--info) 6%), var(--surface-elevated))" }}
             >
-              <span className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ color: item.color ?? tones[item.label] ?? "var(--accent-primary)", backgroundColor: `color-mix(in srgb, ${item.color ?? tones[item.label] ?? "var(--accent-primary)"} 15%, transparent)` }}>{item.icon}</span>
                 <span className="min-w-0">{item.label}</span>
               </span>
