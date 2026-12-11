@@ -10,7 +10,9 @@ describe("approved dashboard overview integration", () => {
     for (const label of ["Vendas", "Financeiro", "Estoque", "Clientes"]) expect(overview).toContain(label);
     expect(overview).toContain("canVisitMobileRoute(role, tab.route)");
     expect(overview).toContain("isNavigationItemVisible(");
-    expect(overview).toContain("useModuleAvailable(");
+    expect(overview).toContain('useModuleAvailable("inteligencia_empresarial")');
+    expect(overview).toContain('useModuleAvailable("estoque_produtos")');
+    expect(overview).toContain('const commercialRead = role === "ADMIN" && insightsAvailable && stockAvailable &&');
     expect(overview).toContain("trpc.commerce.insights.useQuery");
     expect(overview).toContain("enabled: commercialRead");
     expect(dashboard).toContain("<DashboardOverview role={role} metrics={metrics}");
