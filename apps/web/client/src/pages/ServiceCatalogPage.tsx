@@ -2,6 +2,8 @@ import { prepareEvidencePhoto } from "@/lib/evidence-photo";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -17,6 +19,7 @@ import {
   AppPageShell,
   AppSelect,
   AppEmptyState,
+  AppInfoCard,
 } from "@/components/app-system";
 import {
   AppPageHeader,
@@ -147,6 +150,7 @@ const empty = {
   reason: "",
 };
 export default function ServiceCatalogPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth(),
     { currency } = useOrganizationLocale(),
     utils = trpc.useUtils();
@@ -293,6 +297,13 @@ export default function ServiceCatalogPage() {
   }
   const field = (key: keyof typeof empty, value: string | boolean) =>
     setForm(prev => ({ ...prev, [key]: value }));
+  const catalogReady = list.isSuccess && !list.isFetching && !list.isError;
+  const catalogItems = list.data?.items ?? [];
+  const catalogMetrics = [
+    { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado" },
+    { label: "Ativos", value: catalogItems.filter(item => item.active).length, context: "Nesta página" },
+    { label: "Arquivados", value: catalogItems.filter(item => !item.active).length, context: "Nesta página" },
+  ];
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
       <AppPageHeader
@@ -320,6 +331,17 @@ export default function ServiceCatalogPage() {
           {notice}
         </p>
       )}
+      {premiumSkin ? (
+        <section aria-label="Indicadores do catálogo de serviços" className="hidden min-w-0 gap-3 md:grid md:grid-cols-3">
+          {catalogMetrics.map(metric => (
+            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
+              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{catalogReady && typeof metric.value === "number" ? metric.value : "—"}</strong>
+              <p className="text-xs text-[var(--text-muted)]">{metric.context}</p>
+            </AppInfoCard>
+          ))}
+        </section>
+      ) : null}
       <form
         aria-label="Buscar serviços"
         className={`${panel} grid gap-2 !p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]`}
@@ -352,6 +374,7 @@ export default function ServiceCatalogPage() {
         <Button variant="outline" type="submit">
           Buscar
         </Button>
+        {premiumSkin && (q || search || state !== "active") ? <Button type="button" variant="ghost" className="sm:col-span-3 sm:justify-self-end" onClick={() => { setQ(""); setSearch(""); setState("active"); setPage(1); }}>Restaurar filtros padrão</Button> : null}
       </form>
       {list.isLoading ? (
         <AppPageLoadingState description="Consultando catálogo..." />
@@ -371,7 +394,7 @@ export default function ServiceCatalogPage() {
               description="Cadastre um serviço ou ajuste os filtros para consultar arquivados."
             />
           ) : (
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3", premiumSkin && "items-start md:gap-4")}>
               {list.data.items.map(item => (
                 <article key={item.id} aria-label={item.name} className={panel}>
                   <p className="break-words text-xs text-[var(--text-muted)]">
@@ -380,7 +403,7 @@ export default function ServiceCatalogPage() {
                   <h2 className="mt-2 break-words text-lg font-semibold">
                     {item.name}
                   </h2>
-                  <p className="mt-3 text-xl font-semibold">{price(item)}</p>
+                  <p className={cn("mt-3 text-xl font-semibold", premiumSkin && "break-words tabular-nums md:text-2xl")}>{price(item)}</p>
                   <p className={`${muted} mt-1`}>
                     {item.durationMinutes
                       ? `${item.durationMinutes} min de referência`
