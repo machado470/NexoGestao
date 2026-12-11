@@ -64,10 +64,10 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
 
   return <AppSectionBlock title="Visão geral" subtitle="Entenda o desempenho da sua operação." compact>
     <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border-subtle)]" role="group" aria-label="Área da visão geral">
+      <div className="grid grid-flow-col auto-cols-fr gap-1" role="group" aria-label="Área da visão geral">
         {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={tab.id === active.id}
           onClick={() => setPreferred(tab.id)}
-          className={`flex min-h-12 min-w-max flex-1 flex-col items-center justify-center gap-1 border-b-2 px-2 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "border-[var(--accent-primary)] text-[var(--nx-brand-text,var(--accent-primary))]" : "border-transparent text-[var(--text-secondary)]"}`}>
+          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "border-[var(--accent-primary)]/50 bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]" : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]"}`}>
           <tab.icon aria-hidden="true" className="size-5" />{tab.label}
         </button>)}
       </div>
