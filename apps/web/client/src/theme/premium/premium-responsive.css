@@ -1,0 +1,124 @@
+/* FRONT-05 — scoped layout refinements. No changes to theme tokens, routes or data.
+ * The root marker is required for portal content; legacy and public screens
+ * without the Premium marker retain their existing layout.
+ * These deliberately narrow overrides follow utilities so text cannot be clipped
+ * by the previous truncate/line-clamp styles.
+ */
+.app-root[data-skin="premium"] .nexo-operational-header,
+.app-root[data-skin="premium"] .nexo-app-toolbar,
+.app-root[data-skin="premium"] .nexo-section-heading,
+.app-root[data-skin="premium"] .nexo-card-kpi {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.app-root[data-skin="premium"] .nexo-page-header-title,
+.app-root[data-skin="premium"] .nexo-page-header-description {
+  overflow-wrap: anywhere;
+}
+
+.app-root[data-skin="premium"] .nexo-operational-header-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.app-root[data-skin="premium"] .nexo-operational-header-actions > [data-slot="button"],
+.app-root[data-skin="premium"] .nexo-app-toolbar > [data-slot="button"],
+.app-root[data-skin="premium"] .nexo-section-heading > [data-slot="button"] {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  block-size: auto;
+  min-block-size: 2.25rem;
+}
+
+.app-root[data-skin="premium"] .nexo-section-heading {
+  flex-wrap: wrap;
+}
+
+.app-root[data-skin="premium"] .nexo-section-heading h3 {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.app-root[data-skin="premium"] .nexo-section-heading-description {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.app-root[data-skin="premium"] .nexo-app-toolbar > :where(label, select, input, [data-slot="select-trigger"]) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.app-root[data-skin="premium"] .nexo-table-viewport {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+:root[data-skin="premium"] .nexo-base-modal {
+  max-height: 90vh;
+  max-height: 90dvh;
+  min-height: min(220px, 90dvh);
+}
+
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-header,
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-body,
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-footer {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+:root[data-skin="premium"] .nexo-base-modal :where([data-slot="dialog-title"], [data-slot="dialog-description"]) {
+  overflow-wrap: anywhere;
+}
+
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-body {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-footer {
+  flex-wrap: wrap;
+}
+
+:root[data-skin="premium"] .nexo-base-modal .nexo-modal-footer > [data-slot="button"] {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  block-size: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .app-root[data-skin="premium"] .nexo-operational-header {
+    padding-inline: 0.75rem;
+  }
+
+  .app-root[data-skin="premium"] .nexo-operational-header-actions > [data-slot="button"],
+  .app-root[data-skin="premium"] .nexo-app-toolbar > [data-slot="button"] {
+    min-block-size: 2.75rem;
+  }
+}
+
+/* In landscape or with a small visual viewport, keep the entire dialog
+ * scrollable instead of letting a fixed header/footer consume its body.
+ * Normal-height dialogs retain their existing independent body scroll.
+ */
+@media (max-height: 420px) {
+  :root[data-skin="premium"] .nexo-base-modal {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root[data-skin="premium"] .nexo-base-modal .nexo-modal-body {
+    flex: none;
+    overflow-y: visible;
+  }
+}

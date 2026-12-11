@@ -13,6 +13,7 @@ import "./index.css";
 import "./theme/premium/premium-skin.css";
 import "./theme/premium/premium-shell.css";
 import "./theme/premium/premium-overlays.css";
+import "./theme/premium/premium-responsive.css";
 import {
   ensureAuditState,
   markAuditError,

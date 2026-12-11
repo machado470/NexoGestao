@@ -236,6 +236,7 @@ describe("Premium skin flag (default ON)", () => {
         path.join("client", "src", "pages", "Onboarding.tsx"),
         path.join("client", "src", "theme", "premium", "flag.ts"),
         path.join("client", "src", "theme", "premium", "premium-overlays.css"),
+        path.join("client", "src", "theme", "premium", "premium-responsive.css"),
         path.join("client", "src", "theme", "premium", "premium-shell.css"),
         path.join("client", "src", "theme", "premium", "premium-skin.css"),
         path.join("client", "src", "theme", "premium", "tokens.ts"),
