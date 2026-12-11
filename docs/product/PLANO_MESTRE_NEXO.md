@@ -131,6 +131,30 @@ Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preser
 
 Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
 
+#### Registro de execução FRONT-01 a FRONT-06 — 11/12/2026
+
+**Estado:** 14 de 15 lotes da renovação visual V6 integrados à main. FRONT-06 em andamento; não confundir merge/CI com homologação visual. Base `5c67ae8`.
+
+| Lote | PR | Entrega |
+|---|---|---|
+| FRONT-01 | #1351 | Fundação visual |
+| FRONT-02 | #1352 | Shell, sidebar, busca |
+| FRONT-03 | #1353 | Dashboard |
+| FRONT-04.1 | #1354 | Clientes |
+| FRONT-04.2 | #1355 | Financeiro |
+| FRONT-04.3 | #1356 | Estoque e compras |
+| FRONT-04.4 | #1357 | Vendas e Monitor |
+| FRONT-04.5 | #1358 | Serviços, O.S. e Agenda |
+| FRONT-04.6 | #1359 | Equipe e Governança |
+| FRONT-04.7 | #1360 | Conexões conceituais, somente leitura |
+| FRONT-04.8 | #1361 | Inteligência Empresarial |
+| FRONT-04.9 | #1362 | Nexo Modular, direitos para consulta |
+| FRONT-04.10 | #1363 | Entrada visual dos assistentes, IA não ativada |
+| FRONT-05 | #1364 | Fundação responsiva |
+| FRONT-06 | Em andamento | Auditoria, evidências e aceite |
+
+Evidências técnicas da #1364: 1.789 testes web em 196 arquivos e 2.404 testes da bateria principal da API em 274 suítes aprovados; suites puladas e integrações separadas registradas no relatório. Matriz e pendências: [FRONT-06 — Homologação](../audits/2026/2026-12-11-front-06-homologacao.md). Coleta local com `scripts/audits/premium-visual-matrix.cjs`. Não alterar os portões de aceite da Fase 03, não ativar funcionalidades futuras, não autorizar produção por este registro.
+
 **Saída:** páginas prioritárias aprovadas visualmente pelo proprietário; sem regressão de fluxos, dados falsos, erros técnicos expostos ou problemas críticos de acessibilidade; evidências de desktop/mobile e temas anexadas aos PRs.
 
 ### Fase 04 — Evolução funcional e migração
