@@ -38,6 +38,7 @@ import { trpc } from "@/lib/trpc";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { presentationStatusLabel } from "@/lib/presentation-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -2686,6 +2687,7 @@ export default function WhatsAppPage() {
       <AppPageShell className="min-w-0 gap-3 overflow-x-hidden">
         <AppOperationalHeader
           title="WhatsApp"
+          description={isPremiumSkinEnabled() ? "Comunicação operacional e ações assistidas existentes. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
           density="compact"
           contextChips={
             <>
