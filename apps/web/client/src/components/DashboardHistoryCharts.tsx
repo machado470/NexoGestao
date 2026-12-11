@@ -49,7 +49,7 @@ export function DashboardHistoryCharts({
 
   return (
     <AppSectionBlock title="Indicadores da operação" compact>
-      <div className="mb-3 flex justify-end">
+      <div className="mb-2 flex justify-end">
         <select
           aria-label="Período dos gráficos"
           className="min-h-10 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
@@ -74,18 +74,18 @@ export function DashboardHistoryCharts({
               <h4 className="text-sm font-semibold">Recebimentos por semana</h4>
               <p className="mb-3 mt-1 text-xs text-[var(--text-secondary)]">Pagamentos registrados em reais (BRL)</p>
               {hasReceipts ? (
-                <div className="h-60 min-w-0" role="img" aria-label="Gráfico de recebimentos em reais por semana">
+                <div className="h-40 min-w-0 sm:h-56" role="img" aria-label="Gráfico de recebimentos em reais por semana">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={points} margin={{ left: 0, right: 12, top: 12 }}>
                       <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
                       <XAxis dataKey="label" tick={axis} minTickGap={16} tickLine={false} />
                       <YAxis width={63} tick={axis} tickLine={false} tickFormatter={value => shortCurrency.format(value)} />
                       <Tooltip contentStyle={tooltipStyle} formatter={value => currency.format(Number(value))} />
-                      <Area type="linear" dataKey="received" name="Recebimentos" stroke="var(--accent-primary)" strokeWidth={2} fill="var(--accent-primary)" fillOpacity={0.14} dot={{ r: 3 }} isAnimationActive={false} />
+                      <Area type="monotone" dataKey="received" name="Recebimentos" stroke="var(--accent-primary)" strokeWidth={2} fill="var(--accent-primary)" fillOpacity={0.14} dot={{ r: 3 }} isAnimationActive={false} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
-              ) : <p className="py-8 text-sm text-[var(--text-secondary)]">Sem recebimentos em reais no período.</p>}
+              ) : <p className="py-3 text-xs text-[var(--text-secondary)]">Sem recebimentos em reais no período.</p>}
               {hasReceipts ? <details className="mt-2 text-xs text-[var(--text-secondary)]">
                 <summary className="cursor-pointer">Valores por semana</summary>
                 <ul>{points.map(point => <li key={point.week}>{point.label}: {point.received === null ? "Indisponível" : currency.format(point.received)}</li>)}</ul>
@@ -97,7 +97,7 @@ export function DashboardHistoryCharts({
               <h4 className="text-sm font-semibold">{canSeeAppointments && canSeeOrders ? "Agendamentos e ordens de serviço" : canSeeAppointments ? "Agendamentos" : "Ordens de serviço concluídas"}</h4>
               <p className="mb-3 mt-1 text-xs text-[var(--text-secondary)]">Contagens por semana</p>
               {hasOperations ? (
-                <div className="h-60 min-w-0" role="img" aria-label="Gráfico de contagens operacionais por semana">
+                <div className="h-40 min-w-0 sm:h-56" role="img" aria-label="Gráfico de contagens operacionais por semana">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={points} margin={{ left: 0, right: 12, top: 12 }}>
                       <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
@@ -110,7 +110,7 @@ export function DashboardHistoryCharts({
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              ) : <p className="py-8 text-sm text-[var(--text-secondary)]">Sem registros operacionais no período.</p>}
+              ) : <p className="py-3 text-xs text-[var(--text-secondary)]">Sem registros operacionais no período.</p>}
               {hasOperations ? <details className="mt-2 text-xs text-[var(--text-secondary)]">
                 <summary className="cursor-pointer">Contagens por semana</summary>
                 <ul>{points.map(point => <li key={point.week}>
