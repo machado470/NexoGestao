@@ -128,6 +128,19 @@ describe("FinancesPage authoritative finance contract", () => {
     expect(settlement).toContain("initialFocusRef={paymentInputRef}");
   });
 
+  it("usa cartões nas larguras intermediárias Premium e preserva tabelas amplas e fallback legado", () => {
+    expect(source).toContain("const premiumSkin = isPremiumSkinEnabled()");
+    expect(source).toContain("grid min-w-0 gap-3 lg:grid-cols-2 2xl:hidden");
+    expect(source).toContain("hidden min-w-0 2xl:block");
+    expect(source).toContain('"space-y-3 md:hidden"');
+    expect(source).toContain('"hidden md:block"');
+    expect(source.match(/className=\{cardListClass\}/g)).toHaveLength(2);
+    expect(source.match(/className=\{tableListClass\}/g)).toHaveLength(2);
+    expect(source).toContain("visibleCharges.length} de {charges.length} cobranças carregadas");
+    expect(source).toContain('setSearch(""); setStatus("all");');
+    expect(source).toContain("formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)");
+  });
+
   it("só navega quando a fila fornece alvo oficial", () => {
     expect(source).toContain('recommendedActionTarget === "CUSTOMER"');
     expect(source).toContain('recommendedActionTarget === "CHARGE"');
