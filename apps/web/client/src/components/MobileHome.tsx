@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/rbac";
 import { Button } from "@/components/ui/button";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 
 export function MobileHome({
   role,
@@ -61,6 +62,7 @@ export function MobileHome({
       Icon: CircleDollarSign,
     },
   ];
+  const premiumSkin = isPremiumSkinEnabled();
   const allowed = shortcuts.filter(item => role && can(role, item.permission));
   return (
     <div className="mobile-home space-y-5 md:hidden">
@@ -72,6 +74,14 @@ export function MobileHome({
           Operação de hoje
         </h1>
       </header>
+      {premiumSkin ? (
+        <section className="relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] p-4" style={{ backgroundImage: "linear-gradient(120deg, var(--surface-primary), var(--accent-soft))" }}>
+          <svg aria-hidden="true" viewBox="0 0 180 100" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-1/2 opacity-40" fill="none" stroke="var(--nx-brand-text,var(--accent-primary))" strokeWidth="1.5"><path d="M0 100 Q80 0 180 0 M32 100 Q110 0 180 15 M64 100 Q135 15 180 32" /></svg>
+          <p className="text-[10px] font-semibold tracking-widest text-[var(--nx-brand-text,var(--accent-primary))]">NEXOGESTÃO</p>
+          <h2 className="mt-1 max-w-[15rem] text-xl font-semibold leading-tight">Sua operação em um só lugar<span className="text-[var(--nx-brand-text,var(--accent-primary))]">.</span></h2>
+          <p className="mt-2 max-w-[15rem] text-xs text-[var(--text-secondary)]">Conecte pessoas, processos e resultados.</p>
+        </section>
+      ) : null}
       {loading ? (
         <p role="status" className="py-4 text-sm text-[var(--text-muted)]">
           Carregando sua operação…
