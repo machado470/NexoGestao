@@ -25,9 +25,9 @@ export function AssistantEntryPanel({ role }: { role: Role }) {
   const canOpenWhatsApp = canOpen("/whatsapp");
 
   return (
-    <AppSectionBlock title="Assistentes Nexo" subtitle="Consulte as fontes oficiais da operação e conheça os próximos recursos de assistência.">
+    <AppSectionBlock title="Assistentes Nexo" compact>
       <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="luma-entry-title" className="min-w-0 space-y-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5">
+        <section aria-labelledby="luma-entry-title" className="min-w-0 space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 md:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Sparkles aria-hidden="true" className="size-5" /></span>
@@ -38,27 +38,27 @@ export function AssistantEntryPanel({ role }: { role: Role }) {
             </div>
             <AppStatusBadge label="Chat em preparação" tone="neutral" />
           </div>
-          <p className="text-sm text-[var(--text-secondary)]">Por enquanto, acesse as informações diretamente nas telas oficiais. A Luma ainda não responde perguntas nem gera análises nesta interface.</p>
+          <p className="text-sm text-[var(--text-secondary)]">Chat ainda indisponível. Consulte os dados pelas telas oficiais.</p>
           {topics.length ? (
-            <ul className="grid min-w-0 gap-2 sm:grid-cols-2">
+            <details className="min-w-0"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-[var(--nx-brand-text)]">Consultas disponíveis</summary><ul className="grid min-w-0 gap-2 sm:grid-cols-2">
               {topics.map(({ title, detail, route, Icon }) => (
                 <li key={route} className="min-w-0">
-                  <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal p-3 text-left">
+                  <Button asChild variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal p-2 text-left">
                     <Link href={route}>
                       <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text)]" />
                       <span className="min-w-0 flex-1">
                         <span className="block break-words font-medium">{title}</span>
-                        <span className="mt-1 block text-xs font-normal text-[var(--text-secondary)]">{detail}</span>
+                        <span className="mt-1 hidden text-xs font-normal text-[var(--text-secondary)] sm:block">{detail}</span>
                       </span>
                       <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
                     </Link>
                   </Button>
                 </li>
               ))}
-            </ul>
+            </ul></details>
           ) : <p className="text-sm text-[var(--text-muted)]">Nenhum atalho de consulta disponível para o seu acesso.</p>}
         </section>
-        <section aria-labelledby="agent-entry-title" className="min-w-0 space-y-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5">
+        <section aria-labelledby="agent-entry-title" className="min-w-0 space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 md:p-5">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Bot aria-hidden="true" className="size-5" /></span>
             <div className="min-w-0">
@@ -67,7 +67,7 @@ export function AssistantEntryPanel({ role }: { role: Role }) {
             </div>
           </div>
           <AppStatusBadge label="Comandos em preparação" tone="neutral" />
-          <p className="text-sm text-[var(--text-secondary)]">As ações assistidas existentes ficam no workspace do WhatsApp, conforme disponibilidade, permissões e aprovações oficiais. Comandos livres e execução por IA não estão disponíveis nesta interface.</p>
+          <p className="text-sm text-[var(--text-secondary)]">Ações assistidas no WhatsApp, conforme permissões e aprovações. Comandos livres por IA ainda indisponíveis.</p>
           {canOpenWhatsApp ? (
             <Button asChild variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left">
               <Link href="/whatsapp"><MessageSquare aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 flex-1">Abrir workspace do WhatsApp</span><ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>
