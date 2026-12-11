@@ -6,7 +6,8 @@ import { AppPageErrorState, AppPageLoadingState, AppSectionBlock } from "@/compo
 import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
 import { trpc } from "@/lib/trpc";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
-import { useModuleAvailable } from "@/lib/commercial-module-gate";
+import { useCommercialEntitlements, useModuleAvailable } from "@/lib/commercial-module-gate";
+import { describeNavigationRoute, isNavigationItemVisible } from "@/lib/commercial-navigation";
 import type { Role } from "@/lib/rbac";
 
 type Tab = "sales" | "finance" | "stock" | "customers";
@@ -43,7 +44,8 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
   const [preferred, setPreferred] = useState<Tab>("sales");
   const [month, setMonth] = useState("");
   const stockAvailable = useModuleAvailable("estoque_produtos");
-  const tabs = tabDefinitions.filter(tab => canVisitMobileRoute(role, tab.route) &&
+  const entitlements = useCommercialEntitlements();
+  const tabs = tabDefinitions.filter(tab => isNavigationItemVisible(canVisitMobileRoute(role, tab.route), describeNavigationRoute(tab.route, entitlements), entitlements) &&
     ((tab.id !== "sales" && tab.id !== "stock") || stockAvailable));
   const active = tabs.find(tab => tab.id === preferred) ?? tabs[0];
   const commercialRead = active?.id === "sales" || active?.id === "stock";
@@ -107,7 +109,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
           <div className={metricGrid}><Metric label="Produtos no estoque" value={number(data.stock.products)} /><Metric label="Abaixo do mínimo" value={number(data.stock.belowMinimum)} /></div>
           <h3 className="text-sm font-semibold">Saúde do estoque</h3>
           {data.stock.products > 0 ? <div className="space-y-2">
-            <div className="h-2 overflow-hidden rounded-full bg-[var(--success)]"><div className="h-full rounded-l-full bg-[var(--warning)]" style={{ width: `${Math.min(100, data.stock.belowMinimum / data.stock.products * 100)}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[var(--border-subtle)]"><div className="h-full rounded-l-full bg-[var(--warning)]" style={{ width: `${Math.min(100, data.stock.belowMinimum / data.stock.products * 100)}%` }} /></div>
             <div className="flex flex-wrap justify-between gap-2 text-xs"><span>Não sinalizados abaixo do mínimo: {number(data.stock.products - data.stock.belowMinimum)}</span><span>Abaixo do mínimo: {number(data.stock.belowMinimum)}</span></div>
           </div> : <p className="text-sm text-[var(--text-secondary)]">Nenhum produto na fotografia atual.</p>}
           <div className={metricGrid}><Metric label="Unidades reservadas" value={number(data.stock.reservedUnits)} /><Metric label="Unidades avariadas" value={number(data.stock.damagedUnits)} /></div>
