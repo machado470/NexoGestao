@@ -6,6 +6,8 @@ import { formatOrganizationDate } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { AppSelect, AppEmptyState } from "@/components/app-system";
 import { AppFiltersBar } from "@/components/internal-page-system";
 import type { PurchaseOrderListItem, Supplier } from "@shared/commerce";
@@ -248,6 +250,7 @@ function SuppliersSection({ suppliers, onSaved }: { suppliers: Supplier[]; onSav
 }
 
 export function PurchasesPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | PurchaseOrderListItem["status"]>("");
@@ -344,7 +347,7 @@ export function PurchasesPage() {
             description="Registre uma ordem de compra e confirme o recebimento quando a mercadoria chegar."
           />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
             {orders.data?.items.map(order => (
               <li key={order.id} className={`${panel} space-y-2`}>
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -360,7 +363,13 @@ export function PurchasesPage() {
                     {statusLabel[order.status]}
                   </span>
                 </div>
-                <strong className="block text-xl">{money(order.totalCents, order.currency)}</strong>
+                <strong className="block break-words text-xl tabular-nums">{money(order.totalCents, order.currency)}</strong>
+                {premiumSkin && order.unitsOrdered > 0 && order.unitsReceived >= 0 && order.unitsReceived <= order.unitsOrdered ? (
+                  <div className="space-y-1">
+                    <p className={muted}>Recebimento de unidades</p>
+                    <progress aria-label={`Recebimento: ${order.unitsReceived} de ${order.unitsOrdered} unidades`} value={order.unitsReceived} max={order.unitsOrdered} className="h-2 w-full accent-[var(--accent-primary)]" />
+                  </div>
+                ) : null}
                 <Button
                   variant="outline"
                   aria-expanded={expanded === order.id}
