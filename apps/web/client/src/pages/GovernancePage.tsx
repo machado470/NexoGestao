@@ -29,6 +29,8 @@ import {
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
 import { setBootPhase } from "@/lib/bootPhase";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 
 const STATE_LABELS = {
   NORMAL: "Operação normal",
@@ -54,6 +56,7 @@ function sourceLabel(source: string | undefined) {
 }
 
 export default function GovernancePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const formatDate = (value: unknown) => formatOrganizationDate(value as Instant, timezone, "Não informada", {dateStyle:"short",timeStyle:"medium"});
   setBootPhase("PAGE:Governança");
@@ -160,7 +163,7 @@ export default function GovernancePage() {
       ) : null}
 
       <AppSectionBlock
-        className="governance-state"
+        className={cn("governance-state", premiumSkin && "md:space-y-4")}
         title="Situação atual"
         compact
       >
@@ -182,13 +185,14 @@ export default function GovernancePage() {
             description="A consulta terminou sem um contrato de decisão operacional utilizável."
           />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className={cn("grid gap-4", premiumSkin ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" : "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
+
             <div className="min-w-0">
               <StateBadge
                 label={STATE_LABELS[stateQuery.data.operationalState]}
                 tone={STATE_TONES[stateQuery.data.operationalState]}
               />
-              <h2 className="mt-3 text-xl font-semibold text-[var(--text-primary)]">
+              <h2 className={cn("mt-3 break-words text-xl font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-2xl")}>
                 {stateQuery.data.reason ?? "Justificativa não informada"}
               </h2>
               <p className="mt-2 text-sm text-[var(--text-secondary)]">
@@ -196,7 +200,7 @@ export default function GovernancePage() {
               </p>
             </div>
             <ResponsiveDetails title="Contexto da avaliação" controls>
-            <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-1">
+            <dl className={cn("grid gap-3 text-sm sm:grid-cols-2", premiumSkin ? "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 xl:grid-cols-1" : "lg:grid-cols-1")}>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">Referência</dt>
                 <dd className="break-words font-medium text-[var(--text-primary)]">
@@ -228,7 +232,7 @@ export default function GovernancePage() {
       <AppSectionBlock className="mobile-flat-section" title="Última avaliação" subtitle="Referência da avaliação concluída retornada pela API.">
         <p className="text-sm text-[var(--text-secondary)]" role="status">{stateLoading ? "Carregando avaliação..." : stateQuery.isError ? "Avaliação indisponível." : stateData?.availability === "NO_DATA" ? "Nenhuma avaliação concluída com dados disponíveis." : stateData?.evidenceAt ? `Avaliação em ${formatDate(stateData.evidenceAt)}. ${staleEvaluation ? "Avaliação desatualizada conforme diagnóstico oficial." : signalsLoading ? "Consultando a atualidade da avaliação…" : signalsQuery.isError ? "Não foi possível verificar a atualidade da avaliação." : "Sem indicação de desatualização no recorte oficial."}` : "Data da avaliação não informada pela fonte."}</p>
       </AppSectionBlock>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn("grid gap-4 xl:grid-cols-2", premiumSkin && "items-start")}>
         <AppSectionBlock
           className="governance-next-action"
           title="Próxima ação"
@@ -305,7 +309,7 @@ export default function GovernancePage() {
             />
           ) : (
             <div>
-              <p className="text-3xl font-semibold text-[var(--text-primary)]">
+              <p className={cn("break-words text-3xl font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-4xl")}>
                 {scoreQuery.data.level ?? "Sem classificação"}
               </p>
               <p className="text-sm text-[var(--text-secondary)]">
@@ -356,12 +360,12 @@ export default function GovernancePage() {
           />
         ) : (
           <ol
-            className="divide-y divide-[var(--border-subtle)]"
+            className={cn("divide-y divide-[var(--border-subtle)]", premiumSkin && "md:space-y-3 md:divide-y-0")}
             id="governance-signals"
             aria-label="Sinais operacionais oficiais"
           >
             {signalsQuery.data?.signals.map((signal, index) => (
-              <li key={signal.id} className={`min-w-0 py-4 first:pt-0 last:pb-0 ${index > 2 && !showAllSignals ? "hidden md:block" : ""}`}>
+              <li key={signal.id} className={cn("min-w-0 py-4 first:pt-0 last:pb-0", index > 2 && !showAllSignals && "hidden md:block", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 md:first:pt-4 md:last:pb-4")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <AppStatusBadge label={presentationLabel(signal.severity)} />
                   <span className="text-xs text-[var(--text-muted)]">

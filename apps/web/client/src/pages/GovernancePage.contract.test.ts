@@ -73,6 +73,16 @@ describe("GovernancePage passive operational authority contract", () => {
     expect(source).toContain("Sem recomendação ativa");
   });
 
+  it("refines Premium evidence presentation without changing official decision sources", () => {
+    expect(source).toContain("const premiumSkin = isPremiumSkinEnabled()");
+    expect(source).toContain("md:space-y-3 md:divide-y-0");
+    expect(source).toContain("signalsQuery.data?.signals.map((signal, index)");
+    expect(source).toContain("STATE_TONES[stateQuery.data.operationalState]");
+    expect(source).toContain("scoreQuery.data.score");
+    expect(source).toContain("canOpenNextAction");
+    expect(source).not.toContain(".useMutation(");
+  });
+
   it("keeps narrow viewports and controls accessible", () => {
     expect(source).toContain("minmax(0,1fr)");
     expect(source).toContain("break-words");

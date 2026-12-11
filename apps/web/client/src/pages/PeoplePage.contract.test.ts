@@ -143,6 +143,17 @@ describe("PeoplePage golden-standard contract", () => {
     );
   });
 
+  it("shows filtered Premium counts from the official summary without deriving classifications", () => {
+    expect(source).toContain("teamSummaryReady ? metric.value");
+    expect(source).toContain("Array.isArray(payload?.people)");
+    expect(source).toContain("!summaryQuery.isFetching && !summaryQuery.isError");
+    expect(source).toContain("Resumo oficial filtrado");
+    expect(source).toContain('person.capacityStatus === "OVER_CAPACITY"');
+    expect(source).toContain('person.availabilityStatus === "AVAILABLE"');
+    expect(source).toContain('premiumSkin ? "2xl:grid-cols-12" : "xl:grid-cols-12"');
+    expect(source).toContain("Limpar filtros");
+  });
+
   it("uses canonical modals and fields for people maintenance", () => {
     expect(createModal).toContain("<FormModal");
     expect(editModal).toContain("<FormModal");
