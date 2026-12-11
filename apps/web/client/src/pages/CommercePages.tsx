@@ -1249,6 +1249,7 @@ export function FiscalPage() {
 }
 
 export function FinancialHealthPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { currency, timezone } = useOrganizationLocale();
   const [month, setMonth] = useState(""),
     [notice, setNotice] = useState("");
@@ -1315,10 +1316,16 @@ export function FinancialHealthPage() {
           value={month || report.data?.month || ""}
           onChange={e => setMonth(e.target.value)}
         />
-        <p className={`${muted} sm:pb-1`}>
-          O período usa o fuso da empresa. Valores em aberto mostram a carteira
-          atual, independentemente do mês selecionado.
-        </p>
+        <div className="min-w-0 space-y-2">
+          <p className={`${muted} sm:pb-1`}>
+            O período usa o fuso da empresa. Valores em aberto mostram a carteira
+            atual, independentemente do mês selecionado.
+          </p>
+          {premiumSkin ? <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={report.isFetching} onClick={() => void report.refetch()}>{report.isFetching ? "Atualizando…" : "Atualizar análise"}</Button>
+            {month ? <Button type="button" variant="ghost" onClick={() => setMonth("")}>Voltar ao mês atual</Button> : null}
+          </div> : null}
+        </div>
       </section>
       {notice ? (
         <p role="status" className={muted}>
@@ -1336,7 +1343,7 @@ export function FinancialHealthPage() {
         <div className="grid gap-4">
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
-              <h2 className="text-lg font-semibold">Resumo · {r.currency}</h2>
+              <h2 className={cn("text-lg font-semibold", premiumSkin && "md:text-xl")}>Resumo · {r.currency}</h2>
               {[
                 {
                   title: "Movimentação do mês",
@@ -1357,14 +1364,15 @@ export function FinancialHealthPage() {
               ].map(group => (
                 <div key={group.title} className="space-y-2">
                   <h3 className="text-sm font-semibold">{group.title}</h3>
-                  <dl className="grid gap-2 min-[420px]:grid-cols-2 xl:grid-cols-4">
+                  {premiumSkin ? <p className={muted}>{group.title === "Carteira atual" ? "Saldo em aberto na consulta, independente do mês." : `Registros do mês ${report.data?.month ?? "consultado"}.`}</p> : null}
+                  <dl className={cn("grid gap-2 min-[420px]:grid-cols-2", premiumSkin ? (group.metrics.length === 2 ? "md:gap-3" : "md:gap-3 2xl:grid-cols-4") : "xl:grid-cols-4")}>
                     {group.metrics.map(({ label, value }) => (
                       <div
                         key={label}
-                        className="min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3"
+                        className={cn("min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3", premiumSkin && "md:bg-[var(--surface-elevated)] md:p-4")}
                       >
                         <dt className={muted}>{label}</dt>
-                        <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
+                        <dd className={cn("mt-1 break-words text-lg font-semibold tabular-nums", premiumSkin && "md:text-2xl [overflow-wrap:anywhere]")}>
                           {money(value, r.currency)}
                         </dd>
                       </div>
@@ -1382,7 +1390,7 @@ export function FinancialHealthPage() {
             </h2>
             <p className={muted}>
               Mesmo número do Financeiro (resultado depois de taxas):{" "}
-              <strong className="tabular-nums">
+              <strong className={cn("tabular-nums", premiumSkin && "break-words md:block md:py-2 md:text-2xl md:text-[var(--text-primary)]")}>
                 {money(report.data.officialResult.netMonthlyResultAfterFees, report.data.officialResult.currency)}
               </strong>
               . Esta tela é uma visão operacional dos registros.
