@@ -368,6 +368,8 @@ export default function ExecutiveDashboard() {
         empty={!hasOperationalData}
         summary={kpiCards.map(({ label, value, path, Icon }) => ({
           label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
+          trend: label === "Recebido na semana" && !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null
+            ? readNullableNumber(comparison, "revenueReceivedPct") : null,
         }))}
         onRetry={() => {
           void Promise.all([
