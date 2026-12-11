@@ -527,6 +527,7 @@ export default function ExecutiveDashboard() {
           {renderCreationActions()}
         </AppSectionBlock>
       ) : null}
+      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {hasOperationalData ? (
         <DashboardPendingChart
           items={alerts.operationalQueue}
@@ -536,7 +537,6 @@ export default function ExecutiveDashboard() {
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : null}
-      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {dashboardCharts}
       {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
     </AppPageShell>
