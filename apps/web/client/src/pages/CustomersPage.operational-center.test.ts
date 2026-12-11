@@ -61,13 +61,27 @@ describe("CustomersPage operational client center", () => {
     expect(source).not.toContain("Mini-dashboard com financeiro");
   });
 
-  it("keeps desktop context first while mobile starts at the wallet", () => {
+  it("keeps legacy desktop context first and Premium wallet first while mobile starts at the wallet", () => {
     expect(source).toContain('"grid grid-cols-1 gap-4 2xl:grid-cols-12"');
     expect(source).toContain('"min-w-0 md:order-1"');
     expect(source).toContain('"order-1 md:order-2"');
     expect(source).toContain('mobileDetailsOpen ? "hidden md:block"');
     expect(source).toContain("Voltar aos clientes");
     expect(source).toContain("Outros clientes da carteira");
+    expect(source).toContain('premiumSkin && "md:order-1"');
+    expect(source).toContain('premiumSkin && "md:order-2"');
+    expect(source).toContain("openDesktopCustomer(profile.customerId)");
+    expect(source).toContain("desktopWorkspaceAnchorRef.current?.focus");
+  });
+
+  it("labels Premium registration counts by page and keeps risk official", () => {
+    expect(source).toContain('aria-label="Indicadores da carteira"');
+    expect(source).toContain("Total do resultado filtrado");
+    expect(source).toContain("Nesta página");
+    expect(source).toContain("Resumo operacional oficial da página");
+    expect(source).toContain("customersOperationalSummaryQuery.isSuccess");
+    expect(source).toContain("!customersOperationalSummaryQuery.isFetching");
+    expect(source).toContain("customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers");
   });
 
   it("uses one combined decision/action block instead of separated decision and NBA blocks", () => {
