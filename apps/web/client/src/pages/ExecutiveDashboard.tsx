@@ -1,7 +1,9 @@
-import { MobileHome } from "@/components/MobileHome";
+import { MobileHome, type MobileSummaryItem } from "@/components/MobileHome";
 import { AssistantEntryPanel } from "@/components/AssistantEntryPanel";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
+import { useCommercialEntitlements, useModuleAvailable } from "@/lib/commercial-module-gate";
+import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { useMemo } from "react";
 import {
   ArrowRight,
@@ -290,6 +292,33 @@ export default function ExecutiveDashboard() {
     },
   ].filter(({ path }) => canVisitMobileRoute(role, path));
 
+  // Use the current civil month returned by the existing commercial contract.
+  // Future days are null. The last observed day is today in the organization's timezone.
+  const entitlements = useCommercialEntitlements();
+  const stockAvailable = useModuleAvailable("estoque_produtos");
+  const insightsAvailable = useModuleAvailable("inteligencia_empresarial");
+  const allowedRoute = (path: string) => canVisitMobileRoute(role, path) && commercialRouteAccess(path, entitlements).kind === "allow";
+  const showSales = premiumSkin && isAuthenticated && role === "ADMIN" && stockAvailable && insightsAvailable && allowedRoute("/sales-orders") && allowedRoute("/commercial-insights");
+  const salesSnapshot = trpc.commerce.insights.useQuery({ month: undefined }, { enabled: showSales, retry: false });
+  const days = showSales && !salesSnapshot.isError ? salesSnapshot.data?.daily.filter(day => day.registeredOrders !== null && day.registeredCents !== null) ?? [] : [];
+  const today = days.at(-1);
+  const salesValue = today && today.registeredCents !== null && salesSnapshot.data
+    ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: salesSnapshot.data.currency }).format(today.registeredCents / 100)
+    : salesSnapshot.isLoading ? "…" : "Indisponível";
+  const primarySummary: MobileSummaryItem[] = [
+    ...(showSales ? [
+      { label: "Pedidos hoje", value: today?.registeredOrders != null ? String(today.registeredOrders) : salesSnapshot.isLoading ? "…" : "Indisponível", path: "/sales-orders", icon: <ShoppingCart className="size-4" />, color: "var(--accent-primary)", series: days.slice(-7).map(day => day.registeredOrders!) },
+      { label: "Vendas de hoje", value: salesValue, path: "/commercial-insights", icon: <CircleDollarSign className="size-4" />, color: "#b990ef", series: days.slice(-7).map(day => day.registeredCents!) },
+    ] : []),
+    ...(allowedRoute("/service-orders") ? [{ label: "O.S. em andamento", value: metricValue("inProgressOrders"), path: "/service-orders", icon: <ClipboardList className="size-4" />, color: "var(--success)" }] : []),
+    ...(allowedRoute("/customers") ? [{ label: "Clientes ativos", value: metricValue("totalCustomers"), path: "/customers", icon: <UsersRound className="size-4" />, color: "var(--info)" }] : []),
+  ];
+  // For organizations without commercial insights, retain their operational cards.
+  if (!showSales) {
+    const fallback = kpiCards.filter(card => ["Recebido na semana", "Agendamentos de hoje"].includes(card.label) && allowedRoute(card.path)).map(({label,value,path,Icon}) => ({label,value,path,icon:<Icon className="size-4" />}));
+    primarySummary.unshift(...fallback);
+  }
+  // The premium performance block uses the existing historical payment read, not order value.
   // In the premium home the financial history is rendered in the dedicated overview tab.
   const canSeeFinance = !premiumSkin && canVisitMobileRoute(role, "/finances");
   const canSeeAppointments = canVisitMobileRoute(role, "/calendar");
@@ -366,6 +395,9 @@ export default function ExecutiveDashboard() {
         failed={pageError}
         partial={isPartiallyUnavailable}
         empty={!hasOperationalData}
+        primarySummary={primarySummary}
+        greetingInShell={premiumSkin}
+        performance={premiumSkin && isAuthenticated && allowedRoute("/finances") ? <DashboardHistoryCharts featured canSeeFinance canSeeAppointments={false} canSeeOrders={false} /> : null}
         summary={kpiCards.map(({ label, value, path, Icon }) => ({
           label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
           trend: label === "Recebido na semana" && !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null
@@ -527,7 +559,6 @@ export default function ExecutiveDashboard() {
           {renderCreationActions()}
         </AppSectionBlock>
       ) : null}
-      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {hasOperationalData ? (
         <DashboardPendingChart
           items={alerts.operationalQueue}
@@ -537,6 +568,7 @@ export default function ExecutiveDashboard() {
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : null}
+      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {dashboardCharts}
       {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
     </AppPageShell>
