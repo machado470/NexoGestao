@@ -33,6 +33,7 @@ import {
 import { NexoExecutiveMetric } from "@/components/app";
 import { DashboardPendingChart } from "@/components/DashboardPendingChart";
 import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
+import { DashboardOverview } from "@/components/DashboardOverview";
 type DashboardRecord = Record<string, unknown>;
 type DashboardAlerts = {
   overdueOrders?: { count?: number; items?: DashboardRecord[] };
@@ -532,6 +533,7 @@ export default function ExecutiveDashboard() {
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : null}
+      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {dashboardCharts}
       {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
     </AppPageShell>
