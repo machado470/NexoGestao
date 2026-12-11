@@ -234,7 +234,7 @@ export function AppTableViewport({
       aria-label={label}
       tabIndex={label ? 0 : undefined}
       className={cn(
-        "min-w-0 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]",
+        "nexo-table-viewport min-w-0 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]",
         className
       )}
     >
