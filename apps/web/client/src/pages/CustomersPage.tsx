@@ -1460,7 +1460,7 @@ export default function CustomersPage() {
                         <td>
                           <div className="min-w-0 break-words space-y-1">
                             {premiumSkin ? (
-                              <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-md text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nx-focus)]" onClick={() => openDesktopCustomer(profile.customerId)}>
+                              <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-md text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus)]" onClick={() => openDesktopCustomer(profile.customerId)}>
                                 <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--nx-brand-text)]">{String(profile.customer.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR") || "?"}</span>
                                 <span className="min-w-0 flex-1 break-words">{String(profile.customer.name ?? "Sem nome")}</span>
                                 <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
