@@ -290,7 +290,8 @@ export default function ExecutiveDashboard() {
     },
   ].filter(({ path }) => canVisitMobileRoute(role, path));
 
-  const canSeeFinance = canVisitMobileRoute(role, "/finances");
+  // In the premium home the financial history is rendered in the dedicated overview tab.
+  const canSeeFinance = !premiumSkin && canVisitMobileRoute(role, "/finances");
   const canSeeAppointments = canVisitMobileRoute(role, "/calendar");
   const canSeeOrders = canVisitMobileRoute(role, "/service-orders");
   const dashboardCharts = canSeeFinance || canSeeAppointments || canSeeOrders ? (
