@@ -450,6 +450,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed, premiumSkin);
   const desktopSidebarWidth = sidebarLayout.sidebarWidth;
   const isDesktopCollapsedSidebar = sidebarCollapsed && !isMobile;
+  const dashboardMobile = isMobile && premiumSkin && location.split(/[?#]/)[0] === "/executive-dashboard";
+  const dashboardFirstName = user?.name?.trim().split(/\s+/)[0] ?? "";
+  const dashboardDisplayName = dashboardFirstName ? dashboardFirstName[0].toLocaleUpperCase("pt-BR") + dashboardFirstName.slice(1) : "";
 
   useEffect(() => {
     if (!isMobile) return;
@@ -700,11 +703,12 @@ export function MainLayout({ children }: MainLayoutProps) {
                 : undefined
             }
           >
-            <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined}>
+            <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-dashboard-mobile={dashboardMobile || undefined}>
+              {dashboardMobile ? <div className="px-4 pt-4 pb-1"><h1 className="text-xl font-medium tracking-tight">Olá{dashboardDisplayName ? `, ${dashboardDisplayName}` : ""} <span aria-hidden="true">👋</span></h1><p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">Acompanhe a operação da sua empresa em tempo real.</p></div> : null}
               <div className="nexo-topbar-grid">
                 <div className="nexo-topbar-content-grid">
                   <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
-                    {isMobile && premiumSkin && location.split(/[?#]/)[0] === "/executive-dashboard" ? <>
+                    {dashboardMobile ? <>
                       <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-[var(--text-primary)]" aria-label="Abrir menu" onClick={() => setMobileMenuOpen(true)}><Menu className="size-5" /></button>
                       <button type="button" className="nexo-topbar-control min-w-0 flex-1 justify-start" aria-label="Buscar" onClick={() => setMobileSearchOpen(true)}><Search className="size-4 shrink-0" /><span className="min-w-0 truncate text-xs">Buscar no Nexo...</span></button>
                     </> : isMobile ? <>
@@ -796,9 +800,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                           className="nexo-topbar-control h-9 px-2.5"
                           aria-label="Minha conta"
                         >
-                          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]">
-                            <User className="h-4 w-4" />
-                          </div>
+                          {dashboardMobile ? <span className="grid size-8 place-items-center rounded-full bg-[var(--accent-primary)] font-semibold text-[var(--text-on-accent,#19130d)]">{dashboardDisplayName.charAt(0) || "U"}</span> : <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]"><User className="h-4 w-4" /></div>}
                           <span className="hidden max-w-28 truncate md:block">
                             {user?.name ?? "Usuário"}
                           </span>
