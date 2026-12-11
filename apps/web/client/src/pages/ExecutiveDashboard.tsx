@@ -3,7 +3,10 @@ import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useMemo } from "react";
 import {
+  ArrowRight,
   CalendarClock,
+  Package,
+  ShoppingCart,
   CircleDollarSign,
   ClipboardList,
   MessageSquareWarning,
@@ -15,6 +18,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import {
   resolveExecutiveDashboardState,
 } from "@/lib/executive-dashboard-state";
@@ -119,6 +123,8 @@ export default function ExecutiveDashboard() {
   useRenderWatchdog("ExecutiveDashboard");
   const [, navigate] = useLocation();
   const { isAuthenticated, role, user } = useAuth();
+  const premiumSkin = isPremiumSkinEnabled();
+  const firstName = user?.name?.trim().split(/\s+/)[0];
   const kpisQuery = trpc.dashboard.kpis.useQuery(undefined, {
     enabled: isAuthenticated,
     retry: false,
@@ -293,7 +299,8 @@ export default function ExecutiveDashboard() {
     />
   ) : null;
   const renderCreationActions = (compact = false) => (
-    <div className="grid gap-2 lg:grid-cols-3">
+    <div className={premiumSkin && compact ? "grid gap-2 md:grid-cols-2 xl:grid-cols-3" : "grid gap-2 lg:grid-cols-3"}>
+      {canVisitMobileRoute(role, "/customers") ? (
       <Button asChild variant={compact ? "outline" : "default"} className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
         <Link href={canCreateCustomer ? "/customers?action=create" : "/customers"}>
           <UsersRound aria-hidden="true" className="size-5 shrink-0" />
@@ -305,6 +312,7 @@ export default function ExecutiveDashboard() {
           </span>
         </Link>
       </Button>
+      ) : null}
       {canCreateAppointment ? (
         <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
           <Link href="/appointments?action=create">
@@ -324,6 +332,22 @@ export default function ExecutiveDashboard() {
               <span className="block">Nova ordem de serviço</span>
               <span className="block text-xs font-normal">Registre um serviço para execução.</span>
             </span>
+          </Link>
+        </Button>
+      ) : null}
+      {premiumSkin && compact && canVisitMobileRoute(role, "/pos") ? (
+        <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+          <Link href="/pos">
+            <ShoppingCart aria-hidden="true" className="size-5 shrink-0" />
+            <span className="min-w-0"><span className="block">Abrir PDV</span><span className="block text-xs font-normal">Acesse o caixa de vendas.</span></span>
+          </Link>
+        </Button>
+      ) : null}
+      {premiumSkin && compact && canVisitMobileRoute(role, "/inventory") ? (
+        <Button asChild variant="outline" className="h-auto min-h-16 w-full justify-start whitespace-normal px-4 py-3 text-left">
+          <Link href="/inventory">
+            <Package aria-hidden="true" className="size-5 shrink-0" />
+            <span className="min-w-0"><span className="block">Consultar estoque</span><span className="block text-xs font-normal">Confira produtos e saldos.</span></span>
           </Link>
         </Button>
       ) : null}
@@ -351,11 +375,32 @@ export default function ExecutiveDashboard() {
         }}
       />
       <div className="hidden md:contents">
-      <AppOperationalHeader
-        className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
-        density="compact"
-        title="Operação de hoje"
-      />
+      {premiumSkin ? (
+        <section aria-labelledby="nexo-dashboard-greeting" className="min-w-0 space-y-3">
+          <div>
+            <h1 id="nexo-dashboard-greeting" className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] lg:text-3xl">Olá{firstName ? `, ${firstName}` : ""}</h1>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">Acompanhe o panorama da sua empresa.</p>
+          </div>
+          <div className="relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] px-5 py-5 lg:px-6 lg:py-6" style={{ backgroundImage: "linear-gradient(110deg, var(--surface-primary), var(--accent-soft))" }}>
+            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-1/3 opacity-25 lg:block">
+              <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid slice" className="h-full w-full" fill="none" stroke="var(--nx-brand-text)" strokeWidth="1.5">
+                <path d="M10 120V85Q10 70 25 70H70Q85 70 85 55V35Q85 20 100 20H240" />
+                <path d="M48 120V100Q48 85 63 85H118Q133 85 133 70V55Q133 40 148 40H240" />
+                <path d="M90 120V112Q90 97 105 97H164Q179 97 179 82V75Q179 60 194 60H240" />
+              </svg>
+            </div>
+            <p className="text-xs font-semibold tracking-widest text-[var(--nx-brand-text)]">NEXOGESTÃO</p>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight text-[var(--text-primary)] lg:text-2xl">Sua operação em um só lugar.</h2>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-[var(--text-secondary)]">Conecte processos, acompanhe os resultados e encontre os próximos passos da sua operação.</p>
+          </div>
+        </section>
+      ) : (
+        <AppOperationalHeader
+          className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
+          density="compact"
+          title="Operação de hoje"
+        />
+      )}
 
       {pageLoading ? (
         <AppPageLoadingState
@@ -420,6 +465,23 @@ export default function ExecutiveDashboard() {
             ) : (
               <div className="grid w-full min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {kpiCards.map(({ label, value, context, cta, path, Icon }) => (
+                  premiumSkin ? (
+                    <Button
+                      key={label}
+                      type="button"
+                      variant="outline"
+                      onClick={() => navigate(path)}
+                      className="h-full min-h-36 w-full min-w-0 flex-col items-stretch justify-start gap-2 whitespace-normal rounded-xl bg-[var(--surface-elevated)] p-4 text-left hover:border-[var(--nx-line-strong)]"
+                    >
+                      <span className="flex w-full min-w-0 items-start justify-between gap-2">
+                        <span className="min-w-0 text-xs font-medium text-[var(--text-secondary)]">{label}</span>
+                        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Icon className="size-4" /></span>
+                      </span>
+                      <strong className="w-full text-2xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] text-[var(--text-primary)]">{value}</strong>
+                      <span className="w-full text-xs font-normal leading-relaxed text-[var(--text-secondary)]">{context}</span>
+                      <span className="mt-auto flex w-full items-center justify-between gap-2 pt-1 text-xs font-medium text-[var(--nx-brand-text)]">{cta}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0" /></span>
+                    </Button>
+                  ) : (
                   <NexoExecutiveMetric
                     key={label}
                     title={label}
@@ -430,6 +492,7 @@ export default function ExecutiveDashboard() {
                     onClick={() => navigate(path)}
                     compact
                   />
+                  )
                 ))}
               </div>
             )}
@@ -437,6 +500,7 @@ export default function ExecutiveDashboard() {
 
           <AppSectionBlock
             title="Ferramentas"
+            subtitle={premiumSkin ? "Ações rápidas para sua operação." : undefined}
             compact
             className={`${dashboardSectionClass} hidden md:block`}
           >
