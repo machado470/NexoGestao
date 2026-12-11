@@ -99,7 +99,7 @@ export function BaseModal({
           initialFocusRef.current.focus();
         }}
         className={cn(
-          "flex max-h-[90vh] min-h-[220px] flex-col gap-0 overflow-hidden rounded-2xl border-[var(--modal-section-border)] bg-[var(--modal-bg)] p-0 sm:p-0 text-[var(--modal-section-text)] shadow-[var(--app-overlay-shadow)]",
+          "nexo-base-modal flex max-h-[90vh] min-h-[220px] flex-col gap-0 overflow-hidden rounded-2xl border-[var(--modal-section-border)] bg-[var(--modal-bg)] p-0 sm:p-0 text-[var(--modal-section-text)] shadow-[var(--app-overlay-shadow)]",
           modalSizeMap[size],
           contentClassName
         )}
