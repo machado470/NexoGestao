@@ -58,6 +58,7 @@ import CreateServiceOrderModal from "@/components/CreateServiceOrderModal";
 import EditServiceOrderModal from "@/components/EditServiceOrderModal";
 import { EntityTimelineCard } from "@/components/app/OperationalCommandLayer";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { isChargeSettleable, pickServiceOrderCharge, useChargeSettlement } from "@/components/ChargeSettlementDialogs";
 
 // Contract guard: Alertas compactos: atraso, parada, responsável e cobrança.
@@ -199,6 +200,7 @@ function safeText(value: unknown, fallback = "—") {
 }
 
 export default function ServiceOrdersPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const formatDate = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
   const getOperationalDateLabel = (value: unknown) => formatDate(value, "Sem data oficial");
@@ -966,6 +968,14 @@ export default function ServiceOrdersPage() {
     return "Gerar cobrança";
   }
 
+  const pageCountsReady = serviceOrdersQuery.isSuccess && !serviceOrdersQuery.isFetching && !serviceOrdersQuery.isError;
+  const pageMetrics = [
+    { label: "O.S. exibidas", value: filteredOrders.length },
+    { label: "Abertas", value: filteredOrders.filter(item => ["OPEN", "ASSIGNED"].includes(item.status)).length },
+    { label: "Em andamento", value: filteredOrders.filter(item => item.status === "IN_PROGRESS").length },
+    { label: "Concluídas", value: filteredOrders.filter(item => item.status === "DONE").length },
+  ];
+
   return (
     <AppPageShell ref={mobile.anchorRef} className="operational-mobile-page mobile-module-page gap-3">
       {currenciesQuery.isError&&<div role="status" className="rounded-xl border border-[var(--border-subtle)] p-3 text-sm">Não foi possível confirmar a moeda dos valores. As ordens continuam disponíveis.<Button variant="outline" className="ml-2" onClick={()=>void currenciesQuery.refetch()}>Consultar moedas novamente</Button></div>}
@@ -997,6 +1007,18 @@ export default function ServiceOrdersPage() {
         }
       />
       </div>
+
+      {premiumSkin ? (
+        <section aria-label="Indicadores das ordens de serviço" className="hidden min-w-0 grid-cols-2 gap-3 md:grid xl:grid-cols-4">
+          {pageMetrics.map(metric => (
+            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
+              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{pageCountsReady ? metric.value : "—"}</strong>
+              <p className="text-xs text-[var(--text-muted)]">Página filtrada atual</p>
+            </AppInfoCard>
+          ))}
+        </section>
+      ) : null}
 
       {[customersQuery, appointmentsQuery, chargesQuery, peopleQuery].some(
         query => Boolean(query.error)
@@ -1183,7 +1205,7 @@ export default function ServiceOrdersPage() {
               />
             ) : (
               <div className="space-y-3">
-                <div className="grid gap-2 md:max-h-[560px] md:overflow-auto md:pr-1">
+                <div className={cn("grid gap-2 md:max-h-[560px] md:overflow-auto md:pr-1", premiumSkin && "md:gap-3")}>
                   {paginatedOrders.map(item => {
                     const isSelected = selectedOrder?.id === item.id;
                     return (
@@ -1194,6 +1216,7 @@ export default function ServiceOrdersPage() {
                         tabIndex={0}
                         className={cn(
                           "module-list-item rounded-xl border p-3 transition-colors hover:border-[var(--accent-primary)]/45",
+                          premiumSkin && "md:p-4",
                           isSelected
                             ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]/35"
                             : "border-[var(--border-subtle)] bg-[var(--surface-subtle)]"
@@ -1207,7 +1230,7 @@ export default function ServiceOrdersPage() {
                           }
                         }}
                       >
-                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] lg:items-center">
+                        <div className={cn("grid gap-3 md:grid-cols-2", premiumSkin ? "md:gap-4 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] lg:items-center")}>
                           <div className="min-w-0">
                             <p className="break-words text-sm font-semibold text-[var(--text-primary)]">
                               {item.customerName}

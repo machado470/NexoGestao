@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { Button } from "@/components/ui/button";
@@ -94,6 +96,7 @@ function statusPresentation(status?: string | null) {
 }
 
 export default function AppointmentsPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone, ready: localeReady } = useOrganizationLocale();
   const formatDateTime = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
   const dateValue = (value?: string | null) => toLocalDateTimeInput(value, timezone).slice(0, 10);
@@ -550,7 +553,7 @@ export default function AppointmentsPage() {
         />
         <div className="hidden md:block">
         <AppOperationalHeader
-          title="Agendamentos"
+          title={premiumSkin ? "Agenda" : "Agendamentos"}
           description="Organize o que vai acontecer, quando, com quem e o que precisa ser preparado."
           density="compact"
           contextChips={
@@ -590,21 +593,22 @@ export default function AppointmentsPage() {
               title="Contexto da agenda"
               compact
             >
-              <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-4">
+              <div className={cn("grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-4", premiumSkin && "md:gap-3")}>
                 {[
-                  ["Total no escopo", factualCounts.total],
+                  [premiumSkin ? "Nesta página" : "Total no escopo", factualCounts.total],
                   ["Agendados", factualCounts.scheduled],
                   ["Confirmados", factualCounts.confirmed],
                   ["Concluídos", factualCounts.done],
                 ].map(([label, value]) => (
                   <div
                     key={String(label)}
-                    className="min-w-0 border-l border-[var(--border-subtle)] pl-3"
+                    className={cn("min-w-0 border-l border-[var(--border-subtle)] pl-3", premiumSkin && "md:rounded-lg md:border md:bg-[var(--surface-elevated)] md:p-4")}
                   >
                     <p className="text-xs text-[var(--text-muted)]">{label}</p>
-                    <p className="break-words text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-                      {value}
+                    <p className={cn("break-words text-lg font-semibold tabular-nums text-[var(--text-primary)]", premiumSkin && "md:mt-2 md:text-2xl")}>
+                      {premiumSkin && (appointmentsQuery.isFetching || appointmentsQuery.isError) ? "—" : value}
                     </p>
+                    {premiumSkin ? <p className="mt-1 hidden text-xs text-[var(--text-muted)] md:block">Registros carregados na página</p> : null}
                   </div>
                 ))}
               </div>
@@ -783,7 +787,7 @@ export default function AppointmentsPage() {
                     return (
                       <article
                         key={row.id}
-                        className="module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4 lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center"
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "md:grid-cols-2 md:gap-4 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
                       >
                         <div className="min-w-0">
                           <p className="break-words font-semibold text-[var(--text-primary)]">
