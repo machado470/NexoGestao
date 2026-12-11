@@ -292,6 +292,8 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
       "/customers → gestao_servicos: finance.charges.list",
       "/customers → gestao_servicos: serviceOrders.create",
       "/customers → gestao_servicos: serviceOrders.page",
+      // Visão geral: consulta opcional, protegida pelo gate de Inteligência empresarial.
+      "/executive-dashboard → inteligencia_empresarial: commerce.insights",
       "/profile → gestao_equipe: people.operationalSummary",
     ]);
   });
