@@ -71,6 +71,19 @@ describe("BillingPage golden-standard contract", () => {
     expect(source).toContain("utils.billing.status.invalidate()");
   });
 
+  it("shows official module rights separately from contracting, only for Premium administrators", () => {
+    expect(source).toContain("const showModuleRights = premiumSkin && canManage");
+    expect(source).toContain("enabled: Boolean(requestedModule) || showModuleRights");
+    expect(source).toContain("entitlementsForModule.isSuccess && !entitlementsForModule.isFetching && !entitlementsForModule.isError");
+    expect(source).toContain("moduleRights.modules.map");
+    expect(source).toContain("moduleRights.enforcement.active");
+    expect(source).toContain("moduleRights.policy.key");
+    expect(source).toContain("Direitos concedidos não comprovam contratação individual");
+    expect(source).toContain("Direitos comerciais indisponíveis");
+    expect(source).toContain("module.roleAllowed");
+    expect(source).toContain("<PersonalizedPlan />");
+  });
+
   it("keeps responsive structure and accessible named controls", () => {
     expect(source).toContain("sm:grid-cols-2");
     expect(source).toContain("lg:grid-cols-3");
