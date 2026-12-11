@@ -3,6 +3,8 @@ import { cn } from "@/lib/utils";
 import { BaseModal } from "@/components/app-modal-system";
 import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-locale";
 import { AccountNavigation } from "@/components/AccountNavigation";
+import { ConnectionsMap } from "@/components/ConnectionsMap";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormEvent, useEffect, useReducer, useState } from "react";
@@ -59,7 +61,8 @@ const currencyOptions = [
 export default function SettingsPage() {
   const [location] = useLocation();
   const teamSection = location === "/settings/access";
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, role } = useAuth();
+  const showConnections = isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection;
   const utils = trpc.useUtils();
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     enabled: isAuthenticated && !teamSection,
@@ -223,6 +226,7 @@ export default function SettingsPage() {
               {label}
             </Link>
           ))}
+          {showConnections ? <button type="button" className="inline-flex min-h-11 items-center rounded-md px-3 text-left text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { const target = document.getElementById("nexo-connections"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}>Conexões e integrações</button> : null}
         </nav>
         <div className="min-w-0">
           {teamSection ? <OrganizationAccessSection /> : (
@@ -410,6 +414,7 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      {showConnections ? <ConnectionsMap /> : null}
     </AppPageShell>
   );
 }
