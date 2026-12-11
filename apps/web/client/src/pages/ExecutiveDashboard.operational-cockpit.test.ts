@@ -133,6 +133,18 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('href="/service-orders?action=create"');
   });
 
+  it("applies the Premium dashboard greeting and metric hierarchy without replacing official data", () => {
+    expect(source).toContain("const premiumSkin = isPremiumSkinEnabled()");
+    expect(source).toContain("Sua operação em um só lugar.");
+    expect(source).toContain("nexo-dashboard-greeting");
+    expect(source).toContain("{value}</strong>");
+    expect(source).toContain("{context}</span>");
+    expect(source).toContain("<NexoExecutiveMetric");
+    expect(source).toContain("<MobileHome");
+    expect(source).toContain("canVisitMobileRoute(role, \"/pos\")");
+    expect(source).toContain("canVisitMobileRoute(role, \"/inventory\")");
+  });
+
   it("keeps the official operational assessment for the empty state", () => {
     expect(source).toContain("operationalStateQuery.data?.dashboardState");
     expect(source).not.toContain("operationalSignals.useQuery");
