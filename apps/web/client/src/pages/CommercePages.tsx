@@ -15,6 +15,8 @@ import {
   Columns3,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import {
   formatRecordedMoney,
@@ -40,6 +42,7 @@ import {
   AppPageShell,
   AppSelect,
   AppEmptyState,
+  AppInfoCard,
 } from "@/components/app-system";
 import {
   AppPageHeader,
@@ -340,6 +343,7 @@ function readHiddenCatalogColumns(): CatalogColumn[] {
 }
 
 export function InventoryPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const [hiddenColumns, setHiddenColumns] = useState(readHiddenCatalogColumns);
   const showsColumn = (column: CatalogColumn) => !hiddenColumns.includes(column);
 
@@ -512,9 +516,17 @@ export function InventoryPage() {
   const movementUnit = movementOptions.find(p => p.id === moveForm.values.product)?.rawMaterialUnit;
   const materialForm = productForm.values.kind === "RAW_MATERIAL";
   const formUnit = materialUnitLabels[rawMaterialUnit.parse(productForm.values.rawMaterialUnit)];
+  const catalogReady = products.isSuccess && !products.isFetching && !products.isError;
+  const catalogItems = products.data?.items ?? [];
+  const catalogMetrics = [
+    { label: "Produtos encontrados", value: products.data?.total, context: "Total do resultado filtrado" },
+    { label: "Registros na página", value: catalogItems.length, context: "Inclui todos os tipos" },
+    { label: "Kits", value: catalogItems.filter(item => item.kind === "KIT").length, context: "Nesta página" },
+    { label: "Variações", value: catalogItems.filter(item => item.kind === "VARIANT").length, context: "Nesta página" },
+  ];
   return (
     <Workspace
-      title="Estoque"
+      title={premiumSkin ? "Estoque e catálogo" : "Estoque"}
       description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
       action={
         <div className="flex flex-wrap gap-2">
@@ -532,6 +544,17 @@ export function InventoryPage() {
         <p role="status" className={muted}>
           {notice}
         </p>
+      ) : null}
+      {premiumSkin ? (
+        <section aria-label="Indicadores do catálogo" className="hidden min-w-0 grid-cols-2 gap-3 md:grid xl:grid-cols-4">
+          {catalogMetrics.map(metric => (
+            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
+              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{catalogReady && typeof metric.value === "number" ? metric.value : "—"}</strong>
+              <p className="text-xs text-[var(--text-muted)]">{metric.context}</p>
+            </AppInfoCard>
+          ))}
+        </section>
       ) : null}
       <AppFiltersBar className="[&>label]:w-full">
         <Field
@@ -557,9 +580,14 @@ export function InventoryPage() {
           />
         </label>
       </AppFiltersBar>
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
+      <div className={cn("grid min-w-0 items-start gap-4", premiumSkin ? "grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]")}>
         <section aria-label="Produtos em estoque" className="@container min-w-0">
-          <div className="mb-3 flex justify-end">
+          <div className={cn("mb-3 flex flex-wrap items-center gap-2", premiumSkin ? "justify-between" : "justify-end")}>
+            {premiumSkin ? <h2 className="text-lg font-semibold">Catálogo de produtos</h2> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {premiumSkin && (search || categoryFilter !== "all") ? (
+                <Button variant="ghost" onClick={() => { setSearch(""); setCategoryFilter("all"); setPage(1); }}>Limpar filtros</Button>
+              ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline">
@@ -586,6 +614,7 @@ export function InventoryPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
           </div>
           <ReadState query={products}>
             {products.data?.items.length === 0 ? (
@@ -596,7 +625,7 @@ export function InventoryPage() {
             ) : (
               <div className="grid gap-3 @min-[34rem]:grid-cols-2 @min-[52rem]:grid-cols-3">
                 {products.data?.items.map(p => (
-                  <article key={p.id} className={`${panel} space-y-3`}>
+                  <article key={p.id} className={cn(panel, "space-y-3", premiumSkin && "flex flex-col")}>
                     {(p.imagePreviewUrl || (p.imageUrl && !catalogPhotoReference(p.imageUrl))) ? (
                       <img src={p.imagePreviewUrl ?? p.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer"
                         className="h-24 w-24 rounded-lg object-contain"
@@ -723,7 +752,7 @@ export function InventoryPage() {
                               : `${formatWeight(p.weightGrams)} · ${formatDimensions(p)}`}
                           </p>
                         ) : null}
-                        <div className="flex flex-wrap gap-2">
+                        <div className={cn("flex flex-wrap gap-2", premiumSkin && "mt-auto border-t border-[var(--border-subtle)] pt-3")}>
                           <Button variant="outline" onClick={() => beginMove(p, "IN")}>
                             <ArrowDownToLine className="mr-2 h-4 w-4" />
                             Entrada
@@ -774,9 +803,9 @@ export function InventoryPage() {
             {movements.data?.length === 0 ? (
               <p className={muted}>Nenhuma entrada ou saída registrada.</p>
             ) : (
-              <ol className="divide-y divide-[var(--border-subtle)]">
+              <ol className={premiumSkin ? "grid min-w-0 gap-3 lg:grid-cols-2" : "divide-y divide-[var(--border-subtle)]"}>
                 {movements.data?.map(m => (
-                  <li key={m.id} className="space-y-1 py-3">
+                  <li key={m.id} className={cn("space-y-1 py-3", premiumSkin && "min-w-0 rounded-lg border border-[var(--border-subtle)] px-3")}>
                     <strong className="break-words">
                       {m.direction === "IN" ? "+" : "−"}
                       {stockQuantity(m.quantity, m.product?.rawMaterialUnit)}{m.product?.rawMaterialUnit ? ` ${materialUnitLabels[m.product.rawMaterialUnit]}` : ""} · {m.product?.name ?? "Produto"}
