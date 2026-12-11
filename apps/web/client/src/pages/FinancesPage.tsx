@@ -12,6 +12,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { Button } from "@/components/ui/button";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { CreateChargeModal } from "@/components/CreateChargeModal";
 import {
   AppDataTable,
@@ -126,6 +128,12 @@ function actionLabel(value: unknown) {
 
 export default function FinancesPage() {
   const { timezone, currency } = useOrganizationLocale();
+  const premiumSkin = isPremiumSkinEnabled();
+  // Keep the established mobile presentation through intermediate desktop widths.
+  const cardListClass = premiumSkin
+    ? "grid min-w-0 gap-3 lg:grid-cols-2 2xl:hidden"
+    : "space-y-3 md:hidden";
+  const tableListClass = premiumSkin ? "hidden min-w-0 2xl:block" : "hidden md:block";
   const date = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback, { dateStyle: "short" });
 
   const [, navigate] = useLocation();
@@ -298,7 +306,7 @@ export default function FinancesPage() {
       />
       <div className="hidden md:block">
       <AppOperationalHeader
-        title="Financeiro operacional"
+        title={premiumSkin ? "Financeiro" : "Financeiro operacional"}
         description="Acompanhe cobranças, recebimentos e pendências."
         primaryAction={newChargeAction()}
         secondaryActions={
@@ -388,15 +396,15 @@ export default function FinancesPage() {
             </AppAlertDescription>
           </AppAlert>
         ) : (
-          <div className="finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
+          <div className={cn("finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3", premiumSkin && "md:gap-4")}>
             {[
               ["Recebido", stats?.paid],
               ["A receber", stats?.pending],
               ["Vencido", stats?.overdue],
             ].map(([title, metric]) => (
-              <AppInfoCard key={String(title)} className="min-w-0">
+              <AppInfoCard key={String(title)} className={cn("min-w-0", premiumSkin && "md:p-4 md:space-y-2")}>
                 <p className="text-sm text-muted-foreground">{String(title)}</p>
-                <strong className="block break-words text-base font-semibold tabular-nums sm:text-lg">{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
+                <strong className={cn("block break-words text-base font-semibold tabular-nums sm:text-lg", premiumSkin && "md:text-xl xl:text-2xl")}>{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
                 <p>
                   {typeof (metric as any)?.count === "number"
                     ? `${(metric as any).count} ${(metric as any).count === 1 ? "item" : "itens"}`
@@ -449,6 +457,12 @@ export default function FinancesPage() {
             />
           </AppField>
         </AppFiltersBar>
+        {premiumSkin && !chargesQuery.isError && !chargesQuery.isLoading ? (
+          <div className="mb-3 hidden min-w-0 flex-wrap items-center justify-between gap-2 md:flex">
+            <p className="text-sm text-[var(--text-secondary)]">{visibleCharges.length} de {charges.length} cobranças carregadas</p>
+            {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
+          </div>
+        ) : null}
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
@@ -465,7 +479,7 @@ export default function FinancesPage() {
           />
         ) : (
           <>
-          <div className="space-y-3 md:hidden" aria-label="Cobranças no celular">
+          <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
               <h3 className="break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3>
               <AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} />
@@ -481,7 +495,7 @@ export default function FinancesPage() {
               {renderChargeActions(charge)}
             </article>)}
           </div>
-          <div className="hidden md:block">
+          <div className={tableListClass}>
           <AppDataTable label="Carteira de cobranças" className="min-w-[980px]">
             <thead>
               <tr>
@@ -590,7 +604,7 @@ export default function FinancesPage() {
           />
         ) : (
           <>
-          <div className="space-y-3 md:hidden" aria-label="Fila financeira no celular">
+          <div className={cardListClass} aria-label={premiumSkin ? "Fila financeira em cartões" : "Fila financeira no celular"}>
             {queue.map(item => {
               const summary = item.financialOperationalSummary ?? {};
               return <article key={String(item.id)} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3" aria-label={`Pendência de ${factualLabel(item.customer?.name, "cliente não informado")}`}>
@@ -602,7 +616,7 @@ export default function FinancesPage() {
               </article>;
             })}
           </div>
-          <div className="hidden md:block">
+          <div className={tableListClass}>
           <AppDataTable label="Pendências financeiras" className="min-w-[900px]">
             <thead>
               <tr>
