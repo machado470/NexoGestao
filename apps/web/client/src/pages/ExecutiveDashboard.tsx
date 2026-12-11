@@ -1,4 +1,5 @@
 import { MobileHome } from "@/components/MobileHome";
+import { AssistantEntryPanel } from "@/components/AssistantEntryPanel";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useMemo } from "react";
@@ -532,6 +533,7 @@ export default function ExecutiveDashboard() {
         />
       ) : null}
       {dashboardCharts}
+      {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
     </AppPageShell>
   );
 
