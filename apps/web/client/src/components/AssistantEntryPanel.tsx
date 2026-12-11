@@ -27,18 +27,18 @@ export function AssistantEntryPanel({ role }: { role: Role }) {
   return (
     <AppSectionBlock title="Assistentes Nexo" compact>
       <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="luma-entry-title" className="min-w-0 space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 md:p-5">
+        <section aria-labelledby="luma-entry-title" className="min-w-0 space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 md:p-5" style={{ backgroundImage: "radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--accent-primary) 25%, transparent), transparent 75%)" }}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Sparkles aria-hidden="true" className="size-5" /></span>
               <div className="min-w-0">
-                <h3 id="luma-entry-title" className="text-lg font-semibold">Luma</h3>
+                <h3 id="luma-entry-title" className="text-lg font-semibold text-[var(--nx-brand-text)]">Luma</h3>
                 <p className="text-xs text-[var(--text-secondary)]">Consultas e inteligência empresarial</p>
               </div>
             </div>
             <AppStatusBadge label="Chat em preparação" tone="neutral" />
           </div>
-          <p className="text-sm text-[var(--text-secondary)]">Chat ainda indisponível. Consulte os dados pelas telas oficiais.</p>
+          <h4 className="text-base font-semibold">O que vamos resolver hoje?</h4><p className="text-xs text-[var(--text-secondary)]">Explore os dados da sua operação. Chat ainda indisponível.</p>
           {topics.length ? (
             <details className="min-w-0"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-[var(--nx-brand-text)]">Consultas disponíveis</summary><ul className="grid min-w-0 gap-2 sm:grid-cols-2">
               {topics.map(({ title, detail, route, Icon }) => (
