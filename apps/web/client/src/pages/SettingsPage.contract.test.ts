@@ -28,6 +28,12 @@ describe("SettingsPage golden-standard contract", () => {
     expect(settingsPageSource).not.toContain("<select");
   });
 
+  it("mounts the read-only connections map only in Premium organization settings for administrators", () => {
+    expect(settingsPageSource).toContain('isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection');
+    expect(settingsPageSource).toContain("{showConnections ? <ConnectionsMap /> : null}");
+    expect(settingsPageSource).toContain('document.getElementById("nexo-connections")');
+  });
+
   it("edits only fields supported by the organization settings contract", () => {
     expect(settingsPageSource).toMatch(
       /updateMutation\.mutate\(\{\s*name: name\.trim\(\),\s*timezone: timezone\.trim\(\),\s*currency,?\s*\}\)/
