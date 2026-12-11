@@ -2191,6 +2191,8 @@ function AbcSection() {
 }
 
 export function SalesOrdersPage() {
+  const premiumSkin = isPremiumSkinEnabled();
+  const [salesView, setSalesView] = useState<"orders" | "monitor" | "abc">("orders");
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
@@ -2278,6 +2280,14 @@ export function SalesOrdersPage() {
       return null;
     }
   })();
+  const ordersReady = orders.isSuccess && !orders.isFetching && !orders.isError;
+  const pageOrders = orders.data?.items ?? [];
+  const pageMetrics = [
+    { label: "Pedidos na página", value: pageOrders.length },
+    { label: "Abertos", value: pageOrders.filter(order => order.status === "OPEN").length },
+    { label: "Expedidos", value: pageOrders.filter(order => order.status === "FULFILLED").length },
+    { label: "Cancelados", value: pageOrders.filter(order => order.status === "CANCELED").length },
+  ];
   return (
     <Workspace
       title="Pedidos de venda"
@@ -2294,7 +2304,28 @@ export function SalesOrdersPage() {
           {notice}
         </p>
       ) : null}
-      <SalesMonitorSection />
+      {premiumSkin ? (
+        <nav aria-label="Visualizações de vendas" className="hidden flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3 lg:flex">
+          {([["orders", "Pedidos"], ["monitor", "Monitor de vendas"], ["abc", "Curva ABC"]] as const).map(([view, label]) => (
+            <Button key={view} type="button" variant={salesView === view ? "default" : "outline"} aria-pressed={salesView === view} onClick={() => setSalesView(view)}>{label}</Button>
+          ))}
+        </nav>
+      ) : null}
+      <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "lg:hidden")}>
+        <SalesMonitorSection />
+      </div>
+      <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "lg:hidden")}>
+      {premiumSkin ? (
+        <div className="hidden min-w-0 grid-cols-2 gap-3 lg:grid xl:grid-cols-4">
+          {pageMetrics.map(metric => (
+            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
+              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{ordersReady ? metric.value : "—"}</strong>
+              <p className="text-xs text-[var(--text-muted)]">Página filtrada atual</p>
+            </AppInfoCard>
+          ))}
+        </div>
+      ) : null}
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>
@@ -2313,6 +2344,7 @@ export function SalesOrdersPage() {
             ]}
           />
         </label>
+        {premiumSkin && status ? <Button type="button" variant="ghost" onClick={() => { setStatus(""); setPage(1); }}>Limpar filtro</Button> : null}
       </AppFiltersBar>
       <ReadState query={orders}>
         {orders.data?.items.length === 0 ? (
@@ -2321,12 +2353,12 @@ export function SalesOrdersPage() {
             description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
           />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
             {orders.data?.items.map(order => (
               <li key={order.id} className={`${panel} space-y-2`}>
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="truncate font-semibold">
+                    <h2 className={cn("font-semibold", premiumSkin ? "break-words" : "truncate")}>
                       {order.customer?.name ?? "Venda sem cliente identificado"}
                     </h2>
                     <p className={muted}>
@@ -2347,7 +2379,7 @@ export function SalesOrdersPage() {
                     {orderStatusLabel[order.status]}
                   </span>
                 </div>
-                <strong className="block text-xl">
+                <strong className={cn("block text-xl", premiumSkin && "break-words tabular-nums")}>
                   {money(order.totalCents, order.currency)}
                 </strong>
                 <Button
@@ -2391,7 +2423,10 @@ export function SalesOrdersPage() {
           </nav>
         ) : null}
       </ReadState>
-      <AbcSection />
+      </section>
+      <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "lg:hidden")}>
+        <AbcSection />
+      </div>
       <Editor
         form={form}
         title="Novo pedido de venda"
