@@ -9,6 +9,11 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   ArrowLeft,
+  ChevronRight,
+  Users,
+  UserCheck,
+  UserMinus,
+  ShieldAlert as PortfolioRiskIcon,
   CalendarClock,
   CreditCard,
   MessageCircle,
@@ -57,6 +62,7 @@ import {
   AppSectionBlock,
 } from "@/components/internal-page-system";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 
 function sanitizeCustomerTimelineText(
   value: unknown,
@@ -437,12 +443,19 @@ export default function CustomersPage() {
   const [, navigate] = useLocation();
   const routeSearch = useSearch();
   const isMobile = useIsMobile();
+  const premiumSkin = isPremiumSkinEnabled();
+  const desktopWorkspaceAnchorRef = useRef<HTMLDivElement | null>(null);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(() => Boolean(new URLSearchParams(routeSearch).get("customerId")));
   const pageAnchorRef = useRef<HTMLDivElement | null>(null);
   const openMobileCustomer = (id: string) => {
     setActiveCustomerId(id);
     setMobileDetailsOpen(true);
     pageAnchorRef.current?.scrollIntoView({ block: "start" });
+  };
+  const openDesktopCustomer = (id: string) => {
+    setActiveCustomerId(id);
+    desktopWorkspaceAnchorRef.current?.focus({ preventScroll: true });
+    desktopWorkspaceAnchorRef.current?.scrollIntoView({ block: "start" });
   };
   const { isAuthenticated, role } = useAuth();
   const canCreateCustomer = Boolean(role && can(role, "customers:create"));
@@ -965,6 +978,16 @@ export default function CustomersPage() {
     />
   );
 
+  // Registration counts describe the loaded page, not the entire portfolio.
+  const registrationCountsReady = customersQuery.isSuccess && !customersQuery.isFetching && !customersQuery.error;
+  const portfolioRiskReady = registrationCountsReady && customersOperationalSummaryQuery.isSuccess && !customersOperationalSummaryQuery.isFetching && !customersOperationalSummaryQuery.error && customersOperationalSummary !== null;
+  const portfolioMetrics = [
+    { label: "Clientes encontrados", value: registrationCountsReady ? String(customersQuery.data?.meta.total ?? 0) : "—", context: "Total do resultado filtrado", Icon: Users },
+    { label: "Ativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === true).length) : "—", context: "Nesta página", Icon: UserCheck },
+    { label: "Inativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === false).length) : "—", context: "Nesta página", Icon: UserMinus },
+    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo operacional oficial da página", Icon: PortfolioRiskIcon },
+  ];
+
   const renderAuthoritativeCustomerStatus = (
     profile: (typeof operationalProfiles)[number],
     compact = false
@@ -1082,7 +1105,7 @@ export default function CustomersPage() {
       </div>
       <div className="hidden md:block">
       <AppOperationalHeader
-        title="Centro Operacional do Cliente"
+        title={premiumSkin ? "Clientes" : "Centro Operacional do Cliente"}
         description="Consulte a carteira, o risco operacional e a próxima ação de cada cliente."
         density="compact"
         primaryAction={
@@ -1123,6 +1146,21 @@ export default function CustomersPage() {
         }
       />
       </div>
+
+      {premiumSkin ? (
+        <section aria-label="Indicadores da carteira" className="hidden min-w-0 grid-cols-2 gap-3 md:grid xl:grid-cols-4">
+          {portfolioMetrics.map(({ label, value, context, Icon }) => (
+            <article key={label} className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-secondary)]">{label}</p>
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Icon className="size-4" /></span>
+              </div>
+              <p className="mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums text-[var(--text-primary)]">{value}</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">{context}</p>
+            </article>
+          ))}
+        </section>
+      ) : null}
 
       {unavailableAuxiliaryData.length > 0 ? (
         <AppAlert
@@ -1253,6 +1291,9 @@ export default function CustomersPage() {
             </div>
           </ResponsiveDetails>
         </div>
+        {premiumSkin && (searchTerm || activeFilter !== "all" || priorityFilter !== "all" || riskFilter !== "all") ? (
+          <Button variant="ghost" size="sm" className="min-h-9 shrink-0" onClick={() => { setSearchTerm(""); setActiveFilter("all"); setPriorityFilter("all"); setRiskFilter("all"); setCurrentPage(1); }}>Limpar filtros</Button>
+        ) : null}
       </AppFiltersBar>
 
       <div
@@ -1264,13 +1305,16 @@ export default function CustomersPage() {
         <AppSectionBlock
           title="Carteira operacional"
           subtitle={
-            selectedProfile && !isMobile
+            premiumSkin && !isMobile
+              ? "Encontre um cliente e abra seu contexto operacional sem perder filtros e paginação."
+              : selectedProfile && !isMobile
               ? "Outros clientes da carteira: apoio para trocar contexto sem perder filtros e paginação."
               : "Lista priorizada por contexto, pendência e próxima ação possível."
           }
           className={cn(
             "min-w-0 2xl:col-span-12 mobile-flat-section",
-            mobileDetailsOpen ? "hidden md:block" : "order-1 md:order-2"
+            mobileDetailsOpen ? "hidden md:block" : "order-1 md:order-2",
+            premiumSkin && "md:order-1"
           )}
           compact
         >
@@ -1415,9 +1459,17 @@ export default function CustomersPage() {
                           >
                         <td>
                           <div className="min-w-0 break-words space-y-1">
-                            <p className="break-words font-semibold text-[var(--text-primary)]">
-                              {String(profile.customer.name ?? "Sem nome")}
-                            </p>
+                            {premiumSkin ? (
+                              <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-md text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus)]" onClick={() => openDesktopCustomer(profile.customerId)}>
+                                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--nx-brand-text)]">{String(profile.customer.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR") || "?"}</span>
+                                <span className="min-w-0 flex-1 break-words">{String(profile.customer.name ?? "Sem nome")}</span>
+                                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                              </button>
+                            ) : (
+                              <p className="break-words font-semibold text-[var(--text-primary)]">
+                                {String(profile.customer.name ?? "Sem nome")}
+                              </p>
+                            )}
                             <p className="max-w-[280px] truncate text-xs text-[var(--text-secondary)]">
                               {profile.contact}
                             </p>
@@ -1554,10 +1606,12 @@ export default function CustomersPage() {
           className={cn(
             "min-w-0 md:order-1",
             mobileDetailsOpen ? "order-1" : "hidden md:block",
-            selectedProfile ? "2xl:col-span-12" : "2xl:col-span-4",
+            selectedProfile || premiumSkin ? "2xl:col-span-12" : "2xl:col-span-4",
+            premiumSkin && "md:order-2",
             "mobile-flat-section customer-workspace [&>div:first-child]:hidden md:[&>div:first-child]:flex"
           )}
         >
+          {premiumSkin ? <div ref={desktopWorkspaceAnchorRef} tabIndex={-1} role="group" aria-label="Detalhes operacionais do cliente" className="hidden scroll-mt-24 md:block" /> : null}
           {!activeCustomerId || !selectedCustomer || !selectedProfile ? (
             <AppPageEmptyState
               title="Selecione um cliente"
@@ -1622,7 +1676,7 @@ export default function CustomersPage() {
                 </details>
               </div>
               <div className="hidden md:block">
-              <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
+              <article className={cn("rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3", premiumSkin && "space-y-2 md:p-5")}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="nexo-overline">Resumo executivo</p>
