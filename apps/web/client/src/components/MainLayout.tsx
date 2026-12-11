@@ -865,7 +865,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         </div>
 
         {isMobile ? <MobileAppNavigation
-          sections={visibleSections} location={location}
+          sections={visibleSections} location={location} entitlements={entitlements}
           financeAllowed={Boolean(role && canAny(role,["finance:read"]))}
           onNavigate={handleNavigate} menuOpen={mobileMenuOpen} onMenuChange={setMobileMenuOpen}
           searchOpen={mobileSearchOpen} onSearchChange={setMobileSearchOpen}

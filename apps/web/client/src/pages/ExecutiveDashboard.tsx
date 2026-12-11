@@ -33,6 +33,7 @@ import {
 import { NexoExecutiveMetric } from "@/components/app";
 import { DashboardPendingChart } from "@/components/DashboardPendingChart";
 import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
+import { DashboardOverview } from "@/components/DashboardOverview";
 type DashboardRecord = Record<string, unknown>;
 type DashboardAlerts = {
   overdueOrders?: { count?: number; items?: DashboardRecord[] };
@@ -289,7 +290,8 @@ export default function ExecutiveDashboard() {
     },
   ].filter(({ path }) => canVisitMobileRoute(role, path));
 
-  const canSeeFinance = canVisitMobileRoute(role, "/finances");
+  // In the premium home the financial history is rendered in the dedicated overview tab.
+  const canSeeFinance = !premiumSkin && canVisitMobileRoute(role, "/finances");
   const canSeeAppointments = canVisitMobileRoute(role, "/calendar");
   const canSeeOrders = canVisitMobileRoute(role, "/service-orders");
   const dashboardCharts = canSeeFinance || canSeeAppointments || canSeeOrders ? (
@@ -366,6 +368,8 @@ export default function ExecutiveDashboard() {
         empty={!hasOperationalData}
         summary={kpiCards.map(({ label, value, path, Icon }) => ({
           label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
+          trend: label === "Recebido na semana" && !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null
+            ? readNullableNumber(comparison, "revenueReceivedPct") : null,
         }))}
         onRetry={() => {
           void Promise.all([
@@ -532,6 +536,7 @@ export default function ExecutiveDashboard() {
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : null}
+      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {dashboardCharts}
       {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
     </AppPageShell>
