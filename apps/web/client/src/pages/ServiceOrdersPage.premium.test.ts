@@ -31,7 +31,25 @@ describe("ServiceOrders Premium V1 presentation contract", () => {
     expect(source).toContain("selectedOrder?.id === detailId && selectedOrderId === detailId");
     expect(source).toContain("detailMatches ? orderDetail");
     expect(source).toContain("A ordem selecionada não está disponível no resultado atual.");
-    expect(source).toContain("if (!open) setDetailId(null)");
+    expect(source).toContain("if (!open) { orderDetailClosingRef.current = true; setDetailId(null); }");
+  });
+
+  it("opens all official select actions in premium and only fetches return coverage for DONE", () => {
+    expect(source).toContain("if (item.nextAction.type === 'select' && (premiumSkin || item.status === 'DONE')) {");
+    expect(source).toContain("openOrderDetail(item.id, trigger);");
+    expect(source).toMatch(/if \(item\.nextAction\.type === 'select' && item\.status === 'DONE'\) \{\s*void utils\.serviceOrders\.returns\.fetch/);
+  });
+
+  it("restores row or primary-button focus without scrolling and falls back to search", () => {
+    expect(source).toContain("orderDetailOriginRef.current = trigger ?? document.getElementById");
+    expect(source).toContain("openOrderDetail(item.id, event.currentTarget)");
+    expect(source).toContain("runPrimaryAction(item, event.currentTarget)");
+    expect(source).toContain("onCloseAutoFocus={restoreOrderDetailFocus}");
+    expect(source).toContain("if (!orderDetailClosingRef.current) return;");
+    expect(source).toContain("origin.focus({ preventScroll: true })");
+    expect(source).toContain('document.getElementById("service-order-search")?.focus({ preventScroll: true })');
+    const detailModal = readFileSync("client/src/components/nexo-ui/DetailModal.tsx", "utf8");
+    expect(detailModal).toContain("onCloseAutoFocus={onCloseAutoFocus}");
   });
 
   it("reuses the official operational forms and execution actions", () => {
