@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ChevronDown, BarChart3, CircleDollarSign, Package, ShoppingCart, UsersRound } from "lucide-react";
 import { Link } from "wouter";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AppPageErrorState, AppPageLoadingState, AppSectionBlock } from "@/components/internal-page-system";
+import { AppPageErrorState, AppPageLoadingState } from "@/components/internal-page-system";
+import { DashboardCard, dashboardPillSelectClass } from "@/components/dashboard/DashboardCard";
+import { GroupedBars } from "@/components/dashboard/DashboardCharts";
 import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
 import { trpc } from "@/lib/trpc";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
@@ -25,12 +26,12 @@ function money(cents: number, currency: string) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
 }
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:p-4">
+  return <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2.5">
     <p className="text-xs text-[var(--text-secondary)]">{label}</p>
-    <strong className="mt-2 block break-words text-base font-semibold tracking-tight tabular-nums sm:text-2xl">{value}</strong>
+    <strong className="mt-1 block break-words text-lg font-bold tracking-tight tabular-nums sm:text-xl">{value}</strong>
   </div>;
 }
-const metricGrid = "grid min-w-0 grid-cols-2 gap-2 sm:gap-3";
+const metricGrid = "grid min-w-0 grid-cols-2 gap-2";
 const detailLink = "inline-flex min-h-11 items-center text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline underline-offset-4";
 
 /** Approved overview, using existing authoritative reads only. */
@@ -62,25 +63,22 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
   const data = insights.data;
   if (!active) return null;
 
-  return <AppSectionBlock title="Visão geral" subtitle="Entenda o desempenho da sua operação." compact>
+  const monthSelect = active.id === "sales" ? <span className="relative">
+    <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Mês das vendas" className={dashboardPillSelectClass + " max-w-[9.5rem]"}>
+      <option value="">Este mês</option>
+      {monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+  </span> : undefined;
+
+  return <DashboardCard title="Visão geral" icon={<BarChart3 />} action={monthSelect}>
     <div className="space-y-4">
-      <div className="grid grid-flow-col auto-cols-fr gap-1" role="group" aria-label="Área da visão geral">
+      <div className="flex min-w-0 gap-1 overflow-x-auto rounded-xl bg-[var(--surface-elevated)] p-1 [scrollbar-width:none]" role="group" aria-label="Área da visão geral">
         {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={tab.id === active.id}
           onClick={() => setPreferred(tab.id)}
-          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "border-[var(--accent-primary)]/50 bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]" : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]"}`}>
-          <tab.icon aria-hidden="true" className="size-5" />{tab.label}
+          className={`min-h-11 min-w-0 flex-auto whitespace-nowrap rounded-lg px-1.5 text-[13px] font-semibold min-[380px]:px-2 min-[380px]:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "bg-[var(--accent-primary)] text-[var(--nx-on-brand,#fff)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          {tab.label}
         </button>)}
       </div>
-      {active.id === "sales" ? <label className="flex min-w-0 items-center justify-between gap-2 text-xs">
-        <span className="min-w-0">Período de vendas</span>
-        <span className="relative min-w-0 max-w-[58%]">
-        <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Mês das vendas"
-          className="min-h-11 w-full min-w-0 appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] pl-2 pr-8 text-sm text-[var(--text-primary)]">
-          <option value="">Mês atual</option>
-          {monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]" />
-        </span>
-      </label> : null}
       {commercialRead ? insights.isLoading ? <AppPageLoadingState title="Carregando visão geral" /> :
         insights.isError || !data ? <AppPageErrorState title="Indicadores indisponíveis" description="Não foi possível consultar os dados comerciais." onAction={() => void insights.refetch()} /> :
         active.id === "sales" ? <div className="space-y-4">
@@ -92,19 +90,11 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
             <h3 className="text-sm font-semibold">Evolução das vendas</h3>
             <p className="text-xs text-[var(--text-secondary)]">Pedidos registrados e expedidos por dia · {data.month}</p>
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ?
-              <div className="h-40 min-w-0 sm:h-52" role="img" aria-label="Pedidos registrados e expedidos por dia">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.daily.map(day => ({ ...day, label: day.date.slice(8) }))}>
-                    <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
-                    <XAxis dataKey="label" tick={{ fill: "var(--text-secondary)", fontSize: 10 }} minTickGap={12} />
-                    <YAxis allowDecimals={false} width={30} tick={{ fill: "var(--text-secondary)", fontSize: 10 }} />
-                    <Tooltip contentStyle={{ background: "var(--surface-elevated)", borderColor: "var(--border-subtle)" }} />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="registeredOrders" name="Registrados" fill="var(--accent-primary)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                    <Bar dataKey="shippedOrders" name="Expedidos" fill="var(--info)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div> : <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-secondary)]">Nenhum pedido no período.</p>}
+              <GroupedBars
+                label="Pedidos registrados e expedidos por dia"
+                data={data.daily.map(day => ({ label: day.date.slice(8), values: [day.registeredOrders, day.shippedOrders] }))}
+                series={[{ name: "Registrados", color: "var(--accent-primary)" }, { name: "Expedidos", color: "var(--text-muted)" }]}
+              /> : <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-secondary)]">Nenhum pedido no período.</p>}
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ? <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="min-h-11 cursor-pointer py-3">Detalhes por dia</summary>
               <ul className="max-h-52 space-y-2 overflow-auto">{data.daily.filter(day => day.registeredOrders !== null || day.shippedOrders !== null).map(day => <li key={day.date}>{day.date.slice(8)} · {number(day.registeredOrders)} registrados · {number(day.shippedOrders)} expedidos</li>)}</ul>
             </details> : null}
@@ -137,5 +127,5 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
         <Link href="/customers" className={detailLink}>Explorar clientes →</Link>
       </div> : null}
     </div>
-  </AppSectionBlock>;
+  </DashboardCard>;
 }

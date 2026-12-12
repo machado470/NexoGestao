@@ -133,16 +133,29 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('href="/service-orders?action=create"');
   });
 
-  it("applies the Premium dashboard greeting and metric hierarchy without replacing official data", () => {
+  it("keeps the legacy metric hierarchy and composes the Dashboard Original in the Premium skin", () => {
+    const home = readFileSync("client/src/components/MobileHome.tsx", "utf8");
     expect(source).toContain("const premiumSkin = isPremiumSkinEnabled()");
-    expect(source).toContain("Sua operação em um só lugar.");
-    expect(source).toContain("nexo-dashboard-greeting");
-    expect(source).toContain("{value}</strong>");
-    expect(source).toContain("{context}</span>");
+    expect(source).toContain("if (!premiumSkin) return legacyLayout;");
     expect(source).toContain("<NexoExecutiveMetric");
     expect(source).toContain("<MobileHome");
+    expect(source).toContain('data-dashboard="original"');
+    expect(source).toContain('variant="card"');
     expect(source).toContain("canVisitMobileRoute(role, \"/pos\")");
     expect(source).toContain("canVisitMobileRoute(role, \"/inventory\")");
+    expect(home).toContain("Sua operação em um só lugar");
+    expect(home).toContain("nexo-dashboard-greeting");
+    expect(home).toContain("{item.value}</strong>");
+  });
+
+  it("feeds the Dashboard Original indicators only from official reads, gated by role and module", () => {
+    expect(source).toContain('const canReadGrowth = premiumSkin && isAuthenticated && role === "ADMIN" && allowedRoute("/customers")');
+    expect(source).toContain("trpc.dashboard.customerGrowth.useQuery(undefined, { enabled: canReadGrowth, retry: false })");
+    expect(source).toContain('trpc.dashboard.history.useQuery({ days: "30" }, { enabled: canReadReceiptsSeries, retry: false })');
+    expect(source).toContain('receiptsHistory.data.every(point => point.receivedCents !== null)');
+    expect(source).toContain('readNullableNumber(metrics, "overdueServiceOrders")');
+    expect(source).toContain("financialAuthorityNotice(metrics.financialAuthority)");
+    expect(source).not.toMatch(/series: \[\d/);
   });
 
   it("keeps the official operational assessment for the empty state", () => {
