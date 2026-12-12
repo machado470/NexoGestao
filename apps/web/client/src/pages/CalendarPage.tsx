@@ -479,7 +479,7 @@ export default function CalendarPage() {
                 key={value}
                 size="sm"
                 variant={viewMode === value ? "default" : "outline"}
-                className={premiumSkin && viewMode === value ? "nexo-brand-gradient text-[var(--nx-on-brand,#fff)]" : undefined}
+                className={premiumSkin && viewMode === value ? "nexo-brand-action" : undefined}
                 aria-pressed={viewMode === value}
                 onClick={() => changeView(value)}
               >
