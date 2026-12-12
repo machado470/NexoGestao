@@ -1261,3 +1261,9 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Pedidos: banner, indicadores da página filtrada (sem sugerir total da carteira), seletor Pedidos/Monitor/Curva ABC em mobile e desktop, janela de detalhes reutilizando SalesOrderDetail e foco de retorno. Preservados os formulários de reserva, expedição, cobrança, cancelamento e devolução. Monitor oficial e ABC não são desmontados ao trocar a visão.
 - PDV: banner e situação da sessão oficial, destaque do resumo do carrinho e ações principais. Mantidos busca de SKU/código de barras, estoque, descontos por permissão, pagamentos múltiplos, idempotência, comprovante, sangria, suprimento, fechamento cego e supervisão. Não são expostos novos valores de caixa.
 - Layout legado e demais páginas preservados. Pendente CI, revisão Codex, screenshots, acessibilidade e validação funcional real de modais aninhados, vendas e caixa no ambiente de teste. Sem alteração de API ou produção.
+
+
+**Aplicação: Financeiro Premium V1 (12/12/2026; em revisão).**
+- Banner e ações de atualização/criação no padrão aprovado. Indicadores Recebido, A receber e Vencido usam exclusivamente `finance.charges.stats`, com quantidade, escopo da organização, avaliação oficial e tratamento de indisponibilidade e moedas distintas. Sem projeções ou tendências fabricadas.
+- Carteira conserva filtros, cartões, tabelas e ações oficiais; detalhes de cobrança e pagamentos em janela somente leitura, com retorno de foco. Recebimento e cancelamento continuam nos diálogos compartilhados com O.S. Fila oficial, recebimentos por origem e gate de Gestão de serviços preservados.
+- Layout legado mantido. CI, revisão Codex e validação visual/funcional de mobile, desktop, permissões e pagamentos de teste pendentes. Nenhuma alteração de API, regras financeiras, produção ou infraestrutura.
