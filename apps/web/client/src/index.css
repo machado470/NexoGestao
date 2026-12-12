@@ -4159,7 +4159,8 @@ html {
     }
     .app-root .nexo-page-shell[data-dashboard="original"],
     .app-root .nexo-page-shell[data-customers="premium"],
-    .app-root .nexo-page-shell[data-agenda="premium"] {
+    .app-root .nexo-page-shell[data-agenda="premium"],
+    .app-root .nexo-page-shell[data-orders="premium"] {
       padding: 0.25rem 0.25rem 1rem;
     }
   }
@@ -4205,7 +4206,8 @@ html {
   @media (min-width: 768px) {
     .app-root .nexo-page-shell[data-dashboard="original"],
     .app-root .nexo-page-shell[data-customers="premium"],
-    .app-root .nexo-page-shell[data-agenda="premium"] {
+    .app-root .nexo-page-shell[data-agenda="premium"],
+    .app-root .nexo-page-shell[data-orders="premium"] {
       padding-top: 0.75rem;
     }
   }

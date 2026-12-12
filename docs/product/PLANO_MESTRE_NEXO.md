@@ -1242,3 +1242,9 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Detalhamento em janela, histórico oficial do cliente, ações existentes e confirmação de cancelamento individual no Premium. Recorrências, prévia, reagendamento, vínculo com O.S. e controle `expectedUpdatedAt` preservados.
 - O calendário conserva a fonte oficial de capacidade e o gate de Gestão de equipe. A versão legada permanece disponível.
 - Validação pendente: CI, comparação visual em mobile/desktop, WebKit/iPhone, fluxos reais e aprovação do William. Nenhum deploy manual ou mudança de produção.
+
+
+**Aplicação: Ordens de Serviço Premium V1 (12/12/2026; em revisão).**
+- Banner e ação Nova O.S. no padrão aprovado; quatro indicadores (abertas, em andamento, atrasadas e concluídas) com totais oficiais de `serviceOrders.page` e escopo de rota explícito. Cada indicador abre uma consulta com opção de aplicar o filtro correspondente. Não são calculadas tendências sem histórico.
+- Carteira e filtros existentes preservados; detalhes em `DetailModal` reutilizando execução, materiais, evidências, checklist, aceite, retornos, financeiro e histórico oficiais. Se a ordem selecionada não estiver mais no resultado, a janela apresenta indisponibilidade em vez de trocar silenciosamente de O.S.
+- Layout legado, permissões e contratos mantidos. CI, captura visual e validação dos formulários reais e do foco no iPhone/Safari pendentes. Nenhuma mudança de infraestrutura ou produção.
