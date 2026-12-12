@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BarChart3, CircleDollarSign, Package, ShoppingCart, UsersRound } from "lucide-react";
+import { ChevronDown, BarChart3, CircleDollarSign, Package, ShoppingCart, UsersRound } from "lucide-react";
 import { Link } from "wouter";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppPageErrorState, AppPageLoadingState, AppSectionBlock } from "@/components/internal-page-system";
@@ -73,11 +73,13 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
       </div>
       {active.id === "sales" ? <label className="flex min-w-0 items-center justify-between gap-2 text-xs">
         <span className="min-w-0">Período de vendas</span>
+        <span className="relative min-w-0 max-w-[58%]">
         <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Mês das vendas"
-          className="min-h-11 min-w-0 max-w-[58%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2 text-sm text-[var(--text-primary)]">
+          className="min-h-11 w-full min-w-0 appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] pl-2 pr-8 text-sm text-[var(--text-primary)]">
           <option value="">Mês atual</option>
           {monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+        </span>
       </label> : null}
       {commercialRead ? insights.isLoading ? <AppPageLoadingState title="Carregando visão geral" /> :
         insights.isError || !data ? <AppPageErrorState title="Indicadores indisponíveis" description="Não foi possível consultar os dados comerciais." onAction={() => void insights.refetch()} /> :
