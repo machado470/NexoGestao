@@ -1234,3 +1234,11 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Carteira com busca por nome, telefone ou e-mail, filtros de situação, prioridade e risco, e paginação. No celular e no tablet, lista compacta com avatar; no desktop (≥ 1024 px), tabela.
 - Janela do cliente com as abas Resumo, Serviços e agenda, Financeiro e Histórico, mais as operações rápidas. Cada operação abre o formulário oficial do módulo e só aparece quando a permissão e o módulo permitem.
 - Kit ampliado com `SegmentedTabs` (abas acessíveis) e o tom vermelho no `MetricCard`.
+
+
+**Aplicação: Agenda Premium V1 (12/12/2026; em revisão).**
+- A rota de agendamentos reutiliza o padrão Premium aprovado (banner, MetricCard, DashboardCard, DetailModal) e conserva os fluxos e contratos existentes. Quatro contagens de hoje no fuso da organização vêm de `appointments.page` com `limit: 1` e `meta.total`; o escopo de cliente/agendamento da URL é respeitado. O toque aplica data e status à lista. Sem histórico confiável, não se inventam tendências.
+- Faixa semanal de datas civis, seleção do dia, Hoje e acesso ao calendário completo com a data selecionada; o motor FullCalendar existente mantém as visões Dia/Semana/Mês. No celular há lista para dia/semana e grade mensal na visão Mês.
+- Detalhamento em janela, histórico oficial do cliente, ações existentes e confirmação de cancelamento individual no Premium. Recorrências, prévia, reagendamento, vínculo com O.S. e controle `expectedUpdatedAt` preservados.
+- O calendário conserva a fonte oficial de capacidade e o gate de Gestão de equipe. A versão legada permanece disponível.
+- Validação pendente: CI, comparação visual em mobile/desktop, WebKit/iPhone, fluxos reais e aprovação do William. Nenhum deploy manual ou mudança de produção.
