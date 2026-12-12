@@ -32,4 +32,13 @@ describe("MainLayout navigation accessibility guardrails", () => {
       /<button\s+type="button"\s+tabIndex=\{-1\}\s+aria-hidden="true"\s+className="fixed inset-0 z-30/
     );
   });
+  it("keeps the premium mobile dashboard greeting above the full-width action row", () => {
+    const css = readFileSync("client/src/index.css", "utf8");
+    expect(source).toContain('data-dashboard-mobile={dashboardMobile || undefined}');
+    expect(source).toContain('nexo-dashboard-greeting w-full min-w-0');
+    expect(source).toContain("nexo-dashboard-search");
+    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\]\s*\{[^}]*flex-direction:\s*column;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\] \.nexo-topbar-grid\s*\{[^}]*width:\s*100%;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\] \.nexo-dashboard-search\s*\{[^}]*min-width:\s*0;/);
+  });
 });
