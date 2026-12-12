@@ -120,3 +120,10 @@ describe("Clientes Premium V1 — page wiring", () => {
     expect(premiumBranch).toContain("{sharedModals}");
   });
 });
+
+describe("Clientes Premium V1 — portfolio freshness", () => {
+  it("refreshes the portfolio counts after creating or editing a customer", () => {
+    expect(pageSource).toContain("trpcUtils.customers.page.invalidate()");
+    expect(pageSource.match(/await refreshPortfolioReads\(\);/g)?.length).toBe(2);
+  });
+});

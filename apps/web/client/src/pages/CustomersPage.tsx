@@ -1124,6 +1124,13 @@ export default function CustomersPage() {
   if (activeCustomerId && !modalCustomers.some(customer => customer.id === activeCustomerId) && workspace.customer?.name) {
     modalCustomers.push({ id: activeCustomerId, name: String(workspace.customer.name) });
   }
+  // Portfolio indicators use their own customers.page keys and the org-wide summary.
+  const refreshPortfolioReads = () =>
+    Promise.all([
+      trpcUtils.customers.page.invalidate(),
+      trpcUtils.customers.operationalSummary.invalidate(),
+      trpcUtils.customers.operationalSummaryPage.invalidate(),
+    ]);
   const sharedModals = (
     <>
       <CreateCustomerModal
@@ -1134,6 +1141,7 @@ export default function CustomersPage() {
         onCreated={async created => {
           setCreateOpen(false);
           await customersQuery.refetch();
+          await refreshPortfolioReads();
           if (servicesAvailable) {
             await appointmentsQuery.refetch();
             await serviceOrdersQuery.refetch();
@@ -1159,6 +1167,8 @@ export default function CustomersPage() {
           setEditingCustomerId(null);
           setPendingEditCustomerId(null);
           await customersQuery.refetch();
+          // An edit can change the active status: refresh the portfolio counts and risk summaries too.
+          await refreshPortfolioReads();
           if (saved?.id) setActiveCustomerId(String(saved.id));
         }}
       />
