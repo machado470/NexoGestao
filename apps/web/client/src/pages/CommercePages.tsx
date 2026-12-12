@@ -13,7 +13,7 @@ import {
   ArrowUpFromLine,
   CheckCircle2,
   Columns3,
-  Package, Boxes, Layers3, ListChecks,
+  Package, Boxes, Layers3, ListChecks, ShoppingCart, Truck, XCircle, Clock,
 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { trpc } from "@/lib/trpc";
@@ -44,7 +44,6 @@ import {
   AppPageShell,
   AppSelect,
   AppEmptyState,
-  AppInfoCard,
 } from "@/components/app-system";
 import {
   AppPageHeader,
@@ -119,18 +118,20 @@ export function Workspace({
   action,
   children,
   inventoryPremium = false,
+  salesPremium = false,
 }: {
   title: string;
   description: string;
   action?: ReactNode;
   children: ReactNode;
   inventoryPremium?: boolean;
+  salesPremium?: boolean;
 }) {
   const [location] = useLocation();
 
   return (
-    <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", inventoryPremium && "nexo-dash")}>
-      {inventoryPremium ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Package className="size-5" /></span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
+    <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", (inventoryPremium || salesPremium) && "nexo-dash")}>
+      {(inventoryPremium || salesPremium) ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">{salesPremium ? <ShoppingCart className="size-5" /> : <Package className="size-5" />}</span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
       <nav
         aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
@@ -2233,6 +2234,17 @@ export function SalesOrdersPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [metricIndex, setMetricIndex] = useState<number | null>(null);
+  const orderOrigin = useRef<HTMLElement | null>(null);
+  const metricOrigin = useRef<HTMLElement | null>(null);
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("sales-orders-tab")?.focus({ preventScroll: true });
+  };
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const orders = trpc.commerce.salesOrders.useQuery(
@@ -2319,17 +2331,20 @@ export function SalesOrdersPage() {
   const ordersReady = orders.isSuccess && !orders.isFetching && !orders.isError;
   const pageOrders = orders.data?.items ?? [];
   const pageMetrics = [
-    { label: "Pedidos na página", value: pageOrders.length },
-    { label: "Abertos", value: pageOrders.filter(order => order.status === "OPEN").length },
-    { label: "Expedidos", value: pageOrders.filter(order => order.status === "FULFILLED").length },
-    { label: "Cancelados", value: pageOrders.filter(order => order.status === "CANCELED").length },
-  ];
+    { label: "Pedidos na página", value: pageOrders.length, tone: "orange", icon: <ShoppingCart /> },
+    { label: "Abertos", value: pageOrders.filter(order => order.status === "OPEN").length, tone: "purple", icon: <Clock /> },
+    { label: "Expedidos", value: pageOrders.filter(order => order.status === "FULFILLED").length, tone: "green", icon: <Truck /> },
+    { label: "Cancelados", value: pageOrders.filter(order => order.status === "CANCELED").length, tone: "red", icon: <XCircle /> },
+  ] as const;
+  const chosenMetric = metricIndex === null ? undefined : pageMetrics[metricIndex];
+  const metricValue = (metric: typeof pageMetrics[number]) => orders.isError ? "Indisponível" : String(ordersReady ? metric.value : "—");
   return (
     <Workspace
+      salesPremium={premiumSkin}
       title="Pedidos de venda"
       description="Venda de mercadorias com reserva imediata no estoque. A expedição baixa as unidades reservadas; o cancelamento devolve a reserva."
       action={
-        <Button onClick={() => form.start()}>
+        <Button className={premiumSkin ? "nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" : undefined} onClick={() => form.start()}>
           <Plus className="mr-2 h-4 w-4" />
           Novo pedido
         </Button>
@@ -2341,26 +2356,20 @@ export function SalesOrdersPage() {
         </p>
       ) : null}
       {premiumSkin ? (
-        <nav aria-label="Visualizações de vendas" className="hidden flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3 lg:flex">
+        <nav aria-label="Visualizações de vendas" className="grid min-w-0 grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">
           {([["orders", "Pedidos"], ["monitor", "Monitor de vendas"], ["abc", "Curva ABC"]] as const).map(([view, label]) => (
-            <Button key={view} type="button" variant={salesView === view ? "default" : "outline"} aria-pressed={salesView === view} onClick={() => setSalesView(view)}>{label}</Button>
+            <button key={view} id={`sales-${view}-tab`} type="button" className={cn("min-h-11 min-w-0 rounded-lg px-1 text-xs font-semibold sm:text-sm focus-visible:outline-2 focus-visible:outline-[var(--ring)]", salesView === view ? "nexo-brand-action" : "text-[var(--text-secondary)]")} aria-pressed={salesView === view} onClick={() => setSalesView(view)}>{label}</button>
           ))}
         </nav>
       ) : null}
-      <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "lg:hidden")}>
+      <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "hidden")}>
         <SalesMonitorSection />
       </div>
-      <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "lg:hidden")}>
+      <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "hidden")}>
       {premiumSkin ? (
-        <div className="hidden min-w-0 grid-cols-2 gap-3 lg:grid xl:grid-cols-4">
-          {pageMetrics.map(metric => (
-            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
-              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
-              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{ordersReady ? metric.value : "—"}</strong>
-              <p className="text-xs text-[var(--text-muted)]">Página filtrada atual</p>
-            </AppInfoCard>
-          ))}
-        </div>
+        <section aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+          {pageMetrics.map((metric, index) => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} note="Nesta página" tone={metric.tone} icon={metric.icon} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
+        </section>
       ) : null}
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
@@ -2420,14 +2429,16 @@ export function SalesOrdersPage() {
                 </strong>
                 <Button
                   variant="outline"
-                  aria-expanded={expanded === order.id}
-                  onClick={() =>
-                    setExpanded(expanded === order.id ? null : order.id)
-                  }
+                  aria-expanded={!premiumSkin ? expanded === order.id : undefined}
+                  aria-haspopup={premiumSkin ? "dialog" : undefined}
+                  onClick={event => {
+                    if (premiumSkin) { orderOrigin.current = event.currentTarget; setExpanded(order.id); }
+                    else setExpanded(expanded === order.id ? null : order.id);
+                  }}
                 >
-                  {expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
+                  {!premiumSkin && expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
                 </Button>
-                {expanded === order.id ? (
+                {!premiumSkin && expanded === order.id ? (
                   <SalesOrderDetail id={order.id} onChanged={refresh} />
                 ) : null}
               </li>
@@ -2460,9 +2471,17 @@ export function SalesOrdersPage() {
         ) : null}
       </ReadState>
       </section>
-      <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "lg:hidden")}>
+      <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "hidden")}>
         <AbcSection />
       </div>
+      {premiumSkin && <>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem dos pedidos na página filtrada" icon={chosenMetric?.icon}>
+          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>Página filtrada atual. Não representa todos os pedidos da carteira.</p>{orders.isError && <Button variant="outline" onClick={() => void orders.refetch()}>Tentar novamente</Button>}</div>}
+        </DetailModal>
+        <DetailModal open={Boolean(expanded)} onOpenChange={next => { if (!next) setExpanded(null); }} onCloseAutoFocus={event => restoreFocus(event, orderOrigin.current)} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções oficiais" icon={<ShoppingCart />} size="lg">
+          {expanded && <SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />}
+        </DetailModal>
+      </>}
       <Editor
         form={form}
         title="Novo pedido de venda"

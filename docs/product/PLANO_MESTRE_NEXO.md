@@ -1255,3 +1255,9 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Serviços: total filtrado e contagens de ativos/arquivados explicitamente restritas à página; consulta de descrição, foto e histórico de revisões na janela, sem alterar preços ou formulários oficiais.
 - Estoque: total filtrado e contagens da página de registros, kits e variações; alternância Produtos/Movimentações, consulta do produto selecionado com dados existentes. Cadastro, edição, entradas, saídas, ajustes, kits, variações, categorias, marcas, importação e histórico permanecem nos controles oficiais. Nenhuma mudança de API, unidades, preços, permissões ou infraestrutura.
 - Layout legado e demais consumidores de Workspace preservados. Pendente CI, revisão Codex e validação visual/funcional no iPhone e desktop. A consulta de produto é somente leitura; operações continuam nos controles existentes.
+
+
+**Aplicação: Vendas e PDV Premium V1 (12/12/2026; em revisão).**
+- Pedidos: banner, indicadores da página filtrada (sem sugerir total da carteira), seletor Pedidos/Monitor/Curva ABC em mobile e desktop, janela de detalhes reutilizando SalesOrderDetail e foco de retorno. Preservados os formulários de reserva, expedição, cobrança, cancelamento e devolução. Monitor oficial e ABC não são desmontados ao trocar a visão.
+- PDV: banner e situação da sessão oficial, destaque do resumo do carrinho e ações principais. Mantidos busca de SKU/código de barras, estoque, descontos por permissão, pagamentos múltiplos, idempotência, comprovante, sangria, suprimento, fechamento cego e supervisão. Não são expostos novos valores de caixa.
+- Layout legado e demais páginas preservados. Pendente CI, revisão Codex, screenshots, acessibilidade e validação funcional real de modais aninhados, vendas e caixa no ambiente de teste. Sem alteração de API ou produção.
