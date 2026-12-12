@@ -144,7 +144,7 @@ export function MobileHome({
               key={item.label}
               type="button"
               onClick={() => navigate(item.path)}
-              aria-label={item.label + ": " + item.value + ". Consultar"}
+              aria-label={item.label + ": " + item.value + (typeof item.trend === "number" && Number.isFinite(item.trend) ? ". Variação: " + item.trend.toLocaleString("pt-BR") + "%" : "") + ". Consultar"}
               className="relative isolate flex min-w-0 flex-col items-start justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]" style={{ minHeight: "104px", backgroundImage: "linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 94%, var(--info) 6%), var(--surface-elevated))" }}
             >
               <span className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
