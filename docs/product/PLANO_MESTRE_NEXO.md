@@ -1227,3 +1227,10 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Numerador e denominador sempre da mesma população (correção do P2 da PR #1369).
 - Vendas registradas, faturamento e pagamentos recebidos nunca se misturam.
 - Nenhum dado fictício na aplicação. Dados de teste ficam só em harness e testes.
+
+**Aplicação: Clientes Premium V1 (12/12/2026).** A página de Clientes segue este padrão como central de relacionamento, só com o skin premium. O layout legado continua intacto.
+- Banner com "Novo cliente" em gradiente laranja.
+- Quatro indicadores de toda a carteira: cadastrados, ativos e inativos (contagens oficiais de `customers.page`); em risco (status oficial RISCO ou CRÍTICO do resumo operacional). Cada indicador diz o escopo. Tocar em cadastrados, ativos ou inativos aplica o filtro na carteira; tocar em risco abre a lista oficial.
+- Carteira com busca por nome, telefone ou e-mail, filtros de situação, prioridade e risco, e paginação. No celular e no tablet, lista compacta com avatar; no desktop (≥ 1024 px), tabela.
+- Janela do cliente com as abas Resumo, Serviços e agenda, Financeiro e Histórico, mais as operações rápidas. Cada operação abre o formulário oficial do módulo e só aparece quando a permissão e o módulo permitem.
+- Kit ampliado com `SegmentedTabs` (abas acessíveis) e o tom vermelho no `MetricCard`.

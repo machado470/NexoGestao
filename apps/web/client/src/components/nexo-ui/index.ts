@@ -11,5 +11,6 @@ export { ProfileMenu } from "./ProfileMenu";
 export { AlertRow, type AlertSeverity } from "./AlertRow";
 export { ActionTile } from "./ActionTile";
 export { StateBlock } from "./StateBlock";
+export { SegmentedTabs, useSegmentedTabsIds } from "./SegmentedTabs";
 export { DashboardCard as SurfaceCard } from "@/components/dashboard/DashboardCard";
 export { Sparkline, AreaTrend, GroupedBars } from "@/components/dashboard/DashboardCharts";

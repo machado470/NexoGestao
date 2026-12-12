@@ -3,12 +3,13 @@ import { Sparkline, isDrawableSeries } from "@/components/dashboard/DashboardCha
 import { TrendCapsule, type TrendPolarity } from "./TrendCapsule";
 import { cn } from "@/lib/utils";
 
-export type MetricTone = "orange" | "purple" | "green" | "blue";
+export type MetricTone = "orange" | "purple" | "green" | "blue" | "red";
 export const metricToneColor: Record<MetricTone, string> = {
   orange: "var(--nx-brand-text, var(--accent-primary))",
   purple: "var(--dash-purple, #b990ef)",
   green: "var(--success)",
   blue: "var(--info)",
+  red: "var(--danger)",
 };
 
 export type MetricTrend = { changePct: number | null; polarity?: TrendPolarity; basis: string };

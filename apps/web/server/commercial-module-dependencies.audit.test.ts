@@ -289,6 +289,8 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
       "/customers → gestao_equipe: people.operationalSummary",
       "/customers → gestao_servicos: appointments.create",
       "/customers → gestao_servicos: appointments.page",
+      // Clientes Premium V1 — "Cobrar" abre o formulário oficial de cobrança, atrás do gate de serviços.
+      "/customers → gestao_servicos: finance.charges.create",
       "/customers → gestao_servicos: finance.charges.list",
       "/customers → gestao_servicos: serviceOrders.create",
       "/customers → gestao_servicos: serviceOrders.page",
