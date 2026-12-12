@@ -4158,7 +4158,8 @@ html {
       background: transparent;
     }
     .app-root .nexo-page-shell[data-dashboard="original"],
-    .app-root .nexo-page-shell[data-customers="premium"] {
+    .app-root .nexo-page-shell[data-customers="premium"],
+    .app-root .nexo-page-shell[data-agenda="premium"] {
       padding: 0.25rem 0.25rem 1rem;
     }
   }
@@ -4185,8 +4186,12 @@ html {
     padding-left: 0.1em;
   }
   /* V5 premium kit: brand gradient (featured action, active period, modal CTA). */
-  .nexo-brand-gradient {
+  .nexo-brand-gradient,
+  .nexo-brand-action {
     background-image: linear-gradient(135deg, #ffa53a 0%, var(--accent-primary) 48%, #ea5a0c 100%);
+  }
+  .nexo-brand-action {
+    color: var(--nx-on-brand, #fff);
   }
   /* Detail windows: blurred dark backdrop (the window keeps the shared fade/zoom motion). */
   [data-slot="dialog-overlay"]:has(+ .nexo-detail-modal) {
@@ -4199,7 +4204,8 @@ html {
   }
   @media (min-width: 768px) {
     .app-root .nexo-page-shell[data-dashboard="original"],
-    .app-root .nexo-page-shell[data-customers="premium"] {
+    .app-root .nexo-page-shell[data-customers="premium"],
+    .app-root .nexo-page-shell[data-agenda="premium"] {
       padding-top: 0.75rem;
     }
   }

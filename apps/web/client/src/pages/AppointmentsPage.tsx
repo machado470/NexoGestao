@@ -10,10 +10,14 @@ import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBa
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   organizationDayRange,
+  organizationToday,
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { AgendaDateStrip } from "@/components/appointments/AgendaDateStrip";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
@@ -119,7 +123,9 @@ export default function AppointmentsPage() {
   const routeCustomerId = params.get("customerId");
   const routeAppointmentId = params.get("appointmentId") ?? params.get("id");
   const routeAction = params.get("action");
-  const mobile = useMobileDetailNavigation(routeAppointmentId);
+  const mobile = useMobileDetailNavigation(premiumSkin ? null : routeAppointmentId);
+  const [premiumDetailOpen, setPremiumDetailOpen] = useState(Boolean(routeAppointmentId));
+  useEffect(() => { if (premiumSkin && routeAppointmentId) setPremiumDetailOpen(true); }, [premiumSkin, routeAppointmentId]);
 
   const [queryText, setQueryText] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -128,11 +134,17 @@ export default function AppointmentsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(
     routeAppointmentId
   );
+  const openAppointmentDetail = (id: string) => {
+    setSelectedId(id);
+    if (premiumSkin) setPremiumDetailOpen(true);
+    else mobile.open();
+  };
   const [page, setPage] = useState(1);
   const [openModal, setOpenModal] = useState(false);
   useCreateFromRoute("appointments:create", setOpenModal);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [cancelFollowing, setCancelFollowing] = useState<AppointmentRow | null>(null);
+  const [cancelSingleId, setCancelSingleId] = useState<string | null>(null);
   const [editing, setEditing] = useState<AppointmentRow | null>(null);
   const [openServiceOrderModal, setOpenServiceOrderModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -161,6 +173,18 @@ export default function AppointmentsPage() {
     appointmentListInput,
     { enabled: isAuthenticated, ...transientReadOptions }
   );
+  // Counts use the official paginated total for the organization-local day.
+  const today = localeReady ? organizationToday(timezone) : "";
+  const todayRange = today ? organizationDayRange(today, timezone) : undefined;
+  const todayScope = { page: 1, limit: 1, from: todayRange?.from, to: todayRange?.to,
+    ...(routeCustomerId ? { customerId: routeCustomerId } : {}),
+    ...(routeAppointmentId ? { id: routeAppointmentId } : {}),
+  };
+  const countOptions = { ...transientReadOptions, enabled: premiumSkin && isAuthenticated && localeReady && Boolean(todayRange) };
+  const todayTotal = trpc.appointments.page.useQuery(todayScope, countOptions);
+  const todayConfirmed = trpc.appointments.page.useQuery({ ...todayScope, status: "CONFIRMED" }, countOptions);
+  const todayScheduled = trpc.appointments.page.useQuery({ ...todayScope, status: "SCHEDULED" }, countOptions);
+  const todayDone = trpc.appointments.page.useQuery({ ...todayScope, status: "DONE" }, countOptions);
   const customersQuery = trpc.customers.list.useQuery(undefined, {
     enabled: isAuthenticated,
     ...transientReadOptions,
@@ -490,6 +514,7 @@ export default function AppointmentsPage() {
   async function updateStatus(id: string, status: AppointmentStatus) {
     if (!canEditAppointment) return;
     const appointment = appointments.find(item => String(item.id) === id);
+    if (premiumSkin && !appointment?.updatedAt) { toast.error("Atualize a agenda antes de alterar o status."); return; }
     try {
       await updateMutation.mutateAsync({
         id,
@@ -498,6 +523,7 @@ export default function AppointmentsPage() {
       });
       await utils.appointments.list.invalidate();
       await utils.appointments.page.invalidate();
+      if (premiumSkin) { setPremiumDetailOpen(false); setCancelSingleId(null); }
       setSuccessMessage(
         status === "CONFIRMED"
           ? "Agendamento confirmado."
@@ -541,395 +567,9 @@ export default function AppointmentsPage() {
     ).length,
   };
 
-  return (
-    <AppPageShell ref={mobile.anchorRef} className="operational-mobile-page mobile-module-page">
-      <MobileDetailBack visible={mobile.isOpen} onBack={mobile.back} label="Voltar aos agendamentos" />
-      <MobileDetailState visible={mobile.isOpen && !selected} loading={appointmentsQuery.isLoading} failed={appointmentsQuery.isError} onRetry={() => void appointmentsQuery.refetch()} />
-      <div data-testid="appointments-operational-page" className="contents">
-        <div className={`${mobile.listClass} space-y-3`}>
-        <MobileModuleHeader title="Agenda" description="Atendimentos, horários e responsáveis."
-          context={appointmentsQuery.isSuccess ? `${appointments.length} ${appointments.length === 1 ? "agendamento" : "agendamentos"} nesta página` : undefined}
-          primaryAction={canCreateAppointment ? <Button className="min-h-11" data-create-focus="appointment" onClick={event => {createTriggerRef.current = event.currentTarget;setEditing(null);setOpenModal(true);}}>Novo agendamento</Button> : undefined}
-        />
-        <div className="hidden md:block">
-        <AppOperationalHeader
-          title={premiumSkin ? "Agenda" : "Agendamentos"}
-          description="Organize o que vai acontecer, quando, com quem e o que precisa ser preparado."
-          density="compact"
-          contextChips={
-            appointmentsQuery.isSuccess ? (
-              <span className="text-sm text-[var(--text-secondary)]">
-                {appointments.length}{" "}
-                {appointments.length === 1
-                  ? "agendamento carregado"
-                  : "agendamentos carregados"}
-                {routeCustomerId
-                  ? " para o cliente selecionado"
-                  : " no escopo atual"}
-              </span>
-            ) : null
-          }
-          primaryAction={
-            <Button
-              disabled={!canCreateAppointment}
-              data-create-focus="appointment"
-              onClick={event => {
-                createTriggerRef.current = event.currentTarget;
-                setEditing(null);
-                setOpenModal(true);
-              }}
-            >
-              Novo agendamento
-            </Button>
-          }
-        />
-        </div>
-
-        </div>
-        <div className="grid min-w-0 gap-4">
-          {appointmentsQuery.isSuccess ? (
-            <AppSectionBlock
-              className={`${mobile.listClass} mobile-flat-section mobile-summary [&>div:first-child]:hidden md:[&>div:first-child]:flex`}
-              title="Contexto da agenda"
-              compact
-            >
-              <div className={cn("grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-4", premiumSkin && "md:gap-3")}>
-                {[
-                  [premiumSkin ? "Nesta página" : "Total no escopo", factualCounts.total],
-                  ["Agendados", factualCounts.scheduled],
-                  ["Confirmados", factualCounts.confirmed],
-                  ["Concluídos", factualCounts.done],
-                ].map(([label, value]) => (
-                  <div
-                    key={String(label)}
-                    className={cn("min-w-0 border-l border-[var(--border-subtle)] pl-3", premiumSkin && "md:rounded-lg md:border md:bg-[var(--surface-elevated)] md:p-4")}
-                  >
-                    <p className="text-xs text-[var(--text-muted)]">{label}</p>
-                    <p className={cn("break-words text-lg font-semibold tabular-nums text-[var(--text-primary)]", premiumSkin && "md:mt-2 md:text-2xl")}>
-                      {premiumSkin && (appointmentsQuery.isFetching || appointmentsQuery.isError) ? "—" : value}
-                    </p>
-                    {premiumSkin ? <p className="mt-1 hidden text-xs text-[var(--text-muted)] md:block">Registros carregados na página</p> : null}
-                  </div>
-                ))}
-              </div>
-            </AppSectionBlock>
-          ) : null}
-
-          <AppSectionBlock
-            className={`${mobile.listClass} mobile-flat-section [&>div:first-child]:sr-only`}
-            title="Filtros"
-            compact
-          >
-            <div role="group" aria-label="Filtros de apresentação">
-              <AppFiltersBar className="gap-3 border-0 bg-transparent !p-0">
-                <div className="min-w-0 flex-1 basis-full sm:basis-64">
-                  <label
-                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    htmlFor="appointment-search"
-                  >
-                    Busca
-                  </label>
-                  <AppInput
-                    id="appointment-search"
-                    aria-label="Filtrar por texto"
-                    placeholder="Cliente, serviço ou observação"
-                    value={queryText}
-                    onChange={event => setQueryText(event.target.value)}
-                  />
-                </div>
-<ResponsiveDetails title="Mais filtros" controls>
-
-                <div className="min-w-0 flex-1 basis-36 sm:max-w-48">
-                  <label
-                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    htmlFor="appointment-date"
-                  >
-                    Data
-                  </label>
-                  <AppInput
-                    id="appointment-date"
-                    aria-label="Filtrar por data"
-                    type="date"
-                    value={dateFilter}
-                    onChange={event => setDateFilter(event.target.value)}
-                  />
-                </div>
-                <div className="min-w-0 flex-1 basis-40 sm:max-w-52">
-                  <label
-                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    htmlFor="appointment-status"
-                  >
-                    Status
-                  </label>
-                  <select
-                    id="appointment-status"
-                    className="h-10 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-sm text-[var(--text-primary)]"
-                    value={statusFilter}
-                    onChange={event => setStatusFilter(event.target.value)}
-                  >
-                    <option value="all">Todos os status</option>
-                    <option value="SCHEDULED">Agendado</option>
-                    <option value="CONFIRMED">Confirmado</option>
-                    <option value="DONE">Concluído</option>
-                    <option value="CANCELED">Cancelado</option>
-                    <option value="NO_SHOW">Não compareceu</option>
-                  </select>
-                </div>
-                <div className="min-w-0 flex-1 basis-44 sm:max-w-56">
-                  <label
-                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    htmlFor="appointment-responsible"
-                  >
-                    Responsável
-                  </label>
-                  <select
-                    id="appointment-responsible"
-                    aria-label="Filtrar por responsável"
-                    className="h-10 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-sm text-[var(--text-primary)] disabled:opacity-60"
-                    value={responsibleFilter}
-                    onChange={event => setResponsibleFilter(event.target.value)}
-                    disabled={peopleQuery.isError}
-                  >
-                    <option value="all">
-                      {peopleQuery.isError
-                        ? "Responsáveis indisponíveis"
-                        : "Todos os responsáveis"}
-                    </option>
-                    {people.map(person => (
-                      <option key={String(person.id)} value={String(person.id)}>
-                        {String(person.name ?? "Responsável")}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {queryText ||
-                dateFilter ||
-                statusFilter !== "all" ||
-                responsibleFilter !== "all" ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="self-end"
-                    onClick={() => {
-                      setQueryText("");
-                      setDateFilter("");
-                      setStatusFilter("all");
-                      setResponsibleFilter("all");
-                    }}
-                  >
-                    Limpar filtros
-                  </Button>
-                ) : null}
-
-</ResponsiveDetails>
-</AppFiltersBar>
-            </div>
-          </AppSectionBlock>
-
-          {successMessage ? (
-            <p role="status" className="text-sm text-[var(--success)]">
-              {successMessage}
-            </p>
-          ) : null}
-
-          <AppSectionBlock
-            className={`${mobile.listClass} mobile-flat-section`}
-            title="Agenda operacional"
-            subtitle="Horário, cliente, serviço, responsável e execução em uma única leitura."
-            compact
-          >
-            {serviceOrdersQuery.isError ? (
-              <p
-                role="status"
-                className="mb-3 text-sm text-[var(--text-secondary)]"
-              >
-                Vínculos com O.S. indisponíveis. A agenda e suas demais ações
-                continuam utilizáveis.
-              </p>
-            ) : null}
-            {customersQuery.isError ? (
-              <p
-                role="status"
-                className="mb-3 text-sm text-[var(--text-secondary)]"
-              >
-                Cadastro de clientes indisponível. Nomes incorporados aos
-                agendamentos permanecem visíveis.
-              </p>
-            ) : null}
-            {(appointmentsQuery.isLoading || (appointmentsQuery.isFetching && !appointmentsQuery.data)) ? (
-              <AppPageLoadingState description="Carregando agendamentos..." />
-            ) : appointmentsQuery.isError && !appointmentsQuery.isFetching ? (
-              <AppPageErrorState
-                description="Não foi possível carregar os agendamentos."
-                actionLabel="Tentar novamente"
-                onAction={() => void appointmentsQuery.refetch()}
-              />
-            ) : appointments.length === 0 && !queryText && !dateFilter && statusFilter === "all" && responsibleFilter === "all" && !routeCustomerId ? (
-              <AppPageEmptyState
-                title="Sem agendamentos"
-                description="Crie o primeiro agendamento para organizar os atendimentos."
-                action={canCreateAppointment ? <Button onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }}>Novo agendamento</Button> : undefined}
-              />
-            ) : filteredRows.length === 0 ? (
-              <AppPageEmptyState
-                title="Nenhum resultado para os filtros"
-                description="Limpe os filtros para ver a agenda."
-                action={<Button variant="outline" onClick={() => { setQueryText(""); setDateFilter(""); setStatusFilter("all"); setResponsibleFilter("all"); setPage(1); }}>Limpar filtros</Button>}
-              />
-            ) : (
-              <>
-                <div className="grid min-w-0 gap-2">
-                  {paginatedRows.map(row => {
-                    const status = statusPresentation(row.item.status);
-                    const canConfirm =
-                      Boolean(row.id) &&
-                      !["CONFIRMED", "CANCELED", "DONE"].includes(row.status);
-                    return (
-                      <article
-                        key={row.id}
-                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "md:grid-cols-2 md:gap-4 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
-                      >
-                        <div className="min-w-0">
-                          <p className="break-words font-semibold text-[var(--text-primary)]">
-                            {formatDateTime(row.item.startsAt)}
-                          </p>
-                          <p className="text-xs text-[var(--text-muted)]">
-                            {durationLabel(row.item.startsAt, row.item.endsAt)}
-                          </p>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="break-words font-semibold text-[var(--text-primary)]">
-                            {row.customerName}
-                          </p>
-                          <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
-                            {row.item.title ||
-                              row.item.notes ||
-                              "Sem serviço ou observação informados"}
-                          </p>
-                          <p className="mt-1 break-words text-xs text-[var(--text-muted)]">
-                            {row.responsibleName}
-                          </p>
-                        </div>
-                        <div className="min-w-0">
-                          <AppStatusBadge
-                            label={status.label}
-                            tone={status.tone}
-                          />
-                        </div>
-                        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
-                          {canConfirm ? (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                void updateStatus(row.id, "CONFIRMED")
-                              }
-                              disabled={
-                                !canEditAppointment || updateMutation.isPending
-                              }
-                            >
-                              Confirmar
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => { setSelectedId(row.id); mobile.open(); }}
-                            >
-                              Abrir detalhe
-                            </Button>
-                          )}
-                          {canConfirm ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => { setSelectedId(row.id); mobile.open(); }}
-                            >
-                              Abrir
-                            </Button>
-                          ) : null}
-                          <AppRowActionsDropdown
-                            triggerLabel={`Ações de ${row.customerName}`}
-                            items={[
-                              {
-                                label: "Editar/Remarcar",
-                                onSelect: () => {
-                                  setEditing(row.item);
-                                  setOpenModal(true);
-                                },
-                                disabled: !canEditAppointment || !row.id,
-                              },
-                              {
-                                label: "Cancelar",
-                                onSelect: () =>
-                                  void updateStatus(row.id, "CANCELED"),
-                                disabled:
-                                  !canEditAppointment ||
-                                  !row.id ||
-                                  row.status === "CANCELED",
-                              },
-                              ...(row.item.seriesId && row.item.updatedAt &&
-                                ["SCHEDULED", "CONFIRMED"].includes(row.status) ? [{
-                                  label: "Cancelar esta e as próximas visitas",
-                                  onSelect: () => setCancelFollowing(row.item),
-                                  disabled: !canEditAppointment,
-                                }] : []),
-                              {
-                                label: row.order?.id
-                                  ? "Abrir O.S."
-                                  : "Criar O.S.",
-                                onSelect: () =>
-                                  row.order?.id
-                                    ? navigate(
-                                        `/service-orders?customerId=${row.customerId}&appointmentId=${row.id}`
-                                      )
-                                    : (setSelectedId(row.id),
-                                      setOpenServiceOrderModal(true)),
-                                disabled:
-                                  !row.id ||
-                                  serviceOrdersQuery.isError ||
-                                  (!row.order?.id && !canCreateOrder),
-                              },
-                              { type: "separator" },
-                              {
-                                label: "Abrir cliente",
-                                onSelect: () =>
-                                  navigate(
-                                    `/customers?customerId=${row.customerId}`
-                                  ),
-                                disabled: !row.customerId,
-                              },
-                              {
-                                label: "WhatsApp",
-                                onSelect: () =>
-                                  navigate(
-                                    `/whatsapp?customerId=${row.customerId}&appointmentId=${row.id}`
-                                  ),
-                                disabled: !row.customerId,
-                              },
-                            ]}
-                          />
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-                <AppPagination
-                  currentPage={page}
-                  totalItems={appointmentsQuery.data?.meta.total ?? 0}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                />
-              </>
-            )}
-          </AppSectionBlock>
-
-          {filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
-            className={`${mobile.detailClass} mobile-flat-section`}
-            title="Detalhe e evidências"
-            subtitle="Fatos do agendamento em foco e histórico oficial relacionado."
-            compact
-          >
-            {!selected ? (
+  const detailContent = (
+    <>
+      {!selected ? (
               <AppPageEmptyState
                 title="Nenhum agendamento em foco"
                 description="Abra um item para consultar contexto, execução relacionada e evidências."
@@ -1051,6 +691,427 @@ export default function AppointmentsPage() {
               </ResponsiveDetails>
               </div>
             )}
+    </>
+  );
+
+  return (
+    <AppPageShell ref={mobile.anchorRef} data-agenda={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page", premiumSkin && "nexo-dash min-w-0 gap-3")}>
+      <MobileDetailBack visible={mobile.isOpen} onBack={mobile.back} label="Voltar aos agendamentos" />
+      <MobileDetailState visible={mobile.isOpen && !selected} loading={appointmentsQuery.isLoading} failed={appointmentsQuery.isError} onRetry={() => void appointmentsQuery.refetch()} />
+      <div data-testid="appointments-operational-page" className="contents">
+        <div className={`${mobile.listClass} space-y-3`}>
+        {premiumSkin ? (
+          <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-4 sm:px-5">
+            <svg aria-hidden="true" viewBox="0 0 200 120" preserveAspectRatio="none" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[45%]" fill="none">
+              <path d="M60 120 C120 110 150 80 200 20" stroke="var(--accent-primary)" strokeOpacity="0.35" strokeWidth="1.2" />
+              <path d="M100 120 C150 105 175 80 200 55" stroke="var(--accent-primary)" strokeOpacity="0.22" strokeWidth="1.2" />
+            </svg>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><CalendarDays className="size-5" /></span>
+              <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Agenda</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Atendimentos, horários e responsáveis.</p></div>
+              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
+            </div>
+          </section>
+        ) : <>
+        <MobileModuleHeader title="Agenda" description="Atendimentos, horários e responsáveis."
+          context={appointmentsQuery.isSuccess ? `${appointments.length} ${appointments.length === 1 ? "agendamento" : "agendamentos"} nesta página` : undefined}
+          primaryAction={canCreateAppointment ? <Button className="min-h-11" data-create-focus="appointment" onClick={event => {createTriggerRef.current = event.currentTarget;setEditing(null);setOpenModal(true);}}>Novo agendamento</Button> : undefined}
+        />
+        <div className="hidden md:block">
+        <AppOperationalHeader
+          title={premiumSkin ? "Agenda" : "Agendamentos"}
+          description="Organize o que vai acontecer, quando, com quem e o que precisa ser preparado."
+          density="compact"
+          contextChips={
+            appointmentsQuery.isSuccess ? (
+              <span className="text-sm text-[var(--text-secondary)]">
+                {appointments.length}{" "}
+                {appointments.length === 1
+                  ? "agendamento carregado"
+                  : "agendamentos carregados"}
+                {routeCustomerId
+                  ? " para o cliente selecionado"
+                  : " no escopo atual"}
+              </span>
+            ) : null
+          }
+          primaryAction={
+            <Button
+              disabled={!canCreateAppointment}
+              data-create-focus="appointment"
+              onClick={event => {
+                createTriggerRef.current = event.currentTarget;
+                setEditing(null);
+                setOpenModal(true);
+              }}
+            >
+              Novo agendamento
+            </Button>
+          }
+        />
+        </div>
+        </>}
+        </div>
+        <div className="grid min-w-0 gap-4">
+          {premiumSkin ? (
+            <section aria-label="Indicadores de hoje" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+              {([
+                { label: "Agendamentos de hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
+                { label: "Confirmados", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
+                { label: "Aguardando confirmação", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
+                { label: "Concluídos", query: todayDone, status: "DONE", tone: "blue", icon: <CheckCircle2 /> },
+              ] as const).map(metric => (
+                <MetricCard key={metric.status} label={metric.label} icon={metric.icon} tone={metric.tone}
+                  value={metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total)}
+                  note={routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}
+                  onOpen={() => { if (!todayRange) return; setDateFilter(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }} />
+              ))}
+            </section>
+          ) : appointmentsQuery.isSuccess ? (
+            <AppSectionBlock
+              className={`${mobile.listClass} mobile-flat-section mobile-summary [&>div:first-child]:hidden md:[&>div:first-child]:flex`}
+              title="Contexto da agenda"
+              compact
+            >
+              <div className={cn("grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-4", premiumSkin && "md:gap-3")}>
+                {[
+                  [premiumSkin ? "Nesta página" : "Total no escopo", factualCounts.total],
+                  ["Agendados", factualCounts.scheduled],
+                  ["Confirmados", factualCounts.confirmed],
+                  ["Concluídos", factualCounts.done],
+                ].map(([label, value]) => (
+                  <div
+                    key={String(label)}
+                    className={cn("min-w-0 border-l border-[var(--border-subtle)] pl-3", premiumSkin && "md:rounded-lg md:border md:bg-[var(--surface-elevated)] md:p-4")}
+                  >
+                    <p className="text-xs text-[var(--text-muted)]">{label}</p>
+                    <p className={cn("break-words text-lg font-semibold tabular-nums text-[var(--text-primary)]", premiumSkin && "md:mt-2 md:text-2xl")}>
+                      {premiumSkin && (appointmentsQuery.isFetching || appointmentsQuery.isError) ? "—" : value}
+                    </p>
+                    {premiumSkin ? <p className="mt-1 hidden text-xs text-[var(--text-muted)] md:block">Registros carregados na página</p> : null}
+                  </div>
+                ))}
+              </div>
+            </AppSectionBlock>
+          ) : null}
+
+          {premiumSkin && (
+            <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone}
+              onSelect={day => { setDateFilter(day); setPage(1); }}
+              onCalendar={() => navigate(dateFilter ? `/calendar?date=${encodeURIComponent(dateFilter)}` : "/calendar")} />
+          )}
+          <AppSectionBlock
+            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] [&>div:first-child]:sr-only" : "mobile-flat-section [&>div:first-child]:sr-only")}
+            title="Filtros"
+            compact
+          >
+            <div role="group" aria-label="Filtros de apresentação">
+              <AppFiltersBar className="gap-3 border-0 bg-transparent !p-0">
+                <div className="min-w-0 flex-1 basis-full sm:basis-64">
+                  <label
+                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    htmlFor="appointment-search"
+                  >
+                    Busca
+                  </label>
+                  <AppInput
+                    id="appointment-search"
+                    aria-label="Filtrar por texto"
+                    placeholder="Cliente, serviço ou observação"
+                    value={queryText}
+                    onChange={event => setQueryText(event.target.value)}
+                  />
+                </div>
+<ResponsiveDetails title="Mais filtros" controls>
+
+                <div className="min-w-0 flex-1 basis-36 sm:max-w-48">
+                  <label
+                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    htmlFor="appointment-date"
+                  >
+                    Data
+                  </label>
+                  <AppInput
+                    id="appointment-date"
+                    aria-label="Filtrar por data"
+                    type="date"
+                    value={dateFilter}
+                    onChange={event => setDateFilter(event.target.value)}
+                  />
+                </div>
+                <div className="min-w-0 flex-1 basis-40 sm:max-w-52">
+                  <label
+                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    htmlFor="appointment-status"
+                  >
+                    Status
+                  </label>
+                  <select
+                    id="appointment-status"
+                    className="h-10 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-sm text-[var(--text-primary)]"
+                    value={statusFilter}
+                    onChange={event => setStatusFilter(event.target.value)}
+                  >
+                    <option value="all">Todos os status</option>
+                    <option value="SCHEDULED">Agendado</option>
+                    <option value="CONFIRMED">Confirmado</option>
+                    <option value="DONE">Concluído</option>
+                    <option value="CANCELED">Cancelado</option>
+                    <option value="NO_SHOW">Não compareceu</option>
+                  </select>
+                </div>
+                <div className="min-w-0 flex-1 basis-44 sm:max-w-56">
+                  <label
+                    className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    htmlFor="appointment-responsible"
+                  >
+                    Responsável
+                  </label>
+                  <select
+                    id="appointment-responsible"
+                    aria-label="Filtrar por responsável"
+                    className="h-10 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-sm text-[var(--text-primary)] disabled:opacity-60"
+                    value={responsibleFilter}
+                    onChange={event => setResponsibleFilter(event.target.value)}
+                    disabled={peopleQuery.isError}
+                  >
+                    <option value="all">
+                      {peopleQuery.isError
+                        ? "Responsáveis indisponíveis"
+                        : "Todos os responsáveis"}
+                    </option>
+                    {people.map(person => (
+                      <option key={String(person.id)} value={String(person.id)}>
+                        {String(person.name ?? "Responsável")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {queryText ||
+                dateFilter ||
+                statusFilter !== "all" ||
+                responsibleFilter !== "all" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-end"
+                    onClick={() => {
+                      setQueryText("");
+                      setDateFilter("");
+                      setStatusFilter("all");
+                      setResponsibleFilter("all");
+                    }}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : null}
+
+</ResponsiveDetails>
+</AppFiltersBar>
+            </div>
+          </AppSectionBlock>
+
+          {successMessage ? (
+            <p role="status" className="text-sm text-[var(--success)]">
+              {successMessage}
+            </p>
+          ) : null}
+
+          <AppSectionBlock
+            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
+            title="Agenda operacional"
+            subtitle="Horário, cliente, serviço, responsável e execução em uma única leitura."
+            compact
+          >
+            {serviceOrdersQuery.isError ? (
+              <p
+                role="status"
+                className="mb-3 text-sm text-[var(--text-secondary)]"
+              >
+                Vínculos com O.S. indisponíveis. A agenda e suas demais ações
+                continuam utilizáveis.
+              </p>
+            ) : null}
+            {customersQuery.isError ? (
+              <p
+                role="status"
+                className="mb-3 text-sm text-[var(--text-secondary)]"
+              >
+                Cadastro de clientes indisponível. Nomes incorporados aos
+                agendamentos permanecem visíveis.
+              </p>
+            ) : null}
+            {(appointmentsQuery.isLoading || (appointmentsQuery.isFetching && !appointmentsQuery.data)) ? (
+              <AppPageLoadingState description="Carregando agendamentos..." />
+            ) : appointmentsQuery.isError && !appointmentsQuery.isFetching ? (
+              <AppPageErrorState
+                description="Não foi possível carregar os agendamentos."
+                actionLabel="Tentar novamente"
+                onAction={() => void appointmentsQuery.refetch()}
+              />
+            ) : appointments.length === 0 && !queryText && !dateFilter && statusFilter === "all" && responsibleFilter === "all" && !routeCustomerId ? (
+              <AppPageEmptyState
+                title="Sem agendamentos"
+                description="Crie o primeiro agendamento para organizar os atendimentos."
+                action={canCreateAppointment ? <Button onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }}>Novo agendamento</Button> : undefined}
+              />
+            ) : filteredRows.length === 0 ? (
+              <AppPageEmptyState
+                title="Nenhum resultado para os filtros"
+                description="Limpe os filtros para ver a agenda."
+                action={<Button variant="outline" onClick={() => { setQueryText(""); setDateFilter(""); setStatusFilter("all"); setResponsibleFilter("all"); setPage(1); }}>Limpar filtros</Button>}
+              />
+            ) : (
+              <>
+                <div className="grid min-w-0 gap-2">
+                  {paginatedRows.map(row => {
+                    const status = statusPresentation(row.item.status);
+                    const canConfirm =
+                      Boolean(row.id) &&
+                      (premiumSkin ? row.status === "SCHEDULED" && canEditAppointment : !["CONFIRMED", "CANCELED", "DONE"].includes(row.status));
+                    return (
+                      <article
+                        key={row.id}
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-[minmax(0,1fr)_auto] gap-2 bg-[var(--surface-elevated)] md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
+                      >
+                        <div className="min-w-0">
+                          <p className="break-words font-semibold text-[var(--text-primary)]">
+                            {formatDateTime(row.item.startsAt)}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {durationLabel(row.item.startsAt, row.item.endsAt)}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          {premiumSkin ? <button type="button" className="min-h-10 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))]" onClick={() => openAppointmentDetail(row.id)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
+                          <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
+                            {row.item.title ||
+                              row.item.notes ||
+                              "Sem serviço ou observação informados"}
+                          </p>
+                          <p className="mt-1 break-words text-xs text-[var(--text-muted)]">
+                            {row.responsibleName}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <AppStatusBadge
+                            label={status.label}
+                            tone={status.tone}
+                          />
+                        </div>
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
+                          {canConfirm ? (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                void updateStatus(row.id, "CONFIRMED")
+                              }
+                              disabled={
+                                !canEditAppointment || updateMutation.isPending
+                              }
+                            >
+                              Confirmar
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openAppointmentDetail(row.id)}
+                            >
+                              Abrir detalhe
+                            </Button>
+                          )}
+                          {canConfirm ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openAppointmentDetail(row.id)}
+                            >
+                              Abrir
+                            </Button>
+                          ) : null}
+                          <AppRowActionsDropdown
+                            triggerLabel={`Ações de ${row.customerName}`}
+                            items={[
+                              {
+                                label: "Editar/Remarcar",
+                                onSelect: () => {
+                                  setEditing(row.item);
+                                  setOpenModal(true);
+                                },
+                                disabled: !canEditAppointment || !row.id,
+                              },
+                              {
+                                label: "Cancelar",
+                                onSelect: () => premiumSkin ? setCancelSingleId(row.id) : void updateStatus(row.id, "CANCELED"),
+                                disabled:
+                                  !canEditAppointment ||
+                                  !row.id ||
+                                  (premiumSkin ? !["SCHEDULED", "CONFIRMED"].includes(row.status) : row.status === "CANCELED"),
+                              },
+                              ...(row.item.seriesId && row.item.updatedAt &&
+                                ["SCHEDULED", "CONFIRMED"].includes(row.status) ? [{
+                                  label: "Cancelar esta e as próximas visitas",
+                                  onSelect: () => setCancelFollowing(row.item),
+                                  disabled: !canEditAppointment,
+                                }] : []),
+                              {
+                                label: row.order?.id
+                                  ? "Abrir O.S."
+                                  : "Criar O.S.",
+                                onSelect: () =>
+                                  row.order?.id
+                                    ? navigate(
+                                        `/service-orders?customerId=${row.customerId}&appointmentId=${row.id}`
+                                      )
+                                    : (setSelectedId(row.id),
+                                      setOpenServiceOrderModal(true)),
+                                disabled:
+                                  !row.id ||
+                                  serviceOrdersQuery.isError ||
+                                  (!row.order?.id && !canCreateOrder),
+                              },
+                              { type: "separator" },
+                              {
+                                label: "Abrir cliente",
+                                onSelect: () =>
+                                  navigate(
+                                    `/customers?customerId=${row.customerId}`
+                                  ),
+                                disabled: !row.customerId,
+                              },
+                              {
+                                label: "WhatsApp",
+                                onSelect: () =>
+                                  navigate(
+                                    `/whatsapp?customerId=${row.customerId}&appointmentId=${row.id}`
+                                  ),
+                                disabled: !row.customerId,
+                              },
+                            ]}
+                          />
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                <AppPagination
+                  currentPage={page}
+                  totalItems={appointmentsQuery.data?.meta.total ?? 0}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                />
+              </>
+            )}
+          </AppSectionBlock>
+
+          {!premiumSkin && filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
+            className={`${mobile.detailClass} mobile-flat-section`}
+            title="Detalhe e evidências"
+            subtitle="Fatos do agendamento em foco e histórico oficial relacionado."
+            compact
+          >
+            {detailContent}
           </AppSectionBlock>) : null}
 
           <nav
@@ -1070,6 +1131,19 @@ export default function AppointmentsPage() {
           </nav>
         </div>
 
+        {premiumSkin && (
+          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={setPremiumDetailOpen} title="Detalhes do agendamento" description="Fatos, ações e histórico oficial do cliente" icon={<CalendarDays />} size="lg">
+            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : detailContent}
+            {selected && (
+              <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
+                {canEditAppointment && selected.id && selected.status === "SCHEDULED" && <Button disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CONFIRMED")}>Confirmar</Button>}
+                {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" disabled={updateMutation.isPending} onClick={() => setCancelSingleId(selected.id)}>Cancelar</Button>}
+                {canEditAppointment && selected.item.seriesId && selected.item.updatedAt && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="col-span-2 h-auto whitespace-normal py-2" onClick={() => setCancelFollowing(selected.item)}>Cancelar esta e as próximas visitas</Button>}
+                {!serviceOrdersQuery.isError && selected.id && (selected.order?.id || canCreateOrder) && <Button variant="outline" className="col-span-2" onClick={() => selected.order?.id ? navigate(`/service-orders?customerId=${selected.customerId}&appointmentId=${selected.id}`) : setOpenServiceOrderModal(true)}>{selected.order?.id ? "Abrir O.S." : "Criar O.S."}</Button>}
+              </div>
+            )}
+          </DetailModal>
+        )}
         <FormModal
           returnFocusRef={editing ? undefined : createTriggerRef}
           returnFocusFallback={editing ? undefined : '[data-create-focus="appointment"]'}
@@ -1303,6 +1377,16 @@ export default function AppointmentsPage() {
         </FormModal>
         {discardGuard.confirmation}
       </div>
+      {premiumSkin && <ConfirmModal
+        open={cancelSingleId !== null && canEditAppointment}
+        onOpenChange={open => { if (!open && !updateMutation.isPending) setCancelSingleId(null); }}
+        title="Cancelar agendamento?"
+        description="Esta ação cancela somente o atendimento selecionado."
+        confirmLabel="Cancelar agendamento"
+        cancelLabel="Voltar"
+        onConfirm={async () => { if (cancelSingleId) await updateStatus(cancelSingleId, "CANCELED"); }}
+        isPending={updateMutation.isPending}
+      />}
       <ConfirmModal
         open={cancelFollowing !== null && canEditAppointment}
         onOpenChange={open => { if (!open && !cancelSeries.isPending) setCancelFollowing(null); }}

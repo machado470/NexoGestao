@@ -14,7 +14,11 @@ import interactionPlugin from "@fullcalendar/interaction";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { ChevronLeft, ChevronRight, Plus, RefreshCcw } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { DetailModal } from "@/components/nexo-ui";
+import { cn } from "@/lib/utils";
+import { organizationDayRange } from "@/lib/local-date-time";
 import { can } from "@/lib/rbac";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -104,7 +108,11 @@ function officialLabel(value?: string | null) {
 }
 
 export default function CalendarPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
+  const search = useSearch();
+  const requestedDay = new URLSearchParams(search).get("date");
+  const initialDay = premiumSkin && requestedDay && organizationDayRange(requestedDay, timezone) ? requestedDay : undefined;
   const formatDateTime = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
 
   const [, navigate] = useLocation();
@@ -265,237 +273,8 @@ export default function CalendarPage() {
       : null,
   ].filter(Boolean) as string[];
 
-  return (
-    <AppPageShell>
-      <AppOperationalHeader
-        title="Calendário"
-        description="Exploração temporal dos agendamentos persistidos, sem decisões operacionais locais."
-        primaryAction={
-          <Button
-            disabled={!canCreateAppointment}
-            onClick={() => setShowCreateModal(true)}
-          >
-            <Plus className="mr-1.5 h-4 w-4" /> Novo agendamento
-          </Button>
-        }
-        secondaryActions={
-          <Button variant="outline" size="sm" onClick={refetchAll}>
-            <RefreshCcw className="mr-1.5 h-4 w-4" /> Atualizar
-          </Button>
-        }
-        contextChips={
-          <>
-            <AppStatusBadge
-              label={`${factualCounts.total} evento(s) exibido(s)`}
-            />
-          </>
-        }
-      >
-        <div
-          className="flex flex-wrap items-center gap-2"
-          aria-label="Navegação temporal"
-        >
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => movePeriod("prev")}
-            aria-label="Período anterior"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => movePeriod("today")}
-          >
-            Hoje
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => movePeriod("next")}
-            aria-label="Próximo período"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-          <span className="text-sm font-medium text-[var(--text-primary)]">
-            {periodTitle}
-          </span>
-        </div>
-      </AppOperationalHeader>
-
-      {partialSources.length > 0 && !appointmentsQuery.isError ? (
-        <div
-          role="status"
-          className="mt-4 rounded-xl border border-[var(--warning)]/35 bg-[var(--warning)]/10 p-4 text-sm text-[var(--text-secondary)]"
-        >
-          <strong className="text-[var(--text-primary)]">
-            Leitura parcial.
-          </strong>{" "}
-          Indisponibilidade em {partialSources.join(", ")}. A grade permanece
-          baseada somente nos agendamentos retornados.
-        </div>
-      ) : null}
-
-      <div className="mt-4 space-y-4">
-        <AppSectionBlock
-          title="Controles de visualização"
-          compact
-          className="[&>div:first-child]:sr-only"
-        >
-          <div
-            className="flex flex-wrap gap-2"
-            aria-label="Visualizações do calendário"
-          >
-            {(
-              [
-                ["timeGridDay", "Dia"],
-                ["timeGridWeek", "Semana"],
-                ["dayGridMonth", "Mês"],
-              ] as const
-            ).map(([value, label]) => (
-              <Button
-                key={value}
-                size="sm"
-                variant={viewMode === value ? "default" : "outline"}
-                aria-pressed={viewMode === value}
-                onClick={() => changeView(value)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </AppSectionBlock>
-
-        <AppFiltersBar className="gap-2">
-          <input
-            aria-label="Filtrar por texto"
-            value={textFilter}
-            onChange={event => setTextFilter(event.target.value)}
-            placeholder="Cliente, serviço ou observação"
-            className="min-h-11 min-w-0 flex-1 basis-48 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
-          />
-          <select
-            aria-label="Filtrar por responsável"
-            value={teamFilter}
-            onChange={event => setTeamFilter(event.target.value)}
-            disabled={peopleQuery.isError}
-            className="min-h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
-          >
-            <option value="all">Todos os responsáveis</option>
-            {people.map(person => (
-              <option key={person.id} value={person.id}>
-                {person.name ?? person.fullName ?? "Responsável"}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filtrar por status"
-            value={statusFilter}
-            onChange={event => setStatusFilter(event.target.value)}
-            className="min-h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
-          >
-            <option value="all">Todos os status</option>
-            {Object.entries(STATUS_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </AppFiltersBar>
-
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
-          <div className="min-w-0">
-            {appointmentsQuery.isLoading ? (
-              <AppPageLoadingState description="Carregando agendamentos do calendário..." />
-            ) : null}
-            {appointmentsQuery.isError ? (
-              <AppPageErrorState
-                description="Não foi possível carregar os agendamentos do calendário."
-                onAction={refetchAll}
-              />
-            ) : null}
-            {!appointmentsQuery.isLoading && !appointmentsQuery.isError ? (
-              <AppSectionBlock
-                title="Grade do calendário"
-                subtitle="Sobreposições são organizadas apenas pelo layout visual da grade."
-                className="min-w-0"
-              >
-                {filteredAppointments.length === 0 ? (
-                  <AppPageEmptyState
-                    title="Nenhum evento encontrado"
-                    description="Ajuste os filtros factuais ou crie um agendamento."
-                  />
-                ) : null}
-                {(appointmentsQuery.data?.meta.pages ?? 0) > 1 ? <div className="flex flex-wrap items-center gap-3 pb-3"><Button variant="outline" disabled={calendarPage <= 1 || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page - 1)}>Anterior</Button><span>Página {calendarPage} de {appointmentsQuery.data?.meta.pages} dos agendamentos deste período</span><Button variant="outline" disabled={calendarPage >= (appointmentsQuery.data?.meta.pages ?? 0) || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page + 1)}>Próxima</Button></div> : null}
-                <div className="hidden overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-2 md:block">
-                  <div className="min-w-[640px]"><FullCalendar
-                    ref={calendarRef}
-                    timeZone={timezone ?? "local"}
-                    plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, luxon3Plugin]}
-                    initialView={viewMode}
-                    headerToolbar={false}
-                    events={events}
-                    datesSet={onDatesSet}
-                    eventClick={(arg: EventClickArg) =>
-                      setSelectedId(arg.event.id)
-                    }
-                    locale="pt-br"
-                    allDaySlot={false}
-                    slotMinTime="07:00:00"
-                    slotMaxTime="19:00:00"
-                    nowIndicator
-                    height="min(70vh, 720px)"
-                    stickyHeaderDates={true}
-                    eventContent={info => (
-                      <div className="p-1 text-xs">
-                        <strong>{info.timeText}</strong>
-                        <span className="block truncate">
-                          {info.event.extendedProps.customerName}
-                        </span>
-                        <span className="block truncate">
-                          {info.event.extendedProps.statusLabel}
-                        </span>
-                      </div>
-                    )}
-                  /></div>
-                </div>
-                <div
-                  className="space-y-2 md:hidden"
-                  aria-label="Agenda em lista para telas pequenas"
-                >
-                  {filteredAppointments.map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-3 text-left"
-                    >
-                      <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                        {formatDateTime(item.startsAt)}
-                      </span>
-                      <span className="block text-sm text-[var(--text-secondary)]">
-                        {item.customer?.name ?? "Cliente não informado"} ·{" "}
-                        {item.title ?? "Serviço não informado"}
-                      </span>
-                      <span className="block text-xs text-[var(--text-muted)]">
-                        {STATUS_LABEL[item.status]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </AppSectionBlock>
-
-            ) : null}
-          </div>
-          <div className="grid min-w-0 gap-4">
-            {!appointmentsQuery.isLoading && !appointmentsQuery.isError ? (
-              <AppSectionBlock
-                title="Detalhe do evento selecionado"
-                subtitle="Fatos persistidos e navegação para ações legítimas."
-                className="min-w-0"
-              >
-                {selected ? (
+  const eventDetail = <>
+    {selected ? (
                   <div className="space-y-4">
                     <dl className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] px-4">
                       {[
@@ -602,6 +381,245 @@ export default function CalendarPage() {
                     description="Selecione um evento na grade ou na lista para ver seus fatos e ações."
                   />
                 )}
+  </>;
+
+  return (
+    <AppPageShell data-agenda={premiumSkin ? "premium" : undefined} className={premiumSkin ? "nexo-dash min-w-0 gap-3" : undefined}>
+      {premiumSkin && <div className="flex min-w-0 items-center justify-between gap-2"><Button variant="ghost" onClick={() => navigate("/appointments")}><ChevronLeft className="size-4" />Agenda</Button><span className="text-xs text-[var(--text-muted)]">Visão temporal</span></div>}
+      <div className={premiumSkin ? "nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4" : undefined}>
+      <AppOperationalHeader
+        title="Calendário"
+        description="Exploração temporal dos agendamentos persistidos, sem decisões operacionais locais."
+        primaryAction={
+          <Button
+            disabled={!canCreateAppointment}
+            onClick={() => setShowCreateModal(true)}
+          >
+            <Plus className="mr-1.5 h-4 w-4" /> Novo agendamento
+          </Button>
+        }
+        secondaryActions={
+          <Button variant="outline" size="sm" onClick={refetchAll}>
+            <RefreshCcw className="mr-1.5 h-4 w-4" /> Atualizar
+          </Button>
+        }
+        contextChips={
+          <>
+            <AppStatusBadge
+              label={`${factualCounts.total} evento(s) exibido(s)`}
+            />
+          </>
+        }
+      >
+        <div
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Navegação temporal"
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => movePeriod("prev")}
+            aria-label="Período anterior"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => movePeriod("today")}
+          >
+            Hoje
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => movePeriod("next")}
+            aria-label="Próximo período"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <span className="text-sm font-medium text-[var(--text-primary)]">
+            {periodTitle}
+          </span>
+        </div>
+      </AppOperationalHeader>
+      </div>
+
+      {partialSources.length > 0 && !appointmentsQuery.isError ? (
+        <div
+          role="status"
+          className="mt-4 rounded-xl border border-[var(--warning)]/35 bg-[var(--warning)]/10 p-4 text-sm text-[var(--text-secondary)]"
+        >
+          <strong className="text-[var(--text-primary)]">
+            Leitura parcial.
+          </strong>{" "}
+          Indisponibilidade em {partialSources.join(", ")}. A grade permanece
+          baseada somente nos agendamentos retornados.
+        </div>
+      ) : null}
+
+      <div className="mt-4 space-y-4">
+        <AppSectionBlock
+          title="Controles de visualização"
+          compact
+          className="[&>div:first-child]:sr-only"
+        >
+          <div
+            className="flex flex-wrap gap-2"
+            aria-label="Visualizações do calendário"
+          >
+            {(
+              [
+                ["timeGridDay", "Dia"],
+                ["timeGridWeek", "Semana"],
+                ["dayGridMonth", "Mês"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant={viewMode === value ? "default" : "outline"}
+                className={premiumSkin && viewMode === value ? "nexo-brand-action" : undefined}
+                aria-pressed={viewMode === value}
+                onClick={() => changeView(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </AppSectionBlock>
+
+        <AppFiltersBar className="gap-2">
+          <input
+            aria-label="Filtrar por texto"
+            value={textFilter}
+            onChange={event => setTextFilter(event.target.value)}
+            placeholder="Cliente, serviço ou observação"
+            className="min-h-11 min-w-0 flex-1 basis-48 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
+          />
+          <select
+            aria-label="Filtrar por responsável"
+            value={teamFilter}
+            onChange={event => setTeamFilter(event.target.value)}
+            disabled={peopleQuery.isError}
+            className="min-h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
+          >
+            <option value="all">Todos os responsáveis</option>
+            {people.map(person => (
+              <option key={person.id} value={person.id}>
+                {person.name ?? person.fullName ?? "Responsável"}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtrar por status"
+            value={statusFilter}
+            onChange={event => setStatusFilter(event.target.value)}
+            className="min-h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-base text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] md:min-h-9 md:text-sm"
+          >
+            <option value="all">Todos os status</option>
+            {Object.entries(STATUS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </AppFiltersBar>
+
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
+          <div className="min-w-0">
+            {appointmentsQuery.isLoading ? (
+              <AppPageLoadingState description="Carregando agendamentos do calendário..." />
+            ) : null}
+            {appointmentsQuery.isError ? (
+              <AppPageErrorState
+                description="Não foi possível carregar os agendamentos do calendário."
+                onAction={refetchAll}
+              />
+            ) : null}
+            {premiumSkin || (!appointmentsQuery.isLoading && !appointmentsQuery.isError) ? (
+              <AppSectionBlock
+                title="Grade do calendário"
+                subtitle="Sobreposições são organizadas apenas pelo layout visual da grade."
+                className={cn("min-w-0", premiumSkin && "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]")}
+              >
+                {!appointmentsQuery.isLoading && !appointmentsQuery.isError && filteredAppointments.length === 0 ? (
+                  <AppPageEmptyState
+                    title="Nenhum evento encontrado"
+                    description="Ajuste os filtros factuais ou crie um agendamento."
+                  />
+                ) : null}
+                {(appointmentsQuery.data?.meta.pages ?? 0) > 1 ? <div className="flex flex-wrap items-center gap-3 pb-3"><Button variant="outline" disabled={calendarPage <= 1 || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page - 1)}>Anterior</Button><span>Página {calendarPage} de {appointmentsQuery.data?.meta.pages} dos agendamentos deste período</span><Button variant="outline" disabled={calendarPage >= (appointmentsQuery.data?.meta.pages ?? 0) || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page + 1)}>Próxima</Button></div> : null}
+                <div className={cn("overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-2 md:block", premiumSkin && viewMode === "dayGridMonth" ? "block" : "hidden")}>
+                  <div className={premiumSkin && viewMode === "dayGridMonth" ? "min-w-0 md:min-w-[640px]" : "min-w-[640px]"}><FullCalendar
+                    ref={calendarRef}
+                    timeZone={timezone ?? "local"}
+                    plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, luxon3Plugin]}
+                    initialView={viewMode}
+                    initialDate={initialDay}
+                    dateClick={premiumSkin ? arg => { if (viewMode === "dayGridMonth") { calendarRef.current?.getApi().changeView("timeGridDay", arg.date); setViewMode("timeGridDay"); } } : undefined}
+                    headerToolbar={false}
+                    events={appointmentsQuery.isError || appointmentsQuery.isLoading ? [] : events}
+                    datesSet={onDatesSet}
+                    eventClick={(arg: EventClickArg) =>
+                      setSelectedId(arg.event.id)
+                    }
+                    locale="pt-br"
+                    allDaySlot={false}
+                    slotMinTime="07:00:00"
+                    slotMaxTime="19:00:00"
+                    nowIndicator
+                    height="min(70vh, 720px)"
+                    stickyHeaderDates={true}
+                    eventContent={info => (
+                      <div className="p-1 text-xs">
+                        <strong>{info.timeText}</strong>
+                        <span className="block truncate">
+                          {info.event.extendedProps.customerName}
+                        </span>
+                        <span className="block truncate">
+                          {info.event.extendedProps.statusLabel}
+                        </span>
+                      </div>
+                    )}
+                  /></div>
+                </div>
+                <div
+                  className="space-y-2 md:hidden"
+                  aria-label="Agenda em lista para telas pequenas"
+                >
+                  {(!appointmentsQuery.isError && !appointmentsQuery.isLoading ? filteredAppointments : []).map(item => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedId(item.id)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-3 text-left"
+                    >
+                      <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                        {formatDateTime(item.startsAt)}
+                      </span>
+                      <span className="block text-sm text-[var(--text-secondary)]">
+                        {item.customer?.name ?? "Cliente não informado"} ·{" "}
+                        {item.title ?? "Serviço não informado"}
+                      </span>
+                      <span className="block text-xs text-[var(--text-muted)]">
+                        {STATUS_LABEL[item.status]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </AppSectionBlock>
+
+            ) : null}
+          </div>
+          <div className="grid min-w-0 gap-4">
+            {!premiumSkin && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (
+              <AppSectionBlock
+                title="Detalhe do evento selecionado"
+                subtitle="Fatos persistidos e navegação para ações legítimas."
+                className="min-w-0"
+              >
+                {eventDetail}
               </AppSectionBlock>
             ) : null}
             <AppSectionBlock
@@ -745,6 +763,7 @@ export default function CalendarPage() {
         </AppSectionBlock>
       </div>
 
+      {premiumSkin && <DetailModal open={Boolean(selectedId && selected)} onOpenChange={open => { if (!open) setSelectedId(null); }} title="Detalhes do atendimento" description="Agendamento selecionado no calendário" size="lg">{eventDetail}</DetailModal>}
       <CreateAppointmentModal
         isOpen={showCreateModal && canCreateAppointment}
         onClose={() => setShowCreateModal(false)}
