@@ -249,10 +249,29 @@ export default function ServiceOrdersPage() {
   const [selectedOrderId, setSelectedOrderId] = useOperationalMemoryState<
     string | null
   >("nexo.service-orders.selected-id.v5", null);
-  const openOrderDetail = (id: string) => {
+  const orderDetailOriginRef = useRef<HTMLElement | null>(null);
+  const orderDetailClosingRef = useRef(false);
+  const openOrderDetail = (id: string, trigger?: HTMLElement) => {
     setSelectedOrderId(id);
-    if (premiumSkin) setDetailId(id);
-    else mobile.open();
+    if (premiumSkin) {
+      orderDetailClosingRef.current = false;
+      // Menu items unmount on selection, so their stable row is the fallback.
+      orderDetailOriginRef.current = trigger ?? document.getElementById(`service-order-row-${id}`);
+      setDetailId(id);
+    } else mobile.open();
+  };
+  const restoreOrderDetailFocus = (event: Event) => {
+    // Closing temporarily for a child form must not steal its focus.
+    if (!orderDetailClosingRef.current) return;
+    event.preventDefault();
+    orderDetailClosingRef.current = false;
+    const origin = orderDetailOriginRef.current;
+    orderDetailOriginRef.current = null;
+    if (origin?.isConnected && !origin.matches(":disabled")) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("service-order-search")?.focus({ preventScroll: true });
   };
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -863,7 +882,7 @@ export default function ServiceOrdersPage() {
     }
   }
 
-  function runPrimaryAction(item: NonNullable<typeof selectedOrder>) {
+  function runPrimaryAction(item: NonNullable<typeof selectedOrder>, trigger?: HTMLElement) {
     if (!item.nextAction) {
       setActionFeedback(
         "Decisão operacional indisponível; nenhuma ação foi inferida."
@@ -887,9 +906,12 @@ export default function ServiceOrdersPage() {
       setEditingId(item.id);
       return;
     }
-    setSelectedOrderId(item.id);
+    if (item.nextAction.type === 'select' && (premiumSkin || item.status === 'DONE')) {
+      openOrderDetail(item.id, trigger);
+    } else {
+      setSelectedOrderId(item.id);
+    }
     if (item.nextAction.type === 'select' && item.status === 'DONE') {
-      openOrderDetail(item.id);
       void utils.serviceOrders.returns.fetch({serviceOrderId:item.id,page:1}).then(data => {
         if(data.origin?.child.billingTreatment !== 'RETURN_PENDING') return;
         requestAnimationFrame(() => {
@@ -1573,6 +1595,7 @@ export default function ServiceOrdersPage() {
                     return (
                       <AppInfoCard
                         key={item.id}
+                        id={`service-order-row-${item.id}`}
                         role="button"
                         aria-label={`Abrir ordem de serviço de ${item.customerName}`}
                         tabIndex={0}
@@ -1583,11 +1606,11 @@ export default function ServiceOrdersPage() {
                             ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]/35"
                             : "border-[var(--border-subtle)] bg-[var(--surface-subtle)]"
                         )}
-                        onClick={() => { openOrderDetail(item.id); }}
+                        onClick={event => { openOrderDetail(item.id, event.currentTarget); }}
                         onKeyDown={event => {
                           if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                             event.preventDefault();
-                            openOrderDetail(item.id);
+                            openOrderDetail(item.id, event.currentTarget);
                           }
                         }}
                       >
@@ -1657,7 +1680,7 @@ export default function ServiceOrdersPage() {
                                       item.nextAction.type
                                     ) && !canEditOrder)
                               }
-                              onClick={() => runPrimaryAction(item)}
+                              onClick={event => runPrimaryAction(item, event.currentTarget)}
                             >
                               {item.nextAction?.label ?? "Decisão indisponível"}
                             </Button>
@@ -1760,7 +1783,7 @@ export default function ServiceOrdersPage() {
           <DetailModal open={Boolean(chosenMetric)} onOpenChange={open => { if (!open) setMetricFilter(null); }} title={chosenMetric?.label ?? "Indicador"} description="Total oficial de ordens de serviço" icon={chosenMetric?.icon}>
             {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric.query)}</strong><p className="text-sm text-[var(--text-secondary)]">{urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Total no recorte desta rota." : "Total da carteira, em todas as páginas."}</p>{chosenMetric.query.isError && <Button variant="outline" onClick={() => void chosenMetric.query.refetch()}>Tentar novamente</Button>}<Button className="w-full" onClick={() => applyMetric(chosenMetric.filter)}>Consultar ordens</Button></div>}
           </DetailModal>
-          <DetailModal open={Boolean(detailId && !openCreate && !editingId)} onOpenChange={open => { if (!open) setDetailId(null); }} title="Detalhes da O.S." description="Execução, materiais, evidências, cobrança e histórico oficial" icon={<ClipboardList />} size="lg">
+          <DetailModal open={Boolean(detailId && !openCreate && !editingId)} onOpenChange={open => { if (!open) { orderDetailClosingRef.current = true; setDetailId(null); } }} onCloseAutoFocus={restoreOrderDetailFocus} title="Detalhes da O.S." description="Execução, materiais, evidências, cobrança e histórico oficial" icon={<ClipboardList />} size="lg">
             {detailMatches ? orderDetail : isLoading ? <AppPageLoadingState description="Carregando ordem de serviço..." /> : hasBlockingError ? <AppPageErrorState description="Não foi possível consultar a O.S." actionLabel="Tentar novamente" onAction={() => void refreshEverything()} /> : <AppPageEmptyState title="O.S. indisponível nesta consulta" description="A ordem selecionada não está disponível no resultado atual. Feche esta janela e consulte novamente." />}
           </DetailModal>
         </>
