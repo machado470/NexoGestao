@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common'
+import { BadRequestException, Controller, ForbiddenException, Get, Query, UseGuards } from '@nestjs/common'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
@@ -30,6 +30,30 @@ export class DashboardController {
   async getMetrics(@Org() orgId: string, @User() user: SessionUser) {
     const metrics = await this.dashboard.getMetrics(orgId)
     return canReadFinance(user?.role) ? metrics : redactFinancialMetrics(metrics)
+  }
+
+  /**
+   * GET /dashboard/kpi-comparison — V5: equivalent-period comparisons for the dashboard indicators
+   * (new customers and service orders month-to-date vs. previous month, same elapsed time) and the
+   * active/overdue service-order snapshot over the same population. No financial values.
+   */
+  @Get('kpi-comparison')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  getKpiComparison(@Org() orgId: string) {
+    return this.dashboard.getKpiComparison(orgId)
+  }
+
+  /**
+   * GET /dashboard/performance?days=7|30|90 — V5: payments registered per civil day and the
+   * previous equivalent window. Financial data: finance reader roles only.
+   */
+  @Get('performance')
+  @Roles('ADMIN', 'MANAGER')
+  getPerformance(@Org() orgId: string, @User() user: SessionUser, @Query('days') days = '30') {
+    if (!canReadFinance(user?.role)) throw new ForbiddenException('Acesso financeiro necessário')
+    const period = days === '7' ? 7 : days === '30' ? 30 : days === '90' ? 90 : null
+    if (period === null) throw new BadRequestException('Período inválido')
+    return this.dashboard.getPerformance(orgId, period)
   }
 
   @Get('history')

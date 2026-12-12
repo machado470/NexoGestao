@@ -128,6 +128,18 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await db.$disconnect();
     });
 
+    it("compares today until now with yesterday until the same time (V5), excluding cancelled and foreign data", async () => {
+      // 2026-11-05 09:30 in São Paulo: only the order registered at 09:00 counts; the 10:00 one has not happened yet.
+      const morning = await service.insights(org, "2026-11", new Date("2026-11-05T12:30:00Z"));
+      expect(morning.today).toMatchObject({ orders: 1, totalCents: 3000, from: "2026-11-05T03:00:00.000Z", to: "2026-11-05T12:30:00.000Z" });
+      expect(morning.today.previous).toMatchObject({ orders: 0, totalCents: 0, from: "2026-11-04T03:00:00.000Z", to: "2026-11-04T12:30:00.000Z" });
+      expect(morning.today.ordersChangePct).toBeNull();
+      // 2026-11-06 12:00 local: nothing today; yesterday until 12:00 had both orders.
+      const next = await service.insights(org, "2026-11", new Date("2026-11-06T15:00:00Z"));
+      expect(next.today).toMatchObject({ orders: 0, totalCents: 0, ordersChangePct: -100, totalChangePct: -100 });
+      expect(next.today.previous).toMatchObject({ orders: 2, totalCents: 3500 });
+    });
+
     it("keeps registered, shipped, received and returned apart, each by its own date", async () => {
       const r = await service.insights(org, "2026-11", now);
       expect(r.registered).toEqual({ orders: 2, totalCents: 3500 });
