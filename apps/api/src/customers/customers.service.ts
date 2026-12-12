@@ -411,6 +411,8 @@ export class CustomersService {
       phone?: string
       email?: string | null
       notes?: string | null
+      cpfCnpj?: string | null
+      address?: string | null
       active?: boolean
       expectedUpdatedAt?: string
     }
@@ -475,6 +477,13 @@ export class CustomersService {
     } else if (typeof params.data.notes === 'string') {
       const v = params.data.notes.trim()
       data.notes = v ? v : null
+    }
+
+    if (params.data.cpfCnpj !== undefined) {
+      data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+    }
+    if (params.data.address !== undefined) {
+      data.address = normalizeAddress(params.data.address ?? undefined)
     }
 
     if (typeof params.data.active === 'boolean') {
@@ -558,7 +567,9 @@ export class CustomersService {
           notes: updated.notes,
           active: updated.active,
         },
-        patch: data,
+        // Documents and addresses are personal data: audit the field changes, not their values.
+        patch: Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'cpfCnpj' && key !== 'address')),
+        changedFields: Object.keys(data),
       },
     })
 
