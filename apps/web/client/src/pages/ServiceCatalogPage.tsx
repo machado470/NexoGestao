@@ -1,6 +1,7 @@
 import { prepareEvidencePhoto } from "@/lib/evidence-photo";
 import { useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { Plus, BriefcaseBusiness, CircleCheck, Archive } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,6 @@ import {
   AppPageShell,
   AppSelect,
   AppEmptyState,
-  AppInfoCard,
 } from "@/components/app-system";
 import {
   AppPageHeader,
@@ -160,6 +160,10 @@ export default function ServiceCatalogPage() {
     [page, setPage] = useState(1),
     [historyId, setHistoryId] = useState("");
   const [photoId, setPhotoId] = useState("");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [metricIndex, setMetricIndex] = useState<number | null>(null);
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const metricOrigin = useRef<HTMLElement | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [open, setOpen] = useState(false),
@@ -300,13 +304,30 @@ export default function ServiceCatalogPage() {
   const catalogReady = list.isSuccess && !list.isFetching && !list.isError;
   const catalogItems = list.data?.items ?? [];
   const catalogMetrics = [
-    { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado" },
-    { label: "Ativos", value: catalogItems.filter(item => item.active).length, context: "Nesta página" },
-    { label: "Arquivados", value: catalogItems.filter(item => !item.active).length, context: "Nesta página" },
-  ];
+    { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado", tone: "orange", icon: <BriefcaseBusiness /> },
+    { label: "Ativos", value: catalogItems.filter(item => item.active).length, context: "Nesta página", tone: "green", icon: <CircleCheck /> },
+    { label: "Arquivados", value: catalogItems.filter(item => !item.active).length, context: "Nesta página", tone: "purple", icon: <Archive /> },
+  ] as const;
+  const chosenMetric = metricIndex === null ? undefined : catalogMetrics[metricIndex];
+  const detailItem = catalogReady ? catalogItems.find(item => item.id === detailId) : undefined;
+  const metricValue = (metric: typeof catalogMetrics[number]) => list.isError ? "Indisponível" : String(catalogReady && typeof metric.value === "number" ? metric.value : "—");
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("service-catalog-search")?.focus({ preventScroll: true });
+  };
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <AppPageHeader
+    <AppPageShell data-catalog={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? <section aria-label="Catálogo de serviços" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><BriefcaseBusiness className="size-5" /></span>
+          <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Catálogo de serviços</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Organize seus serviços, preços e duração.</p></div>
+          {manage && <Button className="nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" disabled={!currency} onClick={() => begin(null)}><Plus className="size-4" />Novo serviço</Button>}
+        </div>
+      </section> : <AppPageHeader
         title="Catálogo de serviços"
         description="Padronize serviços, preços de referência e duração."
         actions={
@@ -321,7 +342,7 @@ export default function ServiceCatalogPage() {
             </Button>
           )
         }
-      />
+      />}
       <p className={muted}>
         Preços são referências. Este cadastro não altera O.S., estoque ou
         cobranças.
@@ -332,14 +353,8 @@ export default function ServiceCatalogPage() {
         </p>
       )}
       {premiumSkin ? (
-        <section aria-label="Indicadores do catálogo de serviços" className="hidden min-w-0 gap-3 md:grid md:grid-cols-3">
-          {catalogMetrics.map(metric => (
-            <AppInfoCard key={metric.label} className="min-w-0 space-y-2 p-4">
-              <p className="text-xs font-medium text-[var(--text-secondary)]">{metric.label}</p>
-              <strong className="block break-words text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{catalogReady && typeof metric.value === "number" ? metric.value : "—"}</strong>
-              <p className="text-xs text-[var(--text-muted)]">{metric.context}</p>
-            </AppInfoCard>
-          ))}
+        <section aria-label="Indicadores do catálogo de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3">
+          {catalogMetrics.map((metric, index) => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} tone={metric.tone} icon={metric.icon} note={metric.context} wide={index === 0} className={index === 0 ? "md:col-span-1" : undefined} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
         </section>
       ) : null}
       <form
@@ -352,6 +367,7 @@ export default function ServiceCatalogPage() {
         }}
       >
         <Input
+          id="service-catalog-search"
           aria-label="Buscar por nome ou código"
           placeholder="Buscar nome ou código"
           value={q}
@@ -420,7 +436,8 @@ export default function ServiceCatalogPage() {
                     </details>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {item.hasPhoto && (
+                    {premiumSkin && <Button variant="outline" className="min-h-11" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(item.id); }}>Ver detalhes</Button>}
+                    {!premiumSkin && item.hasPhoto && (
                       <Button
                         variant="outline"
                         className="min-h-11"
@@ -439,7 +456,7 @@ export default function ServiceCatalogPage() {
                         Editar serviço
                       </Button>
                     )}
-                    <Button
+                    {!premiumSkin && <Button
                       variant="outline"
                       className="min-h-11"
                       aria-expanded={historyId === item.id}
@@ -450,7 +467,7 @@ export default function ServiceCatalogPage() {
                       {historyId === item.id
                         ? "Fechar histórico"
                         : "Ver histórico"}
-                    </Button>
+                    </Button>}
                   </div>
                   {item.hasPhoto && photoId === item.id && (
                     <CatalogPhoto id={item.id} name={item.name} />
@@ -472,6 +489,14 @@ export default function ServiceCatalogPage() {
           )}
         </>
       )}
+      {premiumSkin && <>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem e escopo do catálogo" icon={chosenMetric?.icon}>
+          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>{chosenMetric.context === "Total filtrado" ? "Todos os serviços que correspondem à busca e situação atuais." : "Contagem restrita aos registros carregados nesta página, não ao catálogo inteiro."}</p>{list.isError && <Button variant="outline" onClick={() => void list.refetch()}>Tentar novamente</Button>}</div>}
+        </DetailModal>
+        <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailItem?.name ?? "Detalhes do serviço"} description="Preço de referência, descrição, foto e histórico oficial" icon={<BriefcaseBusiness />} size="lg">
+          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{detailItem.durationMinutes ? `${detailItem.durationMinutes} min de referência` : "Duração não informada"}</p>{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        </DetailModal>
+      </>}
       {guard.confirmation}
       <FormModal
         open={open}

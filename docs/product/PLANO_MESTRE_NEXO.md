@@ -1248,3 +1248,10 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Banner e ação Nova O.S. no padrão aprovado; quatro indicadores (abertas, em andamento, atrasadas e concluídas) com totais oficiais de `serviceOrders.page` e escopo de rota explícito. Cada indicador abre uma consulta com opção de aplicar o filtro correspondente. Não são calculadas tendências sem histórico.
 - Carteira e filtros existentes preservados; detalhes em `DetailModal` reutilizando execução, materiais, evidências, checklist, aceite, retornos, financeiro e histórico oficiais. Se a ordem selecionada não estiver mais no resultado, a janela apresenta indisponibilidade em vez de trocar silenciosamente de O.S.
 - Layout legado, permissões e contratos mantidos. CI, captura visual e validação dos formulários reais e do foco no iPhone/Safari pendentes. Nenhuma mudança de infraestrutura ou produção.
+
+
+**Aplicação: Catálogo e Estoque Premium V1 (12/12/2026; em revisão).**
+- Rotas `/service-catalog` e `/inventory` mantêm seus domínios separados. Banner, ação primária, MetricCard responsivo e DetailModal seguem o kit aprovado.
+- Serviços: total filtrado e contagens de ativos/arquivados explicitamente restritas à página; consulta de descrição, foto e histórico de revisões na janela, sem alterar preços ou formulários oficiais.
+- Estoque: total filtrado e contagens da página de registros, kits e variações; alternância Produtos/Movimentações, consulta do produto selecionado com dados existentes. Cadastro, edição, entradas, saídas, ajustes, kits, variações, categorias, marcas, importação e histórico permanecem nos controles oficiais. Nenhuma mudança de API, unidades, preços, permissões ou infraestrutura.
+- Layout legado e demais consumidores de Workspace preservados. Pendente CI, revisão Codex e validação visual/funcional no iPhone e desktop. A consulta de produto é somente leitura; operações continuam nos controles existentes.
