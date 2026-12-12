@@ -116,7 +116,8 @@ process.stdout.write(out.join('\\n'))
 
   it('exportação parcial (--until-now) grava i4-<dia>-parcial; dia não terminado sem --until-now é recusado; sal ausente é recusado', () => {
     const today = new Date().toISOString().slice(0, 10)
-    const bin = fakeCli('railway-partial', [http(`${today}T00:10:00Z`)])
+    // The fake log must be inside the elapsed UTC day, even when CI runs just after midnight.
+    const bin = fakeCli('railway-partial', [http(`${today}T00:00:00Z`)])
     const out = join(dir, 'out3')
     expect(run('i4-daily-export.mjs', ['--date', today, '--until-now', '--out-dir', out, '--salt-file', join(dir, 'salt')], { NEXO_RAILWAY_BIN: bin }).code).toBe(0)
     expect(existsSync(join(out, `i4-${today}-parcial.jsonl`))).toBe(true)

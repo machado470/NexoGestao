@@ -27,7 +27,7 @@ function money(cents: number, currency: string) {
 function Metric({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:p-4">
     <p className="text-xs text-[var(--text-secondary)]">{label}</p>
-    <strong className="mt-2 block break-words text-xl font-semibold tabular-nums sm:text-2xl">{value}</strong>
+    <strong className="mt-2 block break-words text-base font-semibold tracking-tight tabular-nums sm:text-2xl">{value}</strong>
   </div>;
 }
 const metricGrid = "grid min-w-0 grid-cols-2 gap-2 sm:gap-3";
@@ -43,6 +43,11 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
 }) {
   const [preferred, setPreferred] = useState<Tab>("sales");
   const [month, setMonth] = useState("");
+  const monthOptions = Array.from({ length: 12 }, (_, index) => {
+    const now = new Date();
+    const date = new Date(now.getFullYear(), now.getMonth() - index - 1, 1, 12);
+    return { value: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`, label: new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric" }).format(date) };
+  });
   const stockAvailable = useModuleAvailable("estoque_produtos");
   const insightsAvailable = useModuleAvailable("inteligencia_empresarial");
   const entitlements = useCommercialEntitlements();
@@ -59,31 +64,33 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
 
   return <AppSectionBlock title="Visão geral" subtitle="Entenda o desempenho da sua operação." compact>
     <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border-subtle)]" role="group" aria-label="Área da visão geral">
+      <div className="grid grid-flow-col auto-cols-fr gap-1" role="group" aria-label="Área da visão geral">
         {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={tab.id === active.id}
           onClick={() => setPreferred(tab.id)}
-          className={`flex min-h-12 min-w-max flex-1 flex-col items-center justify-center gap-1 border-b-2 px-2 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "border-[var(--accent-primary)] text-[var(--nx-brand-text,var(--accent-primary))]" : "border-transparent text-[var(--text-secondary)]"}`}>
+          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "border-[var(--accent-primary)]/50 bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]" : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]"}`}>
           <tab.icon aria-hidden="true" className="size-5" />{tab.label}
         </button>)}
       </div>
-      {active.id === "sales" ? <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>Período de vendas</span>
-        <input type="month" value={month} onChange={e => setMonth(e.target.value)} aria-label="Mês das vendas"
-          className="min-h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2" />
-        {month ? <button type="button" onClick={() => setMonth("")} className={detailLink}>Mês atual</button> : <span className="text-xs text-[var(--text-muted)]">Mês atual</span>}
+      {active.id === "sales" ? <label className="flex min-w-0 items-center justify-between gap-2 text-xs">
+        <span className="min-w-0">Período de vendas</span>
+        <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Mês das vendas"
+          className="min-h-11 min-w-0 max-w-[58%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2 text-sm text-[var(--text-primary)]">
+          <option value="">Mês atual</option>
+          {monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
       </label> : null}
       {commercialRead ? insights.isLoading ? <AppPageLoadingState title="Carregando visão geral" /> :
         insights.isError || !data ? <AppPageErrorState title="Indicadores indisponíveis" description="Não foi possível consultar os dados comerciais." onAction={() => void insights.refetch()} /> :
         active.id === "sales" ? <div className="space-y-4">
           <div className={metricGrid}>
             <Metric label="Pedidos registrados" value={number(data.registered.orders)} />
-            <Metric label="Ticket médio registrado" value={data.registered.orders > 0 ? money(data.registered.totalCents / data.registered.orders, data.currency) : "Sem pedidos"} />
+            <Metric label="Ticket médio registrado" value={data.registered.orders > 0 ? money(data.registered.totalCents / data.registered.orders, data.currency) : "—"} />
           </div>
           <div>
             <h3 className="text-sm font-semibold">Evolução das vendas</h3>
             <p className="text-xs text-[var(--text-secondary)]">Pedidos registrados e expedidos por dia · {data.month}</p>
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ?
-              <div className="h-52 min-w-0" role="img" aria-label="Pedidos registrados e expedidos por dia">
+              <div className="h-40 min-w-0 sm:h-52" role="img" aria-label="Pedidos registrados e expedidos por dia">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.daily.map(day => ({ ...day, label: day.date.slice(8) }))}>
                     <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
@@ -95,16 +102,16 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
                     <Bar dataKey="shippedOrders" name="Expedidos" fill="var(--info)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div> : <p className="py-5 text-sm text-[var(--text-secondary)]">Sem pedidos registrados ou expedidos no período.</p>}
-            <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="min-h-11 cursor-pointer py-3">Detalhes por dia</summary>
+              </div> : <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-secondary)]">Nenhum pedido no período.</p>}
+            {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ? <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="min-h-11 cursor-pointer py-3">Detalhes por dia</summary>
               <ul className="max-h-52 space-y-2 overflow-auto">{data.daily.filter(day => day.registeredOrders !== null || day.shippedOrders !== null).map(day => <li key={day.date}>{day.date.slice(8)} · {number(day.registeredOrders)} registrados · {number(day.shippedOrders)} expedidos</li>)}</ul>
-            </details>
+            </details> : null}
           </div>
           <div className="border-t border-[var(--border-subtle)] pt-3">
             <h3 className="text-sm font-semibold">Produtos em destaque por receita</h3>
             {data.abc.top.length ? <ul className="mt-2 divide-y divide-[var(--border-subtle)]">{data.abc.top.slice(0, 3).map((product, index) => <li key={product.productId} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="min-w-0 break-words">{index + 1}. {product.name}</span><strong className="shrink-0 tabular-nums">{money(product.value, data.currency)}</strong></li>)}</ul> : <p className="py-3 text-xs text-[var(--text-secondary)]">Sem classificação ABC disponível.</p>}
           </div>
-          <p className="text-xs text-[var(--text-secondary)]">Distribuição por integração ainda indisponível. {data.excludedOtherCurrencyOrders > 0 ? "Pedidos em outras moedas foram excluídos." : ""}</p>
+          <details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer py-2">Sobre estes dados</summary><p>Distribuição por integração ainda indisponível. {data.excludedOtherCurrencyOrders > 0 ? "Pedidos em outras moedas foram excluídos." : ""}</p></details>
           <Link href="/commercial-insights" className={detailLink}>Explorar análise completa →</Link>
         </div> : <div className="space-y-4">
           <div className={metricGrid}><Metric label="Produtos no estoque" value={number(data.stock.products)} /><Metric label="Abaixo do mínimo" value={number(data.stock.belowMinimum)} /></div>

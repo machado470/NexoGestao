@@ -45,7 +45,7 @@ export function DashboardPendingChart({
   const total = data.reduce((sum, item) => sum + item.count, 0);
 
   return (
-    <AppSectionBlock title="Pendências por tipo" compact subtitle="Itens retornados na fila operacional atual.">
+    <AppSectionBlock title="Alertas da operação" compact>
       {loading ? (
         <AppPageLoadingState title="Carregando pendências" />
       ) : error || !items ? (
@@ -57,8 +57,8 @@ export function DashboardPendingChart({
       ) : total === 0 ? (
         <p className="py-4 text-sm text-[var(--text-secondary)]">Nenhuma pendência disponível para este perfil.</p>
       ) : (
-        <div className="grid min-w-0 items-center gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-          <div className="relative h-48 min-w-0" aria-hidden="true">
+        <div className="grid min-w-0 items-center gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+          <div className="relative hidden h-40 min-w-0 sm:block" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data} dataKey="count" nameKey="label" innerRadius="62%" outerRadius="88%" stroke="var(--surface-base)" isAnimationActive={false}>
@@ -68,15 +68,15 @@ export function DashboardPendingChart({
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-              <strong className="text-2xl tabular-nums">{total}</strong>
-              <span className="text-xs text-[var(--text-secondary)]">{total === 1 ? "item" : "itens"}</span>
+              <strong className="text-lg tabular-nums sm:text-2xl">{total}</strong>
+              <span className="text-[10px] text-[var(--text-secondary)]">{total === 1 ? "item" : "itens"}</span>
             </div>
           </div>
-          <ul aria-label="Contagens de pendências por tipo" className="space-y-2">
+          <ul aria-label="Contagens de pendências por tipo" className="divide-y divide-[var(--border-subtle)]">
             {data.map(item => (
               <li key={item.type}>
-                <Link href={item.path} className="flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm hover:bg-[var(--surface-elevated)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                <Link href={item.path} className="flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-[var(--surface-elevated)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2">
+                  <span aria-hidden="true" className="size-8 shrink-0 rounded-lg" style={{ backgroundColor: `color-mix(in srgb, ${item.color} 20%, transparent)`, border: `1px solid color-mix(in srgb, ${item.color} 35%, transparent)` }} />
                   <span className="min-w-0 flex-1">{item.label}</span>
                   <strong className="tabular-nums">{item.count}</strong>
                 </Link>
