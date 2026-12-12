@@ -1197,3 +1197,33 @@ Regras permanentes:
 
 Validação concluída em 08/12/2026 com o merge da #1313 (`10558ac`): `WAITING` → `SUCCESS` nos dois serviços da homologação depois dos quatro workflows verdes, sem deploy na produção. Ids e horários em §12.5.
 
+
+## 14. Padrão visual e interativo Premium — Dashboard Original V5 (12/12/2026)
+
+Referência aprovada pelo proprietário (protótipo interativo do Dashboard) para orientar a evolução das próximas páginas (Clientes, Catálogo, Estoque, Ordens de Serviço, Financeiro e demais). Este item registra o padrão; **não** autoriza a reformulação dessas páginas, que segue uma por vez, com aprovação visual.
+
+**Identidade.** Fundo grafite, cartões levemente mais claros, laranja e âmbar como identidade, roxo, verde e azul só em indicadores. Tipografia leve, cantos arredondados (cartões 16 px, janelas 20 px), gradientes discretos, ícones finos (lucide, traço 1,6–1,75), animações curtas que respeitam `prefers-reduced-motion`. Monograma N no banner. Mesma composição em mobile, tablet e desktop, que só reorganiza colunas.
+
+**Kit reutilizável (`apps/web/client/src/components/nexo-ui`).**
+- `MetricCard`: ícone em círculo de cor suave, título, valor, cápsula de variação e minigráfico curvo no canto inferior direito, em área própria. Sem histórico, o canto fica vazio, sem desenho inventado.
+- `TrendCapsule`: verde para melhora, vermelho para piora e neutro sem base ou sem variação. A cor segue o efeito (`higher-is-better`, `lower-is-better`), não só o sinal.
+- `DetailModal` e `DetailRow`: janela sobre a página com fundo escurecido e desfocado, X no canto superior direito, foco preso, Esc, retorno de foco e rolagem preservada. Botão "Acessar módulo completo" em gradiente laranja.
+- `PeriodSelector`: segmentado 7/30/90 dias, grupo de rádio com setas do teclado.
+- `AlertRow`: ícone por categoria, título, descrição, quantidade real e chevron.
+- `ActionTile`: ação rápida; a principal usa o gradiente laranja.
+- `UserAvatar` e `ProfileMenu`: círculo 1:1 de 34 px em alvo de 44 px; painel flutuante que não desloca o cabeçalho. O painel mostra só destinos reais.
+- `StateBlock`: estados de carregamento, erro e vazio.
+- `SurfaceCard`, `Sparkline`, `AreaTrend` (ponteiro, toque e setas), `GroupedBars`.
+
+**Regras de interação.**
+- Tocar num indicador abre o detalhamento na própria página.
+- Ações rápidas abrem os formulários dos próprios módulos, com as mesmas validações e contratos. Ao concluir, atualizam os indicadores, confirmam a operação e mantêm o usuário na página.
+- Fluxos complexos (PDV) oferecem "Acessar módulo completo".
+- Sair da página só por escolha explícita.
+
+**Regras de dados.**
+- Toda comparação usa períodos equivalentes no fuso da organização: hoje até agora × ontem até o mesmo horário; mês até agora × mês anterior até o mesmo ponto; N dias × N dias anteriores.
+- Sem base comparável, sem percentual.
+- Numerador e denominador sempre da mesma população (correção do P2 da PR #1369).
+- Vendas registradas, faturamento e pagamentos recebidos nunca se misturam.
+- Nenhum dado fictício na aplicação. Dados de teste ficam só em harness e testes.

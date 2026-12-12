@@ -292,6 +292,13 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
       "/customers → gestao_servicos: finance.charges.list",
       "/customers → gestao_servicos: serviceOrders.create",
       "/customers → gestao_servicos: serviceOrders.page",
+      // V5 — ações rápidas sobre o Dashboard: os modais dos próprios módulos (O.S., agenda, cobrança),
+      // a consulta de estoque e o aviso de responsável, cada um atrás do gate do módulo na página.
+      "/executive-dashboard → estoque_produtos: commerce.products",
+      "/executive-dashboard → gestao_equipe: people.operationalSummary",
+      "/executive-dashboard → gestao_servicos: appointments.create",
+      "/executive-dashboard → gestao_servicos: finance.charges.create",
+      "/executive-dashboard → gestao_servicos: serviceOrders.create",
       // Visão geral: consulta opcional, protegida pelo gate de Inteligência empresarial.
       "/executive-dashboard → inteligencia_empresarial: commerce.insights",
       "/profile → gestao_equipe: people.operationalSummary",
