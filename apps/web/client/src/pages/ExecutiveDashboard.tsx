@@ -6,8 +6,8 @@ import { useCommercialEntitlements, useModuleAvailable } from "@/lib/commercial-
 import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { useMemo } from "react";
 import {
-  ArrowRight,
   CalendarClock,
+  Coins,
   Package,
   ShoppingCart,
   CircleDollarSign,
@@ -15,6 +15,7 @@ import {
   MessageSquareWarning,
   WalletCards,
   UsersRound,
+  Wrench,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -128,7 +129,6 @@ export default function ExecutiveDashboard() {
   const [, navigate] = useLocation();
   const { isAuthenticated, role, user } = useAuth();
   const premiumSkin = isPremiumSkinEnabled();
-  const firstName = user?.name?.trim().split(/\s+/)[0];
   const kpisQuery = trpc.dashboard.kpis.useQuery(undefined, {
     enabled: isAuthenticated,
     retry: false,
@@ -305,22 +305,65 @@ export default function ExecutiveDashboard() {
   const salesValue = today && today.registeredCents !== null && salesSnapshot.data
     ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: salesSnapshot.data.currency }).format(today.registeredCents / 100)
     : salesSnapshot.isLoading ? "…" : "Indisponível";
+  // Dashboard Original indicators. Every value, badge and minigraph comes from an existing read:
+  // commerce.insights (daily orders/sales of the civil month), dashboard.kpis, dashboard.history
+  // (weekly receipts) and dashboard.customerGrowth (monthly new customers, ADMIN only in the API).
+  const ordersSeries = days.slice(-7).map(day => day.registeredOrders!);
+  const salesSeries = days.slice(-7).map(day => day.registeredCents!);
+  const canReadGrowth = premiumSkin && isAuthenticated && role === "ADMIN" && allowedRoute("/customers");
+  const customerGrowth = trpc.dashboard.customerGrowth.useQuery(undefined, { enabled: canReadGrowth, retry: false });
+  const growthMonths = canReadGrowth && !customerGrowth.isError ? customerGrowth.data ?? [] : [];
+  const currentGrowth = growthMonths[growthMonths.length - 1];
+  const canReadReceiptsSeries = premiumSkin && isAuthenticated && !showSales && allowedRoute("/finances");
+  const receiptsHistory = trpc.dashboard.history.useQuery({ days: "30" }, { enabled: canReadReceiptsSeries, retry: false });
+  const receiptsSeries = canReadReceiptsSeries && receiptsHistory.data && receiptsHistory.data.every(point => point.receivedCents !== null)
+    ? receiptsHistory.data.map(point => point.receivedCents as number)
+    : undefined;
+  const overdueOpenOrders = kpisQuery.isLoading || kpisQuery.isError ? null : readNullableNumber(metrics, "overdueServiceOrders");
+  const openOrdersTotal = readNullableNumber(metrics, "openServiceOrders");
   const primarySummary: MobileSummaryItem[] = [
     ...(showSales ? [
-      { label: "Pedidos hoje", value: today?.registeredOrders != null ? String(today.registeredOrders) : salesSnapshot.isLoading ? "…" : "Indisponível", path: "/sales-orders", icon: <ShoppingCart className="size-4" />, color: "var(--accent-primary)", series: days.slice(-7).map(day => day.registeredOrders!) },
-      { label: "Vendas de hoje", value: salesValue, path: "/commercial-insights", icon: <CircleDollarSign className="size-4" />, color: "#b990ef", series: days.slice(-7).map(day => day.registeredCents!) },
+      { label: "Pedidos hoje", value: today?.registeredOrders != null ? String(today.registeredOrders) : salesSnapshot.isLoading ? "…" : "Indisponível", path: "/sales-orders", icon: <ShoppingCart />, tone: "orange" as const, badge: "hoje", series: ordersSeries },
+      { label: "Vendas hoje", value: salesValue, path: "/commercial-insights", icon: <Coins />, tone: "purple" as const, badge: "hoje", series: salesSeries },
     ] : []),
-    ...(allowedRoute("/service-orders") ? [{ label: "O.S. em andamento", value: metricValue("inProgressOrders"), path: "/service-orders", icon: <ClipboardList className="size-4" />, color: "var(--success)" }] : []),
-    ...(allowedRoute("/customers") ? [{ label: "Clientes ativos", value: metricValue("totalCustomers"), path: "/customers", icon: <UsersRound className="size-4" />, color: "var(--info)" }] : []),
+    ...(allowedRoute("/service-orders") ? [{
+      label: "O.S. em andamento",
+      value: metricValue("inProgressOrders"),
+      path: "/service-orders",
+      icon: <Wrench />,
+      tone: "green" as const,
+      badge: overdueOpenOrders === null ? undefined : overdueOpenOrders > 0 ? `${overdueOpenOrders} ${overdueOpenOrders === 1 ? "atrasada" : "atrasadas"}` : "sem atrasos",
+      badgeTone: overdueOpenOrders !== null && overdueOpenOrders > 0 ? "danger" as const : undefined,
+      meter: overdueOpenOrders !== null && openOrdersTotal ? { value: overdueOpenOrders, total: openOrdersTotal } : undefined,
+    }] : []),
+    ...(allowedRoute("/customers") ? [canReadGrowth && (currentGrowth || customerGrowth.isLoading) ? {
+      label: "Novos clientes",
+      value: currentGrowth ? String(currentGrowth.newCustomers) : "…",
+      path: "/customers",
+      icon: <UsersRound />,
+      tone: "blue" as const,
+      badge: "este mês",
+      series: growthMonths.slice(-6).map(month => month.newCustomers),
+    } : { label: "Clientes ativos", value: metricValue("totalCustomers"), path: "/customers", icon: <UsersRound />, tone: "blue" as const, badge: "carteira" }] : []),
   ];
   // For organizations without commercial insights, retain their operational cards.
   if (!showSales) {
-    const fallback = kpiCards.filter(card => ["Recebido na semana", "Agendamentos de hoje"].includes(card.label) && allowedRoute(card.path)).map(({label,value,path,Icon}) => ({label,value,path,icon:<Icon className="size-4" />}));
+    const fallback: MobileSummaryItem[] = [];
+    const agenda = kpiCards.find(card => card.label === "Agendamentos de hoje" && allowedRoute(card.path));
+    const received = kpiCards.find(card => card.label === "Recebido na semana" && allowedRoute(card.path));
+    if (agenda) fallback.push({ label: agenda.label, value: agenda.value, path: agenda.path, icon: <agenda.Icon />, tone: "orange", badge: "hoje" });
+    if (received) fallback.push({
+      label: received.label, value: received.value, path: received.path, icon: <received.Icon />, tone: "purple",
+      trend: !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null ? readNullableNumber(comparison, "revenueReceivedPct") : null,
+      trendBase: "vs. semana anterior",
+      badge: "semana",
+      series: receiptsSeries,
+    });
     primarySummary.unshift(...fallback);
   }
-  // The premium performance block uses the existing historical payment read, not order value.
-  // In the premium home the financial history is rendered in the dedicated overview tab.
-  const canSeeFinance = !premiumSkin && canVisitMobileRoute(role, "/finances");
+  const receiptsNotice = !kpisQuery.isLoading && !kpisQuery.isError && allowedRoute("/finances") ? financialAuthorityNotice(metrics.financialAuthority) : "";
+  // Legacy layout charts. The Dashboard Original shows receipts in "Desempenho" and in the overview tab.
+  const canSeeFinance = canVisitMobileRoute(role, "/finances");
   const canSeeAppointments = canVisitMobileRoute(role, "/calendar");
   const canSeeOrders = canVisitMobileRoute(role, "/service-orders");
   const dashboardCharts = canSeeFinance || canSeeAppointments || canSeeOrders ? (
@@ -385,7 +428,21 @@ export default function ExecutiveDashboard() {
       ) : null}
     </div>
   );
-  return (
+  const retryAll = () => {
+    void Promise.all([
+      kpisQuery.refetch(),
+      alertsQuery.refetch(),
+      operationalStateQuery.refetch(),
+    ]);
+  };
+  const legacySummary = kpiCards.map(({ label, value, path, Icon }) => ({
+    label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
+    trend: label === "Recebido na semana" && !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null
+      ? readNullableNumber(comparison, "revenueReceivedPct") : null,
+  }));
+
+  // Legacy theme (VITE_PREMIUM_SKIN=false): decision-ordered operational sections.
+  const legacyLayout = (
     <AppPageShell className="gap-3 sm:gap-4">
       <MobileHome
         role={role}
@@ -395,49 +452,15 @@ export default function ExecutiveDashboard() {
         failed={pageError}
         partial={isPartiallyUnavailable}
         empty={!hasOperationalData}
-        primarySummary={primarySummary}
-        greetingInShell={premiumSkin}
-        performance={premiumSkin && isAuthenticated && allowedRoute("/finances") ? <DashboardHistoryCharts featured canSeeFinance canSeeAppointments={false} canSeeOrders={false} /> : null}
-        summary={kpiCards.map(({ label, value, path, Icon }) => ({
-          label, value, path, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
-          trend: label === "Recebido na semana" && !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null
-            ? readNullableNumber(comparison, "revenueReceivedPct") : null,
-        }))}
-        onRetry={() => {
-          void Promise.all([
-            kpisQuery.refetch(),
-            alertsQuery.refetch(),
-            operationalStateQuery.refetch(),
-          ]);
-        }}
+        summary={legacySummary}
+        onRetry={retryAll}
       />
       <div className="hidden md:contents">
-      {premiumSkin ? (
-        <section aria-labelledby="nexo-dashboard-greeting" className="min-w-0 space-y-3">
-          <div>
-            <h1 id="nexo-dashboard-greeting" className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] lg:text-3xl">Olá{firstName ? `, ${firstName}` : ""}</h1>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Acompanhe o panorama da sua empresa.</p>
-          </div>
-          <div className="relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] px-5 py-5 lg:px-6 lg:py-6" style={{ backgroundImage: "linear-gradient(110deg, var(--surface-primary), var(--accent-soft))" }}>
-            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-1/3 opacity-25 lg:block">
-              <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid slice" className="h-full w-full" fill="none" stroke="var(--nx-brand-text)" strokeWidth="1.5">
-                <path d="M10 120V85Q10 70 25 70H70Q85 70 85 55V35Q85 20 100 20H240" />
-                <path d="M48 120V100Q48 85 63 85H118Q133 85 133 70V55Q133 40 148 40H240" />
-                <path d="M90 120V112Q90 97 105 97H164Q179 97 179 82V75Q179 60 194 60H240" />
-              </svg>
-            </div>
-            <p className="text-xs font-semibold tracking-widest text-[var(--nx-brand-text)]">NEXOGESTÃO</p>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-[var(--text-primary)] lg:text-2xl">Sua operação em um só lugar.</h2>
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-[var(--text-secondary)]">Conecte processos, acompanhe os resultados e encontre os próximos passos da sua operação.</p>
-          </div>
-        </section>
-      ) : (
-        <AppOperationalHeader
-          className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
-          density="compact"
-          title="Operação de hoje"
-        />
-      )}
+      <AppOperationalHeader
+        className="rounded-none border-0 bg-transparent px-0 py-2 sm:px-0"
+        density="compact"
+        title="Operação de hoje"
+      />
 
       {pageLoading ? (
         <AppPageLoadingState
@@ -502,23 +525,6 @@ export default function ExecutiveDashboard() {
             ) : (
               <div className="grid w-full min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {kpiCards.map(({ label, value, context, cta, path, Icon }) => (
-                  premiumSkin ? (
-                    <Button
-                      key={label}
-                      type="button"
-                      variant="outline"
-                      onClick={() => navigate(path)}
-                      className="h-full min-h-36 w-full min-w-0 flex-col items-stretch justify-start gap-2 whitespace-normal rounded-xl bg-[var(--surface-elevated)] p-4 text-left hover:border-[var(--nx-line-strong)]"
-                    >
-                      <span className="flex w-full min-w-0 items-start justify-between gap-2">
-                        <span className="min-w-0 text-xs font-medium text-[var(--text-secondary)]">{label}</span>
-                        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Icon className="size-4" /></span>
-                      </span>
-                      <strong className="w-full text-2xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] text-[var(--text-primary)]">{value}</strong>
-                      <span className="w-full text-xs font-normal leading-relaxed text-[var(--text-secondary)]">{context}</span>
-                      <span className="mt-auto flex w-full items-center justify-between gap-2 pt-1 text-xs font-medium text-[var(--nx-brand-text)]">{cta}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0" /></span>
-                    </Button>
-                  ) : (
                   <NexoExecutiveMetric
                     key={label}
                     title={label}
@@ -529,7 +535,6 @@ export default function ExecutiveDashboard() {
                     onClick={() => navigate(path)}
                     compact
                   />
-                  )
                 ))}
               </div>
             )}
@@ -537,7 +542,6 @@ export default function ExecutiveDashboard() {
 
           <AppSectionBlock
             title="Ferramentas"
-            subtitle={premiumSkin ? "Ações rápidas para sua operação." : undefined}
             compact
             className={`${dashboardSectionClass} hidden md:block`}
           >
@@ -568,9 +572,55 @@ export default function ExecutiveDashboard() {
           onRetry={() => void alertsQuery.refetch()}
         />
       ) : null}
-      {premiumSkin && isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
       {dashboardCharts}
-      {premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
+    </AppPageShell>
+  );
+
+  if (!premiumSkin) return legacyLayout;
+
+  // Dashboard Original (Premium skin, every width): header and bottom navigation come from
+  // MainLayout; greeting, banner, indicators, performance, quick actions, alerts, overview and
+  // Luma are composed by MobileHome in the approved order. Data, RBAC and gates are unchanged.
+  return (
+    <AppPageShell className="gap-3 sm:gap-4" data-dashboard="original">
+      <MobileHome
+        role={role}
+        name={user?.name}
+        navigate={navigate}
+        loading={pageLoading}
+        failed={pageError}
+        partial={isPartiallyUnavailable}
+        empty={!hasOperationalData}
+        primarySummary={primarySummary}
+        notice={receiptsNotice}
+        performance={isAuthenticated && allowedRoute("/finances") ? <DashboardHistoryCharts featured canSeeFinance canSeeAppointments={false} canSeeOrders={false} /> : null}
+        alerts={hasOperationalData ? (
+          <DashboardPendingChart
+            variant="card"
+            items={alerts.operationalQueue}
+            role={role}
+            loading={alertsQuery.isLoading}
+            error={alertsQuery.isError}
+            onRetry={() => void alertsQuery.refetch()}
+          />
+        ) : null}
+        overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
+        assistant={premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
+        summary={legacySummary}
+        onRetry={retryAll}
+      />
+      {!pageLoading && !pageError && !hasOperationalData ? (
+        <AppSectionBlock
+          title="Primeiros passos"
+          subtitle={
+            canCreateCustomer
+              ? "Cadastre um cliente para agendar um atendimento ou abrir uma ordem de serviço."
+              : "Ainda não há dados operacionais. Consulte os cadastros em Clientes."
+          }
+        >
+          {renderCreationActions(true)}
+        </AppSectionBlock>
+      ) : null}
     </AppPageShell>
   );
 

@@ -437,6 +437,22 @@ export const dashboardRouter = router({
       })).parse(unwrapNexoApiResponse(raw));
     }),
 
+  /**
+   * Monthly new customers (last 12 months) from GET /dashboard/growth.
+   * Read-only, organization-scoped by the API, restricted to ADMIN there (@Roles).
+   * Used by the Dashboard Original "Novos clientes" indicator and its sparkline.
+   */
+  customerGrowth: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await nexoFetch<unknown>(ctx, `/dashboard/growth`, {
+      method: "GET",
+    });
+    return z.array(z.object({
+      month: z.string(),
+      newCustomers: nonnegativeInteger,
+      totalCustomers: nonnegativeInteger,
+    })).max(24).parse(unwrapNexoApiResponse(raw));
+  }),
+
   executivePipeline: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<unknown>(ctx, `/dashboard/executive-pipeline`, {
       method: "GET",

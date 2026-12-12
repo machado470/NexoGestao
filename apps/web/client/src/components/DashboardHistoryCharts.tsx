@@ -3,6 +3,9 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContai
 import { AppPageErrorState, AppPageLoadingState, AppSectionBlock } from "@/components/internal-page-system";
 import { OperationalInnerCard } from "@/components/operational";
 import { trpc } from "@/lib/trpc";
+import { BarChart3, ChevronDown } from "lucide-react";
+import { DashboardCard, dashboardPillSelectClass } from "@/components/dashboard/DashboardCard";
+import { AreaTrend } from "@/components/dashboard/DashboardCharts";
 
 type Period = "30" | "60" | "90";
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -52,31 +55,32 @@ export function DashboardHistoryCharts({
   if (featured) {
     const available = canSeeFinance && points.length > 0 && points.every(point => point.received !== null);
     const total = points.reduce((sum, point) => sum + (point.received ?? 0), 0);
-    return <section aria-label="Desempenho" className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-tight">Desempenho</h2>
-        <select aria-label="Período de desempenho" value={days} onChange={event => setDays(event.target.value as Period)} className="min-h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2 text-xs">
+    return <DashboardCard
+      className="lg:flex lg:h-full lg:flex-col"
+      bodyClassName="lg:flex lg:flex-1 lg:flex-col"
+      title="Desempenho"
+      icon={<BarChart3 />}
+      action={<span className="relative">
+        <select aria-label="Período de desempenho" value={days} onChange={event => setDays(event.target.value as Period)} className={dashboardPillSelectClass}>
           <option value="30">30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option>
         </select>
-      </div>
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+      </span>}
+    >
       {history.isLoading ? <AppPageLoadingState title="Carregando desempenho" /> : history.isError ? <AppPageErrorState title="Desempenho indisponível" description="Não foi possível consultar o histórico de pagamentos." onAction={() => void history.refetch()} /> : available ? <>
-        <strong className="mt-3 block text-2xl font-semibold tracking-tight tabular-nums">{currency.format(total)}</strong>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">Pagamentos registrados em BRL no período</p>
-        <div className="mt-3 h-40 min-w-0" role="img" aria-label="Pagamentos registrados por semana">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-              <defs><linearGradient id="dashboard-featured-receipts" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-primary)" stopOpacity={0.34} /><stop offset="100%" stopColor="var(--accent-primary)" stopOpacity={0.015} /></linearGradient></defs>
-              <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
-              <XAxis dataKey="label" tick={axis} minTickGap={12} tickLine={false} />
-              <YAxis width={45} tick={axis} tickLine={false} tickFormatter={value => shortCurrency.format(value)} domain={[0, (dataMax: number) => Math.max(1, dataMax)]} />
-              <Tooltip contentStyle={tooltipStyle} formatter={value => currency.format(Number(value))} />
-              <Area type="monotone" dataKey="received" name="Pagamentos" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#dashboard-featured-receipts)" dot={false} isAnimationActive={false} />
-            </AreaChart>
-          </ResponsiveContainer>
+        <p className="text-xs text-[var(--text-secondary)]">Pagamentos registrados em BRL no período</p>
+        <strong className="mt-0.5 block text-2xl font-bold tracking-tight tabular-nums">{currency.format(total)}</strong>
+        <div className="mt-3 flex min-w-0 flex-col lg:flex-1">
+          {points.length >= 2 ? <AreaTrend
+            className="h-40 sm:h-48 lg:min-h-64 lg:flex-1"
+            label="Pagamentos registrados por semana"
+            points={points.map(point => ({ label: point.label, value: point.received ?? 0 }))}
+            formatValue={value => shortCurrency.format(value)}
+          /> : null}
         </div>
-        {!hasReceipts ? <p className="text-xs text-[var(--text-secondary)]">Nenhum pagamento registrado no período.</p> : null}
+        {!hasReceipts ? <p className="mt-1 text-xs text-[var(--text-secondary)]">Nenhum pagamento registrado no período.</p> : null}
       </> : <p className="py-3 text-xs text-[var(--text-secondary)]">Histórico financeiro indisponível para esta leitura.</p>}
-    </section>;
+    </DashboardCard>;
   }
 
   return (
