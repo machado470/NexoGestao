@@ -20,9 +20,9 @@ export type MobileSummaryItem = { label: string; value: string; path: string; ic
 function Sparkline({ values, color }: { values: number[]; color: string }) {
   if (values.length < 2 || values.some(value => !Number.isFinite(value))) return null;
   const low = Math.min(...values), high = Math.max(...values);
-  const points = values.map((value, index) => [index * 76 / (values.length - 1), high === low ? 22 : 29 - (value - low) / (high - low) * 24]);
+  const points = values.map((value, index) => [index * 76 / (values.length - 1), high === low ? 26 : 29 - (value - low) / (high - low) * 24]);
   const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x} ${y}`).join(" ");
-  return <svg aria-hidden="true" viewBox="0 0 76 32" className="pointer-events-none absolute bottom-0 right-0 h-8 w-[40%] opacity-80" preserveAspectRatio="none"><path d={line + " V32 H0 Z"} fill={color} opacity={0.1} /><path d={line} stroke={color} fill="none" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
+  return <svg aria-hidden="true" viewBox="0 0 76 32" className="pointer-events-none absolute bottom-0 right-0 h-8 w-[40%] opacity-80" preserveAspectRatio="none"><path d={line + " V32 H0 Z"} fill={color} opacity={high === low ? 0 : 0.1} /><path d={line} stroke={color} fill="none" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
 }
 
 export function MobileHome({
@@ -145,7 +145,7 @@ export function MobileHome({
               type="button"
               onClick={() => navigate(item.path)}
               aria-label={item.label + ": " + item.value + (typeof item.trend === "number" && Number.isFinite(item.trend) ? ". Variação: " + item.trend.toLocaleString("pt-BR") + "%" : "") + ". Consultar"}
-              className="relative isolate flex min-w-0 flex-col items-start justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]" style={{ minHeight: "104px", backgroundImage: "linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 94%, var(--info) 6%), var(--surface-elevated))" }}
+              className="relative isolate flex min-w-0 flex-col items-start justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]" style={{ minHeight: "100px", backgroundImage: "linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 94%, var(--info) 6%), var(--surface-elevated))" }}
             >
               <span className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ color: item.color ?? tones[item.label] ?? "var(--accent-primary)", backgroundColor: `color-mix(in srgb, ${item.color ?? tones[item.label] ?? "var(--accent-primary)"} 15%, transparent)` }}>{item.icon}</span>
@@ -167,7 +167,7 @@ export function MobileHome({
       {premiumSkin ? performance : null}
       {!empty && actions.length > 0 ? (
         <nav aria-label="Ações rápidas" className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">
-          <h2 className="col-span-full text-base font-semibold">Ações rápidas</h2>
+          <h2 className="col-span-full flex items-center gap-2 text-base font-semibold"><span aria-hidden="true" className="text-[var(--nx-brand-text,var(--accent-primary))]">+</span> Ações rápidas</h2>
           {actions.map(({ label, path, Icon }) => (
             <button
               type="button"

@@ -1,8 +1,11 @@
+import { CalendarClock, CircleDollarSign, Clock, MessageCircle, MessageSquareWarning, Wrench, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AppPageErrorState, AppPageLoadingState, AppSectionBlock } from "@/components/internal-page-system";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import type { Role } from "@/lib/rbac";
+
+const alertIcons = { OVERDUE_CHARGE: CircleDollarSign, OVERDUE_SERVICE_ORDER: Wrench, UNCONFIRMED_APPOINTMENT: CalendarClock, CUSTOMER_AWAITING_RESPONSE: MessageCircle, FAILED_MESSAGE: MessageSquareWarning, OTHER: Clock };
 
 const categories = [
   { type: "OVERDUE_CHARGE", label: "Cobranças vencidas", path: "/finances?view=charges&status=overdue", color: "var(--accent-primary)" },
@@ -76,9 +79,9 @@ export function DashboardPendingChart({
             {data.map(item => (
               <li key={item.type}>
                 <Link href={item.path} className="flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-[var(--surface-elevated)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2">
-                  <span aria-hidden="true" className="size-8 shrink-0 rounded-lg" style={{ backgroundColor: `color-mix(in srgb, ${item.color} 20%, transparent)`, border: `1px solid color-mix(in srgb, ${item.color} 35%, transparent)` }} />
+                  <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg" style={{ color: "var(--nx-brand-text,var(--accent-primary))", backgroundColor: "var(--accent-soft)" }}>{(() => { const Icon = alertIcons[item.type]; return <Icon className="size-4" />; })()}</span>
                   <span className="min-w-0 flex-1">{item.label}</span>
-                  <strong className="tabular-nums">{item.count}</strong>
+                  <strong className="tabular-nums">{item.count}</strong><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" />
                 </Link>
               </li>
             ))}
