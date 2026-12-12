@@ -1267,3 +1267,9 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 - Banner e ações de atualização/criação no padrão aprovado. Indicadores Recebido, A receber e Vencido usam exclusivamente `finance.charges.stats`, com quantidade, escopo da organização, avaliação oficial e tratamento de indisponibilidade e moedas distintas. Sem projeções ou tendências fabricadas.
 - Carteira conserva filtros, cartões, tabelas e ações oficiais; detalhes de cobrança e pagamentos em janela somente leitura, com retorno de foco. Recebimento e cancelamento continuam nos diálogos compartilhados com O.S. Fila oficial, recebimentos por origem e gate de Gestão de serviços preservados.
 - Layout legado mantido. CI, revisão Codex e validação visual/funcional de mobile, desktop, permissões e pagamentos de teste pendentes. Nenhuma alteração de API, regras financeiras, produção ou infraestrutura.
+
+
+**Aplicação: Configurações Premium V1 (12/12/2026; em revisão).**
+- Banner e navegação responsiva para Dados e preferências, Equipe e acessos, Histórico de alterações e Conexões e integrações. Resumo somente leitura das preferências persistidas (nome, fuso e moeda), distinto do rascunho não salvo; estados de consulta e indisponibilidade explícitos.
+- Formulários, confirmação de mudança de fuso/moeda, proteção de alterações não salvas, acesso administrativo e auditoria preservados. O mapa conceitual existente continua somente leitura e não representa saúde de provedores, nem inclui novos controles de credenciais ou conexão. A evolução do mapa permanece uma frente própria.
+- Primeira rodada das oito frentes prioritárias implementada em código após este lote, sem implicar aprovação visual ou conclusão de QA. Pendente CI, revisão Codex, deploy de homologação e auditoria visual/funcional integrada de todas as páginas em mobile e desktop, incluindo temas, acessibilidade, permissões e operações de teste. Sem alteração de API, regras comerciais, Stripe ou produção.
