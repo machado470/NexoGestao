@@ -227,9 +227,9 @@ export default function SettingsPage() {
       {premiumSkin && !teamSection && (
         <section aria-label="Preferências salvas da organização" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
           {[
-            { label: "Organização", value: saved?.name, Icon: Building2 },
-            { label: "Fuso horário", value: saved?.timezone, Icon: Globe },
-            { label: "Moeda operacional", value: saved?.currency, Icon: Wallet },
+            { label: "Organização", value: settings?.name, Icon: Building2 },
+            { label: "Fuso horário", value: settings?.timezone, Icon: Globe },
+            { label: "Moeda operacional", value: settings?.currency, Icon: Wallet },
           ].map(({ label, value, Icon }) => (
             <article key={label} className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3.5">
               <div className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Icon className="size-4" /></span><p className="min-w-0 text-xs text-[var(--text-secondary)]">{label}</p></div>
@@ -241,7 +241,7 @@ export default function SettingsPage() {
       )}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Configurações da empresa" className={cn("flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3", premiumSkin && "grid grid-cols-1 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-2 sm:grid-cols-2 lg:flex lg:border lg:p-2 lg:self-start")}>
+        <nav aria-label="Configurações da empresa" className={premiumSkin ? "grid min-w-0 grid-cols-1 content-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-2 sm:grid-cols-2 lg:flex lg:flex-col lg:self-start" : "flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3"}>
           {[
             { href: "/settings", label: "Dados e preferências", active: !teamSection, Icon: Settings2 },
             { href: "/settings/access", label: "Equipe e acessos", active: teamSection, Icon: Users },
@@ -254,7 +254,7 @@ export default function SettingsPage() {
               premiumSkin && active && "bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]",
             )}>
               {premiumSkin && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-              <span className="min-w-0 flex-1 break-words">{label}</span>
+              {premiumSkin ? <span className="min-w-0 flex-1 break-words">{label}</span> : label}
               {premiumSkin && <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
             </Link>
           ))}
