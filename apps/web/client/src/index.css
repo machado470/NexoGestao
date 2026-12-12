@@ -4157,7 +4157,8 @@ html {
       border-color: transparent;
       background: transparent;
     }
-    .app-root .nexo-page-shell[data-dashboard="original"] {
+    .app-root .nexo-page-shell[data-dashboard="original"],
+    .app-root .nexo-page-shell[data-customers="premium"] {
       padding: 0.25rem 0.25rem 1rem;
     }
   }
@@ -4197,7 +4198,8 @@ html {
     background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 30%, transparent) 0%, transparent 60%);
   }
   @media (min-width: 768px) {
-    .app-root .nexo-page-shell[data-dashboard="original"] {
+    .app-root .nexo-page-shell[data-dashboard="original"],
+    .app-root .nexo-page-shell[data-customers="premium"] {
       padding-top: 0.75rem;
     }
   }
