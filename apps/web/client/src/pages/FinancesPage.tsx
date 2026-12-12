@@ -1,4 +1,6 @@
 import { transientReadOptions } from "@/lib/read-query-retry";
+import { Wallet, CircleCheck, Clock, TriangleAlert, RefreshCw } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
@@ -158,6 +160,18 @@ export default function FinancesPage() {
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
+  const [metricIndex, setMetricIndex] = useState<number | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const metricOrigin = useRef<HTMLElement | null>(null);
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("finance-search")?.focus({ preventScroll: true });
+  };
 
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
@@ -171,6 +185,14 @@ export default function FinancesPage() {
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
   const queue = normalizeArrayPayload<Charge>(queueQuery.data);
   const stats = statsQuery.data as any;
+  const financeMetrics = [
+    { label: "Recebido", metric: stats?.paid, tone: "green", icon: <CircleCheck /> },
+    { label: "A receber", metric: stats?.pending, tone: "orange", icon: <Clock /> },
+    { label: "Vencido", metric: stats?.overdue, tone: "red", icon: <TriangleAlert /> },
+  ] as const;
+  const chosenMetric = metricIndex === null ? undefined : financeMetrics[metricIndex];
+  const metricValue = (metric: any) => statsQuery.isError ? "Indisponível" : !statsQuery.isSuccess || statsQuery.isFetching ? "…" : formatRecordedTotal(metric?.amountCents, stats?.currencies, currency);
+  const metricCount = (metric: any) => statsQuery.isSuccess && !statsQuery.isFetching && !statsQuery.isError && typeof metric?.count === "number" ? `${metric.count} ${metric.count === 1 ? "item" : "itens"}` : "Sem contagem";
 
   const visibleCharges = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
@@ -183,6 +205,7 @@ export default function FinancesPage() {
     });
   }, [charges, search, status, customerId]);
 
+  const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError && !chargesQuery.isFetching ? charges.find(charge => String(charge.id) === detailId) : undefined;
   const refresh = async () => {
     const results = await Promise.allSettled([
       ...(chargesAvailable ? [chargesQuery.refetch()] : []),
@@ -298,7 +321,10 @@ export default function FinancesPage() {
   }
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4" data-testid="finances-authoritative-page">
+    <AppPageShell data-finance={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")} data-testid="finances-authoritative-page">
+      {premiumSkin ? <section aria-label="Financeiro" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Wallet className="size-5" /></span><div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Financeiro</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Cobranças, recebimentos e pendências.</p></div><Button variant="outline" className="min-h-11" aria-label="Atualizar financeiro" onClick={() => void refresh()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>{newChargeAction("nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto")}</div>
+      </section> : <>
       <MobileModuleHeader title="Financeiro" description="Cobranças, recebimentos e pendências."
         context={chargesAvailable && chargesQuery.isSuccess ? `${charges.length} ${charges.length === 1 ? "cobrança carregada" : "cobranças carregadas"}` : undefined}
         primaryAction={newChargeAction("min-h-11")}
@@ -326,6 +352,7 @@ export default function FinancesPage() {
         }
       />
       </div>
+      </>}
 
       {focusedChargeIdAvailable ? (
         <AppSectionBlock
@@ -395,6 +422,10 @@ export default function FinancesPage() {
               </Button>
             </AppAlertDescription>
           </AppAlert>
+        ) : premiumSkin ? (
+          <section aria-label="Indicadores financeiros" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3">
+            {financeMetrics.map((item, index) => <MetricCard key={item.label} label={item.label} value={metricValue(item.metric)} note={metricCount(item.metric)} tone={item.tone} icon={item.icon} wide={index === 0} className={index === 0 ? "md:col-span-1" : undefined} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
+          </section>
         ) : (
           <div className={cn("finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3", premiumSkin && "md:gap-4")}>
             {[
@@ -458,7 +489,7 @@ export default function FinancesPage() {
           </AppField>
         </AppFiltersBar>
         {premiumSkin && !chargesQuery.isError && !chargesQuery.isLoading ? (
-          <div className="mb-3 hidden min-w-0 flex-wrap items-center justify-between gap-2 md:flex">
+          <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-[var(--text-secondary)]">{visibleCharges.length} de {charges.length} cobranças carregadas</p>
             {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
           </div>
@@ -485,13 +516,13 @@ export default function FinancesPage() {
               <AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} />
               <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>
               <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">Saldo da cobrança</dt><dd className="mt-1 break-words text-2xl font-semibold tabular-nums">{money(charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>Valor original</dt><dd className="break-words">{money(charge.amountCents, charge.currency)}</dd></div></dl>
-              <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
+              {premiumSkin ? <Button variant="outline" className="min-h-11 w-full" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Pagamentos e detalhes</Button> : <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
                 <div className="space-y-2 text-sm"><p>Pago: {money(charge.paidAmountCents, charge.currency)}</p>
                 {Number(charge.refundedAmountCents ?? 0) > 0 ? <p>Estornado: {money(charge.refundedAmountCents, charge.currency)} · Recebido líquido: {money(charge.netReceivedAmountCents, charge.currency)}</p> : null}
                 <p>{typeof charge.daysOverdue === "number" ? `${charge.daysOverdue} dia(s) de atraso` : "Atraso não calculado"}</p>
                 {Array.isArray(charge.payments) && charge.payments.length ? charge.payments.map((payment: any, index: number) => <p key={index}>{money(payment.amountCents, charge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</p>) : <p>Pagamentos não informados neste recorte.</p>}
                 </div>
-              </details>
+              </details>}
               {renderChargeActions(charge)}
             </article>)}
           </div>
@@ -566,6 +597,7 @@ export default function FinancesPage() {
                     )}
                   </td>
                   <td>
+                    {premiumSkin && <Button variant="outline" size="sm" className="mb-2" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Ver detalhes</Button>}
                     {renderChargeActions(charge)}
                   </td>
                 </tr>
@@ -680,6 +712,14 @@ export default function FinancesPage() {
 
       </ResponsiveDetails>
 
+      {premiumSkin && <>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador financeiro"} description="Resumo oficial da organização" icon={chosenMetric?.icon}>
+          {chosenMetric && <div className="space-y-3"><strong className="block break-words text-3xl font-bold tabular-nums">{metricValue(chosenMetric.metric)}</strong><p>{metricCount(chosenMetric.metric)}</p><p className="text-sm text-[var(--text-muted)]">Resumo oficial da organização, independente dos filtros da carteira. Avaliação: {date(stats?.evaluatedAt)}.</p>{Array.isArray(stats?.currencies) && stats.currencies.length > 1 && <p className="text-sm">Há moedas diferentes. Não é possível somá-las em um único valor.</p>}{statsQuery.isError && <Button variant="outline" onClick={() => void statsQuery.refetch()}>Tentar novamente</Button>}</div>}
+        </DetailModal>
+        <DetailModal open={Boolean(detailId && chargesAvailable)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title="Detalhes da cobrança" description="Valores registrados, vencimento e pagamentos" icon={<Wallet />} size="lg">
+          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(detailCharge.status)} tone={statusTone(detailCharge.status)} /><p className="break-words text-sm text-[var(--text-muted)]">O.S.: {serviceOrderLabel(detailCharge)} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo oficial</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Atraso oficial</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste recorte.</p>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações oficiais da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        </DetailModal>
+      </>}
       {settlement.dialogs}
 
       {chargesAvailable ? <CreateChargeModal
