@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { parseLocalDateTimeInput, toLocalDateTimeInput } from "./local-date-time";
+import { organizationToday, organizationDayRange, parseLocalDateTimeInput, toLocalDateTimeInput } from "./local-date-time";
 
 function inTimezone(timezone: string, expression: string) {
   const moduleUrl = new URL("./local-date-time.ts", import.meta.url).href;
@@ -46,5 +46,19 @@ describe("local date/time control conversion", () => {
   });
   it("interprets an explicit offset before projecting it into the browser clock", () => {
     expect(inTimezone("UTC", 'toLocalDateTimeInput("2026-11-08T09:30:00-03:00")')).toBe("2026-11-08T12:30");
+  });
+});
+
+describe("organization civil-day query filters", () => {
+  it("projects the same instant into the organization's date around midnight", () => {
+    const instant = new Date("2026-12-12T01:30:00Z");
+    expect(organizationToday("America/Sao_Paulo", instant)).toBe("2026-12-11");
+    expect(organizationToday("UTC", instant)).toBe("2026-12-12");
+    expect(organizationToday("invalid-zone", instant)).toBe("");
+    expect(organizationToday("UTC", new Date(NaN))).toBe("");
+  });
+  it("uses civil-day boundaries even on a daylight-saving transition", () => {
+    const day = organizationToday("America/New_York", new Date("2026-03-08T12:00:00Z"));
+    expect(organizationDayRange(day, "America/New_York")).toEqual({ from: "2026-03-08T05:00:00.000Z", to: "2026-03-09T03:59:59.999Z" });
   });
 });
