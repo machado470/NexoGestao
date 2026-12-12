@@ -16,6 +16,7 @@ import {
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { AgendaDateStrip } from "@/components/appointments/AgendaDateStrip";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
@@ -142,6 +143,7 @@ export default function AppointmentsPage() {
   useCreateFromRoute("appointments:create", setOpenModal);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [cancelFollowing, setCancelFollowing] = useState<AppointmentRow | null>(null);
+  const [cancelSingleId, setCancelSingleId] = useState<string | null>(null);
   const [editing, setEditing] = useState<AppointmentRow | null>(null);
   const [openServiceOrderModal, setOpenServiceOrderModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -511,6 +513,7 @@ export default function AppointmentsPage() {
   async function updateStatus(id: string, status: AppointmentStatus) {
     if (!canEditAppointment) return;
     const appointment = appointments.find(item => String(item.id) === id);
+    if (premiumSkin && !appointment?.updatedAt) { toast.error("Atualize a agenda antes de alterar o status."); return; }
     try {
       await updateMutation.mutateAsync({
         id,
@@ -519,6 +522,7 @@ export default function AppointmentsPage() {
       });
       await utils.appointments.list.invalidate();
       await utils.appointments.page.invalidate();
+      if (premiumSkin) { setPremiumDetailOpen(false); setCancelSingleId(null); }
       setSuccessMessage(
         status === "CONFIRMED"
           ? "Agendamento confirmado."
@@ -790,8 +794,13 @@ export default function AppointmentsPage() {
             </AppSectionBlock>
           ) : null}
 
+          {premiumSkin && (
+            <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone}
+              onSelect={day => { setDateFilter(day); setPage(1); }}
+              onCalendar={() => navigate("/calendar")} />
+          )}
           <AppSectionBlock
-            className={`${mobile.listClass} mobile-flat-section [&>div:first-child]:sr-only`}
+            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] [&>div:first-child]:sr-only" : "mobile-flat-section [&>div:first-child]:sr-only")}
             title="Filtros"
             compact
           >
@@ -908,7 +917,7 @@ export default function AppointmentsPage() {
           ) : null}
 
           <AppSectionBlock
-            className={`${mobile.listClass} mobile-flat-section`}
+            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
             title="Agenda operacional"
             subtitle="Horário, cliente, serviço, responsável e execução em uma única leitura."
             compact
@@ -958,11 +967,11 @@ export default function AppointmentsPage() {
                     const status = statusPresentation(row.item.status);
                     const canConfirm =
                       Boolean(row.id) &&
-                      !["CONFIRMED", "CANCELED", "DONE"].includes(row.status);
+                      (premiumSkin ? row.status === "SCHEDULED" && canEditAppointment : !["CONFIRMED", "CANCELED", "DONE"].includes(row.status));
                     return (
                       <article
                         key={row.id}
-                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "md:grid-cols-2 md:gap-4 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-[minmax(0,1fr)_auto] gap-2 bg-[var(--surface-elevated)] md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
                       >
                         <div className="min-w-0">
                           <p className="break-words font-semibold text-[var(--text-primary)]">
@@ -973,9 +982,7 @@ export default function AppointmentsPage() {
                           </p>
                         </div>
                         <div className="min-w-0">
-                          <p className="break-words font-semibold text-[var(--text-primary)]">
-                            {row.customerName}
-                          </p>
+                          {premiumSkin ? <button type="button" className="min-h-10 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))]" onClick={() => openAppointmentDetail(row.id)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
                           <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
                             {row.item.title ||
                               row.item.notes ||
@@ -1035,12 +1042,11 @@ export default function AppointmentsPage() {
                               },
                               {
                                 label: "Cancelar",
-                                onSelect: () =>
-                                  void updateStatus(row.id, "CANCELED"),
+                                onSelect: () => premiumSkin ? setCancelSingleId(row.id) : void updateStatus(row.id, "CANCELED"),
                                 disabled:
                                   !canEditAppointment ||
                                   !row.id ||
-                                  row.status === "CANCELED",
+                                  (premiumSkin ? !["SCHEDULED", "CONFIRMED"].includes(row.status) : row.status === "CANCELED"),
                               },
                               ...(row.item.seriesId && row.item.updatedAt &&
                                 ["SCHEDULED", "CONFIRMED"].includes(row.status) ? [{
@@ -1125,12 +1131,12 @@ export default function AppointmentsPage() {
         </div>
 
         {premiumSkin && (
-          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing} onOpenChange={setPremiumDetailOpen} title="Detalhes do agendamento" description="Fatos, ações e histórico oficial do cliente" icon={<CalendarDays />} size="lg">
+          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={setPremiumDetailOpen} title="Detalhes do agendamento" description="Fatos, ações e histórico oficial do cliente" icon={<CalendarDays />} size="lg">
             {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : detailContent}
             {selected && (
               <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
                 {canEditAppointment && selected.id && selected.status === "SCHEDULED" && <Button disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CONFIRMED")}>Confirmar</Button>}
-                {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CANCELED")}>Cancelar</Button>}
+                {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" disabled={updateMutation.isPending} onClick={() => setCancelSingleId(selected.id)}>Cancelar</Button>}
                 {canEditAppointment && selected.item.seriesId && selected.item.updatedAt && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="col-span-2 h-auto whitespace-normal py-2" onClick={() => setCancelFollowing(selected.item)}>Cancelar esta e as próximas visitas</Button>}
                 {!serviceOrdersQuery.isError && selected.id && (selected.order?.id || canCreateOrder) && <Button variant="outline" className="col-span-2" onClick={() => selected.order?.id ? navigate(`/service-orders?customerId=${selected.customerId}&appointmentId=${selected.id}`) : setOpenServiceOrderModal(true)}>{selected.order?.id ? "Abrir O.S." : "Criar O.S."}</Button>}
               </div>
@@ -1370,6 +1376,16 @@ export default function AppointmentsPage() {
         </FormModal>
         {discardGuard.confirmation}
       </div>
+      {premiumSkin && <ConfirmModal
+        open={cancelSingleId !== null && canEditAppointment}
+        onOpenChange={open => { if (!open && !updateMutation.isPending) setCancelSingleId(null); }}
+        title="Cancelar agendamento?"
+        description="Esta ação cancela somente o atendimento selecionado."
+        confirmLabel="Cancelar agendamento"
+        cancelLabel="Voltar"
+        onConfirm={async () => { if (cancelSingleId) await updateStatus(cancelSingleId, "CANCELED"); }}
+        isPending={updateMutation.isPending}
+      />}
       <ConfirmModal
         open={cancelFollowing !== null && canEditAppointment}
         onOpenChange={open => { if (!open && !cancelSeries.isPending) setCancelFollowing(null); }}
