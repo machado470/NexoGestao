@@ -169,6 +169,22 @@ describe("Dashboard V5 boundaries", () => {
     expect(quick).not.toMatch(/fake|mock|simulad/i);
   });
 
+  it("refreshes the dashboard whenever a quick-action window closes and keeps the customer continuation (Codex P2)", () => {
+    const quick = read("components/dashboard/QuickActions.tsx");
+    expect(quick).toContain("const close = () => {\n    onClose();\n    void refreshDashboard();");
+    expect(quick).toContain("onOpenChange={open => { if (!open) close(); }}");
+    expect(quick).toContain("navigate(`/customers?customerId=${encodeURIComponent(String(created.id))}`)");
+    expect(quick.match(/onClose=\{close\}/g)?.length).toBe(3);
+  });
+
+  it("charts drop a stale selection when their dataset changes (Codex P2)", () => {
+    const charts = read("components/dashboard/DashboardCharts.tsx");
+    expect(charts).toContain("useEffect(() => setActive(null), [dataKey]);");
+    expect(charts).toContain("const selected = active !== null && active < data.length ? active : null;");
+    expect(charts).toContain("useEffect(() => setActive(null), [pointsKey]);");
+    expect(charts).not.toMatch(/data\[active\]/);
+  });
+
   it("Luma shows no input or send control while the chat is unavailable", () => {
     const luma = read("components/AssistantEntryPanel.tsx");
     expect(luma).toContain("Chat em preparação");

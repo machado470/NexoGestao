@@ -86,27 +86,34 @@ export function QuickActionWindows({
     if (message) toast.success(message);
     await Promise.allSettled([utils.dashboard.invalidate(), utils.commerce.insights.invalidate()]);
   };
+  // Every window refreshes the dashboard reads when it closes: some modules' modals only signal
+  // success through continuation buttons, so closing is the one point that always follows a save.
+  const close = () => {
+    onClose();
+    void refreshDashboard();
+  };
 
   return (
     <>
       <CreateCustomerModal
         open={action === "customer"}
-        onOpenChange={open => { if (!open) onClose(); }}
-        onCreated={async () => {
-          onClose();
-          await refreshDashboard();
+        onOpenChange={open => { if (!open) close(); }}
+        onCreated={async created => {
+          // "Ver cliente" continuation: keep the module's behaviour and open the customer.
+          close();
+          if (created?.id) navigate(`/customers?customerId=${encodeURIComponent(String(created.id))}`);
         }}
       />
       <CreateServiceOrderModal
         isOpen={action === "order"}
-        onClose={onClose}
+        onClose={close}
         customers={customers}
         people={people}
         onCreated={() => { void refreshDashboard(); }}
       />
       <CreateAppointmentModal
         isOpen={action === "appointment"}
-        onClose={onClose}
+        onClose={close}
         customers={customers}
         onSuccess={() => {
           onClose();
@@ -115,7 +122,7 @@ export function QuickActionWindows({
       />
       <CreateChargeModal
         isOpen={action === "charge"}
-        onClose={onClose}
+        onClose={close}
         onSuccess={() => {
           onClose();
           void refreshDashboard();

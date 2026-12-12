@@ -106,6 +106,8 @@ export function AreaTrend({
   const gradientId = useId().replace(/:/g, "");
   const [box, { width, height }] = useBoxSize({ width: 320, height: 160 });
   const [active, setActive] = useState<number | null>(null);
+  const pointsKey = points.map(point => point.label).join("|");
+  useEffect(() => setActive(null), [pointsKey]);
   const values = points.map(point => point.value);
   if (!isDrawableSeries(values)) return null;
   const left = showValueAxis ? 44 : 4;
@@ -128,7 +130,7 @@ export function AreaTrend({
     const index = Math.round(((x - left) / plotWidth) * (values.length - 1));
     setActive(Math.min(values.length - 1, Math.max(0, index)));
   };
-  const selected = active === null ? null : coords[active];
+  const selected = active === null || active >= coords.length ? null : coords[active];
   const tooltipLeft = selected ? Math.min(Math.max(selected.x, 70), width - 70) : 0;
   return (
     <div ref={box} className={"relative w-full min-w-0 touch-pan-y select-none " + className}>
@@ -193,7 +195,7 @@ export function AreaTrend({
           </text>
         ))}
       </svg>
-      {selected && active !== null ? (
+      {selected && active !== null && active < points.length ? (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg"
@@ -202,7 +204,7 @@ export function AreaTrend({
           {describe(active)}
         </div>
       ) : null}
-      <p aria-live="polite" className="sr-only">{active !== null ? describe(active) : ""}</p>
+      <p aria-live="polite" className="sr-only">{active !== null && active < points.length ? describe(active) : ""}</p>
     </div>
   );
 }
@@ -222,6 +224,10 @@ export function GroupedBars({
 }) {
   const [box, { width, height }] = useBoxSize({ width: 320, height: 160 });
   const [active, setActive] = useState<number | null>(null);
+  // A new dataset (another month, fewer days) must not keep an index from the previous one.
+  const dataKey = data.map(item => item.label).join("|");
+  useEffect(() => setActive(null), [dataKey]);
+  const selected = active !== null && active < data.length ? active : null;
   const left = 30;
   const bottom = 22;
   const top = 6;
@@ -273,8 +279,8 @@ export function GroupedBars({
           const groupWidth = barWidth * series.length + (series.length - 1) * 1.5;
           const start = left + index * band + (band - groupWidth) / 2;
           return (
-            <g key={item.label + index} opacity={active === null || active === index ? 1 : 0.45}>
-              {active === index ? <rect x={left + index * band} y={top} width={band} height={plotBottom - top} rx="3" fill="var(--text-primary)" opacity="0.06" /> : null}
+            <g key={item.label + index} opacity={selected === null || selected === index ? 1 : 0.45}>
+              {selected === index ? <rect x={left + index * band} y={top} width={band} height={plotBottom - top} rx="3" fill="var(--text-primary)" opacity="0.06" /> : null}
               {item.values.map((value, seriesIndex) => {
                 if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
                 const h = (value / niceMax) * (plotBottom - top);
@@ -292,7 +298,7 @@ export function GroupedBars({
         ))}
       </ul>
       <p aria-live="polite" className="mt-1.5 min-h-5 text-xs font-medium text-[var(--text-primary)]">
-        {active !== null ? `${detailLabel ? detailLabel(data[active].label) : data[active].label}: ${series.map((item, i) => `${item.name} ${data[active].values[i] ?? "—"}`).join(" · ")}` : ""}
+        {selected !== null ? `${detailLabel ? detailLabel(data[selected].label) : data[selected].label}: ${series.map((item, i) => `${item.name} ${data[selected].values[i] ?? "—"}`).join(" · ")}` : ""}
       </p>
     </div>
   );
