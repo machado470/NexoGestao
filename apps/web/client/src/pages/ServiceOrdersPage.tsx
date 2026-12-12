@@ -224,6 +224,7 @@ export default function ServiceOrdersPage() {
   const urlCustomerId = params.get("customerId");
   const mobile = useMobileDetailNavigation(premiumSkin ? null : urlServiceOrderId);
   const [detailId, setDetailId] = useState<string | null>(urlServiceOrderId);
+  const openedAppointmentRouteRef = useRef<string | null>(null);
   const [metricFilter, setMetricFilter] = useState<ServiceOrdersFilter | null>(null);
   useEffect(() => { if (premiumSkin && urlServiceOrderId) setDetailId(urlServiceOrderId); }, [premiumSkin, urlServiceOrderId]);
   const urlAppointmentId = params.get("appointmentId");
@@ -584,7 +585,10 @@ export default function ServiceOrdersPage() {
     );
     if (linkedOrder) {
       setSelectedOrderId(linkedOrder.id);
-      if (premiumSkin) setDetailId(current => current ?? linkedOrder.id);
+      if (premiumSkin && openedAppointmentRouteRef.current !== urlAppointmentId) {
+        openedAppointmentRouteRef.current = urlAppointmentId;
+        setDetailId(linkedOrder.id);
+      }
     } else if (canCreateOrder && !serviceOrdersQuery.isLoading) {
       setOpenCreate(true);
     }
@@ -1374,7 +1378,7 @@ export default function ServiceOrdersPage() {
       {premiumSkin ? (
         <section aria-label="Indicadores das ordens de serviço" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
           {pageMetrics.map(metric => <MetricCard key={metric.filter} label={metric.label} value={metricValue(metric.query)} tone={metric.tone} icon={metric.icon}
-            note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Recorte da rota" : "Toda carteira"} onOpen={() => setMetricFilter(metric.filter)} />)}
+            note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Recorte" : "Carteira total"} onOpen={() => setMetricFilter(metric.filter)} />)}
         </section>
       ) : null}
 
