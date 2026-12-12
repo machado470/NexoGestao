@@ -1,4 +1,8 @@
-import { MobileHome, type MobileSummaryItem } from "@/components/MobileHome";
+import { MobileHome } from "@/components/MobileHome";
+import { DashboardCommandCenter } from "@/components/dashboard/DashboardCommandCenter";
+import { buildIndicators } from "@/components/dashboard/indicators";
+import { buildAlertGroups } from "@/components/dashboard/OperationAlertsCard";
+import { activeServiceOrdersFromMetrics } from "@/lib/dashboard-service-orders";
 import { AssistantEntryPanel } from "@/components/AssistantEntryPanel";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
@@ -7,7 +11,6 @@ import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { useMemo } from "react";
 import {
   CalendarClock,
-  Coins,
   Package,
   ShoppingCart,
   CircleDollarSign,
@@ -15,7 +18,6 @@ import {
   MessageSquareWarning,
   WalletCards,
   UsersRound,
-  Wrench,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -297,70 +299,73 @@ export default function ExecutiveDashboard() {
   const entitlements = useCommercialEntitlements();
   const stockAvailable = useModuleAvailable("estoque_produtos");
   const insightsAvailable = useModuleAvailable("inteligencia_empresarial");
+  // V5 quick actions open the modules' own windows over the dashboard; each degrades with its module.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
+  const teamAvailable = useModuleAvailable("gestao_equipe");
   const allowedRoute = (path: string) => canVisitMobileRoute(role, path) && commercialRouteAccess(path, entitlements).kind === "allow";
   const showSales = premiumSkin && isAuthenticated && role === "ADMIN" && stockAvailable && insightsAvailable && allowedRoute("/sales-orders") && allowedRoute("/commercial-insights");
   const salesSnapshot = trpc.commerce.insights.useQuery({ month: undefined }, { enabled: showSales, retry: false });
   const days = showSales && !salesSnapshot.isError ? salesSnapshot.data?.daily.filter(day => day.registeredOrders !== null && day.registeredCents !== null) ?? [] : [];
-  const today = days[days.length - 1];
-  const salesValue = today && today.registeredCents !== null && salesSnapshot.data
-    ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: salesSnapshot.data.currency }).format(today.registeredCents / 100)
-    : salesSnapshot.isLoading ? "…" : "Indisponível";
-  // Dashboard Original indicators. Every value, badge and minigraph comes from an existing read:
-  // commerce.insights (daily orders/sales of the civil month), dashboard.kpis, dashboard.history
-  // (weekly receipts) and dashboard.customerGrowth (monthly new customers, ADMIN only in the API).
-  const ordersSeries = days.slice(-7).map(day => day.registeredOrders!);
-  const salesSeries = days.slice(-7).map(day => day.registeredCents!);
+  // Dashboard Original V5 indicators. Every value, percentage and minigraph comes from an official read:
+  // commerce.insights (today vs. yesterday until the same time, daily series), dashboard.kpiComparison
+  // (month-to-date vs. previous month, same elapsed time; active and overdue orders over the SAME
+  // population OPEN/ASSIGNED/IN_PROGRESS), dashboard.customerGrowth (monthly, ADMIN only in the API)
+  // and dashboard.kpis/history for the operational fallback. All periods use the organization timezone.
   const canReadGrowth = premiumSkin && isAuthenticated && role === "ADMIN" && allowedRoute("/customers");
   const customerGrowth = trpc.dashboard.customerGrowth.useQuery(undefined, { enabled: canReadGrowth, retry: false });
   const growthMonths = canReadGrowth && !customerGrowth.isError ? customerGrowth.data ?? [] : [];
-  const currentGrowth = growthMonths[growthMonths.length - 1];
+  const kpiComparison = trpc.dashboard.kpiComparison.useQuery(undefined, { enabled: premiumSkin && isAuthenticated, retry: false });
+  const comparisonData = kpiComparison.isError ? undefined : kpiComparison.data;
   const canReadReceiptsSeries = premiumSkin && isAuthenticated && !showSales && allowedRoute("/finances");
   const receiptsHistory = trpc.dashboard.history.useQuery({ days: "30" }, { enabled: canReadReceiptsSeries, retry: false });
   const receiptsSeries = canReadReceiptsSeries && receiptsHistory.data && receiptsHistory.data.every(point => point.receivedCents !== null)
     ? receiptsHistory.data.map(point => point.receivedCents as number)
     : undefined;
-  const overdueOpenOrders = kpisQuery.isLoading || kpisQuery.isError ? null : readNullableNumber(metrics, "overdueServiceOrders");
-  const openOrdersTotal = readNullableNumber(metrics, "openServiceOrders");
-  const primarySummary: MobileSummaryItem[] = [
-    ...(showSales ? [
-      { label: "Pedidos hoje", value: today?.registeredOrders != null ? String(today.registeredOrders) : salesSnapshot.isLoading ? "…" : "Indisponível", path: "/sales-orders", icon: <ShoppingCart />, tone: "orange" as const, badge: "hoje", series: ordersSeries },
-      { label: "Vendas hoje", value: salesValue, path: "/commercial-insights", icon: <Coins />, tone: "purple" as const, badge: "hoje", series: salesSeries },
-    ] : []),
-    ...(allowedRoute("/service-orders") ? [{
-      label: "O.S. em andamento",
-      value: metricValue("inProgressOrders"),
-      path: "/service-orders",
-      icon: <Wrench />,
-      tone: "green" as const,
-      badge: overdueOpenOrders === null ? undefined : overdueOpenOrders > 0 ? `${overdueOpenOrders} ${overdueOpenOrders === 1 ? "atrasada" : "atrasadas"}` : "sem atrasos",
-      badgeTone: overdueOpenOrders !== null && overdueOpenOrders > 0 ? "danger" as const : undefined,
-      meter: overdueOpenOrders !== null && openOrdersTotal ? { value: overdueOpenOrders, total: openOrdersTotal } : undefined,
-    }] : []),
-    ...(allowedRoute("/customers") ? [canReadGrowth && (currentGrowth || customerGrowth.isLoading) ? {
-      label: "Novos clientes",
-      value: currentGrowth ? String(currentGrowth.newCustomers) : "…",
-      path: "/customers",
-      icon: <UsersRound />,
-      tone: "blue" as const,
-      badge: "este mês",
-      series: growthMonths.slice(-6).map(month => month.newCustomers),
-    } : { label: "Clientes ativos", value: metricValue("totalCustomers"), path: "/customers", icon: <UsersRound />, tone: "blue" as const, badge: "carteira" }] : []),
-  ];
-  // For organizations without commercial insights, retain their operational cards.
-  if (!showSales) {
-    const fallback: MobileSummaryItem[] = [];
-    const agenda = kpiCards.find(card => card.label === "Agendamentos de hoje" && allowedRoute(card.path));
-    const received = kpiCards.find(card => card.label === "Recebido na semana" && allowedRoute(card.path));
-    if (agenda) fallback.push({ label: agenda.label, value: agenda.value, path: agenda.path, icon: <agenda.Icon />, tone: "orange", badge: "hoje" });
-    if (received) fallback.push({
-      label: received.label, value: received.value, path: received.path, icon: <received.Icon />, tone: "purple",
-      trend: !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null ? readNullableNumber(comparison, "revenueReceivedPct") : null,
-      trendBase: "vs. semana anterior",
-      badge: "semana",
+  // P2 (#1369): without kpiComparison, derive the same population from dashboard.kpis —
+  // openServiceOrders (OPEN, ASSIGNED) + inProgressOrders (IN_PROGRESS) — which is the population
+  // that overdueServiceOrders counts. Numerator and denominator never mix populations.
+  const fallbackActiveOrders = activeServiceOrdersFromMetrics(metrics, kpisQuery.isLoading || kpisQuery.isError);
+  const indicators = buildIndicators({
+    showSales,
+    sales: showSales ? {
+      loading: salesSnapshot.isLoading,
+      error: salesSnapshot.isError,
+      currency: salesSnapshot.data?.currency,
+      today: salesSnapshot.isError ? undefined : salesSnapshot.data?.today,
+      monthOrders: salesSnapshot.data?.registered.orders,
+      monthCents: salesSnapshot.data?.registered.totalCents,
+      daily: days.map(day => ({ date: day.date, registeredOrders: day.registeredOrders!, registeredCents: day.registeredCents! })),
+    } : undefined,
+    serviceOrders: {
+      allowed: allowedRoute("/service-orders"),
+      loading: kpiComparison.isLoading && kpisQuery.isLoading,
+      active: comparisonData?.serviceOrders.active ?? fallbackActiveOrders.active,
+      overdueActive: comparisonData?.serviceOrders.overdueActive ?? fallbackActiveOrders.overdue,
+      opened: comparisonData?.serviceOrders.opened,
+      completed: comparisonData?.serviceOrders.completed,
+    },
+    customers: {
+      allowed: allowedRoute("/customers"),
+      loading: kpiComparison.isLoading,
+      newThisMonth: comparisonData?.newCustomers,
+      totalActive: kpisQuery.isLoading || kpisQuery.isError ? null : readNullableNumber(metrics, "totalCustomers"),
+      monthly: growthMonths,
+    },
+    appointmentsToday: { allowed: allowedRoute("/calendar"), value: agendaValue },
+    receivedWeek: {
+      allowed: allowedRoute("/finances"),
+      value: metricValue(weeklyRevenueField, true),
+      changePct: !kpisQuery.isError && !kpisQuery.isLoading && readNullableNumber(metrics, weeklyRevenueField) !== null ? readNullableNumber(comparison, "revenueReceivedPct") : null,
       series: receiptsSeries,
-    });
-    primarySummary.unshift(...fallback);
-  }
+      seriesLabels: receiptsHistory.data?.map(point => `${point.week.slice(8, 10)}/${point.week.slice(5, 7)}`),
+      notice: financialAuthorityNotice(metrics.financialAuthority),
+    },
+  });
+  const alertGroups = buildAlertGroups(
+    (alerts.operationalQueue ?? []) as { type?: unknown; id?: string; title?: string; context?: string }[],
+    role,
+    showSales && !salesSnapshot.isError ? salesSnapshot.data?.stock.belowMinimum ?? null : null
+  );
   const receiptsNotice = !kpisQuery.isLoading && !kpisQuery.isError && allowedRoute("/finances") ? financialAuthorityNotice(metrics.financialAuthority) : "";
   // Legacy layout charts. The Dashboard Original shows receipts in "Desempenho" and in the overview tab.
   const canSeeFinance = canVisitMobileRoute(role, "/finances");
@@ -578,50 +583,46 @@ export default function ExecutiveDashboard() {
 
   if (!premiumSkin) return legacyLayout;
 
-  // Dashboard Original (Premium skin, every width): header and bottom navigation come from
-  // MainLayout; greeting, banner, indicators, performance, quick actions, alerts, overview and
-  // Luma are composed by MobileHome in the approved order. Data, RBAC and gates are unchanged.
+  // Dashboard Original V5 (Premium skin, every width): header and bottom navigation come from
+  // MainLayout; the command center composes greeting, banner, indicators (with detail windows),
+  // performance, alerts, quick actions (modules' own forms), overview and Luma. Data, RBAC and
+  // commercial gates are unchanged; the user leaves only through "Acessar módulo completo".
+  // Indicators already represented by the four main cards are not repeated below them.
+  const coveredByCards = new Set(["O.S. em aberto", "Clientes", ...indicators.map(indicator => indicator.label)]);
+  const secondary = hasOperationalData ? legacySummary.filter(item => !coveredByCards.has(item.label)) : [];
   return (
     <AppPageShell className="gap-3 sm:gap-4" data-dashboard="original">
-      <MobileHome
+      <DashboardCommandCenter
         role={role}
         name={user?.name}
         navigate={navigate}
+        modules={{ services: servicesAvailable, team: teamAvailable, stock: stockAvailable }}
+        canOpenRoute={path => allowedRoute(path.split("?")[0])}
         loading={pageLoading}
         failed={pageError}
         partial={isPartiallyUnavailable}
         empty={!hasOperationalData}
-        primarySummary={primarySummary}
-        notice={receiptsNotice}
-        performance={isAuthenticated && allowedRoute("/finances") ? <DashboardHistoryCharts featured canSeeFinance canSeeAppointments={false} canSeeOrders={false} /> : null}
-        alerts={hasOperationalData ? (
-          <DashboardPendingChart
-            variant="card"
-            items={alerts.operationalQueue}
-            role={role}
-            loading={alertsQuery.isLoading}
-            error={alertsQuery.isError}
-            onRetry={() => void alertsQuery.refetch()}
-          />
-        ) : null}
-        overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
-        assistant={premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null}
-        summary={legacySummary}
         onRetry={retryAll}
+        notice={receiptsNotice}
+        indicators={indicators}
+        alerts={hasOperationalData ? { groups: alertGroups, loading: alertsQuery.isLoading, error: alertsQuery.isError, onRetry: () => void alertsQuery.refetch() } : null}
+        performanceEnabled={isAuthenticated && allowedRoute("/finances")}
+        overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
+        assistant={premiumSkin && isAuthenticated && role ? (actions => <AssistantEntryPanel role={role} actions={actions} />) : undefined}
+        secondary={secondary}
+        firstSteps={!pageLoading && !pageError && !hasOperationalData ? (
+          <AppSectionBlock
+            title="Primeiros passos"
+            subtitle={
+              canCreateCustomer
+                ? "Cadastre um cliente para agendar um atendimento ou abrir uma ordem de serviço."
+                : "Ainda não há dados operacionais. Consulte os cadastros em Clientes."
+            }
+          >
+            {renderCreationActions(true)}
+          </AppSectionBlock>
+        ) : null}
       />
-      {!pageLoading && !pageError && !hasOperationalData ? (
-        <AppSectionBlock
-          title="Primeiros passos"
-          subtitle={
-            canCreateCustomer
-              ? "Cadastre um cliente para agendar um atendimento ou abrir uma ordem de serviço."
-              : "Ainda não há dados operacionais. Consulte os cadastros em Clientes."
-          }
-        >
-          {renderCreationActions(true)}
-        </AppSectionBlock>
-      ) : null}
     </AppPageShell>
   );
-
 }

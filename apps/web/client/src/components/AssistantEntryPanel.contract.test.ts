@@ -8,7 +8,7 @@ const whatsapp = readFileSync(new URL("../pages/WhatsAppPage.tsx", import.meta.u
 
 describe("Assistant entry presentation boundary", () => {
   it("mounts only on the authenticated Premium dashboard", () => {
-    expect(dashboard).toContain("premiumSkin && isAuthenticated && role ? <AssistantEntryPanel role={role} /> : null");
+    expect(dashboard).toContain("premiumSkin && isAuthenticated && role ? (actions => <AssistantEntryPanel role={role} actions={actions} />) : undefined");
     expect(dashboard).toContain("<MobileHome");
   });
   it("uses existing route authorization and commercial gates", () => {
