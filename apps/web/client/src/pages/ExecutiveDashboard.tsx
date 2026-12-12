@@ -301,7 +301,7 @@ export default function ExecutiveDashboard() {
   const showSales = premiumSkin && isAuthenticated && role === "ADMIN" && stockAvailable && insightsAvailable && allowedRoute("/sales-orders") && allowedRoute("/commercial-insights");
   const salesSnapshot = trpc.commerce.insights.useQuery({ month: undefined }, { enabled: showSales, retry: false });
   const days = showSales && !salesSnapshot.isError ? salesSnapshot.data?.daily.filter(day => day.registeredOrders !== null && day.registeredCents !== null) ?? [] : [];
-  const today = days.at(-1);
+  const today = days[days.length - 1];
   const salesValue = today && today.registeredCents !== null && salesSnapshot.data
     ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: salesSnapshot.data.currency }).format(today.registeredCents / 100)
     : salesSnapshot.isLoading ? "…" : "Indisponível";
