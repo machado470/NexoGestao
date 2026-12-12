@@ -6,13 +6,18 @@ const sales = commerce.slice(commerce.indexOf("export function SalesOrdersPage()
 const monitor = readFileSync(new URL("./SalesMonitorSection.tsx", import.meta.url), "utf8");
 
 describe("Premium sales presentation", () => {
-  it("separates desktop views without unmounting the existing monitor or ABC section", () => {
+  it("separates mobile and desktop views without unmounting the existing monitor or ABC section", () => {
     expect(sales).toContain('useState<"orders" | "monitor" | "abc">("orders")');
-    expect(sales).toContain('premiumSkin && salesView !== "monitor" && "lg:hidden"');
-    expect(sales).toContain('premiumSkin && salesView !== "orders" && "lg:hidden"');
-    expect(sales).toContain('premiumSkin && salesView !== "abc" && "lg:hidden"');
+    expect(sales).toContain('premiumSkin && salesView !== "monitor" && "hidden"');
+    expect(sales).toContain('premiumSkin && salesView !== "orders" && "hidden"');
+    expect(sales).toContain('premiumSkin && salesView !== "abc" && "hidden"');
     expect(sales).toContain("<SalesMonitorSection />");
     expect(sales).toContain("<AbcSection />");
+    expect(sales).toContain("salesPremium={premiumSkin}");
+    expect(sales).toContain('id={`sales-${view}-tab`}');
+    expect(sales).toContain("<MetricCard");
+    expect(sales).toContain("onCloseAutoFocus={event => restoreFocus");
+    expect(sales).toContain("<SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />");
   });
   it("scopes counts to the filtered page and preserves reservation flow", () => {
     expect(sales).toContain("Página filtrada atual");
