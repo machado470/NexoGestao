@@ -797,7 +797,7 @@ export default function AppointmentsPage() {
           {premiumSkin && (
             <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone}
               onSelect={day => { setDateFilter(day); setPage(1); }}
-              onCalendar={() => navigate("/calendar")} />
+              onCalendar={() => navigate(dateFilter ? `/calendar?date=${encodeURIComponent(dateFilter)}` : "/calendar")} />
           )}
           <AppSectionBlock
             className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] [&>div:first-child]:sr-only" : "mobile-flat-section [&>div:first-child]:sr-only")}
