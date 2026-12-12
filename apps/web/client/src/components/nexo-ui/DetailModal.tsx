@@ -18,6 +18,7 @@ export function DetailModal({
   color = "var(--accent-primary)",
   children,
   moduleAction,
+  onCloseAutoFocus,
   size = "md",
 }: {
   open: boolean;
@@ -30,12 +31,15 @@ export function DetailModal({
   children: ReactNode;
   /** "Acessar módulo completo": shown only when the user can open the module. */
   moduleAction?: { label?: string; onClick: () => void } | null;
+  /** Optional restoration for programmatically opened dialogs with no DialogTrigger. */
+  onCloseAutoFocus?: (event: Event) => void;
   size?: "md" | "lg";
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
         style={{ "--detail": color } as CSSProperties}
         className={cn(
           "nexo-detail-modal flex max-h-[min(88dvh,46rem)] flex-col gap-0 overflow-hidden rounded-[1.25rem] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0 text-[var(--text-primary)] shadow-2xl",
