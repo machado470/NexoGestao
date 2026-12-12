@@ -67,3 +67,8 @@ export function organizationDayRange(day: string, timeZone?: string) {
       .toISO()!,
   };
 }
+
+/** Civil date for a presentation/query filter, not an operational decision. */
+export function organizationToday(timeZone?: string, instant: Date = new Date()): string {
+  return toLocalDateTimeInput(instant, timeZone).slice(0, 10);
+}
