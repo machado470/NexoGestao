@@ -8,7 +8,7 @@ import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormEvent, useEffect, useReducer, useState } from "react";
-import { Building2, RefreshCw } from "lucide-react";
+import { Building2, RefreshCw, Settings2, Users, History, Network, Globe, Wallet, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -61,6 +61,7 @@ const currencyOptions = [
 export default function SettingsPage() {
   const [location] = useLocation();
   const teamSection = location === "/settings/access";
+  const premiumSkin = isPremiumSkinEnabled();
   const { isAuthenticated, role } = useAuth();
   const showConnections = isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection;
   const utils = trpc.useUtils();
@@ -149,7 +150,7 @@ export default function SettingsPage() {
   });
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5">
+    <AppPageShell data-settings={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5", premiumSkin && "nexo-dash min-w-0")}>
       {discardGuard.confirmation}
       <BaseModal
         open={reviewOpen}
@@ -166,6 +167,16 @@ export default function SettingsPage() {
       >
         {preferenceChanges.map(change => <p key={change} className="mb-3 text-sm">{change}</p>)}
       </BaseModal>
+      {premiumSkin ? (
+        <section aria-label="Configurações da empresa" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Settings2 className="size-5" /></span>
+            <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua organização."}</p></div>
+            {!teamSection && <Button type="button" variant="outline" className="min-h-11" disabled={settingsQuery.isFetching || updateMutation.isPending} onClick={() => void settingsQuery.refetch()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>}
+          </div>
+          {!teamSection && hasChanges && <p role="status" className="mt-3 text-sm text-[var(--warning)]">Alterações não salvas</p>}
+        </section>
+      ) : <>
       <MobileModuleHeader
         title="Configurações da empresa"
         description={teamSection ? "Equipe e acessos." : "Dados e preferências."}
@@ -209,24 +220,45 @@ export default function SettingsPage() {
           }
         />
       </div>
+      </>}
 
       <AccountNavigation current="/settings" />
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Configurações da empresa" className="flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
+      {premiumSkin && !teamSection && (
+        <section aria-label="Preferências salvas da organização" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
           {[
-            { href: "/settings", label: "Dados e preferências", active: !teamSection },
-            { href: "/settings/access", label: "Equipe e acessos", active: teamSection },
-            { href: "/audit?action=ORGANIZATION_SETTINGS_UPDATED", label: "Histórico de alterações", active: false },
-          ].map(({ href, label, active }) => (
+            { label: "Organização", value: settings?.name, Icon: Building2 },
+            { label: "Fuso horário", value: settings?.timezone, Icon: Globe },
+            { label: "Moeda operacional", value: settings?.currency, Icon: Wallet },
+          ].map(({ label, value, Icon }) => (
+            <article key={label} className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3.5">
+              <div className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Icon className="size-4" /></span><p className="min-w-0 text-xs text-[var(--text-secondary)]">{label}</p></div>
+              <strong className="mt-2 block break-words text-base font-semibold [overflow-wrap:anywhere]">{settingsQuery.isError ? "Indisponível" : settingsQuery.isFetching || settingsQuery.isLoading ? "Consultando…" : value ?? "Indisponível"}</strong>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">Preferência salva</p>
+            </article>
+          ))}
+        </section>
+      )}
+
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <nav aria-label="Configurações da empresa" className={premiumSkin ? "grid min-w-0 grid-cols-1 content-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-2 sm:grid-cols-2 lg:flex lg:flex-col lg:self-start" : "flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3"}>
+          {[
+            { href: "/settings", label: "Dados e preferências", active: !teamSection, Icon: Settings2 },
+            { href: "/settings/access", label: "Equipe e acessos", active: teamSection, Icon: Users },
+            { href: "/audit?action=ORGANIZATION_SETTINGS_UPDATED", label: "Histórico de alterações", active: false, Icon: History },
+          ].map(({ href, label, active, Icon }) => (
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn(
               "inline-flex min-h-11 items-center rounded-md border-l-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
               active ? "border-primary bg-primary/10 text-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              premiumSkin && "min-w-0 gap-2 rounded-lg border-l-0 py-2",
+              premiumSkin && active && "bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]",
             )}>
-              {label}
+              {premiumSkin && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+              {premiumSkin ? <span className="min-w-0 flex-1 break-words">{label}</span> : label}
+              {premiumSkin && <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
             </Link>
           ))}
-          {showConnections ? <button type="button" className="inline-flex min-h-11 items-center rounded-md px-3 text-left text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { const target = document.getElementById("nexo-connections"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}>Conexões e integrações</button> : null}
+          {showConnections ? <button type="button" className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { const target = document.getElementById("nexo-connections"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}><Network aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 flex-1 break-words">Conexões e integrações</span><ChevronRight aria-hidden="true" className="size-4 shrink-0" /></button> : null}
         </nav>
         <div className="min-w-0">
           {teamSection ? <OrganizationAccessSection /> : (
@@ -390,6 +422,7 @@ export default function SettingsPage() {
                         </Button>
                         <Button
                           type="submit"
+                          className={premiumSkin ? "nexo-brand-action min-h-11 rounded-xl" : undefined}
                           disabled={
                             !hasChanges ||
                             !hasRequiredValues ||
