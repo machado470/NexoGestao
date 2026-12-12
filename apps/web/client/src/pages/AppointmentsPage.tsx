@@ -10,6 +10,7 @@ import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBa
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   organizationDayRange,
+  organizationToday,
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
@@ -173,7 +174,7 @@ export default function AppointmentsPage() {
     { enabled: isAuthenticated, ...transientReadOptions }
   );
   // Counts use the official paginated total for the organization-local day.
-  const today = localeReady ? toLocalDateTimeInput(new Date(), timezone).slice(0, 10) : "";
+  const today = localeReady ? organizationToday(timezone) : "";
   const todayRange = today ? organizationDayRange(today, timezone) : undefined;
   const todayScope = { page: 1, limit: 1, from: todayRange?.from, to: todayRange?.to,
     ...(routeCustomerId ? { customerId: routeCustomerId } : {}),
@@ -708,7 +709,7 @@ export default function AppointmentsPage() {
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><CalendarDays className="size-5" /></span>
               <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Agenda</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Atendimentos, horários e responsáveis.</p></div>
-              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-gradient flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-[var(--nx-on-brand,#fff)] sm:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
+              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
             </div>
           </section>
         ) : <>
