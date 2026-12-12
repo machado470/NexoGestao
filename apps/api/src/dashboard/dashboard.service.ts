@@ -8,6 +8,7 @@ import { GovernanceReadService } from '../governance/governance-read.service'
 import type { ExecutivePipelineContract, ExecutivePipelineStage } from './executive-pipeline.contract'
 
 import { readDashboardHistory, type DashboardHistoryDays } from './dashboard-history'
+import { readKpiComparison, readPerformance, type PerformanceDays } from './dashboard-comparisons'
 
 const CACHE_TTL_METRICS = 300_000 // 5 minutos
 const CACHE_TTL_CHARTS = 900_000 // 15 minutos
@@ -591,6 +592,16 @@ export class DashboardService {
         netRevenue: (m?.netCents ?? 0) / 100,
       }
     })
+  }
+
+  /** V5 — month-to-date comparisons (customers, service orders) in the organization timezone. */
+  async getKpiComparison(orgId: string) {
+    return readKpiComparison(this.prisma, orgId)
+  }
+
+  /** V5 — payments registered per civil day vs. the previous equivalent window. Finance roles only (controller). */
+  async getPerformance(orgId: string, days: PerformanceDays) {
+    return readPerformance(this.prisma, orgId, days)
   }
 
   async getCustomerGrowth(orgId: string) {

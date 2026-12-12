@@ -772,6 +772,17 @@ export const commercialInsightsSchema = z.object({
       })
     ),
   }),
+  /** V5: today until now vs. yesterday until the same time (organization timezone). Optional for older APIs. */
+  today: z.object({
+    basis: z.string(),
+    from: z.string(),
+    to: z.string(),
+    orders: z.number().int().min(0),
+    totalCents: money,
+    previous: z.object({ from: z.string(), to: z.string(), orders: z.number().int().min(0), totalCents: money }),
+    ordersChangePct: z.number().finite().nullable(),
+    totalChangePct: z.number().finite().nullable(),
+  }).optional(),
   excludedOtherCurrencyOrders: z.number().int().min(0),
   unavailable: z.array(z.string()),
 });
