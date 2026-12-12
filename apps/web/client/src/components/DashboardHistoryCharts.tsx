@@ -68,7 +68,7 @@ export function DashboardHistoryCharts({
               <defs><linearGradient id="dashboard-featured-receipts" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-primary)" stopOpacity={0.34} /><stop offset="100%" stopColor="var(--accent-primary)" stopOpacity={0.015} /></linearGradient></defs>
               <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
               <XAxis dataKey="label" tick={axis} minTickGap={12} tickLine={false} />
-              <YAxis width={45} tick={axis} tickLine={false} tickFormatter={value => shortCurrency.format(value)} domain={[0, dataMax => Math.max(1, dataMax)]} />
+              <YAxis width={45} tick={axis} tickLine={false} tickFormatter={value => shortCurrency.format(value)} domain={[0, (dataMax: number) => Math.max(1, dataMax)]} />
               <Tooltip contentStyle={tooltipStyle} formatter={value => currency.format(Number(value))} />
               <Area type="monotone" dataKey="received" name="Pagamentos" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#dashboard-featured-receipts)" dot={false} isAnimationActive={false} />
             </AreaChart>
