@@ -1,4 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
+import { ShoppingCart, Wallet, Receipt, CircleCheck } from "lucide-react";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -23,6 +26,7 @@ const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 
 /** ECOM-20 — PDV: sessão de caixa por operador, venda presencial com vários pagamentos e fechamento cego. */
 export function PosPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth();
   const { currency } = useOrganizationLocale();
   const supervisor = Boolean(role && can(role, "pos:supervise"));
@@ -31,15 +35,17 @@ export function PosPage() {
     cents === null || cents === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100);
   const session = current.data?.session ?? null;
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <AppPageHeader title="PDV" description="Venda presencial com baixa imediata do estoque e caixa por operador." />
+    <AppPageShell data-sales={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? <section aria-label="PDV" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><ShoppingCart className="size-5" /></span><div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold tracking-tight sm:text-2xl">PDV</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">Venda presencial e caixa por operador.</p></div><span role="status" className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium"><Wallet aria-hidden="true" className="size-4 shrink-0" />{current.isError ? "Caixa indisponível" : current.isFetching || !current.data ? "Consultando caixa…" : session ? "Caixa aberto" : "Caixa fechado"}</span></div>
+      </section> : <AppPageHeader title="PDV" description="Venda presencial com baixa imediata do estoque e caixa por operador." />}
       {current.isLoading ? <p role="status">Carregando caixa…</p> : null}
-      {current.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o caixa.</p> : null}
-      {current.data && !session ? <OpenCashForm currency={currency} onOpened={() => void current.refetch()} money={money} /> : null}
+      {current.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-[var(--danger)]"><p>Não foi possível carregar o caixa.</p>{premiumSkin && <Button variant="outline" onClick={() => void current.refetch()}>Tentar novamente</Button>}</div> : null}
+      {current.data && !session ? <OpenCashForm currency={currency} onOpened={() => void current.refetch()} money={money} premiumSkin={premiumSkin} /> : null}
       {session ? (
         <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} />
-          <CashSection session={session} money={money} onChanged={() => void current.refetch()} />
+          <SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} premiumSkin={premiumSkin} />
+          <CashSection session={session} money={money} onChanged={() => void current.refetch()} premiumSkin={premiumSkin} />
         </div>
       ) : null}
       {supervisor ? <SessionsSection money={money} /> : null}
@@ -49,7 +55,7 @@ export function PosPage() {
   );
 }
 
-function OpenCashForm({ currency, onOpened, money }: { currency?: string; onOpened: () => void; money: (c: number) => string }) {
+function OpenCashForm({ currency, onOpened, money, premiumSkin }: { currency?: string; onOpened: () => void; money: (c: number) => string; premiumSkin: boolean }) {
   const [amount, setAmount] = useState("0,00");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -81,14 +87,14 @@ function OpenCashForm({ currency, onOpened, money }: { currency?: string; onOpen
         <Input value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} />
       </label>
       {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
-      <Button type="submit" disabled={open.isPending} className="justify-self-start">
+      <Button type="submit" disabled={open.isPending} className={cn("justify-self-start", premiumSkin && "nexo-brand-action min-h-11 w-full sm:w-auto")}>
         {open.isPending ? "Abrindo…" : `Abrir caixa com ${money(moneyInput(amount) ?? 0)}`}
       </Button>
     </form>
   );
 }
 
-function SaleSection({ supervisor, currency, money, onSold }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void }) {
+function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void; premiumSkin: boolean }) {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -163,7 +169,7 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
   };
   return (
     <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
-      <h2 id="pos-sale" className="text-lg font-semibold">Venda</h2>
+      <h2 id="pos-sale" className={cn("text-lg font-semibold", premiumSkin && "flex items-center gap-2")}>{premiumSkin && <ShoppingCart aria-hidden="true" className="size-5 text-[var(--nx-brand-text,var(--accent-primary))]" />}Venda</h2>
       {receipt ? (
         <p role="status" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2">
           Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.{" "}
@@ -221,7 +227,8 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
           <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
         </label>
       ) : null}
-      <p className="text-lg font-semibold tabular-nums">
+      {premiumSkin && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--text-secondary)]"><span className="flex items-center gap-2"><Receipt aria-hidden="true" className="size-4" />Resumo da venda</span><span>{cart.reduce((sum, line) => sum + line.quantity, 0)} unidade(s)</span></div>}
+      <p className={cn("text-lg font-semibold tabular-nums", premiumSkin && "break-words rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4 text-2xl")}>
         Total {money(totals.totalCents)}
         {totals.discountCents ? <span className={`${muted} ml-2`}>(itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)})</span> : null}
       </p>
@@ -261,7 +268,8 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
         </p>
       </fieldset>
       {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
-      <Button disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
+      <Button className={premiumSkin ? "nexo-brand-action min-h-12 w-full rounded-xl text-base" : undefined} disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
+        {premiumSkin && <CircleCheck aria-hidden="true" className="size-5" />}
         {sell.isPending ? "Finalizando…" : "Finalizar venda"}
       </Button>
       <p className={muted}>A venda baixa o estoque na hora e fica nos pedidos de venda (canal PDV). Sem emissão de nota fiscal.</p>
@@ -311,7 +319,7 @@ function CustomerPicker({ value, onChange }: { value: PosCustomer | null; onChan
   );
 }
 
-function CashSection({ session, money, onChanged }: { session: CashSession; money: (c: number | null | undefined) => string; onChanged: () => void }) {
+function CashSection({ session, money, onChanged, premiumSkin }: { session: CashSession; money: (c: number | null | undefined) => string; onChanged: () => void; premiumSkin: boolean }) {
   const { timezone } = useOrganizationLocale();
   const [kind, setKind] = useState<"SUPPLY" | "WITHDRAWAL">("WITHDRAWAL");
   const [amount, setAmount] = useState("");
@@ -354,7 +362,7 @@ function CashSection({ session, money, onChanged }: { session: CashSession; mone
   };
   return (
     <section aria-labelledby="pos-cash" className={`${panel} space-y-4`}>
-      <h2 id="pos-cash" className="text-lg font-semibold">Caixa</h2>
+      <h2 id="pos-cash" className={cn("text-lg font-semibold", premiumSkin && "flex items-center gap-2")}>{premiumSkin && <Wallet aria-hidden="true" className="size-5 text-[var(--nx-brand-text,var(--accent-primary))]" />}Caixa</h2>
       <p className={muted}>
         Aberto em {formatOrganizationDate(session.openedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })} · {session.salesCount} venda(s) · {money(session.totalSoldCents)}
       </p>
