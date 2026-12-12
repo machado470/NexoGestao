@@ -313,8 +313,11 @@ export default function ServiceCatalogPage() {
   const metricValue = (metric: typeof catalogMetrics[number]) => list.isError ? "Indisponível" : String(catalogReady && typeof metric.value === "number" ? metric.value : "—");
   const restoreFocus = (event: Event, origin: HTMLElement | null) => {
     event.preventDefault();
-    if (origin?.isConnected) origin.focus({ preventScroll: true });
-    else document.getElementById("service-catalog-search")?.focus({ preventScroll: true });
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("service-catalog-search")?.focus({ preventScroll: true });
   };
   return (
     <AppPageShell data-catalog={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")}>
