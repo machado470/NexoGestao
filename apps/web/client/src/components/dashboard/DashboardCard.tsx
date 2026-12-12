@@ -27,7 +27,7 @@ export function DashboardCard({
       <div className="flex min-h-9 min-w-0 items-center justify-between gap-3">
         <h2 id={id} className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold leading-tight tracking-tight text-[var(--text-primary)]">
           {icon ? <span aria-hidden="true" className="grid shrink-0 place-items-center text-[var(--nx-brand-text,var(--accent-primary))] [&_svg]:size-5 [&_svg]:stroke-[1.75]">{icon}</span> : null}
-          <span className="min-w-0 truncate">{title}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
         </h2>
         {action ? <div className="flex shrink-0 items-center">{action}</div> : null}
       </div>

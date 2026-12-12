@@ -75,6 +75,8 @@ import { GlobalSearch } from "@/components/GlobalSearch";
 import { BrandSignature } from "@/components/BrandSignature";
 import { AppShell } from "@/components/AppShell";
 import { cn } from "@/lib/utils";
+import { ProfileMenu } from "@/components/nexo-ui/ProfileMenu";
+import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { isSafeNotificationRouteHint } from "../../../../../packages/common/src/notification-route";
 import {
   DropdownMenu,
@@ -451,8 +453,6 @@ export function MainLayout({ children }: MainLayoutProps) {
   const desktopSidebarWidth = sidebarLayout.sidebarWidth;
   const isDesktopCollapsedSidebar = sidebarCollapsed && !isMobile;
   const dashboardMobile = isMobile && premiumSkin && location.split(/[?#]/)[0] === "/executive-dashboard";
-  const dashboardFirstName = user?.name?.trim().split(/\s+/)[0] ?? "";
-  const dashboardDisplayName = dashboardFirstName ? dashboardFirstName[0].toLocaleUpperCase("pt-BR") + dashboardFirstName.slice(1) : "";
 
   useEffect(() => {
     if (!isMobile) return;
@@ -793,57 +793,73 @@ export function MainLayout({ children }: MainLayoutProps) {
                       </DropdownMenuContent>
                     </DropdownMenu>
 
+                    {premiumSkin ? (
+                      // V5: avatar circle (34 px, 44 px target) + floating profile panel; never shifts the header.
+                      <ProfileMenu
+                        name={user?.name ?? "Usuário"}
+                        email={user?.email}
+                        photoUrl={null}
+                        onLogout={() => void handleLogout()}
+                        loggingOut={isLoggingOut}
+                        items={[
+                          { key: "profile", label: "Meu perfil", Icon: User, onSelect: () => navigate("/profile") },
+                          ...(canVisitMobileRoute(role, "/settings") ? [{ key: "settings", label: "Configurações", Icon: Settings, onSelect: () => navigate("/settings") }] : []),
+                          { key: "theme", label: "Aparência", Icon: theme === "dark" ? Moon : Sun, value: theme === "dark" ? "Escuro" : "Claro", onSelect: toggleTheme },
+                        ]}
+                      />
+                    ) : (
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className={cn("nexo-topbar-control h-9 px-2.5", dashboardMobile && "nexo-dashboard-icon-control")}
-                          aria-label="Minha conta"
-                        >
-                          {dashboardMobile ? <span className="grid size-9 shrink-0 place-items-center self-center rounded-full bg-[var(--accent-primary)] text-base font-semibold text-[var(--nx-on-brand,#fff)]">{dashboardDisplayName.charAt(0) || "U"}</span> : <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]"><User className="h-4 w-4" /></div>}
-                          <span className="hidden max-w-28 truncate md:block">
-                            {user?.name ?? "Usuário"}
-                          </span>
-                          <ChevronDown className="hidden h-4 w-4 text-[var(--text-muted)] md:block" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52 p-1">
-                        <DropdownMenuLabel className="px-2 py-1.5">
-                          <p className="truncate text-xs font-semibold text-[var(--app-overlay-text)]">
-                            {user?.name ?? "Usuário"}
-                          </p>
-                          <p className="truncate text-[11px] text-[var(--text-muted)]">
-                            {user?.email ?? "Sem e-mail"}
-                          </p>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                          onClick={() => navigate("/profile")}
-                        >
-                          <User className="mr-2 h-4 w-4" /> Perfil
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                          onClick={toggleTheme}
-                        >
-                          {theme === "dark" ? (
-                            <Sun className="mr-2 h-4 w-4" />
-                          ) : (
-                            <Moon className="mr-2 h-4 w-4" />
-                          )}{" "}
-                          Tema
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => void handleLogout()}
-                          disabled={isLoggingOut}
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                        >
-                          <LogOut className="mr-2 h-4 w-4" /> Sair
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="nexo-topbar-control h-9 px-2.5"
+                            aria-label="Minha conta"
+                          >
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]"><User className="h-4 w-4" /></div>
+                            <span className="hidden max-w-28 truncate md:block">
+                              {user?.name ?? "Usuário"}
+                            </span>
+                            <ChevronDown className="hidden h-4 w-4 text-[var(--text-muted)] md:block" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52 p-1">
+                          <DropdownMenuLabel className="px-2 py-1.5">
+                            <p className="truncate text-xs font-semibold text-[var(--app-overlay-text)]">
+                              {user?.name ?? "Usuário"}
+                            </p>
+                            <p className="truncate text-[11px] text-[var(--text-muted)]">
+                              {user?.email ?? "Sem e-mail"}
+                            </p>
+                          </DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                            onClick={() => navigate("/profile")}
+                          >
+                            <User className="mr-2 h-4 w-4" /> Perfil
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                            onClick={toggleTheme}
+                          >
+                            {theme === "dark" ? (
+                              <Sun className="mr-2 h-4 w-4" />
+                            ) : (
+                              <Moon className="mr-2 h-4 w-4" />
+                            )}{" "}
+                            Tema
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => void handleLogout()}
+                            disabled={isLoggingOut}
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                          >
+                            <LogOut className="mr-2 h-4 w-4" /> Sair
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </div>
                 </div>
               </div>

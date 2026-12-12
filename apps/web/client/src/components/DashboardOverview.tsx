@@ -92,7 +92,8 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ?
               <GroupedBars
                 label="Pedidos registrados e expedidos por dia"
-                data={data.daily.map(day => ({ label: day.date.slice(8), values: [day.registeredOrders, day.shippedOrders] }))}
+                data={data.daily.filter(day => day.registeredOrders !== null).map(day => ({ label: day.date.slice(8), values: [day.registeredOrders, day.shippedOrders] }))}
+                detailLabel={label => `Dia ${label}`}
                 series={[{ name: "Registrados", color: "var(--accent-primary)" }, { name: "Expedidos", color: "var(--text-muted)" }]}
               /> : <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-xs text-[var(--text-secondary)]">Nenhum pedido no período.</p>}
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ? <details className="mt-2 text-xs text-[var(--text-secondary)]"><summary className="min-h-11 cursor-pointer py-3">Detalhes por dia</summary>

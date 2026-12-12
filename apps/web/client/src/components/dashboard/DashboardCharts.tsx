@@ -79,32 +79,42 @@ export function Sparkline({ values, color, className }: { values: number[]; colo
   );
 }
 
-/** Responsive area chart with a labelled value axis and sparse period labels. */
+/**
+ * Responsive area chart with a labelled value axis and sparse period labels.
+ * Interactive: pointer (mouse or touch) or arrow keys select a point and show its
+ * label and value; the selection is announced to screen readers.
+ */
 export function AreaTrend({
   points,
   color = "var(--accent-primary)",
   formatValue,
+  formatTooltip,
   label,
   className = "h-40 sm:h-48",
+  showValueAxis = true,
 }: {
-  points: { label: string; value: number }[];
+  points: { label: string; value: number; detail?: string }[];
   color?: string;
   formatValue: (value: number) => string;
+  /** Full text of a selected point (defaults to "label: formatted value"). */
+  formatTooltip?: (point: { label: string; value: number; detail?: string }) => string;
   label: string;
   /** Height classes of the chart box (the SVG fills it). */
   className?: string;
+  showValueAxis?: boolean;
 }) {
   const gradientId = useId().replace(/:/g, "");
   const [box, { width, height }] = useBoxSize({ width: 320, height: 160 });
+  const [active, setActive] = useState<number | null>(null);
   const values = points.map(point => point.value);
   if (!isDrawableSeries(values)) return null;
-  const left = 44;
+  const left = showValueAxis ? 44 : 4;
   const bottom = 22;
-  const top = 8;
+  const top = 10;
   const plotWidth = Math.max(10, width - left - 6);
   const max = Math.max(...values, 0);
   const niceMax = max <= 0 ? 1 : niceCeil(max);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(step => step * niceMax);
+  const ticks = [0, 0.5, 1].map(step => step * niceMax);
   const plotBottom = height - bottom;
   const coords = values.map((value, index) => ({
     x: left + (index * plotWidth) / (values.length - 1),
@@ -112,40 +122,87 @@ export function AreaTrend({
   }));
   const line = smoothPath(coords);
   const labelIndexes = Array.from(new Set([0, Math.round((points.length - 1) / 2), points.length - 1]));
+  const describe = (index: number) => (formatTooltip ? formatTooltip(points[index]) : `${points[index].label}: ${formatValue(points[index].value)}`);
+  const pick = (clientX: number, rect: DOMRect) => {
+    const x = clientX - rect.left;
+    const index = Math.round(((x - left) / plotWidth) * (values.length - 1));
+    setActive(Math.min(values.length - 1, Math.max(0, index)));
+  };
+  const selected = active === null ? null : coords[active];
+  const tooltipLeft = selected ? Math.min(Math.max(selected.x, 70), width - 70) : 0;
   return (
-    <div ref={box} className={"w-full min-w-0 " + className}>
-    <svg role="img" aria-label={label} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block overflow-visible">
-      <defs>
-        <linearGradient id={`area-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.55" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
-        </linearGradient>
-      </defs>
-      {ticks.map(tick => {
-        const y = plotBottom - (tick / niceMax) * (plotBottom - top);
-        return (
-          <g key={tick}>
-            <line x1={left} x2={width - 6} y1={y} y2={y} stroke="var(--border-subtle)" strokeWidth="1" strokeDasharray={tick === 0 ? undefined : "2 4"} vectorEffect="non-scaling-stroke" />
-            <text x={left - 6} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--text-secondary)">{formatValue(tick)}</text>
+    <div ref={box} className={"relative w-full min-w-0 touch-pan-y select-none " + className}>
+      <svg
+        role="group"
+        aria-label={`${label}. Use as setas para consultar cada ponto.`}
+        tabIndex={0}
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="block overflow-visible rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+        onPointerMove={event => pick(event.clientX, event.currentTarget.getBoundingClientRect())}
+        onPointerDown={event => pick(event.clientX, event.currentTarget.getBoundingClientRect())}
+        onPointerLeave={event => { if (event.pointerType === "mouse") setActive(null); }}
+        onBlur={() => setActive(null)}
+        onKeyDown={event => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+          event.preventDefault();
+          setActive(current => {
+            if (event.key === "Home") return 0;
+            if (event.key === "End") return values.length - 1;
+            const start = current ?? values.length - 1;
+            return Math.min(values.length - 1, Math.max(0, start + (event.key === "ArrowRight" ? 1 : -1)));
+          });
+        }}
+      >
+        <defs>
+          <linearGradient id={`area-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.5" />
+            <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        {ticks.map(tick => {
+          const y = plotBottom - (tick / niceMax) * (plotBottom - top);
+          return (
+            <g key={tick}>
+              <line x1={left} x2={width - 6} y1={y} y2={y} stroke="var(--border-subtle)" strokeWidth="1" strokeDasharray={tick === 0 ? undefined : "2 4"} />
+              {showValueAxis ? <text x={left - 6} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--text-secondary)">{formatValue(tick)}</text> : null}
+            </g>
+          );
+        })}
+        <path d={`${line} L${coords[coords.length - 1].x} ${plotBottom} L${left} ${plotBottom} Z`} fill={`url(#area-${gradientId})`} />
+        <path d={line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {selected ? (
+          <g aria-hidden="true">
+            <line x1={selected.x} x2={selected.x} y1={top} y2={plotBottom} stroke={color} strokeOpacity="0.45" strokeDasharray="3 3" />
+            <circle cx={selected.x} cy={selected.y} r="5" fill={color} stroke="var(--surface-primary)" strokeWidth="2" />
           </g>
-        );
-      })}
-      <path d={`${line} L${coords[coords.length - 1].x} ${plotBottom} L${left} ${plotBottom} Z`} fill={`url(#area-${gradientId})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={coords[coords.length - 1].x} cy={coords[coords.length - 1].y} r="3.5" fill={color} stroke="var(--surface-primary)" strokeWidth="1.5" />
-      {labelIndexes.map((index, position) => (
-        <text
-          key={index}
-          x={coords[index].x}
-          y={height - 6}
-          fontSize="10"
-          fill="var(--text-secondary)"
-          textAnchor={position === 0 ? "start" : position === labelIndexes.length - 1 ? "end" : "middle"}
+        ) : (
+          <circle cx={coords[coords.length - 1].x} cy={coords[coords.length - 1].y} r="4" fill={color} stroke="var(--surface-primary)" strokeWidth="1.5" />
+        )}
+        {labelIndexes.map((index, position) => (
+          <text
+            key={index}
+            x={coords[index].x}
+            y={height - 6}
+            fontSize="10"
+            fill="var(--text-secondary)"
+            textAnchor={position === 0 ? "start" : position === labelIndexes.length - 1 ? "end" : "middle"}
+          >
+            {points[index].label}
+          </text>
+        ))}
+      </svg>
+      {selected && active !== null ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg"
+          style={{ left: tooltipLeft }}
         >
-          {points[index].label}
-        </text>
-      ))}
-    </svg>
+          {describe(active)}
+        </div>
+      ) : null}
+      <p aria-live="polite" className="sr-only">{active !== null ? describe(active) : ""}</p>
     </div>
   );
 }
@@ -155,12 +212,16 @@ export function GroupedBars({
   data,
   series,
   label,
+  detailLabel,
 }: {
   data: { label: string; values: (number | null)[] }[];
   series: { name: string; color: string }[];
   label: string;
+  /** Long form of a category label for the selection line ("06" → "06/12"). */
+  detailLabel?: (label: string) => string;
 }) {
   const [box, { width, height }] = useBoxSize({ width: 320, height: 160 });
+  const [active, setActive] = useState<number | null>(null);
   const left = 30;
   const bottom = 22;
   const top = 6;
@@ -176,7 +237,29 @@ export function GroupedBars({
   return (
     <div className="min-w-0">
       <div ref={box} className="h-40 w-full min-w-0 sm:h-48">
-      <svg role="img" aria-label={label} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
+      <svg
+        role="group"
+        aria-label={`${label}. Toque em uma coluna ou use as setas para ver os valores.`}
+        tabIndex={0}
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="block touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+        onPointerDown={event => {
+          const index = Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left - left) / band);
+          if (index >= 0 && index < data.length) setActive(index);
+        }}
+        onPointerMove={event => {
+          if (event.pointerType !== "mouse") return;
+          const index = Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left - left) / band);
+          if (index >= 0 && index < data.length) setActive(index);
+        }}
+        onKeyDown={event => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          setActive(current => Math.min(data.length - 1, Math.max(0, (current ?? data.length - 1) + (event.key === "ArrowRight" ? 1 : -1))));
+        }}
+      >
         {ticks.map(tick => {
           const y = plotBottom - (tick / niceMax) * (plotBottom - top);
           return (
@@ -190,7 +273,8 @@ export function GroupedBars({
           const groupWidth = barWidth * series.length + (series.length - 1) * 1.5;
           const start = left + index * band + (band - groupWidth) / 2;
           return (
-            <g key={item.label + index}>
+            <g key={item.label + index} opacity={active === null || active === index ? 1 : 0.45}>
+              {active === index ? <rect x={left + index * band} y={top} width={band} height={plotBottom - top} rx="3" fill="var(--text-primary)" opacity="0.06" /> : null}
               {item.values.map((value, seriesIndex) => {
                 if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
                 const h = (value / niceMax) * (plotBottom - top);
@@ -207,6 +291,9 @@ export function GroupedBars({
           <li key={item.name} className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: item.color }} />{item.name}</li>
         ))}
       </ul>
+      <p aria-live="polite" className="mt-1.5 min-h-5 text-xs font-medium text-[var(--text-primary)]">
+        {active !== null ? `${detailLabel ? detailLabel(data[active].label) : data[active].label}: ${series.map((item, i) => `${item.name} ${data[active].values[i] ?? "—"}`).join(" · ")}` : ""}
+      </p>
     </div>
   );
 }

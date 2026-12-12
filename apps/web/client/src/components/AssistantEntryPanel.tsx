@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowRight, ArrowUp, Bot, CalendarDays, ChartNoAxesCombined, MessageSquare, Package, Wallet, Wrench } from "lucide-react";
+import { Bot, CalendarDays, ChartNoAxesCombined, MessageSquare, Package, Wallet, Wrench } from "lucide-react";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
 import { commercialRouteAccess } from "@/lib/commercial-route-access";
@@ -14,12 +15,12 @@ const consultationTopics = [
 ] as const;
 
 /**
- * Entry point for planned assistants, not an AI client or workflow executor.
- * The Luma composer is drawn as in the approved design but is not a text field:
- * the chat is not available yet, so it is labelled "Chat em preparação" and the
- * real consultation shortcuts sit right below it.
+ * Luma — entry point for the planned assistant, not an AI client or workflow executor.
+ * The chat is not available yet: the card says so and shows no input or send control,
+ * only the real consultation shortcuts. On wide screens it can also host the dashboard's
+ * quick actions (passed in by the caller). Nexo Agente stays reachable as a discreet link.
  */
-export function AssistantEntryPanel({ role }: { role: Role }) {
+export function AssistantEntryPanel({ role, actions }: { role: Role; actions?: ReactNode }) {
   const entitlements = useCommercialEntitlements();
   const canOpen = (route: string) =>
     canVisitMobileRoute(role, route) && commercialRouteAccess(route, entitlements).kind === "allow";
@@ -27,48 +28,46 @@ export function AssistantEntryPanel({ role }: { role: Role }) {
   const canOpenWhatsApp = canOpen("/whatsapp");
 
   return (
-    <div className="grid min-w-0 gap-3">
-      <section aria-labelledby="luma-entry-title" className="nexo-dash-luma min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Bot className="size-7 stroke-[1.6]" /></span>
-          <h3 id="luma-entry-title" className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Luma</h3>
-          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--nx-brand-text,var(--accent-primary))]">Assistente Nexo</span>
+    <section aria-labelledby="luma-entry-title" className="nexo-dash-luma relative isolate min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 sm:p-5">
+      <svg aria-hidden="true" viewBox="0 0 200 100" preserveAspectRatio="none" className="pointer-events-none absolute right-0 top-0 -z-10 h-36 w-1/2" fill="none">
+        <path d="M0 95 C70 90 120 60 200 8" stroke="var(--accent-primary)" strokeOpacity="0.45" strokeWidth="1.4" />
+        <path d="M40 100 C110 92 160 62 200 40" stroke="var(--accent-primary)" strokeOpacity="0.25" strokeWidth="1.2" />
+      </svg>
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--accent-primary)_20%,transparent)] text-[var(--nx-brand-text,var(--accent-primary))] ring-1 ring-[color-mix(in_srgb,var(--accent-primary)_35%,transparent)]"><Bot className="size-7 stroke-[1.6]" /></span>
+        <div className="min-w-0">
+          <h3 id="luma-entry-title" className="text-xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">Luma</h3>
+          <p className="text-sm text-[var(--text-secondary)]">Assistente Nexo</p>
         </div>
-        <h4 className="mt-3 text-xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">O que vamos resolver hoje?</h4>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">Explore os dados da sua operação.</p>
-        <div className="mt-3 flex min-w-0 items-center gap-2" aria-describedby="luma-chat-status">
-          <div aria-hidden="true" className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3.5 text-[15px] text-[var(--text-muted)]">Pergunte à Luma…</div>
-          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--accent-primary)] text-[var(--nx-on-brand,#fff)] opacity-50"><ArrowUp className="size-5" /></span>
-        </div>
-        <p id="luma-chat-status" className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-muted)]"><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--warning)]" />Chat em preparação. Use as consultas abaixo.</p>
-        {topics.length ? (
-          <ul aria-label="Consultas disponíveis" className="mt-3 flex min-w-0 flex-wrap gap-2">
-            {topics.map(({ title, route, Icon }) => (
-              <li key={route} className="min-w-0">
-                <Link href={route} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--nx-line-strong,var(--border-subtle))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
-                  <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
-                  <span className="min-w-0 truncate">{title}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="mt-3 text-sm text-[var(--text-muted)]">Nenhum atalho de consulta disponível para o seu acesso.</p>}
-      </section>
-      <section aria-labelledby="agent-entry-title" className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-elevated)] text-[var(--text-secondary)]"><MessageSquare className="size-5 stroke-[1.6]" /></span>
-          <div className="min-w-0 flex-1">
-            <h3 id="agent-entry-title" className="text-base font-semibold text-[var(--text-primary)]">Nexo Agente</h3>
-            <p className="text-xs text-[var(--text-secondary)]">Comandos em preparação · Ações assistidas no WhatsApp, conforme permissões e aprovações.</p>
-          </div>
-        </div>
+      </div>
+      <h4 className="mt-3 text-lg font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-xl">O que vamos resolver hoje?</h4>
+      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--warning)]" />Chat em preparação: a Luma ainda não responde perguntas.
+      </p>
+      {actions ? <div className="mt-4 hidden lg:block">{actions}</div> : null}
+      {topics.length ? (
+        <ul aria-label="Consultas disponíveis" className={`-mx-4 mt-3 flex min-w-0 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 ${actions ? "lg:hidden" : ""}`}>
+          {topics.map(({ title, route, Icon }) => (
+            <li key={route} className="shrink-0 snap-start">
+              <Link href={route} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--nx-line-strong,var(--border-subtle))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+                <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
+                <span className="min-w-0 truncate">{title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
+        <MessageSquare aria-hidden="true" className="size-3.5 shrink-0" />
+        <span id="agent-entry-title" className="font-medium text-[var(--text-secondary)]">Nexo Agente</span>
+        <span>· Comandos em preparação</span>
         {canOpenWhatsApp ? (
-          <div className="mt-3 [&>a]:block [&>a]:rounded-xl [&>a:focus-visible]:outline-2 [&>a:focus-visible]:outline-[var(--ring)]">
-            <Link href="/whatsapp"><span className="flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-sm font-medium text-[var(--text-primary)]"><span className="min-w-0 flex-1">Abrir workspace do WhatsApp</span><ArrowRight aria-hidden="true" className="size-4 shrink-0" /></span></Link>
-          </div>
-        ) : <p className="mt-3 text-sm text-[var(--text-muted)]">Workspace indisponível para o seu acesso.</p>}
-        <p className="mt-2 text-[11px] text-[var(--text-muted)]">Este painel não envia mensagens, não executa ações e não consulta um provedor de IA.</p>
-      </section>
-    </div>
+          <span className="[&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:font-medium [&>a]:text-[var(--nx-brand-text,var(--accent-primary))] [&>a]:underline-offset-4 hover:[&>a]:underline">
+            <Link href="/whatsapp">Abrir WhatsApp</Link>
+          </span>
+        ) : null}
+        <span className="sr-only">Este painel não envia mensagens, não executa ações e não consulta um provedor de IA.</span>
+      </div>
+    </section>
   );
 }

@@ -133,29 +133,33 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('href="/service-orders?action=create"');
   });
 
-  it("keeps the legacy metric hierarchy and composes the Dashboard Original in the Premium skin", () => {
-    const home = readFileSync("client/src/components/MobileHome.tsx", "utf8");
+  it("keeps the legacy metric hierarchy and composes the Dashboard Original V5 command center in the Premium skin", () => {
+    const center = readFileSync("client/src/components/dashboard/DashboardCommandCenter.tsx", "utf8");
     expect(source).toContain("const premiumSkin = isPremiumSkinEnabled()");
     expect(source).toContain("if (!premiumSkin) return legacyLayout;");
     expect(source).toContain("<NexoExecutiveMetric");
     expect(source).toContain("<MobileHome");
+    expect(source).toContain("<DashboardCommandCenter");
     expect(source).toContain('data-dashboard="original"');
-    expect(source).toContain('variant="card"');
     expect(source).toContain("canVisitMobileRoute(role, \"/pos\")");
     expect(source).toContain("canVisitMobileRoute(role, \"/inventory\")");
-    expect(home).toContain("Sua operação em um só lugar");
-    expect(home).toContain("nexo-dashboard-greeting");
-    expect(home).toContain("{item.value}</strong>");
+    expect(center).toContain("em um só lugar");
+    expect(center).toContain("nexo-dashboard-greeting");
+    expect(center).toContain("<IndicatorWindow");
+    expect(center).toContain("<QuickActionWindows");
   });
 
-  it("feeds the Dashboard Original indicators only from official reads, gated by role and module", () => {
+  it("feeds the V5 indicators only from official reads, gated by role and module", () => {
     expect(source).toContain('const canReadGrowth = premiumSkin && isAuthenticated && role === "ADMIN" && allowedRoute("/customers")');
     expect(source).toContain("trpc.dashboard.customerGrowth.useQuery(undefined, { enabled: canReadGrowth, retry: false })");
+    expect(source).toContain("trpc.dashboard.kpiComparison.useQuery(undefined, { enabled: premiumSkin && isAuthenticated, retry: false })");
     expect(source).toContain('trpc.dashboard.history.useQuery({ days: "30" }, { enabled: canReadReceiptsSeries, retry: false })');
     expect(source).toContain('receiptsHistory.data.every(point => point.receivedCents !== null)');
-    expect(source).toContain('readNullableNumber(metrics, "overdueServiceOrders")');
+    expect(source).toContain("today: salesSnapshot.isError ? undefined : salesSnapshot.data?.today");
     expect(source).toContain("financialAuthorityNotice(metrics.financialAuthority)");
+    expect(source).toContain('performanceEnabled={isAuthenticated && allowedRoute("/finances")}');
     expect(source).not.toMatch(/series: \[\d/);
+    expect(source).not.toMatch(/changePct: \d/);
   });
 
   it("keeps the official operational assessment for the empty state", () => {
