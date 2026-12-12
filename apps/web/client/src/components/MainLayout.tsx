@@ -804,7 +804,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                         items={[
                           { key: "profile", label: "Meu perfil", Icon: User, onSelect: () => navigate("/profile") },
                           ...(canVisitMobileRoute(role, "/settings") ? [{ key: "settings", label: "Configurações", Icon: Settings, onSelect: () => navigate("/settings") }] : []),
-                          { key: "theme", label: "Aparência", Icon: theme === "dark" ? Moon : Sun, value: theme === "dark" ? "Escuro" : "Claro", onSelect: toggleTheme },
+                          { key: "theme", label: "Aparência", Icon: theme === "dark" ? Moon : Sun, value: theme === "dark" ? "Escuro" : "Claro", onSelect: () => toggleTheme?.() },
                         ]}
                       />
                     ) : (
