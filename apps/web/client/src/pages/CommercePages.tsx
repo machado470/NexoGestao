@@ -355,8 +355,11 @@ export function InventoryPage() {
   const metricOrigin = useRef<HTMLElement | null>(null);
   const restoreFocus = (event: Event, origin: HTMLElement | null) => {
     event.preventDefault();
-    if (origin?.isConnected) origin.focus({ preventScroll: true });
-    else document.getElementById("inventory-products-tab")?.focus({ preventScroll: true });
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("inventory-products-tab")?.focus({ preventScroll: true });
   };
   const [hiddenColumns, setHiddenColumns] = useState(readHiddenCatalogColumns);
   const showsColumn = (column: CatalogColumn) => !hiddenColumns.includes(column);
