@@ -14,6 +14,8 @@ import {
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
@@ -119,7 +121,9 @@ export default function AppointmentsPage() {
   const routeCustomerId = params.get("customerId");
   const routeAppointmentId = params.get("appointmentId") ?? params.get("id");
   const routeAction = params.get("action");
-  const mobile = useMobileDetailNavigation(routeAppointmentId);
+  const mobile = useMobileDetailNavigation(premiumSkin ? null : routeAppointmentId);
+  const [premiumDetailOpen, setPremiumDetailOpen] = useState(Boolean(routeAppointmentId));
+  useEffect(() => { if (premiumSkin && routeAppointmentId) setPremiumDetailOpen(true); }, [premiumSkin, routeAppointmentId]);
 
   const [queryText, setQueryText] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -128,6 +132,11 @@ export default function AppointmentsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(
     routeAppointmentId
   );
+  const openAppointmentDetail = (id: string) => {
+    setSelectedId(id);
+    if (premiumSkin) setPremiumDetailOpen(true);
+    else mobile.open();
+  };
   const [page, setPage] = useState(1);
   const [openModal, setOpenModal] = useState(false);
   useCreateFromRoute("appointments:create", setOpenModal);
@@ -161,6 +170,18 @@ export default function AppointmentsPage() {
     appointmentListInput,
     { enabled: isAuthenticated, ...transientReadOptions }
   );
+  // Counts use the official paginated total for the organization-local day.
+  const today = localeReady ? toLocalDateTimeInput(new Date(), timezone).slice(0, 10) : "";
+  const todayRange = today ? organizationDayRange(today, timezone) : undefined;
+  const todayScope = { page: 1, limit: 1, from: todayRange?.from, to: todayRange?.to,
+    ...(routeCustomerId ? { customerId: routeCustomerId } : {}),
+    ...(routeAppointmentId ? { id: routeAppointmentId } : {}),
+  };
+  const countOptions = { ...transientReadOptions, enabled: premiumSkin && isAuthenticated && localeReady && Boolean(todayRange) };
+  const todayTotal = trpc.appointments.page.useQuery(todayScope, countOptions);
+  const todayConfirmed = trpc.appointments.page.useQuery({ ...todayScope, status: "CONFIRMED" }, countOptions);
+  const todayScheduled = trpc.appointments.page.useQuery({ ...todayScope, status: "SCHEDULED" }, countOptions);
+  const todayDone = trpc.appointments.page.useQuery({ ...todayScope, status: "DONE" }, countOptions);
   const customersQuery = trpc.customers.list.useQuery(undefined, {
     enabled: isAuthenticated,
     ...transientReadOptions,
@@ -541,12 +562,152 @@ export default function AppointmentsPage() {
     ).length,
   };
 
+  const detailContent = (
+    <>
+      {!selected ? (
+              <AppPageEmptyState
+                title="Nenhum agendamento em foco"
+                description="Abra um item para consultar contexto, execução relacionada e evidências."
+              />
+            ) : (
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+                <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                    <h3 className="min-w-0 break-words font-semibold text-[var(--text-primary)]">
+                      {selected.customerName}
+                    </h3>
+                    <AppStatusBadge
+                      {...statusPresentation(selected.item.status)}
+                    />
+                  </div>
+                  <dl className="mt-3 grid min-w-0 gap-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[var(--text-muted)]">Data e hora</dt>
+                      <dd className="break-words text-[var(--text-primary)]">
+                        {formatDateTime(selected.item.startsAt)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[var(--text-muted)]">Duração</dt>
+                      <dd className="text-[var(--text-primary)]">
+                        {durationLabel(
+                          selected.item.startsAt,
+                          selected.item.endsAt
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[var(--text-muted)]">Responsável</dt>
+                      <dd className="break-words text-[var(--text-primary)]">
+                        {selected.responsibleName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[var(--text-muted)]">
+                        Execução relacionada
+                      </dt>
+                      <dd className="break-words text-[var(--text-primary)]">
+                        {serviceOrdersQuery.isError
+                          ? "Vínculo indisponível"
+                          : selected.order?.id
+                            ? String(selected.order.title ?? "O.S. vinculada")
+                            : "Nenhuma O.S. vinculada"}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[var(--text-muted)]">
+                        Contexto / observação
+                      </dt>
+                      <dd className="break-words whitespace-pre-wrap text-[var(--text-primary)]">
+                        {selected.item.notes ||
+                          selected.item.title ||
+                          "Não informado"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={!canEditAppointment}
+                      onClick={() => {
+                        setEditing(selected.item);
+                        setOpenModal(true);
+                      }}
+                    >
+                      Editar/Remarcar
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        navigate(`/customers?customerId=${selected.customerId}`)
+                      }
+                      disabled={!selected.customerId}
+                    >
+                      Abrir cliente
+                    </Button>
+                  </div>
+                </div>
+                <ResponsiveDetails title="Histórico do agendamento">
+                <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
+                  <h3 className="font-semibold text-[var(--text-primary)]">
+                    Evidências oficiais
+                  </h3>
+                  {timelineQuery.isLoading ? (
+                    <AppPageLoadingState description="Carregando evidências..." />
+                  ) : timelineQuery.isError ? (
+                    <AppPageErrorState
+                      description="Evidências indisponíveis; os fatos do agendamento permanecem visíveis."
+                      actionLabel="Tentar novamente"
+                      onAction={() => void timelineQuery.refetch()}
+                    />
+                  ) : timeline.length === 0 ? (
+                    <AppPageEmptyState
+                      title="Sem evidências"
+                      description="Nenhuma evidência oficial foi retornada para este cliente."
+                    />
+                  ) : (
+                    <ul className="mt-3 grid min-w-0 gap-2">
+                      {timeline.slice(0, 5).map((event, index) => (
+                        <li
+                          key={String(event.id ?? index)}
+                          className="min-w-0 break-words border-l-2 border-[var(--border-subtle)] pl-3 text-sm text-[var(--text-secondary)]"
+                        >
+                          {String(
+                            event.description ??
+                              event.summary ??
+                              event.action ??
+                              "Evento registrado"
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </ResponsiveDetails>
+              </div>
+            )}
+    </>
+  );
+
   return (
-    <AppPageShell ref={mobile.anchorRef} className="operational-mobile-page mobile-module-page">
+    <AppPageShell ref={mobile.anchorRef} data-agenda={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page", premiumSkin && "nexo-dash min-w-0 gap-3")}>
       <MobileDetailBack visible={mobile.isOpen} onBack={mobile.back} label="Voltar aos agendamentos" />
       <MobileDetailState visible={mobile.isOpen && !selected} loading={appointmentsQuery.isLoading} failed={appointmentsQuery.isError} onRetry={() => void appointmentsQuery.refetch()} />
       <div data-testid="appointments-operational-page" className="contents">
         <div className={`${mobile.listClass} space-y-3`}>
+        {premiumSkin ? (
+          <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-4 sm:px-5">
+            <svg aria-hidden="true" viewBox="0 0 200 120" preserveAspectRatio="none" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[45%]" fill="none">
+              <path d="M60 120 C120 110 150 80 200 20" stroke="var(--accent-primary)" strokeOpacity="0.35" strokeWidth="1.2" />
+              <path d="M100 120 C150 105 175 80 200 55" stroke="var(--accent-primary)" strokeOpacity="0.22" strokeWidth="1.2" />
+            </svg>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><CalendarDays className="size-5" /></span>
+              <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Agenda</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Atendimentos, horários e responsáveis.</p></div>
+              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-gradient flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-[var(--nx-on-brand,#fff)] sm:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
+            </div>
+          </section>
+        ) : <>
         <MobileModuleHeader title="Agenda" description="Atendimentos, horários e responsáveis."
           context={appointmentsQuery.isSuccess ? `${appointments.length} ${appointments.length === 1 ? "agendamento" : "agendamentos"} nesta página` : undefined}
           primaryAction={canCreateAppointment ? <Button className="min-h-11" data-create-focus="appointment" onClick={event => {createTriggerRef.current = event.currentTarget;setEditing(null);setOpenModal(true);}}>Novo agendamento</Button> : undefined}
@@ -584,10 +745,24 @@ export default function AppointmentsPage() {
           }
         />
         </div>
-
+        </>}
         </div>
         <div className="grid min-w-0 gap-4">
-          {appointmentsQuery.isSuccess ? (
+          {premiumSkin ? (
+            <section aria-label="Indicadores de hoje" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+              {([
+                { label: "Agendamentos de hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
+                { label: "Confirmados", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
+                { label: "Aguardando confirmação", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
+                { label: "Concluídos", query: todayDone, status: "DONE", tone: "blue", icon: <CheckCircle2 /> },
+              ] as const).map(metric => (
+                <MetricCard key={metric.status} label={metric.label} icon={metric.icon} tone={metric.tone}
+                  value={metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total)}
+                  note={routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}
+                  onOpen={() => { if (!todayRange) return; setDateFilter(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }} />
+              ))}
+            </section>
+          ) : appointmentsQuery.isSuccess ? (
             <AppSectionBlock
               className={`${mobile.listClass} mobile-flat-section mobile-summary [&>div:first-child]:hidden md:[&>div:first-child]:flex`}
               title="Contexto da agenda"
@@ -833,7 +1008,7 @@ export default function AppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => { setSelectedId(row.id); mobile.open(); }}
+                              onClick={() => openAppointmentDetail(row.id)}
                             >
                               Abrir detalhe
                             </Button>
@@ -842,7 +1017,7 @@ export default function AppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => { setSelectedId(row.id); mobile.open(); }}
+                              onClick={() => openAppointmentDetail(row.id)}
                             >
                               Abrir
                             </Button>
@@ -923,134 +1098,13 @@ export default function AppointmentsPage() {
             )}
           </AppSectionBlock>
 
-          {filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
+          {!premiumSkin && filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
             className={`${mobile.detailClass} mobile-flat-section`}
             title="Detalhe e evidências"
             subtitle="Fatos do agendamento em foco e histórico oficial relacionado."
             compact
           >
-            {!selected ? (
-              <AppPageEmptyState
-                title="Nenhum agendamento em foco"
-                description="Abra um item para consultar contexto, execução relacionada e evidências."
-              />
-            ) : (
-              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-                <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <h3 className="min-w-0 break-words font-semibold text-[var(--text-primary)]">
-                      {selected.customerName}
-                    </h3>
-                    <AppStatusBadge
-                      {...statusPresentation(selected.item.status)}
-                    />
-                  </div>
-                  <dl className="mt-3 grid min-w-0 gap-3 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="text-[var(--text-muted)]">Data e hora</dt>
-                      <dd className="break-words text-[var(--text-primary)]">
-                        {formatDateTime(selected.item.startsAt)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-muted)]">Duração</dt>
-                      <dd className="text-[var(--text-primary)]">
-                        {durationLabel(
-                          selected.item.startsAt,
-                          selected.item.endsAt
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-muted)]">Responsável</dt>
-                      <dd className="break-words text-[var(--text-primary)]">
-                        {selected.responsibleName}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-muted)]">
-                        Execução relacionada
-                      </dt>
-                      <dd className="break-words text-[var(--text-primary)]">
-                        {serviceOrdersQuery.isError
-                          ? "Vínculo indisponível"
-                          : selected.order?.id
-                            ? String(selected.order.title ?? "O.S. vinculada")
-                            : "Nenhuma O.S. vinculada"}
-                      </dd>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <dt className="text-[var(--text-muted)]">
-                        Contexto / observação
-                      </dt>
-                      <dd className="break-words whitespace-pre-wrap text-[var(--text-primary)]">
-                        {selected.item.notes ||
-                          selected.item.title ||
-                          "Não informado"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      disabled={!canEditAppointment}
-                      onClick={() => {
-                        setEditing(selected.item);
-                        setOpenModal(true);
-                      }}
-                    >
-                      Editar/Remarcar
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        navigate(`/customers?customerId=${selected.customerId}`)
-                      }
-                      disabled={!selected.customerId}
-                    >
-                      Abrir cliente
-                    </Button>
-                  </div>
-                </div>
-                <ResponsiveDetails title="Histórico do agendamento">
-                <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
-                  <h3 className="font-semibold text-[var(--text-primary)]">
-                    Evidências oficiais
-                  </h3>
-                  {timelineQuery.isLoading ? (
-                    <AppPageLoadingState description="Carregando evidências..." />
-                  ) : timelineQuery.isError ? (
-                    <AppPageErrorState
-                      description="Evidências indisponíveis; os fatos do agendamento permanecem visíveis."
-                      actionLabel="Tentar novamente"
-                      onAction={() => void timelineQuery.refetch()}
-                    />
-                  ) : timeline.length === 0 ? (
-                    <AppPageEmptyState
-                      title="Sem evidências"
-                      description="Nenhuma evidência oficial foi retornada para este cliente."
-                    />
-                  ) : (
-                    <ul className="mt-3 grid min-w-0 gap-2">
-                      {timeline.slice(0, 5).map((event, index) => (
-                        <li
-                          key={String(event.id ?? index)}
-                          className="min-w-0 break-words border-l-2 border-[var(--border-subtle)] pl-3 text-sm text-[var(--text-secondary)]"
-                        >
-                          {String(
-                            event.description ??
-                              event.summary ??
-                              event.action ??
-                              "Evento registrado"
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </ResponsiveDetails>
-              </div>
-            )}
+            {detailContent}
           </AppSectionBlock>) : null}
 
           <nav
@@ -1070,6 +1124,19 @@ export default function AppointmentsPage() {
           </nav>
         </div>
 
+        {premiumSkin && (
+          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing} onOpenChange={setPremiumDetailOpen} title="Detalhes do agendamento" description="Fatos, ações e histórico oficial do cliente" icon={<CalendarDays />} size="lg">
+            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : detailContent}
+            {selected && (
+              <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
+                {canEditAppointment && selected.id && selected.status === "SCHEDULED" && <Button disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CONFIRMED")}>Confirmar</Button>}
+                {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CANCELED")}>Cancelar</Button>}
+                {canEditAppointment && selected.item.seriesId && selected.item.updatedAt && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="col-span-2 h-auto whitespace-normal py-2" onClick={() => setCancelFollowing(selected.item)}>Cancelar esta e as próximas visitas</Button>}
+                {!serviceOrdersQuery.isError && selected.id && (selected.order?.id || canCreateOrder) && <Button variant="outline" className="col-span-2" onClick={() => selected.order?.id ? navigate(`/service-orders?customerId=${selected.customerId}&appointmentId=${selected.id}`) : setOpenServiceOrderModal(true)}>{selected.order?.id ? "Abrir O.S." : "Criar O.S."}</Button>}
+              </div>
+            )}
+          </DetailModal>
+        )}
         <FormModal
           returnFocusRef={editing ? undefined : createTriggerRef}
           returnFocusFallback={editing ? undefined : '[data-create-focus="appointment"]'}
