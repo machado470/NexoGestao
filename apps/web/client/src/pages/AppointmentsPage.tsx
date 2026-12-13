@@ -17,7 +17,7 @@ import {
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
-import { AgendaDateStrip } from "@/components/appointments/AgendaDateStrip";
+import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
@@ -129,6 +129,9 @@ export default function AppointmentsPage() {
 
   const [queryText, setQueryText] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [agendaView, setAgendaView] = useState<AgendaView>("day");
+  const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
+  const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
   const [statusFilter, setStatusFilter] = useState("all");
   const [responsibleFilter, setResponsibleFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -160,14 +163,14 @@ export default function AppointmentsPage() {
       limit: pageSize,
       search: debouncedSearch || undefined,
       status: statusFilter === 'all' ? undefined : statusFilter as 'SCHEDULED' | 'CONFIRMED' | 'CANCELED' | 'DONE' | 'NO_SHOW',
-      from: dateFilter ? organizationDayRange(dateFilter, timezone)?.from : undefined,
-      to: dateFilter ? organizationDayRange(dateFilter, timezone)?.to : undefined,
+      from: selectedPeriod?.from,
+      to: selectedPeriod?.to,
       ...(responsibleFilter === "all"
         ? {}
         : { assignedToPersonId: responsibleFilter }),
       ...(routeCustomerId ? { customerId: routeCustomerId } : {}),
     }),
-    [responsibleFilter, routeCustomerId, routeAppointmentId, page, debouncedSearch, statusFilter, dateFilter, timezone]
+    [responsibleFilter, routeCustomerId, routeAppointmentId, page, debouncedSearch, statusFilter, selectedPeriod?.from, selectedPeriod?.to]
   );
   const appointmentsQuery = trpc.appointments.page.useQuery(
     appointmentListInput,
@@ -272,8 +275,10 @@ export default function AppointmentsPage() {
     const search = queryText.trim().toLocaleLowerCase("pt-BR");
     return rows.filter(row => {
       if (routeCustomerId && row.customerId !== routeCustomerId) return false;
-      if (dateFilter && dateValue(row.item.startsAt) !== dateFilter)
-        return false;
+      if (dateFilter) {
+        const day = dateValue(row.item.startsAt);
+        if (!selectedPeriod || day < selectedPeriod.firstDay || day > selectedPeriod.lastDay) return false;
+      }
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
       if (
         search &&
@@ -284,13 +289,13 @@ export default function AppointmentsPage() {
         return false;
       return true;
     });
-  }, [dateFilter, queryText, routeCustomerId, rows, statusFilter, timezone]);
+  }, [dateFilter, selectedPeriod?.firstDay, selectedPeriod?.lastDay, queryText, routeCustomerId, rows, statusFilter, timezone]);
   const paginatedRows = filteredRows;
   const selected = filteredRows.find(row => row.id === selectedId) ?? null;
 
   useEffect(
     () => setPage(1),
-    [dateFilter, queryText, responsibleFilter, statusFilter]
+    [dateFilter, agendaView, queryText, responsibleFilter, statusFilter]
   );
   useEffect(() => {
     if (routeAppointmentId) setSelectedId(routeAppointmentId);
@@ -764,7 +769,7 @@ export default function AppointmentsPage() {
                 <MetricCard key={metric.status} label={metric.label} icon={metric.icon} tone={metric.tone}
                   value={metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total)}
                   note={routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}
-                  onOpen={() => { if (!todayRange) return; setDateFilter(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }} />
+                  onOpen={() => { if (!todayRange) return; selectAgendaDay(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }} />
               ))}
             </section>
           ) : appointmentsQuery.isSuccess ? (
@@ -796,8 +801,10 @@ export default function AppointmentsPage() {
           ) : null}
 
           {premiumSkin && (
-            <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone}
-              onSelect={day => { setDateFilter(day); setPage(1); }}
+            <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone} view={agendaView}
+              onView={view => { setAgendaView(view); setDateFilter(dateFilter || today); setPage(1); }}
+              onSelect={selectAgendaDay}
+              onMove={day => { setDateFilter(day); setPage(1); }}
               onCalendar={() => navigate(dateFilter ? `/calendar?date=${encodeURIComponent(dateFilter)}` : "/calendar")} />
           )}
           <AppSectionBlock
@@ -836,7 +843,7 @@ export default function AppointmentsPage() {
                     aria-label="Filtrar por data"
                     type="date"
                     value={dateFilter}
-                    onChange={event => setDateFilter(event.target.value)}
+                    onChange={event => selectAgendaDay(event.target.value)}
                   />
                 </div>
                 <div className="min-w-0 flex-1 basis-40 sm:max-w-52">
@@ -897,7 +904,7 @@ export default function AppointmentsPage() {
                     className="self-end"
                     onClick={() => {
                       setQueryText("");
-                      setDateFilter("");
+                      setAgendaView("day"); setDateFilter("");
                       setStatusFilter("all");
                       setResponsibleFilter("all");
                     }}
@@ -920,7 +927,7 @@ export default function AppointmentsPage() {
           <AppSectionBlock
             className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
             title="Agenda operacional"
-            subtitle="Horário, cliente, serviço, responsável e execução em uma única leitura."
+            subtitle={premiumSkin && selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
             compact
           >
             {serviceOrdersQuery.isError ? (
@@ -959,7 +966,7 @@ export default function AppointmentsPage() {
               <AppPageEmptyState
                 title="Nenhum resultado para os filtros"
                 description="Limpe os filtros para ver a agenda."
-                action={<Button variant="outline" onClick={() => { setQueryText(""); setDateFilter(""); setStatusFilter("all"); setResponsibleFilter("all"); setPage(1); }}>Limpar filtros</Button>}
+                action={<Button variant="outline" onClick={() => { setQueryText(""); setAgendaView("day"); setDateFilter(""); setStatusFilter("all"); setResponsibleFilter("all"); setPage(1); }}>Limpar filtros</Button>}
               />
             ) : (
               <>
