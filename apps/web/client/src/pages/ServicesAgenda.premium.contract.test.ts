@@ -22,7 +22,7 @@ describe("Premium service workspace", () => {
   it("uses the factual agenda counts and preserves mobile and linked-order behavior", () => {
     expect(agenda).toContain('premiumSkin ? "Nesta página" : "Total no escopo"');
     expect(agenda).toContain("Registros carregados na página");
-    expect(agenda).toContain("2xl:grid-cols-[minmax(130px,160px)");
+    expect(agenda).toContain("agenda-workspace");
     expect(agenda).toContain("useMobileDetailNavigation");
     expect(agenda).toContain("organizationDayRange");
     expect(agenda).toContain("<CreateServiceOrderModal");
@@ -33,12 +33,19 @@ describe("Premium service workspace", () => {
     expect(rowStart).toBeGreaterThan(-1);
     const rowClass = agenda.slice(rowStart, agenda.indexOf("\n", rowStart));
     expect(rowClass).toContain("grid-cols-1 gap-2");
-    expect(rowClass).toContain("md:grid-cols-2");
+    expect(rowClass).toContain("agenda-appointment-card");
     expect(rowClass).not.toContain("grid-cols-[minmax(0,1fr)_auto]");
-    expect(rowClass).toContain("2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto]");
     expect(rowClass).toContain('lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto]');
-    expect(agenda).toContain('premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block"');
-    expect(agenda).toContain('premiumSkin ? "2xl:justify-end" : "lg:justify-end"');
+    expect(agenda).toContain("agenda-appointment-time flex min-w-0 flex-wrap");
+    expect(agenda).toContain("agenda-appointment-actions");
+    const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+    expect(css).toContain("@container agenda-page (min-width: 850px)");
+    expect(css).toContain("@container agenda-page (min-width: 1170px)");
+    expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr)");
+    expect(css).toContain('[data-agenda="premium"] .agenda-appointment-card');
+    expect(agenda).toContain('hasTodayAppointments={todayTotal.isSuccess && !todayTotal.isError && !todayTotal.isFetching');
+    expect(agenda).toContain('selectedPersonId={responsibleFilter}');
+    expect(agenda).toContain("aria-pressed={active}");
   });
   it("labels catalog metrics by scope and keeps official prices and permissions", () => {
     expect(catalog).toContain("Total filtrado");
