@@ -331,6 +331,20 @@ describe("BFF↔API contract - lote 1", () => {
     });
   });
 
+  it("people.agendaAvailability mantém escopo, contrato e ausência de disponibilidade", async () => {
+    const payload = {personId:"p1",date:"2026-12-14",timezone:"America/Sao_Paulo",from:"2026-12-14T03:00:00.000Z",toExclusive:"2026-12-15T03:00:00.000Z",status:"UNCONFIGURED",metrics:null,working:[],pauses:[],unavailable:[],booked:[],free:[],bookedOutsideCapacity:[]};
+    const fetchMock = vi.spyOn(globalThis,"fetch").mockImplementation(async () => new Response(JSON.stringify(payload),{status:200}));
+    const caller = appRouter.createCaller({req:makeReq(),res:makeRes(),user:{token:"t1",validated:true,organizationId:"org-trusted"}} as any);
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date})).resolves.toEqual(payload);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/people\/p1\/agenda-availability\?date=2026-12-14$/);
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date,orgId:"foreign"} as any)).rejects.toThrow();
+    await expect(caller.people.agendaAvailability({personId:"../assignees",date:payload.date})).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(caller.people.agendaAvailability({personId:"p2",date:payload.date})).rejects.toThrow();
+    fetchMock.mockImplementationOnce(async()=>new Response(JSON.stringify({...payload,status:"READY"}),{status:200}));
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date})).rejects.toThrow();
+  });
+
   it("people.operationalSummary usa endpoint tenant-scoped sem aceitar orgId do client", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
