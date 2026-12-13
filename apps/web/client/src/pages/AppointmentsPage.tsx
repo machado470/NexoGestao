@@ -16,7 +16,7 @@ import {
 } from "@/lib/local-date-time";
 import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
-import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { DetailModal, metricToneColor } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
 import EditPersonModal from "@/components/EditPersonModal";
 import { AppointmentPremiumDetail, appointmentOrderState } from "@/components/appointments/AppointmentPremiumDetail";
@@ -761,15 +761,15 @@ export default function AppointmentsPage() {
       <div data-testid="appointments-operational-page" className="contents">
         <div className={`${mobile.listClass} space-y-3`}>
         {premiumSkin ? (
-          <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-4 sm:px-5">
+          <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] p-3 sm:px-4">
             <svg aria-hidden="true" viewBox="0 0 200 120" preserveAspectRatio="none" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[45%]" fill="none">
               <path d="M60 120 C120 110 150 80 200 20" stroke="var(--accent-primary)" strokeOpacity="0.35" strokeWidth="1.2" />
               <path d="M100 120 C150 105 175 80 200 55" stroke="var(--accent-primary)" strokeOpacity="0.22" strokeWidth="1.2" />
             </svg>
             <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><CalendarDays className="size-5" /></span>
-              <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Agenda</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Atendimentos, horários e responsáveis.</p></div>
-              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><CalendarDays className="size-5" /></span>
+              <div className="min-w-0 flex-1"><h1 className="text-xl font-bold leading-tight tracking-tight sm:text-2xl">Agenda</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Atendimentos, horários e responsáveis.</p></div>
+              {canCreateAppointment && <button type="button" data-create-focus="appointment" onClick={event => { createTriggerRef.current = event.currentTarget; setEditing(null); setOpenModal(true); }} className="nexo-brand-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)] min-[480px]:w-auto"><CalendarPlus className="size-[18px]" />Novo agendamento</button>}
             </div>
           </section>
         ) : <>
@@ -812,20 +812,29 @@ export default function AppointmentsPage() {
         </div>
         </>}
         </div>
-        <div className="grid min-w-0 gap-4">
+        <div className={cn("grid min-w-0", premiumSkin ? "gap-3" : "gap-4")}>
           {premiumSkin ? (
-            <section aria-label="Indicadores de hoje" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+            <section aria-label="Indicadores de hoje" className="agenda-metrics grid min-w-0 grid-cols-2 gap-2">
               {([
                 { label: "Agendamentos de hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
                 { label: "Confirmados", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
-                { label: "Aguardando confirmação", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
+                { label: "A confirmar", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
                 { label: "Concluídos", query: todayDone, status: "DONE", tone: "blue", icon: <CheckCircle2 /> },
-              ] as const).map(metric => (
-                <MetricCard key={metric.status} label={metric.label} icon={metric.icon} tone={metric.tone}
-                  value={metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total)}
-                  note={routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}
-                  onOpen={() => { if (!todayRange) return; selectAgendaDay(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }} />
-              ))}
+              ] as const).map(metric => {
+                const value = metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total);
+                const active = Boolean(today && dateFilter === today && agendaView === "day" && statusFilter === metric.status && responsibleFilter === "all" && !queryText);
+                return <button key={metric.status} type="button" aria-pressed={active}
+                  aria-label={`${metric.label}: ${value}. Filtrar agenda de hoje`} disabled={!todayRange}
+                  className={cn("flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border bg-[var(--surface-primary)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60 sm:p-3", active ? "border-[var(--accent-primary)]" : "border-[var(--border-subtle)]")}
+                  onClick={() => { if (!todayRange) return; selectAgendaDay(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }}>
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-elevated)] [&_svg]:size-4" style={{color: metricToneColor[metric.tone]}}>{metric.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs leading-tight text-[var(--text-secondary)] [overflow-wrap:anywhere]">{metric.label}</span>
+                    <strong className={cn("mt-1 block break-words font-bold leading-tight tabular-nums", value === "Indisponível" ? "text-xs" : "text-xl")}>{value}</strong>
+                    <span className="block text-[10px] text-[var(--text-muted)]">{routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}</span>
+                  </span>
+                </button>;
+              })}
             </section>
           ) : appointmentsQuery.isSuccess ? (
             <AppSectionBlock
@@ -855,15 +864,18 @@ export default function AppointmentsPage() {
             </AppSectionBlock>
           ) : null}
 
+          <div className={premiumSkin ? cn("agenda-workspace", showTeamPanel && canReadTeamSummary && "agenda-workspace-with-team") : "contents"}>
+          <div className={premiumSkin ? "agenda-controls" : "contents"}>
           {premiumSkin && (
             <AgendaDateStrip today={today} selected={dateFilter} timezone={timezone} view={agendaView}
               onView={view => { setAgendaView(view); setDateFilter(dateFilter || today); setPage(1); }}
               onSelect={selectAgendaDay}
+              hasTodayAppointments={todayTotal.isSuccess && !todayTotal.isError && !todayTotal.isFetching && todayTotal.data.meta.total > 0}
               onMove={day => { setDateFilter(day); setPage(1); }}
               onCalendar={() => navigate(dateFilter ? `/calendar?date=${encodeURIComponent(dateFilter)}` : "/calendar")} />
           )}
           <AppSectionBlock
-            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] [&>div:first-child]:sr-only" : "mobile-flat-section [&>div:first-child]:sr-only")}
+            className={cn(mobile.listClass, premiumSkin ? "agenda-filter-panel nexo-dash-card rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] [&>div:first-child]:sr-only" : "mobile-flat-section [&>div:first-child]:sr-only")}
             title="Filtros"
             compact
           >
@@ -884,7 +896,7 @@ export default function AppointmentsPage() {
                     onChange={event => setQueryText(event.target.value)}
                   />
                 </div>
-<ResponsiveDetails title="Mais filtros" controls>
+<ResponsiveDetails title={premiumSkin ? `Mais filtros${statusFilter !== "all" || responsibleFilter !== "all" || dateFilter ? " · ativos" : ""}` : "Mais filtros"} controls>
 
                 <div className="min-w-0 flex-1 basis-36 sm:max-w-48">
                   <label
@@ -973,6 +985,8 @@ export default function AppointmentsPage() {
             </div>
           </AppSectionBlock>
 
+          </div>
+          <div className={premiumSkin ? "agenda-main" : "contents"}>
           {successMessage ? (
             <p role="status" className="text-sm text-[var(--success)]">
               {successMessage}
@@ -980,7 +994,7 @@ export default function AppointmentsPage() {
           ) : null}
 
           <AppSectionBlock
-            className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
+            className={cn(mobile.listClass, premiumSkin ? "agenda-timeline-panel nexo-dash-card rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
             title="Agenda operacional"
             subtitle={premiumSkin ? selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Todas as datas · Em ordem de horário" : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
             compact
@@ -1049,20 +1063,20 @@ export default function AppointmentsPage() {
                       {showDay && <h3 className="flex min-w-0 items-center gap-2 px-1 pt-2 text-sm font-semibold text-[var(--text-secondary)]"><CalendarDays aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />{agendaTimelineDay(day)}</h3>}
                       <article
                         id={premiumSkin ? `appointment-row-${row.id}` : undefined} tabIndex={premiumSkin ? -1 : undefined}
-                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-1 gap-2 bg-[var(--surface-elevated)] md:grid-cols-2 md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center", premiumSkin && "relative before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full", premiumSkin && agendaTimelineAccent(row.status))}
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "agenda-appointment-card grid-cols-1 gap-2 bg-[var(--surface-elevated)]" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center", premiumSkin && "relative before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full", premiumSkin && agendaTimelineAccent(row.status))}
                       >
-                        <div className={cn("min-w-0", premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block")}>
+                        <div className={cn("min-w-0", premiumSkin && "agenda-appointment-time flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1")}>
                           <p className="break-words font-semibold text-[var(--text-primary)]">
                             {time ?? formatDateTime(row.item.startsAt)}
                           </p>
                           <p className="text-xs text-[var(--text-muted)]">
                             {durationLabel(row.item.startsAt, row.item.endsAt)}
                           </p>
-                          {premiumSkin && <span className="ml-auto md:hidden"><AppStatusBadge label={status.label} tone={status.tone} /></span>}
+                          {premiumSkin && <span className="ml-auto agenda-appointment-inline-status"><AppStatusBadge label={status.label} tone={status.tone} /></span>}
                         </div>
-                        <div className="min-w-0">
+                        <div className={cn("min-w-0", premiumSkin && "agenda-appointment-context")}>
                           {premiumSkin ? <button type="button" className="min-h-11 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]" onClick={event => openAppointmentDetail(row.id, event.currentTarget)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
-                          <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
+                          <p className={cn("break-words text-sm text-[var(--text-secondary)]", premiumSkin ? "line-clamp-1" : "line-clamp-2")}>
                             {row.item.title ||
                               row.item.notes ||
                               "Sem serviço ou observação informados"}
@@ -1071,13 +1085,13 @@ export default function AppointmentsPage() {
                             {row.responsibleName}
                           </p>
                         </div>
-                        <div className={cn("min-w-0", premiumSkin && "hidden md:block")}>
+                        <div className={cn("min-w-0", premiumSkin && "agenda-appointment-status hidden")}>
                           <AppStatusBadge
                             label={status.label}
                             tone={status.tone}
                           />
                         </div>
-                        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", premiumSkin ? "2xl:justify-end" : "lg:justify-end")}>
+                        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", premiumSkin ? "agenda-appointment-actions" : "lg:justify-end")}>
                           {canConfirm ? (
                             <Button
                               size="sm"
@@ -1193,16 +1207,18 @@ export default function AppointmentsPage() {
             {detailContent}
           </AppSectionBlock>) : null}
 
+          </div>
           {showTeamPanel && canReadTeamSummary && (
-            <AgendaTeamCapacity people={teamSummaryQuery.data?.people ?? []}
+            <aside className="agenda-team" aria-label="Equipe e capacidade"><AgendaTeamCapacity people={teamSummaryQuery.data?.people ?? []}
               dayReference={teamSummaryQuery.data?.dayReference}
               loading={teamSummaryQuery.isLoading || teamSummaryQuery.isFetching}
               failed={teamSummaryQuery.isError}
               onRetry={() => void teamSummaryQuery.refetch()}
               onSelectPerson={personId => { setResponsibleFilter(personId); setPage(1); }}
-              onConfigureSchedule={setSchedulePersonId} />
+              onConfigureSchedule={setSchedulePersonId} selectedPersonId={responsibleFilter} /></aside>
           )}
-          <nav
+          </div>
+          {!premiumSkin && <nav
             aria-label="Navegação contextual de agendamentos"
             className="flex flex-wrap items-center gap-2 text-sm"
           >
@@ -1216,7 +1232,7 @@ export default function AppointmentsPage() {
             >
               Abrir Calendário
             </Button>
-          </nav>
+          </nav>}
         </div>
 
         {premiumSkin && (
