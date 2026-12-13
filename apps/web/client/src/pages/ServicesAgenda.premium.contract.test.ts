@@ -41,6 +41,7 @@ describe("Premium service workspace", () => {
     const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
     expect(css).toContain("@container agenda-page (min-width: 850px)");
     expect(css).toContain("@container agenda-page (min-width: 1170px)");
+    expect(css).toContain("@container agenda-content (min-width: 480px)");
     expect(css).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr)");
     expect(css).toContain('[data-agenda="premium"] .agenda-appointment-card');
     expect(agenda).toContain('hasTodayAppointments={todayTotal.isSuccess && !todayTotal.isError && !todayTotal.isFetching');
