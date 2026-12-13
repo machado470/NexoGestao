@@ -64,7 +64,7 @@ export function AgendaDateStrip({ today, selected, timezone, view, onView, onMov
   const move = (direction: number, monthNavigation = view === "month") => { const next = monthNavigation ? shiftAgendaMonth(anchor, direction, timezone) : shiftAgendaDay(anchor, direction * 7, timezone); if (next) onMove(next); };
   return (
     <DashboardCard title="Calendário da agenda" icon={<CalendarDays />} className="agenda-calendar" bodyClassName="space-y-2">
-      <div role="group" aria-label="Visualização da agenda" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1">
+      <div role="group" aria-label="Período dos atendimentos" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1">
         {([["day", "Dia"], ["week", "Semana"], ["month", "Mês"]] as const).map(([mode, label]) => (
           <button key={mode} type="button" disabled={!anchor} aria-pressed={view === mode && Boolean(selected)} onClick={() => onView(mode)} className={cn("min-h-11 rounded-lg px-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", view === mode && selected ? "nexo-brand-gradient text-[var(--nx-on-brand,#fff)]" : "text-[var(--text-secondary)]")}>{label}</button>
         ))}
