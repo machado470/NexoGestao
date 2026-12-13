@@ -192,6 +192,7 @@ model Person {
   dailyServiceOrderCapacity Int?                          @default(5)
   dailyAppointmentCapacity  Int?                          @default(5)
   workloadNotes             String?
+  weeklyWorkSchedule        Json?
   assessments               Assessment[]
   assignments               Assignment[]
   auditEvents               AuditEvent[]
