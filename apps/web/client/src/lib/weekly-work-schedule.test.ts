@@ -23,7 +23,13 @@ describe("weekly work schedule editor", () => {
     expect(result.ok && result.value?.days[0].intervals[0]).toEqual({startMinute:480,endMinute:720});
     expect(result.ok && readWorkSchedule(result.value)?.[6].intervals[0].end).toBe("24:00");
   });
-  it.each([[{start:"",end:""}],[{start:"08:60",end:"12:00"}],[{start:"24:00",end:"24:00"}],[{start:"22:00",end:"02:00"}],[{start:"08:00",end:"12:00"},{start:"11:59",end:"13:00"}]])("rejects incomplete, invalid or overlapping intervals %p", (...periods) => {
+  it.each([
+    { periods: [{start:"",end:""}] },
+    { periods: [{start:"08:60",end:"12:00"}] },
+    { periods: [{start:"24:00",end:"24:00"}] },
+    { periods: [{start:"22:00",end:"02:00"}] },
+    { periods: [{start:"08:00",end:"12:00"},{start:"11:59",end:"13:00"}] },
+  ])("rejects incomplete, invalid or overlapping intervals $periods", ({ periods }) => {
     const week = emptyWorkWeek();
     week[0].intervals = periods;
     expect(parseWorkSchedule(week).ok).toBe(false);
@@ -46,6 +52,7 @@ describe("weekly work schedule editor", () => {
     expect(modal).toContain("expectedUpdatedAt: session.version");
     expect(modal).toContain("scheduleOnly");
     expect(modal).toContain("weeklyWorkSchedule: parsed.value");
+    expect(modal).toContain("updatePerson.mutate({ id: personId, expectedUpdatedAt: session.version, ...schedulePatch });");
     expect(modal).toContain("useFormDiscardGuard");
     expect(agenda).toContain("showTeamPanel && canReadTeamSummary && schedulePersonId");
   });
