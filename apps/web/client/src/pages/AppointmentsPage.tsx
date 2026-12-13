@@ -18,6 +18,7 @@ import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
+import EditPersonModal from "@/components/EditPersonModal";
 import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
@@ -129,6 +130,8 @@ export default function AppointmentsPage() {
   const teamAvailable = useModuleAvailable("gestao_equipe");
   const canReadTeamSummary = Boolean(role && can(role, "people:manage")) && teamAvailable;
   const showTeamPanel = premiumSkin && !routeCustomerId && !routeAppointmentId;
+  const [schedulePersonId, setSchedulePersonId] = useState<string | null>(null);
+  useEffect(() => { if (!showTeamPanel || !canReadTeamSummary || !isAuthenticated) setSchedulePersonId(null); }, [showTeamPanel, canReadTeamSummary, isAuthenticated]);
   const teamSummaryQuery = trpc.people.operationalSummary.useQuery(undefined, {
     ...transientReadOptions,
     enabled: isAuthenticated && showTeamPanel && canReadTeamSummary,
@@ -1150,7 +1153,8 @@ export default function AppointmentsPage() {
               loading={teamSummaryQuery.isLoading || teamSummaryQuery.isFetching}
               failed={teamSummaryQuery.isError}
               onRetry={() => void teamSummaryQuery.refetch()}
-              onSelectPerson={personId => { setResponsibleFilter(personId); setPage(1); }} />
+              onSelectPerson={personId => { setResponsibleFilter(personId); setPage(1); }}
+              onConfigureSchedule={setSchedulePersonId} />
           )}
           <nav
             aria-label="Navegação contextual de agendamentos"
@@ -1436,6 +1440,9 @@ export default function AppointmentsPage() {
         isPending={cancelSeries.isPending}
       />
 
+      {isAuthenticated && showTeamPanel && canReadTeamSummary && schedulePersonId && <EditPersonModal
+        open={true} personId={schedulePersonId} scheduleOnly
+        onClose={() => setSchedulePersonId(null)} onSaved={refreshTeamSummary} />}
       <CreateServiceOrderModal
         isOpen={openServiceOrderModal && canCreateOrder}
         onClose={() => setOpenServiceOrderModal(false)}
