@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { CalendarClock, RefreshCw } from "lucide-react";
 import { DateTime } from "luxon";
 import { Button } from "@/components/ui/button";
@@ -58,16 +59,22 @@ export function AgendaDayAvailability({ day, isDayView, today, responsibleId, pe
   peopleUnavailable: boolean; onSelectDay: (day: string) => void; onSelectPerson: (id: string) => void;
   data?: DayAvailability; loading: boolean; failed: boolean; onRetry: () => void; onConfigure: (id: string) => void;
 }) {
+  const controlsId = useId();
+  const [showControls, setShowControls] = useState(false);
   const selected = people.find(person => person.id === responsibleId);
   const scoped = isDayView && Boolean(day && selected);
+  const expanded = scoped || showControls;
   const result = scoped && data?.date === day && data.personId === responsibleId ? data : undefined;
   const metrics = result?.status === "READY" ? result.metrics : null;
   const intervals = result ? availabilityTimeline(result) : [];
   return <section aria-label="Disponibilidade por horário" className="agenda-availability mb-3 min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5">
     <div className="flex min-w-0 items-center justify-between gap-2">
       <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold"><CalendarClock aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />Disponibilidade por horário</h3>
+      {!scoped && <Button type="button" variant="ghost" className="min-h-11 shrink-0" aria-expanded={expanded} aria-controls={controlsId} onClick={() => setShowControls(value => !value)}>{expanded ? "Recolher" : "Consultar"}</Button>}
       {scoped && <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" disabled={loading} aria-label="Atualizar disponibilidade" onClick={onRetry}><RefreshCw aria-hidden="true" className="size-4" /></Button>}
     </div>
+    {!expanded && <p className="text-xs text-[var(--text-secondary)]">Consulte um dia e um responsável para ver horários livres e reservas.</p>}
+    <div id={controlsId} hidden={!expanded} className="space-y-2">
     <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
       Responsável
       <select aria-label="Responsável para disponibilidade" className="block min-h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 text-sm text-[var(--text-primary)]" disabled={peopleUnavailable} value={responsibleId} onChange={event => onSelectPerson(event.target.value)}>
@@ -109,5 +116,6 @@ export function AgendaDayAvailability({ day, isDayView, today, responsibleId, pe
         <p className="text-xs text-[var(--text-muted)]">Projeção de jornada e reservas do dia inteiro, incluindo horários já passados. Não segue os filtros de texto ou status; intervalos fora da capacidade podem coincidir com pausas e indisponibilidades. Não é garantia de reserva nem medição de presença.</p>
       </>}
     </>}
+    </div>
   </section>;
 }
