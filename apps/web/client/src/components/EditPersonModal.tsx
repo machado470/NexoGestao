@@ -1,6 +1,8 @@
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { emptyPersonForm, initialPersonEditSession, personEditSessionReducer, type PersonEditValues } from "@/lib/person-edit-session";
+import { WeeklyWorkScheduleEditor } from "@/components/appointments/WeeklyWorkScheduleEditor";
+import { readWorkSchedule, parseWorkSchedule, sameWorkSchedule, type WorkScheduleDraft } from "@/lib/weekly-work-schedule";
 import { parsePlannedCapacityInput } from "@/lib/planned-capacity-input";
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { Loader2, Pencil, Save } from "lucide-react";
@@ -29,6 +31,7 @@ type Props = {
   personId?: string | null;
   onClose: () => void;
   onSaved: () => void;
+  scheduleOnly?: boolean;
 };
 
 type PersonDetails = {
@@ -41,6 +44,7 @@ type PersonDetails = {
   dailyServiceOrderCapacity: number | null;
   dailyAppointmentCapacity: number | null;
   workloadNotes: string | null;
+  weeklyWorkSchedule?: unknown;
 };
 
 type FormData = PersonEditValues;
@@ -69,6 +73,7 @@ function normalizePersonPayload(payload: unknown): PersonDetails | null {
       typeof candidate.dailyAppointmentCapacity === "number"
         ? candidate.dailyAppointmentCapacity
         : null,
+    weeklyWorkSchedule: candidate.weeklyWorkSchedule,
     workloadNotes:
       typeof candidate.workloadNotes === "string"
         ? candidate.workloadNotes
@@ -89,6 +94,7 @@ function buildForm(person: PersonDetails | null): FormData {
     dailyAppointmentCapacity:
       person.dailyAppointmentCapacity?.toString() ?? "",
     workloadNotes: person.workloadNotes ?? "",
+    weeklyWorkSchedule: readWorkSchedule(person.weeklyWorkSchedule),
   };
 }
 
@@ -100,7 +106,8 @@ function formsAreEqual(a: FormData, b: FormData) {
     a.active === b.active &&
     a.dailyServiceOrderCapacity === b.dailyServiceOrderCapacity &&
     a.dailyAppointmentCapacity === b.dailyAppointmentCapacity &&
-    a.workloadNotes.trim() === b.workloadNotes.trim()
+    a.workloadNotes.trim() === b.workloadNotes.trim() &&
+    sameWorkSchedule(a.weeklyWorkSchedule, b.weeklyWorkSchedule)
   );
 }
 
@@ -109,6 +116,7 @@ export default function EditPersonModal({
   personId,
   onClose,
   onSaved,
+  scheduleOnly = false,
 }: Props) {
   const saving = useRef(false);
   const utils = trpc.useUtils();
@@ -138,15 +146,17 @@ export default function EditPersonModal({
     else if (personData) dispatch({ type: "received", id: personId, version: personData.updatedAt ?? undefined, values: buildForm(personData) });
   }, [open, personId, personData]);
 
+  const scheduleChanged = !sameWorkSchedule(formData.weeklyWorkSchedule, initialForm.weeklyWorkSchedule);
   const hasChanges = useMemo(
-    () => !formsAreEqual(formData, initialForm),
-    [formData, initialForm]
+    () => scheduleOnly ? scheduleChanged : !formsAreEqual(formData, initialForm),
+    [formData, initialForm, scheduleOnly, scheduleChanged]
   );
 
   const updatePerson = trpc.people.update.useMutation({
-    onSuccess: saved => {
-      utils.people.getById.setData({ id: String(personId) }, saved);
-      toast.success("Pessoa atualizada com sucesso.");
+    onSuccess: (saved, input) => {
+      utils.people.getById.setData({ id: input.id }, saved);
+      void Promise.allSettled([utils.people.operationalSummary.invalidate(), utils.people.list.invalidate()]);
+      toast.success(scheduleOnly ? "Jornada atualizada com sucesso." : "Pessoa atualizada com sucesso.");
       onClose();
       onSaved();
     },
@@ -170,6 +180,7 @@ export default function EditPersonModal({
     open,
     dirty: hasChanges,
     blocked: saving.current || updatePerson.isPending,
+    guardNavigation: true,
     onDiscard: onClose,
   });
   const resetGuard = useFormDiscardGuard({
@@ -200,6 +211,23 @@ export default function EditPersonModal({
 
     if (!personId) {
       toast.error("Pessoa inválida.");
+      return;
+    }
+
+    if (session.id !== personId || !session.version) {
+      toast.error("Recarregue o cadastro antes de salvar.");
+      return;
+    }
+    const parsed = parseWorkSchedule(formData.weeklyWorkSchedule);
+    if ((scheduleChanged || scheduleOnly) && !parsed.ok) {
+      toast.error(parsed.error);
+      return;
+    }
+    const schedulePatch = scheduleChanged && parsed.ok ? { weeklyWorkSchedule: parsed.value } : {};
+    if (scheduleOnly) {
+      if (!scheduleChanged) return;
+      saving.current = true;
+      updatePerson.mutate({ id: personId, expectedUpdatedAt: session.version, ...schedulePatch });
       return;
     }
 
@@ -241,6 +269,7 @@ export default function EditPersonModal({
       dailyAppointmentCapacity,
       workloadNotes: formData.workloadNotes.trim() || null,
       expectedUpdatedAt: session.version,
+      ...schedulePatch,
     });
   };
 
@@ -258,10 +287,10 @@ export default function EditPersonModal({
       title={
         <span className="flex items-center gap-2">
           <Pencil className="h-5 w-5 text-[var(--nx-brand-text,var(--accent-primary))]" />
-          Editar pessoa
+          {scheduleOnly ? "Configurar jornada" : "Editar pessoa"}
         </span>
       }
-      description="Atualize cadastro e capacidade planejada da pessoa."
+      description={scheduleOnly ? personData?.name || "Configure os horários do colaborador." : "Atualize cadastro, jornada e capacidade planejada da pessoa."}
       footer={
         personQuery.isLoading || (personQuery.isFetching && !personData) || unavailable ? (
           <Button type="button" variant="outline" onClick={closeGuard.requestClose}>
@@ -285,7 +314,7 @@ export default function EditPersonModal({
             <Button
               type="submit"
               form="edit-person-form"
-              disabled={updatePerson.isPending || !hasChanges}
+              disabled={updatePerson.isPending || !hasChanges || !session.version || ((scheduleChanged || scheduleOnly) && !parseWorkSchedule(formData.weeklyWorkSchedule).ok)}
               className="inline-flex items-center gap-2"
             >
               {updatePerson.isPending ? (
@@ -311,6 +340,7 @@ export default function EditPersonModal({
           <fieldset disabled={updatePerson.isPending} className="min-w-0 space-y-4">
           {personQuery.isError ? <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os dados. Suas alterações foram preservadas.</p> : null}
           <Button type="button" variant="outline" className="min-h-11" disabled={updatePerson.isPending || personQuery.isFetching} onClick={() => void reloadPerson()}>Recarregar dados</Button>
+          {!scheduleOnly && <>
           <AppField label="Nome" htmlFor="edit-person-name">
             <AppInput
               id="edit-person-name"
@@ -405,6 +435,8 @@ export default function EditPersonModal({
               Pessoa ativa
             </label>
           </AppField>
+          </>}
+          <WeeklyWorkScheduleEditor value={formData.weeklyWorkSchedule} onChange={(weeklyWorkSchedule: WorkScheduleDraft | null) => dispatch({ type: "edit", values: { weeklyWorkSchedule } })} />
           </fieldset>
         </AppForm>
       )}
