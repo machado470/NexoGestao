@@ -812,9 +812,9 @@ export default function AppointmentsPage() {
         </div>
         </>}
         </div>
-        <div className="grid min-w-0 gap-4">
+        <div className={cn("grid min-w-0", premiumSkin ? "gap-3" : "gap-4")}>
           {premiumSkin ? (
-            <section aria-label="Indicadores de hoje" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">
+            <section aria-label="Indicadores de hoje" className="agenda-metrics grid min-w-0 grid-cols-2 gap-2">
               {([
                 { label: "Agendamentos de hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
                 { label: "Confirmados", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
