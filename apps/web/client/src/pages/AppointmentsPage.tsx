@@ -995,7 +995,7 @@ export default function AppointmentsPage() {
 
           <AppSectionBlock
             className={cn(mobile.listClass, premiumSkin ? "agenda-timeline-panel nexo-dash-card rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
-            title={premiumSkin ? "Atendimentos" : "Agenda operacional"}
+            title="Agenda operacional"
             subtitle={premiumSkin ? selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Todas as datas · Em ordem de horário" : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
             compact
           >
