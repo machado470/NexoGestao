@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { zonedDayBounds } from "../common/zoned-day";
 import {
   AppointmentStatus,
   ChargeStatus,
@@ -291,10 +292,17 @@ export class PeopleOperationalSummaryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSummary(orgId: string, now = new Date()) {
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-    const tomorrowStart = new Date(todayStart);
-    tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { timezone: true },
+    });
+    if (!organization) throw new NotFoundException("Organização não encontrada.");
+    const { start: todayStart, end: tomorrowStart } = zonedDayBounds(now, organization.timezone);
+    const dayReference = {
+      timezone: organization.timezone,
+      from: todayStart.toISOString(),
+      toExclusive: tomorrowStart.toISOString(),
+    };
     const periodStart = new Date(now);
     periodStart.setDate(
       periodStart.getDate() - PEOPLE_OPERATIONAL_SUMMARY_PERIOD_DAYS,
@@ -319,7 +327,7 @@ export class PeopleOperationalSummaryService {
     });
     const personIds = people.map((person) => person.id);
 
-    if (personIds.length === 0) return { people: [] };
+    if (personIds.length === 0) return { dayReference, people: [] };
 
     const [
       serviceOrders,
@@ -507,6 +515,7 @@ export class PeopleOperationalSummaryService {
     }
 
     return {
+      dayReference,
       people: people.map((person) => {
         const assignedServiceOrders = serviceOrders.filter(
           (order) => order.assignedToPersonId === person.id,
