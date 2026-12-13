@@ -243,6 +243,16 @@ export const peopleRouter = router({
         dailyServiceOrderCapacity: z.number().int().min(1).max(100).optional(),
         dailyAppointmentCapacity: z.number().int().min(1).max(100).optional(),
         workloadNotes: z.string().max(500).nullable().optional(),
+        weeklyWorkSchedule: z.object({
+          version: z.literal(1),
+          days: z.array(z.object({
+            weekday: z.number().int().min(1).max(7),
+            intervals: z.array(z.object({
+              startMinute: z.number().int().min(0).max(1439),
+              endMinute: z.number().int().min(1).max(1440),
+            }).strict()).max(8),
+          }).strict()).length(7),
+        }).strict().nullable().optional(),
         expectedUpdatedAt: z.string().datetime().optional(),
       })
     )
