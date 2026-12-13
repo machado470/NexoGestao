@@ -153,6 +153,7 @@ const peopleOperationalSummaryPersonSchema = z
 const peopleOperationalSummarySchema = z
   .object({
     people: z.array(peopleOperationalSummaryPersonSchema).default([]),
+    dayReference: z.object({ timezone: z.string(), from: z.string().datetime(), toExclusive: z.string().datetime() }).optional(),
   })
   .passthrough();
 

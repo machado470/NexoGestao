@@ -15,6 +15,7 @@ import {
 } from "./people-operational-summary.service";
 
 const mockPrisma = {
+  organization: { findUnique: jest.fn() },
   person: { findMany: jest.fn() },
   serviceOrder: { findMany: jest.fn() },
   appointment: { findMany: jest.fn() },
@@ -34,6 +35,7 @@ describe("PeopleOperationalSummaryService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrisma.organization.findUnique.mockResolvedValue({ timezone: "UTC" });
     mockPrisma.person.findMany.mockResolvedValue([
       {
         id: "person-1",
@@ -128,6 +130,38 @@ describe("PeopleOperationalSummaryService", () => {
         interventionReason: "Sem carga ativa atribuída.",
       }),
     );
+  });
+
+  it("conta agendamentos no dia civil da organização, inclusive perto da meia-noite UTC", async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ timezone: "America/Sao_Paulo" });
+    const reference = new Date("2026-12-14T01:00:00.000Z");
+    mockPrisma.appointment.findMany.mockResolvedValue([
+      { assignedToPersonId: "person-1", startsAt: new Date("2026-12-13T03:00:00.000Z") },
+      { assignedToPersonId: "person-1", startsAt: new Date("2026-12-14T02:59:59.999Z") },
+      { assignedToPersonId: "person-1", startsAt: new Date("2026-12-14T03:00:00.000Z") },
+    ]);
+    const result = await service.getSummary("org-trusted", reference);
+    expect(mockPrisma.organization.findUnique).toHaveBeenCalledWith({ where: { id: "org-trusted" }, select: { timezone: true } });
+    expect(mockPrisma.appointment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ orgId: "org-trusted", startsAt: { gte: new Date("2026-12-13T03:00:00.000Z") } }),
+    }));
+    expect(result.dayReference).toEqual({ timezone: "America/Sao_Paulo", from: "2026-12-13T03:00:00.000Z", toExclusive: "2026-12-14T03:00:00.000Z" });
+    expect(result.people[0]).toMatchObject({ todayAppointmentsCount: 2, appointmentCapacityUsagePct: 100 });
+  });
+
+  it("preserva o dia civil de 23 horas e metadados quando a equipe está vazia", async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ timezone: "America/New_York" });
+    mockPrisma.person.findMany.mockResolvedValue([]);
+    expect(await service.getSummary("org-trusted", new Date("2026-03-08T12:00:00.000Z"))).toEqual({
+      dayReference: { timezone: "America/New_York", from: "2026-03-08T05:00:00.000Z", toExclusive: "2026-03-09T04:00:00.000Z" },
+      people: [],
+    });
+  });
+
+  it("não consulta pessoas sem organização autenticada existente", async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue(null);
+    await expect(service.getSummary("org-missing", now)).rejects.toThrow("Organização não encontrada.");
+    expect(mockPrisma.person.findMany).not.toHaveBeenCalled();
   });
 
   it("isola todas as consultas pelo tenant recebido do contexto autenticado", async () => {

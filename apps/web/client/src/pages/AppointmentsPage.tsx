@@ -1146,6 +1146,7 @@ export default function AppointmentsPage() {
 
           {showTeamPanel && canReadTeamSummary && (
             <AgendaTeamCapacity people={teamSummaryQuery.data?.people ?? []}
+              dayReference={teamSummaryQuery.data?.dayReference}
               loading={teamSummaryQuery.isLoading || teamSummaryQuery.isFetching}
               failed={teamSummaryQuery.isError}
               onRetry={() => void teamSummaryQuery.refetch()}
