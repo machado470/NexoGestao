@@ -37,8 +37,22 @@ export function presentAgendaCapacity(person: AgendaCapacityPerson) {
   };
 }
 
-export function AgendaTeamCapacity({ people, loading, failed, onRetry, onSelectPerson }: {
+export type AgendaDayReference = { timezone: string; from: string; toExclusive: string };
+
+export function agendaCapacityDayLabel(reference?: AgendaDayReference) {
+  if (!reference) return "Dia de referência não informado pela fonte oficial.";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      timeZone: reference.timezone, day: "2-digit", month: "2-digit", year: "numeric",
+    }).format(new Date(reference.from)) + " · " + reference.timezone;
+  } catch {
+    return "Dia de referência inválido na fonte oficial.";
+  }
+}
+
+export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRetry, onSelectPerson }: {
   people: AgendaCapacityPerson[];
+  dayReference?: AgendaDayReference;
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
@@ -49,7 +63,8 @@ export function AgendaTeamCapacity({ people, loading, failed, onRetry, onSelectP
     <DashboardCard title="Capacidade e equipe" icon={<UsersRound />} action={
       <Button type="button" size="icon" variant="outline" className="size-11" disabled={loading} aria-label="Atualizar resumo da equipe" onClick={onRetry}><RefreshCw aria-hidden="true" className="size-4" /></Button>
     }>
-      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Resumo operacional oficial da equipe ativa. Capacidade por quantidade de agendamentos no dia de referência do servidor, independente da data e dos filtros da agenda. Não representa horas livres.</p>
+      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Capacidade da equipe ativa por agendamentos abertos (agendados ou confirmados). Não representa horas livres.</p>
+      {!loading && !failed && <p className="mt-2 text-xs text-[var(--text-muted)]">Dia do resumo: {agendaCapacityDayLabel(dayReference)}. Independente dos filtros da agenda.</p>}
       {loading ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Atualizando capacidade e disponibilidade...</p>
       : failed ? <div role="status" className="mt-3 space-y-2"><p className="text-sm text-[var(--text-secondary)]">Resumo indisponível. A agenda continua funcionando.</p><Button type="button" variant="outline" onClick={onRetry}>Tentar novamente</Button></div>
       : active.length === 0 ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Nenhum integrante ativo no resumo oficial.</p>
