@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agendaWeek, shiftAgendaDay } from "./AgendaDateStrip";
+import { agendaWeek, shiftAgendaDay, agendaPeriod, agendaMonth, shiftAgendaMonth } from "./AgendaDateStrip";
 import { readFileSync } from "node:fs";
 
 describe("Agenda Premium V1", () => {
@@ -36,5 +36,32 @@ describe("Agenda Premium V1", () => {
     expect(source).toContain("initialDate={initialDay}");
     expect(source).toContain("<DetailModal");
     expect(source).toContain("canReadTeamSummary");
+  });
+});
+
+describe("Agenda V2 — integrated civil periods", () => {
+  it("uses the complete week across month and year boundaries", () => {
+    expect(agendaPeriod("2026-12-31", "week", "America/Sao_Paulo")).toEqual({firstDay:"2026-12-28",lastDay:"2027-01-03",from:"2026-12-28T03:00:00.000Z",to:"2027-01-04T02:59:59.999Z"});
+  });
+  it("uses civil month boundaries and renders adjacent days", () => {
+    expect(agendaPeriod("2026-12-13","month","America/Sao_Paulo")).toMatchObject({firstDay:"2026-12-01",lastDay:"2026-12-31"});
+    const days = agendaMonth("2026-12-13","America/Sao_Paulo");
+    expect(days).toHaveLength(35);
+    expect(days[0].date).toBe("2026-11-30");
+    expect(days.filter(day => day.inMonth)).toHaveLength(31);
+    expect(shiftAgendaMonth("2026-01-31",1,"America/Sao_Paulo")).toBe("2026-02-28");
+  });
+  it("respects DST and rejects invalid civil dates", () => {
+    expect(agendaPeriod("2026-03-08","day","America/New_York")).toMatchObject({from:"2026-03-08T05:00:00.000Z",to:"2026-03-09T03:59:59.999Z"});
+    expect(agendaPeriod("2026-02-30","month","America/Sao_Paulo")).toBeNull();
+    expect(agendaMonth("2026-02-30")).toEqual([]);
+  });
+  it("wires server range, daily metrics and the original calendar fallback", () => {
+    const source = readFileSync(new URL("../../pages/AppointmentsPage.tsx", import.meta.url), "utf8");
+    expect(source).toContain("from: selectedPeriod?.from");
+    expect(source).toContain("to: selectedPeriod?.to");
+    expect(source).toContain("onSelect={selectAgendaDay}");
+    expect(source).toContain("selectAgendaDay(today)");
+    expect(source).toContain('navigate(dateFilter ? `/calendar?date=');
   });
 });

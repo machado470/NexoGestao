@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { organizationDayRange } from "@/lib/local-date-time";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
 import { cn } from "@/lib/utils";
@@ -19,27 +20,72 @@ export function shiftAgendaDay(day: string, days: number, timezone?: string) {
   return date.isValid && date.toISODate() === day ? date.plus({ days }).toISODate() : null;
 }
 
+export type AgendaView = "day" | "week" | "month";
+
+export function agendaPeriod(day: string, view: AgendaView, timezone?: string) {
+  const date = DateTime.fromISO(day, timezone ? { zone: timezone } : {});
+  if (!date.isValid || date.toISODate() !== day) return null;
+  const first = view === "month" ? date.startOf("month") : view === "week" ? date.startOf("week") : date;
+  const last = view === "month" ? date.endOf("month") : view === "week" ? date.endOf("week") : date;
+  const firstDay = first.toISODate()!;
+  const lastDay = last.toISODate()!;
+  const from = organizationDayRange(firstDay, timezone)?.from;
+  const to = organizationDayRange(lastDay, timezone)?.to;
+  return from && to ? { firstDay, lastDay, from, to } : null;
+}
+
+export function agendaMonth(day: string, timezone?: string) {
+  const date = DateTime.fromISO(day, timezone ? { zone: timezone } : {});
+  if (!date.isValid || date.toISODate() !== day) return [];
+  const start = date.startOf("month").startOf("week");
+  const end = date.endOf("month").endOf("week").startOf("day");
+  const count = Math.round(end.diff(start, "days").days) + 1;
+  return Array.from({ length: count }, (_, index) => {
+    const item = start.plus({ days: index }).setLocale("pt-BR");
+    return { date: item.toISODate()!, number: item.day, inMonth: item.month === date.month, accessible: item.toFormat("cccc, dd 'de' LLLL 'de' yyyy") };
+  });
+}
+
+export function shiftAgendaMonth(day: string, months: number, timezone?: string) {
+  const date = DateTime.fromISO(day, timezone ? { zone: timezone } : {});
+  return date.isValid && date.toISODate() === day ? date.plus({ months }).toISODate() : null;
+}
+
 const control = "grid size-11 shrink-0 place-items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-50";
 
-export function AgendaDateStrip({ today, selected, timezone, onSelect, onCalendar }: {
+export function AgendaDateStrip({ today, selected, timezone, view, onView, onMove, onSelect, onCalendar }: {
   today: string; selected: string; timezone?: string;
+  view: AgendaView; onView: (view: AgendaView) => void; onMove: (day: string) => void;
   onSelect: (day: string) => void; onCalendar: () => void;
 }) {
   const anchor = selected || today;
   const week = agendaWeek(anchor, timezone);
   const month = week.length ? DateTime.fromISO(anchor, timezone ? { zone: timezone } : {}).setLocale("pt-BR").toFormat("LLLL 'de' yyyy") : "Aguardando fuso da empresa";
-  const move = (days: number) => { const next = shiftAgendaDay(anchor, days, timezone); if (next) onSelect(next); };
+  const move = (direction: number) => { const next = view === "month" ? shiftAgendaMonth(anchor, direction, timezone) : shiftAgendaDay(anchor, direction * 7, timezone); if (next) onMove(next); };
   return (
     <DashboardCard title="Calendário da agenda" icon={<CalendarDays />} bodyClassName="space-y-3">
+      <div role="group" aria-label="Visualização da agenda" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1">
+        {([["day", "Dia"], ["week", "Semana"], ["month", "Mês"]] as const).map(([mode, label]) => (
+          <button key={mode} type="button" disabled={!anchor} aria-pressed={view === mode && Boolean(selected)} onClick={() => onView(mode)} className={cn("min-h-11 rounded-lg px-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", view === mode && selected ? "nexo-brand-gradient text-[var(--nx-on-brand,#fff)]" : "text-[var(--text-secondary)]")}>{label}</button>
+        ))}
+      </div>
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <button type="button" className={control} aria-label="Semana anterior" disabled={!week.length} onClick={() => move(-7)}><ChevronLeft className="size-4" /></button>
+        <button type="button" className={control} aria-label={view === "month" ? "Mês anterior" : "Semana anterior"} disabled={!week.length} onClick={() => move(-1)}><ChevronLeft className="size-4" /></button>
         <div className="min-w-0 text-center">
           <p className="break-words text-sm font-semibold capitalize">{month}</p>
           <button type="button" disabled={!today} onClick={() => onSelect(today)} className="min-h-8 px-2 text-xs font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">Hoje</button>
         </div>
-        <button type="button" className={control} aria-label="Próxima semana" disabled={!week.length} onClick={() => move(7)}><ChevronRight className="size-4" /></button>
+        <button type="button" className={control} aria-label={view === "month" ? "Próximo mês" : "Próxima semana"} disabled={!week.length} onClick={() => move(1)}><ChevronRight className="size-4" /></button>
       </div>
-      {week.length > 0 && (
+      {view === "month" && week.length > 0 ? (
+        <div className="grid min-w-0 grid-cols-7 gap-1" aria-label="Dias do mês">
+          {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map(label => <span key={label} className="text-center text-xs text-[var(--text-muted)]">{label}</span>)}
+          {agendaMonth(anchor, timezone).map(day => (
+            <button key={day.date} type="button" aria-label={day.accessible} aria-pressed={selected === day.date} aria-current={day.date === today ? "date" : undefined} onClick={() => onSelect(day.date)}
+              className={cn("min-h-11 min-w-0 rounded-lg border border-transparent text-sm font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--ring)]", selected === day.date ? "nexo-brand-gradient text-[var(--nx-on-brand,#fff)]" : day.date === today ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "bg-[var(--surface-elevated)]", !day.inMonth && "opacity-60")}>{day.number}</button>
+          ))}
+        </div>
+      ) : week.length > 0 && (
         <div className="grid min-w-0 grid-cols-7 gap-1" aria-label="Dias da semana">
           {week.map(day => (
             <button key={day.date} type="button" aria-label={day.accessible} aria-pressed={selected === day.date}
