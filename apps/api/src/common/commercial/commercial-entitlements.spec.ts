@@ -337,7 +337,7 @@ describe('CO-1 (Lote F): leitura mínima de responsáveis no Nexo Core', () => {
   it('só a leitura de responsáveis vai para o Core; o restante de /people segue na Gestão de equipe', () => {
     expect(CO1_RULE_PREFIXES).toEqual(['/people/assignees'])
     expect(classifyRoutePath('/people/assignees')).toBe('core')
-    for (const path of ['/people', '/people/:id', '/people/operational-summary', '/people/stats/linked', '/people/:personId/availability-exceptions']) {
+    for (const path of ['/people', '/people/:id', '/people/operational-summary', '/people/stats/linked', '/people/:personId/availability-exceptions', '/people/:personId/agenda-availability']) {
       expect([path, classifyRoutePath(path)]).toEqual([path, 'gestao_equipe'])
     }
     expect(classifyRoutePath('/people/assignees-report')).toBe('gestao_equipe') // compara por segmento
