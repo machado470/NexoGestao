@@ -65,7 +65,7 @@ export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRe
     <DashboardCard className="agenda-team-card" title="Equipe" icon={<UsersRound />} action={
       <Button type="button" size="icon" variant="outline" className="size-11" disabled={loading} aria-label="Atualizar resumo da equipe" onClick={onRetry}><RefreshCw aria-hidden="true" className="size-4" /></Button>
     }>
-      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{active.length} integrantes ativos · capacidade por agendamentos abertos. Não representa horas livres.</p>
+      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{!loading && !failed ? `${active.length} integrantes ativos · ` : ""}Capacidade por agendamentos abertos. Não representa horas livres.</p>
       {!loading && !failed && <p className="mt-2 text-xs text-[var(--text-muted)]">Dia do resumo: {agendaCapacityDayLabel(dayReference)}. Independente dos filtros da agenda.</p>}
       {loading ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Atualizando capacidade e disponibilidade...</p>
       : failed ? <div role="status" className="mt-3 space-y-2"><p className="text-sm text-[var(--text-secondary)]">Resumo indisponível. A agenda continua funcionando.</p><Button type="button" variant="outline" onClick={onRetry}>Tentar novamente</Button></div>
@@ -77,7 +77,7 @@ export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRe
             <details key={person.personId} className="group min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
               <summary className="flex min-h-12 min-w-0 cursor-pointer list-none items-center gap-2 p-2.5 focus-visible:outline-2 focus-visible:outline-[var(--ring)] [&::-webkit-details-marker]:hidden">
                 <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">{person.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR") || "?"}</span>
-                <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{person.name}</span><span className="block break-words text-xs text-[var(--text-secondary)]">{capacity.countLabel} / {capacity.limitLabel} · {capacity.usageLabel}</span>{selectedPersonId === person.personId && <span className="block text-xs text-[var(--nx-brand-text,var(--accent-primary))]">Filtro ativo</span>}</span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{person.name}</span><span className="block break-words text-xs text-[var(--text-secondary)]">{capacity.countLabel} / {capacity.limitLabel} agend. · {capacity.usageLabel}</span>{selectedPersonId === person.personId && <span className="block text-xs text-[var(--nx-brand-text,var(--accent-primary))]">Filtro ativo</span>}</span>
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)] group-open:rotate-180" />
               </summary>
               <div className="space-y-3 border-t border-[var(--border-subtle)] p-3">
