@@ -19,6 +19,7 @@ import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
 import EditPersonModal from "@/components/EditPersonModal";
+import { AppointmentPremiumDetail, appointmentOrderState } from "@/components/appointments/AppointmentPremiumDetail";
 import { AgendaDayAvailability } from "@/components/appointments/AgendaDayAvailability";
 import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
@@ -154,10 +155,27 @@ export default function AppointmentsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(
     routeAppointmentId
   );
-  const openAppointmentDetail = (id: string) => {
+  const detailOriginRef = useRef<HTMLElement | null>(null);
+  const detailClosingRef = useRef(false);
+  const openAppointmentDetail = (id: string, trigger?: HTMLElement) => {
     setSelectedId(id);
-    if (premiumSkin) setPremiumDetailOpen(true);
-    else mobile.open();
+    if (premiumSkin) {
+      detailClosingRef.current = false;
+      detailOriginRef.current = trigger ?? document.getElementById(`appointment-row-${id}`);
+      setPremiumDetailOpen(true);
+    } else mobile.open();
+  };
+  const restoreAppointmentDetailFocus = (event: Event) => {
+    if (!detailClosingRef.current) return;
+    event.preventDefault();
+    detailClosingRef.current = false;
+    const origin = detailOriginRef.current;
+    detailOriginRef.current = null;
+    if (origin?.isConnected && !origin.matches(":disabled")) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("appointment-search")?.focus({ preventScroll: true });
   };
   const [page, setPage] = useState(1);
   const [openModal, setOpenModal] = useState(false);
@@ -315,6 +333,14 @@ export default function AppointmentsPage() {
   }, [dateFilter, selectedPeriod?.firstDay, selectedPeriod?.lastDay, queryText, routeCustomerId, rows, statusFilter, timezone]);
   const paginatedRows = filteredRows;
   const selected = filteredRows.find(row => row.id === selectedId) ?? null;
+  const detailOrderQuery = trpc.serviceOrders.page.useQuery(
+    { appointmentId: selected?.id || undefined, page: 1, limit: 2 },
+    { ...transientReadOptions, enabled: premiumSkin && isAuthenticated && premiumDetailOpen && Boolean(selected?.id), staleTime: 0, refetchOnMount: "always" }
+  );
+  const detailOrder = appointmentOrderState(
+    detailOrderQuery.isError || detailOrderQuery.isFetching ? undefined : detailOrderQuery.data,
+    selected?.id ?? ""
+  );
 
   useEffect(
     () => setPage(1),
@@ -339,7 +365,7 @@ export default function AppointmentsPage() {
 
   const timelineQuery = trpc.timeline.listByCustomer.useQuery(
     { customerId: selected?.customerId ?? "", limit: 25 },
-    { enabled: isAuthenticated && Boolean(selected?.customerId), ...transientReadOptions }
+    { enabled: isAuthenticated && Boolean(selected?.customerId) && (!premiumSkin || premiumDetailOpen), ...transientReadOptions }
   );
   const timeline = useMemo(
     () => normalizeArrayPayload<any>(timelineQuery.data),
@@ -532,6 +558,7 @@ export default function AppointmentsPage() {
       void Promise.all([
         utils.appointments.list.invalidate(),
         utils.appointments.page.invalidate(),
+        utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Agendamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
       toast.error(error?.message ?? "Falha ao salvar agendamento.");
@@ -553,7 +580,8 @@ export default function AppointmentsPage() {
       refreshTeamSummary();
       await utils.appointments.list.invalidate();
       await utils.appointments.page.invalidate();
-      if (premiumSkin) { setPremiumDetailOpen(false); setCancelSingleId(null); }
+      if (premiumSkin) { if (premiumDetailOpen && !cancelSingleId) detailClosingRef.current = true; setPremiumDetailOpen(false); setCancelSingleId(null); }
+      void utils.timeline.listByCustomer.invalidate().catch(() => {});
       setSuccessMessage(
         status === "CONFIRMED"
           ? "Agendamento confirmado."
@@ -579,6 +607,7 @@ export default function AppointmentsPage() {
       void Promise.all([
         utils.appointments.list.invalidate(),
         utils.appointments.page.invalidate(),
+        utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Cancelamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
       toast.error(error?.message ?? "Falha ao cancelar as visitas da série.");
@@ -1019,6 +1048,7 @@ export default function AppointmentsPage() {
                       <Fragment key={row.id}>
                       {showDay && <h3 className="flex min-w-0 items-center gap-2 px-1 pt-2 text-sm font-semibold text-[var(--text-secondary)]"><CalendarDays aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />{agendaTimelineDay(day)}</h3>}
                       <article
+                        id={premiumSkin ? `appointment-row-${row.id}` : undefined} tabIndex={premiumSkin ? -1 : undefined}
                         className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-1 gap-2 bg-[var(--surface-elevated)] md:grid-cols-2 md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center", premiumSkin && "relative before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full", premiumSkin && agendaTimelineAccent(row.status))}
                       >
                         <div className={cn("min-w-0", premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block")}>
@@ -1031,7 +1061,7 @@ export default function AppointmentsPage() {
                           {premiumSkin && <span className="ml-auto md:hidden"><AppStatusBadge label={status.label} tone={status.tone} /></span>}
                         </div>
                         <div className="min-w-0">
-                          {premiumSkin ? <button type="button" className="min-h-11 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]" onClick={() => openAppointmentDetail(row.id)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
+                          {premiumSkin ? <button type="button" className="min-h-11 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]" onClick={event => openAppointmentDetail(row.id, event.currentTarget)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
                           <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
                             {row.item.title ||
                               row.item.notes ||
@@ -1064,7 +1094,7 @@ export default function AppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => openAppointmentDetail(row.id)}
+                              onClick={event => openAppointmentDetail(row.id, event.currentTarget)}
                             >
                               Abrir detalhe
                             </Button>
@@ -1073,7 +1103,7 @@ export default function AppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => openAppointmentDetail(row.id)}
+                              onClick={event => openAppointmentDetail(row.id, event.currentTarget)}
                             >
                               Abrir
                             </Button>
@@ -1106,18 +1136,18 @@ export default function AppointmentsPage() {
                               {
                                 label: row.order?.id
                                   ? "Abrir O.S."
-                                  : "Criar O.S.",
+                                  : premiumSkin ? "Consultar O.S." : "Criar O.S.",
                                 onSelect: () =>
                                   row.order?.id
                                     ? navigate(
                                         `/service-orders?customerId=${row.customerId}&appointmentId=${row.id}`
                                       )
-                                    : (setSelectedId(row.id),
+                                    : premiumSkin ? openAppointmentDetail(row.id) : (setSelectedId(row.id),
                                       setOpenServiceOrderModal(true)),
                                 disabled:
                                   !row.id ||
                                   serviceOrdersQuery.isError ||
-                                  (!row.order?.id && !canCreateOrder),
+                                  (!premiumSkin && !row.order?.id && !canCreateOrder),
                               },
                               { type: "separator" },
                               {
@@ -1190,16 +1220,25 @@ export default function AppointmentsPage() {
         </div>
 
         {premiumSkin && (
-          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={setPremiumDetailOpen} title="Detalhes do agendamento" description="Fatos, ações e histórico oficial do cliente" icon={<CalendarDays />} size="lg">
-            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : detailContent}
-            {selected && (
-              <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
-                {canEditAppointment && selected.id && selected.status === "SCHEDULED" && <Button disabled={updateMutation.isPending} onClick={() => void updateStatus(selected.id, "CONFIRMED")}>Confirmar</Button>}
-                {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" disabled={updateMutation.isPending} onClick={() => setCancelSingleId(selected.id)}>Cancelar</Button>}
-                {canEditAppointment && selected.item.seriesId && selected.item.updatedAt && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="col-span-2 h-auto whitespace-normal py-2" onClick={() => setCancelFollowing(selected.item)}>Cancelar esta e as próximas visitas</Button>}
-                {!serviceOrdersQuery.isError && selected.id && (selected.order?.id || canCreateOrder) && <Button variant="outline" className="col-span-2" onClick={() => selected.order?.id ? navigate(`/service-orders?customerId=${selected.customerId}&appointmentId=${selected.id}`) : setOpenServiceOrderModal(true)}>{selected.order?.id ? "Abrir O.S." : "Criar O.S."}</Button>}
-              </div>
-            )}
+          <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={open => { if (!open) detailClosingRef.current = true; setPremiumDetailOpen(open); }} onCloseAutoFocus={restoreAppointmentDetailFocus} title="Detalhes do agendamento" description="Horários, ações, ordem vinculada e histórico recente" icon={<CalendarDays />} size="lg">
+            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível nesta consulta" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
+              <AppointmentPremiumDetail key={selected.id} id={selected.id} customerName={selected.customerName} status={statusPresentation(selected.item.status)}
+                date={agendaTimelineDay(dateValue(selected.item.startsAt))} time={agendaTimelineTime(selected.item.startsAt, selected.item.endsAt, timezone) ?? "Horário não informado"}
+                duration={durationLabel(selected.item.startsAt, selected.item.endsAt)} responsible={selected.responsibleName} title={selected.item.title} notes={selected.item.notes}
+                history={timelineQuery.data ?? []} historyState={timelineQuery.isError ? "error" : timelineQuery.isLoading || timelineQuery.isFetching ? "loading" : "ready"}
+                onRetryHistory={() => void timelineQuery.refetch()} formatDate={formatDateTime}
+                actions={<div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                  {canEditAppointment && selected.id && selected.status === "SCHEDULED" && <Button className="min-h-11 w-full" disabled={updateMutation.isPending || !selected.item.updatedAt} onClick={() => void updateStatus(selected.id, "CONFIRMED")}>Confirmar agendamento</Button>}
+                  {canEditAppointment && <Button variant="outline" className="min-h-11 w-full whitespace-normal" disabled={!selected.id || !selected.item.updatedAt} onClick={() => { setEditing(selected.item); setOpenModal(true); }}>Editar / Remarcar</Button>}
+                  <Button variant="outline" className="min-h-11 w-full" disabled={!selected.customerId} onClick={() => navigate(`/customers?customerId=${selected.customerId}`)}>Abrir cliente</Button>
+                  {canEditAppointment && selected.id && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="min-h-11 w-full" disabled={updateMutation.isPending || !selected.item.updatedAt} onClick={() => setCancelSingleId(selected.id)}>Cancelar agendamento</Button>}
+                  {canEditAppointment && selected.item.seriesId && selected.item.updatedAt && ["SCHEDULED", "CONFIRMED"].includes(selected.status) && <Button variant="outline" className="min-h-11 h-auto whitespace-normal py-2 sm:col-span-2" onClick={() => setCancelFollowing(selected.item)}>Cancelar esta e as próximas visitas</Button>}
+                </div>}
+                orderContent={detailOrderQuery.isFetching || detailOrderQuery.isLoading ? <p role="status" className="text-sm text-[var(--text-secondary)]">Consultando vínculo...</p> :
+                  detailOrder.state === "linked" ? <><p className="break-words text-sm">{detailOrder.order.title || "O.S. vinculada"}</p><Button variant="outline" className="min-h-11 w-full" onClick={() => navigate(`/service-orders?customerId=${selected.customerId}&appointmentId=${selected.id}`)}>Abrir O.S.</Button></> :
+                  detailOrder.state === "none" ? <><p className="text-sm text-[var(--text-secondary)]">Nenhuma O.S. vinculada.</p>{detailOrder.state === "none" && canCreateOrder && <Button variant="outline" className="min-h-11 w-full" onClick={() => setOpenServiceOrderModal(true)}>Criar O.S.</Button>}</> :
+                  <><p role="status" className="text-sm text-[var(--text-secondary)]">Não foi possível confirmar o vínculo. Nenhuma nova O.S. será criada por esta janela sem confirmar a consulta.</p><Button variant="outline" onClick={() => void detailOrderQuery.refetch()}>Tentar novamente</Button></>}
+              />}
           </DetailModal>
         )}
         <FormModal
@@ -1464,10 +1503,7 @@ export default function AppointmentsPage() {
         onClose={() => setOpenServiceOrderModal(false)}
         onSuccess={() => {
           setSuccessMessage("O.S. criada com sucesso.");
-          void utils.serviceOrders.list.invalidate({
-            page: 1,
-            limit: 100,
-          });
+          void Promise.allSettled([utils.serviceOrders.list.invalidate(), utils.serviceOrders.page.invalidate(), utils.timeline.listByCustomer.invalidate()]);
         }}
         customers={customers.map(item => ({
           id: String(item.id),
