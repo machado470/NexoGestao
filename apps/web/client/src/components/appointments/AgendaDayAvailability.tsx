@@ -63,9 +63,9 @@ export function AgendaDayAvailability({ day, isDayView, today, responsibleId, pe
   const result = scoped && data?.date === day && data.personId === responsibleId ? data : undefined;
   const metrics = result?.status === "READY" ? result.metrics : null;
   const intervals = result ? availabilityTimeline(result) : [];
-  return <section aria-label="Disponibilidade por horário" className="mb-4 min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
+  return <section aria-label="Disponibilidade por horário" className="agenda-availability mb-3 min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5">
     <div className="flex min-w-0 items-center justify-between gap-2">
-      <h3 className="flex min-w-0 items-center gap-2 font-semibold"><CalendarClock aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />Disponibilidade por horário</h3>
+      <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold"><CalendarClock aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />Disponibilidade por horário</h3>
       {scoped && <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" disabled={loading} aria-label="Atualizar disponibilidade" onClick={onRetry}><RefreshCw aria-hidden="true" className="size-4" /></Button>}
     </div>
     <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
@@ -78,7 +78,7 @@ export function AgendaDayAvailability({ day, isDayView, today, responsibleId, pe
     </label>
     {!isDayView || !day ? <div className="space-y-2">
       <p className="text-sm text-[var(--text-secondary)]">Selecione um dia no calendário para consultar a disponibilidade individual.</p>
-      <Button type="button" variant="outline" className="min-h-11 w-full" disabled={!day && !today} onClick={() => onSelectDay(day || today)}>{day ? "Consultar dia selecionado" : "Consultar hoje"}</Button>
+      <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={!day && !today} onClick={() => onSelectDay(day || today)}>{day ? "Consultar dia selecionado" : "Consultar hoje"}</Button>
     </div> : peopleUnavailable ? <p role="status" className="text-sm text-[var(--text-secondary)]">A lista de responsáveis está indisponível.</p>
     : !selected ? <p className="text-sm text-[var(--text-secondary)]">Escolha um responsável. Não calculamos ocupação global a partir de jornadas individuais.</p>
     : loading ? <p role="status" className="text-sm text-[var(--text-secondary)]">Consultando jornada e reservas...</p>
@@ -90,20 +90,22 @@ export function AgendaDayAvailability({ day, isDayView, today, responsibleId, pe
         {result.status === "UNCONFIGURED" || result.status === "INVALID_SCHEDULE" ? <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => onConfigure(responsibleId)}>Configurar jornada</Button> : null}
       </div> : metrics && <>
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Ocupação planejada</p><strong className="text-2xl tabular-nums text-[var(--nx-brand-text,var(--accent-primary))]">{metrics.occupancyPct === null ? "—" : metrics.occupancyPct.toLocaleString("pt-BR") + "%"}</strong></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Ocupação planejada</p><strong className="text-xl tabular-nums text-[var(--nx-brand-text,var(--accent-primary))]">{metrics.occupancyPct === null ? "—" : metrics.occupancyPct.toLocaleString("pt-BR") + "%"}</strong></div>
           {metrics.occupancyPct !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--border-subtle)]" role="progressbar" aria-label="Ocupação planejada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={metrics.occupancyPct}><div className="h-full rounded-full bg-[var(--accent-primary)]" style={{ width: metrics.occupancyPct + "%" }} /></div>}
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+          <dl className="mt-2 grid min-w-0 grid-cols-2 gap-2 text-xs sm:grid-cols-3">
             {([["Jornada", metrics.plannedMinutes], ["Tempo útil", metrics.effectiveMinutes], ["Reservado", metrics.bookedMinutes], ["Livre", metrics.freeMinutes], ["Indisponível na jornada", metrics.unavailableMinutes]] as const).map(([label, minutes]) => <div key={label}><dt className="text-[var(--text-secondary)]">{label}</dt><dd className="mt-1 text-sm font-semibold tabular-nums">{plannedDuration(minutes)}</dd></div>)}
           </dl>
           {metrics.plannedMinutes === 0 ? <p className="mt-2 text-sm text-[var(--text-secondary)]">Folga configurada para este dia.</p> : metrics.effectiveMinutes === 0 ? <p className="mt-2 text-sm text-[var(--text-secondary)]">Sem tempo útil neste dia.</p> : null}
           {metrics.bookedOutsideCapacityMinutes > 0 && <p className="mt-2 text-sm text-[var(--warning)]">Reservas fora da capacidade: {plannedDuration(metrics.bookedOutsideCapacityMinutes)}.</p>}
         </div>
-        {intervals.length > 0 && <div className="space-y-2">
-          <h4 className="text-sm font-semibold">Linha do tempo de capacidade</h4>
-          {intervals.map(interval => <div key={interval.key} className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] border-l-4 bg-[var(--surface-primary)] p-3", interval.accent)}>
+        {intervals.length > 0 && <details className="group min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
+          <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Horários da jornada ({intervals.length} intervalos)</summary>
+          <div className="space-y-1.5 px-2 pb-2">
+          {intervals.map(interval => <div key={interval.key} className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] border-l-4 bg-[var(--surface-primary)] p-2", interval.accent)}>
             <span className="break-words text-sm font-semibold tabular-nums">{availabilityRangeLabel(interval, day, result.timezone)}</span><span className="text-xs text-[var(--text-secondary)]">{interval.label}</span>
           </div>)}
-        </div>}
+          </div>
+        </details>}
         <p className="text-xs text-[var(--text-muted)]">Projeção de jornada e reservas do dia inteiro, incluindo horários já passados. Não segue os filtros de texto ou status; intervalos fora da capacidade podem coincidir com pausas e indisponibilidades. Não é garantia de reserva nem medição de presença.</p>
       </>}
     </>}
