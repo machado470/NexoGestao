@@ -19,6 +19,7 @@ import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
 import EditPersonModal from "@/components/EditPersonModal";
+import { AgendaDayAvailability } from "@/components/appointments/AgendaDayAvailability";
 import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
@@ -137,7 +138,7 @@ export default function AppointmentsPage() {
     enabled: isAuthenticated && showTeamPanel && canReadTeamSummary,
   });
   const refreshTeamSummary = () => {
-    if (showTeamPanel && canReadTeamSummary) void utils.people.operationalSummary.invalidate().catch(() => {});
+    if (showTeamPanel && canReadTeamSummary) void Promise.allSettled([utils.people.operationalSummary.invalidate(), utils.people.agendaAvailability.invalidate()]);
   };
   const mobile = useMobileDetailNavigation(premiumSkin ? null : routeAppointmentId);
   const [premiumDetailOpen, setPremiumDetailOpen] = useState(Boolean(routeAppointmentId));
@@ -229,6 +230,12 @@ export default function AppointmentsPage() {
     () => normalizeArrayPayload<any>(peopleQuery.data),
     [peopleQuery.data]
   );
+  const availabilityPeople = people.filter(person => typeof person.id === "string" && typeof person.name === "string").map(person => ({id: String(person.id), name: String(person.name)}));
+  const availabilityEnabled = isAuthenticated && showTeamPanel && canReadTeamSummary && localeReady &&
+    agendaView === "day" && Boolean(selectedPeriod) && !peopleQuery.isError && availabilityPeople.some(person => person.id === responsibleFilter);
+  const availabilityQuery = trpc.people.agendaAvailability.useQuery({personId: responsibleFilter, date: dateFilter}, {
+    ...transientReadOptions, enabled: availabilityEnabled, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: "always",
+  });
   const serviceOrders = useMemo(
     () => normalizeArrayPayload<any>(serviceOrdersQuery.data),
     [serviceOrdersQuery.data]
@@ -949,6 +956,15 @@ export default function AppointmentsPage() {
             subtitle={premiumSkin ? selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Todas as datas · Em ordem de horário" : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
             compact
           >
+            {isAuthenticated && showTeamPanel && canReadTeamSummary && <AgendaDayAvailability
+              day={dateFilter} isDayView={agendaView === "day"} today={today} responsibleId={responsibleFilter}
+              people={availabilityPeople} peopleUnavailable={peopleQuery.isLoading || peopleQuery.isError}
+              onSelectDay={selectAgendaDay} onSelectPerson={id => { setResponsibleFilter(id); setPage(1); }}
+              data={availabilityEnabled ? availabilityQuery.data : undefined}
+              loading={availabilityEnabled && (availabilityQuery.isLoading || availabilityQuery.isFetching)}
+              failed={availabilityEnabled && availabilityQuery.isError}
+              onRetry={() => { if (availabilityEnabled) void availabilityQuery.refetch(); }}
+              onConfigure={setSchedulePersonId} />}
             {serviceOrdersQuery.isError ? (
               <p
                 role="status"
