@@ -28,6 +28,18 @@ describe("Premium service workspace", () => {
     expect(agenda).toContain("<CreateServiceOrderModal");
     expect(agenda).toContain("Cancelar esta e as próximas visitas?");
   });
+  it("keeps premium agenda rows readable at narrow widths without an auto-sized content column", () => {
+    const rowStart = agenda.indexOf('className={cn("module-list-item module-appointment-row');
+    expect(rowStart).toBeGreaterThan(-1);
+    const rowClass = agenda.slice(rowStart, agenda.indexOf("\n", rowStart));
+    expect(rowClass).toContain("grid-cols-1 gap-2");
+    expect(rowClass).toContain("md:grid-cols-2");
+    expect(rowClass).not.toContain("grid-cols-[minmax(0,1fr)_auto]");
+    expect(rowClass).toContain("2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto]");
+    expect(rowClass).toContain('lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto]');
+    expect(agenda).toContain('premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block"');
+    expect(agenda).toContain('premiumSkin ? "2xl:justify-end" : "lg:justify-end"');
+  });
   it("labels catalog metrics by scope and keeps official prices and permissions", () => {
     expect(catalog).toContain("Total filtrado");
     expect(catalog).toContain("Nesta página");
