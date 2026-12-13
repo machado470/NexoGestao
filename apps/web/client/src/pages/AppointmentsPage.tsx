@@ -972,9 +972,9 @@ export default function AppointmentsPage() {
                     return (
                       <article
                         key={row.id}
-                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-[minmax(0,1fr)_auto] gap-2 bg-[var(--surface-elevated)] md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-1 gap-2 bg-[var(--surface-elevated)] md:grid-cols-2 md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
                       >
-                        <div className="min-w-0">
+                        <div className={cn("min-w-0", premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block")}>
                           <p className="break-words font-semibold text-[var(--text-primary)]">
                             {formatDateTime(row.item.startsAt)}
                           </p>
@@ -999,7 +999,7 @@ export default function AppointmentsPage() {
                             tone={status.tone}
                           />
                         </div>
-                        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
+                        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", premiumSkin ? "2xl:justify-end" : "lg:justify-end")}>
                           {canConfirm ? (
                             <Button
                               size="sm"
