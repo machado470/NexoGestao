@@ -4251,18 +4251,26 @@ html {
   max-width: 100%;
 }
 .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-card {
-  container: agenda-row / inline-size;
   padding: .625rem .75rem;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-main {
+  container: agenda-content / inline-size;
 }
 .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-actions > button {
   min-height: 2.75rem;
 }
+@container agenda-page (min-width: 620px) {
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @container agenda-page (min-width: 850px) {
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace {
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
+    grid-template-rows: max-content;
   }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team { grid-template-rows: max-content 1fr; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-controls { grid-column: 1; grid-row: 1; }
-  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-main { grid-column: 2; grid-row: 1 / span 2; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-main { grid-column: 2; grid-row: 1; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-main { grid-row: 1 / span 2; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-team { grid-column: 1; grid-row: 2; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-month-grid { display: grid; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-week-grid,
@@ -4270,17 +4278,19 @@ html {
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-calendar-desktop-nav { display: grid; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-month-grid button { min-height: 2rem; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [role="group"] > div { flex-direction: column; align-items: stretch; }
-  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel :is([class*="basis-"],[class*="max-w-"]) { flex-basis: auto; max-width: none; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [role="group"] > div > div:not([data-responsive-details]),
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [data-responsive-details] > div { flex-basis: auto; max-width: none; }
 }
 @container agenda-page (min-width: 1170px) {
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team {
     grid-template-columns: minmax(15rem, 16.5rem) minmax(0, 1fr) minmax(14.5rem, 16.5rem);
+    grid-template-rows: max-content;
   }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-main { grid-row: 1; }
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-team { grid-column: 3; grid-row: 1; }
 }
 /* Columns only when the central timeline itself has room, not based on viewport. */
-@container agenda-page (min-width: 850px) {
+@container agenda-content (min-width: 480px) {
   .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     align-items: start;
