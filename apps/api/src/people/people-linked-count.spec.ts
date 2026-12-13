@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import { PeopleService } from './people.service'
+import { AgendaAvailabilityService } from './agenda-availability.service'
 import { PeopleController } from './people.controller'
 import { PeopleOperationalSummaryService } from './people-operational-summary.service'
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
@@ -15,7 +16,7 @@ describe('linked person count tenant boundary', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [PeopleController],
-      providers: [RolesGuard, { provide: PeopleService, useValue: service }, { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }],
+      providers: [RolesGuard, { provide: PeopleService, useValue: service }, { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, { provide: AgendaAvailabilityService, useValue: { getDay: jest.fn() } }],
     }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
       const req = context.switchToHttp().getRequest()
       req.user = { orgId: 'org-a', role: req.headers['x-test-role'] || 'ADMIN' }
