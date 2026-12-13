@@ -1,0 +1,78 @@
+import { UsersRound, RefreshCw, CalendarCheck } from "lucide-react";
+import { DashboardCard } from "@/components/dashboard/DashboardCard";
+import { Button } from "@/components/ui/button";
+
+export type AgendaCapacityPerson = {
+  personId: string;
+  name: string;
+  status: string;
+  availabilityStatus?: string | null;
+  todayAppointmentsCount?: number | null;
+  dailyAppointmentCapacity?: number | null;
+  appointmentCapacityUsagePct?: number | null;
+};
+
+/** Only format the official values. AVAILABLE describes exceptions, not free time. */
+export function agendaAvailabilityLabel(value?: string | null) {
+  switch (value) {
+    case "AVAILABLE": return "Sem impedimento registrado agora";
+    case "UNAVAILABLE_NOW": return "Indisponível agora";
+    case "UNAVAILABLE_SOON": return "Indisponibilidade próxima";
+    default: return "Disponibilidade não informada";
+  }
+}
+
+export function presentAgendaCapacity(person: AgendaCapacityPerson) {
+  const count = person.todayAppointmentsCount;
+  const limit = person.dailyAppointmentCapacity;
+  const usage = person.appointmentCapacityUsagePct;
+  const validCount = typeof count === "number" && Number.isFinite(count) && count >= 0;
+  const validLimit = typeof limit === "number" && Number.isFinite(limit) && limit > 0;
+  const validUsage = typeof usage === "number" && Number.isFinite(usage) && usage >= 0;
+  return {
+    countLabel: validCount ? String(count) : "Não informado",
+    limitLabel: validLimit ? String(limit) : "Não configurada",
+    usageLabel: validCount && validLimit && validUsage ? `${usage}%` : "Indisponível",
+    usageValue: validCount && validLimit && validUsage ? usage : null,
+  };
+}
+
+export function AgendaTeamCapacity({ people, loading, failed, onRetry, onSelectPerson }: {
+  people: AgendaCapacityPerson[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
+  onSelectPerson: (id: string) => void;
+}) {
+  const active = people.filter(person => person.status === "ACTIVE");
+  return (
+    <DashboardCard title="Capacidade e equipe" icon={<UsersRound />} action={
+      <Button type="button" size="icon" variant="outline" className="size-11" disabled={loading} aria-label="Atualizar resumo da equipe" onClick={onRetry}><RefreshCw aria-hidden="true" className="size-4" /></Button>
+    }>
+      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Resumo operacional oficial da equipe ativa. Capacidade por quantidade de agendamentos no dia de referência do servidor, independente da data e dos filtros da agenda. Não representa horas livres.</p>
+      {loading ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Atualizando capacidade e disponibilidade...</p>
+      : failed ? <div role="status" className="mt-3 space-y-2"><p className="text-sm text-[var(--text-secondary)]">Resumo indisponível. A agenda continua funcionando.</p><Button type="button" variant="outline" onClick={onRetry}>Tentar novamente</Button></div>
+      : active.length === 0 ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Nenhum integrante ativo no resumo oficial.</p>
+      : <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {active.map(person => {
+          const capacity = presentAgendaCapacity(person);
+          return (
+            <article key={person.personId} className="min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">{person.name.trim().slice(0, 1).toLocaleUpperCase("pt-BR") || "?"}</span>
+                <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold">{person.name}</h3><p className="break-words text-xs text-[var(--text-secondary)]">{agendaAvailabilityLabel(person.availabilityStatus)}</p></div>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0"><p className="text-xs text-[var(--text-muted)]">Uso da capacidade de agenda</p><p className="text-lg font-semibold tabular-nums">{capacity.usageLabel}</p></div>
+                <CalendarCheck aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
+              </div>
+              {capacity.usageValue !== null && <div className="h-2 overflow-hidden rounded-full bg-[var(--border-subtle)]" role="progressbar" aria-label={`Uso da capacidade de agenda de ${person.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(capacity.usageValue, 100)} aria-valuetext={capacity.usageLabel}><div className="h-full rounded-full bg-[var(--accent-primary)]" style={{ width: `${Math.min(capacity.usageValue, 100)}%` }} /></div>}
+              <dl className="grid grid-cols-2 gap-2 text-xs"><div><dt className="text-[var(--text-muted)]">Agendamentos</dt><dd className="mt-1 font-semibold">{capacity.countLabel}</dd></div><div><dt className="text-[var(--text-muted)]">Capacidade diária</dt><dd className="mt-1 font-semibold">{capacity.limitLabel}</dd></div></dl>
+              <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal" onClick={() => onSelectPerson(person.personId)}>Filtrar agenda deste responsável</Button>
+            </article>
+          );
+        })}
+      </div>}
+    </DashboardCard>
+  );
+}
