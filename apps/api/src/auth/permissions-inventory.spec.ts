@@ -328,6 +328,7 @@ describe('API permissions inventory (§35)', () => {
       expect(pick('GET /people/assignees')).toEqual(['ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people/operational-summary')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
+      expect(pick('GET /people/:personId/agenda-availability')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
       const equipe = routes.filter((r) => classifyRoutePath(r.path) === 'gestao_equipe' && r.path.startsWith('/people'))
       expect(equipe.length).toBeGreaterThan(0)
       expect(equipe.map((r) => r.route)).not.toContain('GET /people/assignees')

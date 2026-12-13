@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common'
 import { PeopleService } from './people.service'
@@ -16,6 +17,8 @@ import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { PeopleOperationalSummaryService } from './people-operational-summary.service'
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
+
+import { AgendaAvailabilityService } from './agenda-availability.service'
 
 type CreatePersonDTO = {
   name: string
@@ -30,6 +33,7 @@ export class PeopleController {
     private readonly people: PeopleService,
     private readonly operationalSummary: PeopleOperationalSummaryService,
     private readonly availabilityExceptions: PersonAvailabilityExceptionsService,
+    private readonly agendaAvailability: AgendaAvailabilityService,
   ) {}
 
   /**
@@ -75,6 +79,13 @@ export class PeopleController {
   @Roles('ADMIN')
   async getOperationalSummary(@Org() orgId: string) {
     return this.operationalSummary.getSummary(orgId)
+  }
+
+  /** ADMIN — projeção de horários por pessoa e dia civil; não confirma reservas. */
+  @Get(':personId/agenda-availability')
+  @Roles('ADMIN')
+  async getAgendaAvailability(@Param('personId') personId: string, @Org() orgId: string, @Query('date') date: string) {
+    return this.agendaAvailability.getDay(orgId, personId, date)
   }
 
   /** 👑 ADMIN — lista indisponibilidades temporárias tenant-scoped. */
