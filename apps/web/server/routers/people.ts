@@ -3,6 +3,43 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 
+const agendaAvailabilityRange = z.object({
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+}).refine(range => Date.parse(range.startsAt) < Date.parse(range.endsAt), "Intervalo inválido");
+const agendaAvailabilitySchema = z.object({
+  personId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  timezone: z.string().min(1),
+  from: z.string().datetime(),
+  toExclusive: z.string().datetime(),
+  status: z.enum(["READY", "UNCONFIGURED", "INACTIVE", "INVALID_SCHEDULE", "AMBIGUOUS_CIVIL_TIME", "INVALID_INTERVAL"]),
+  metrics: z.object({
+    plannedMinutes: z.number().finite().nonnegative(),
+    unavailableMinutes: z.number().finite().nonnegative(),
+    effectiveMinutes: z.number().finite().nonnegative(),
+    bookedMinutes: z.number().finite().nonnegative(),
+    freeMinutes: z.number().finite().nonnegative(),
+    bookedOutsideCapacityMinutes: z.number().finite().nonnegative(),
+    occupancyPct: z.number().finite().min(0).max(100).nullable(),
+  }).nullable(),
+  working: z.array(agendaAvailabilityRange),
+  pauses: z.array(agendaAvailabilityRange),
+  unavailable: z.array(agendaAvailabilityRange),
+  booked: z.array(agendaAvailabilityRange),
+  free: z.array(agendaAvailabilityRange),
+  bookedOutsideCapacity: z.array(agendaAvailabilityRange),
+}).superRefine((value, ctx) => {
+  const start = Date.parse(value.from), end = Date.parse(value.toExclusive);
+  const ranges = [...value.working, ...value.pauses, ...value.unavailable, ...value.booked, ...value.free, ...value.bookedOutsideCapacity];
+  if (start >= end || ranges.some(range => Date.parse(range.startsAt) < start || Date.parse(range.endsAt) > end)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Intervalos fora do dia de referência" });
+  }
+  if (value.status === "READY" ? !value.metrics : value.metrics !== null || ranges.length > 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Estado de disponibilidade inconsistente" });
+  }
+});
+
 const nullableNumber = z.number().nullable().optional();
 const peopleCustomersSchema = z
   .object({
@@ -263,6 +300,19 @@ export const peopleRouter = router({
         body: JSON.stringify(data),
       });
       return unwrapNexoApiResponse(raw);
+    }),
+
+  /** Projeção oficial por pessoa/dia, sem aceitar organização do cliente. */
+  agendaAvailability: protectedProcedure
+    .input(z.object({
+      personId: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }).strict())
+    .query(async ({ input, ctx }) => {
+      const raw = await nexoFetch<unknown>(ctx, `/people/${input.personId}/agenda-availability?date=${input.date}`, { method: "GET" });
+      const result = agendaAvailabilitySchema.parse(unwrapNexoApiResponse(raw));
+      if (result.personId !== input.personId || result.date !== input.date) throw new Error("Referência da disponibilidade divergente.");
+      return result;
     }),
 
   /** Listar indisponibilidades temporárias tenant-scoped. */
