@@ -18,6 +18,8 @@ import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
+import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
@@ -124,6 +126,16 @@ export default function AppointmentsPage() {
   const routeCustomerId = params.get("customerId");
   const routeAppointmentId = params.get("appointmentId") ?? params.get("id");
   const routeAction = params.get("action");
+  const teamAvailable = useModuleAvailable("gestao_equipe");
+  const canReadTeamSummary = Boolean(role && can(role, "people:manage")) && teamAvailable;
+  const showTeamPanel = premiumSkin && !routeCustomerId && !routeAppointmentId;
+  const teamSummaryQuery = trpc.people.operationalSummary.useQuery(undefined, {
+    ...transientReadOptions,
+    enabled: isAuthenticated && showTeamPanel && canReadTeamSummary,
+  });
+  const refreshTeamSummary = () => {
+    if (showTeamPanel && canReadTeamSummary) void utils.people.operationalSummary.invalidate().catch(() => {});
+  };
   const mobile = useMobileDetailNavigation(premiumSkin ? null : routeAppointmentId);
   const [premiumDetailOpen, setPremiumDetailOpen] = useState(Boolean(routeAppointmentId));
   useEffect(() => { if (premiumSkin && routeAppointmentId) setPremiumDetailOpen(true); }, [premiumSkin, routeAppointmentId]);
@@ -506,6 +518,7 @@ export default function AppointmentsPage() {
       );
       setOpenModal(false);
       setEditing(null);
+      refreshTeamSummary();
       void Promise.all([
         utils.appointments.list.invalidate(),
         utils.appointments.page.invalidate(),
@@ -527,6 +540,7 @@ export default function AppointmentsPage() {
         status,
         expectedUpdatedAt: appointment?.updatedAt ?? undefined,
       });
+      refreshTeamSummary();
       await utils.appointments.list.invalidate();
       await utils.appointments.page.invalidate();
       if (premiumSkin) { setPremiumDetailOpen(false); setCancelSingleId(null); }
@@ -551,6 +565,7 @@ export default function AppointmentsPage() {
       setSuccessMessage(result.visitIds.length === 1
         ? "Uma visita cancelada."
         : `${result.visitIds.length} visitas canceladas.`);
+      refreshTeamSummary();
       void Promise.all([
         utils.appointments.list.invalidate(),
         utils.appointments.page.invalidate(),
@@ -1129,6 +1144,13 @@ export default function AppointmentsPage() {
             {detailContent}
           </AppSectionBlock>) : null}
 
+          {showTeamPanel && canReadTeamSummary && (
+            <AgendaTeamCapacity people={teamSummaryQuery.data?.people ?? []}
+              loading={teamSummaryQuery.isLoading || teamSummaryQuery.isFetching}
+              failed={teamSummaryQuery.isError}
+              onRetry={() => void teamSummaryQuery.refetch()}
+              onSelectPerson={personId => { setResponsibleFilter(personId); setPage(1); }} />
+          )}
           <nav
             aria-label="Navegação contextual de agendamentos"
             className="flex flex-wrap items-center gap-2 text-sm"
