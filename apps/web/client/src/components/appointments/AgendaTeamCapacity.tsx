@@ -50,13 +50,14 @@ export function agendaCapacityDayLabel(reference?: AgendaDayReference) {
   }
 }
 
-export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRetry, onSelectPerson }: {
+export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRetry, onSelectPerson, onConfigureSchedule }: {
   people: AgendaCapacityPerson[];
   dayReference?: AgendaDayReference;
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
   onSelectPerson: (id: string) => void;
+  onConfigureSchedule?: (id: string) => void;
 }) {
   const active = people.filter(person => person.status === "ACTIVE");
   return (
@@ -84,6 +85,7 @@ export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRe
               {capacity.usageValue !== null && <div className="h-2 overflow-hidden rounded-full bg-[var(--border-subtle)]" role="progressbar" aria-label={`Uso da capacidade de agenda de ${person.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(capacity.usageValue, 100)} aria-valuetext={capacity.usageLabel}><div className="h-full rounded-full bg-[var(--accent-primary)]" style={{ width: `${Math.min(capacity.usageValue, 100)}%` }} /></div>}
               <dl className="grid grid-cols-2 gap-2 text-xs"><div><dt className="text-[var(--text-muted)]">Agendamentos</dt><dd className="mt-1 font-semibold">{capacity.countLabel}</dd></div><div><dt className="text-[var(--text-muted)]">Capacidade diária</dt><dd className="mt-1 font-semibold">{capacity.limitLabel}</dd></div></dl>
               <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal" onClick={() => onSelectPerson(person.personId)}>Filtrar agenda deste responsável</Button>
+              {onConfigureSchedule && <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal" onClick={() => onConfigureSchedule(person.personId)}>Configurar jornada</Button>}
             </article>
           );
         })}
