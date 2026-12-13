@@ -14,10 +14,11 @@ import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
-import { useId, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { AgendaDateStrip, agendaPeriod, type AgendaView } from "@/components/appointments/AgendaDateStrip";
+import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
@@ -927,7 +928,7 @@ export default function AppointmentsPage() {
           <AppSectionBlock
             className={cn(mobile.listClass, premiumSkin ? "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]" : "mobile-flat-section")}
             title="Agenda operacional"
-            subtitle={premiumSkin && selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
+            subtitle={premiumSkin ? selectedPeriod ? `${selectedPeriod.firstDay.split("-").reverse().join("/")}${selectedPeriod.firstDay === selectedPeriod.lastDay ? "" : " – " + selectedPeriod.lastDay.split("-").reverse().join("/")} · Em ordem de horário` : "Todas as datas · Em ordem de horário" : "Horário, cliente, serviço, responsável e execução em uma única leitura."}
             compact
           >
             {serviceOrdersQuery.isError ? (
@@ -971,26 +972,32 @@ export default function AppointmentsPage() {
             ) : (
               <>
                 <div className="grid min-w-0 gap-2">
-                  {paginatedRows.map(row => {
+                  {paginatedRows.map((row, index) => {
+                    const day = dateValue(row.item.startsAt);
+                    const previousDay = index > 0 ? dateValue(paginatedRows[index - 1].item.startsAt) : null;
+                    const showDay = premiumSkin && (index === 0 || day !== previousDay);
+                    const time = premiumSkin ? agendaTimelineTime(row.item.startsAt, row.item.endsAt, timezone) : null;
                     const status = statusPresentation(row.item.status);
                     const canConfirm =
                       Boolean(row.id) &&
                       (premiumSkin ? row.status === "SCHEDULED" && canEditAppointment : !["CONFIRMED", "CANCELED", "DONE"].includes(row.status));
                     return (
+                      <Fragment key={row.id}>
+                      {showDay && <h3 className="flex min-w-0 items-center gap-2 px-1 pt-2 text-sm font-semibold text-[var(--text-secondary)]"><CalendarDays aria-hidden="true" className="size-4 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />{agendaTimelineDay(day)}</h3>}
                       <article
-                        key={row.id}
-                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-1 gap-2 bg-[var(--surface-elevated)] md:grid-cols-2 md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center")}
+                        className={cn("module-list-item module-appointment-row grid min-w-0 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3 sm:p-4", premiumSkin ? "grid-cols-1 gap-2 bg-[var(--surface-elevated)] md:grid-cols-2 md:gap-3 2xl:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(130px,160px)_minmax(0,1fr)_minmax(120px,160px)_auto] lg:items-center", premiumSkin && "relative before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full", premiumSkin && agendaTimelineAccent(row.status))}
                       >
                         <div className={cn("min-w-0", premiumSkin && "flex flex-wrap items-baseline gap-x-2 gap-y-1 2xl:block")}>
                           <p className="break-words font-semibold text-[var(--text-primary)]">
-                            {formatDateTime(row.item.startsAt)}
+                            {time ?? formatDateTime(row.item.startsAt)}
                           </p>
                           <p className="text-xs text-[var(--text-muted)]">
                             {durationLabel(row.item.startsAt, row.item.endsAt)}
                           </p>
+                          {premiumSkin && <span className="ml-auto md:hidden"><AppStatusBadge label={status.label} tone={status.tone} /></span>}
                         </div>
                         <div className="min-w-0">
-                          {premiumSkin ? <button type="button" className="min-h-10 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))]" onClick={() => openAppointmentDetail(row.id)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
+                          {premiumSkin ? <button type="button" className="min-h-11 w-full break-words text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]" onClick={() => openAppointmentDetail(row.id)}>{row.customerName}</button> : <p className="break-words font-semibold text-[var(--text-primary)]">{row.customerName}</p>}
                           <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
                             {row.item.title ||
                               row.item.notes ||
@@ -1000,7 +1007,7 @@ export default function AppointmentsPage() {
                             {row.responsibleName}
                           </p>
                         </div>
-                        <div className="min-w-0">
+                        <div className={cn("min-w-0", premiumSkin && "hidden md:block")}>
                           <AppStatusBadge
                             label={status.label}
                             tone={status.tone}
@@ -1099,6 +1106,7 @@ export default function AppointmentsPage() {
                           />
                         </div>
                       </article>
+                      </Fragment>
                     );
                   })}
                 </div>
