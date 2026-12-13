@@ -17,6 +17,8 @@ import {
   PersonAvailabilityExceptionsService,
 } from './person-availability-exceptions.service'
 
+import { AgendaAvailabilityService } from './agenda-availability.service'
+
 @Module({
   imports: [
     PrismaModule,
@@ -29,6 +31,7 @@ import {
     PeopleService,
     PeopleOperationalSummaryService,
     PersonAvailabilityExceptionsService,
+    AgendaAvailabilityService,
     ActiveUserGuard,
   ],
   controllers: [
