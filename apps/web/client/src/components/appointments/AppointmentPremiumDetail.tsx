@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { CalendarDays, Clock, UserRound, FileText, History } from "lucide-react";
 import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { AppStatusBadge } from "@/components/app-system";
-import { Button } from "@/components/ui/button";
 import { AppPageLoadingState, AppPageErrorState } from "@/components/internal-page-system";
 
 export type DetailHistoryEvent = {
@@ -64,7 +63,7 @@ export function AppointmentPremiumDetail({ id, customerName, status, date, time,
       </div>
     </section>
     <section aria-label="Ações do agendamento" className="min-w-0 space-y-2">{actions}</section>
-    <SegmentedTabs tabs={tabs} value={tab} onChange={setTab} label="Informações do agendamento" ids={ids}/>
+    <SegmentedTabs<"summary" | "history"> tabs={tabs} value={tab} onChange={setTab} label="Informações do agendamento" ids={ids}/>
     <div id={ids.panelId("summary")} role="tabpanel" aria-labelledby={ids.tabId("summary")} hidden={tab !== "summary"} tabIndex={0} className="min-w-0 space-y-3">
       <section className="min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
         <h4 className="flex items-center gap-2 text-sm font-semibold"><FileText aria-hidden="true" className="size-4 text-[var(--nx-brand-text,var(--accent-primary))]"/>Serviço e observação</h4>
