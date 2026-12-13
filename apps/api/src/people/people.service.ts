@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AuditService } from '../audit/audit.service'
 import { TimelineService } from '../timeline/timeline.service'
+import { normalizeWeeklyWorkSchedule } from './person-weekly-work-schedule'
 
 type ActivityEvent = { input: Parameters<TimelineService['logInTransaction']>[0]; id: string }
 
@@ -83,8 +84,10 @@ export class PeopleService {
   }
 
   async updatePerson(id: string, orgId: string, data: any, actorUserId: string | null = null) {
-    if (data?.active !== undefined) {
-      if (typeof data.active !== 'boolean') throw new BadRequestException('active deve ser booleano.')
+    const scheduleChanged = data?.weeklyWorkSchedule !== undefined
+    if (scheduleChanged && !actorUserId) throw new ForbiddenException('Administrador autenticado obrigatório para configurar jornada.')
+    if (data?.active !== undefined || scheduleChanged) {
+      if (data?.active !== undefined && typeof data.active !== 'boolean') throw new BadRequestException('active deve ser booleano.')
       return this.withActivityTransaction(orgId, actorUserId, (tx, events) =>
         this.updatePersonRecord(id, orgId, data, tx, actorUserId, events),
       )
@@ -103,6 +106,7 @@ export class PeopleService {
     if (!person) throw new NotFoundException('Pessoa não encontrada')
     const expectedUpdatedAt = this.parseExpectedUpdatedAt(data?.expectedUpdatedAt)
     this.validateCapacityPatch(data)
+    const weeklyWorkSchedule = data?.weeklyWorkSchedule !== undefined ? normalizeWeeklyWorkSchedule(data.weeklyWorkSchedule) : undefined
     const activityChanged = data?.active !== undefined && data.active !== person.active
     if (activityChanged && !data.active) await this.assertCanDeactivate(db, id, orgId, actorUserId)
     const { expectedUpdatedAt: _expectedUpdatedAt, ...patch } = data ?? {}
@@ -116,6 +120,7 @@ export class PeopleService {
         dailyServiceOrderCapacity: patch.dailyServiceOrderCapacity,
         dailyAppointmentCapacity: patch.dailyAppointmentCapacity,
         workloadNotes: patch.workloadNotes,
+        ...(weeklyWorkSchedule !== undefined ? { weeklyWorkSchedule: weeklyWorkSchedule === null ? Prisma.DbNull : weeklyWorkSchedule } : {}),
       },
     })
     if (mutation.count !== 1) {
@@ -134,6 +139,12 @@ export class PeopleService {
           active: latest.active,
         },
       })
+    }
+    if (weeklyWorkSchedule !== undefined) {
+      await db.auditEvent.create({ data: {
+        orgId, personId: id, actorUserId, action: 'PERSON_WORK_SCHEDULE_UPDATED',
+        entityType: 'Person', entityId: id, metadata: { configured: weeklyWorkSchedule !== null },
+      } })
     }
     if (activityChanged) {
       const action = data.active ? 'PERSON_REACTIVATED' : 'PERSON_DEACTIVATED'
