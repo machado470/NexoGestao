@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common'
 import { PrismaClient } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
+import { AgendaAvailabilityService } from '../../src/people/agenda-availability.service'
 import { PeopleController } from '../../src/people/people.controller'
 import { PeopleService } from '../../src/people/people.service'
 import { PeopleOperationalSummaryService } from '../../src/people/people-operational-summary.service'
@@ -26,7 +27,7 @@ describeRealIntegration('Assignee privacy with HTTP roles and PostgreSQL', () =>
     const module = await Test.createTestingModule({ controllers: [PeopleController], providers: [
       PeopleService, RolesGuard, { provide: PrismaService, useValue: db },
       { provide: AuditService, useValue: {} }, { provide: TimelineService, useValue: {} },
-      { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} },
+      { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, AgendaAvailabilityService,
     ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
       const req = context.switchToHttp().getRequest()
       req.user = { orgId, role: req.headers['x-test-role'] }
