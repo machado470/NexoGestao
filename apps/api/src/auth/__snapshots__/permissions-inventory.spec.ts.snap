@@ -130,6 +130,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /finance/operational-queue | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "GET /finance/overview | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "GET /finance/payments/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
+  "GET /finance/treasury/cash-flow | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "GET /finance/treasury/overview | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "GET /finance/treasury/sources | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "GET /governance/auto-score | ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
