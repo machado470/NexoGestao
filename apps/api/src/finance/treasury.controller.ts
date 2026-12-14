@@ -6,10 +6,10 @@ import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { OperationalStateGuard } from '../people/operational-state.guard'
 import { TreasuryService } from './treasury.service'
-import { TreasuryAccountDto, TreasuryPayablesDto, TreasuryTransferDto, TreasuryPaymentDto } from './treasury.dto'
+import { TreasuryAccountDto, TreasuryPayablesDto, TreasuryTransferDto, TreasuryPaymentDto, TreasuryReversalDto } from './treasury.dto'
 
 // Closed by design in V9 Lote 4. No request parameter, environment variable or tenant
-// preference can enable writes. A subsequent reviewed release must implement reversals,
+// preference can enable writes. A subsequent reviewed release must validate reversals,
 // lifecycle/retention and transactional commercial admission before opening this gate.
 export function assertTreasuryWritesAvailable(): never {
   throw new ForbiddenException('Tesouraria em conferência: novos lançamentos ainda não estão habilitados.')
@@ -57,6 +57,12 @@ export class TreasuryController {
 
   @Post('transfers')
   transfer(@Body() _body: TreasuryTransferDto) {
+    return assertTreasuryWritesAvailable()
+  }
+
+  @Post('reversals')
+  @Roles('ADMIN')
+  reverseMovement(@Body() _body: TreasuryReversalDto) {
     return assertTreasuryWritesAvailable()
   }
 
