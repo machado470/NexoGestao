@@ -23,6 +23,7 @@ function replay(saved: { requestHash: string }, requestHash: string) {
  * V9 treasury foundation. Tenant-facing writes remain gated at the controller.
  * Every operation is serialized per organization; audit and money movement commit together.
  * This is treasury only: no automatic postings to expenses, receipts, Stripe, or POS.
+ * Explicit source-backed credit and evidence links never mutate source documents or their KPIs.
  * Account balances are derived from explicit opening balances and journal movements.
  */
 @Injectable()
@@ -61,9 +62,23 @@ export class TreasuryService {
         AND ("fromAccountId" = ${account.id} OR "toAccountId" = ${account.id})
         AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")
     `
-    const amount = Number(row.balance)
+    const legacyBalance = Number(row.balance)
+    if (!Number.isSafeInteger(legacyBalance)) throw new ConflictException('Saldo da conta exige conferência.')
+    const amount = legacyBalance + await this.activeSourceCredits(tx, account)
     if (!Number.isSafeInteger(amount) || amount < 0) throw new ConflictException('Saldo da conta exige conferência.')
     return amount
+  }
+
+  private async activeSourceCredits(tx: Prisma.TransactionClient, account: TreasuryAccount): Promise<number> {
+    const [row] = await tx.$queryRaw<Array<{ total: bigint }>>`
+      SELECT COALESCE(SUM(c."netCents"::bigint),0)::bigint AS total
+      FROM "TreasuryReceiptCredit" c
+      WHERE c."orgId" = ${account.orgId} AND c."accountId" = ${account.id} AND c."currency" = ${account.currency}
+        AND NOT EXISTS (SELECT 1 FROM "TreasuryReceiptCompensation" r WHERE r."creditId" = c."id" AND r."orgId" = c."orgId" AND r."currency" = c."currency")
+    `
+    const cents = Number(row.total)
+    if (!Number.isSafeInteger(cents) || cents < 0) throw new ConflictException('Créditos da tesouraria exigem conferência.')
+    return cents
   }
 
   private async payableBalance(tx: Prisma.TransactionClient, payable: TreasuryPayable) {
@@ -193,6 +208,101 @@ export class TreasuryService {
     }, true, admission)
   }
 
+  /**
+   * Internal only, no HTTP writer. Explicit verification of a bank credit is mandatory.
+   * A receipt is linked once for its lifetime, even after compensation; a replacement
+   * settlement needs a subsequent reviewed contract. Source voids never move money by themselves.
+   */
+  recordReceiptCredit(actor: Actor, input: { entryKey: string; accountId: string; settlementId: string; reference: string }, admission?: TreasuryWriteAdmission) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const accountId = treasuryText(input.accountId, 'Conta', 120)
+    const settlementId = treasuryText(input.settlementId, 'Liquidação', 120)
+    const reference = treasuryText(input.reference, 'Comprovante')
+    const requestHash = hash([accountId, settlementId, reference])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryReceiptCredit.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      // NOWAIT avoids waiting for an independent ledger void while holding the organization lock.
+      const locked = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ReceiptSettlement" WHERE "id" = ${settlementId} AND "orgId" = ${actor.orgId} FOR UPDATE NOWAIT`
+      if (!locked.length) throw new NotFoundException('Liquidação não encontrada nesta organização.')
+      const settlement = await tx.receiptSettlement.findFirstOrThrow({ where: { id: settlementId, orgId: actor.orgId }, include: { entry: true } })
+      const entry = settlement.entry
+      if (settlement.status !== 'ACTIVE' || entry.kind !== 'RECEIPT' || entry.method === 'CASH') throw new ConflictException('Liquidação não elegível para crédito.')
+      const currency = treasuryCurrency(entry.currency)
+      const netCents = treasuryCents(settlement.netCents)
+      if (settlement.grossCents !== entry.amountCents || settlement.feeCents < 0 || netCents !== settlement.grossCents - settlement.feeCents) throw new ConflictException('Valores da liquidação exigem conferência.')
+      const account = await this.account(tx, actor.orgId, accountId, currency)
+      if (settlement.settledAt <= account.createdAt || settlement.settledAt > new Date()) throw new ConflictException('Liquidação fora do corte de abertura da conta.')
+      const previous = await tx.treasuryReceiptCredit.findFirst({ where: { orgId: actor.orgId, entryId: entry.id } })
+      if (previous) throw new ConflictException('Recebimento já vinculado à tesouraria.')
+      // Do not credit a source with any known refund/reversal on the same document.
+      // This conservative check intentionally excludes unrelated payments on a refunded order.
+      const related = entry.chargeId ? { chargeId: entry.chargeId } : entry.salesOrderId ? { salesOrderId: entry.salesOrderId } : null
+      if (!related) throw new ConflictException('Origem documental exige conferência.')
+      const refunds = await tx.financialReceiptEntry.count({ where: { orgId: actor.orgId, ...related, kind: { in: ['REFUND','REFUND_REVERSAL'] } } })
+      if (refunds) throw new ConflictException('Recebimento com histórico de reembolso exige conferência.')
+      if (!Number.isSafeInteger(await this.accountBalance(tx, account) + netCents)) throw new ConflictException('Saldo de destino excede o limite.')
+      if (admission) await admission.assert(tx)
+      const credit = await tx.treasuryReceiptCredit.create({ data: { orgId: actor.orgId, currency, accountId, entryId: entry.id, settlementId, netCents, entryKey, requestHash, actorUserId: actor.actorUserId, reference } })
+      await this.audit(tx, actor, 'TREASURY_RECEIPT_CREDITED', 'TreasuryReceiptCredit', credit.id, { entryId: entry.id, settlementId, accountId, currency, netCents, reference, entryKey })
+      return credit
+    }, true, admission)
+  }
+
+  /** Independent evidence of returned funds, only after the source settlement was voided. */
+  compensateReceiptCredit(actor: Actor, input: { entryKey: string; creditId: string; reason: string; reference: string }, admission?: TreasuryWriteAdmission) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const creditId = treasuryText(input.creditId, 'Crédito', 120)
+    const reason = treasuryText(input.reason, 'Justificativa')
+    const reference = treasuryText(input.reference, 'Comprovante')
+    if (reason.length < 10) throw new BadRequestException('Informe uma justificativa com pelo menos 10 caracteres.')
+    const requestHash = hash([creditId, reason, reference])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryReceiptCompensation.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      const credit = await tx.treasuryReceiptCredit.findFirst({ where: { id: creditId, orgId: actor.orgId }, include: { compensation: true } })
+      if (!credit) throw new NotFoundException('Crédito não encontrado nesta organização.')
+      if (credit.compensation) throw new ConflictException('Crédito já compensado.')
+      const locked = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ReceiptSettlement" WHERE "id" = ${credit.settlementId} AND "orgId" = ${actor.orgId} FOR UPDATE NOWAIT`
+      if (!locked.length) throw new ConflictException('Liquidação de origem indisponível.')
+      const source = await tx.receiptSettlement.findFirstOrThrow({ where: { id: credit.settlementId, orgId: actor.orgId } })
+      if (source.status !== 'VOIDED') throw new ConflictException('A liquidação de origem ainda está ativa.')
+      const account = await this.account(tx, actor.orgId, credit.accountId, credit.currency)
+      if (await this.accountBalance(tx, account) < credit.netCents) throw new ConflictException('Saldo insuficiente para compensar o crédito.')
+      if (admission) await admission.assert(tx)
+      const compensation = await tx.treasuryReceiptCompensation.create({ data: { orgId: actor.orgId, currency: credit.currency, creditId, entryKey, requestHash, actorUserId: actor.actorUserId, reason, reference } })
+      await this.audit(tx, actor, 'TREASURY_RECEIPT_COMPENSATED', 'TreasuryReceiptCompensation', compensation.id, { creditId, settlementId: credit.settlementId, accountId: credit.accountId, currency: credit.currency, netCents: credit.netCents, reason, reference, entryKey })
+      return compensation
+    }, true, admission)
+  }
+
+  /** Link an existing one-off expense to an existing single-installment obligation, without another expense or debit. */
+  linkExpense(actor: Actor, input: { entryKey: string; expenseId: string; payableId: string; reference: string }, admission?: TreasuryWriteAdmission) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const expenseId = treasuryText(input.expenseId, 'Despesa', 120)
+    const payableId = treasuryText(input.payableId, 'Obrigação', 120)
+    const reference = treasuryText(input.reference, 'Comprovante')
+    const requestHash = hash([expenseId, payableId, reference])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryExpenseLink.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      const locked = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Expense" WHERE "id" = ${expenseId} AND "orgId" = ${actor.orgId} FOR UPDATE NOWAIT`
+      if (!locked.length) throw new NotFoundException('Despesa não encontrada nesta organização.')
+      const expense = await tx.expense.findFirstOrThrow({ where: { id: expenseId, orgId: actor.orgId } })
+      const payable = await tx.treasuryPayable.findFirst({ where: { id: payableId, orgId: actor.orgId } })
+      if (!payable) throw new NotFoundException('Obrigação não encontrada nesta organização.')
+      if (!expense.isActive || expense.endedAt || expense.recurrence !== 'NONE' || expense.currency !== payable.currency || expense.amountCents !== payable.amountCents || payable.installmentCount !== 1) {
+        throw new ConflictException('Despesa e obrigação não são compatíveis para vínculo individual.')
+      }
+      const previous = await tx.treasuryExpenseLink.findFirst({ where: { orgId: actor.orgId, OR: [{ expenseId }, { payableId }] } })
+      if (previous) throw new ConflictException('Despesa ou obrigação já vinculada.')
+      if (admission) await admission.assert(tx)
+      const link = await tx.treasuryExpenseLink.create({ data: { orgId: actor.orgId, currency: payable.currency, expenseId, payableId, amountCents: payable.amountCents, entryKey, requestHash, actorUserId: actor.actorUserId, reference } })
+      await this.audit(tx, actor, 'TREASURY_EXPENSE_LINKED', 'TreasuryExpenseLink', link.id, { expenseId, payableId, currency: link.currency, amountCents: link.amountCents, reference, entryKey })
+      return link
+    }, true, admission)
+  }
+
   /** Read a bounded, internally consistent slice of the treasury. Never infer legacy balances. */
   overview(actor: Actor, pages: { accountPage: number; payablePage: number; movementPage: number }) {
     const size = 20
@@ -212,7 +322,10 @@ export class TreasuryService {
             + COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
               WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."toAccountId" = a."id" AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0)
             - COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
-              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."fromAccountId" = a."id" AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0))::bigint AS balance
+              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."fromAccountId" = a."id" AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0)
+            + COALESCE((SELECT SUM(c."netCents"::bigint) FROM "TreasuryReceiptCredit" c
+              WHERE c."orgId" = a."orgId" AND c."currency" = a."currency" AND c."accountId" = a."id"
+                AND NOT EXISTS (SELECT 1 FROM "TreasuryReceiptCompensation" r WHERE r."creditId" = c."id" AND r."orgId" = c."orgId" AND r."currency" = c."currency")),0))::bigint AS balance
         FROM "TreasuryAccount" a WHERE a."orgId" = ${actor.orgId}
         ORDER BY a."createdAt" DESC, a."id" DESC LIMIT ${size} OFFSET ${(pages.accountPage - 1) * size}
       `
@@ -240,6 +353,58 @@ export class TreasuryService {
         accounts: page(accounts.map(({ balance, createdAt, ...row }) => ({ ...row, balanceCents: checked(balance), createdAt: createdAt.toISOString() })), pages.accountPage, accountTotal),
         payables: page(payables.map(({ balance, dueDate, ...row }) => ({ ...row, balanceCents: checked(balance), dueDate: dueDate.toISOString().slice(0, 10) })), pages.payablePage, payableTotal),
         movements: page(movements.map(({ createdAt, reversal, ...row }) => ({ ...row, createdAt: createdAt.toISOString(), ...(reversal ? { reversal: { ...reversal, createdAt: reversal.createdAt.toISOString() } } : {}) })), pages.movementPage, movementTotal),
+      }
+    })
+  }
+
+  /** Source review is independent of the treasury overview and never posts money. */
+  sourceReview(actor: Actor, pages: { receiptPage: number; expensePage: number }) {
+    const size = 20
+    for (const page of Object.values(pages)) {
+      if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new BadRequestException('Página inválida.')
+    }
+    return this.run(actor, async tx => {
+      const where = { orgId: actor.orgId }
+      const [receiptTotal, expenseTotal, receipts, expenses] = await Promise.all([
+        tx.financialReceiptEntry.count({ where }),
+        tx.expense.count({ where }),
+        tx.financialReceiptEntry.findMany({
+          where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (pages.receiptPage - 1) * size, take: size,
+          select: {
+            id: true, origin: true, kind: true, method: true, amountCents: true, currency: true, occurredAt: true,
+            chargeId: true, salesOrderId: true,
+            settlements: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, grossCents: true, feeCents: true, netCents: true, settledAt: true } },
+            treasuryCredit: { select: { id: true, netCents: true, reference: true, createdAt: true, account: { select: { id: true, name: true } }, settlement: { select: { id: true, status: true } }, compensation: { select: { id: true, reason: true, reference: true, createdAt: true } } } },
+          },
+        }),
+        tx.expense.findMany({
+          where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (pages.expensePage - 1) * size, take: size,
+          select: { id: true, title: true, amountCents: true, currency: true, occurredAt: true, recurrence: true, isActive: true, endedAt: true,
+            treasuryLink: { select: { id: true, currency: true, amountCents: true, reference: true, payable: { select: { id: true, title: true } } } } },
+        }),
+      ])
+      // Related refunds/reversals are warnings, never treated as proof of a bank debit.
+      const chargeIds = [...new Set(receipts.flatMap(r => r.chargeId ? [r.chargeId] : []))]
+      const orderIds = [...new Set(receipts.flatMap(r => r.salesOrderId ? [r.salesOrderId] : []))]
+      const adjustments = await tx.financialReceiptEntry.findMany({
+        where: { ...where, kind: { in: ['REFUND','REFUND_REVERSAL'] }, OR: [{ chargeId: { in: chargeIds } }, { salesOrderId: { in: orderIds } }] },
+        distinct: ['chargeId','salesOrderId'], select: { chargeId: true, salesOrderId: true },
+      })
+      const adjustedCharges = new Set(adjustments.flatMap(r=>r.chargeId?[r.chargeId]:[]))
+      const adjustedOrders = new Set(adjustments.flatMap(r=>r.salesOrderId?[r.salesOrderId]:[]))
+      const page = <T>(items:T[], current:number, total:number) => ({items,page:current,limit:size,total,pages:Math.ceil(total/size)})
+      return {
+        receipts: page(receipts.map(({ settlements, treasuryCredit, occurredAt, ...row }) => ({
+          ...row, occurredAt: occurredAt.toISOString(),
+          relatedAdjustments: Boolean((row.chargeId && adjustedCharges.has(row.chargeId)) || (row.salesOrderId && adjustedOrders.has(row.salesOrderId))),
+          settlement: settlements[0] ? { ...settlements[0], settledAt: settlements[0].settledAt.toISOString() } : null,
+          credit: treasuryCredit ? { ...treasuryCredit, createdAt: treasuryCredit.createdAt.toISOString(), compensation: treasuryCredit.compensation ? { ...treasuryCredit.compensation, createdAt: treasuryCredit.compensation.createdAt.toISOString() } : null } : null,
+        })), pages.receiptPage, receiptTotal),
+        expenses: page(expenses.map(({ treasuryLink, occurredAt, endedAt, ...row }) => ({
+          ...row, occurredAt: occurredAt.toISOString(),
+          link: treasuryLink,
+          linkNeedsReview: Boolean(treasuryLink && (!row.isActive || endedAt || row.recurrence !== 'NONE' || row.currency !== treasuryLink.currency || row.amountCents !== treasuryLink.amountCents)),
+        })), pages.expensePage, expenseTotal),
       }
     })
   }

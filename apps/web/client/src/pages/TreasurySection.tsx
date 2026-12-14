@@ -5,6 +5,7 @@ import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-
 import type { TreasuryOverview } from "@shared/treasury";
 import { useAuth } from "@/contexts/AuthContext";
 import { TreasuryOperations, treasuryOperationsAllowed } from "./TreasuryOperations";
+import { TreasurySourceReview } from "./TreasurySourceReview";
 
 type Section = "accounts" | "payables" | "movements";
 const sections: {key:Section; label:string}[] = [{key:"accounts",label:"Contas"},{key:"payables",label:"A pagar"},{key:"movements",label:"Extrato"}];
@@ -75,9 +76,12 @@ function TreasuryContent({timezone}:{timezone?:string}) {
 /** Lazy on explicit expansion, so the existing finance landing does not depend on treasury reads. */
 export function TreasurySection({timezone}:{timezone?:string}) {
   const [open,setOpen]=useState(false);
+  const [sourcesOpen,setSourcesOpen]=useState(false);
   return <section aria-labelledby="treasury-heading" className="min-w-0 space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 id="treasury-heading" className="text-lg font-semibold">Tesouraria</h2><p className={muted}>Contas, obrigações e extrato interno</p></div><Button variant="outline" aria-expanded={open} aria-controls="treasury-content" onClick={()=>setOpen(v=>!v)}>{open?"Recolher":"Consultar"}</Button></div>
     <div id="treasury-content">{open && <TreasuryContent timezone={timezone}/>}</div>
     {!open && <p className={muted}>Consulta em preparação · Somente leitura</p>}
+    <Button variant="outline" aria-expanded={sourcesOpen} aria-controls="treasury-source-content" onClick={()=>setSourcesOpen(v=>!v)}>{sourcesOpen?"Recolher origens":"Conferir origens financeiras"}</Button>
+    <div id="treasury-source-content">{sourcesOpen&&<TreasurySourceReview timezone={timezone}/>}</div>
   </section>;
 }
