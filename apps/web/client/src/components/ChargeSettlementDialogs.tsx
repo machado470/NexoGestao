@@ -312,7 +312,7 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
             <AppField
               label="Valor exato em centavos"
               htmlFor="settlement-payment-amount"
-              hint="O valor é validado novamente pelo serviço financeiro."
+              hint="O serviço atual exige a quitação integral. Pagamento parcial ainda não é suportado; o valor é validado pela API."
             >
               <AppInput
                 ref={paymentInputRef}
