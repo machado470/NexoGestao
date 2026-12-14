@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+// Independently closed at the web boundary; must be reviewed together with the API gate.
+export const TREASURY_WRITE_RELEASE_ENABLED: boolean = false;
+export const treasuryWriteResult = z.object({ids:z.array(z.string().uuid()).min(1).max(60)}).strict();
+
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const cents = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const positiveCents = z.number().int().positive().max(2147483647);
@@ -30,5 +34,5 @@ const movement = z.object({
 const page = <T extends z.ZodTypeAny>(item:T) => z.object({
   items:z.array(item).max(20),page:z.number().int().positive(),limit:z.literal(20),total:z.number().int().nonnegative(),pages:z.number().int().nonnegative(),
 }).strict();
-export const treasuryOverviewSchema = z.object({accounts:page(account),payables:page(payable),movements:page(movement),writesEnabled:z.literal(false)}).strict();
+export const treasuryOverviewSchema = z.object({accounts:page(account),payables:page(payable),movements:page(movement),writesEnabled:z.boolean().refine(v=>!v||TREASURY_WRITE_RELEASE_ENABLED,"Escrita ainda não habilitada nesta versão.")}).strict();
 export type TreasuryOverview = z.infer<typeof treasuryOverviewSchema>;

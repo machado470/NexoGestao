@@ -5,14 +5,15 @@ import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { OperationalStateGuard } from '../people/operational-state.guard'
-import { TreasuryService } from './treasury.service'
+import { TreasuryService, TreasuryWriteAdmission } from './treasury.service'
+import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
 import { TreasuryAccountDto, TreasuryPayablesDto, TreasuryTransferDto, TreasuryPaymentDto, TreasuryReversalDto } from './treasury.dto'
 
-// Closed by design in V9 Lote 4. No request parameter, environment variable or tenant
-// preference can enable writes. A subsequent reviewed release must validate reversals,
-// lifecycle/retention and transactional commercial admission before opening this gate.
-export function assertTreasuryWritesAvailable(): never {
-  throw new ForbiddenException('Tesouraria em conferência: novos lançamentos ainda não estão habilitados.')
+// Versioned release gate: no request, environment variable or tenant preference can activate it.
+// Keep closed until metering, lifecycle, source integration and authenticated QA are approved.
+const TREASURY_WRITE_RELEASE_ENABLED: boolean = false
+export function assertTreasuryWritesAvailable(): void {
+  if (!TREASURY_WRITE_RELEASE_ENABLED) throw new ForbiddenException('Tesouraria em conferência: novos lançamentos ainda não estão habilitados.')
 }
 
 export function treasuryPage(value?: string): number {
@@ -27,7 +28,14 @@ export function treasuryPage(value?: string): number {
 @UseGuards(JwtAuthGuard, RolesGuard, OperationalStateGuard)
 @Roles('ADMIN', 'MANAGER')
 export class TreasuryController {
-  constructor(private readonly treasury: TreasuryService) {}
+  constructor(private readonly treasury: TreasuryService, private readonly commercial: CommercialPolicyService) {}
+
+  private admission(orgId: string): TreasuryWriteAdmission {
+    return {
+      lock: tx => this.commercial.lockMeterInTransaction(tx, orgId, 'finance_critical_actions'),
+      assert: tx => this.commercial.assertMeterInTransaction(tx, orgId, 'finance_critical_actions'),
+    }
+  }
 
   private actor(orgId: string, user: { sub?: string; userId?: string } | null | undefined) {
     const actorUserId = user?.userId ?? user?.sub
@@ -42,32 +50,42 @@ export class TreasuryController {
     const data = await this.treasury.overview(this.actor(orgId,user), {
       accountPage: treasuryPage(accountPage), payablePage: treasuryPage(payablePage), movementPage: treasuryPage(movementPage),
     })
-    return { ...data, writesEnabled: false as const }
+    return { ...data, writesEnabled: TREASURY_WRITE_RELEASE_ENABLED }
   }
 
   @Post('accounts')
-  createAccount(@Body() _body: TreasuryAccountDto) {
-    return assertTreasuryWritesAvailable()
+  createAccount(@Body() body: TreasuryAccountDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
+    assertTreasuryWritesAvailable()
+    return this.treasury.createAccount(this.actor(orgId,user), body, this.admission(orgId))
+      .then(result => ({ ok: true, data: { ids: [result.id] } }))
   }
 
   @Post('payables')
-  createPayables(@Body() _body: TreasuryPayablesDto) {
-    return assertTreasuryWritesAvailable()
+  createPayables(@Body() body: TreasuryPayablesDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
+    assertTreasuryWritesAvailable()
+    return this.treasury.createPayables(this.actor(orgId,user), body, this.admission(orgId))
+      .then(result => ({ ok: true, data: { ids: result.map(row => row.id) } }))
   }
 
   @Post('transfers')
-  transfer(@Body() _body: TreasuryTransferDto) {
-    return assertTreasuryWritesAvailable()
+  transfer(@Body() body: TreasuryTransferDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
+    assertTreasuryWritesAvailable()
+    return this.treasury.transfer(this.actor(orgId,user), body, this.admission(orgId))
+      .then(result => ({ ok: true, data: { ids: [result.id] } }))
   }
 
   @Post('reversals')
   @Roles('ADMIN')
-  reverseMovement(@Body() _body: TreasuryReversalDto) {
-    return assertTreasuryWritesAvailable()
+  reverseMovement(@Body() body: TreasuryReversalDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
+    assertTreasuryWritesAvailable()
+    return this.treasury.reverseMovement(this.actor(orgId,user), body, this.admission(orgId))
+      .then(result => ({ ok: true, data: { ids: [result.id] } }))
   }
 
   @Post('payable-payments')
-  payPayable(@Body() _body: TreasuryPaymentDto) {
-    return assertTreasuryWritesAvailable()
+  payPayable(@Body() body: TreasuryPaymentDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
+    assertTreasuryWritesAvailable()
+    return this.treasury.payPayable(this.actor(orgId,user), body, this.admission(orgId))
+      .then(result => ({ ok: true, data: { ids: [result.id] } }))
   }
 }

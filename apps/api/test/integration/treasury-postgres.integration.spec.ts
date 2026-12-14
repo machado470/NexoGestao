@@ -207,6 +207,27 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(0)
   })
 
+  it('performs admission inside the transaction, skips a replay and rolls back a rejected new event', async () => {
+    const a = await actor()
+    const {from,to} = await accounts(a)
+    const input = {entryKey:'admitted',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:100,reference:'QA'}
+    const order: string[] = []
+    const admission = {
+      lock: jest.fn(async () => { order.push('lock') }),
+      assert: jest.fn(async () => { order.push('assert') }),
+    }
+    const saved = await service.transfer(a,input,admission)
+    const replayed = await otherInstance.transfer(a,input,admission)
+    expect(saved.id).toBe(replayed.id)
+    expect(order).toEqual(['lock','assert','lock'])
+    const denied = {lock:admission.lock,assert:jest.fn(async()=>{throw new Error('commercial denied')})}
+    await expect(service.transfer(a,{...input,entryKey:'denied'},denied)).rejects.toThrow('commercial denied')
+    expect(await db.treasuryMovement.count({where:{orgId:a.orgId}})).toBe(1)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(900)
+    expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(100)
+    expect(await db.auditEvent.count({where:{orgId:a.orgId,action:'TREASURY_TRANSFER_RECORDED'}})).toBe(1)
+  })
+
   it('enforces database tenant/currency scope, event shape and update immutability', async () => {
     const a = await actor(), b = await actor()
     const {from,to} = await accounts(a), foreign = await accounts(b)
