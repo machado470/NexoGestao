@@ -14,8 +14,13 @@ export class LumaReserveTokensDto {
   estimate!: number
 }
 
-/** Acerto de uma reserva. O id é o devolvido pela reserva (`AAAA-MM.<uuid>`). */
+/** Acerto de uma reserva. O id é o devolvido pela reserva (`AAAA-MM.<uuid>`), da mesma pergunta. */
 export class LumaSettleTokensDto {
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^\d{4}-\d{2}-\d{2}\.[0-9a-f-]{36}$/)
+  questionId!: string
+
   @IsString()
   @MaxLength(100)
   @Matches(/^\d{4}-\d{2}\.[0-9a-f-]{36}$/)

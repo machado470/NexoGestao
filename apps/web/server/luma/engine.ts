@@ -212,7 +212,7 @@ export async function askLuma(question: string, deps: LumaDeps): Promise<LumaAns
     } finally {
       const actual = result && result.totalTokens > 0 ? result.totalTokens : estimate;
       totalTokens += actual;
-      await deps.usage.settleTokens(reservation.reservationId, actual).catch(() => undefined);
+      await deps.usage.settleTokens(questionId, reservation.reservationId, actual).catch(() => undefined);
     }
   };
 

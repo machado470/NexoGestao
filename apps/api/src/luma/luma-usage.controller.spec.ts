@@ -26,13 +26,14 @@ describe('LumaUsageController', () => {
   it('o corpo não aceita empresa, usuário, papel nem limite (forbidNonWhitelisted)', async () => {
     for (const extra of [{ organizationId: 'org-b' }, { orgId: 'org-b' }, { userId: 'x' }, { role: 'ADMIN' }, { cap: 999999 }]) {
       await expect(validate(LumaReserveTokensDto, { questionId: Q, estimate: 10, ...extra })).rejects.toBeInstanceOf(BadRequestException)
-      await expect(validate(LumaSettleTokensDto, { reservationId: '2026-12.00000000-0000-4000-8000-000000000000', actualTokens: 1, ...extra })).rejects.toBeInstanceOf(BadRequestException)
+      await expect(validate(LumaSettleTokensDto, { questionId: Q, reservationId: '2026-12.00000000-0000-4000-8000-000000000000', actualTokens: 1, ...extra })).rejects.toBeInstanceOf(BadRequestException)
     }
     await expect(validate(LumaReserveTokensDto, { questionId: Q, estimate: 0 })).rejects.toBeInstanceOf(BadRequestException)
     await expect(validate(LumaReserveTokensDto, { questionId: Q, estimate: 1.5 })).rejects.toBeInstanceOf(BadRequestException)
     await expect(validate(LumaReserveTokensDto, { estimate: 10 })).rejects.toBeInstanceOf(BadRequestException)
     await expect(validate(LumaReserveTokensDto, { questionId: 'x', estimate: 10 })).rejects.toBeInstanceOf(BadRequestException)
-    await expect(validate(LumaSettleTokensDto, { reservationId: 'x', actualTokens: 1 })).rejects.toBeInstanceOf(BadRequestException)
+    await expect(validate(LumaSettleTokensDto, { questionId: Q, reservationId: 'x', actualTokens: 1 })).rejects.toBeInstanceOf(BadRequestException)
+    await expect(validate(LumaSettleTokensDto, { reservationId: '2026-12.00000000-0000-4000-8000-000000000000', actualTokens: 1 })).rejects.toBeInstanceOf(BadRequestException)
     await expect(validate(LumaReserveTokensDto, { questionId: Q, estimate: 10 })).resolves.toMatchObject({ estimate: 10 })
   })
 
@@ -48,8 +49,8 @@ describe('LumaUsageController', () => {
     const { controller, store } = make()
     const q = ((await controller.question('org-a', { userId: 'u1' })) as { questionId: string }).questionId
     const r = (await controller.reserve('org-a', { userId: 'u1' }, { questionId: q, estimate: 100 } as LumaReserveTokensDto)) as { granted: true; reservationId: string }
-    await expect(controller.settle('org-b', { reservationId: r.reservationId, actualTokens: 5000 } as LumaSettleTokensDto)).resolves.toEqual({ settled: false })
-    await expect(controller.settle('org-a', { reservationId: r.reservationId, actualTokens: 150 } as LumaSettleTokensDto)).resolves.toEqual({ settled: true })
+    await expect(controller.settle('org-b', { userId: 'u1' }, { questionId: q, reservationId: r.reservationId, actualTokens: 5000 } as LumaSettleTokensDto)).resolves.toEqual({ settled: false })
+    await expect(controller.settle('org-a', { userId: 'u1' }, { questionId: q, reservationId: r.reservationId, actualTokens: 150 } as LumaSettleTokensDto)).resolves.toEqual({ settled: true })
     expect(await store.tokensThisMonth('org-a')).toBe(150)
     expect(await store.tokensThisMonth('org-b')).toBe(0)
   })

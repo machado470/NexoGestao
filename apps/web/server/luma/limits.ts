@@ -50,8 +50,8 @@ export type LumaUsageLedger = {
    * Exige o bilhete da pergunta (no máximo 2 chamadas e o teto por pergunta).
    */
   reserveTokens(questionId: string, estimate: number): Promise<LumaTokenReservation>;
-  /** Acerto depois da chamada: soma o que passou da reserva; nunca devolve tokens. */
-  settleTokens(reservationId: string, actualTokens: number): Promise<void>;
+  /** Acerto depois da chamada: soma o que passou da reserva, até o teto da pergunta; nunca devolve tokens. */
+  settleTokens(questionId: string, reservationId: string, actualTokens: number): Promise<void>;
 };
 
 export type MemoryLedgerLimits = { maxQuestionsPerUserPerDay: number; maxTokensPerOrganizationPerMonth: number; maxTokensPerQuestion?: number };
@@ -60,7 +60,7 @@ export type MemoryLedgerLimits = { maxQuestionsPerUserPerDay: number; maxTokensP
 export class MemoryLumaUsageLedger {
   private questions = new Map<string, number>();
   private tokens = new Map<string, number>();
-  private reservations = new Map<string, { month: string; estimate: number }>();
+  private reservations = new Map<string, { month: string; estimate: number; questionId: string }>();
   private tickets = new Map<string, { owner: string; calls: number; tokens: number }>();
   private sequence = 0;
 
@@ -91,15 +91,19 @@ export class MemoryLumaUsageLedger {
         ticket.calls += 1;
         ticket.tokens += estimate;
         const reservationId = `r${(this.sequence += 1)}`;
-        this.reservations.set(reservationId, { month, estimate });
+        this.reservations.set(reservationId, { month, estimate, questionId });
         return { ok: true, reservationId };
       },
-      settleTokens: async (reservationId, actualTokens) => {
+      settleTokens: async (questionId, reservationId, actualTokens) => {
         const reservation = this.reservations.get(reservationId);
+        if (!reservation || !reservation.month.startsWith(`${organizationKey}|`) || reservation.questionId !== questionId) return;
         this.reservations.delete(reservationId);
-        if (!reservation || !reservation.month.startsWith(`${organizationKey}|`)) return;
-        const extra = Math.ceil(actualTokens) - reservation.estimate;
-        if (extra > 0) this.tokens.set(reservation.month, (this.tokens.get(reservation.month) ?? 0) + extra);
+        const ticket = this.tickets.get(questionId);
+        if (!ticket || ticket.owner !== `${organizationKey}|${userKey}`) return;
+        const extra = Math.min(Math.ceil(actualTokens) - reservation.estimate, (this.limits.maxTokensPerQuestion ?? 12_000) - ticket.tokens);
+        if (extra <= 0) return;
+        this.tokens.set(reservation.month, (this.tokens.get(reservation.month) ?? 0) + extra);
+        ticket.tokens += extra;
       },
     };
   }

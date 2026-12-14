@@ -97,22 +97,37 @@ describe('Luma — livro de uso (modo memória)', () => {
     const s = store()
     const q = await ticket(s)
     const r = (await s.reserveTokens('org-a', 'user-a', q, 700, NOW)) as { granted: true; reservationId: string }
-    await expect(s.settleTokens('org-a', r.reservationId, 300, NOW)).resolves.toEqual({ settled: true })
+    await expect(s.settleTokens('org-a', 'user-a', q, r.reservationId, 300, NOW)).resolves.toEqual({ settled: true })
     expect(await s.tokensThisMonth('org-a', NOW)).toBe(700)
-    await expect(s.settleTokens('org-a', r.reservationId, 5000, NOW)).resolves.toEqual({ settled: false })
+    await expect(s.settleTokens('org-a', 'user-a', q, r.reservationId, 5000, NOW)).resolves.toEqual({ settled: false })
     expect(await s.tokensThisMonth('org-a', NOW)).toBe(700)
 
     const r2 = (await s.reserveTokens('org-a', 'user-a', q, 100, NOW)) as { granted: true; reservationId: string }
-    await s.settleTokens('org-a', r2.reservationId, 250, NOW)
+    await s.settleTokens('org-a', 'user-a', q, r2.reservationId, 250, NOW)
     expect(await s.tokensThisMonth('org-a', NOW)).toBe(950)
   })
 
-  it('outra empresa não acerta reserva alheia, e id inválido não faz nada', async () => {
+  it('acerto informado pelo cliente nunca passa do teto por pergunta (P1 do Codex na #1402)', async () => {
+    const s = store({ LUMA_MAX_TOKENS_PER_QUESTION: '12000' })
+    const q = await ticket(s)
+    const r = (await s.reserveTokens('org-a', 'user-a', q, 1, NOW)) as { granted: true; reservationId: string }
+    await expect(s.settleTokens('org-a', 'user-a', q, r.reservationId, 1_000_000, NOW)).resolves.toEqual({ settled: true })
+    expect(await s.tokensThisMonth('org-a', NOW)).toBe(12_000)
+    // A 2ª chamada da mesma pergunta já não tem espaço.
+    await expect(s.reserveTokens('org-a', 'user-a', q, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_budget' })
+  })
+
+  it('outra empresa, outro usuário ou outra pergunta não acertam reserva alheia; id inválido não faz nada', async () => {
     const s = store()
-    const r = (await s.reserveTokens('org-a', 'user-a', await ticket(s), 100, NOW)) as { granted: true; reservationId: string }
-    await expect(s.settleTokens('org-b', r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
+    const q = await ticket(s)
+    const r = (await s.reserveTokens('org-a', 'user-a', q, 100, NOW)) as { granted: true; reservationId: string }
+    await expect(s.settleTokens('org-b', 'user-a', q, r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
     expect(await s.tokensThisMonth('org-b', NOW)).toBe(0)
-    await expect(s.settleTokens('org-a', 'qualquer-coisa', 9000, NOW)).resolves.toEqual({ settled: false })
+    await expect(s.settleTokens('org-a', 'user-a', await ticket(s), r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
+    await expect(s.settleTokens('org-a', 'user-a', q, 'qualquer-coisa', 9000, NOW)).resolves.toEqual({ settled: false })
+    expect(await s.tokensThisMonth('org-a', NOW)).toBe(100)
+    // Outro usuário da mesma empresa: a reserva é da pergunta, então o excedente não entra pelo bilhete dele.
+    await expect(s.settleTokens('org-a', 'user-b', q, r.reservationId, 9000, NOW)).resolves.toEqual({ settled: true })
     expect(await s.tokensThisMonth('org-a', NOW)).toBe(100)
   })
 

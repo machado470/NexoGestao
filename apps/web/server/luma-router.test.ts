@@ -192,9 +192,16 @@ describe("luma.ask (BFF)", () => {
       expect(call.token).toBe("token-a");
       expect(call.body).not.toMatch(/org|user|role|limit|cap/i);
     }
-    // As duas reservas levam o bilhete da pergunta.
+    // As duas reservas e os dois acertos levam o bilhete da pergunta.
     for (const call of usage.filter((u) => u.path.endsWith("/tokens/reserve"))) {
       expect(JSON.parse(call.body)).toEqual({ questionId: "2026-12-14.00000000-0000-4000-8000-000000000001", estimate: expect.any(Number) });
+    }
+    for (const call of usage.filter((u) => u.path.endsWith("/tokens/settle"))) {
+      expect(JSON.parse(call.body)).toEqual({
+        questionId: "2026-12-14.00000000-0000-4000-8000-000000000001",
+        reservationId: "2026-12.00000000-0000-4000-8000-000000000000",
+        actualTokens: expect.any(Number),
+      });
     }
   });
 

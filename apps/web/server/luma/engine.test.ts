@@ -53,7 +53,7 @@ function recording(inner: LumaUsageLedger) {
       estimates.push(estimate);
       return inner.reserveTokens(questionId, estimate);
     },
-    settleTokens: (id, actual) => inner.settleTokens(id, actual),
+    settleTokens: (questionId, id, actual) => inner.settleTokens(questionId, id, actual),
   };
   return { usage, estimates };
 }
@@ -234,11 +234,14 @@ describe("Luma L1-A — fluxo da pergunta", () => {
     expect(book.tokensThisMonth("o1")).toBeLessThanOrEqual(probe.estimates[0] * 3);
   });
 
-  it("o acerto soma o que o provedor gastou além da reserva", async () => {
+  it("o acerto soma o que o provedor gastou além da reserva, até o teto da pergunta", async () => {
     const book = ledger();
-    const model: LumaModel = { complete: vi.fn(async () => ({ text: "Olá!", toolCalls: [], totalTokens: 99_999 })) };
+    const model: LumaModel = { complete: vi.fn(async () => ({ text: "Olá!", toolCalls: [], totalTokens: 5_000 })) };
     await askLuma("Oi", deps({ usage: book.for("o1", "u1"), model }));
-    expect(book.tokensThisMonth("o1")).toBe(99_999);
+    expect(book.tokensThisMonth("o1")).toBe(5_000);
+    const huge: LumaModel = { complete: vi.fn(async () => ({ text: "Olá!", toolCalls: [], totalTokens: 999_999 })) };
+    await askLuma("Oi", deps({ usage: book.for("o1", "u2"), model: huge }));
+    expect(book.tokensThisMonth("o1")).toBe(5_000 + 12_000);
   });
 
   it("livro de uso fora do ar: indisponível, sem chamar o provedor", async () => {

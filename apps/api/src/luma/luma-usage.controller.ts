@@ -53,17 +53,21 @@ export class LumaUsageController {
     return this.store.reserveTokens(orgId, userId, body.questionId, estimate)
   }
 
-  /** Acerto de uso único: soma o que passou da reserva; nunca devolve. */
+  /**
+   * Acerto de uso único: soma o que passou da reserva, até o teto por pergunta; nunca devolve.
+   * O valor informado não é confiável (qualquer sessão alcança a rota), por isso o teto (P1 do Codex na #1402).
+   */
   @Post('tokens/settle')
   @HttpCode(200)
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
-  settle(@Org() orgId: string | null, @Body() body: LumaSettleTokensDto) {
-    if (!orgId) throw new ForbiddenException('Sessão sem organização')
+  settle(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaSettleTokensDto) {
+    const userId = user?.userId ?? user?.sub ?? user?.id
+    if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
     const actual = body?.actualTokens
-    if (typeof body?.reservationId !== 'string' || !Number.isSafeInteger(actual) || actual < 0 || actual > 1_000_000) {
+    if (typeof body?.reservationId !== 'string' || typeof body?.questionId !== 'string' || !Number.isSafeInteger(actual) || actual < 0 || actual > 1_000_000) {
       throw new BadRequestException('Acerto inválido')
     }
-    return this.store.settleTokens(orgId, body.reservationId, actual)
+    return this.store.settleTokens(orgId, userId, body.questionId, body.reservationId, actual)
   }
 }

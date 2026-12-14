@@ -107,11 +107,15 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
     const [a, b] = [await replica({}), await replica({})]
     const q = (await a.reserveQuestion('org-a', 'user-a', NOW)) as { questionId: string }
     const r = (await a.reserveTokens('org-a', 'user-a', q.questionId, 500, NOW)) as { granted: true; reservationId: string }
-    await expect(b.settleTokens('org-b', r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
-    await expect(b.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: true })
-    await expect(a.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: false })
+    await expect(b.settleTokens('org-b', 'user-a', q.questionId, r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
+    await expect(b.settleTokens('org-a', 'user-a', q.questionId, r.reservationId, 800, NOW)).resolves.toEqual({ settled: true })
+    await expect(a.settleTokens('org-a', 'user-a', q.questionId, r.reservationId, 800, NOW)).resolves.toEqual({ settled: false })
     expect(await a.tokensThisMonth('org-a', NOW)).toBe(800)
     expect(await a.tokensThisMonth('org-b', NOW)).toBe(0)
+    // Acerto inflado pelo cliente: no máximo o teto por pergunta (12 mil), atômico no Lua (P1 do Codex na #1402).
+    const r2 = (await a.reserveTokens('org-a', 'user-a', q.questionId, 1, NOW)) as { granted: true; reservationId: string }
+    await expect(b.settleTokens('org-a', 'user-a', q.questionId, r2.reservationId, 1_000_000, NOW)).resolves.toEqual({ settled: true })
+    expect(await a.tokensThisMonth('org-a', NOW)).toBe(12_000)
   })
 
   it('contadores e reservas expiram (TTL medido pelo Redis); chaves sem ids em texto', async () => {

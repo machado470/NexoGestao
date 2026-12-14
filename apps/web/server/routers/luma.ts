@@ -86,10 +86,10 @@ export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
       );
       return reply.granted ? { ok: true, reservationId: reply.reservationId } : { ok: false, reason: reply.reason };
     },
-    settleTokens: async (reservationId, actualTokens) => {
+    settleTokens: async (questionId, reservationId, actualTokens) => {
       await nexoFetch<unknown>(ctx, "/luma/usage/tokens/settle", {
         method: "POST",
-        body: JSON.stringify({ reservationId, actualTokens: Math.max(0, Math.ceil(actualTokens)) }),
+        body: JSON.stringify({ questionId, reservationId, actualTokens: Math.max(0, Math.ceil(actualTokens)) }),
       });
     },
   };
