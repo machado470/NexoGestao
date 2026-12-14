@@ -5,6 +5,12 @@ import { PrismaService } from '../prisma/prisma.service'
 import { treasuryCents, treasuryCurrency, treasuryInstallments, treasuryText } from './treasury-rules'
 
 type Actor = { orgId: string; actorUserId: string }
+
+/** Prepared HTTP admission. Lock precedes the organization lock; assertion is only for a new event. */
+export type TreasuryWriteAdmission = {
+  lock: (tx: Prisma.TransactionClient) => Promise<unknown>;
+  assert: (tx: Prisma.TransactionClient) => Promise<unknown>;
+}
 type Transfer = { entryKey: string; fromAccountId: string; toAccountId: string; currency: string; amountCents: number; reference: string }
 type PayablePayment = { entryKey: string; fromAccountId: string; payableId: string; currency: string; amountCents: number; reference: string }
 
@@ -23,8 +29,9 @@ function replay(saved: { requestHash: string }, requestHash: string) {
 export class TreasuryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private run<T>(actor: Actor, work: (tx: Prisma.TransactionClient) => Promise<T>, adminOnly = false): Promise<T> {
+  private run<T>(actor: Actor, work: (tx: Prisma.TransactionClient) => Promise<T>, adminOnly = false, admission?: TreasuryWriteAdmission): Promise<T> {
     return this.prisma.$transaction(async tx => {
+      if (admission) await admission.lock(tx)
       const org = await tx.$queryRaw<Array<{id: string}>>`SELECT "id" FROM "Organization" WHERE "id" = ${actor.orgId} FOR UPDATE`
       if (!org.length) throw new NotFoundException('Organização não encontrada.')
       const user = await tx.user.findFirst({ where: { id: actor.actorUserId, orgId: actor.orgId, active: true, role: { in: adminOnly ? ['ADMIN'] : ['ADMIN', 'MANAGER'] } }, select: { id: true } })
@@ -66,7 +73,7 @@ export class TreasuryService {
     return amount
   }
 
-  createAccount(actor: Actor, input: { entryKey: string; name: string; currency: string; openingBalanceCents: number }) {
+  createAccount(actor: Actor, input: { entryKey: string; name: string; currency: string; openingBalanceCents: number }, admission?: TreasuryWriteAdmission) {
     const entryKey = treasuryText(input.entryKey, 'Chave', 120)
     const name = treasuryText(input.name, 'Nome')
     const currency = treasuryCurrency(input.currency)
@@ -75,13 +82,14 @@ export class TreasuryService {
     return this.run(actor, async tx => {
       const saved = await tx.treasuryAccount.findFirst({ where: { orgId: actor.orgId, entryKey } })
       if (saved) { replay(saved, requestHash); return saved }
+      if (admission) await admission.assert(tx)
       const account = await tx.treasuryAccount.create({ data: { orgId: actor.orgId, name, currency, openingBalanceCents, entryKey, requestHash, actorUserId: actor.actorUserId } })
       await this.audit(tx, actor, 'TREASURY_ACCOUNT_CREATED', 'TreasuryAccount', account.id, { name, currency, openingBalanceCents, entryKey })
       return account
-    })
+    }, false, admission)
   }
 
-  createPayables(actor: Actor, input: { entryKey: string; title: string; currency: string; totalCents: number; dueDates: string[] }) {
+  createPayables(actor: Actor, input: { entryKey: string; title: string; currency: string; totalCents: number; dueDates: string[] }, admission?: TreasuryWriteAdmission) {
     const batchKey = treasuryText(input.entryKey, 'Chave', 120)
     const title = treasuryText(input.title, 'Descrição')
     const currency = treasuryCurrency(input.currency)
@@ -94,22 +102,23 @@ export class TreasuryService {
         if (saved.length !== installments.length) throw new ConflictException('Parcelamento incompleto; conferência necessária.')
         return saved
       }
+      if (admission) await admission.assert(tx)
       const rows: TreasuryPayable[] = []
       for (const installment of installments) rows.push(await tx.treasuryPayable.create({ data: { ...installment, orgId: actor.orgId, currency, title, batchKey, requestHash, actorUserId: actor.actorUserId } }))
       await this.audit(tx, actor, 'TREASURY_PAYABLES_CREATED', 'TreasuryPayable', rows[0].id, { batchKey, title, currency, totalCents: input.totalCents, installmentIds: rows.map(r => r.id) })
       return rows
-    })
+    }, false, admission)
   }
 
-  transfer(actor: Actor, input: Transfer) {
-    return this.move(actor, { ...input, kind: 'TRANSFER', payableId: null })
+  transfer(actor: Actor, input: Transfer, admission?: TreasuryWriteAdmission) {
+    return this.move(actor, { ...input, kind: 'TRANSFER', payableId: null }, admission)
   }
 
-  payPayable(actor: Actor, input: PayablePayment) {
-    return this.move(actor, { ...input, kind: 'PAYABLE_PAYMENT', toAccountId: null })
+  payPayable(actor: Actor, input: PayablePayment, admission?: TreasuryWriteAdmission) {
+    return this.move(actor, { ...input, kind: 'PAYABLE_PAYMENT', toAccountId: null }, admission)
   }
 
-  private move(actor: Actor, input: (Transfer & { kind: 'TRANSFER'; payableId: null }) | (PayablePayment & { kind: 'PAYABLE_PAYMENT'; toAccountId: null })) {
+  private move(actor: Actor, input: (Transfer & { kind: 'TRANSFER'; payableId: null }) | (PayablePayment & { kind: 'PAYABLE_PAYMENT'; toAccountId: null }), admission?: TreasuryWriteAdmission) {
     const entryKey = treasuryText(input.entryKey, 'Chave', 120)
     const currency = treasuryCurrency(input.currency)
     const amountCents = treasuryCents(input.amountCents)
@@ -133,10 +142,11 @@ export class TreasuryService {
         if (!payable) throw new NotFoundException('Obrigação não encontrada nesta organização e moeda.')
         if (amountCents > await this.payableBalance(tx, payable)) throw new ConflictException('Pagamento superior ao saldo da obrigação.')
       }
+      if (admission) await admission.assert(tx)
       const movement = await tx.treasuryMovement.create({ data: { orgId: actor.orgId, kind: input.kind, currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, requestHash, actorUserId: actor.actorUserId, reference } })
       await this.audit(tx, actor, input.kind === 'TRANSFER' ? 'TREASURY_TRANSFER_RECORDED' : 'TREASURY_PAYABLE_PAID', 'TreasuryMovement', movement.id, { currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, reference })
       return movement
-    })
+    }, false, admission)
   }
 
   /**
@@ -144,7 +154,7 @@ export class TreasuryService {
    * The original is immutable. The compensating event neutralizes its effect once.
    * An actual refund/return of funds must be verified before this internal operation.
    */
-  reverseMovement(actor: Actor, input: { entryKey: string; movementId: string; reason: string; reference: string }) {
+  reverseMovement(actor: Actor, input: { entryKey: string; movementId: string; reason: string; reference: string }, admission?: TreasuryWriteAdmission) {
     const entryKey = treasuryText(input.entryKey, 'Chave', 120)
     const movementId = treasuryText(input.movementId, 'Movimentação', 120)
     const reason = treasuryText(input.reason, 'Justificativa')
@@ -172,6 +182,7 @@ export class TreasuryService {
           throw new ConflictException('Saldo da obrigação exige conferência antes do estorno.')
         }
       }
+      if (admission) await admission.assert(tx)
       const reversal = await tx.treasuryReversal.create({ data: { orgId: actor.orgId, currency: original.currency, movementId, entryKey, requestHash, actorUserId: actor.actorUserId, reason, reference } })
       await this.audit(tx, actor, 'TREASURY_MOVEMENT_REVERSED', 'TreasuryReversal', reversal.id, {
         movementId, kind: original.kind, currency: original.currency, amountCents: original.amountCents,
@@ -179,7 +190,7 @@ export class TreasuryService {
         entryKey, reason, reference,
       })
       return reversal
-    }, true)
+    }, true, admission)
   }
 
   /** Read a bounded, internally consistent slice of the treasury. Never infer legacy balances. */
