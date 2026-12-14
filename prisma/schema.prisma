@@ -2870,8 +2870,31 @@ model TreasuryMovement {
   toAccount     TreasuryAccount?     @relation("TreasuryIncoming", fields: [toAccountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_to_fkey")
   payable       TreasuryPayable?     @relation("TreasuryPayablePayments", fields: [payableId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_payable_fkey")
 
+  reversal      TreasuryReversal?
+
+  @@unique([id, orgId, currency], map: "TreasuryMovement_scope_key")
   @@unique([orgId, entryKey], map: "TreasuryMovement_entry_key")
   @@index([orgId, fromAccountId, createdAt])
   @@index([orgId, toAccountId, createdAt])
   @@index([orgId, payableId])
+}
+
+/// Full compensating event; original movement is never rewritten.
+/// The original amount and accounts are authoritative, not supplied a second time.
+model TreasuryReversal {
+  id           String           @id @default(uuid())
+  orgId        String
+  currency     String
+  movementId   String
+  entryKey     String
+  requestHash  String
+  actorUserId  String
+  reason       String
+  reference    String
+  createdAt    DateTime         @default(now())
+  movement     TreasuryMovement @relation(fields: [movementId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReversal_movement_fkey")
+
+  @@unique([movementId, orgId, currency], map: "TreasuryReversal_movement_key")
+  @@unique([orgId, entryKey], map: "TreasuryReversal_entry_key")
+  @@index([orgId, createdAt])
 }
