@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/trpc",()=>({trpc:{}}));
 import { TreasuryRecords, TreasurySection } from "./TreasurySection";
+import { TreasuryOperations, treasuryAmountCents, treasuryOperationsAllowed } from "./TreasuryOperations";
 import type { TreasuryOverview } from "@shared/treasury";
 
 const empty = {items:[],page:1,limit:20 as const,total:0,pages:0};
@@ -47,6 +48,17 @@ describe("Tesouraria V9 — consulta",()=>{
     expect(html).toContain("Comprovante QA");
     expect(html).toContain("3,00");
     expect(html).not.toContain("<button");
+  });
+  it("does not expose forms even if the upstream advertises write access prematurely",()=>{
+    for(const writesEnabled of [false,true]){
+      const candidate={...data,writesEnabled};
+      expect(treasuryOperationsAllowed(candidate)).toBe(false);
+      expect(renderToStaticMarkup(<TreasuryOperations data={candidate} role="ADMIN" onSaved={()=>{}}/>)).toBe("");
+    }
+  });
+  it("converts decimal input to exact integer cents and rejects ambiguous values",()=>{
+    for(const [input,expected] of [["0",0],["1,01",101],["0.29",29],["21474836,47",2147483647]] as const) expect(treasuryAmountCents(input)).toBe(expected);
+    for(const input of ["","1.234,56","1.001","1e2","-1","21474836,48"]) expect(()=>treasuryAmountCents(input)).toThrow();
   });
   it("distinguishes an empty page from an empty treasury",()=>{
     const html=renderToStaticMarkup(<TreasuryRecords data={{...data,accounts:{...empty,page:2,total:2,pages:1}}} section="accounts"/>);
