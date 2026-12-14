@@ -211,11 +211,11 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   { prefix: '/whatsapp', area: 'whatsapp' },
 
   // Nexo Core: identidade, organização, clientes (D1), plano, auditoria, timeline, notificações,
-  // painel inicial, webhooks, operação interna e da plataforma.
+  // painel inicial, webhooks, operação interna e da plataforma, livro de uso da Luma (§15).
   ...[
     '/auth', '/me', '/health', '/bootstrap', '/onboarding', '/organization-settings', '/customers', '/notifications',
     '/timeline', '/audit', '/billing', '/plans', '/subscriptions', '/commercial', '/admin', '/internal', '/v1',
-    '/queue', '/demo', '/pending', '/analytics', '/dashboard', '/webhooks', '/automation',
+    '/queue', '/demo', '/pending', '/analytics', '/dashboard', '/webhooks', '/automation', '/luma',
   ].map((prefix) => ({ prefix, area: 'core' as const })),
 ]
 

@@ -3,7 +3,7 @@ import { DashboardCommandCenter } from "@/components/dashboard/DashboardCommandC
 import { buildIndicators } from "@/components/dashboard/indicators";
 import { buildAlertGroups } from "@/components/dashboard/OperationAlertsCard";
 import { activeServiceOrdersFromMetrics } from "@/lib/dashboard-service-orders";
-import { AssistantEntryPanel } from "@/components/AssistantEntryPanel";
+import { LumaAssistant } from "@/components/luma/LumaAssistant";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useCommercialEntitlements, useModuleAvailable } from "@/lib/commercial-module-gate";
@@ -608,7 +608,7 @@ export default function ExecutiveDashboard() {
         alerts={hasOperationalData ? { groups: alertGroups, loading: alertsQuery.isLoading, error: alertsQuery.isError, onRetry: () => void alertsQuery.refetch() } : null}
         performanceEnabled={isAuthenticated && allowedRoute("/finances")}
         overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
-        assistant={premiumSkin && isAuthenticated && role ? (actions => <AssistantEntryPanel role={role} actions={actions} />) : undefined}
+        assistant={premiumSkin && isAuthenticated && role ? (actions => <LumaAssistant role={role} actions={actions} />) : undefined}
         secondary={secondary}
         firstSteps={!pageLoading && !pageError && !hasOperationalData ? (
           <AppSectionBlock

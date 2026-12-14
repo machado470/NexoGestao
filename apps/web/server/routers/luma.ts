@@ -1,19 +1,21 @@
 /**
- * Luma L1-A — rota `luma.ask` (somente leitura, interruptor desligado por padrão).
+ * Luma — rota `luma.ask` (L1-A; livro de uso na API desde a L1-B). Somente leitura, interruptor
+ * `LUMA_CHAT_ENABLED` desligado por padrão.
  *
  * Entrada: só a pergunta. Empresa, usuário e papel vêm da sessão validada; as leituras passam pelos
  * procedimentos do próprio BFF com o mesmo contexto, e portanto pelas mesmas guardas de papel, pela
  * redação de valores da API (§34), pelo isolamento entre empresas e pelos direitos comerciais.
  */
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
+import { nexoFetch } from "../_core/nexoClient";
+import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import { askLuma, type LumaLogEvent, type LumaModel } from "../luma/engine";
-import { LumaUsageLimiter, readLumaConfig, type LumaConfig } from "../luma/limits";
+import { readLumaConfig, type LumaConfig, type LumaUsageLedger } from "../luma/limits";
 import { forgeLumaModel } from "../luma/model";
-import { normalizeLumaRole, type LumaReader } from "../luma/tools";
+import { normalizeLumaRole, toolsForRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
 import { appointmentsRouter } from "./appointments";
 import { commerceRouter } from "./commerce";
@@ -54,13 +56,32 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   };
 }
 
-/** Chave de uso sem dado pessoal em memória: hash do id (ou do token, se a sessão não trouxer id). */
-function usageKeyFor(ctx: TrpcContext) {
-  const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 32);
-  const user = ctx.user;
+const questionReply = z.union([
+  z.object({ ok: z.literal(true) }).strict(),
+  z.object({ ok: z.literal(false), reason: z.literal("user_daily_limit") }).strict(),
+]);
+const tokensReply = z.union([
+  z.object({ ok: z.literal(true), reservationId: z.string().min(1).max(100) }).strict(),
+  z.object({ ok: z.literal(false), reason: z.literal("organization_monthly_limit") }).strict(),
+]);
+
+/**
+ * Livro de uso da Luma na API (compartilhado entre réplicas via Redis). Empresa e usuário vêm da
+ * sessão do lado da API; o BFF não envia identificadores. Qualquer falha é lançada e vira
+ * "indisponível", sem chamada paga.
+ */
+export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
   return {
-    userKey: hash(`user:${user?.id ?? user?.token ?? "anonymous"}`),
-    organizationKey: hash(`org:${user?.organizationId ?? user?.id ?? user?.token ?? "anonymous"}`),
+    reserveQuestion: async () =>
+      questionReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/question", { method: "POST", body: "{}" }))),
+    reserveTokens: async (estimate) =>
+      tokensReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ estimate }) }))),
+    settleTokens: async (reservationId, actualTokens) => {
+      await nexoFetch<unknown>(ctx, "/luma/usage/tokens/settle", {
+        method: "POST",
+        body: JSON.stringify({ reservationId, actualTokens: Math.max(0, Math.ceil(actualTokens)) }),
+      });
+    },
   };
 }
 
@@ -70,26 +91,36 @@ export type LumaRouterDeps = {
   model: LumaModel;
   config: () => LumaConfig;
   reader: (ctx: TrpcContext) => LumaReader;
+  usage: (ctx: TrpcContext) => LumaUsageLedger;
   now: () => Date;
   log: (event: LumaLogEvent) => void;
 };
 
+const lumaStatusOutput = z
+  .object({ enabled: z.boolean(), maxQuestionLength: z.literal(LUMA_QUESTION_MAX_LENGTH) })
+  .strict();
+
 export function createLumaRouter(deps: LumaRouterDeps) {
-  let limiter: LumaUsageLimiter | null = null;
   return router({
+    /**
+     * L1-B: a tela pergunta se o chat está ligado para este usuário. Não chama a API nem o provedor.
+     * Ligado = interruptor `LUMA_CHAT_ENABLED` e ao menos uma ferramenta para o papel da sessão.
+     */
+    status: protectedProcedure.output(lumaStatusOutput).query(({ ctx }) => ({
+      enabled: deps.config().enabled && toolsForRole(normalizeLumaRole(ctx.user?.role)).length > 0,
+      maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
+    })),
+
     ask: protectedProcedure
       .input(lumaAskInput)
       .output(lumaAskOutput)
       .mutation(async ({ ctx, input }) => {
-        const config = deps.config();
-        limiter ??= new LumaUsageLimiter(config);
         return askLuma(input.question, {
-          config,
+          config: deps.config(),
           model: deps.model,
           reader: deps.reader(ctx),
-          limiter,
+          usage: deps.usage(ctx),
           role: normalizeLumaRole(ctx.user?.role),
-          usageKey: usageKeyFor(ctx),
           now: deps.now,
           log: deps.log,
         });
@@ -101,6 +132,7 @@ export const lumaRouter = createLumaRouter({
   model: forgeLumaModel,
   config: () => readLumaConfig(),
   reader: lumaReaderFor,
+  usage: lumaUsageLedgerFor,
   now: () => new Date(),
   // Registro de uso e custo, sem o texto da pergunta nem da resposta.
   log: (event) => logger.info("luma.ask", event),

@@ -177,6 +177,16 @@ jobs:
             console.log(`internal auth redis: total=${total} passed=${passed} skipped=${pending + todo}`);
             if (!r.success || total !== 4 || passed !== 4 || pending + todo !== 0) process.exit(1);
           ' "$report"
+          # Luma L1-B (§15): livro de uso compartilhado em Redis real (réplicas, concorrência, falha fechada).
+          report="$RUNNER_TEMP/luma-usage-redis.json"
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
+            src/luma/luma-usage.redis.spec.ts --json --outputFile="$report"
+          node -e '
+            const r = require(process.argv[1]);
+            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
+            console.log(`luma usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
+            if (!r.success || total !== 5 || passed !== 5 || pending + todo !== 0) process.exit(1);
+          ' "$report"
           # Disposable servers bind 127.0.0.1 only; the service container runs as "redis-server *:6379".
           if pgrep -af 'redis-server 127\.0\.0\.1:'; then echo "leftover disposable redis-server"; exit 1; fi
 

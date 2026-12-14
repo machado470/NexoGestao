@@ -9,7 +9,7 @@
  * Minimização: só números agregados saem daqui para o modelo. Nomes de clientes, documentos,
  * telefones, e-mails e títulos de registros ficam de fora.
  */
-import type { LumaFact, LumaFactUnit, LumaSource, LumaToolName } from "./facts";
+import { LUMA_FACT_CURRENCY, type LumaFact, type LumaFactUnit, type LumaSource, type LumaToolName } from "./facts";
 
 export type LumaRole = "ADMIN" | "MANAGER" | "STAFF" | "VIEWER";
 
@@ -26,6 +26,8 @@ export type LumaReader = {
     pendingPaymentsInCents: number | null;
     paymentsReceivedCount: number | null;
     financialDataRestricted?: true;
+    /** Moeda dos valores (a da organização) e valores em outras moedas fora dos totais. */
+    financialAuthority?: { currency: string; otherCurrencies: readonly unknown[] };
   }>;
   dashboardAlerts(): Promise<{
     /** Nulo quando a API redige dados financeiros para o papel (§34). */
@@ -41,6 +43,9 @@ export type LumaToolArgs = { periodo?: LumaAgendaPeriod };
 
 type RawFact = { label: string; value: number | null | undefined; unit: LumaFactUnit };
 
+/** Avisos sem números, mostrados junto da resposta (ex.: moeda não suportada). */
+export type LumaToolRun = { period: string; facts: RawFact[]; notes?: string[] };
+
 export type LumaToolDefinition = {
   name: LumaToolName;
   description: string;
@@ -49,7 +54,7 @@ export type LumaToolDefinition = {
   route: string;
   /** Parâmetros aceitos (esquema JSON enviado ao modelo). Nenhum identifica empresa ou pessoa. */
   parameters: Record<string, unknown>;
-  run(reader: LumaReader, args: LumaToolArgs, now: Date): Promise<{ period: string; facts: RawFact[] }>;
+  run(reader: LumaReader, args: LumaToolArgs, now: Date): Promise<LumaToolRun>;
 };
 
 const ALL_ROLES: readonly LumaRole[] = ["ADMIN", "MANAGER", "STAFF", "VIEWER"];
@@ -100,15 +105,37 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
     async run(reader) {
       const [k, alerts] = await Promise.all([reader.dashboardKpis(), reader.dashboardAlerts()]);
       if (k.financialDataRestricted) return { period: "semana atual", facts: [] };
+      const counts: RawFact[] = [
+        { label: "Pagamentos recebidos na semana", value: k.paymentsReceivedCount, unit: "count" },
+        { label: "Cobranças vencidas", value: alerts.overdueCharges?.count, unit: "count" },
+      ];
+      // P2 do Codex na #1396: os valores vêm na moeda da organização. No L1 a Luma só mostra
+      // valores em reais; outra moeda (ou moeda não informada) fica de fora, com aviso.
+      const raw = k.financialAuthority?.currency ?? "";
+      const currency = /^[A-Z]{3}$/.test(raw) ? raw : undefined;
+      if (currency !== LUMA_FACT_CURRENCY) {
+        return {
+          period: "semana atual",
+          facts: counts,
+          notes: [
+            currency
+              ? `Os valores em dinheiro não são mostrados porque a moeda da empresa é ${currency}, e a Luma ainda só mostra valores em reais (BRL).`
+              : "Os valores em dinheiro não são mostrados porque a moeda não foi informada.",
+          ],
+        };
+      }
       return {
         period: "semana atual",
         facts: [
           { label: "Recebido na semana (líquido de estornos)", value: k.netWeeklyRevenueInCents ?? k.weeklyRevenueInCents, unit: "cents" },
-          { label: "Pagamentos recebidos na semana", value: k.paymentsReceivedCount, unit: "count" },
+          counts[0],
           { label: "Valor a receber", value: k.pendingPaymentsInCents, unit: "cents" },
-          { label: "Cobranças vencidas", value: alerts.overdueCharges?.count, unit: "count" },
+          counts[1],
           { label: "Valor das cobranças vencidas", value: alerts.overdueCharges?.totalAmountCents, unit: "cents" },
         ],
+        notes: k.financialAuthority?.otherCurrencies.length
+          ? ["Há valores em outras moedas que não entram nestes totais em reais."]
+          : undefined,
       };
     },
   },
@@ -219,12 +246,12 @@ export function classifyToolError(error: unknown): LumaToolFailure {
 }
 
 export type LumaToolOutcome =
-  | { tool: LumaToolName; status: "ok"; facts: Array<Omit<LumaFact, "id">> }
+  | { tool: LumaToolName; status: "ok"; facts: Array<Omit<LumaFact, "id">>; notes: string[] }
   | { tool: LumaToolName; status: LumaToolFailure };
 
 export async function runTool(tool: LumaToolDefinition, reader: LumaReader, args: LumaToolArgs, now: Date): Promise<LumaToolOutcome> {
   try {
-    const { period, facts } = await tool.run(reader, args, now);
+    const { period, facts, notes } = await tool.run(reader, args, now);
     const source: LumaSource = { tool: tool.name, route: tool.route, period };
     return {
       tool: tool.name,
@@ -233,6 +260,7 @@ export async function runTool(tool: LumaToolDefinition, reader: LumaReader, args
       facts: facts
         .filter((f): f is RawFact & { value: number } => typeof f.value === "number" && Number.isFinite(f.value))
         .map((f) => ({ label: f.label, value: f.value, unit: f.unit, source })),
+      notes: (notes ?? []).filter((note) => !/\d/.test(note)),
     };
   } catch (error) {
     return { tool: tool.name, status: classifyToolError(error) };

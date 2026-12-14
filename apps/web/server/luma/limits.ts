@@ -1,17 +1,17 @@
 /**
- * Luma L1-A — interruptor e limites de uso.
+ * Luma — interruptor, tetos por chamada e livro de uso.
  *
- * O chat nasce desligado (`LUMA_CHAT_ENABLED` diferente de "true" = nenhuma chamada ao provedor).
- * Os limites contam perguntas por usuário por dia e tokens por empresa por mês, e são conferidos
- * ANTES de qualquer chamada paga. Ficam em memória do processo: reiniciar o BFF zera a contagem e
- * cada réplica conta sozinha. Isso basta para homologação com o interruptor desligado por padrão;
- * a persistência entra antes de ligar a Luma para clientes (registrado no Plano Mestre, §15).
+ * L1-A guardava os limites em memória do BFF. No L1-B o livro de uso passa a ser da API
+ * (`/luma/usage/*`), compartilhado entre réplicas pelo Redis que já atende às filas e ao rate limit
+ * (`LUMA_USAGE_STORAGE=redis`). A API tira empresa e usuário da sessão e decide os limites; o BFF só
+ * pede reservas. Em produção, sem Redis a API recusa as reservas e a Luma fica indisponível.
+ *
+ * `MemoryLumaUsageLedger` reproduz as regras do livro da API e só é usado em testes e na avaliação
+ * local (`scripts/luma-eval.ts`).
  */
 
 export type LumaConfig = {
   enabled: boolean;
-  maxQuestionsPerUserPerDay: number;
-  maxTokensPerOrganizationPerMonth: number;
   /** Teto de tokens de saída por chamada ao modelo. */
   maxOutputTokens: number;
   /** Tempo máximo de cada chamada ao modelo. */
@@ -26,51 +26,68 @@ function positiveInt(raw: string | undefined, fallback: number, max: number): nu
 export function readLumaConfig(env: NodeJS.ProcessEnv = process.env): LumaConfig {
   return {
     enabled: (env.LUMA_CHAT_ENABLED ?? "").trim().toLowerCase() === "true",
-    maxQuestionsPerUserPerDay: positiveInt(env.LUMA_MAX_QUESTIONS_PER_USER_PER_DAY, 30, 500),
-    maxTokensPerOrganizationPerMonth: positiveInt(env.LUMA_MAX_TOKENS_PER_ORG_PER_MONTH, 200_000, 50_000_000),
     maxOutputTokens: positiveInt(env.LUMA_MAX_OUTPUT_TOKENS, 600, 4_000),
     timeoutMs: positiveInt(env.LUMA_TIMEOUT_MS, 20_000, 60_000),
   };
 }
 
-export type LumaUsageKey = { userKey: string; organizationKey: string };
+export type LumaQuestionReservation = { ok: true } | { ok: false; reason: "user_daily_limit" };
+export type LumaTokenReservation = { ok: true; reservationId: string } | { ok: false; reason: "organization_monthly_limit" };
 
-export class LumaUsageLimiter {
+/**
+ * Livro de uso da Luma. Erros (livro fora do ar) são lançados: quem chama trata como indisponível
+ * e não faz chamada paga.
+ */
+export type LumaUsageLedger = {
+  /** Conta uma pergunta do usuário no dia; recusa no limite. */
+  reserveQuestion(): Promise<LumaQuestionReservation>;
+  /** Reserva o teto de tokens de UMA chamada contra o teto mensal da empresa, antes da chamada. */
+  reserveTokens(estimate: number): Promise<LumaTokenReservation>;
+  /** Acerto depois da chamada: soma o que passou da reserva; nunca devolve tokens. */
+  settleTokens(reservationId: string, actualTokens: number): Promise<void>;
+};
+
+export type MemoryLedgerLimits = { maxQuestionsPerUserPerDay: number; maxTokensPerOrganizationPerMonth: number };
+
+/** Livro em memória com as mesmas regras do livro da API (testes e avaliação local). */
+export class MemoryLumaUsageLedger {
   private questions = new Map<string, number>();
   private tokens = new Map<string, number>();
+  private reservations = new Map<string, { month: string; estimate: number }>();
+  private sequence = 0;
 
-  constructor(private readonly config: Pick<LumaConfig, "maxQuestionsPerUserPerDay" | "maxTokensPerOrganizationPerMonth">) {}
+  constructor(private readonly limits: MemoryLedgerLimits, private readonly now: () => Date = () => new Date()) {}
 
-  private dayKey(key: LumaUsageKey, now: Date) {
-    return `${key.userKey}|${now.toISOString().slice(0, 10)}`;
+  /** Visão de um usuário de uma empresa, como a API faria a partir da sessão. */
+  for(organizationKey: string, userKey: string): LumaUsageLedger {
+    return {
+      reserveQuestion: async () => {
+        const day = `${organizationKey}|${userKey}|${this.now().toISOString().slice(0, 10)}`;
+        const used = this.questions.get(day) ?? 0;
+        if (used >= this.limits.maxQuestionsPerUserPerDay) return { ok: false, reason: "user_daily_limit" };
+        this.questions.set(day, used + 1);
+        return { ok: true };
+      },
+      reserveTokens: async (estimate) => {
+        const month = `${organizationKey}|${this.now().toISOString().slice(0, 7)}`;
+        const used = this.tokens.get(month) ?? 0;
+        if (used + estimate > this.limits.maxTokensPerOrganizationPerMonth) return { ok: false, reason: "organization_monthly_limit" };
+        this.tokens.set(month, used + estimate);
+        const reservationId = `r${(this.sequence += 1)}`;
+        this.reservations.set(reservationId, { month, estimate });
+        return { ok: true, reservationId };
+      },
+      settleTokens: async (reservationId, actualTokens) => {
+        const reservation = this.reservations.get(reservationId);
+        this.reservations.delete(reservationId);
+        if (!reservation || !reservation.month.startsWith(`${organizationKey}|`)) return;
+        const extra = Math.ceil(actualTokens) - reservation.estimate;
+        if (extra > 0) this.tokens.set(reservation.month, (this.tokens.get(reservation.month) ?? 0) + extra);
+      },
+    };
   }
 
-  private monthKey(key: LumaUsageKey, now: Date) {
-    return `${key.organizationKey}|${now.toISOString().slice(0, 7)}`;
-  }
-
-  /**
-   * Reserva uma pergunta. Recusa sem reservar quando o usuário chegou ao limite do dia ou a empresa
-   * ao teto do mês. A reserva vem antes da chamada, para que pedidos simultâneos não passem do limite.
-   */
-  reserve(key: LumaUsageKey, now: Date): { ok: true } | { ok: false; reason: "user_daily_limit" | "organization_monthly_limit" } {
-    if ((this.tokens.get(this.monthKey(key, now)) ?? 0) >= this.config.maxTokensPerOrganizationPerMonth) {
-      return { ok: false, reason: "organization_monthly_limit" };
-    }
-    const day = this.dayKey(key, now);
-    const used = this.questions.get(day) ?? 0;
-    if (used >= this.config.maxQuestionsPerUserPerDay) return { ok: false, reason: "user_daily_limit" };
-    this.questions.set(day, used + 1);
-    return { ok: true };
-  }
-
-  recordTokens(key: LumaUsageKey, now: Date, tokens: number) {
-    if (!Number.isFinite(tokens) || tokens <= 0) return;
-    const month = this.monthKey(key, now);
-    this.tokens.set(month, (this.tokens.get(month) ?? 0) + Math.ceil(tokens));
-  }
-
-  tokensThisMonth(key: LumaUsageKey, now: Date): number {
-    return this.tokens.get(this.monthKey(key, now)) ?? 0;
+  tokensThisMonth(organizationKey: string): number {
+    return this.tokens.get(`${organizationKey}|${this.now().toISOString().slice(0, 7)}`) ?? 0;
   }
 }

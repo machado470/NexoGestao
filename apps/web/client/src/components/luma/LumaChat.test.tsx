@@ -1,0 +1,162 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { Router } from "wouter";
+import { AssistantEntryPanel } from "../AssistantEntryPanel";
+import { LumaChatView, type LumaChatViewProps } from "./LumaChatView";
+import {
+  LUMA_ERROR_TEXT,
+  LUMA_MAX_MESSAGES,
+  initialLumaChatState,
+  lumaChatReducer,
+  lumaSuggestions,
+  normalizeQuestion,
+  type LumaChatMessage,
+} from "./luma-chat-state";
+
+/** wouter precisa de `ssrPath` para renderizar links fora do navegador. */
+const ssr = (node: ReactNode) => renderToStaticMarkup(<Router ssrPath="/dashboard">{node}</Router>);
+
+const view = (props: Partial<LumaChatViewProps> = {}) =>
+  ssr(
+    <LumaChatView
+      messages={[]}
+      pending={false}
+      draft=""
+      suggestions={lumaSuggestions("ADMIN")}
+      onDraftChange={vi.fn()}
+      onAsk={vi.fn()}
+      onRetry={vi.fn()}
+      onClear={vi.fn()}
+      canOpenRoute={() => true}
+      {...props}
+    />,
+  );
+
+const answer: LumaChatMessage = {
+  id: "l2",
+  from: "luma",
+  status: "answered",
+  text: "Você recebeu R$ 1.234,56 nesta semana [f1].",
+  sources: [{ tool: "recebimentos", route: "/finances", period: "semana atual", facts: [{ id: "f1", label: "Recebido na semana", value: "R$ 1.234,56" }] }],
+};
+
+describe("Luma L1-B — estado da conversa", () => {
+  it("normaliza a pergunta: sem vazio e no máximo 500 caracteres", () => {
+    expect(normalizeQuestion("  Oi  ")).toBe("Oi");
+    expect(normalizeQuestion("   ")).toBeNull();
+    expect(normalizeQuestion("x".repeat(501))).toBeNull();
+  });
+
+  it("pergunta → pendente → resposta; não aceita nova pergunta enquanto pendente", () => {
+    let state = lumaChatReducer(initialLumaChatState, { type: "ask", question: "Quanto recebi?" });
+    expect(state.pending).toBe(true);
+    expect(lumaChatReducer(state, { type: "ask", question: "Outra" })).toBe(state);
+    expect(lumaChatReducer(state, { type: "clear" })).toBe(state);
+    state = lumaChatReducer(state, { type: "answer", answer: { status: "answered", text: "R$ 1,00 [f1]", sources: [] } });
+    expect(state.pending).toBe(false);
+    expect(state.messages.map((m) => m.from)).toEqual(["user", "luma"]);
+    expect(lumaChatReducer(state, { type: "clear" })).toEqual(initialLumaChatState);
+  });
+
+  it("falha de rede vira mensagem com nova tentativa da mesma pergunta", () => {
+    const state = lumaChatReducer(lumaChatReducer(initialLumaChatState, { type: "ask", question: "Agenda?" }), { type: "fail", question: "Agenda?" });
+    expect(state.messages.at(-1)).toMatchObject({ from: "luma", status: "error", text: LUMA_ERROR_TEXT, question: "Agenda?" });
+  });
+
+  it("guarda no máximo 20 mensagens", () => {
+    let state = initialLumaChatState;
+    for (let i = 0; i < 15; i += 1) {
+      state = lumaChatReducer(state, { type: "ask", question: `p${i}` });
+      state = lumaChatReducer(state, { type: "answer", answer: { status: "no_data", text: "Sem dados.", sources: [] } });
+    }
+    expect(state.messages).toHaveLength(LUMA_MAX_MESSAGES);
+  });
+
+  it("sugestões seguem as ferramentas do papel (financeiro só ADMIN/MANAGER; estoque só ADMIN)", () => {
+    expect(lumaSuggestions("ADMIN")).toContain("Quanto recebi esta semana?");
+    expect(lumaSuggestions("ADMIN")).toContain("Preciso repor o estoque?");
+    expect(lumaSuggestions("MANAGER")).toContain("Quanto recebi esta semana?");
+    expect(lumaSuggestions("MANAGER")).not.toContain("Preciso repor o estoque?");
+    for (const role of ["STAFF", "VIEWER"] as const) {
+      expect(lumaSuggestions(role).join(" ")).not.toMatch(/recebi|estoque/);
+    }
+    expect(lumaSuggestions("CONTRACTOR")).toEqual([]);
+    expect(lumaSuggestions(null)).toEqual([]);
+  });
+});
+
+describe("Luma L1-B — tela da conversa", () => {
+  it("vazia: sugestões, campo com rótulo e envio desabilitado sem texto", () => {
+    const html = view();
+    expect(html).toContain('aria-label="Sugestões de perguntas"');
+    expect(html).toContain("Quanto recebi esta semana?");
+    expect(html).toContain('<label for="luma-question" class="sr-only">Pergunte à Luma</label>');
+    expect(html).toMatch(/maxlength="500"/i);
+    expect(html).toMatch(/<button type="submit" disabled=""[^>]*aria-label="Enviar pergunta"/);
+    expect(html).toContain("A conversa não fica salva.");
+    expect(html).not.toContain("Limpar conversa");
+  });
+
+  it("STAFF não vê sugestão financeira", () => {
+    expect(view({ suggestions: lumaSuggestions("STAFF") })).not.toContain("recebi");
+  });
+
+  it("resposta com fonte: rótulo, período, fatos e link só quando a rota é permitida", () => {
+    const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    const html = view({ messages });
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("Fontes");
+    expect(html).toContain('href="/finances"');
+    expect(html).toContain("semana atual");
+    expect(html).toContain("Recebido na semana");
+    expect(html).toContain("Limpar conversa");
+    expect(view({ messages, canOpenRoute: () => false })).not.toContain('href="/finances"');
+  });
+
+  it("pendente: indicador de consulta e envio bloqueado", () => {
+    const html = view({ messages: [{ id: "u1", from: "user", text: "Agenda?" }], pending: true, draft: "Outra" });
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Luma está consultando os dados");
+    expect(html).toMatch(/<button type="submit" disabled=""/);
+  });
+
+  it("estados sem resposta do modelo têm selo próprio", () => {
+    const cases = [
+      ["facts_only", "Números da fonte"],
+      ["no_data", "Sem dados"],
+      ["limit", "Limite de uso"],
+      ["unavailable", "Indisponível"],
+    ] as const;
+    for (const [status, label] of cases) {
+      expect(view({ messages: [{ id: "l1", from: "luma", status, text: "…", sources: [] }] })).toContain(label);
+    }
+    expect(view({ messages: [answer] })).not.toMatch(/Números da fonte|Indisponível|Limite de uso/);
+  });
+
+  it("falha de conexão oferece nova tentativa", () => {
+    const html = view({ messages: [{ id: "l1", from: "luma", status: "error", text: LUMA_ERROR_TEXT, sources: [], question: "Agenda?" }] });
+    expect(html).toContain("Falha de conexão");
+    expect(html).toContain("Tentar novamente");
+  });
+
+  it("contador aparece perto do limite de 500 caracteres", () => {
+    expect(view({ draft: "x".repeat(450) })).toContain("50 caracteres restantes");
+    expect(view({ draft: "x".repeat(10) })).not.toContain("caracteres restantes");
+  });
+});
+
+describe("Luma L1-B — card do Dashboard V5", () => {
+  it("sem chat (interruptor desligado): igual ao aprovado, sem campo de pergunta", () => {
+    const html = ssr(<AssistantEntryPanel role="ADMIN" />);
+    expect(html).toContain("Chat em preparação");
+    expect(html).not.toContain("<input");
+  });
+
+  it("com chat: a conversa substitui o aviso de preparação", () => {
+    const html = ssr(<AssistantEntryPanel role="ADMIN" chat={<div data-testid="chat">conversa</div>} />);
+    expect(html).toContain("conversa");
+    expect(html).not.toContain("Chat em preparação");
+    expect(html).toContain("A Luma só consulta dados da sua empresa");
+  });
+});

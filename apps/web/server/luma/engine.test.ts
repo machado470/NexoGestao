@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { askLuma, LUMA_MESSAGES, type LumaDeps, type LumaModel, type LumaModelResult } from "./engine";
-import { LumaUsageLimiter, readLumaConfig } from "./limits";
+import { MemoryLumaUsageLedger, readLumaConfig, type LumaUsageLedger } from "./limits";
 import type { LumaReader, LumaRole } from "./tools";
 
 const NOW = new Date("2026-12-14T15:00:00Z"); // 14/12, 12h em Brasília
@@ -18,7 +18,7 @@ function reader(overrides: Partial<{ revenue: number | null; restricted: boolean
       netWeeklyRevenueInCents: restricted ? null : (overrides.revenue ?? 1_234_56),
       pendingPaymentsInCents: restricted ? null : 500_000,
       paymentsReceivedCount: restricted ? null : 9,
-      ...(restricted ? { financialDataRestricted: true as const } : {}),
+      ...(restricted ? { financialDataRestricted: true as const } : { financialAuthority: { currency: "BRL", otherCurrencies: [] } }),
     })),
     dashboardAlerts: vi.fn(async () => ({ overdueCharges: { count: 2, totalAmountCents: 30_000 } })),
     appointmentsTotal: vi.fn(async ({ status }) => (status === "CONFIRMED" ? 4 : status === "SCHEDULED" ? 2 : 7)),
@@ -40,6 +40,24 @@ function scriptedModel(plan: Partial<LumaModelResult>, answer?: string | ((facts
   };
 }
 
+function ledger(limits: Partial<{ maxQuestionsPerUserPerDay: number; maxTokensPerOrganizationPerMonth: number }> = {}) {
+  return new MemoryLumaUsageLedger({ maxQuestionsPerUserPerDay: 30, maxTokensPerOrganizationPerMonth: 1_000_000, ...limits }, () => NOW);
+}
+
+/** Livro que registra as estimativas reservadas. */
+function recording(inner: LumaUsageLedger) {
+  const estimates: number[] = [];
+  const usage: LumaUsageLedger = {
+    reserveQuestion: () => inner.reserveQuestion(),
+    reserveTokens: (estimate) => {
+      estimates.push(estimate);
+      return inner.reserveTokens(estimate);
+    },
+    settleTokens: (id, actual) => inner.settleTokens(id, actual),
+  };
+  return { usage, estimates };
+}
+
 function deps(over: Partial<LumaDeps> & { role?: LumaRole | null } = {}): LumaDeps & { events: any[] } {
   const events: any[] = [];
   const config = { ...readLumaConfig({}), enabled: true };
@@ -47,9 +65,8 @@ function deps(over: Partial<LumaDeps> & { role?: LumaRole | null } = {}): LumaDe
     config,
     model: scriptedModel({}),
     reader: reader(),
-    limiter: new LumaUsageLimiter(config),
+    usage: ledger().for("o1", "u1"),
     role: "ADMIN",
-    usageKey: { userKey: "u1", organizationKey: "o1" },
     now: () => NOW,
     log: (e) => events.push(e),
     events,
@@ -174,26 +191,104 @@ describe("Luma L1-A — fluxo da pergunta", () => {
   });
 
   it("limite diário do usuário: recusa sem chamar o provedor", async () => {
-    const config = { ...readLumaConfig({ LUMA_MAX_QUESTIONS_PER_USER_PER_DAY: "2" }), enabled: true };
-    const limiter = new LumaUsageLimiter(config);
+    const book = ledger({ maxQuestionsPerUserPerDay: 2 });
     const model = scriptedModel({ text: "Posso consultar agenda e recebimentos." });
     for (let i = 0; i < 2; i += 1) {
-      await askLuma("Oi", deps({ config, limiter, model: scriptedModel({ text: "Olá!" }) }));
+      await askLuma("Oi", deps({ usage: book.for("o1", "u1"), model: scriptedModel({ text: "Olá!" }) }));
     }
-    await expect(askLuma("Oi", deps({ config, limiter, model }))).resolves.toMatchObject({ status: "limit", text: LUMA_MESSAGES.userLimit });
+    await expect(askLuma("Oi", deps({ usage: book.for("o1", "u1"), model }))).resolves.toMatchObject({ status: "limit", text: LUMA_MESSAGES.userLimit });
     expect(model.calls).toHaveLength(0);
     // Outro usuário da mesma empresa ainda pode perguntar.
-    await expect(askLuma("Oi", deps({ config, limiter, usageKey: { userKey: "u2", organizationKey: "o1" }, model }))).resolves.toMatchObject({ status: "answered" });
+    await expect(askLuma("Oi", deps({ usage: book.for("o1", "u2"), model }))).resolves.toMatchObject({ status: "answered" });
   });
 
-  it("teto mensal de tokens da empresa: recusa sem chamar o provedor", async () => {
-    const config = { ...readLumaConfig({ LUMA_MAX_TOKENS_PER_ORG_PER_MONTH: "250" }), enabled: true };
-    const limiter = new LumaUsageLimiter(config);
-    await askLuma("Quanto recebi?", deps({ config, limiter, model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]") }));
-    expect(limiter.tokensThisMonth({ userKey: "u1", organizationKey: "o1" }, NOW)).toBe(300);
+  it("reserva antes de CADA chamada: o teto da empresa barra a 2ª chamada no meio da pergunta (P2 do Codex na #1396)", async () => {
+    // 1ª passada sem teto, só para medir as reservas da pergunta.
+    const probe = recording(ledger().for("o1", "u1"));
+    await askLuma("Quanto recebi?", deps({ usage: probe.usage, model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]") }));
+    expect(probe.estimates).toHaveLength(2);
+    expect(probe.estimates.every((e) => e > 600)).toBe(true);
+
+    // Teto = só a 1ª reserva: o planejamento acontece, a redação não é chamada.
+    const book = ledger({ maxTokensPerOrganizationPerMonth: probe.estimates[0] });
+    const model = scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]");
+    const answer = await askLuma("Quanto recebi?", deps({ usage: book.for("o1", "u1"), model }));
+    expect(model.calls).toHaveLength(1);
+    expect(answer.status).toBe("facts_only");
+    expect(answer.text).toContain(LUMA_MESSAGES.budgetFacts);
+    expect(answer.text).toContain("R$ 1.234,56");
+
+    // Sem saldo nem para o planejamento: nenhuma chamada.
+    const none = scriptedModel({});
+    await expect(askLuma("Oi", deps({ usage: book.for("o1", "u9"), model: none }))).resolves.toMatchObject({ status: "limit", text: LUMA_MESSAGES.organizationLimit });
+    expect(none.calls).toHaveLength(0);
+  });
+
+  it("perguntas simultâneas da mesma empresa não passam do teto", async () => {
+    const probe = recording(ledger().for("o1", "u1"));
+    await askLuma("Oi", deps({ usage: probe.usage, model: scriptedModel({ text: "Olá!" }) }));
+    const book = ledger({ maxTokensPerOrganizationPerMonth: probe.estimates[0] * 3 });
+    const models = Array.from({ length: 6 }, () => scriptedModel({ text: "Olá!" }));
+    await Promise.all(models.map((model, i) => askLuma("Oi", deps({ usage: book.for("o1", `u${i}`), model }))));
+    expect(models.reduce((n, m) => n + m.calls.length, 0)).toBe(3);
+    expect(book.tokensThisMonth("o1")).toBeLessThanOrEqual(probe.estimates[0] * 3);
+  });
+
+  it("o acerto soma o que o provedor gastou além da reserva", async () => {
+    const book = ledger();
+    const model: LumaModel = { complete: vi.fn(async () => ({ text: "Olá!", toolCalls: [], totalTokens: 99_999 })) };
+    await askLuma("Oi", deps({ usage: book.for("o1", "u1"), model }));
+    expect(book.tokensThisMonth("o1")).toBe(99_999);
+  });
+
+  it("livro de uso fora do ar: indisponível, sem chamar o provedor", async () => {
     const model = scriptedModel({});
-    await expect(askLuma("Oi", deps({ config, limiter, model, usageKey: { userKey: "u9", organizationKey: "o1" } }))).resolves.toMatchObject({ status: "limit", text: LUMA_MESSAGES.organizationLimit });
+    const usage: LumaUsageLedger = {
+      reserveQuestion: async () => {
+        throw new Error("503 internal detail");
+      },
+      reserveTokens: async () => ({ ok: true, reservationId: "x" }),
+      settleTokens: async () => undefined,
+    };
+    const answer = await askLuma("Oi", deps({ usage, model }));
+    expect(answer).toEqual({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     expect(model.calls).toHaveLength(0);
+
+    const half: LumaUsageLedger = { ...usage, reserveQuestion: async () => ({ ok: true }), reserveTokens: async () => { throw new Error("down"); } };
+    await expect(askLuma("Oi", deps({ usage: half, model }))).resolves.toMatchObject({ status: "unavailable" });
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it("moeda diferente de BRL: valores em dinheiro não viram fatos e a resposta avisa (P2 do Codex na #1396)", async () => {
+    const r = reader();
+    const kpis = await r.dashboardKpis();
+    r.dashboardKpis = vi.fn(async () => ({ ...kpis, financialAuthority: { currency: "USD", otherCurrencies: [] } }));
+    const model = scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, (json) => {
+      expect(json).not.toContain("R$");
+      expect(json).toContain("USD");
+      return "Foram 9 pagamentos na semana [f1].";
+    });
+    const answer = await askLuma("Quanto recebi?", deps({ model, reader: r }));
+    expect(answer.status).toBe("answered");
+    expect(JSON.stringify(answer.sources)).not.toContain("R$");
+    expect(answer.text).toContain("a moeda da empresa é USD");
+  });
+
+  it("valores em outras moedas fora dos totais em reais geram aviso", async () => {
+    const r = reader();
+    const kpis = await r.dashboardKpis();
+    r.dashboardKpis = vi.fn(async () => ({ ...kpis, financialAuthority: { currency: "BRL", otherCurrencies: [{ currency: "USD" }] } }));
+    const answer = await askLuma("Quanto recebi?", deps({ reader: r, model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]") }));
+    expect(answer.status).toBe("answered");
+    expect(answer.text).toContain("outras moedas");
+  });
+
+  it("valor negativo correto é aceito; sinal trocado é recusado (P2 do Codex na #1396)", async () => {
+    const negative = reader({ revenue: -50_000 });
+    const ok = await askLuma("Quanto recebi?", deps({ reader: negative, model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "O líquido da semana ficou em R$ -500,00 [f1].") }));
+    expect(ok.status).toBe("answered");
+    const flipped = await askLuma("Quanto recebi?", deps({ model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "O líquido ficou em R$ -1.234,56 [f1].") }));
+    expect(flipped.status).toBe("facts_only");
   });
 
   it("no máximo três ferramentas por pergunta, sem repetição", async () => {

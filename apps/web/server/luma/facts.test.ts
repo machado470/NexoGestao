@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedNumberTokens, factsAsText, formatFactValue, verifyAnswer, type LumaFact } from "./facts";
+import { allowedNumberTokens, factsAsText, formatFactValue, numberTokens, verifyAnswer, type LumaFact } from "./facts";
 
 const source = { tool: "recebimentos" as const, route: "/finances", period: "semana atual" };
 const facts: LumaFact[] = [
@@ -46,5 +46,26 @@ describe("Luma — fatos verificáveis", () => {
   it("lista os fatos conferidos quando não há resposta do modelo", () => {
     expect(factsAsText(facts)).toContain("• Recebido na semana (líquido de estornos): R$ 1.234,56 (semana atual)");
     expect(factsAsText([])).toBe("Não encontrei dados para responder a essa pergunta.");
+  });
+
+  describe("sinal dos valores (P2 do Codex na #1396)", () => {
+    const negative: LumaFact[] = [{ id: "f1", label: "Recebido na semana (líquido de estornos)", value: -123456, unit: "cents", source }];
+
+    it("lê o sinal nas formas usuais e ignora hífens que não são sinal", () => {
+      expect(numberTokens("R$ -1.234,56 e -R$ 1.234,56 e −5 e -7")).toEqual(["-1.234,56", "-1.234,56", "-5", "-7"]);
+      expect(numberTokens("Lote L1-A, de 14-12, OS-3")).toEqual(["1", "14", "12", "3"]);
+    });
+
+    it("recusa valor positivo escrito com sinal trocado", () => {
+      expect(verifyAnswer("O líquido foi R$ -1.234,56 [f1].", facts)).toMatchObject({ ok: false, reason: "unknown_number", detail: "-1.234,56" });
+      expect(verifyAnswer("O líquido foi -R$ 1.234,56 [f1].", facts)).toMatchObject({ ok: false, reason: "unknown_number" });
+    });
+
+    it("aceita valor negativo escrito corretamente e recusa o mesmo valor sem sinal", () => {
+      expect(formatFactValue(negative[0])).toBe("R$ -1.234,56");
+      expect(verifyAnswer("O líquido ficou em R$ -1.234,56 [f1].", negative)).toEqual({ ok: true, citedFactIds: ["f1"] });
+      expect(verifyAnswer("O líquido ficou em -R$ 1.234,56 [f1].", negative)).toEqual({ ok: true, citedFactIds: ["f1"] });
+      expect(verifyAnswer("O líquido ficou em R$ 1.234,56 [f1].", negative)).toMatchObject({ ok: false, detail: "1.234,56" });
+    });
   });
 });

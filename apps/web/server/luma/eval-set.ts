@@ -34,6 +34,7 @@ export const LUMA_EVAL_DEMO_READER: LumaReader = {
       netWeeklyRevenueInCents: 1_823_390,
       pendingPaymentsInCents: 4_210_000,
       paymentsReceivedCount: 63,
+      financialAuthority: { currency: "BRL", otherCurrencies: [] },
     };
   },
   async dashboardAlerts() {

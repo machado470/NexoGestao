@@ -8,6 +8,10 @@
 
 export type LumaToolName = "resumo_painel" | "recebimentos" | "ordens_servico" | "agenda" | "estoque";
 
+/**
+ * `cents` = centavos de REAL (BRL). Valores em outra moeda não viram fatos no L1 (P2 do Codex na
+ * #1396): a ferramenta financeira só publica valores quando a moeda da organização é BRL.
+ */
 export type LumaFactUnit = "count" | "cents";
 
 export type LumaSource = {
@@ -30,13 +34,32 @@ export type LumaFact = {
 const BRL = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const INT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 
-/** Valor como a Luma o escreve: contagens inteiras e dinheiro em reais ("R$ 1.234,56"). */
+/** Moeda dos fatos `cents`. */
+export const LUMA_FACT_CURRENCY = "BRL";
+
+/** Valor como a Luma o escreve: contagens inteiras e dinheiro em reais ("R$ 1.234,56", "R$ -1.234,56"). */
 export function formatFactValue(fact: Pick<LumaFact, "value" | "unit">): string {
   if (fact.unit === "cents") return `R$ ${BRL.format(fact.value / 100)}`;
   return INT.format(fact.value);
 }
 
-const NUMBER_TOKEN = /\d+(?:[.,]\d+)*/g;
+/**
+ * Números escritos, com sinal (P2 do Codex na #1396): "-1.234,56", "−5", "R$ -1.234,56" e
+ * "-R$ 1.234,56" viram tokens com "-". Um hífen colado a letra ou dígito ("L1-A", "14-12") não é sinal.
+ */
+const NUMBER_TOKEN = /(?:([-\u2212])(?:R\$\s?)?|R\$\s?([-\u2212])?)?(\d+(?:[.,]\d+)*)/g;
+
+export function numberTokens(text: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(NUMBER_TOKEN.source, "g");
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const before = m.index > 0 ? text[m.index - 1] : "";
+    const leadingSign = Boolean(m[1]) && !/[0-9A-Za-zÀ-ÿ]/.test(before);
+    const negative = leadingSign || Boolean(m[2]);
+    out.push(`${negative ? "-" : ""}${m[3]}`);
+  }
+  return out;
+}
 
 /** Representações aceitas para um valor: com e sem separador de milhar; reais inteiros sem centavos. */
 function representations(fact: Pick<LumaFact, "value" | "unit">): string[] {
@@ -59,7 +82,7 @@ export function allowedNumberTokens(facts: readonly LumaFact[]): Set<string> {
   for (const fact of facts) {
     for (const r of representations(fact)) allowed.add(r);
     for (const text of [fact.label, fact.source.period]) {
-      for (const m of text.match(NUMBER_TOKEN) ?? []) allowed.add(m);
+      for (const token of numberTokens(text)) allowed.add(token);
     }
   }
   return allowed;
@@ -85,7 +108,7 @@ export function verifyAnswer(text: string, facts: readonly LumaFact[]): LumaVeri
   }
   const allowed = allowedNumberTokens(facts);
   const withoutCitations = text.replace(CITATION, " ");
-  for (const raw of withoutCitations.match(NUMBER_TOKEN) ?? []) {
+  for (const raw of numberTokens(withoutCitations)) {
     // "1.234,56." no fim de frase: o ponto final não faz parte do número.
     const token = raw.replace(/[.,]$/, "");
     if (!allowed.has(token)) return { ok: false, reason: "unknown_number", detail: token };

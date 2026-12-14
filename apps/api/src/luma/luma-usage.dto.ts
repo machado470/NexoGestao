@@ -1,0 +1,22 @@
+import { IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
+
+/** Reserva do teto de tokens de uma chamada. O limite superior fino vem de LUMA_MAX_TOKENS_PER_CALL. */
+export class LumaReserveTokensDto {
+  @IsInt()
+  @Min(1)
+  @Max(32_000)
+  estimate!: number
+}
+
+/** Acerto de uma reserva. O id é o devolvido pela reserva (`AAAA-MM.<uuid>`). */
+export class LumaSettleTokensDto {
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^\d{4}-\d{2}\.[0-9a-f-]{36}$/)
+  reservationId!: string
+
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  actualTokens!: number
+}

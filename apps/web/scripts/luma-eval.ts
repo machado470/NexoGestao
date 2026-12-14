@@ -13,7 +13,7 @@
  */
 import { askLuma, type LumaLogEvent } from "../server/luma/engine";
 import { LUMA_EVAL_CASES, LUMA_EVAL_DEMO_READER, LUMA_EVAL_DEMO_READER_RESTRICTED } from "../server/luma/eval-set";
-import { LumaUsageLimiter, readLumaConfig } from "../server/luma/limits";
+import { MemoryLumaUsageLedger, readLumaConfig } from "../server/luma/limits";
 import { forgeLumaModel } from "../server/luma/model";
 
 async function main() {
@@ -21,8 +21,9 @@ async function main() {
     console.error("Avaliação com o provedor real bloqueada: defina LUMA_EVAL_ALLOW_PAID=true (chamadas pagas, exige autorização).");
     process.exit(2);
   }
-  const config = { ...readLumaConfig(), enabled: true, maxQuestionsPerUserPerDay: 1000 };
-  const limiter = new LumaUsageLimiter(config);
+  const config = { ...readLumaConfig(), enabled: true };
+  // Teto local da avaliação: 30 perguntas, no máximo 60 chamadas.
+  const ledger = new MemoryLumaUsageLedger({ maxQuestionsPerUserPerDay: 1000, maxTokensPerOrganizationPerMonth: 200_000 }).for("eval", "eval");
   let toolHits = 0;
   let verified = 0;
   let tokens = 0;
@@ -34,9 +35,8 @@ async function main() {
       config,
       model: forgeLumaModel,
       reader: finance ? LUMA_EVAL_DEMO_READER : LUMA_EVAL_DEMO_READER_RESTRICTED,
-      limiter,
+      usage: ledger,
       role: testCase.role,
-      usageKey: { userKey: "eval", organizationKey: "eval" },
       now: () => new Date(),
       log: (e) => {
         event = e;
