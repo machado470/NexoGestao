@@ -66,3 +66,16 @@ Base: PR #1397 (`65244cf`). A estrutura de tesouraria passa a ser consultável p
 - Não inclui nova migração, pagamento parcial de recebíveis, estornos compensatórios, projeções, competência ou encerramento. A próxima entrega deve resolver essas lacunas estruturais antes de oferecer operações de escrita ao cliente.
 
 Aceite: CI completo e revisão; confirmar a migração do Lote 3 e validar consulta em homologação após merge autorizado. Sem deploy manual, alteração de produção, Stripe ou infraestrutura.
+
+
+## Lote 5 — reversões compensatórias e preparação operacional
+Base: PR #1398 (`b7e3e52`). Migração aditiva `20270102090000_treasury_v9_reversals`.
+- `TreasuryReversal` referencia a movimentação original por FK composta (id, organização, moeda), com uma única reversão por original, chave de replay por organização, justificativa, comprovante, ator e data. O original não é alterado; UPDATE da reversão é proibido. Exclusão administrativa/retention permanece pendente; não há API de exclusão.
+- `TreasuryService.reverseMovement` revalida ADMIN ativo da organização dentro da mesma transação serializada das operações. Exige motivo de 10–200 caracteres e referência, usa o valor e as contas originais, impede replay divergente, estorno duplo, saldo insuficiente de destino e reabertura excessiva de obrigação. Auditoria e compensação são atômicas.
+- Reversão integral de transferência neutraliza as duas pernas e conserva saldo agregado por moeda; reversão integral de uma baixa parcial devolve seu efeito ao saldo da conta e da obrigação. Não estorna uma fração de um lançamento, não movimenta dinheiro real nem solicita reembolso externo.
+- Saldos atuais e overview consideram os eventos de compensação; extrato conserva original e mostra motivo, comprovante e data do evento. Campos de reversão são opcionais no contrato de leitura para preservar registros não revertidos.
+- DTO e POST `/finance/treasury/reversals` preparados, restritos a ADMIN e incondicionalmente bloqueados juntamente com as outras escritas. BFF continua somente leitura. Não se oferece formulário ativo nem se altera o estado de ativação, Stripe, catálogo, flags ou produção.
+- Testes escritos: idempotência, concorrência, rollback de auditoria, insuficiência de fundos, papéis, FK de organização/moeda, preservação do original, reabertura de obrigação, contratos e renderização. A execução pelo CI e a migração em banco descartável ainda precisam ser confirmadas.
+- Antes de ativar: contrato de retenção e proteção contra exclusão indevida, garantia de escritor único/concorrência, integração comercial transacional, eventos de entrada/saída e vínculo com Expense/recebimentos/PDV sem dupla contagem, critérios de validação do comprovante, autorização e homologação autenticada. Formulários e ações reais de escrita serão conectados somente com esses critérios satisfeitos. Pagamento parcial de cobrança a receber, fluxo de caixa, competência e fechamento formal continuam pendentes; ADR 0007 não foi alterada.
+
+Sem merge, deploy manual, criação de serviços ou operação monetária externa.
