@@ -97,6 +97,13 @@ describe("finance navigation with real Wouter query parsing", () => {
     };
     state.list = { data: [] };
   });
+  it("places the central navigation after the finance heading",()=>{
+    const html=render("/finances");
+    expect(html).toContain('aria-label="Central Financeira"');
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf('aria-label="Central Financeira"'));
+    expect(html).toContain('href="/financial-health"');
+    expect(html).toContain('href="/financial-ledger"');
+  });
   it("loads the linked charge even when it is outside the current portfolio page", () => {
     const html = render("/finances?chargeId=old-charge");
     expect(state.getById).toHaveBeenCalledWith(
