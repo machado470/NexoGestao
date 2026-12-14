@@ -16,6 +16,8 @@ export const treasuryPayablesInput = z.object({entryKey:key,title:label,currency
 export const treasuryTransferInput = z.object({entryKey:key,fromAccountId:id,toAccountId:id,currency,amountCents:positiveCents,reference:label}).strict();
 export const treasuryPaymentInput = z.object({entryKey:key,fromAccountId:id,payableId:id,currency,amountCents:positiveCents,reference:label}).strict();
 
+export const treasuryReversalInput = z.object({entryKey:key,movementId:id,reason:z.string().trim().min(10).max(200),reference:label}).strict();
+
 const accountRef = z.object({id,name:z.string()}).strict();
 const payableRef = z.object({id,title:z.string(),installmentNumber:z.number().int().positive(),installmentCount:z.number().int().positive()}).strict();
 const account = accountRef.extend({currency,openingBalanceCents:cents,balanceCents:cents,createdAt:timestamp}).strict();
@@ -23,6 +25,7 @@ const payable = payableRef.extend({currency,amountCents:positiveCents,balanceCen
 const movement = z.object({
   id,kind:z.enum(["TRANSFER","PAYABLE_PAYMENT"]),currency,amountCents:positiveCents,reference:z.string(),createdAt:timestamp,
   fromAccount:accountRef,toAccount:accountRef.nullable(),payable:payableRef.nullable(),
+  reversal:z.object({id,reason:z.string().min(10).max(200),reference:z.string().min(1).max(200),createdAt:timestamp}).strict().optional(),
 }).strict().refine(m=>m.kind==="TRANSFER"?m.toAccount!==null&&m.toAccount.id!==m.fromAccount.id&&m.payable===null:m.payable!==null&&m.toAccount===null);
 const page = <T extends z.ZodTypeAny>(item:T) => z.object({
   items:z.array(item).max(20),page:z.number().int().positive(),limit:z.literal(20),total:z.number().int().nonnegative(),pages:z.number().int().nonnegative(),
