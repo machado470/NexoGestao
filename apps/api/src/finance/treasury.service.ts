@@ -62,7 +62,9 @@ export class TreasuryService {
         AND ("fromAccountId" = ${account.id} OR "toAccountId" = ${account.id})
         AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")
     `
-    const amount = Number(row.balance) + await this.activeSourceCredits(tx, account)
+    const legacyBalance = Number(row.balance)
+    if (!Number.isSafeInteger(legacyBalance)) throw new ConflictException('Saldo da conta exige conferência.')
+    const amount = legacyBalance + await this.activeSourceCredits(tx, account)
     if (!Number.isSafeInteger(amount) || amount < 0) throw new ConflictException('Saldo da conta exige conferência.')
     return amount
   }
@@ -351,6 +353,58 @@ export class TreasuryService {
         accounts: page(accounts.map(({ balance, createdAt, ...row }) => ({ ...row, balanceCents: checked(balance), createdAt: createdAt.toISOString() })), pages.accountPage, accountTotal),
         payables: page(payables.map(({ balance, dueDate, ...row }) => ({ ...row, balanceCents: checked(balance), dueDate: dueDate.toISOString().slice(0, 10) })), pages.payablePage, payableTotal),
         movements: page(movements.map(({ createdAt, reversal, ...row }) => ({ ...row, createdAt: createdAt.toISOString(), ...(reversal ? { reversal: { ...reversal, createdAt: reversal.createdAt.toISOString() } } : {}) })), pages.movementPage, movementTotal),
+      }
+    })
+  }
+
+  /** Source review is independent of the treasury overview and never posts money. */
+  sourceReview(actor: Actor, pages: { receiptPage: number; expensePage: number }) {
+    const size = 20
+    for (const page of Object.values(pages)) {
+      if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new BadRequestException('Página inválida.')
+    }
+    return this.run(actor, async tx => {
+      const where = { orgId: actor.orgId }
+      const [receiptTotal, expenseTotal, receipts, expenses] = await Promise.all([
+        tx.financialReceiptEntry.count({ where }),
+        tx.expense.count({ where }),
+        tx.financialReceiptEntry.findMany({
+          where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (pages.receiptPage - 1) * size, take: size,
+          select: {
+            id: true, origin: true, kind: true, method: true, amountCents: true, currency: true, occurredAt: true,
+            chargeId: true, salesOrderId: true,
+            settlements: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, grossCents: true, feeCents: true, netCents: true, settledAt: true } },
+            treasuryCredit: { select: { id: true, netCents: true, reference: true, createdAt: true, account: { select: { id: true, name: true } }, settlement: { select: { id: true, status: true } }, compensation: { select: { id: true, reason: true, reference: true, createdAt: true } } } },
+          },
+        }),
+        tx.expense.findMany({
+          where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (pages.expensePage - 1) * size, take: size,
+          select: { id: true, title: true, amountCents: true, currency: true, occurredAt: true, recurrence: true, isActive: true, endedAt: true,
+            treasuryLink: { select: { id: true, currency: true, amountCents: true, reference: true, payable: { select: { id: true, title: true } } } } },
+        }),
+      ])
+      // Related refunds/reversals are warnings, never treated as proof of a bank debit.
+      const chargeIds = [...new Set(receipts.flatMap(r => r.chargeId ? [r.chargeId] : []))]
+      const orderIds = [...new Set(receipts.flatMap(r => r.salesOrderId ? [r.salesOrderId] : []))]
+      const adjustments = await tx.financialReceiptEntry.findMany({
+        where: { ...where, kind: { in: ['REFUND','REFUND_REVERSAL'] }, OR: [{ chargeId: { in: chargeIds } }, { salesOrderId: { in: orderIds } }] },
+        distinct: ['chargeId','salesOrderId'], select: { chargeId: true, salesOrderId: true },
+      })
+      const adjustedCharges = new Set(adjustments.flatMap(r=>r.chargeId?[r.chargeId]:[]))
+      const adjustedOrders = new Set(adjustments.flatMap(r=>r.salesOrderId?[r.salesOrderId]:[]))
+      const page = <T>(items:T[], current:number, total:number) => ({items,page:current,limit:size,total,pages:Math.ceil(total/size)})
+      return {
+        receipts: page(receipts.map(({ settlements, treasuryCredit, occurredAt, ...row }) => ({
+          ...row, occurredAt: occurredAt.toISOString(),
+          relatedAdjustments: Boolean((row.chargeId && adjustedCharges.has(row.chargeId)) || (row.salesOrderId && adjustedOrders.has(row.salesOrderId))),
+          settlement: settlements[0] ? { ...settlements[0], settledAt: settlements[0].settledAt.toISOString() } : null,
+          credit: treasuryCredit ? { ...treasuryCredit, createdAt: treasuryCredit.createdAt.toISOString(), compensation: treasuryCredit.compensation ? { ...treasuryCredit.compensation, createdAt: treasuryCredit.compensation.createdAt.toISOString() } : null } : null,
+        })), pages.receiptPage, receiptTotal),
+        expenses: page(expenses.map(({ treasuryLink, occurredAt, endedAt, ...row }) => ({
+          ...row, occurredAt: occurredAt.toISOString(),
+          link: treasuryLink,
+          linkNeedsReview: Boolean(treasuryLink && (!row.isActive || endedAt || row.recurrence !== 'NONE' || row.currency !== treasuryLink.currency || row.amountCents !== treasuryLink.amountCents)),
+        })), pages.expensePage, expenseTotal),
       }
     })
   }
