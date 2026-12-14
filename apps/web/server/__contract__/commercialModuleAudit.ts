@@ -25,6 +25,7 @@ export type RoutePage = { file: string; exportName: string | null } | { alias: s
 
 /**
  * Rota do web → página (`<Route path component={XRoute}>`, `lazyProtectedPage(XPage)`,
+ * `financeAreaPage(XPage, path, permission)` (wrapper de navegação financeira sem consultas de página),
  * `lazy(() => import("./pages/X"))`, com ou sem `.then(m => ({ default: m.Nome }))`).
  * Rotas que só redirecionam (`LegacyAliasRoute`) devolvem o destino.
  */
@@ -34,7 +35,7 @@ export function routePages(appSource: string): Map<string, RoutePage> {
     lazyImports.set(m[1], { file: m[2], exportName: m[3] ?? null });
   }
   const routeComponents = new Map<string, string>();
-  for (const m of appSource.matchAll(/const (\w+) = lazyProtectedPage\((\w+)\s*,/g)) routeComponents.set(m[1], m[2]);
+  for (const m of appSource.matchAll(/const (\w+) = (?:lazyProtectedPage|financeAreaPage)\((\w+)\s*,/g)) routeComponents.set(m[1], m[2]);
   const pages = new Map<string, RoutePage>();
   for (const m of appSource.matchAll(/<Route\s+path="([^"]+)"\s+component=\{(\w+)\}/g)) {
     const page = routeComponents.get(m[2]);

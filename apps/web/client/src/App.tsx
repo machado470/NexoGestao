@@ -9,7 +9,7 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from "react";
-import { Route, Switch, useLocation } from "wouter";
+import { Link, Route, Switch, useLocation } from "wouter";
 import { Loader } from "lucide-react";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -20,6 +20,8 @@ import { AppBootstrapGuard, type AppBootstrapState } from "./components/AppBoots
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { AppLayout } from "./components/AppLayout";
 import { CommercialRouteGate } from "./lib/commercial-route-gate";
+import { useCommercialEntitlements } from "./lib/commercial-module-gate";
+import { commercialRouteAccess } from "./lib/commercial-route-access";
 import { OrganizationLocaleProvider } from "./contexts/OrganizationLocaleContext";
 import { AppStartupFrame } from "./components/AppStartupFrame";
 import { PublicLayout } from "./components/PublicLayout";
@@ -525,6 +527,57 @@ function lazyProtectedPage(
   );
 }
 
+// Financeiro V9: navegação interna comum, sem mover as fronteiras de autorização
+// nem montar consultas de uma área enquanto outra está aberta.
+const FINANCE_AREAS: readonly { path: string; label: string; permission: Permission }[] = [
+  { path: "/finances", label: "Operações", permission: "finance:read" },
+  { path: "/financial-health", label: "Saúde financeira", permission: "financial-health:read" },
+  { path: "/financial-ledger", label: "Conciliação", permission: "finance:read" },
+];
+
+function FinanceAreaNavigation({ current }: { current: string }) {
+  const { role } = useAuth();
+  const entitlements = useCommercialEntitlements();
+  const areas = role ? FINANCE_AREAS.filter(area =>
+    canAny(role, [area.permission]) &&
+    commercialRouteAccess(area.path, entitlements).kind === "allow"
+  ) : [];
+
+  return (
+    <nav aria-label="Central financeira" className="mb-4 min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:p-4">
+      <p className="text-sm font-semibold">Central financeira</p>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">Operações, resultados e conferência em uma única navegação.</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {areas.map(area => (
+          <li key={area.path}>
+            {current === area.path ? (
+              <span aria-current="page" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 text-sm font-semibold">
+                {area.label}
+              </span>
+            ) : (
+              <Link href={area.path} className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border-subtle)] px-3 text-sm font-medium hover:bg-[var(--accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]">
+                {area.label}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function financeAreaPage(Page: LazyExoticComponent<ComponentType>, path: string, permission: Permission) {
+  return protectedPage(
+    () => (
+      <>
+        <FinanceAreaNavigation current={path} />
+        <LazyPage component={Page} fallback={<FullScreenLoader />} />
+      </>
+    ),
+    { permissions: [permission], requireCompletedOnboarding: true }
+  );
+}
+
 function publicPage(Page: ComponentType) {
   return function PublicPageRoute() {
     return <MarketingRoute component={Page} />;
@@ -597,15 +650,12 @@ const InventoryRoute = lazyProtectedPage(InventoryPage, { permissions: ["invento
 const CommercialInsightsRoute = lazyProtectedPage(CommercialInsightsPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PickingRoute = lazyProtectedPage(PickingPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PurchasesRoute = lazyProtectedPage(PurchasesPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
-const FinancialLedgerRoute = lazyProtectedPage(FinancialLedgerPage, { permissions: ["finance:read"], requireCompletedOnboarding: true });
+const FinancialLedgerRoute = financeAreaPage(FinancialLedgerPage, "/financial-ledger", "finance:read");
 const PosRoute = lazyProtectedPage(PosPage, { permissions: ["pos:operate"], requireCompletedOnboarding: true });
 const SalesOrdersRoute = lazyProtectedPage(SalesOrdersPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const FiscalRoute = lazyProtectedPage(FiscalPage, { permissions: ["fiscal:manage"], requireCompletedOnboarding: true });
-const FinancialHealthRoute = lazyProtectedPage(FinancialHealthPage, { permissions: ["financial-health:read"], requireCompletedOnboarding: true });
-const FinancesRoute = lazyProtectedPage(FinancesPage, {
-  permissions: ["finance:read"],
-  requireCompletedOnboarding: true,
-});
+const FinancialHealthRoute = financeAreaPage(FinancialHealthPage, "/financial-health", "financial-health:read");
+const FinancesRoute = financeAreaPage(FinancesPage, "/finances", "finance:read");
 
 const PeopleRoute = lazyProtectedPage(PeoplePage, {
   permissions: ["people:manage"],
