@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../_core/nexoClient",()=>({nexoFetch:vi.fn()}));
 import { nexoFetch } from "../_core/nexoClient";
 import { treasuryRouter } from "./treasury";
-import { treasuryOverviewSchema, treasuryTransferInput, treasuryReversalInput } from "../../shared/treasury";
+import { treasuryOverviewSchema, treasuryTransferInput, treasuryReversalInput, treasurySourcesSchema } from "../../shared/treasury";
 
 const fetch = vi.mocked(nexoFetch);
 const context = (role:string)=>({user:{token:"local-audit-token",validated:true,role},req:{headers:{},cookies:{}},res:{}}) as any;
@@ -19,6 +19,18 @@ describe("Treasury V9 BFF",()=>{
   it.each(["STAFF","VIEWER","CONTRACTOR"])("rejects %s before reaching API",async role=>{
     await expect(treasuryRouter.createCaller(context(role)).overview({})).rejects.toMatchObject({code:"FORBIDDEN"});
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it("reads source documents with scoped pagination and no write capability",async()=>{
+    const sourceData={receipts:page,expenses:page};
+    fetch.mockResolvedValue(sourceData);
+    await expect(treasuryRouter.createCaller(context("ADMIN")).sources({receiptPage:2,expensePage:3})).resolves.toEqual(sourceData);
+    expect(fetch.mock.calls[0][1]).toBe("/finance/treasury/sources?receiptPage=2&expensePage=3");
+    fetch.mockClear();
+    await expect(treasuryRouter.createCaller(context("STAFF")).sources({})).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(treasuryRouter.createCaller(context("ADMIN")).sources({receiptPage:0})).rejects.toThrow();
+    await expect(treasuryRouter.createCaller(context("ADMIN")).sources({orgId:"other"} as any)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(treasurySourcesSchema.safeParse({...sourceData,writesEnabled:true}).success).toBe(false);
   });
   it("rejects invalid page or tenant injection",async()=>{
     const caller=treasuryRouter.createCaller(context("ADMIN"));
