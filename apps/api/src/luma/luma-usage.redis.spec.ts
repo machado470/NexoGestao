@@ -85,22 +85,22 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
       await a.reserveQuestion('org-a', 'user-a', NOW),
       await b.reserveQuestion('org-a', 'user-a', NOW),
     ]
-    expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }, { ok: false, reason: 'user_daily_limit' }])
-    await expect(b.reserveQuestion('org-b', 'user-a', NOW)).resolves.toEqual({ ok: true })
+    expect(results).toEqual([{ granted: true }, { granted: true }, { granted: true }, { granted: false, reason: 'user_daily_limit' }])
+    await expect(b.reserveQuestion('org-b', 'user-a', NOW)).resolves.toEqual({ granted: true })
   })
 
   it('reservas simultâneas em duas réplicas nunca passam do teto mensal da empresa', async () => {
     const env = { LUMA_MAX_TOKENS_PER_ORG_PER_MONTH: '1000' }
     const [a, b] = [await replica(env), await replica(env)]
     const results = await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).reserveTokens('org-a', 100, NOW)))
-    expect(results.filter((r) => r.ok)).toHaveLength(10)
+    expect(results.filter((r) => r.granted)).toHaveLength(10)
     expect(await a.tokensThisMonth('org-a', NOW)).toBe(1000)
     expect(await b.tokensThisMonth('org-b', NOW)).toBe(0)
   })
 
   it('acerto em outra réplica: soma só o excedente, uma vez, e só na própria empresa', async () => {
     const [a, b] = [await replica({}), await replica({})]
-    const r = (await a.reserveTokens('org-a', 500, NOW)) as { ok: true; reservationId: string }
+    const r = (await a.reserveTokens('org-a', 500, NOW)) as { granted: true; reservationId: string }
     await expect(b.settleTokens('org-b', r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
     await expect(b.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: true })
     await expect(a.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: false })
@@ -111,8 +111,8 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
   it('contadores e reservas expiram (TTL medido pelo Redis); chaves sem ids em texto', async () => {
     const a = await replica({})
     await a.reserveQuestion('org-secreta', 'user-secreto', NOW)
-    const r = (await a.reserveTokens('org-secreta', 10, NOW)) as { ok: true; reservationId: string }
-    expect(r.ok).toBe(true)
+    const r = (await a.reserveTokens('org-secreta', 10, NOW)) as { granted: true; reservationId: string }
+    expect(r.granted).toBe(true)
     const keys = await admin.keys('nexogestao:test:luma:v1:*')
     expect(keys).toHaveLength(3)
     expect(keys.join(' ')).not.toMatch(/secret/)
@@ -121,7 +121,7 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
 
   it('Redis fora do ar: falha fechada (503), nunca contador local', async () => {
     const a = await replica({})
-    await expect(a.reserveQuestion('org-a', 'user-a', NOW)).resolves.toEqual({ ok: true })
+    await expect(a.reserveQuestion('org-a', 'user-a', NOW)).resolves.toEqual({ granted: true })
     server?.kill('SIGKILL')
     await sleep(300)
     await expect(a.reserveQuestion('org-a', 'user-a', NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)

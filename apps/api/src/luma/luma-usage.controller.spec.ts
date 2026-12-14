@@ -18,7 +18,7 @@ describe('LumaUsageController', () => {
     expect(() => controller.question(null, { userId: 'u1' })).toThrow(ForbiddenException)
     expect(() => controller.question('org-a', null)).toThrow(ForbiddenException)
     expect(() => controller.reserve(null, { estimate: 10 } as LumaReserveTokensDto)).toThrow(ForbiddenException)
-    await expect(controller.question('org-a', { userId: 'u1' })).resolves.toEqual({ ok: true })
+    await expect(controller.question('org-a', { userId: 'u1' })).resolves.toEqual({ granted: true })
   })
 
   it('o corpo não aceita empresa, usuário, papel nem limite (forbidNonWhitelisted)', async () => {
@@ -35,12 +35,12 @@ describe('LumaUsageController', () => {
   it('reserva acima do teto por chamada é recusada', async () => {
     const { controller } = make({ LUMA_MAX_TOKENS_PER_CALL: '1000' })
     expect(() => controller.reserve('org-a', { estimate: 1001 } as LumaReserveTokensDto)).toThrow(BadRequestException)
-    await expect(controller.reserve('org-a', { estimate: 1000 } as LumaReserveTokensDto)).resolves.toMatchObject({ ok: true })
+    await expect(controller.reserve('org-a', { estimate: 1000 } as LumaReserveTokensDto)).resolves.toMatchObject({ granted: true })
   })
 
   it('acerto usa a empresa da sessão: reserva de outra empresa não muda nada', async () => {
     const { controller, store } = make()
-    const r = (await controller.reserve('org-a', { estimate: 100 } as LumaReserveTokensDto)) as { ok: true; reservationId: string }
+    const r = (await controller.reserve('org-a', { estimate: 100 } as LumaReserveTokensDto)) as { granted: true; reservationId: string }
     await expect(controller.settle('org-b', { reservationId: r.reservationId, actualTokens: 5000 } as LumaSettleTokensDto)).resolves.toEqual({ settled: false })
     await expect(controller.settle('org-a', { reservationId: r.reservationId, actualTokens: 150 } as LumaSettleTokensDto)).resolves.toEqual({ settled: true })
     expect(await store.tokensThisMonth('org-a')).toBe(150)

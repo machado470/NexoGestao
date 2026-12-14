@@ -58,7 +58,7 @@ const API: Record<string, { kpis: unknown; alerts: unknown; appointments: number
   "token-staff": { kpis: kpis(111, null), alerts: alerts(5), appointments: 6 },
 };
 
-function mockApi(options: { usageDown?: boolean } = {}) {
+function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; tokensDenied?: boolean; envelope?: boolean } = {}) {
   const seen: Array<{ token: string; path: string; method: string; body: string }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
     const url = new URL(String(input));
@@ -68,8 +68,11 @@ function mockApi(options: { usageDown?: boolean } = {}) {
     if (!org) return new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 });
     if (url.pathname.includes("/luma/usage/")) {
       if (options.usageDown) return new Response(JSON.stringify({ message: "Controle de uso da Luma indisponível." }), { status: 503 });
-      if (url.pathname.endsWith("/question")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      if (url.pathname.endsWith("/tokens/reserve")) return new Response(JSON.stringify({ ok: true, reservationId: "2026-12.00000000-0000-4000-8000-000000000000" }), { status: 200 });
+      const reply = (body: unknown) => new Response(JSON.stringify(options.envelope ? { success: true, data: body } : body), { status: 200 });
+      if (url.pathname.endsWith("/question")) return reply(options.questionDenied ? { granted: false, reason: "user_daily_limit" } : { granted: true });
+      if (url.pathname.endsWith("/tokens/reserve")) {
+        return reply(options.tokensDenied ? { granted: false, reason: "organization_monthly_limit" } : { granted: true, reservationId: "2026-12.00000000-0000-4000-8000-000000000000" });
+      }
       if (url.pathname.endsWith("/tokens/settle")) return new Response(JSON.stringify({ settled: true }), { status: 200 });
     }
     if (url.pathname.endsWith("/dashboard/metrics")) return new Response(JSON.stringify(org.kpis), { status: 200 });
@@ -207,5 +210,21 @@ describe("luma.ask (BFF)", () => {
     await expect(appRouter.createCaller(ctx(null)).luma.status()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     vi.unstubAllEnvs();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("recusa de limite da API chega como 'limite', com e sem envelope (P2 do Codex na #1402)", async () => {
+    for (const envelope of [false, true]) {
+      vi.restoreAllMocks();
+      mockApi({ questionDenied: true, envelope });
+      const model = echoModel(["resumo_painel"]);
+      const daily = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      expect(daily).toMatchObject({ status: "limit", text: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã." });
+
+      vi.restoreAllMocks();
+      mockApi({ tokensDenied: true, envelope });
+      const monthly = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      expect(monthly).toMatchObject({ status: "limit", text: "A empresa chegou ao limite mensal de uso da Luma." });
+      expect(model.calls).toBe(0);
+    }
   });
 });

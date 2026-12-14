@@ -59,8 +59,8 @@ export class LumaUsageUnavailableException extends ServiceUnavailableException {
   }
 }
 
-export type QuestionReservation = { ok: true } | { ok: false; reason: 'user_daily_limit' }
-export type TokenReservation = { ok: true; reservationId: string } | { ok: false; reason: 'organization_monthly_limit' }
+export type QuestionReservation = { granted: true } | { granted: false; reason: 'user_daily_limit' }
+export type TokenReservation = { granted: true; reservationId: string } | { granted: false; reason: 'organization_monthly_limit' }
 
 const DAY_MS = 86_400_000
 const QUESTION_TTL_MS = 2 * DAY_MS
@@ -217,7 +217,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const ok = this.client
       ? (await this.redis(async () => pair(await this.client!.lumaQuestion!(question, limit, QUESTION_TTL_MS))))[0] === 1
       : this.memoryQuestion(question, limit, now)
-    return ok ? { ok: true } : { ok: false, reason: 'user_daily_limit' }
+    return ok ? { granted: true } : { granted: false, reason: 'user_daily_limit' }
   }
 
   async reserveTokens(orgId: string, estimate: number, now = new Date()): Promise<TokenReservation> {
@@ -230,7 +230,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const ok = this.client
       ? (await this.redis(async () => pair(await this.client!.lumaReserve!(tokensKey, reservationKey, cap, estimate, TOKENS_TTL_MS, RESERVATION_TTL_MS))))[0] === 1
       : this.memoryReserve(tokensKey, reservationKey, cap, estimate, now)
-    return ok ? { ok: true, reservationId: `${keys.month}.${id}` } : { ok: false, reason: 'organization_monthly_limit' }
+    return ok ? { granted: true, reservationId: `${keys.month}.${id}` } : { granted: false, reason: 'organization_monthly_limit' }
   }
 
   /** Acerto de uso único. Reserva desconhecida, vencida ou de outra empresa: nada acontece. */

@@ -56,13 +56,17 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   };
 }
 
+/**
+ * Respostas do livro de uso. O campo é `granted` (não `ok`): `unwrapNexoApiResponse` trata qualquer
+ * `ok: false` como erro de transporte, e uma recusa de limite não é erro (P2 do Codex na #1402).
+ */
 const questionReply = z.union([
-  z.object({ ok: z.literal(true) }).strict(),
-  z.object({ ok: z.literal(false), reason: z.literal("user_daily_limit") }).strict(),
+  z.object({ granted: z.literal(true) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.literal("user_daily_limit") }).strict(),
 ]);
 const tokensReply = z.union([
-  z.object({ ok: z.literal(true), reservationId: z.string().min(1).max(100) }).strict(),
-  z.object({ ok: z.literal(false), reason: z.literal("organization_monthly_limit") }).strict(),
+  z.object({ granted: z.literal(true), reservationId: z.string().min(1).max(100) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.literal("organization_monthly_limit") }).strict(),
 ]);
 
 /**
@@ -72,10 +76,14 @@ const tokensReply = z.union([
  */
 export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
   return {
-    reserveQuestion: async () =>
-      questionReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/question", { method: "POST", body: "{}" }))),
-    reserveTokens: async (estimate) =>
-      tokensReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ estimate }) }))),
+    reserveQuestion: async () => {
+      const reply = questionReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/question", { method: "POST", body: "{}" })));
+      return reply.granted ? { ok: true } : { ok: false, reason: reply.reason };
+    },
+    reserveTokens: async (estimate) => {
+      const reply = tokensReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ estimate }) })));
+      return reply.granted ? { ok: true, reservationId: reply.reservationId } : { ok: false, reason: reply.reason };
+    },
     settleTokens: async (reservationId, actualTokens) => {
       await nexoFetch<unknown>(ctx, "/luma/usage/tokens/settle", {
         method: "POST",
