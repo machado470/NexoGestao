@@ -16,6 +16,7 @@ import {
   Package, Boxes, Layers3, ListChecks, ShoppingCart, Truck, XCircle, Clock,
 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceComparison } from "./FinanceComparison";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
@@ -137,8 +138,9 @@ export function Workspace({
   return (
     <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", (inventoryPremium || salesPremium || financePremium) && "nexo-dash")}>
       {(inventoryPremium || salesPremium || financePremium) ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">{financePremium ? <ArrowUpFromLine className="size-5" /> : salesPremium ? <ShoppingCart className="size-5" /> : <Package className="size-5" />}</span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
+      {hideCommerceNav && location === "/financial-health" && <FinanceAreaNavigation current="/financial-health" />}
       {!hideCommerceNav && <nav
-        aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
+        aria-label="Estoque, pedidos, separação, compras, indicadores e fiscal"
         className="flex flex-wrap gap-2"
       >
         {[
@@ -148,7 +150,6 @@ export function Workspace({
           ["/purchases", "Compras"],
           ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
-          ["/financial-health", "Saúde financeira"],
         ].map(([href, label]) => (
           <Link
             key={href}

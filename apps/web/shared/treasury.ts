@@ -58,3 +58,23 @@ const sourceExpense = z.object({
 }).strict();
 export const treasurySourcesSchema = z.object({receipts:page(sourceReceipt),expenses:page(sourceExpense)}).strict();
 export type TreasurySources = z.infer<typeof treasurySourcesSchema>;
+
+
+const safeSignedCents = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+export const treasuryCashFlowInput = z.object({
+  currency:currency.optional(), accountId:id.optional(),
+  historyDays:z.union([z.literal(30),z.literal(90),z.literal(180)]).default(30),
+  forecastDays:z.union([z.literal(30),z.literal(60),z.literal(90)]).default(30),
+}).strict();
+export const treasuryCashFlowSchema = z.object({
+  currency,timezone:z.string().min(1),today:civil,start:civil,horizon:civil,accountId:id.nullable(),
+  accountCount:z.number().int().nonnegative(),openingCents:cents,balanceCents:cents.nullable(),
+  incomingCents:cents,outgoingCents:cents,
+  realized:z.array(z.object({day:civil,incomingCents:cents,outgoingCents:cents}).strict()).max(180),
+  accountOptions:z.array(accountRef).max(101),accountOptionsLimited:z.boolean(),currencies:z.array(currency),
+  projection:z.object({overdueCents:cents,dueCents:cents,
+    future:z.array(z.object({day:civil,amountCents:positiveCents.or(cents)}).strict()).max(91),
+    projectedBalanceCents:safeSignedCents.nullable(),incomingAssumedCents:z.literal(0),
+  }).strict().nullable(),
+}).strict();
+export type TreasuryCashFlow = z.infer<typeof treasuryCashFlowSchema>;

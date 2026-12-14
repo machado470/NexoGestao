@@ -7,6 +7,7 @@ import FinancesPage from "./FinancesPage";
 import { CommercialEntitlementsProvider } from "@/lib/commercial-module-gate";
 import type { TenantEntitlements } from "@/lib/commercial-navigation";
 
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "ADMIN" }) }));
 vi.mock("@/hooks/useCreateFromRoute", () => ({ useCreateFromRoute: () => {} }));
 
 const flags = vi.hoisted(() => ({ hides: true }));
