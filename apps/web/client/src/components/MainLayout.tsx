@@ -1,6 +1,7 @@
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { requestAppNavigation } from "@/lib/navigation-guard";
+import { isFinanceAreaRoute } from "@/lib/finance-navigation";
 import { MobileAppNavigation } from "@/components/MobileAppNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -22,7 +23,6 @@ import {
   ChevronRight,
   Package,
   ReceiptText,
-  HeartPulse,
   CreditCard,
   DollarSign,
   History,
@@ -103,7 +103,7 @@ type MenuSection = {
 };
 
 function isRouteActive(location: string, route: string) {
-  return location === route || location.startsWith(`${route}/`);
+  return location === route || location.startsWith(`${route}/`) || (route === "/finances" && isFinanceAreaRoute(location));
 }
 
 interface MainLayoutProps {
@@ -305,13 +305,6 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["finance:read"],
         },
         {
-          id: "financial-ledger",
-          label: "Razão e conciliação",
-          route: "/financial-ledger",
-          icon: DollarSign,
-          permissions: ["finance:read"],
-        },
-        {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
         },
         {
@@ -331,9 +324,6 @@ export function MainLayout({ children }: MainLayoutProps) {
         },
         {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
-        },
-        {
-          id: "financial-health", label: "Saúde financeira", route: "/financial-health", icon: HeartPulse, permissions: ["financial-health:read"],
         },
         {
           id: "whatsapp",
