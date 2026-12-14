@@ -15,7 +15,7 @@ import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { FinanceComparison } from "./FinanceComparison";
 import { Landmark } from "lucide-react";
 import { FormModal } from "@/components/app-modal-system";
-import { feesDisplay, type LedgerEntries, type LedgerMonitor, type LedgerReconciliation } from "@shared/ledger";
+import { feesDisplay, type LedgerEntries, type LedgerMonitor } from "@shared/ledger";
 import { moneyInput } from "./posCart";
 import { LedgerAlertsSection, LedgerExportsSection, LedgerRetroactiveSection } from "./LedgerReportsSection";
 import { ReportScheduleSection } from "./ReportScheduleSection";
@@ -282,7 +282,7 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
   const utils = trpc.useUtils();
   const [confirm, setConfirm] = useState<"LEDGER" | "LEGACY" | null>(null);
   const [error, setError] = useState("");
-  const r = recon.data;
+  const r = recon.isError || recon.isFetching ? undefined : recon.data;
   const doSwitch = async () => {
     if (!confirm) return;
     setError("");
@@ -356,7 +356,7 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
       ) : null}
       <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
         <p>
-          KPIs do Financeiro lidos de: <strong>{source.data?.kpiSource === "LEDGER" ? "razão de recebimentos" : "documentos (legado)"}</strong>
+          KPIs do Financeiro lidos de: <strong>{source.isError || !source.data ? "Fonte indisponível" : source.data.kpiSource === "LEDGER" ? "razão de recebimentos" : "documentos (legado)"}</strong>
           {source.data?.switchedAt ? <span className={muted}> · desde {formatOrganizationDate(source.data.switchedAt, undefined, "—", { dateStyle: "short", timeStyle: "short" })}</span> : null}
         </p>
         {error ? <p role="alert" className="break-words text-[var(--danger)]">{error}</p> : null}
@@ -364,7 +364,7 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
           source.data?.kpiSource === "LEDGER" ? (
             <Button variant="outline" onClick={() => setConfirm("LEGACY")}>Voltar KPIs para os documentos</Button>
           ) : (
-            <Button disabled={!r || !reconciliationClean(r) || scope !== "all"} onClick={() => setConfirm("LEDGER")}>Usar o razão nos KPIs</Button>
+            <Button disabled={!source.data || source.isError || !r || !reconciliationClean(r) || scope !== "all"} onClick={() => setConfirm("LEDGER")}>Usar o razão nos KPIs</Button>
           )
         ) : (
           <p className={muted}>Somente administradores trocam a fonte dos KPIs.</p>
@@ -442,8 +442,8 @@ function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][
   const utils = trpc.useUtils();
   const [fee, setFee] = useState("0,00");
   const { timezone } = useOrganizationLocale();
-  const [creditDate, setDate] = useState("");
-  const date = creditDate || organizationToday(timezone);
+  const [creditDate, setDate] = useState<string | null>(null);
+  const date = creditDate ?? organizationToday(timezone);
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
   const [entryKey] = useState(() => key("settle"));
