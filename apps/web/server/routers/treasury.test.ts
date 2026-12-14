@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../_core/nexoClient",()=>({nexoFetch:vi.fn()}));
 import { nexoFetch } from "../_core/nexoClient";
 import { treasuryRouter } from "./treasury";
-import { treasuryOverviewSchema, treasuryTransferInput } from "../../shared/treasury";
+import { treasuryOverviewSchema, treasuryTransferInput, treasuryReversalInput } from "../../shared/treasury";
 
 const fetch = vi.mocked(nexoFetch);
 const context = (role:string)=>({user:{token:"local-audit-token",validated:true,role},req:{headers:{},cookies:{}},res:{}}) as any;
@@ -25,6 +25,19 @@ describe("Treasury V9 BFF",()=>{
     await expect(caller.overview({accountPage:0})).rejects.toThrow();
     await expect(caller.overview({orgId:"other"} as any)).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it("validates compensation details without accepting a second amount or tenant override",()=>{
+    const movementId="6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+    const input={entryKey:"r",movementId,reason:"Correção de lançamento",reference:"QA"};
+    expect(treasuryReversalInput.safeParse(input).success).toBe(true);
+    for(const invalid of [{...input,reason:"curto"},{...input,amountCents:1},{...input,orgId:"other"},{...input,reference:" "}]) expect(treasuryReversalInput.safeParse(invalid).success).toBe(false);
+    const movement={id:movementId,kind:"TRANSFER",currency:"BRL",amountCents:100,reference:"QA",createdAt:"2026-12-13T12:00:00Z",fromAccount:{id:"b1a0a8cf-4c7c-4e96-9b51-b2431a235919",name:"Banco"},toAccount:{id:"0d3a5972-4c83-4791-9a58-067f3d626900",name:"Caixa"},payable:null};
+    const reversal={id:"f192101a-468e-42a0-b088-8d6a0ec4f823",reason:input.reason,reference:input.reference,createdAt:"2026-12-14T12:00:00Z"};
+    const withMovement=(m:unknown)=>({...data,movements:{...page,items:[m],total:1,pages:1}});
+    expect(treasuryOverviewSchema.safeParse(withMovement(movement)).success).toBe(true);
+    expect(treasuryOverviewSchema.safeParse(withMovement({...movement,reversal})).success).toBe(true);
+    expect(treasuryOverviewSchema.safeParse(withMovement({...movement,reversal:{...reversal,reason:""}})).success).toBe(false);
+    expect(treasuryOverviewSchema.safeParse(withMovement({...movement,reversal:{...reversal,actorUserId:"internal"}})).success).toBe(false);
   });
   it("rejects an upstream write-enabled or malformed response instead of exposing controls",()=>{
     expect(treasuryOverviewSchema.safeParse({...data,writesEnabled:true}).success).toBe(false);
