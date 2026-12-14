@@ -858,7 +858,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 |---|---|---|
 | EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
 | EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
-| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A em execução** |
 | EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
 | EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
 | EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
@@ -1299,3 +1299,45 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 **Agenda V2-04 — detalhes operacionais (13/12/2026).** Janela Premium responsiva com cabeçalho factual de cliente/status/data/horário/duração/responsável; ações existentes em destaque, seções de serviço/observação e vínculo O.S., abas acessíveis Detalhes/Histórico. O vínculo da janela consulta serviceOrders.page filtrado pelo appointmentId (unicidade persistida); só oferece criação após confirmação de ausência, estado incompleto/erro não implica ausência. Menu da lista Premium encaminha vínculos não conhecidos à janela para consulta; a visualização legada permanece. Histórico é recorte de até 25 eventos do cliente, separando entidade appointment com ID exato dos demais eventos; não afirma histórico completo. Atualiza caches após mutações; restauração de foco no fechamento real sem interferir no formulário filho. Preserva RBAC, concorrência e confirmações existentes. Testes de escopo e apresentação adicionados; CI/Codex e QA autenticado mobile/desktop pendentes. Limite: seleção ainda depende do resultado atual da agenda; não cria endpoint de histórico exclusivo. Próximo V2-05 refinamento visual desktop/mobile conforme referência aprovada. Sem migração, backend, Dashboard, produção ou infraestrutura.
 
 **Agenda V2-05a — composição visual Premium (13/12/2026).** Faixa de indicadores oficiais de hoje reduzida; calendário e filtros agrupados à esquerda quando a largura útil permite, atendimentos no centro e equipe à direita em espaço amplo (abaixo do calendário em espaço intermediário). Celular mantém fluxo de uma coluna, semana ou mês e filtros expansíveis; calendários desktop apresentam mês mesmo no recorte dia/semana, sem mudar o período consultado ao alternar a largura. Marcador somente de hoje quando total oficial positivo, sem inferir os demais dias da página paginada. Equipe em linhas expansíveis por ID, sem mesclar homônimos; capacidade diária e status não significam horas livres. Disponibilidade integrada ao painel de atendimentos com intervalos oficiais expansíveis, sem mesclar reservas com registros paginados. Preserva ações, janela V2-04, filtros, paginação, RBAC, dados e variante legada. CSS restrito à Agenda Premium. Contratos atualizados para layout por largura útil; CI/Codex e QA visual real desktop/mobile pendentes. Limites: não é implementação pixel-perfect; marcação oficial de todos os dias e visualização unificada de intervalos/reservas exigem contrato próprio, fora deste lote. Sem alterações em backend, banco, produção ou demais módulos.
+
+## 15. Luma — plano de evolução (13/12/2026)
+
+**Decisão do proprietário (13/12/2026):** a diretriz de evolução da Luma em cinco etapas está aprovada, condicionada à validação dos critérios de aceite de cada etapa. As rotas antigas de IA (`ai.analyze`, `ai.suggestAction`, `ai.generateReport`) passam por desativação controlada, sem exclusão imediata; a remoção definitiva só ocorre depois da validação da nova arquitetura e das suas dependências. Nenhum merge, deploy em produção ou chamada paga de IA sem autorização.
+
+A Luma é a assistente do NexoGestão: responde com os números reais da empresa e mostra a fonte; depois analisa, recomenda e, por último, age com confirmação. Primeiro responde certo e com segurança, depois analisa e só por último age.
+
+### 15.1 Etapas e portões
+
+| Etapa | Onda | Conteúdo | Portão para seguir |
+|---|---|---|---|
+| L1 — Consultora | C4 | Chat no app, somente leitura, com a fonte de cada número. Lotes L1-A (fundação no servidor) e L1-B (tela do chat, com aprovação visual) | Avaliação com 100% dos números conferidos; isolamento entre empresas, papéis e custo medidos em homologação |
+| L2 — Luma Engenharia | C4 | Bugs, regressões, commits, andamento do Plano Mestre e custo de IA por cliente, só para o proprietário | Acesso só da plataforma; logs sem dados de clientes |
+| L3 — Nexo Agente no WhatsApp | C5 | Consultas pelo WhatsApp, depois comandos em texto; áudio só com portão próprio | Identidade vinculada ao usuário; confirmação e revogação (AUD-25) |
+| L4 — Analista | C6 | Raio-X, relatórios, alertas, previsão de caixa e recomendações com premissas visíveis | KPIs conciliados com o razão; premissas visíveis ao usuário |
+| L5 — Assistente que executa | C5/C6 | Cobrar, agendar e abrir OS sempre com confirmação; voz e memória só com autorização | Confirmação, idempotência, auditoria e permissão decidida no servidor |
+
+### 15.2 Princípios
+
+1. A API é a autoridade: a Luma lê e age só por ferramentas oficiais com a sessão do usuário; nunca acessa o banco.
+2. Papel, módulo contratado e empresa vêm da sessão, nunca do texto da conversa.
+3. Toda resposta mostra a fonte; número sem fonte não chega ao usuário.
+4. Dados mínimos ao provedor: números agregados, sem documentos, telefones, e-mails ou nomes de clientes.
+5. Ações só com confirmação, política de permissão no servidor, auditoria e idempotência (a partir da L5).
+6. Custo controlado: limite por usuário e por empresa, registro de tokens e interruptor.
+7. Lotes pequenos e coesos, com PR própria, aprovação do proprietário e homologação antes de produção.
+
+### 15.3 Registro da execução — L1-A, fundação da Luma Consultora
+
+Branch `claude/luma-l1a-fundacao`, baseada na `main` confirmada em `c523d1d` (#1394). PRs abertas revisadas: nenhuma toca `ai.ts`, `llm.ts` ou a Luma; a #1288 altera este arquivo em outra seção.
+
+- **Rotas antigas de IA desativadas sem exclusão:** nomes e entradas preservados; respondem sempre `disabled`, sem chamar o provedor, sem custo e sem chamada externa. Teste de auditoria: só `luma/model.ts` importa o cliente de IA, e só `routers/luma.ts` importa esse adaptador.
+- **`luma.ask` (BFF, `protectedProcedure`):** entrada estrita só com a pergunta (até 500 caracteres); empresa, papel e usuário vêm da sessão validada.
+- **Cinco ferramentas somente leitura,** pelos procedimentos do próprio BFF com o contexto da sessão (mesmas guardas de papel, redação da §34, isolamento da API e direitos comerciais): `resumo_painel` e `ordens_servico` (`GET /dashboard/metrics`), `recebimentos` (ADMIN/MANAGER; `/dashboard/metrics` e `/dashboard/alerts`), `agenda` (`GET /appointments`, só totais com `limit=1`), `estoque` (ADMIN; `GET /commerce/restock`). Só números agregados saem para o modelo.
+- **Respostas verificáveis:** cada número vira um fato com fonte (ferramenta, tela e período). A resposta do modelo é conferida; número ou citação fora dos fatos troca o texto pela lista de números da fonte.
+- **Limites e custo:** interruptor `LUMA_CHAT_ENABLED` (desligado por padrão: nenhuma chamada ao provedor nem à API); 30 perguntas por usuário por dia e 200 mil tokens por empresa por mês (variáveis `LUMA_MAX_*`), conferidos antes de cada chamada paga; teto de 600 tokens de saída e 20 s por chamada. Registro de uso sem o texto da pergunta ou da resposta.
+- **Avaliação:** 30 perguntas sobre dados de demonstração (`luma/eval-set.ts`), executadas no CI com modelo simulado. O script `apps/web/scripts/luma-eval.ts` mede o provedor real e só roda com `LUMA_EVAL_ALLOW_PAID=true` — **não executado**, aguardando autorização.
+- **Sem** tela de chat, ações, voz, WhatsApp, memória, migração, mudança de API ou produção. O card da Luma no Dashboard V5 não muda.
+
+**Limitações conhecidas:** os limites ficam em memória do processo (reiniciar zera; cada réplica conta sozinha) — a persistência é pré-requisito para ligar o interruptor para clientes. "Hoje" na agenda usa o horário de Brasília, não o fuso da empresa. O isolamento real entre empresas segue garantido pela API (testes de integração em PostgreSQL do CI); a Luma não tem parâmetro de empresa e repassa o token da sessão, o que é testado no BFF.
+
+**Próximo passo:** validação do CI e revisão; depois L1-B (tela do chat no padrão do Dashboard V5, com aprovação visual) e persistência dos limites antes de ligar o interruptor em homologação.
