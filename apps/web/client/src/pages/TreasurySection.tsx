@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-locale";
 import type { TreasuryOverview } from "@shared/treasury";
+import { useAuth } from "@/contexts/AuthContext";
+import { TreasuryOperations, treasuryOperationsAllowed } from "./TreasuryOperations";
 
 type Section = "accounts" | "payables" | "movements";
 const sections: {key:Section; label:string}[] = [{key:"accounts",label:"Contas"},{key:"payables",label:"A pagar"},{key:"movements",label:"Extrato"}];
@@ -43,6 +45,7 @@ export function TreasuryRecords({data,section,timezone}:{data:TreasuryOverview;s
 }
 
 function TreasuryContent({timezone}:{timezone?:string}) {
+  const { role } = useAuth();
   const [section,setSection]=useState<Section>("accounts");
   const [pages,setPages]=useState({accountPage:1,payablePage:1,movementPage:1});
   const key = section==="accounts"?"accountPage":section==="payables"?"payablePage":"movementPage";
@@ -50,13 +53,14 @@ function TreasuryContent({timezone}:{timezone?:string}) {
   const data = !query.isError&&!query.isFetching?query.data:undefined;
   const current = data?.[section];
   return <div className="min-w-0 space-y-3">
-    <p role="note" className={muted}>Consulta somente leitura. Novas contas, obrigações, baixas, transferências e estornos ainda não estão habilitados. Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
+    <p role="note" className={muted}>{data && treasuryOperationsAllowed(data) ? "Registros internos de tesouraria." : "Consulta somente leitura. Novas contas, obrigações, baixas, transferências e estornos ainda não estão habilitados."} Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
     <div role="group" aria-label="Seções da tesouraria" className="grid grid-cols-3 gap-1">
       {sections.map(s=><Button key={s.key} type="button" variant={s.key===section?"default":"outline"} aria-pressed={s.key===section} className="min-h-11 min-w-0 px-1 text-xs sm:text-sm" onClick={()=>setSection(s.key)}>{s.label}</Button>)}
     </div>
     {query.isFetching && <p role="status" className={muted}>Consultando registros oficiais…</p>}
     {query.isError && <div role="alert" className="space-y-2"><p>Não foi possível consultar a tesouraria.</p><Button variant="outline" onClick={()=>void query.refetch()}>Tentar novamente</Button></div>}
     {data && current && <>
+      <TreasuryOperations data={data} role={role} onSaved={()=>void query.refetch()}/>
       <TreasuryRecords data={data} section={section} timezone={timezone}/>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button variant="outline" disabled={pages[key]<=1} onClick={()=>setPages(p=>({...p,[key]:p[key]-1}))}>Anterior</Button>
