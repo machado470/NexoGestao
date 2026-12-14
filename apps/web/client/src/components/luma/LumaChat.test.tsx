@@ -61,7 +61,7 @@ describe("Luma L1-B — estado da conversa", () => {
 
   it("falha de rede vira mensagem com nova tentativa da mesma pergunta", () => {
     const state = lumaChatReducer(lumaChatReducer(initialLumaChatState, { type: "ask", question: "Agenda?" }), { type: "fail", question: "Agenda?" });
-    expect(state.messages.at(-1)).toMatchObject({ from: "luma", status: "error", text: LUMA_ERROR_TEXT, question: "Agenda?" });
+    expect(state.messages[state.messages.length - 1]).toMatchObject({ from: "luma", status: "error", text: LUMA_ERROR_TEXT, question: "Agenda?" });
   });
 
   it("guarda no máximo 20 mensagens", () => {
