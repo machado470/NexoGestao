@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Link } from "wouter";
 import { organizationToday, parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceReviewSection } from "./FinanceReviewSection";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
@@ -64,6 +65,7 @@ export function FinancialLedgerPage() {
   return (
     <AppPageShell className={"operational-mobile-page mobile-module-page min-w-0 gap-4" + (premiumSkin ? " nexo-dash" : "")}>
       {premiumSkin ? <section aria-label="Razão e conciliação" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Landmark className="size-5" /></span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight">Razão e conciliação</h1><p className={muted}>Conferência, liquidações e histórico oficial.</p></div></div></section> : <AppPageHeader title="Razão e conciliação" description="Recebimentos de cobranças e do PDV em um único razão, com conciliação e liquidação manual." />}
+      <FinanceAreaNavigation current="/financial-ledger" />
       <nav aria-label="Seções do razão" className="grid grid-cols-2 gap-1 text-center text-xs sm:grid-cols-4 sm:text-sm">{[["#ledger-summary","Resumo"],["#ledger-recon","Conciliação"],["#ledger-settlements","Movimentações"],["#finance-review","Pré-fechamento"]].map(([href,label]) => <a key={href} href={href} className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] px-1 hover:bg-[var(--accent-soft)]">{label}</a>)}</nav>
       <label className="grid max-w-xs gap-1 text-sm font-medium">
         Mês

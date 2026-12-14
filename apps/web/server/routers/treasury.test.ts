@@ -32,6 +32,17 @@ describe("Treasury V9 BFF",()=>{
     expect(fetch).not.toHaveBeenCalled();
     expect(treasurySourcesSchema.safeParse({...sourceData,writesEnabled:true}).success).toBe(false);
   });
+  it("validates cash flow periods and forwards scoped read filters",async()=>{
+    const flow={currency:"BRL",timezone:"America/Sao_Paulo",today:"2026-12-14",start:"2026-11-15",horizon:"2027-01-13",accountId:null,accountCount:0,openingCents:0,balanceCents:null,incomingCents:0,outgoingCents:0,realized:[],accountOptions:[],accountOptionsLimited:false,currencies:["BRL"],projection:{overdueCents:0,dueCents:0,future:[],projectedBalanceCents:null,incomingAssumedCents:0}};
+    fetch.mockResolvedValue(flow);
+    await expect(treasuryRouter.createCaller(context("ADMIN")).cashFlow({currency:"BRL",historyDays:30,forecastDays:30})).resolves.toEqual(flow);
+    expect(fetch.mock.calls[0][1]).toBe("/finance/treasury/cash-flow?historyDays=30&forecastDays=30&currency=BRL");
+    fetch.mockClear();
+    await expect(treasuryRouter.createCaller(context("ADMIN")).cashFlow({historyDays:31} as any)).rejects.toThrow();
+    await expect(treasuryRouter.createCaller(context("ADMIN")).cashFlow({orgId:"foreign"} as any)).rejects.toThrow();
+    await expect(treasuryRouter.createCaller(context("STAFF")).cashFlow({})).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("rejects invalid page or tenant injection",async()=>{
     const caller=treasuryRouter.createCaller(context("ADMIN"));
     await expect(caller.overview({accountPage:0})).rejects.toThrow();

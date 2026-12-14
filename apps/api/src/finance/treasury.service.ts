@@ -409,6 +409,124 @@ export class TreasuryService {
     })
   }
 
+  /**
+   * Registered treasury cash flow, not a bank statement or accounting result.
+   * Originals and compensations are dated independently. Internal transfers cancel
+   * at consolidated scope. Opening balances are not revenue or operating inflow.
+   */
+  cashFlow(actor: Actor, input: { currency?: string; accountId?: string; historyDays: number; forecastDays: number }) {
+    if (![30,90,180].includes(input.historyDays) || ![30,60,90].includes(input.forecastDays)) throw new BadRequestException('Período inválido.')
+    if (input.currency !== undefined) treasuryCurrency(input.currency)
+    if (input.accountId !== undefined) treasuryText(input.accountId, 'Conta', 120)
+    return this.run(actor, async tx => {
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: actor.orgId }, select: { currency: true, timezone: true } })
+      const currency = treasuryCurrency(input.currency ?? org.currency)
+      const accountId = input.accountId ?? null
+      if (accountId) await this.account(tx, actor.orgId, accountId, currency)
+      const now = new Date()
+      let today: string
+      try {
+        const parts = new Intl.DateTimeFormat('en-CA', { timeZone: org.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+        today = ['year','month','day'].map(type => parts.find(p => p.type === type)?.value).join('-')
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error('invalid date')
+      } catch { throw new ConflictException('Fuso da organização exige conferência.') }
+      const shift = (day: string, offset: number) => {
+        const date = new Date(day + 'T00:00:00.000Z')
+        date.setUTCDate(date.getUTCDate() + offset)
+        return date.toISOString().slice(0,10)
+      }
+      const start = shift(today, 1-input.historyDays)
+      const horizon = shift(today, input.forecastDays)
+      const accountWhere = { orgId: actor.orgId, currency, ...(accountId ? { id: accountId } : {}) }
+      const [opening, accountOptions, availableCurrencies, rows] = await Promise.all([
+        tx.$queryRaw<Array<{ opening: bigint; count: bigint }>>`
+          SELECT COALESCE(SUM("openingBalanceCents"::bigint),0)::bigint AS opening, COUNT(*)::bigint AS count
+          FROM "TreasuryAccount" WHERE "orgId" = ${actor.orgId} AND "currency" = ${currency}
+            AND (${accountId}::text IS NULL OR "id" = ${accountId})
+            AND "createdAt" <= (${now}::timestamptz AT TIME ZONE 'UTC')
+        `,
+        tx.treasuryAccount.findMany({ where: { orgId: actor.orgId, currency }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 101, select: { id: true, name: true } }),
+        tx.$queryRaw<Array<{currency:string}>>`
+          SELECT DISTINCT currency FROM (
+            SELECT currency FROM "TreasuryAccount" WHERE "orgId" = ${actor.orgId}
+            UNION SELECT currency FROM "TreasuryPayable" WHERE "orgId" = ${actor.orgId}
+          ) currencies ORDER BY currency
+        `,
+        tx.$queryRaw<Array<{day:string; incoming:bigint; outgoing:bigint}>>`
+          WITH movement AS (
+            SELECT m.* FROM "TreasuryMovement" m WHERE m."orgId" = ${actor.orgId} AND m."currency" = ${currency}
+          ), credit AS (
+            SELECT c.* FROM "TreasuryReceiptCredit" c WHERE c."orgId" = ${actor.orgId} AND c."currency" = ${currency}
+          ), events AS (
+            SELECT m."createdAt" AS occurred, m."fromAccountId" AS account, -m."amountCents"::bigint AS delta, m."kind" = 'TRANSFER' AS internal FROM movement m
+            UNION ALL SELECT m."createdAt", m."toAccountId", m."amountCents"::bigint, true FROM movement m WHERE m."kind" = 'TRANSFER'
+            UNION ALL SELECT r."createdAt", m."fromAccountId", m."amountCents"::bigint, m."kind" = 'TRANSFER'
+              FROM movement m JOIN "TreasuryReversal" r ON r."movementId" = m.id AND r."orgId" = m."orgId" AND r.currency = m.currency
+            UNION ALL SELECT r."createdAt", m."toAccountId", -m."amountCents"::bigint, true
+              FROM movement m JOIN "TreasuryReversal" r ON r."movementId" = m.id AND r."orgId" = m."orgId" AND r.currency = m.currency WHERE m."kind" = 'TRANSFER'
+            UNION ALL SELECT c."createdAt", c."accountId", c."netCents"::bigint, false FROM credit c
+            UNION ALL SELECT r."createdAt", c."accountId", -c."netCents"::bigint, false
+              FROM credit c JOIN "TreasuryReceiptCompensation" r ON r."creditId" = c.id AND r."orgId" = c."orgId" AND r.currency = c.currency
+          ), scoped AS (
+            SELECT to_char((occurred AT TIME ZONE 'UTC') AT TIME ZONE ${org.timezone}, 'YYYY-MM-DD') AS day, delta
+            FROM events WHERE occurred <= (${now}::timestamptz AT TIME ZONE 'UTC')
+              AND ((${accountId}::text IS NULL AND NOT internal) OR account = ${accountId})
+          )
+          SELECT CASE WHEN day < ${start} THEN '' ELSE day END AS day,
+            COALESCE(SUM(GREATEST(delta,0)),0)::bigint AS incoming,
+            COALESCE(SUM(GREATEST(-delta,0)),0)::bigint AS outgoing
+          FROM scoped GROUP BY 1 ORDER BY 1
+        `,
+      ])
+      const safe = (value: bigint) => {
+        const result = Number(value)
+        if (!Number.isSafeInteger(result)) throw new ConflictException('Valor da tesouraria excede o limite de conferência.')
+        return result
+      }
+      const accountCount = safe(opening[0].count)
+      const openingCents = safe(opening[0].opening)
+      const current = opening[0].opening + rows.reduce((sum,row)=>sum+row.incoming-row.outgoing,0n)
+      if (current < 0n) throw new ConflictException('Saldo da tesouraria exige conferência.')
+      const realized = rows.filter(row=>row.day !== '').map(row=>({day:row.day,incomingCents:safe(row.incoming),outgoingCents:safe(row.outgoing)}))
+      const incomingCents = safe(rows.filter(row=>row.day !== '').reduce((sum,row)=>sum+row.incoming,0n))
+      const outgoingCents = safe(rows.filter(row=>row.day !== '').reduce((sum,row)=>sum+row.outgoing,0n))
+      // Payables have no allocated account before a payment. Never subtract every
+      // obligation from an individual account or silently assume receipt collection.
+      const due = accountId ? [] : await tx.$queryRaw<Array<{day:string; amount:bigint; invalid:boolean}>>`
+        WITH remaining AS (
+          SELECT p."dueDate", p."amountCents"::bigint - COALESCE((
+            SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
+            WHERE m."orgId" = p."orgId" AND m.currency = p.currency AND m."payableId" = p.id AND m.kind = 'PAYABLE_PAYMENT'
+              AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m.id AND r."orgId" = m."orgId" AND r.currency = m.currency)
+          ),0) AS balance FROM "TreasuryPayable" p
+          WHERE p."orgId" = ${actor.orgId} AND p.currency = ${currency} AND p."dueDate" <= ${horizon}::date
+        )
+        SELECT CASE WHEN "dueDate" < ${today}::date THEN '' ELSE to_char("dueDate",'YYYY-MM-DD') END AS day,
+          COALESCE(SUM(GREATEST(balance,0)),0)::bigint AS amount, BOOL_OR(balance < 0) AS invalid
+        FROM remaining GROUP BY 1 ORDER BY 1
+      `
+      if (due.some(row=>row.invalid)) throw new ConflictException('Saldo das obrigações exige conferência.')
+      const overdue = due.find(row=>row.day === '')?.amount ?? 0n
+      const future = due.filter(row=>row.day !== '' && row.amount > 0n).map(row=>({day:row.day,amountCents:safe(row.amount)}))
+      const dueTotal = due.reduce((sum,row)=>sum+row.amount,0n)
+      const selected = accountId && !accountOptions.some(a=>a.id===accountId)
+        ? await tx.treasuryAccount.findFirst({where:accountWhere,select:{id:true,name:true}}) : null
+      return {
+        currency, timezone:org.timezone, today, start, horizon, accountId, accountCount, openingCents,
+        balanceCents: accountCount ? safe(current) : null,
+        incomingCents, outgoingCents, realized,
+        accountOptions: [...accountOptions.slice(0,100), ...(selected ? [selected] : [])],
+        accountOptionsLimited: accountOptions.length>100,
+        currencies: [...new Set([currency,org.currency,...availableCurrencies.map(r=>r.currency)])],
+        projection: accountId ? null : {
+          overdueCents:safe(overdue), dueCents:safe(dueTotal-overdue), future,
+          projectedBalanceCents:accountCount ? safe(current-dueTotal) : null,
+          incomingAssumedCents:0 as const,
+        },
+      }
+    })
+  }
+
   getAccountBalance(actor: Actor, id: string, currency: string) {
     treasuryCurrency(currency)
     return this.run(actor, async tx => this.accountBalance(tx, await this.account(tx, actor.orgId, id, currency)))

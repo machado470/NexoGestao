@@ -7,7 +7,7 @@ import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
 
 describe('Treasury HTTP boundary (V9 lote 4)', () => {
   const overview = jest.fn()
-  const service = { overview, sourceReview: jest.fn(), createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
+  const service = { overview, sourceReview: jest.fn(), cashFlow: jest.fn(), createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
   const commercial = { lockMeterInTransaction: jest.fn(), assertMeterInTransaction: jest.fn() }
   const controller = new TreasuryController(service as unknown as TreasuryService, commercial as unknown as CommercialPolicyService)
 
@@ -15,7 +15,7 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
 
   it('exposes only protected finance routes', () => {
     const routes = controllerRoutes(TreasuryController as any)
-    expect(routes).toHaveLength(7)
+    expect(routes).toHaveLength(8)
     for (const r of routes) {
       expect(r.authenticated).toBe(true)
       expect(r.roles).toEqual(r.path.endsWith('/reversals') ? ['ADMIN'] : ['ADMIN','MANAGER'])
@@ -37,6 +37,13 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
     expect(service.sourceReview).toHaveBeenCalledWith({orgId:'tenant-a',actorUserId:'actor-a'},{receiptPage:2,expensePage:3})
     expect(()=>controller.sources('tenant-a',{sub:'actor-a'},'0')).toThrow()
     expect(()=>controller.sources('tenant-a',{})).toThrow()
+  })
+
+  it('scopes cash flow to session and rejects invalid periods',()=>{
+    controller.cashFlow('tenant-a',{sub:'actor-a'},'BRL',undefined,'90','60')
+    expect(service.cashFlow).toHaveBeenCalledWith({orgId:'tenant-a',actorUserId:'actor-a'},{currency:'BRL',accountId:undefined,historyDays:90,forecastDays:60})
+    expect(()=>controller.cashFlow('tenant-a',{sub:'actor-a'},undefined,undefined,'1e2')).toThrow()
+    expect(()=>controller.cashFlow('tenant-a',{})).toThrow()
   })
 
   it('rejects invalid pages and does not turn them into a default query',()=>{

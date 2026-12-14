@@ -58,7 +58,6 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
       "/service-catalog": "gestao_servicos",
       "/service-orders": "gestao_servicos",
       "/finances": "financeiro",
-      "/financial-ledger": "financeiro",
       "/inventory": "estoque_produtos",
       "/pos": "vendas_pdv",
       "/sales-orders": "vendas_pdv",
@@ -66,7 +65,6 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
       "/purchases": "compras_fornecedores",
       "/commercial-insights": "inteligencia_empresarial",
       "/fiscal": "gestao_fiscal",
-      "/financial-health": "financeiro",
       "/whatsapp": "whatsapp",
       "/timeline": "core",
       "/calendar": "gestao_servicos",
@@ -77,6 +75,17 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
       "/profile": "core",
       "/settings": "core",
     });
+  });
+
+  it("centraliza o Financeiro no menu sem remover a classificação das rotas internas", () => {
+    const entitlements = legacyEntitlements();
+    const internalRoutes = [...source("components/FinanceAreaNavigation.tsx").matchAll(/path: "([^"]+)"/g)].map(match => match[1]);
+    expect(internalRoutes).toEqual(["/finances", "/financial-health", "/financial-ledger"]);
+    expect(sidebarRoutes().filter(route => internalRoutes.includes(route))).toEqual(["/finances"]);
+    for (const route of internalRoutes) {
+      expect(describeNavigationRoute(route, entitlements).area).toBe("financeiro");
+      expect(source("App.tsx")).toContain(`<Route path="${route}"`);
+    }
   });
 
   it("compatibilidade: com a política legada, nenhum item fica fora do plano", () => {
