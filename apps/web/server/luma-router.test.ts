@@ -69,7 +69,9 @@ function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; token
     if (url.pathname.includes("/luma/usage/")) {
       if (options.usageDown) return new Response(JSON.stringify({ message: "Controle de uso da Luma indisponível." }), { status: 503 });
       const reply = (body: unknown) => new Response(JSON.stringify(options.envelope ? { success: true, data: body } : body), { status: 200 });
-      if (url.pathname.endsWith("/question")) return reply(options.questionDenied ? { granted: false, reason: "user_daily_limit" } : { granted: true });
+      if (url.pathname.endsWith("/question")) {
+        return reply(options.questionDenied ? { granted: false, reason: "user_daily_limit" } : { granted: true, questionId: "2026-12-14.00000000-0000-4000-8000-000000000001" });
+      }
       if (url.pathname.endsWith("/tokens/reserve")) {
         return reply(options.tokensDenied ? { granted: false, reason: "organization_monthly_limit" } : { granted: true, reservationId: "2026-12.00000000-0000-4000-8000-000000000000" });
       }
@@ -189,6 +191,10 @@ describe("luma.ask (BFF)", () => {
     for (const call of usage) {
       expect(call.token).toBe("token-a");
       expect(call.body).not.toMatch(/org|user|role|limit|cap/i);
+    }
+    // As duas reservas levam o bilhete da pergunta.
+    for (const call of usage.filter((u) => u.path.endsWith("/tokens/reserve"))) {
+      expect(JSON.parse(call.body)).toEqual({ questionId: "2026-12-14.00000000-0000-4000-8000-000000000001", estimate: expect.any(Number) });
     }
   });
 

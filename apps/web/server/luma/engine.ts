@@ -14,7 +14,7 @@
  * O texto da pergunta nunca muda escopo, papel ou ferramentas: isso vem da sessão e do servidor.
  */
 import { factsAsText, formatFactValue, verifyAnswer, type LumaFact, type LumaToolName } from "./facts";
-import type { LumaConfig, LumaUsageLedger } from "./limits";
+import type { LumaConfig, LumaTokenDenial, LumaUsageLedger } from "./limits";
 import {
   parseToolArgs,
   runTool,
@@ -137,7 +137,13 @@ export function reservationEstimate(messages: LumaModelMessage[], tools: LumaMod
   return Math.ceil(chars(messages, tools) / 3) + maxOutputTokens;
 }
 
-class LumaBudgetExceeded extends Error {}
+class LumaBudgetExceeded extends Error {
+  constructor(readonly reason: LumaTokenDenial) {
+    super(reason);
+  }
+}
+
+const isMonthly = (error: unknown) => error instanceof LumaBudgetExceeded && error.reason === "organization_monthly_limit";
 
 function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
   const byTool = new Map<LumaToolName, LumaAnswerSource>();
@@ -178,9 +184,11 @@ export async function askLuma(question: string, deps: LumaDeps): Promise<LumaAns
   const offered = toolsForRole(deps.role);
   if (!offered.length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
 
+  let questionId: string;
   try {
     const question = await deps.usage.reserveQuestion();
     if (!question.ok) return finish({ status: "limit", text: LUMA_MESSAGES.userLimit, sources: [] });
+    questionId = question.questionId;
   } catch {
     // Livro de uso indisponível: sem contagem confiável, nenhuma chamada paga.
     return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
@@ -189,8 +197,8 @@ export async function askLuma(question: string, deps: LumaDeps): Promise<LumaAns
   /** Reserva → chamada → acerto. Sem reserva (teto da empresa ou livro fora do ar), não chama. */
   const call = async (messages: LumaModelMessage[], tools?: LumaModelTool[]) => {
     const estimate = reservationEstimate(messages, tools, deps.config.maxOutputTokens);
-    const reservation = await deps.usage.reserveTokens(estimate);
-    if (!reservation.ok) throw new LumaBudgetExceeded();
+    const reservation = await deps.usage.reserveTokens(questionId, estimate);
+    if (!reservation.ok) throw new LumaBudgetExceeded(reservation.reason);
     modelCalls += 1;
     let result: LumaModelResult | undefined;
     try {
@@ -219,7 +227,7 @@ export async function askLuma(question: string, deps: LumaDeps): Promise<LumaAns
       offered.map(({ name, description, parameters }) => ({ name, description, parameters })),
     );
   } catch (error) {
-    if (error instanceof LumaBudgetExceeded) return finish({ status: "limit", text: LUMA_MESSAGES.organizationLimit, sources: [] });
+    if (isMonthly(error)) return finish({ status: "limit", text: LUMA_MESSAGES.organizationLimit, sources: [] });
     return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
   }
 
@@ -273,7 +281,7 @@ export async function askLuma(question: string, deps: LumaDeps): Promise<LumaAns
     ]);
     draft = result.text.trim();
   } catch (error) {
-    const lead = error instanceof LumaBudgetExceeded ? LUMA_MESSAGES.budgetFacts : LUMA_MESSAGES.unverified;
+    const lead = isMonthly(error) ? LUMA_MESSAGES.budgetFacts : LUMA_MESSAGES.unverified;
     return finish({ status: "facts_only", text: withNotes(`${lead}\n${factsAsText(facts)}`), sources: sourcesFor(facts) });
   }
 

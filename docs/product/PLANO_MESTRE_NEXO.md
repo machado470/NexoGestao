@@ -1359,7 +1359,7 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 - A API passa a ser a autoridade dos limites da Luma: rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle` (JWT, usuário ativo, papéis ADMIN/MANAGER/STAFF/VIEWER, área Core). Empresa e usuário vêm da sessão; o corpo é validado com DTO estrito (`forbidNonWhitelisted`) e não aceita empresa, usuário, papel ou limite.
 - Infraestrutura existente: `LUMA_USAGE_STORAGE=redis` usa o mesmo Redis das filas e do rate limit (`REDIS_URL`), numa conexão duplicada com as opções de falha rápida da C7.1, scripts Lua atômicos e TTL medido pelo Redis (perguntas 2 dias, tokens 40 dias, reservas 15 minutos). Chaves com hash: nenhum id de empresa ou usuário em texto. Nenhum serviço novo.
 - Falha fechada: Redis fora do ar responde 503 e a Luma fica indisponível, sem chamada paga. Em produção (`NODE_ENV=production`), o modo `memory` também responde 503, porque contadores por processo não são limite.
-- Limites da API: `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY` (30), `LUMA_MAX_TOKENS_PER_ORG_PER_MONTH` (200 mil) e `LUMA_MAX_TOKENS_PER_CALL` (8 mil). O BFF mantém só `LUMA_CHAT_ENABLED`, `LUMA_MAX_OUTPUT_TOKENS` e `LUMA_TIMEOUT_MS`. Dia e mês em UTC.
+- Limites da API: `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY` (30), `LUMA_MAX_TOKENS_PER_ORG_PER_MONTH` (200 mil), `LUMA_MAX_TOKENS_PER_CALL` (8 mil) e `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil, 2 chamadas). O BFF mantém só `LUMA_CHAT_ENABLED`, `LUMA_MAX_OUTPUT_TOKENS` e `LUMA_TIMEOUT_MS`. Dia e mês em UTC.
 - Redis avaliado contra as alternativas: tabela no PostgreSQL exigiria migração e não daria a reserva atômica sob concorrência sem bloqueio; memória do BFF não é compartilhada entre réplicas. O Redis já está em produção e homologação para as filas e tem o padrão de falha da C7.1.
 
 **Tela do chat no Dashboard V5:**
@@ -1378,5 +1378,12 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 - O segundo, um teste que pegava "recebimentos" no texto de exemplo do campo, já tinha sido corrigido antes da revisão: o texto ficou neutro para todos os papéis.
 
 **Nova revisão do Codex no `83427a7`:** sem apontamentos. **CI verde no `83427a7`:** web com 2002 testes, API com 2478 e a suíte da Luma em Redis real com 5 de 5.
+
+**Fechamento técnico (auditoria de reserva, acerto e Redis, 14/12/2026):**
+- Pendência encontrada e corrigida: qualquer usuário com sessão podia chamar `POST /luma/usage/tokens/reserve` direto e esgotar o teto mensal da empresa sem gastar perguntas. Isso daria cerca de 480 mil tokens por minuto com o throttle de 60 por minuto.
+- Agora toda reserva exige o bilhete da pergunta (`questionId`), devolvido por `/luma/usage/question`. O bilhete vale para o mesmo usuário da mesma empresa por 15 minutos, aceita no máximo 2 chamadas e soma no máximo `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil). Com isso, quem chama direto gasta no máximo o que o próprio limite diário de perguntas permite.
+- Bilhete esgotado não é tratado como "limite mensal": sem a 2ª chamada, a resposta mostra os números da fonte.
+- A checagem é atômica no Redis (mesmo script da reserva, chaves no mesmo hash tag da empresa), com testes em memória, no controlador e em Redis real.
+- Ajustes visuais depois das capturas: texto de exemplo do campo encurtado ("Pergunte à Luma"), porque cortava no celular, e esmaecimento no topo da conversa quando ela rola.
 
 **Próximo passo:** aprovação visual da conversa pelo proprietário e autorização de merge.

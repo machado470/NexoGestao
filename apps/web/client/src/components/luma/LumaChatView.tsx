@@ -98,14 +98,14 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
   };
 
   return (
-    <div className="mt-3 min-w-0" data-luma-chat="">
+    <div className="mt-2 min-w-0" data-luma-chat="">
       {messages.length ? (
         <ol
           ref={listRef}
           aria-label="Conversa com a Luma"
           aria-live="polite"
           aria-busy={pending}
-          className="max-h-80 min-w-0 space-y-2 overflow-y-auto overscroll-contain pr-1"
+          className="max-h-80 min-w-0 space-y-2 overflow-y-auto overscroll-contain pr-1 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_16px)]"
         >
           {messages.map((message) =>
             message.from === "user" ? (
@@ -175,7 +175,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
           maxLength={LUMA_QUESTION_MAX_LENGTH}
-          placeholder="Pergunte à Luma sobre os dados da empresa"
+          placeholder="Pergunte à Luma"
           autoComplete="off"
           enterKeyHint="send"
           aria-describedby="luma-question-hint"

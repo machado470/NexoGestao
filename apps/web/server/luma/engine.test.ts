@@ -49,9 +49,9 @@ function recording(inner: LumaUsageLedger) {
   const estimates: number[] = [];
   const usage: LumaUsageLedger = {
     reserveQuestion: () => inner.reserveQuestion(),
-    reserveTokens: (estimate) => {
+    reserveTokens: (questionId, estimate) => {
       estimates.push(estimate);
-      return inner.reserveTokens(estimate);
+      return inner.reserveTokens(questionId, estimate);
     },
     settleTokens: (id, actual) => inner.settleTokens(id, actual),
   };
@@ -254,7 +254,7 @@ describe("Luma L1-A — fluxo da pergunta", () => {
     expect(answer).toEqual({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     expect(model.calls).toHaveLength(0);
 
-    const half: LumaUsageLedger = { ...usage, reserveQuestion: async () => ({ ok: true }), reserveTokens: async () => { throw new Error("down"); } };
+    const half: LumaUsageLedger = { ...usage, reserveQuestion: async () => ({ ok: true, questionId: "q1" }), reserveTokens: async () => { throw new Error("down"); } };
     await expect(askLuma("Oi", deps({ usage: half, model }))).resolves.toMatchObject({ status: "unavailable" });
     expect(model.calls).toHaveLength(0);
   });
@@ -310,5 +310,29 @@ describe("Luma L1-A — fluxo da pergunta", () => {
     expect(logged).not.toContain("CPF");
     expect(logged).not.toContain("1.234,56");
     expect(d.events[0]).toMatchObject({ event: "luma.ask", outcome: "answered", modelCalls: 2, totalTokens: 300, tools: ["recebimentos"] });
+  });
+
+  it("teto por pergunta (bilhete) esgotado: sem 2ª chamada e sem dizer que o mês acabou", async () => {
+    const probe = recording(ledger().for("o1", "u1"));
+    await askLuma("Quanto recebi?", deps({ usage: probe.usage, model: scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]") }));
+    const book = new MemoryLumaUsageLedger({ maxQuestionsPerUserPerDay: 30, maxTokensPerOrganizationPerMonth: 1_000_000, maxTokensPerQuestion: probe.estimates[0] }, () => NOW);
+    const model = scriptedModel({ toolCalls: [{ name: "recebimentos", arguments: "{}" }] }, "R$ 1.234,56 [f1]");
+    const answer = await askLuma("Quanto recebi?", deps({ usage: book.for("o1", "u1"), model }));
+    expect(model.calls).toHaveLength(1);
+    expect(answer.status).toBe("facts_only");
+    expect(answer.text).toContain(LUMA_MESSAGES.unverified);
+    expect(answer.text).not.toContain("limite mensal");
+  });
+
+  it("bilhete é da pergunta, do usuário e da empresa", async () => {
+    const book = ledger();
+    const a = book.for("o1", "u1");
+    const q = await a.reserveQuestion();
+    if (!q.ok) throw new Error("sem bilhete");
+    await expect(book.for("o1", "u2").reserveTokens(q.questionId, 10)).resolves.toEqual({ ok: false, reason: "question_invalid" });
+    await expect(book.for("o2", "u1").reserveTokens(q.questionId, 10)).resolves.toEqual({ ok: false, reason: "question_invalid" });
+    await expect(a.reserveTokens(q.questionId, 10)).resolves.toMatchObject({ ok: true });
+    await expect(a.reserveTokens(q.questionId, 10)).resolves.toMatchObject({ ok: true });
+    await expect(a.reserveTokens(q.questionId, 10)).resolves.toEqual({ ok: false, reason: "question_budget" });
   });
 });

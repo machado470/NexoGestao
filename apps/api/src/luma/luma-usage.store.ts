@@ -11,6 +11,10 @@ import { THROTTLE_REDIS_CLIENT_OPTIONS } from '../common/throttling/redis-thrott
  *   o BFF reserva aqui o teto de tokens daquela chamada; a reserva é atômica e conta contra o teto
  *   mensal na hora, então chamadas simultâneas não passam do limite (P2 do Codex na #1396).
  *   O acerto só soma o que passou da reserva: nada é devolvido.
+ * - Toda reserva de tokens precisa do bilhete da pergunta (`questionId`), do mesmo usuário e da mesma
+ *   empresa, válido por 15 minutos, com no máximo 2 chamadas e `LUMA_MAX_TOKENS_PER_QUESTION` tokens.
+ *   Assim, quem chamar a rota direto não esgota o teto mensal da empresa sem gastar perguntas do
+ *   próprio limite diário (auditoria de fechamento da L1-B).
  * - `LUMA_USAGE_STORAGE=redis`: contadores no Redis que já atende às filas e ao rate limit
  *   (`REDIS_URL`), numa conexão duplicada com opções de falha rápida, scripts Lua atômicos e TTL
  *   medido pelo Redis. Chaves com hash: nenhum id de empresa ou usuário em texto no Redis.
@@ -27,6 +31,8 @@ export type LumaUsageConfig = {
   maxTokensPerOrganizationPerMonth: number
   /** Maior reserva aceita para uma chamada (entrada estimada + teto de saída). */
   maxTokensPerCall: number
+  /** Soma das reservas de uma pergunta (planejamento + redação). */
+  maxTokensPerQuestion: number
   keyPrefix: string
 }
 
@@ -47,6 +53,7 @@ export function readLumaUsageConfig(env: NodeJS.ProcessEnv = process.env): LumaU
     maxQuestionsPerUserPerDay: positiveInt(env.LUMA_MAX_QUESTIONS_PER_USER_PER_DAY, 30, 500),
     maxTokensPerOrganizationPerMonth: positiveInt(env.LUMA_MAX_TOKENS_PER_ORG_PER_MONTH, 200_000, 50_000_000),
     maxTokensPerCall: positiveInt(env.LUMA_MAX_TOKENS_PER_CALL, 8_000, 32_000),
+    maxTokensPerQuestion: positiveInt(env.LUMA_MAX_TOKENS_PER_QUESTION, 12_000, 64_000),
     keyPrefix: `nexogestao:${nodeEnv}:luma:v1:`,
   }
 }
@@ -59,31 +66,49 @@ export class LumaUsageUnavailableException extends ServiceUnavailableException {
   }
 }
 
-export type QuestionReservation = { granted: true } | { granted: false; reason: 'user_daily_limit' }
-export type TokenReservation = { granted: true; reservationId: string } | { granted: false; reason: 'organization_monthly_limit' }
+export type QuestionReservation = { granted: true; questionId: string } | { granted: false; reason: 'user_daily_limit' }
+export type TokenReservation =
+  | { granted: true; reservationId: string }
+  | { granted: false; reason: 'organization_monthly_limit' | 'question_budget' | 'question_invalid' }
+
+/** Chamadas ao provedor por pergunta: planejamento e redação. */
+export const LUMA_MAX_CALLS_PER_QUESTION = 2
 
 const DAY_MS = 86_400_000
 const QUESTION_TTL_MS = 2 * DAY_MS
 const TOKENS_TTL_MS = 40 * DAY_MS
 const RESERVATION_TTL_MS = 15 * 60_000
+const TICKET_TTL_MS = 15 * 60_000
 
-/** KEYS[1] contador do dia. ARGV: limite, ttl. Retorna {1|0, total}. */
+/** KEYS[1] contador do dia, KEYS[2] bilhete da pergunta. ARGV: limite, ttl do dia, ttl do bilhete. */
 const QUESTION_SCRIPT = `
 local used = tonumber(redis.call('GET', KEYS[1]) or '0')
 if used >= tonumber(ARGV[1]) then return {0, used} end
 used = redis.call('INCR', KEYS[1])
 if used == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+redis.call('HSET', KEYS[2], 'calls', 0, 'tokens', 0)
+redis.call('PEXPIRE', KEYS[2], ARGV[3])
 return {1, used}
 `
 
-/** KEYS[1] tokens do mês, KEYS[2] reserva. ARGV: teto, estimativa, ttl do mês, ttl da reserva. */
+/**
+ * KEYS[1] tokens do mês, KEYS[2] reserva, KEYS[3] bilhete da pergunta.
+ * ARGV: teto do mês, estimativa, ttl do mês, ttl da reserva, chamadas por pergunta, tokens por pergunta.
+ * Retorna {1, total} reservado, {0, total} teto do mês, {-1, 0} bilhete inválido, {-2, 0} pergunta esgotada.
+ */
 const RESERVE_SCRIPT = `
-local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+if redis.call('EXISTS', KEYS[3]) == 0 then return {-1, 0} end
 local estimate = tonumber(ARGV[2])
+local calls = tonumber(redis.call('HGET', KEYS[3], 'calls') or '0')
+local spent = tonumber(redis.call('HGET', KEYS[3], 'tokens') or '0')
+if calls >= tonumber(ARGV[5]) or spent + estimate > tonumber(ARGV[6]) then return {-2, 0} end
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
 if used + estimate > tonumber(ARGV[1]) then return {0, used} end
 used = redis.call('INCRBY', KEYS[1], estimate)
 if redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[3]) end
 redis.call('SET', KEYS[2], estimate, 'PX', ARGV[4])
+redis.call('HINCRBY', KEYS[3], 'calls', 1)
+redis.call('HINCRBY', KEYS[3], 'tokens', estimate)
 return {1, used}
 `
 
@@ -104,13 +129,17 @@ return {1, 0}
 export const LUMA_USAGE_REDIS_CLIENT_OPTIONS = { ...THROTTLE_REDIS_CLIENT_OPTIONS, connectionName: 'nexogestao-luma-usage' } as const
 
 type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'quit' | 'disconnect' | 'on' | 'once' | 'removeListener'> & {
-  lumaQuestion?: (key: string, limit: number, ttlMs: number) => Promise<unknown>
-  lumaReserve?: (tokensKey: string, reservationKey: string, cap: number, estimate: number, ttlMs: number, reservationTtlMs: number) => Promise<unknown>
+  lumaQuestion?: (key: string, ticketKey: string, limit: number, ttlMs: number, ticketTtlMs: number) => Promise<unknown>
+  lumaReserve?: (
+    tokensKey: string, reservationKey: string, ticketKey: string,
+    cap: number, estimate: number, ttlMs: number, reservationTtlMs: number, maxCalls: number, maxPerQuestion: number,
+  ) => Promise<unknown>
   lumaSettle?: (tokensKey: string, reservationKey: string, actual: number, ttlMs: number) => Promise<unknown>
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32)
 const RESERVATION_ID = /^(\d{4}-\d{2})\.([0-9a-f-]{36})$/
+const QUESTION_ID = /^(\d{4}-\d{2}-\d{2})\.([0-9a-f-]{36})$/
 
 function pair(reply: unknown): [number, number] {
   if (!Array.isArray(reply) || reply.length !== 2) throw new Error('unexpected luma usage reply')
@@ -123,6 +152,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('LumaUsageStore')
   private readonly client: LumaRedisClient | null
   private readonly memory = new Map<string, { value: number; expiresAt: number }>()
+  private readonly tickets = new Map<string, { calls: number; tokens: number; expiresAt: number }>()
   private initialization?: Promise<void>
   private destroyed = false
   private connectTimeoutMs: number
@@ -132,8 +162,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     this.client = config.mode === 'redis' ? client ?? null : null
     if (config.mode === 'redis' && !this.client) throw new Error('LUMA_USAGE_STORAGE=redis requires a Redis connection (REDIS_URL)')
     if (this.client) {
-      this.client.defineCommand('lumaQuestion', { numberOfKeys: 1, lua: QUESTION_SCRIPT })
-      this.client.defineCommand('lumaReserve', { numberOfKeys: 2, lua: RESERVE_SCRIPT })
+      this.client.defineCommand('lumaQuestion', { numberOfKeys: 2, lua: QUESTION_SCRIPT })
+      this.client.defineCommand('lumaReserve', { numberOfKeys: 3, lua: RESERVE_SCRIPT })
       this.client.defineCommand('lumaSettle', { numberOfKeys: 2, lua: SETTLE_SCRIPT })
       this.client.on('error', () => undefined)
     }
@@ -186,10 +216,13 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   /** Nomes das chaves (exportados para testes e operação). Mesmo hash tag por empresa. */
   keys(orgId: string, userId: string | null, now: Date) {
     const org = digest(`org:${orgId}`)
+    const user = digest(`user:${userId ?? ''}`)
     const day = now.toISOString().slice(0, 10)
     const month = now.toISOString().slice(0, 7)
     return {
-      question: `${this.config.keyPrefix}q:{${org}}:${digest(`user:${userId ?? ''}`)}:${day}`,
+      question: `${this.config.keyPrefix}q:{${org}}:${user}:${day}`,
+      /** Bilhete da pergunta: só o mesmo usuário da mesma empresa o encontra. */
+      ticket: (questionId: string) => `${this.config.keyPrefix}qt:{${org}}:${user}:${questionId}`,
       tokens: (m = month) => `${this.config.keyPrefix}t:{${org}}:${m}`,
       reservation: (m: string, id: string) => `${this.config.keyPrefix}r:{${org}}:${m}:${id}`,
       month,
@@ -212,25 +245,35 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
 
   async reserveQuestion(orgId: string, userId: string, now = new Date()): Promise<QuestionReservation> {
     this.assertAvailable()
-    const { question } = this.keys(orgId, userId, now)
+    const keys = this.keys(orgId, userId, now)
+    const questionId = `${now.toISOString().slice(0, 10)}.${randomUUID()}`
+    const ticketKey = keys.ticket(questionId)
     const limit = this.config.maxQuestionsPerUserPerDay
     const ok = this.client
-      ? (await this.redis(async () => pair(await this.client!.lumaQuestion!(question, limit, QUESTION_TTL_MS))))[0] === 1
-      : this.memoryQuestion(question, limit, now)
-    return ok ? { granted: true } : { granted: false, reason: 'user_daily_limit' }
+      ? (await this.redis(async () => pair(await this.client!.lumaQuestion!(keys.question, ticketKey, limit, QUESTION_TTL_MS, TICKET_TTL_MS))))[0] === 1
+      : this.memoryQuestion(keys.question, ticketKey, limit, now)
+    return ok ? { granted: true, questionId } : { granted: false, reason: 'user_daily_limit' }
   }
 
-  async reserveTokens(orgId: string, estimate: number, now = new Date()): Promise<TokenReservation> {
+  async reserveTokens(orgId: string, userId: string, questionId: string, estimate: number, now = new Date()): Promise<TokenReservation> {
     this.assertAvailable()
-    const keys = this.keys(orgId, null, now)
+    if (!QUESTION_ID.test(questionId)) return { granted: false, reason: 'question_invalid' }
+    const keys = this.keys(orgId, userId, now)
     const id = randomUUID()
     const cap = this.config.maxTokensPerOrganizationPerMonth
+    const perQuestion = this.config.maxTokensPerQuestion
     const tokensKey = keys.tokens()
     const reservationKey = keys.reservation(keys.month, id)
-    const ok = this.client
-      ? (await this.redis(async () => pair(await this.client!.lumaReserve!(tokensKey, reservationKey, cap, estimate, TOKENS_TTL_MS, RESERVATION_TTL_MS))))[0] === 1
-      : this.memoryReserve(tokensKey, reservationKey, cap, estimate, now)
-    return ok ? { granted: true, reservationId: `${keys.month}.${id}` } : { granted: false, reason: 'organization_monthly_limit' }
+    const ticketKey = keys.ticket(questionId)
+    const code = this.client
+      ? (await this.redis(async () => pair(await this.client!.lumaReserve!(
+          tokensKey, reservationKey, ticketKey, cap, estimate, TOKENS_TTL_MS, RESERVATION_TTL_MS, LUMA_MAX_CALLS_PER_QUESTION, perQuestion,
+        ))))[0]
+      : this.memoryReserve(tokensKey, reservationKey, ticketKey, cap, estimate, perQuestion, now)
+    if (code === 1) return { granted: true, reservationId: `${keys.month}.${id}` }
+    if (code === -1) return { granted: false, reason: 'question_invalid' }
+    if (code === -2) return { granted: false, reason: 'question_budget' }
+    return { granted: false, reason: 'organization_monthly_limit' }
   }
 
   /** Acerto de uso único. Reserva desconhecida, vencida ou de outra empresa: nada acontece. */
@@ -271,19 +314,25 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     this.memory.set(key, { value, expiresAt })
   }
 
-  private memoryQuestion(key: string, limit: number, now: Date) {
+  private memoryQuestion(key: string, ticketKey: string, limit: number, now: Date) {
     const used = this.memoryGet(key, now)
     if (used >= limit) return false
     this.memorySet(key, used + 1, QUESTION_TTL_MS, now)
+    this.tickets.set(ticketKey, { calls: 0, tokens: 0, expiresAt: now.getTime() + TICKET_TTL_MS })
     return true
   }
 
-  private memoryReserve(tokensKey: string, reservationKey: string, cap: number, estimate: number, now: Date) {
+  private memoryReserve(tokensKey: string, reservationKey: string, ticketKey: string, cap: number, estimate: number, perQuestion: number, now: Date) {
+    const ticket = this.tickets.get(ticketKey)
+    if (!ticket || ticket.expiresAt <= now.getTime()) return -1
+    if (ticket.calls >= LUMA_MAX_CALLS_PER_QUESTION || ticket.tokens + estimate > perQuestion) return -2
     const used = this.memoryGet(tokensKey, now)
-    if (used + estimate > cap) return false
+    if (used + estimate > cap) return 0
     this.memorySet(tokensKey, used + estimate, TOKENS_TTL_MS, now)
     this.memory.set(reservationKey, { value: estimate, expiresAt: now.getTime() + RESERVATION_TTL_MS })
-    return true
+    ticket.calls += 1
+    ticket.tokens += estimate
+    return 1
   }
 
   private memorySettle(tokensKey: string, reservationKey: string, actual: number, now: Date) {

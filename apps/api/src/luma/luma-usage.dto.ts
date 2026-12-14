@@ -2,6 +2,12 @@ import { IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
 
 /** Reserva do teto de tokens de uma chamada. O limite superior fino vem de LUMA_MAX_TOKENS_PER_CALL. */
 export class LumaReserveTokensDto {
+  /** Bilhete devolvido por POST /luma/usage/question (`AAAA-MM-DD.<uuid>`). */
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^\d{4}-\d{2}-\d{2}\.[0-9a-f-]{36}$/)
+  questionId!: string
+
   @IsInt()
   @Min(1)
   @Max(32_000)

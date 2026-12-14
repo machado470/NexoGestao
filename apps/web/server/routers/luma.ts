@@ -61,12 +61,12 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
  * `ok: false` como erro de transporte, e uma recusa de limite não é erro (P2 do Codex na #1402).
  */
 const questionReply = z.union([
-  z.object({ granted: z.literal(true) }).strict(),
+  z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100) }).strict(),
   z.object({ granted: z.literal(false), reason: z.literal("user_daily_limit") }).strict(),
 ]);
 const tokensReply = z.union([
   z.object({ granted: z.literal(true), reservationId: z.string().min(1).max(100) }).strict(),
-  z.object({ granted: z.literal(false), reason: z.literal("organization_monthly_limit") }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["organization_monthly_limit", "question_budget", "question_invalid"]) }).strict(),
 ]);
 
 /**
@@ -78,10 +78,12 @@ export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
   return {
     reserveQuestion: async () => {
       const reply = questionReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/question", { method: "POST", body: "{}" })));
-      return reply.granted ? { ok: true } : { ok: false, reason: reply.reason };
+      return reply.granted ? { ok: true, questionId: reply.questionId } : { ok: false, reason: reply.reason };
     },
-    reserveTokens: async (estimate) => {
-      const reply = tokensReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ estimate }) })));
+    reserveTokens: async (questionId, estimate) => {
+      const reply = tokensReply.parse(
+        unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ questionId, estimate }) })),
+      );
       return reply.granted ? { ok: true, reservationId: reply.reservationId } : { ok: false, reason: reply.reason };
     },
     settleTokens: async (reservationId, actualTokens) => {

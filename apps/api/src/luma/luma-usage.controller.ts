@@ -34,18 +34,23 @@ export class LumaUsageController {
     return this.store.reserveQuestion(orgId, userId)
   }
 
-  /** Reserva o teto de tokens de UMA chamada ao provedor contra o teto mensal da empresa. */
+  /**
+   * Reserva o teto de tokens de UMA chamada ao provedor contra o teto mensal da empresa. Exige o
+   * bilhete da pergunta do mesmo usuário (no máximo 2 chamadas e LUMA_MAX_TOKENS_PER_QUESTION).
+   */
   @Post('tokens/reserve')
   @HttpCode(200)
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
-  reserve(@Org() orgId: string | null, @Body() body: LumaReserveTokensDto) {
-    if (!orgId) throw new ForbiddenException('Sessão sem organização')
+  reserve(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaReserveTokensDto) {
+    const userId = user?.userId ?? user?.sub ?? user?.id
+    if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
     const estimate = body?.estimate
     if (!Number.isSafeInteger(estimate) || estimate < 1 || estimate > this.store.config.maxTokensPerCall) {
       throw new BadRequestException('Estimativa de tokens inválida')
     }
-    return this.store.reserveTokens(orgId, estimate)
+    if (typeof body?.questionId !== 'string') throw new BadRequestException('Pergunta inválida')
+    return this.store.reserveTokens(orgId, userId, body.questionId, estimate)
   }
 
   /** Acerto de uso único: soma o que passou da reserva; nunca devolve. */

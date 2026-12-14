@@ -85,14 +85,19 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
       await a.reserveQuestion('org-a', 'user-a', NOW),
       await b.reserveQuestion('org-a', 'user-a', NOW),
     ]
-    expect(results).toEqual([{ granted: true }, { granted: true }, { granted: true }, { granted: false, reason: 'user_daily_limit' }])
-    await expect(b.reserveQuestion('org-b', 'user-a', NOW)).resolves.toEqual({ granted: true })
+    expect(results.map((r) => r.granted)).toEqual([true, true, true, false])
+    expect(results[3]).toEqual({ granted: false, reason: 'user_daily_limit' })
+    await expect(b.reserveQuestion('org-b', 'user-a', NOW)).resolves.toMatchObject({ granted: true })
   })
 
   it('reservas simultâneas em duas réplicas nunca passam do teto mensal da empresa', async () => {
     const env = { LUMA_MAX_TOKENS_PER_ORG_PER_MONTH: '1000' }
     const [a, b] = [await replica(env), await replica(env)]
-    const results = await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).reserveTokens('org-a', 100, NOW)))
+    // Bilhete pedido numa réplica e usado na outra: o bilhete também é compartilhado.
+    const tickets = await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? b : a).reserveQuestion('org-a', `user-${i}`, NOW)))
+    const results = await Promise.all(
+      tickets.map((t, i) => (i % 2 ? a : b).reserveTokens('org-a', `user-${i}`, (t as { questionId: string }).questionId, 100, NOW)),
+    )
     expect(results.filter((r) => r.granted)).toHaveLength(10)
     expect(await a.tokensThisMonth('org-a', NOW)).toBe(1000)
     expect(await b.tokensThisMonth('org-b', NOW)).toBe(0)
@@ -100,7 +105,8 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
 
   it('acerto em outra réplica: soma só o excedente, uma vez, e só na própria empresa', async () => {
     const [a, b] = [await replica({}), await replica({})]
-    const r = (await a.reserveTokens('org-a', 500, NOW)) as { granted: true; reservationId: string }
+    const q = (await a.reserveQuestion('org-a', 'user-a', NOW)) as { questionId: string }
+    const r = (await a.reserveTokens('org-a', 'user-a', q.questionId, 500, NOW)) as { granted: true; reservationId: string }
     await expect(b.settleTokens('org-b', r.reservationId, 9000, NOW)).resolves.toEqual({ settled: false })
     await expect(b.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: true })
     await expect(a.settleTokens('org-a', r.reservationId, 800, NOW)).resolves.toEqual({ settled: false })
@@ -110,22 +116,24 @@ describeRedis('Luma L1-B: livro de uso compartilhado em Redis real', () => {
 
   it('contadores e reservas expiram (TTL medido pelo Redis); chaves sem ids em texto', async () => {
     const a = await replica({})
-    await a.reserveQuestion('org-secreta', 'user-secreto', NOW)
-    const r = (await a.reserveTokens('org-secreta', 10, NOW)) as { granted: true; reservationId: string }
+    const q = (await a.reserveQuestion('org-secreta', 'user-secreto', NOW)) as { questionId: string }
+    const r = (await a.reserveTokens('org-secreta', 'user-secreto', q.questionId, 10, NOW)) as { granted: true; reservationId: string }
     expect(r.granted).toBe(true)
+    // Bilhete usado por outro usuário: recusado no Redis também.
+    await expect(a.reserveTokens('org-secreta', 'outro', q.questionId, 10, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
     const keys = await admin.keys('nexogestao:test:luma:v1:*')
-    expect(keys).toHaveLength(3)
+    expect(keys).toHaveLength(4)
     expect(keys.join(' ')).not.toMatch(/secret/)
     for (const key of keys) expect(await admin.pttl(key)).toBeGreaterThan(0)
   })
 
   it('Redis fora do ar: falha fechada (503), nunca contador local', async () => {
     const a = await replica({})
-    await expect(a.reserveQuestion('org-a', 'user-a', NOW)).resolves.toEqual({ granted: true })
+    await expect(a.reserveQuestion('org-a', 'user-a', NOW)).resolves.toMatchObject({ granted: true })
     server?.kill('SIGKILL')
     await sleep(300)
     await expect(a.reserveQuestion('org-a', 'user-a', NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
-    await expect(a.reserveTokens('org-a', 10, NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+    await expect(a.reserveTokens('org-a', 'user-a', '2026-12-14.00000000-0000-4000-8000-000000000000', 10, NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
     await startServer()
     if (admin.status !== 'ready') await admin.connect().catch(() => undefined)
   })
