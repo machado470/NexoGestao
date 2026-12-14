@@ -21,6 +21,14 @@ const scenarios = [
     act: async (p) => {
       await p.getByRole("button", { name: "Quanto recebi esta semana?" }).click();
       await p.getByText("Fontes").first().waitFor();
+    },
+  },
+  {
+    id: "04b-conversa-duas-perguntas",
+    cookie: "on",
+    act: async (p) => {
+      await p.getByRole("button", { name: "Quanto recebi esta semana?" }).click();
+      await p.getByText("Fontes").first().waitFor();
       await p.getByLabel("Pergunte à Luma").fill("Como está minha agenda hoje?");
       await p.getByLabel("Enviar pergunta").click();
       await p.getByText("Hoje há").waitFor();
