@@ -1,0 +1,20 @@
+# Financeiro Premium V9 — referência de produto aprovada
+Data: 13/12/2026. Estado: desenvolvimento incremental; protótipo aprovado, implementação parcial.
+
+## Direção
+Uma central de comando integrada, com Geral, Operações, Saúde financeira e Conciliação. Preservar o layout global, os temas/tokens do Nexo, responsividade e acessibilidade. As três áreas atuais devem continuar com suas responsabilidades, URLs, permissões RBAC e direitos comerciais; a carteira de OS permanece Gestão de serviços (FI-1). Não montar consultas de áreas não autorizadas. Sem dados fictícios na aplicação real.
+
+## Entregas
+1. Integração inicial: navegação interna comum nas três rotas existentes, sem alterar cálculos, endpoints, permissões ou deep links. Evoluir depois para uma entrada global única sem perder acessos autorizados. A primeira alteração desta branch limita-se à navegação interna.
+2. Integridade: inventariar fontes de indicadores, distinguir faturamento, recebimento bruto/líquido, liquidação, disponibilidade e resultado. Corrigir contrato de pagamentos parciais entre UI/API; validar moeda, centavos, concorrência, idempotência, estornos e cancelamento. Não confundir ausência de dado com zero. Confirmar regras de chargeback e fechamento da ADR 0007 antes de ativar.
+3. Central: Geral com dados oficiais e links investigáveis, ações rápidas e agenda; Operações com cobranças, recebimentos, despesas e histórico; Saúde com resultados, categorias e relatórios; Conciliação com razão, liquidações, divergências, evidências e auditoria. Reutilizar as páginas e contratos existentes. Preferências de apresentação por usuário/organização conforme decisão de produto.
+4. Expansão: contas a pagar (parcial, parcelas e recorrência), contas/carteiras e transferências atômicas sem efeito em receita/despesa; fluxo de caixa temporal por conta/moeda e cenários explicitamente estimados. Integração compras/fornecedores; centros de custo e lucratividade por produto/serviço. Distinguir caixa e competência com datas de reconhecimento reais; obrigações futuras não são automaticamente despesas de dezembro. Não apresentar resultado gerencial como DRE contábil ou saldo bancário. Taxas e calendário reais, sem fixar 2% do protótipo.
+5. Controle: investigar divergências mesmo com liquidação parcial; evidência, resolução, histórico; fechamento com snapshot, escopo, aprovação e reabertura autorizada, critérios contábeis aprovados. Estornos e ajustes com autorização do servidor e justificativa auditável. Luma com diagnóstico fundamentado e ações supervisionadas.
+
+## Critérios transversais de aceite
+- A mesma operação não duplica recebimento/despesa; transferência conserva saldo total por moeda.
+- Pagamentos parciais e estornos reconciliam saldo pendente, razão e disponibilidade sem duplicidade; validar falha, retries, concorrência e isolamento.
+- Respeitar RBAC, Nexo Modular, isolamento por organização, moeda e fuso. Não alterar preços, contratos, Stripe, serviços ou flags comerciais.
+- Preservar URLs, links de OS/cliente/cobrança, histórico, mobile e desktop. Nenhum valor fictício em produção.
+- Testes unitários, integração PostgreSQL, testes web/RBAC/rotas, CI, revisão e verificação autenticada em homologação. Produção permanece manual e sujeita à aprovação.
+- Esta PR não entrega os itens 2–5 nem comprova a execução dos testes. Decisões contábeis e validação funcional ainda pendentes.
