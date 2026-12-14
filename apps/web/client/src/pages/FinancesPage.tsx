@@ -44,6 +44,7 @@ import type { OperationalSeverity } from "@/lib/operations/operational-intellige
 import { trpc } from "@/lib/trpc";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
+import { TreasurySection } from "./TreasurySection";
 
 type Charge = Record<string, any> & { id: string | number };
 /** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
@@ -437,6 +438,8 @@ export default function FinancesPage() {
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
 
       </AppSectionBlock>
+
+      <TreasurySection timezone={timezone} />
 
       <AppSectionBlock
         title="Carteira de cobranças"

@@ -54,3 +54,15 @@ Base: merge da PR #1395 (`b37ffd2`). Migração aditiva `20270101090000_treasury
 - Próximo lote: integrar a tesouraria à autoridade financeira existente e ao front-end com contratos e direitos comerciais reais, completar pagamentos parciais de recebíveis e reversões, preservar o resultado oficial. Fluxo de caixa/competência e encerramento formal seguem dependentes da definição de eventos e ADR 0007.
 
 Esta entrega deixa uma fundação persistente/testável, não uma tesouraria disponível ao usuário. Nenhuma implantação manual, serviço Railway novo, credencial, mudança de flags ou produção.
+
+
+## Lote 4 — integração de consulta da tesouraria, API e web
+Base: PR #1397 (`65244cf`). A estrutura de tesouraria passa a ser consultável por ADMIN/MANAGER no Financeiro existente, sem criar outro módulo.
+- `GET /finance/treasury/overview`: leitura paginada (20 por seção) de contas, obrigações e movimentações, com saldo derivado, referências e vencimentos civis. A sessão determina a organização; o serviço revalida o usuário ativo e o papel. Trava transacional da organização mantém a consistência com as escritas do serviço. Sem chaves de idempotência, hashes, identificadores de atores ou de organização na resposta.
+- API usa os guardas JWT, papéis e estado operacional, e as rotas se enquadram na área comercial `financeiro`. BFF usa `financeReaderProcedure`, contratos Zod estritos e não encaminha escritas. Inventário de permissões atualizado para revisão.
+- Seção Tesouraria dentro de `/finances`: consulta sob demanda, abas Contas / A pagar / Extrato, paginação independente, valores por moeda, saldos iniciais explícitos, parcelas e referências, estados de erro/vazio. Sem montar consulta ao abrir o Financeiro; sem alterar totais existentes. Não representa saldo conciliado nem resultado contábil.
+- Os DTOs de criação, parcelamento, transferência e baixa estão preparados, mas os quatro POSTs recusam execução no servidor incondicionalmente. Resposta e BFF exigem `writesEnabled: false`. Nenhum formulário de escrita ativo. Esta decisão é deliberada até validar compensações, retenção, autorização comercial transacional, integração com recebimentos/despesas e regras de ativação. Nenhuma variável ou flag de produção foi criada ou alterada.
+- Testes escritos para inventário de permissões, papéis, escopo, bloqueio das quatro escritas, contratos BFF, renderização e leitura PostgreSQL com movimentos e saldos reais; execução depende de CI.
+- Não inclui nova migração, pagamento parcial de recebíveis, estornos compensatórios, projeções, competência ou encerramento. A próxima entrega deve resolver essas lacunas estruturais antes de oferecer operações de escrita ao cliente.
+
+Aceite: CI completo e revisão; confirmar a migração do Lote 3 e validar consulta em homologação após merge autorizado. Sem deploy manual, alteração de produção, Stripe ou infraestrutura.

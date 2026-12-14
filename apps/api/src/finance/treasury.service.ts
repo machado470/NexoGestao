@@ -14,7 +14,7 @@ function replay(saved: { requestHash: string }, requestHash: string) {
 }
 
 /**
- * V9 foundation, intentionally not exposed by an HTTP controller or registered as a provider yet.
+ * V9 treasury foundation. Tenant-facing writes remain gated at the controller.
  * Every operation is serialized per organization; audit and money movement commit together.
  * This is treasury only: no automatic postings to expenses, receipts, Stripe, or POS.
  * Account balances are derived from explicit opening balances and journal movements.
@@ -135,6 +135,56 @@ export class TreasuryService {
       const movement = await tx.treasuryMovement.create({ data: { orgId: actor.orgId, kind: input.kind, currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, requestHash, actorUserId: actor.actorUserId, reference } })
       await this.audit(tx, actor, input.kind === 'TRANSFER' ? 'TREASURY_TRANSFER_RECORDED' : 'TREASURY_PAYABLE_PAID', 'TreasuryMovement', movement.id, { currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, reference })
       return movement
+    })
+  }
+
+  /** Read a bounded, internally consistent slice of the treasury. Never infer legacy balances. */
+  overview(actor: Actor, pages: { accountPage: number; payablePage: number; movementPage: number }) {
+    const size = 20
+    for (const page of Object.values(pages)) {
+      if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new BadRequestException('Página inválida.')
+    }
+    return this.run(actor, async tx => {
+      const where = { orgId: actor.orgId }
+      const [accountTotal, payableTotal, movementTotal] = await Promise.all([
+        tx.treasuryAccount.count({ where }),
+        tx.treasuryPayable.count({ where }),
+        tx.treasuryMovement.count({ where }),
+      ])
+      const accounts = await tx.$queryRaw<Array<{id:string; name:string; currency:string; openingBalanceCents:number; balance:bigint; createdAt:Date}>>`
+        SELECT a."id", a."name", a."currency", a."openingBalanceCents", a."createdAt",
+          (a."openingBalanceCents"::bigint
+            + COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
+              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."toAccountId" = a."id"),0)
+            - COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
+              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."fromAccountId" = a."id"),0))::bigint AS balance
+        FROM "TreasuryAccount" a WHERE a."orgId" = ${actor.orgId}
+        ORDER BY a."createdAt" DESC, a."id" DESC LIMIT ${size} OFFSET ${(pages.accountPage - 1) * size}
+      `
+      const payables = await tx.$queryRaw<Array<{id:string; title:string; currency:string; amountCents:number; dueDate:Date; installmentNumber:number; installmentCount:number; balance:bigint}>>`
+        SELECT p."id", p."title", p."currency", p."amountCents", p."dueDate", p."installmentNumber", p."installmentCount",
+          (p."amountCents"::bigint - COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
+            WHERE m."orgId" = p."orgId" AND m."currency" = p."currency" AND m."payableId" = p."id" AND m."kind" = 'PAYABLE_PAYMENT'),0))::bigint AS balance
+        FROM "TreasuryPayable" p WHERE p."orgId" = ${actor.orgId}
+        ORDER BY p."dueDate" ASC, p."id" ASC LIMIT ${size} OFFSET ${(pages.payablePage - 1) * size}
+      `
+      const movements = await tx.treasuryMovement.findMany({
+        where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (pages.movementPage - 1) * size, take: size,
+        select: { id: true, kind: true, currency: true, amountCents: true, reference: true, createdAt: true,
+          fromAccount: { select: { id: true, name: true } }, toAccount: { select: { id: true, name: true } },
+          payable: { select: { id: true, title: true, installmentNumber: true, installmentCount: true } } },
+      })
+      const checked = (balance: bigint) => {
+        const cents = Number(balance)
+        if (!Number.isSafeInteger(cents) || cents < 0) throw new ConflictException('Saldo da tesouraria exige conferência.')
+        return cents
+      }
+      const page = <T>(items: T[], current: number, total: number) => ({ items, page: current, limit: size, total, pages: Math.ceil(total / size) })
+      return {
+        accounts: page(accounts.map(({ balance, createdAt, ...row }) => ({ ...row, balanceCents: checked(balance), createdAt: createdAt.toISOString() })), pages.accountPage, accountTotal),
+        payables: page(payables.map(({ balance, dueDate, ...row }) => ({ ...row, balanceCents: checked(balance), dueDate: dueDate.toISOString().slice(0, 10) })), pages.payablePage, payableTotal),
+        movements: page(movements.map(({ createdAt, ...row }) => ({ ...row, createdAt: createdAt.toISOString() })), pages.movementPage, movementTotal),
+      }
     })
   }
 
