@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppPageShell, AppSelect } from "@/components/app-system";
 import { AppPageHeader } from "@/components/internal-page-system";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { FinanceComparison } from "./FinanceComparison";
+import { Landmark } from "lucide-react";
 import { FormModal } from "@/components/app-modal-system";
 import { feesDisplay, type LedgerEntries, type LedgerMonitor, type LedgerReconciliation } from "@shared/ledger";
 import { moneyInput } from "./posCart";
@@ -48,14 +51,16 @@ export function reconciliationClean(r: LedgerReconciliation) {
  */
 export function FinancialLedgerPage() {
   const { role } = useAuth();
+  const premiumSkin = isPremiumSkinEnabled();
   const isAdmin = role === "ADMIN";
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const summary = trpc.ledger.summary.useQuery({ month }, { retry: false });
   const money = (cents: number | null | undefined, currency = "BRL") =>
     cents === null || cents === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <AppPageHeader title="Razão e conciliação" description="Recebimentos de cobranças e do PDV em um único razão, com conciliação e liquidação manual." />
+    <AppPageShell className={"operational-mobile-page mobile-module-page min-w-0 gap-4" + (premiumSkin ? " nexo-dash" : "")}>
+      {premiumSkin ? <section aria-label="Razão e conciliação" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)]"><Landmark className="size-5" /></span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight">Razão e conciliação</h1><p className={muted}>Conferência, liquidações e histórico oficial.</p></div></div></section> : <AppPageHeader title="Razão e conciliação" description="Recebimentos de cobranças e do PDV em um único razão, com conciliação e liquidação manual." />}
+      <nav aria-label="Seções do razão" className="grid grid-cols-3 gap-1 text-center text-xs sm:text-sm">{[["#ledger-summary","Resumo"],["#ledger-recon","Conciliação"],["#ledger-settlements","Liquidações"]].map(([href,label]) => <a key={href} href={href} className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] px-1 hover:bg-[var(--accent-soft)]">{label}</a>)}</nav>
       <label className="grid max-w-xs gap-1 text-sm font-medium">
         Mês
         <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
@@ -70,6 +75,7 @@ export function FinancialLedgerPage() {
           {summary.data?.rows.map(r => (
             <article key={`${r.origin}-${r.currency}`} aria-label={`${originLabel[r.origin]} em ${r.currency}`} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
               <h3 className="font-medium">{originLabel[r.origin]} · {r.currency}</h3>
+              {premiumSkin && <div className="mt-3"><FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Aguardando liquidação", cents: r.pendingSettlementCents, tone: "accent"}]} /></div>}
               <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
                 <dt>{r.origin === "POS" ? "Vendas brutas" : "Cobranças quitadas"}</dt><dd>{money(r.grossSalesCents, r.currency)}</dd>
                 <dt>Recebido</dt><dd>{money(r.receivedCents, r.currency)}</dd>
