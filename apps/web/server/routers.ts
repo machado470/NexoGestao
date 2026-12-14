@@ -3,6 +3,7 @@ import {serviceCatalogRouter} from "./routers/service-catalog";
 import { commerceRouter } from "./routers/commerce";
 import { posRouter } from "./routers/pos";
 import { ledgerRouter } from "./routers/ledger";
+import { treasuryRouter } from "./routers/treasury";
 import { serviceAcceptanceRouter } from './routers/service-acceptance';
 import { getSessionCookieOptions } from "./_core/cookies";
 import { withoutSessionTokens } from "./_core/sessionTokens";
@@ -50,6 +51,7 @@ export const appRouter = router({
   commerce: commerceRouter,
   pos: posRouter,
   ledger: ledgerRouter,
+  treasury: treasuryRouter,
   serviceCatalog: serviceCatalogRouter,
   serviceQuotes: serviceQuotesRouter,
   finance: financeRouter,
