@@ -6,17 +6,17 @@ import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
 
 describe('Treasury HTTP boundary (V9 lote 4)', () => {
   const overview = jest.fn()
-  const service = { overview, createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn() }
+  const service = { overview, createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
   const controller = new TreasuryController(service as unknown as TreasuryService)
 
   beforeEach(()=>jest.clearAllMocks())
 
   it('exposes only protected finance routes', () => {
     const routes = controllerRoutes(TreasuryController as any)
-    expect(routes).toHaveLength(5)
+    expect(routes).toHaveLength(6)
     for (const r of routes) {
       expect(r.authenticated).toBe(true)
-      expect(r.roles).toEqual(['ADMIN','MANAGER'])
+      expect(r.roles).toEqual(r.path.endsWith('/reversals') ? ['ADMIN'] : ['ADMIN','MANAGER'])
       expect(r.guards).toEqual(expect.arrayContaining(['JwtAuthGuard','RolesGuard','OperationalStateGuard']))
       expect(classifyRoutePath(r.path)).toBe('financeiro')
     }
@@ -39,11 +39,12 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
   it('rejects every direct write even with valid actor permissions until activation is reviewed',()=>{
     for (const call of [
       ()=>controller.createAccount({} as any),()=>controller.createPayables({} as any),
-      ()=>controller.transfer({} as any),()=>controller.payPayable({} as any),
+      ()=>controller.transfer({} as any),()=>controller.payPayable({} as any),()=>controller.reverseMovement({} as any),
     ]) expect(call).toThrow(ForbiddenException)
     expect(service.createAccount).not.toHaveBeenCalled()
     expect(service.createPayables).not.toHaveBeenCalled()
     expect(service.transfer).not.toHaveBeenCalled()
     expect(service.payPayable).not.toHaveBeenCalled()
+    expect(service.reverseMovement).not.toHaveBeenCalled()
   })
 })
