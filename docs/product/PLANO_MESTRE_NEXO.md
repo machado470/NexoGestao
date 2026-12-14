@@ -1411,10 +1411,13 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 - **Interface aprovada pelo proprietário.**
 - Conferido antes do fechamento: `main` em `f50d258`, sem novos commits; PR em `cfcaf2e` com `mergeable_state: clean`; CI verde (`quality-gates`, `build`, `disposable-compose`, `disposable-railway`); os 3 comentários do Codex respondidos e resolvidos; última revisão do Codex sem apontamentos.
 - **Roteiro de homologação** em `docs/operations/luma-homologacao.md`: auditoria somente leitura das variáveis (quais se reaproveitam), ativação em ordem segura, plano de validação V1–V11, rollback e estimativa de custo.
-- **Auditoria do Railway:** esta sessão não tem acesso ao Railway, e o repositório não registra se a C7.2d está ativa na homologação. Não foi possível confirmar os valores; o roteiro lista o que conferir. Reaproveitamento previsto:
-  - o `REDIS_URL` existente, que já atende filas, rate limit e nonces da C7.2d, com prefixos separados;
-  - a C7.2d, se já estiver em `observe` com assinatura no web;
-  - as credenciais do Forge já usadas pelo cliente de IA.
+- **Auditoria somente leitura do Railway (conector, só nomes de variáveis, nada alterado), homologação em `f50d258`:**
+  - **Reaproveitáveis:** o Redis (redis:8.2, 1,9 MB usados, conectado no boot da API), `REDIS_URL`, `NEXO_API_URL` e o `NODE_ENV=production` das imagens.
+  - **C7.2d desligada:** nenhuma variável `NEXO_INTERNAL_AUTH_*` na API nem no web.
+  - **Rate limit:** `THROTTLE_STORAGE` ausente, então o rate limit fica em memória.
+  - **Bloqueio para ligar a Luma:** `BUILT_IN_FORGE_API_URL` e `BUILT_IN_FORGE_API_KEY` ausentes no web. Sem provedor configurado, a Luma não responde.
+  - **Merge da #1402 seguro com essa configuração:** o livro fica inacessível e não há chamada paga possível.
+  - Detalhes em `docs/operations/luma-homologacao.md` §1.
 - **Custo estimado da avaliação real (60 chamadas no máximo):** cerca de US$ 0,04 no cenário provável e US$ 0,10 no pior caso, pela lista do Gemini 2.5 Flash (US$ 0,30 por milhão de tokens de entrada e US$ 2,50 de saída), sem a margem do Forge, que não está no repositório.
 - `internal-auth.md` alinhado: o livro de uso da Luma é a exceção que decide com o resultado da C7.2d, e o rollback explica o efeito na Luma.
 

@@ -31,12 +31,46 @@ Nos logs (filtro `@event:internal_auth_summary`), se a C7.2d já estiver em `obs
 é `valid:<kid>` dominante. `bad_signature` contínuo indica chave divergente; `replay_check_unavailable`
 indica Redis indisponível. Esses dois precisam ser resolvidos antes de ligar a Luma.
 
+### Resultado da auditoria somente leitura (14/12/2026, 23h UTC)
+
+A auditoria usou o conector do Railway, que mostra só os nomes das variáveis, nunca os valores.
+Foram lidos o ambiente, as variáveis, os deploys, os logs de boot da API e o estado do Redis. Nada foi alterado.
+
+- **Projeto:** `NexoGestao-homologacao-stripe`, ambiente `homologacao`. Serviços: `api`, `web`,
+  `Redis` (redis:8.2, standalone) e `Postgres`. Não há mudanças pendentes.
+- **Deploy atual:** `api` e `web` em `f50d258` (#1404), `SUCCESS`. A #1402 ainda não está na homologação.
+- **`NODE_ENV`:** `production`, definido nas imagens (`Dockerfile.railway`), não por variável.
+- **Redis:** 16 clientes, 1,9 MB usados, 12 chaves, política `noeviction`, CPU perto de zero.
+  A API conecta em `redis.railway.internal` (log `Redis conectado ... ping=PONG`).
+
+| Serviço | Variável | Situação | Conclusão |
+|---|---|---|---|
+| api | `REDIS_URL` | presente; conexão confirmada no boot | **reaproveitar** para o livro da Luma e os nonces da C7.2d |
+| api | `THROTTLE_STORAGE` | ausente | rate limit em memória (C7.1 não ligada); não afeta a Luma |
+| api | `NEXO_INTERNAL_AUTH_MODE` / `NEXO_INTERNAL_AUTH_KEYS` | ausentes | **C7.2d desligada**: precisa ser ativada antes da Luma (passo 2.1) |
+| api | `LUMA_*` | ausentes | livro em `memory` → em produção responde 503 (seguro) |
+| web | `NEXO_API_URL` | presente | reaproveitar |
+| web | `NEXO_INTERNAL_AUTH_SIGNING` / `_KEY_ID` / `_SECRET` | ausentes | precisam ser criadas junto com a chave da API |
+| web | `BUILT_IN_FORGE_API_URL` / `BUILT_IN_FORGE_API_KEY` | **ausentes** | **bloqueio**: sem provedor de IA configurado, a Luma não responde. É preciso contratar e cadastrar as credenciais (passo 2.0) |
+| web | `LUMA_CHAT_ENABLED` | ausente | chat desligado |
+
+Consequências:
+- O merge da #1402 é seguro com essa configuração. O card continua igual ao aprovado. O livro de
+  uso fica inacessível (C7.2d `off` em produção → 403, e `memory` em produção → 503). Não há chamada paga possível.
+- Reaproveitamento: o serviço Redis, `REDIS_URL`, `NEXO_API_URL` e o `NODE_ENV` das imagens.
+  Precisam ser criadas, com autorização: as credenciais do Forge, o par de chaves da C7.2d (uma
+  chave nova, que nunca pode ser o `JWT_SECRET`), `LUMA_USAGE_STORAGE` e `LUMA_CHAT_ENABLED`.
+- Como as chaves da Luma sempre têm TTL, a política `noeviction` do Redis não é risco. Se o Redis
+  encher, as escritas falham e a Luma fica indisponível (falha fechada).
+
 ## 2. Ativação (ordem segura, um serviço por vez)
 
 Pré-requisitos: PR #1402 mergeada e implantada na homologação (deploy `success` dos dois serviços
 no commit do merge), e a auditoria da seção 1 sem pendências.
 
-1. **Autenticação interna (só se ainda não estiver ativa):** seguir `internal-auth.md`, seção
+0. **Provedor de IA:** cadastrar `BUILT_IN_FORGE_API_URL` e `BUILT_IN_FORGE_API_KEY` no `web`. Na
+   auditoria, as duas estavam ausentes. Antes disso, confirmar o contrato e o preço do Forge.
+1. **Autenticação interna (desligada na auditoria de 14/12/2026):** seguir `internal-auth.md`, seção
    "Ativação segura". Primeiro a API (`NEXO_INTERNAL_AUTH_KEYS` e `NEXO_INTERNAL_AUTH_MODE=observe`),
    depois o web (`NEXO_INTERNAL_AUTH_KEY_ID`, `NEXO_INTERNAL_AUTH_SECRET` e
    `NEXO_INTERNAL_AUTH_SIGNING=true`). Chave própria, gerada fora do repositório, nunca o `JWT_SECRET`.
