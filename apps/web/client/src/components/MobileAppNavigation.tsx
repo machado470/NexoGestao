@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isFinanceAreaRoute } from "@/lib/finance-navigation";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import {
   navigationCommercialAttributes,
@@ -82,7 +83,8 @@ export function MobileAppNavigation({
   const active = (item: Item) =>
     location === item.route ||
     location.startsWith(item.route + "/") ||
-    (item.id === "appointments" && location === "/calendar");
+    (item.id === "appointments" && location === "/calendar") ||
+    (item.id === "finances" && isFinanceAreaRoute(location));
   const moreActive = !tabs.some(active);
   const menuItems = sections.flatMap(section => section.items);
   const query = menuQuery.trim().toLocaleLowerCase("pt-BR");
