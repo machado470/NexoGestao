@@ -111,6 +111,27 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect(await db.treasuryMovement.count({where:{orgId:a.orgId}})).toBe(0)
   })
 
+  it('returns tenant-scoped paginated balances and linked movement references without leaking internal keys', async () => {
+    const a = await actor(), b = await actor()
+    const {from,to} = await accounts(a), foreign = await accounts(b)
+    const [bill] = await service.createPayables(a,{entryKey:'bill',title:'QA',currency:'BRL',totalCents:500,dueDates:['2027-01-15']})
+    await service.transfer(a,{entryKey:'transfer',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:250,reference:'QA'})
+    await service.payPayable(a,{entryKey:'payment',fromAccountId:from.id,payableId:bill.id,currency:'BRL',amountCents:100,reference:'QA'})
+    const pages = {accountPage:1,payablePage:1,movementPage:1}
+    const data = await service.overview(a,pages)
+    expect(data.accounts.total).toBe(2)
+    expect(data.accounts.items.find(x=>x.id===from.id)).toMatchObject({balanceCents:650,openingBalanceCents:1000,currency:'BRL'})
+    expect(data.accounts.items.find(x=>x.id===to.id)).toMatchObject({balanceCents:250})
+    expect(data.accounts.items.some(x=>x.id===foreign.from.id)).toBe(false)
+    expect(data.payables.items).toMatchObject([{id:bill.id,balanceCents:400,dueDate:'2027-01-15'}])
+    expect(data.movements.total).toBe(2)
+    expect(data.movements.items.find(x=>x.kind==='TRANSFER')).toMatchObject({fromAccount:{id:from.id},toAccount:{id:to.id},payable:null})
+    expect(data.movements.items.find(x=>x.kind==='PAYABLE_PAYMENT')).toMatchObject({fromAccount:{id:from.id},toAccount:null,payable:{id:bill.id}})
+    expect(JSON.stringify(data)).not.toMatch(/requestHash|actorUserId|entryKey|orgId/)
+    expect((await service.overview(a,{...pages,accountPage:2})).accounts).toMatchObject({items:[],total:2,page:2,pages:1})
+    await expect(service.overview({orgId:a.orgId,actorUserId:b.actorUserId},pages)).rejects.toThrow()
+  })
+
   it('enforces database tenant/currency scope, event shape and update immutability', async () => {
     const a = await actor(), b = await actor()
     const {from,to} = await accounts(a), foreign = await accounts(b)
