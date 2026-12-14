@@ -274,6 +274,7 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect((await service.sourceReview(a,{receiptPage:1,expensePage:1})).receipts.items[0].credit?.settlement.status).toBe('VOIDED')
     const compensated=await Promise.all([service.compensateReceiptCredit(a,compensation),otherInstance.compensateReceiptCredit(a,compensation)])
     expect(compensated[0].id).toBe(compensated[1].id)
+    expect(await service.cashFlow(a,{currency:'BRL',historyDays:30,forecastDays:30})).toMatchObject({balanceCents:1000,incomingCents:480,outgoingCents:480})
     expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(1000)
     expect((await service.overview(a,{accountPage:1,payablePage:1,movementPage:1})).accounts.items.find(x=>x.id===from.id)?.balanceCents).toBe(1000)
     expect(await db.financialReceiptEntry.count({where:{orgId:a.orgId}})).toBe(1)
@@ -311,6 +312,29 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect((await service.sourceReview(a,{receiptPage:1,expensePage:1})).expenses.items[0]).toMatchObject({link:{payable:{id:payable.id}},linkNeedsReview:false})
     await db.expense.update({where:{id:expense.id},data:{amountCents:550}})
     expect((await service.sourceReview(a,{receiptPage:1,expensePage:1})).expenses.items[0].linkNeedsReview).toBe(true)
+  })
+
+  it('reconciles cash flow, transfer scope, reversal dates and outstanding projection', async()=>{
+    const a=await actor(), b=await actor()
+    const {from,to}=await accounts(a), foreign=await accounts(b)
+    const input={currency:'BRL',historyDays:30,forecastDays:30}
+    const initial=await service.cashFlow(a,input)
+    const due=new Date(initial.today+'T00:00:00.000Z')
+    due.setUTCDate(due.getUTCDate()+1)
+    const [bill]=await service.createPayables(a,{entryKey:'bill',title:'QA',currency:'BRL',totalCents:400,dueDates:[due.toISOString().slice(0,10)]})
+    await service.transfer(a,{entryKey:'transfer',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:200,reference:'QA'})
+    const payment=await service.payPayable(a,{entryKey:'payment',fromAccountId:from.id,payableId:bill.id,currency:'BRL',amountCents:100,reference:'QA'})
+    await service.reverseMovement(a,{entryKey:'reversal',movementId:payment.id,reason:'Pagamento devolvido',reference:'QA'})
+    await service.payPayable(a,{entryKey:'payment2',fromAccountId:from.id,payableId:bill.id,currency:'BRL',amountCents:150,reference:'QA'})
+    await service.createAccount(a,{entryKey:'usd',name:'USD',currency:'USD',openingBalanceCents:123})
+    const all=await service.cashFlow(a,input)
+    expect(all).toMatchObject({accountCount:2,openingCents:1000,balanceCents:850,incomingCents:100,outgoingCents:250,projection:{dueCents:250,overdueCents:0,projectedBalanceCents:600,incomingAssumedCents:0}})
+    const one=await service.cashFlow(a,{...input,accountId:from.id})
+    expect(one).toMatchObject({accountCount:1,balanceCents:650,incomingCents:100,outgoingCents:450,projection:null})
+    expect((await service.cashFlow(a,{...input,currency:'USD'})).balanceCents).toBe(123)
+    await expect(service.cashFlow(a,{...input,accountId:foreign.from.id})).rejects.toThrow()
+    const empty=await service.cashFlow(a,{...input,currency:'EUR'})
+    expect(empty).toMatchObject({accountCount:0,balanceCents:null,projection:{projectedBalanceCents:null}})
   })
 
   it('enforces database tenant/currency scope, event shape and update immutability', async () => {
