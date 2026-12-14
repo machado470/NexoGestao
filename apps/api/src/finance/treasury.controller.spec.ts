@@ -7,7 +7,7 @@ import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
 
 describe('Treasury HTTP boundary (V9 lote 4)', () => {
   const overview = jest.fn()
-  const service = { overview, createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
+  const service = { overview, sourceReview: jest.fn(), createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
   const commercial = { lockMeterInTransaction: jest.fn(), assertMeterInTransaction: jest.fn() }
   const controller = new TreasuryController(service as unknown as TreasuryService, commercial as unknown as CommercialPolicyService)
 
@@ -15,7 +15,7 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
 
   it('exposes only protected finance routes', () => {
     const routes = controllerRoutes(TreasuryController as any)
-    expect(routes).toHaveLength(6)
+    expect(routes).toHaveLength(7)
     for (const r of routes) {
       expect(r.authenticated).toBe(true)
       expect(r.roles).toEqual(r.path.endsWith('/reversals') ? ['ADMIN'] : ['ADMIN','MANAGER'])
@@ -30,6 +30,13 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
     expect(overview).toHaveBeenCalledWith({orgId:'tenant-a',actorUserId:'actor-a'},{accountPage:2,payablePage:1,movementPage:3})
     await expect(controller.overview('',{sub:'actor-a'})).rejects.toThrow()
     await expect(controller.overview('tenant-a',{})).rejects.toThrow()
+  })
+
+  it('scopes source review to authenticated actor and validated pages',()=>{
+    controller.sources('tenant-a',{sub:'actor-a'},'2','3')
+    expect(service.sourceReview).toHaveBeenCalledWith({orgId:'tenant-a',actorUserId:'actor-a'},{receiptPage:2,expensePage:3})
+    expect(()=>controller.sources('tenant-a',{sub:'actor-a'},'0')).toThrow()
+    expect(()=>controller.sources('tenant-a',{})).toThrow()
   })
 
   it('rejects invalid pages and does not turn them into a default query',()=>{
