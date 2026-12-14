@@ -178,6 +178,7 @@ export default function FinancesPage() {
     { ...transientReadOptions, enabled: chargesAvailable }
   );
   const statsQuery = trpc.finance.charges.stats.useQuery({}, { ...transientReadOptions });
+  const originQuery = trpc.finance.charges.receivedByOrigin.useQuery(undefined, { retry: false });
   const queueQuery = trpc.finance.operationalQueue.useQuery(
     { limit: 50 },
     { ...transientReadOptions }
@@ -200,7 +201,7 @@ export default function FinancesPage() {
       if (customerId && String(charge.customerId) !== customerId) return false;
       if (status !== "all" && String(charge.status) !== status) return false;
       if (!term) return true;
-      return [charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
+      return [charge.id, charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
         .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(term));
     });
   }, [charges, search, status, customerId]);
@@ -211,6 +212,7 @@ export default function FinancesPage() {
       ...(chargesAvailable ? [chargesQuery.refetch()] : []),
       ...(focusedChargeIdAvailable ? [focusedQuery.refetch()] : []),
       statsQuery.refetch(),
+      originQuery.refetch(),
       queueQuery.refetch(),
     ]);
     return results.every(
@@ -297,28 +299,10 @@ export default function FinancesPage() {
                           </Button>
                         </>
                       ) : (
-                        <span>Sem ação disponível</span>
+                        premiumSkin ? null : <span>Sem ação disponível</span>
                       )}
                     </div>
   );
-
-  if (chargesAvailable && (chargesQuery.isLoading || (chargesQuery.isFetching && charges.length === 0)) && !focusedChargeId)
-    return (
-      <AppPageShell>
-        <AppPageLoadingState title="Carregando carteira oficial" />
-      </AppPageShell>
-    );
-  if (chargesAvailable && chargesQuery.isError && !chargesQuery.isFetching && charges.length === 0 && !focusedChargeId) {
-    return (
-      <AppPageShell>
-        <AppPageErrorState error={chargesQuery.error}
-          description="A carteira financeira está indisponível. Sua sessão continua válida."
-          actionLabel="Tentar novamente"
-          onAction={() => void refresh()}
-        />
-      </AppPageShell>
-    );
-  }
 
   return (
     <AppPageShell data-finance={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")} data-testid="finances-authoritative-page">
@@ -408,6 +392,7 @@ export default function FinancesPage() {
         title="Resumo financeiro"
         compact
       >
+        <ReceivedByOriginSection data={originQuery.data} loading={originQuery.isLoading} error={originQuery.isError} fetching={originQuery.isFetching} />
         {statsQuery.isLoading ? (
           <AppPageLoadingState title="Carregando indicadores" />
         ) : statsQuery.isError ? (
@@ -446,7 +431,7 @@ export default function FinancesPage() {
           </div>
         )}
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
-              <ReceivedByOriginSection money={cents => new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100)} />
+
       </AppSectionBlock>
 
       <AppSectionBlock
@@ -469,7 +454,7 @@ export default function FinancesPage() {
               id="finance-search"
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Nome, título ou ID da O.S."
+              placeholder="Cliente, cobrança ou O.S."
             />
           </AppField>
           <AppField label="Status da cobrança" htmlFor="finance-status">
@@ -497,7 +482,7 @@ export default function FinancesPage() {
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
-            description="A cobrança selecionada permanece disponível independentemente da carteira."
+            description="Sua sessão continua válida. A cobrança selecionada pode ser consultada independentemente da carteira."
             actionLabel="Tentar novamente"
             onAction={() => void chargesQuery.refetch()}
           />
@@ -512,10 +497,9 @@ export default function FinancesPage() {
           <>
           <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
-              <h3 className="break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3>
-              <AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} />
+              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} /></div>
               <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>
-              <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">Saldo da cobrança</dt><dd className="mt-1 break-words text-2xl font-semibold tabular-nums">{money(charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>Valor original</dt><dd className="break-words">{money(charge.amountCents, charge.currency)}</dd></div></dl>
+              <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">{premiumSkin && charge.status === "PAID" ? "Valor original" : "Saldo da cobrança"}</dt><dd className="mt-1 break-words text-xl font-semibold tabular-nums">{money(premiumSkin && charge.status === "PAID" ? charge.amountCents : charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>{premiumSkin && charge.status === "PAID" ? "Saldo da cobrança" : "Valor original"}</dt><dd className="break-words">{money(premiumSkin && charge.status === "PAID" ? charge.balanceCents : charge.amountCents, charge.currency)}</dd></div></dl>
               {premiumSkin ? <Button variant="outline" className="min-h-11 w-full" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Pagamentos e detalhes</Button> : <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
                 <div className="space-y-2 text-sm"><p>Pago: {money(charge.paidAmountCents, charge.currency)}</p>
                 {Number(charge.refundedAmountCents ?? 0) > 0 ? <p>Estornado: {money(charge.refundedAmountCents, charge.currency)} · Recebido líquido: {money(charge.netReceivedAmountCents, charge.currency)}</p> : null}
