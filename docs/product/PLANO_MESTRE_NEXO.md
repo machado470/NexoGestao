@@ -1373,4 +1373,8 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 
 **Para ligar em homologação (depende de autorização):** `LUMA_USAGE_STORAGE=redis` na API de homologação (Redis existente) e `LUMA_CHAT_ENABLED=true` no web de homologação, depois da aprovação visual e da avaliação com o provedor real.
 
-**Próximo passo:** CI, revisão do Codex e aprovação visual da conversa pelo proprietário.
+**Revisão do Codex na #1402:** dois P2.
+- O primeiro era real: a API respondia `{ ok: false, reason }` na recusa de limite, e `unwrapNexoApiResponse` trata `ok: false` como erro de transporte. Com isso, a recusa virava "indisponível". Corrigido: o livro responde com `granted`, e um teste cobre a recusa diária e a mensal, com e sem envelope.
+- O segundo, um teste que pegava "recebimentos" no texto de exemplo do campo, já tinha sido corrigido antes da revisão: o texto ficou neutro para todos os papéis.
+
+**Próximo passo:** aprovação visual da conversa pelo proprietário e nova revisão.
