@@ -39,6 +39,20 @@ describe("Treasury V9 BFF",()=>{
     expect(treasuryOverviewSchema.safeParse(withMovement({...movement,reversal:{...reversal,reason:""}})).success).toBe(false);
     expect(treasuryOverviewSchema.safeParse(withMovement({...movement,reversal:{...reversal,actorUserId:"internal"}})).success).toBe(false);
   });
+  it("blocks all five valid write requests at the BFF before reaching the API",async()=>{
+    const caller=treasuryRouter.createCaller(context("ADMIN"));
+    const fromAccountId="b1a0a8cf-4c7c-4e96-9b51-b2431a235919";
+    const toAccountId="0d3a5972-4c83-4791-9a58-067f3d626900";
+    const debit={entryKey:"k",fromAccountId,currency:"BRL",amountCents:100,reference:"QA"};
+    for(const call of [
+      ()=>caller.createAccount({entryKey:"k",name:"Banco",currency:"BRL",openingBalanceCents:0}),
+      ()=>caller.createPayables({entryKey:"k",title:"Fornecedor",currency:"BRL",totalCents:100,dueDates:["2027-01-15"]}),
+      ()=>caller.transfer({...debit,toAccountId}),
+      ()=>caller.payPayable({...debit,payableId:toAccountId}),
+      ()=>caller.reverseMovement({entryKey:"k",movementId:toAccountId,reason:"Correção de lançamento",reference:"QA"}),
+    ]) await expect(call()).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("rejects an upstream write-enabled or malformed response instead of exposing controls",()=>{
     expect(treasuryOverviewSchema.safeParse({...data,writesEnabled:true}).success).toBe(false);
     expect(treasuryOverviewSchema.safeParse({...data,accounts:{...page,items:[{balanceCents:100,currency:"BRL"}]}}).success).toBe(false);
