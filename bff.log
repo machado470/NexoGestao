@@ -1,0 +1,25 @@
+luma visual BFF on :3999
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":2}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":4}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["recebimentos"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"limit","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"limit","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":1}
+{"event":"luma.ask","outcome":"limit","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"answered","role":"ADMIN","tools":["agenda"],"failures":[],"verification":"ok","modelCalls":2,"totalTokens":800,"latencyMs":0}
+{"event":"luma.ask","outcome":"limit","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"unavailable","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"unavailable","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"unavailable","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
+{"event":"luma.ask","outcome":"unavailable","role":"ADMIN","tools":[],"failures":[],"modelCalls":0,"totalTokens":0,"latencyMs":0}
