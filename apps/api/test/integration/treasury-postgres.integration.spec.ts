@@ -86,6 +86,19 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect(await db.financialReceiptEntry.count({where:{orgId:a.orgId}})).toBe(0)
   })
 
+  it('rolls back the movement when its audit fails', async () => {
+    const a = await actor()
+    const {from,to} = await accounts(a)
+    const failing = new TreasuryService(db as unknown as PrismaService)
+    const spy = jest.spyOn(failing as any,'audit').mockRejectedValueOnce(new Error('audit unavailable'))
+    try {
+      await expect(failing.transfer(a,{entryKey:'audit-failure',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:100,reference:'QA'})).rejects.toThrow('audit unavailable')
+      expect(await db.treasuryMovement.count({where:{orgId:a.orgId}})).toBe(0)
+      expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(1000)
+      expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(0)
+    } finally { spy.mockRestore() }
+  })
+
   it('rejects cross-tenant, cross-currency and unauthorized operations at the service boundary', async () => {
     const a = await actor(), b = await actor(), staff = await actor('STAFF')
     const {from} = await accounts(a), foreign = await accounts(b)
