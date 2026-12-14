@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createLumaRouter, lumaReaderFor, lumaUsageLedgerFor } from "./routers/luma";
+import { INTERNAL_AUTH_HEADER, resetInternalAuthSignerForTests } from "./_core/internalAuth";
 import { readLumaConfig } from "./luma/limits";
 import type { LumaModel } from "./luma/engine";
 
@@ -59,11 +61,12 @@ const API: Record<string, { kpis: unknown; alerts: unknown; appointments: number
 };
 
 function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; tokensDenied?: boolean; envelope?: boolean } = {}) {
-  const seen: Array<{ token: string; path: string; method: string; body: string }> = [];
+  const seen: Array<{ token: string; path: string; method: string; body: string; internal?: string }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
     const url = new URL(String(input));
     const token = String((init?.headers as Record<string, string>)?.Authorization ?? "").replace(/^Bearer /, "");
-    seen.push({ token, path: url.pathname + url.search, method: String(init?.method ?? "GET"), body: String(init?.body ?? "") });
+    const internal = (init?.headers as Record<string, string> | undefined)?.[INTERNAL_AUTH_HEADER];
+    seen.push({ token, path: url.pathname + url.search, method: String(init?.method ?? "GET"), body: String(init?.body ?? ""), internal });
     const org = API[token];
     if (!org) return new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 });
     if (url.pathname.includes("/luma/usage/")) {
@@ -238,6 +241,29 @@ describe("luma.ask (BFF)", () => {
       const monthly = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
       expect(monthly).toMatchObject({ status: "limit", text: "A empresa chegou ao limite mensal de uso da Luma." });
       expect(model.calls).toBe(0);
+    }
+  });
+
+  it("com a assinatura interna ligada (C7.2d), toda chamada ao livro de uso sai assinada pelo BFF", async () => {
+    const key = randomBytes(32);
+    vi.stubEnv("NEXO_INTERNAL_AUTH_SIGNING", "true");
+    vi.stubEnv("NEXO_INTERNAL_AUTH_KEY_ID", "k1");
+    vi.stubEnv("NEXO_INTERNAL_AUTH_SECRET", key.toString("base64"));
+    resetInternalAuthSignerForTests();
+    try {
+      const seen = mockApi();
+      await enabledRouter(echoModel(["resumo_painel"])).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      const usage = seen.filter((s) => s.path.includes("/luma/usage/"));
+      expect(usage).toHaveLength(5);
+      for (const call of usage) {
+        const [v, kid, ts, nonce, sig] = String(call.internal).split(".");
+        expect([v, kid]).toEqual(["v1", "k1"]);
+        const canonical = ["NEXO-INTERNAL-AUTH", "v1", kid, ts, nonce, call.method, call.path, createHash("sha256").update(call.body).digest("hex")].join("\n");
+        expect(createHmac("sha256", key).update(canonical).digest("base64url")).toBe(sig);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      resetInternalAuthSignerForTests();
     }
   });
 });

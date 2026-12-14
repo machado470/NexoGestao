@@ -1371,7 +1371,10 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 
 **Fora do escopo:** etapas L2 a L5, ações, voz, WhatsApp, memória, migração de banco, mudança no fluxo de respostas além das correções P2, ligar o interruptor em qualquer ambiente.
 
-**Para ligar em homologação (depende de autorização):** `LUMA_USAGE_STORAGE=redis` na API de homologação (Redis existente) e `LUMA_CHAT_ENABLED=true` no web de homologação, depois da aprovação visual e da avaliação com o provedor real.
+**Para ligar em homologação (depende de autorização):** depois da aprovação visual e da avaliação com o provedor real, configurar três coisas no ambiente de homologação:
+1. Na API: `LUMA_USAGE_STORAGE=redis` (Redis existente).
+2. A autenticação interna da C7.2d: `NEXO_INTERNAL_AUTH_MODE=observe` e `NEXO_INTERNAL_AUTH_KEYS` na API; `NEXO_INTERNAL_AUTH_SIGNING=true`, `NEXO_INTERNAL_AUTH_KEY_ID` e `NEXO_INTERNAL_AUTH_SECRET` no web. Sem ela, o livro de uso recusa as chamadas em produção e a Luma fica indisponível.
+3. No web: `LUMA_CHAT_ENABLED=true`.
 
 **Revisão do Codex na #1402:** dois P2.
 - O primeiro era real: a API respondia `{ ok: false, reason }` na recusa de limite, e `unwrapNexoApiResponse` trata `ok: false` como erro de transporte. Com isso, a recusa virava "indisponível". Corrigido: o livro responde com `granted`, e um teste cobre a recusa diária e a mensal, com e sem envelope.
@@ -1384,10 +1387,24 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 - Agora toda reserva exige o bilhete da pergunta (`questionId`), devolvido por `/luma/usage/question`. O bilhete vale para o mesmo usuário da mesma empresa por 15 minutos, aceita no máximo 2 chamadas e soma no máximo `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil). Com isso, quem chama direto gasta no máximo o que o próprio limite diário de perguntas permite.
 - Bilhete esgotado não é tratado como "limite mensal": sem a 2ª chamada, a resposta mostra os números da fonte.
 - **P1 do Codex na #1402 (em `b7de096`):** o acerto aceitava qualquer `actualTokens` informado. Com isso, uma sessão podia reservar 1 token e acertar 1 milhão. Agora o acerto exige a mesma pergunta da reserva, é de uso único e só soma o excedente até o teto por pergunta (12 mil), de forma atômica no Lua. Uma pergunta nunca conta mais que 12 mil tokens, seja na reserva, seja no acerto.
-- **Limite residual, documentado:** as rotas do livro de uso não distinguem o BFF de uma chamada direta, porque a autenticação interna (C7.2d) só observa. Quem chamar direto fica limitado ao próprio limite diário de perguntas vezes o teto por pergunta, o mesmo teto de um uso legítimo intenso. Para restringir mais, basta baixar `LUMA_MAX_TOKENS_PER_QUESTION` ou `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY`.
+- ~~Limite residual~~ **corrigido na sincronização de 14/12/2026:** as rotas do livro de uso não distinguiam o BFF de uma chamada direta. Agora só aceitam chamadas assinadas pelo BFF (`LumaInternalCallGuard`), reaproveitando a autenticação interna da C7.2d: HMAC, janela de ±30 s, nonce de uso único no Redis e verificação no `InternalAuthMiddleware`. É o primeiro uso da C7.2d que decide, e só nestas três rotas; o resto da API continua só observando.
 - A checagem é atômica no Redis (mesmo script da reserva, chaves no mesmo hash tag da empresa), com testes em memória, no controlador e em Redis real.
 - Ajustes visuais depois das capturas: texto de exemplo do campo encurtado ("Pergunte à Luma"), porque cortava no celular, e esmaecimento no topo da conversa quando ela rola.
 
 **Fechamento visual:** capturas com os componentes reais (`LumaAssistant`, `AssistantEntryPanel`, `LumaChatView`) dentro da moldura do Dashboard V5, servidos pela rota real `createLumaRouter`. Só o modelo, os dados e o livro de uso foram simulados, sem provedor. Foram 9 estados × desktop e celular × claro e escuro (36 capturas, todas sem erro), geradas numa branch temporária fora da PR (`claude/luma-l1b-visual`).
+
+**Sincronização com a `main` e fechamento (14/12/2026, fim do dia):**
+- A branch foi sincronizada com a `main` em `f50d258` (#1404, financeiro V9), por merge e sem conflitos. As peças da Luma foram preservadas: módulo, rota `/luma` no Core, snapshot de permissões, CI e §15.
+- **Chamadas diretas ao livro de uso:** `LumaInternalCallGuard` nas três rotas `/luma/usage/*`.
+  - Só passa o resultado `valid` do `InternalAuthMiddleware`.
+  - Ausente, forjada, repetida, de outro corpo ou de outra rota, fora da janela, ou Redis de nonces indisponível: 403. O BFF trata como "indisponível", sem chamada paga.
+  - Com `NEXO_INTERNAL_AUTH_MODE=off`: em produção, 403 (falha fechada); fora de produção, passa (desenvolvimento e testes sem chaves).
+  - A identidade continua vindo do JWT: assinatura sem JWT dá 401.
+  - O BFF já assina toda chamada pelo `nexoFetch` quando `NEXO_INTERNAL_AUTH_SIGNING=true`.
+  - Testes: guard unitário; pilha HTTP real do Nest com middleware, JWT, `ActiveUserGuard`, `RolesGuard` e `ValidationPipe`; e BFF conferindo a assinatura HMAC das 5 chamadas de uma pergunta.
+- **Os três comentários do Codex na #1402**, conferidos e corrigidos:
+  1. Recusa de limite virava "indisponível" no `unwrapNexoApiResponse`: campo `granted` (`1199782`), com teste com e sem envelope.
+  2. Teste da sugestão financeira pegava "recebimentos" no texto de exemplo: o texto ficou neutro (`033f466`), e agora a verificação olha só a lista de sugestões, como o Codex sugeriu.
+  3. Acerto aceitava qualquer `actualTokens` vindo de quem chamasse: limitado ao teto da pergunta e preso à reserva (`6a6fcb6`), e agora restrito a chamadas assinadas pelo BFF.
 
 **Próximo passo:** aprovação visual da conversa pelo proprietário e autorização de merge.

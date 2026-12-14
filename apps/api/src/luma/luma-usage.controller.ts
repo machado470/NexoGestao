@@ -8,18 +8,20 @@ import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { MINUTE_MS } from '../common/throttling/throttling'
 import { LumaUsageStore } from './luma-usage.store'
+import { LumaInternalCallGuard } from './luma-internal-call.guard'
 import { LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
 
 type SessionUser = { userId?: string; sub?: string; id?: string } | null
 
 /**
  * Livro de uso da Luma (Plano Mestre §15, L1-B). Só o BFF chama estas rotas, com a sessão do
- * usuário. Empresa e usuário vêm da sessão; o corpo nunca identifica empresa, usuário ou limite.
- * Os papéis são os da Luma (ADMIN, MANAGER, STAFF, VIEWER). Quem chamar direto só consegue gastar
- * o próprio limite: o acerto nunca devolve tokens.
+ * usuário E a assinatura interna da C7.2d (`LumaInternalCallGuard`): chamada direta recebe 403.
+ * Empresa e usuário vêm da sessão; o corpo nunca identifica empresa, usuário ou limite.
+ * Os papéis são os da Luma (ADMIN, MANAGER, STAFF, VIEWER). Mesmo com uma chamada assinada, o acerto
+ * nunca devolve tokens e nunca passa do teto por pergunta.
  */
 @Controller('luma/usage')
-@UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard, LumaInternalCallGuard)
 export class LumaUsageController {
   constructor(private readonly store: LumaUsageStore) {}
 

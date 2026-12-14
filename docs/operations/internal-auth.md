@@ -4,7 +4,7 @@ A C7.2d prova à API que uma requisição foi produzida pelo BFF que conhece uma
 compartilhada. **Ela não comprova a identidade nem o IP do usuário final**: a identidade continua
 sendo o JWT, e o IP do cliente continua não verificado (`NO_TRUST`, ver `client-ip-chain.md`).
 Nesta fase o resultado é **somente observado**: nenhum guard, throttler ou decisão de autorização
-o consulta. Os limites de rate limiting não mudaram.
+o consulta, com uma exceção: o livro de uso da Luma (ver abaixo). Os limites de rate limiting não mudaram.
 
 ## Protocolo v1
 
@@ -46,6 +46,14 @@ NEXO-INTERNAL-AUTH\nv1\n<kid>\n<ts>\n<nonce>\n<MÉTODO>\n<request-target>\n<sha2
 - Boot da API: `Autenticação interna BFF→API em modo observe (N chave(s); ...)`.
 - Boot do web: `[web] internal auth signing=enabled kid=<kid>` ou `signing=disabled`.
 - Nunca: chave, assinatura, nonce, cookie, token, `Authorization` ou IP.
+
+## Primeiro uso que decide: livro de uso da Luma (§15.4)
+
+As rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle`
+(livro de consumo da Luma) **exigem** o resultado `valid` (`LumaInternalCallGuard`). Qualquer
+outro resultado dá 403. Com `NEXO_INTERNAL_AUTH_MODE=off` em produção, também dá 403, e a Luma
+fica indisponível. Fora delas, nada muda: a API continua só observando. A assinatura nunca
+substitui o JWT. Ligar a Luma (`LUMA_CHAT_ENABLED=true`) exige `observe` na API e assinatura no web.
 
 ## Variáveis (nenhuma é configurada pelo código nem por este PR)
 

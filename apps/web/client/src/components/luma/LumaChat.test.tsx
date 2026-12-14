@@ -98,8 +98,14 @@ describe("Luma L1-B — tela da conversa", () => {
     expect(html).not.toContain("Limpar conversa");
   });
 
-  it("STAFF não vê sugestão financeira", () => {
-    expect(view({ suggestions: lumaSuggestions("STAFF") })).not.toContain("recebi");
+  it("STAFF não vê sugestão financeira nem de estoque (verificado só na lista de sugestões)", () => {
+    const html = view({ suggestions: lumaSuggestions("STAFF") });
+    const list = html.match(/<ul aria-label="Sugestões de perguntas"[\s\S]*?<\/ul>/)?.[0] ?? "";
+    expect(list).toContain("Como está minha agenda hoje?");
+    expect(list).not.toContain("Quanto recebi esta semana?");
+    expect(list).not.toContain("Preciso repor o estoque?");
+    const admin = view({ suggestions: lumaSuggestions("ADMIN") }).match(/<ul aria-label="Sugestões de perguntas"[\s\S]*?<\/ul>/)?.[0] ?? "";
+    expect(admin).toContain("Quanto recebi esta semana?");
   });
 
   it("resposta com fonte: rótulo, período, fatos e link só quando a rota é permitida", () => {
