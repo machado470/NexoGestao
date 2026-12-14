@@ -482,7 +482,7 @@ export default function FinancesPage() {
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
-            description="A cobrança selecionada permanece disponível independentemente da carteira."
+            description="Sua sessão continua válida. A cobrança selecionada pode ser consultada independentemente da carteira."
             actionLabel="Tentar novamente"
             onAction={() => void chargesQuery.refetch()}
           />
