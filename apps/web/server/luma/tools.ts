@@ -28,7 +28,8 @@ export type LumaReader = {
     financialDataRestricted?: true;
   }>;
   dashboardAlerts(): Promise<{
-    overdueCharges: { count: number; totalAmountCents: number };
+    /** Nulo quando a API redige dados financeiros para o papel (§34). */
+    overdueCharges: { count: number; totalAmountCents: number } | null;
   }>;
   appointmentsTotal(query: { from: string; to: string; status?: "SCHEDULED" | "CONFIRMED" }): Promise<number>;
   restock(): Promise<{ items: Array<{ status: "RUPTURE" | "BELOW_LEAD_TIME" | "BELOW_MINIMUM" | "OK" | "NO_DEMAND" }> }>;
@@ -105,8 +106,8 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
           { label: "Recebido na semana (líquido de estornos)", value: k.netWeeklyRevenueInCents ?? k.weeklyRevenueInCents, unit: "cents" },
           { label: "Pagamentos recebidos na semana", value: k.paymentsReceivedCount, unit: "count" },
           { label: "Valor a receber", value: k.pendingPaymentsInCents, unit: "cents" },
-          { label: "Cobranças vencidas", value: alerts.overdueCharges.count, unit: "count" },
-          { label: "Valor das cobranças vencidas", value: alerts.overdueCharges.totalAmountCents, unit: "cents" },
+          { label: "Cobranças vencidas", value: alerts.overdueCharges?.count, unit: "count" },
+          { label: "Valor das cobranças vencidas", value: alerts.overdueCharges?.totalAmountCents, unit: "cents" },
         ],
       };
     },
