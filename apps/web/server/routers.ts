@@ -20,6 +20,7 @@ import { expensesRouter } from "./routers/expenses";
 import { launchesRouter } from "./routers/launches";
 import { referralsRouter } from "./routers/referrals";
 import { aiRouter } from "./routers/ai";
+import { lumaRouter } from "./routers/luma";
 import { billingRouter } from "./routers/billing";
 import { commercialCatalogAdminRouter } from "./routers/commercial-catalog-admin";
 import { analyticsRouter } from "./routers/analytics";
@@ -62,6 +63,7 @@ export const appRouter = router({
   launches: launchesRouter,
   referrals: referralsRouter,
   ai: aiRouter,
+  luma: lumaRouter,
   billing: billingRouter,
   commercialCatalogAdmin: commercialCatalogAdminRouter,
   analytics: analyticsRouter,
