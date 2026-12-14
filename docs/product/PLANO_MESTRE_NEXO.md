@@ -1377,4 +1377,6 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
 - O primeiro era real: a API respondia `{ ok: false, reason }` na recusa de limite, e `unwrapNexoApiResponse` trata `ok: false` como erro de transporte. Com isso, a recusa virava "indisponível". Corrigido: o livro responde com `granted`, e um teste cobre a recusa diária e a mensal, com e sem envelope.
 - O segundo, um teste que pegava "recebimentos" no texto de exemplo do campo, já tinha sido corrigido antes da revisão: o texto ficou neutro para todos os papéis.
 
-**Próximo passo:** aprovação visual da conversa pelo proprietário e nova revisão.
+**Nova revisão do Codex no `83427a7`:** sem apontamentos. **CI verde no `83427a7`:** web com 2002 testes, API com 2478 e a suíte da Luma em Redis real com 5 de 5.
+
+**Próximo passo:** aprovação visual da conversa pelo proprietário e autorização de merge.
