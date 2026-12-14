@@ -1,13 +1,15 @@
 import { ForbiddenException } from '@nestjs/common'
 import { TreasuryController, treasuryPage } from './treasury.controller'
 import { TreasuryService } from './treasury.service'
+import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
 import { controllerRoutes } from '../auth/permissions-inventory'
 import { classifyRoutePath } from '../common/commercial/commercial-entitlements'
 
 describe('Treasury HTTP boundary (V9 lote 4)', () => {
   const overview = jest.fn()
   const service = { overview, createAccount: jest.fn(), createPayables: jest.fn(), transfer: jest.fn(), payPayable: jest.fn(), reverseMovement: jest.fn() }
-  const controller = new TreasuryController(service as unknown as TreasuryService)
+  const commercial = { lockMeterInTransaction: jest.fn(), assertMeterInTransaction: jest.fn() }
+  const controller = new TreasuryController(service as unknown as TreasuryService, commercial as unknown as CommercialPolicyService)
 
   beforeEach(()=>jest.clearAllMocks())
 
@@ -38,13 +40,15 @@ describe('Treasury HTTP boundary (V9 lote 4)', () => {
 
   it('rejects every direct write even with valid actor permissions until activation is reviewed',()=>{
     for (const call of [
-      ()=>controller.createAccount({} as any),()=>controller.createPayables({} as any),
-      ()=>controller.transfer({} as any),()=>controller.payPayable({} as any),()=>controller.reverseMovement({} as any),
+      ()=>controller.createAccount({} as any,'tenant-a',{sub:'actor-a'}),()=>controller.createPayables({} as any,'tenant-a',{sub:'actor-a'}),
+      ()=>controller.transfer({} as any,'tenant-a',{sub:'actor-a'}),()=>controller.payPayable({} as any,'tenant-a',{sub:'actor-a'}),()=>controller.reverseMovement({} as any,'tenant-a',{sub:'actor-a'}),
     ]) expect(call).toThrow(ForbiddenException)
     expect(service.createAccount).not.toHaveBeenCalled()
     expect(service.createPayables).not.toHaveBeenCalled()
     expect(service.transfer).not.toHaveBeenCalled()
     expect(service.payPayable).not.toHaveBeenCalled()
     expect(service.reverseMovement).not.toHaveBeenCalled()
+    expect(commercial.lockMeterInTransaction).not.toHaveBeenCalled()
+    expect(commercial.assertMeterInTransaction).not.toHaveBeenCalled()
   })
 })
