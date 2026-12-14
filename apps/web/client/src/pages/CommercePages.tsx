@@ -16,6 +16,7 @@ import {
   Package, Boxes, Layers3, ListChecks, ShoppingCart, Truck, XCircle, Clock,
 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { FinanceComparison } from "./FinanceComparison";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
@@ -119,6 +120,8 @@ export function Workspace({
   children,
   inventoryPremium = false,
   salesPremium = false,
+  financePremium = false,
+  hideCommerceNav = false,
 }: {
   title: string;
   description: string;
@@ -126,13 +129,15 @@ export function Workspace({
   children: ReactNode;
   inventoryPremium?: boolean;
   salesPremium?: boolean;
+  financePremium?: boolean;
+  hideCommerceNav?: boolean;
 }) {
   const [location] = useLocation();
 
   return (
-    <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", (inventoryPremium || salesPremium) && "nexo-dash")}>
-      {(inventoryPremium || salesPremium) ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">{salesPremium ? <ShoppingCart className="size-5" /> : <Package className="size-5" />}</span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
-      <nav
+    <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", (inventoryPremium || salesPremium || financePremium) && "nexo-dash")}>
+      {(inventoryPremium || salesPremium || financePremium) ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">{financePremium ? <ArrowUpFromLine className="size-5" /> : salesPremium ? <ShoppingCart className="size-5" /> : <Package className="size-5" />}</span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
+      {!hideCommerceNav && <nav
         aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
         className="flex flex-wrap gap-2"
       >
@@ -154,7 +159,7 @@ export function Workspace({
             {label}
           </Link>
         ))}
-      </nav>
+      </nav>}
       {children}
     </AppPageShell>
   );
@@ -1326,6 +1331,8 @@ export function FinancialHealthPage() {
   return (
     <Workspace
       title="Saúde financeira"
+      financePremium={premiumSkin}
+      hideCommerceNav
       description="Recebimentos, despesas registradas e valores em aberto, separados por moeda."
       action={
         <Button onClick={() => form.start()}>
@@ -1373,6 +1380,7 @@ export function FinancialHealthPage() {
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
               <h2 className={cn("text-lg font-semibold", premiumSkin && "md:text-xl")}>Resumo · {r.currency}</h2>
+              {premiumSkin && <FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Reembolsado", cents: r.refundedCents, tone: "danger"}, {label: "Despesas registradas", cents: r.expensesCents, tone: "accent"}]} /> }
               {[
                 {
                   title: "Movimentação do mês",
