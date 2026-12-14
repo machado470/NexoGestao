@@ -30,3 +30,10 @@ export class TreasuryTransferDto extends TreasuryDebitDto {
 export class TreasuryPaymentDto extends TreasuryDebitDto {
   @IsUUID() payableId!: string
 }
+
+export class TreasuryReversalDto {
+  @IsString() @MinLength(1) @MaxLength(120) entryKey!: string
+  @IsUUID() movementId!: string
+  @IsString() @MinLength(10) @MaxLength(200) reason!: string
+  @IsString() @MinLength(1) @MaxLength(200) reference!: string
+}
