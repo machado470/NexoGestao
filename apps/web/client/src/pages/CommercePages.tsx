@@ -1380,7 +1380,6 @@ export function FinancialHealthPage() {
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
               <h2 className={cn("text-lg font-semibold", premiumSkin && "md:text-xl")}>Resumo · {r.currency}</h2>
-              {premiumSkin && <FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Reembolsado", cents: r.refundedCents, tone: "danger"}, {label: "Despesas registradas", cents: r.expensesCents, tone: "accent"}]} /> }
               {[
                 {
                   title: "Movimentação do mês",
@@ -1402,8 +1401,9 @@ export function FinancialHealthPage() {
                 <div key={group.title} className="space-y-2">
                   <h3 className="text-sm font-semibold">{group.title}</h3>
                   {premiumSkin ? <p className={muted}>{group.title === "Carteira atual" ? "Saldo em aberto na consulta, independente do mês." : `Registros do mês ${report.data?.month ?? "consultado"}.`}</p> : null}
-                  <dl className={cn("grid gap-2 min-[420px]:grid-cols-2", premiumSkin ? (group.metrics.length === 2 ? "md:gap-3" : "md:gap-3 2xl:grid-cols-4") : "xl:grid-cols-4")}>
-                    {group.metrics.map(({ label, value }) => (
+                  {premiumSkin && group.title === "Movimentação do mês" && <FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Reembolsado", cents: r.refundedCents, tone: "danger"}, {label: "Despesas registradas", cents: r.expensesCents, tone: "accent"}]} />}
+                  <dl className={cn("grid gap-2 min-[420px]:grid-cols-2", premiumSkin ? "md:gap-3" : "xl:grid-cols-4")}>
+                    {(premiumSkin && group.title === "Movimentação do mês" ? group.metrics.filter(metric => metric.label === "Resultado dos registros") : group.metrics).map(({ label, value }) => (
                       <div
                         key={label}
                         className={cn("min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3", premiumSkin && "md:bg-[var(--surface-elevated)] md:p-4")}
