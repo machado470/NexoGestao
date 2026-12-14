@@ -175,7 +175,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
           maxLength={LUMA_QUESTION_MAX_LENGTH}
-          placeholder="Pergunte sobre agenda, serviços ou recebimentos"
+          placeholder="Pergunte à Luma sobre os dados da empresa"
           autoComplete="off"
           enterKeyHint="send"
           aria-describedby="luma-question-hint"

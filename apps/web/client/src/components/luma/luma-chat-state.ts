@@ -1,7 +1,7 @@
 /**
  * Luma L1-B — estado da conversa na tela (somente em memória do componente).
  *
- * Nada é salvo no navegador (sem localStorage/sessionStorage) nem no servidor: fechar ou recarregar
+ * Nada é salvo no armazenamento do navegador nem no servidor: fechar ou recarregar
  * a página apaga a conversa. Cada pergunta é independente; o BFF não recebe o histórico.
  */
 import type { Role } from "@/lib/rbac";
