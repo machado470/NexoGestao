@@ -1,0 +1,53 @@
+# Temporário (branch claude/luma-l1b-visual, fora da PR #1402): capturas da Luma L1-B com os
+# componentes reais, BFF de demonstração e modelo simulado. Sem provedor de IA, sem segredos.
+name: luma-visual
+on:
+  push:
+    branches: [claude/luma-l1b-visual]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          corepack enable
+          corepack prepare pnpm@10.30.3 --activate
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright (fora do lockfile do projeto)
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: BFF de demonstração e Vite
+        working-directory: apps/web
+        run: |
+          LUMA_CHAT_ENABLED=false pnpm exec tsx visual-luma/server.ts > /tmp/bff.log 2>&1 &
+          pnpm exec vite --config visual-luma/vite.config.ts > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5199/visual-luma.html >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:5199/visual-luma.html >/dev/null
+      - name: Capturas
+        working-directory: apps/web
+        env:
+          PW_DIR: /tmp/pw
+          OUT_DIR: ${{ github.workspace }}/luma-shots
+        run: node visual-luma/shoot.cjs
+      - name: Logs
+        if: always()
+        run: |
+          tail -n 60 /tmp/vite.log || true
+          tail -n 80 /tmp/bff.log || true
+      - name: Publicar capturas na branch claude/luma-l1b-visual-shots
+        if: always()
+        run: |
+          cd luma-shots || exit 0
+          git init -q -b claude/luma-l1b-visual-shots
+          git config user.name "luma-visual"
+          git config user.email "luma-visual@users.noreply.github.com"
+          cp /tmp/bff.log /tmp/vite.log . 2>/dev/null || true
+          git add -A && git commit -qm "Luma L1-B: capturas ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" claude/luma-l1b-visual-shots
