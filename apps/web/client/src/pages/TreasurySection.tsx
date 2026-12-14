@@ -37,6 +37,7 @@ export function TreasuryRecords({data,section,timezone}:{data:TreasuryOverview;s
       <p className="break-words text-sm">Origem: {m.fromAccount.name}</p>
       <p className="break-words text-sm">{m.toAccount ? "Destino: "+m.toAccount.name : "Obrigação: "+m.payable?.title+" · "+m.payable?.installmentNumber+"/"+m.payable?.installmentCount}</p>
       <p className={muted+" break-words"}>Referência: {m.reference}</p>
+      {m.reversal && <div className="mt-3 space-y-1 rounded-lg border border-[var(--border-subtle)] p-3 text-sm"><p className="font-semibold">Estornado integralmente</p><p className={muted}>{formatOrganizationDate(m.reversal.createdAt,timezone)}</p><p className="break-words">Motivo: {m.reversal.reason}</p><p className="break-words">Comprovante: {m.reversal.reference}</p><p className={muted}>Efeito financeiro neutralizado; original preservado no histórico.</p></div>}
     </article>)}
   </div>;
 }
@@ -49,7 +50,7 @@ function TreasuryContent({timezone}:{timezone?:string}) {
   const data = !query.isError&&!query.isFetching?query.data:undefined;
   const current = data?.[section];
   return <div className="min-w-0 space-y-3">
-    <p role="note" className={muted}>Consulta somente leitura. Novas contas, obrigações, baixas e transferências ainda não estão habilitadas. Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
+    <p role="note" className={muted}>Consulta somente leitura. Novas contas, obrigações, baixas, transferências e estornos ainda não estão habilitados. Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
     <div role="group" aria-label="Seções da tesouraria" className="grid grid-cols-3 gap-1">
       {sections.map(s=><Button key={s.key} type="button" variant={s.key===section?"default":"outline"} aria-pressed={s.key===section} className="min-h-11 min-w-0 px-1 text-xs sm:text-sm" onClick={()=>setSection(s.key)}>{s.label}</Button>)}
     </div>

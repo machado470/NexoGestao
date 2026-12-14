@@ -23,11 +23,11 @@ function replay(saved: { requestHash: string }, requestHash: string) {
 export class TreasuryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private run<T>(actor: Actor, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  private run<T>(actor: Actor, work: (tx: Prisma.TransactionClient) => Promise<T>, adminOnly = false): Promise<T> {
     return this.prisma.$transaction(async tx => {
       const org = await tx.$queryRaw<Array<{id: string}>>`SELECT "id" FROM "Organization" WHERE "id" = ${actor.orgId} FOR UPDATE`
       if (!org.length) throw new NotFoundException('Organização não encontrada.')
-      const user = await tx.user.findFirst({ where: { id: actor.actorUserId, orgId: actor.orgId, active: true, role: { in: ['ADMIN', 'MANAGER'] } }, select: { id: true } })
+      const user = await tx.user.findFirst({ where: { id: actor.actorUserId, orgId: actor.orgId, active: true, role: { in: adminOnly ? ['ADMIN'] : ['ADMIN', 'MANAGER'] } }, select: { id: true } })
       if (!user) throw new ForbiddenException('Operação financeira não autorizada.')
       return work(tx)
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
@@ -49,9 +49,10 @@ export class TreasuryService {
       SELECT (${account.openingBalanceCents}::bigint
         + COALESCE(SUM(CASE WHEN "toAccountId" = ${account.id} THEN "amountCents"::bigint ELSE 0 END), 0)
         - COALESCE(SUM(CASE WHEN "fromAccountId" = ${account.id} THEN "amountCents"::bigint ELSE 0 END), 0))::bigint AS balance
-      FROM "TreasuryMovement"
+      FROM "TreasuryMovement" m
       WHERE "orgId" = ${account.orgId} AND "currency" = ${account.currency}
         AND ("fromAccountId" = ${account.id} OR "toAccountId" = ${account.id})
+        AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")
     `
     const amount = Number(row.balance)
     if (!Number.isSafeInteger(amount) || amount < 0) throw new ConflictException('Saldo da conta exige conferência.')
@@ -59,7 +60,7 @@ export class TreasuryService {
   }
 
   private async payableBalance(tx: Prisma.TransactionClient, payable: TreasuryPayable) {
-    const paid = await tx.treasuryMovement.aggregate({ where: { orgId: payable.orgId, payableId: payable.id, currency: payable.currency, kind: 'PAYABLE_PAYMENT' }, _sum: { amountCents: true } })
+    const paid = await tx.treasuryMovement.aggregate({ where: { orgId: payable.orgId, payableId: payable.id, currency: payable.currency, kind: 'PAYABLE_PAYMENT', reversal: { is: null } }, _sum: { amountCents: true } })
     const amount = payable.amountCents - (paid._sum.amountCents ?? 0)
     if (amount < 0) throw new ConflictException('Saldo da obrigação exige conferência.')
     return amount
@@ -138,6 +139,49 @@ export class TreasuryService {
     })
   }
 
+  /**
+   * Full reversal of an internal record, not a bank refund or a Stripe chargeback.
+   * The original is immutable. The compensating event neutralizes its effect once.
+   * An actual refund/return of funds must be verified before this internal operation.
+   */
+  reverseMovement(actor: Actor, input: { entryKey: string; movementId: string; reason: string; reference: string }) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const movementId = treasuryText(input.movementId, 'Movimentação', 120)
+    const reason = treasuryText(input.reason, 'Justificativa')
+    const reference = treasuryText(input.reference, 'Comprovante')
+    if (reason.length < 10) throw new BadRequestException('Informe uma justificativa com pelo menos 10 caracteres.')
+    const requestHash = hash([movementId, reason, reference])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryReversal.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      const original = await tx.treasuryMovement.findFirst({ where: { id: movementId, orgId: actor.orgId }, include: { reversal: true } })
+      if (!original) throw new NotFoundException('Movimentação não encontrada nesta organização.')
+      if (original.reversal) throw new ConflictException('Movimentação já estornada.')
+      const from = await this.account(tx, actor.orgId, original.fromAccountId, original.currency)
+      if (!Number.isSafeInteger(await this.accountBalance(tx, from) + original.amountCents)) {
+        throw new ConflictException('Saldo de origem excede o limite.')
+      }
+      if (original.kind === 'TRANSFER') {
+        if (!original.toAccountId) throw new ConflictException('Transferência sem destino.')
+        const to = await this.account(tx, actor.orgId, original.toAccountId, original.currency)
+        if (original.amountCents > await this.accountBalance(tx, to)) throw new ConflictException('Saldo insuficiente na conta de destino para estorno.')
+      } else {
+        if (!original.payableId) throw new ConflictException('Baixa sem obrigação.')
+        const payable = await tx.treasuryPayable.findFirst({ where: { id: original.payableId, orgId: actor.orgId, currency: original.currency } })
+        if (!payable || await this.payableBalance(tx, payable) + original.amountCents > payable.amountCents) {
+          throw new ConflictException('Saldo da obrigação exige conferência antes do estorno.')
+        }
+      }
+      const reversal = await tx.treasuryReversal.create({ data: { orgId: actor.orgId, currency: original.currency, movementId, entryKey, requestHash, actorUserId: actor.actorUserId, reason, reference } })
+      await this.audit(tx, actor, 'TREASURY_MOVEMENT_REVERSED', 'TreasuryReversal', reversal.id, {
+        movementId, kind: original.kind, currency: original.currency, amountCents: original.amountCents,
+        fromAccountId: original.fromAccountId, toAccountId: original.toAccountId, payableId: original.payableId,
+        entryKey, reason, reference,
+      })
+      return reversal
+    }, true)
+  }
+
   /** Read a bounded, internally consistent slice of the treasury. Never infer legacy balances. */
   overview(actor: Actor, pages: { accountPage: number; payablePage: number; movementPage: number }) {
     const size = 20
@@ -155,16 +199,16 @@ export class TreasuryService {
         SELECT a."id", a."name", a."currency", a."openingBalanceCents", a."createdAt",
           (a."openingBalanceCents"::bigint
             + COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
-              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."toAccountId" = a."id"),0)
+              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."toAccountId" = a."id" AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0)
             - COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
-              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."fromAccountId" = a."id"),0))::bigint AS balance
+              WHERE m."orgId" = a."orgId" AND m."currency" = a."currency" AND m."fromAccountId" = a."id" AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0))::bigint AS balance
         FROM "TreasuryAccount" a WHERE a."orgId" = ${actor.orgId}
         ORDER BY a."createdAt" DESC, a."id" DESC LIMIT ${size} OFFSET ${(pages.accountPage - 1) * size}
       `
       const payables = await tx.$queryRaw<Array<{id:string; title:string; currency:string; amountCents:number; dueDate:Date; installmentNumber:number; installmentCount:number; balance:bigint}>>`
         SELECT p."id", p."title", p."currency", p."amountCents", p."dueDate", p."installmentNumber", p."installmentCount",
           (p."amountCents"::bigint - COALESCE((SELECT SUM(m."amountCents"::bigint) FROM "TreasuryMovement" m
-            WHERE m."orgId" = p."orgId" AND m."currency" = p."currency" AND m."payableId" = p."id" AND m."kind" = 'PAYABLE_PAYMENT'),0))::bigint AS balance
+            WHERE m."orgId" = p."orgId" AND m."currency" = p."currency" AND m."payableId" = p."id" AND m."kind" = 'PAYABLE_PAYMENT' AND NOT EXISTS (SELECT 1 FROM "TreasuryReversal" r WHERE r."movementId" = m."id" AND r."orgId" = m."orgId" AND r."currency" = m."currency")),0))::bigint AS balance
         FROM "TreasuryPayable" p WHERE p."orgId" = ${actor.orgId}
         ORDER BY p."dueDate" ASC, p."id" ASC LIMIT ${size} OFFSET ${(pages.payablePage - 1) * size}
       `
@@ -172,7 +216,8 @@ export class TreasuryService {
         where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (pages.movementPage - 1) * size, take: size,
         select: { id: true, kind: true, currency: true, amountCents: true, reference: true, createdAt: true,
           fromAccount: { select: { id: true, name: true } }, toAccount: { select: { id: true, name: true } },
-          payable: { select: { id: true, title: true, installmentNumber: true, installmentCount: true } } },
+          payable: { select: { id: true, title: true, installmentNumber: true, installmentCount: true } },
+          reversal: { select: { id: true, reason: true, reference: true, createdAt: true } } },
       })
       const checked = (balance: bigint) => {
         const cents = Number(balance)
@@ -183,7 +228,7 @@ export class TreasuryService {
       return {
         accounts: page(accounts.map(({ balance, createdAt, ...row }) => ({ ...row, balanceCents: checked(balance), createdAt: createdAt.toISOString() })), pages.accountPage, accountTotal),
         payables: page(payables.map(({ balance, dueDate, ...row }) => ({ ...row, balanceCents: checked(balance), dueDate: dueDate.toISOString().slice(0, 10) })), pages.payablePage, payableTotal),
-        movements: page(movements.map(({ createdAt, ...row }) => ({ ...row, createdAt: createdAt.toISOString() })), pages.movementPage, movementTotal),
+        movements: page(movements.map(({ createdAt, reversal, ...row }) => ({ ...row, createdAt: createdAt.toISOString(), ...(reversal ? { reversal: { ...reversal, createdAt: reversal.createdAt.toISOString() } } : {}) })), pages.movementPage, movementTotal),
       }
     })
   }

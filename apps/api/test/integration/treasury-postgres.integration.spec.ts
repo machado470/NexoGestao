@@ -29,6 +29,7 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
   afterAll(async () => {
     try {
       const where = {orgId:{in:orgIds}}
+      await db.treasuryReversal.deleteMany({where})
       await db.treasuryMovement.deleteMany({where})
       await db.treasuryPayable.deleteMany({where})
       await db.treasuryAccount.deleteMany({where})
@@ -130,6 +131,80 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     expect(JSON.stringify(data)).not.toMatch(/requestHash|actorUserId|entryKey|orgId/)
     expect((await service.overview(a,{...pages,accountPage:2})).accounts).toMatchObject({items:[],total:2,page:2,pages:1})
     await expect(service.overview({orgId:a.orgId,actorUserId:b.actorUserId},pages)).rejects.toThrow()
+  })
+
+  it('reverses a transfer exactly once, preserving the original and conserving total balance', async () => {
+    const a = await actor()
+    const {from,to} = await accounts(a)
+    const original = await service.transfer(a,{entryKey:'t',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:300,reference:'QA'})
+    const input = {entryKey:'reversal',movementId:original.id,reason:'Correção de lançamento',reference:'Comprovante QA'}
+    const result = await Promise.all([service.reverseMovement(a,input),otherInstance.reverseMovement(a,input)])
+    expect(result[0].id).toBe(result[1].id)
+    expect(await db.treasuryMovement.findUnique({where:{id:original.id}})).toEqual(original)
+    expect(await db.treasuryReversal.count({where:{orgId:a.orgId}})).toBe(1)
+    expect(await db.auditEvent.count({where:{orgId:a.orgId,action:'TREASURY_MOVEMENT_REVERSED'}})).toBe(1)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(1000)
+    expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(0)
+    await expect(service.reverseMovement(a,{...input,entryKey:'another'})).rejects.toThrow('já estornada')
+    await expect(service.reverseMovement(a,{...input,reason:'Outro motivo de teste'})).rejects.toThrow('outros dados')
+    const data = await service.overview(a,{accountPage:1,payablePage:1,movementPage:1})
+    expect(data.movements.items).toMatchObject([{id:original.id,amountCents:300,reversal:{id:result[0].id,reason:input.reason,reference:input.reference}}])
+    expect(data.accounts.items.find(x=>x.id===from.id)?.balanceCents).toBe(1000)
+    expect(data.accounts.items.find(x=>x.id===to.id)?.balanceCents).toBe(0)
+    await expect(db.treasuryReversal.update({where:{id:result[0].id},data:{reason:'Alteração indevida'}})).rejects.toThrow()
+    await expect(db.treasuryMovement.delete({where:{id:original.id}})).rejects.toThrow()
+  })
+
+  it('reopens a partially paid obligation without duplicating the original debit', async () => {
+    const a = await actor()
+    const {from} = await accounts(a)
+    const [bill] = await service.createPayables(a,{entryKey:'bill',title:'QA',currency:'BRL',totalCents:500,dueDates:['2027-01-15']})
+    const m = await service.payPayable(a,{entryKey:'payment',fromAccountId:from.id,payableId:bill.id,currency:'BRL',amountCents:200,reference:'QA'})
+    await service.reverseMovement(a,{entryKey:'reversal',movementId:m.id,reason:'Pagamento devolvido',reference:'Comprovante QA'})
+    expect(await service.getPayableBalance(a,bill.id,'BRL')).toBe(500)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(1000)
+    const data = await service.overview(a,{accountPage:1,payablePage:1,movementPage:1})
+    expect(data.payables.items[0].balanceCents).toBe(500)
+    expect(data.accounts.items.find(x=>x.id===from.id)?.balanceCents).toBe(1000)
+    await service.payPayable(a,{entryKey:'pay-again',fromAccountId:from.id,payableId:bill.id,currency:'BRL',amountCents:500,reference:'QA'})
+    expect(await service.getPayableBalance(a,bill.id,'BRL')).toBe(0)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(500)
+    expect(await db.expense.count({where:{orgId:a.orgId}})).toBe(0)
+    expect(await db.financialReceiptEntry.count({where:{orgId:a.orgId}})).toBe(0)
+  })
+
+  it('rejects insufficient destination balance, foreign actors and non-admin reversals', async () => {
+    const a = await actor(), b = await actor(), manager = await actor('MANAGER')
+    const {from,to} = await accounts(a)
+    const original = await service.transfer(a,{entryKey:'t',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:300,reference:'QA'})
+    await service.transfer(a,{entryKey:'spent',fromAccountId:to.id,toAccountId:from.id,currency:'BRL',amountCents:100,reference:'QA'})
+    const input = {entryKey:'r',movementId:original.id,reason:'Correção de lançamento',reference:'QA'}
+    await expect(service.reverseMovement(a,input)).rejects.toThrow('Saldo insuficiente')
+    await expect(service.reverseMovement(b,input)).rejects.toThrow('não encontrada')
+    await expect(service.reverseMovement(manager,input)).rejects.toThrow('não autorizada')
+    expect(() => service.reverseMovement(a,{...input,reason:'curto'})).toThrow('Informe uma justificativa com pelo menos 10 caracteres.')
+    expect(await db.treasuryReversal.count({where:{orgId:a.orgId}})).toBe(0)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(800)
+    expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(200)
+    await expect(db.treasuryReversal.create({data:{orgId:b.orgId,currency:'BRL',movementId:original.id,entryKey:'foreign',requestHash:'qa',actorUserId:b.actorUserId,reason:input.reason,reference:'QA'}})).rejects.toThrow()
+  })
+
+  it('rolls back reversal on audit failure and serializes competing reversal keys', async () => {
+    const a = await actor()
+    const {from,to} = await accounts(a)
+    const m = await service.transfer(a,{entryKey:'t',fromAccountId:from.id,toAccountId:to.id,currency:'BRL',amountCents:300,reference:'QA'})
+    const input = {entryKey:'r',movementId:m.id,reason:'Correção de lançamento',reference:'QA'}
+    const failing = new TreasuryService(db as unknown as PrismaService)
+    const spy = jest.spyOn(failing as any,'audit').mockRejectedValueOnce(new Error('audit unavailable'))
+    try {
+      await expect(failing.reverseMovement(a,input)).rejects.toThrow('audit unavailable')
+      expect(await db.treasuryReversal.count({where:{orgId:a.orgId}})).toBe(0)
+      expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(700)
+    } finally { spy.mockRestore() }
+    const results = await Promise.allSettled([service.reverseMovement(a,input),otherInstance.reverseMovement(a,{...input,entryKey:'r2'})])
+    expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(1)
+    expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(1000)
+    expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(0)
   })
 
   it('enforces database tenant/currency scope, event shape and update immutability', async () => {

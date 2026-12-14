@@ -38,6 +38,16 @@ describe("Tesouraria V9 — consulta",()=>{
     expect(html).toContain("2,00");
     expect(html).toContain("3,00");
   });
+  it("preserves the original transfer and shows the compensation without a write action",()=>{
+    const original = {id:"m",kind:"TRANSFER" as const,currency:"BRL",amountCents:300,reference:"Original QA",createdAt:"2026-12-13T12:00:00Z",fromAccount:{id:"a",name:"Banco"},toAccount:{id:"b",name:"Caixa"},payable:null,reversal:{id:"r",reason:"Correção de lançamento",reference:"Comprovante QA",createdAt:"2026-12-14T12:00:00Z"}};
+    const html=renderToStaticMarkup(<TreasuryRecords data={{...data,movements:{...empty,items:[original],total:1,pages:1}}} section="movements" timezone="America/Sao_Paulo"/>);
+    expect(html).toContain("Transferência interna");
+    expect(html).toContain("Original QA");
+    expect(html).toContain("Estornado integralmente");
+    expect(html).toContain("Comprovante QA");
+    expect(html).toContain("3,00");
+    expect(html).not.toContain("<button");
+  });
   it("distinguishes an empty page from an empty treasury",()=>{
     const html=renderToStaticMarkup(<TreasuryRecords data={{...data,accounts:{...empty,page:2,total:2,pages:1}}} section="accounts"/>);
     expect(html).toContain("Nenhum registro nesta página");

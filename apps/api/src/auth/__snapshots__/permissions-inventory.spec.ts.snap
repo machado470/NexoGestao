@@ -352,6 +352,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "POST /finance/treasury/accounts | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "POST /finance/treasury/payable-payments | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "POST /finance/treasury/payables | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
+  "POST /finance/treasury/reversals | ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "POST /finance/treasury/transfers | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "POST /governance/actions/execute | ADMIN,MANAGER,STAFF | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "POST /internal/operational-actions/cancel | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
