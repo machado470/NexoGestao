@@ -42,6 +42,7 @@ import {
 } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { trpc } from "@/lib/trpc";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
@@ -342,6 +343,8 @@ export default function FinancesPage() {
       />
       </div>
       </>}
+
+      <FinanceAreaNavigation current="/finances" />
 
       {focusedChargeIdAvailable ? (
         <AppSectionBlock
