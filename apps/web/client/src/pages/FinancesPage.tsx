@@ -43,6 +43,7 @@ import {
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { trpc } from "@/lib/trpc";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
+import { ReceivablesAgenda } from "./ReceivablesAgenda";
 
 type Charge = Record<string, any> & { id: string | number };
 /** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
@@ -159,6 +160,8 @@ export default function FinancesPage() {
   useCreateFromRoute("finance:update", setOpenCreate);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [status, setStatus] = useState("all");
+  const [portfolioPage, setPortfolioPage] = useState(1);
+  const [portfolioView, setPortfolioView] = useState<"list" | "agenda">("list");
   const [search, setSearch] = useState("");
   const [metricIndex, setMetricIndex] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -174,7 +177,7 @@ export default function FinancesPage() {
   };
 
   const chargesQuery = trpc.finance.charges.list.useQuery(
-    { page: 1, limit: 500 },
+    { page: portfolioPage, limit: 500 },
     { ...transientReadOptions, enabled: chargesAvailable }
   );
   const statsQuery = trpc.finance.charges.stats.useQuery({}, { ...transientReadOptions });
@@ -184,6 +187,7 @@ export default function FinancesPage() {
     { ...transientReadOptions }
   );
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
+  const pagination = chargesQuery.data?.pagination;
   const queue = normalizeArrayPayload<Charge>(queueQuery.data);
   const stats = statsQuery.data as any;
   const financeMetrics = [
@@ -448,6 +452,10 @@ export default function FinancesPage() {
             />
           </div>
         ) : (<>
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Visualização da carteira">
+          <Button variant={portfolioView === "list" ? "default" : "outline"} aria-pressed={portfolioView === "list"} onClick={() => setPortfolioView("list")}>Carteira</Button>
+          <Button variant={portfolioView === "agenda" ? "default" : "outline"} aria-pressed={portfolioView === "agenda"} onClick={() => setPortfolioView("agenda")}>Agenda de recebíveis</Button>
+        </div>
         <AppFiltersBar className="module-filters mb-3 grid gap-2 sm:grid-cols-2">
           <AppField label="Buscar cliente ou O.S." htmlFor="finance-search">
             <AppInput
@@ -479,6 +487,7 @@ export default function FinancesPage() {
             {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
           </div>
         ) : null}
+        {pagination && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">Busca, filtros e agenda consideram a página carregada; use a paginação para consultar o restante da carteira.</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} registros</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
@@ -488,6 +497,8 @@ export default function FinancesPage() {
           />
         ) : chargesQuery.isLoading ? (
           <AppPageLoadingState title="Carregando carteira oficial" />
+        ) : portfolioView === "agenda" ? (
+          <ReceivablesAgenda charges={visibleCharges} timezone={timezone} onOpen={id => navigate(`/finances?chargeId=${encodeURIComponent(id)}`)} />
         ) : visibleCharges.length === 0 ? (
           <AppEmptyState
             title="Nenhuma cobrança encontrada"

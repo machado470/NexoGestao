@@ -21,3 +21,36 @@ Uma central de comando integrada, com Geral, Operações, Saúde financeira e Co
 
 ## Lote 1 — consolidação visual e dados oficiais
 Base: merge da PR #1393 (`be1b403`). Uma única PR para a evolução das três áreas. A visão geral permanece na rota `/finances`, junto das operações, para preservar URLs, RBAC, catálogo comercial e deep links. Recebimentos por origem passam a compartilhar o ciclo de atualização da carteira; indicadores mensais e históricos são distinguidos; falha da carteira não deve ocultar as outras consultas. Comparações gráficas usam exclusivamente os valores dos contratos existentes, com a moeda registrada e sem inventar série histórica. Saúde e conciliação recebem apresentação consistente e navegação mais compacta. Novos testes cobrem a escala e os estados do resumo. Sem alterar backend, cálculos oficiais, Stripe, flags, migrações ou infraestrutura. Pendente: CI e revisão, validação autenticada mobile/desktop em homologação. Contas, transferências, projeção, competência e fechamento da V9 dependem dos contratos reais e seguem para lote posterior.
+
+
+## Lote 2 — operação, rastreabilidade e preparação para conferência
+Base: merge da PR #1394 (`c523d1d`). Entrega agrupada nos contratos existentes:
+- Carteira paginada com agenda de vencimentos oficiais das cobranças abertas no recorte carregado, sem recalcular atraso ou prometer cobertura integral do fluxo de caixa.
+- Razão com paginação, origem e todos os tipos de lançamento, links para cobrança quando o módulo Gestão de serviços está disponível, e ações de liquidação apenas para entradas elegíveis.
+- Conferência mensal informativa: conciliação do mês, alertas globais de liquidações/reembolsos/contestações e alterações retroativas. Ausência de resposta não equivale a zero. Não certifica nem encerra o período.
+- Data de crédito no fuso confirmado da organização, sem conversão fixa UTC; atualização de consultas dependentes após liquidação/anulação.
+- Comparações monetárias por moeda, sem rotular agregados sem denominação como BRL. Mensagem de pagamento integral compatível com o contrato real.
+
+### Limites encontrados na auditoria do backend (não ativados)
+- `FinanceService.payCharge` exige `amountCents === charge.amountCents`, muda o estado para PAID e usa a proteção de versão e idempotência. Pagamentos parciais exigem revisão do contrato transacional, estado, índices/constraints, estornos, Stripe, outbox e testes de concorrência; não habilitar apenas na UI.
+- `FinancialReceiptEntry` e `ReceiptSettlement` registram recebimentos e liquidações; não representam saldo bancário. A liquidação ativa é integral; não simular liquidação parcial.
+- `Expense` representa despesas registradas; não confundir com obrigação a pagar, baixa ou movimentação em conta. `CashRegisterSession`/`CashMovement` são caixa do PDV. Não há modelos dedicados de conta financeira e obrigação a pagar identificados no schema revisado.
+- Contas, transferências e contas a pagar devem compartilhar escrituração coerente, por organização/moeda, com saldo inicial explícito, lançamentos compensatórios, idempotência, atomicidade e isolamento. Não migrar saldos inferidos.
+- Fluxo de caixa e competência exigem datas, eventos de reconhecimento e obrigações próprios. Saúde Financeira permanece visão operacional e mostra o resultado oficial existente; não é DRE.
+- ADR 0007 continua proposta: opções de fechamento, tratamento retroativo, chargeback e demais decisões pendentes. Nenhuma alteração na política contábil, nenhuma ativação de fechamento.
+
+Próxima frente estrutural: especificar e testar contratos e persistência de contas/obrigações/transferências e pagamentos parciais, com revisão da matriz de permissões e das decisões contábeis. Aceite do lote atual: CI, auditoria comercial, revisão de segurança, validação autenticada em homologação. Não houve migração, alteração da API, merge ou deploy nesta entrega.
+
+
+## Lote 3 — fundação transacional de tesouraria (inativa)
+Base: merge da PR #1395 (`b37ffd2`). Migração aditiva `20270101090000_treasury_v9_foundation`. Nenhum saldo histórico inferido; nenhuma alteração nos documentos ou razão de recebimentos.
+- `TreasuryAccount`: conta com moeda, saldo inicial explícito e evento de criação auditado; sem edição de saldo.
+- `TreasuryPayable`: obrigação com vencimento civil explícito; parcelas positivas que conservam o total em centavos, cadastro atômico e replay por chave.
+- `TreasuryMovement`: transferência como um único registro com origem/destino e baixa de obrigação como saída da conta. FKs compostas garantem mesma organização/moeda; CHECKs garantem formato e valores; triggers recusam UPDATE. Não há API de exclusão; retenção e exclusão administrativa precisam de decisão antes de ativação.
+- `TreasuryService`: serviço interno não registrado no módulo, sem rotas HTTP/BFF ou tela ativa. Verifica usuário ADMIN/MANAGER ativo da organização, serializa escritas por trava da organização no PostgreSQL, confere saldo disponível e saldo da obrigação, registra auditoria na mesma transação e rejeita reutilização divergente da chave. A proteção de saldo/concorrência depende do serviço como único escritor; antes de ativar, validar escopo CLS, política comercial, RBAC, retenção, guardas e todos os canais de escrita.
+- Baixa parcial de conta a pagar suportada no serviço; **pagamento parcial de cobrança a receber continua fora deste lote**. Não alterar FinanceService.payCharge, Stripe, outbox ou a semântica de charge PAID.
+- Não integrar automaticamente Expense, PDV, ReceiptSettlement ou resultados oficiais: os eventos de reconhecimento, vínculo a compras, compensação/estorno, depósito de recebimentos e prevenção de dupla contagem precisam de contrato aprovado. Saldo da tesouraria não é saldo conciliado do banco.
+- Testes unitários e integração PostgreSQL escritos: centavos, datas civis, replay, concorrência, saldo insuficiente, baixa parcial, isolamento, constraints, imutabilidade de UPDATE e rollback de falha de auditoria. Execução ainda não comprovada; exigir CI, prisma drift, migração em banco descartável, revisão e homologação antes de liberar rotas.
+- Próximo lote: integrar a tesouraria à autoridade financeira existente e ao front-end com contratos e direitos comerciais reais, completar pagamentos parciais de recebíveis e reversões, preservar o resultado oficial. Fluxo de caixa/competência e encerramento formal seguem dependentes da definição de eventos e ADR 0007.
+
+Esta entrega deixa uma fundação persistente/testável, não uma tesouraria disponível ao usuário. Nenhuma implantação manual, serviço Railway novo, credencial, mudança de flags ou produção.
