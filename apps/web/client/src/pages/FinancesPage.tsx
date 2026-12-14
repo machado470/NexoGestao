@@ -42,9 +42,11 @@ import {
 } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { trpc } from "@/lib/trpc";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
+import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
 
 type Charge = Record<string, any> & { id: string | number };
 /** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
@@ -343,6 +345,8 @@ export default function FinancesPage() {
       </div>
       </>}
 
+      <FinanceAreaNavigation current="/finances" />
+
       {focusedChargeIdAvailable ? (
         <AppSectionBlock
           title="Cobrança selecionada"
@@ -439,6 +443,7 @@ export default function FinancesPage() {
 
       </AppSectionBlock>
 
+      <TreasuryCashFlowSection receivables={chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError && !chargesQuery.isFetching && portfolioPage === 1 && pagination?.total === charges.length && pagination.pages <= 1 ? charges : undefined} />
       <TreasurySection timezone={timezone} />
 
       <AppSectionBlock

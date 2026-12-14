@@ -36,3 +36,45 @@ const page = <T extends z.ZodTypeAny>(item:T) => z.object({
 }).strict();
 export const treasuryOverviewSchema = z.object({accounts:page(account),payables:page(payable),movements:page(movement),writesEnabled:z.boolean().refine(v=>!v||TREASURY_WRITE_RELEASE_ENABLED,"Escrita ainda não habilitada nesta versão.")}).strict();
 export type TreasuryOverview = z.infer<typeof treasuryOverviewSchema>;
+
+
+export const treasurySourcePages = z.object({receiptPage:paging,expensePage:paging}).strict();
+const settlementStatus = z.enum(["ACTIVE","VOIDED"]);
+const sourceSettlement = z.object({id,status:settlementStatus,grossCents:cents,feeCents:cents,netCents:cents,settledAt:timestamp}).strict();
+const sourceCredit = z.object({
+  id,netCents:positiveCents,reference:label,createdAt:timestamp,account:accountRef,
+  settlement:z.object({id,status:settlementStatus}).strict(),
+  compensation:z.object({id,reason:z.string().min(10).max(200),reference:label,createdAt:timestamp}).strict().nullable(),
+}).strict();
+const sourceReceipt = z.object({
+  id,origin:z.enum(["CHARGES","POS"]),kind:z.enum(["RECEIPT","REFUND","REFUND_REVERSAL"]),method:z.string(),
+  amountCents:cents,currency:z.string(),occurredAt:timestamp,chargeId:z.string().nullable(),salesOrderId:z.string().nullable(),
+  relatedAdjustments:z.boolean(),settlement:sourceSettlement.nullable(),credit:sourceCredit.nullable(),
+}).strict();
+const sourceExpense = z.object({
+  id,title:z.string(),amountCents:cents,currency:z.string().nullable(),occurredAt:timestamp,recurrence:z.string(),isActive:z.boolean(),
+  link:z.object({id,currency,amountCents:positiveCents,reference:label,payable:z.object({id,title:z.string()}).strict()}).strict().nullable(),
+  linkNeedsReview:z.boolean(),
+}).strict();
+export const treasurySourcesSchema = z.object({receipts:page(sourceReceipt),expenses:page(sourceExpense)}).strict();
+export type TreasurySources = z.infer<typeof treasurySourcesSchema>;
+
+
+const safeSignedCents = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+export const treasuryCashFlowInput = z.object({
+  currency:currency.optional(), accountId:id.optional(),
+  historyDays:z.union([z.literal(30),z.literal(90),z.literal(180)]).default(30),
+  forecastDays:z.union([z.literal(30),z.literal(60),z.literal(90)]).default(30),
+}).strict();
+export const treasuryCashFlowSchema = z.object({
+  currency,timezone:z.string().min(1),today:civil,start:civil,horizon:civil,accountId:id.nullable(),
+  accountCount:z.number().int().nonnegative(),openingCents:cents,balanceCents:cents.nullable(),
+  incomingCents:cents,outgoingCents:cents,
+  realized:z.array(z.object({day:civil,incomingCents:cents,outgoingCents:cents}).strict()).max(180),
+  accountOptions:z.array(accountRef).max(101),accountOptionsLimited:z.boolean(),currencies:z.array(currency),
+  projection:z.object({overdueCents:cents,dueCents:cents,
+    future:z.array(z.object({day:civil,amountCents:positiveCents.or(cents)}).strict()).max(91),
+    projectedBalanceCents:safeSignedCents.nullable(),incomingAssumedCents:z.literal(0),
+  }).strict().nullable(),
+}).strict();
+export type TreasuryCashFlow = z.infer<typeof treasuryCashFlowSchema>;

@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { financeReaderProcedure, rolesProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
-import { treasuryPages, treasuryOverviewSchema, treasuryAccountInput, treasuryPayablesInput, treasuryTransferInput, treasuryPaymentInput, treasuryReversalInput, treasuryWriteResult, TREASURY_WRITE_RELEASE_ENABLED } from "../../shared/treasury";
+import { treasuryPages, treasuryOverviewSchema, treasuryCashFlowInput, treasuryCashFlowSchema, treasurySourcePages, treasurySourcesSchema, treasuryAccountInput, treasuryPayablesInput, treasuryTransferInput, treasuryPaymentInput, treasuryReversalInput, treasuryWriteResult, TREASURY_WRITE_RELEASE_ENABLED } from "../../shared/treasury";
 
 const adminOnly = rolesProcedure([]);
 function assertWriteRelease() {
@@ -13,6 +13,16 @@ export const treasuryRouter = router({
   overview: financeReaderProcedure.input(treasuryPages).query(async ({ctx,input})=>{
     const query = new URLSearchParams({accountPage:String(input.accountPage),payablePage:String(input.payablePage),movementPage:String(input.movementPage)});
     return treasuryOverviewSchema.parse(unwrapNexoApiResponse(await nexoFetch(ctx,`/finance/treasury/overview?${query.toString()}`,{method:"GET"})));
+  }),
+  cashFlow: financeReaderProcedure.input(treasuryCashFlowInput).query(async ({ctx,input})=>{
+    const query = new URLSearchParams({historyDays:String(input.historyDays),forecastDays:String(input.forecastDays)});
+    if(input.currency) query.set("currency",input.currency);
+    if(input.accountId) query.set("accountId",input.accountId);
+    return treasuryCashFlowSchema.parse(unwrapNexoApiResponse(await nexoFetch(ctx,`/finance/treasury/cash-flow?${query.toString()}`,{method:"GET"})));
+  }),
+  sources: financeReaderProcedure.input(treasurySourcePages).query(async ({ctx,input})=>{
+    const query = new URLSearchParams({receiptPage:String(input.receiptPage),expensePage:String(input.expensePage)});
+    return treasurySourcesSchema.parse(unwrapNexoApiResponse(await nexoFetch(ctx,`/finance/treasury/sources?${query.toString()}`,{method:"GET"})));
   }),
   createAccount: financeReaderProcedure.input(treasuryAccountInput).mutation(async ({ctx,input})=>{
     assertWriteRelease();

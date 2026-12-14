@@ -918,6 +918,9 @@ model Expense {
   User User?        @relation(fields: [createdByUserId], references: [id])
   org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
+  treasuryLink TreasuryExpenseLink?
+
+  @@unique([id, orgId], map: "Expense_treasury_scope_key")
   @@unique([orgId, entryKey])
   @@index([orgId, occurredAt])
   @@index([orgId, recurrence, isActive])
@@ -2683,6 +2686,9 @@ model FinancialReceiptEntry {
   org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   settlements   ReceiptSettlement[]
 
+  treasuryCredit TreasuryReceiptCredit?
+
+  @@unique([id, orgId, currency], map: "FinancialReceiptEntry_treasury_scope_key")
   @@unique([orgId, sourceType, sourceId])
   @@unique([id, orgId])
   @@index([orgId, occurredAt])
@@ -2788,6 +2794,9 @@ model ReceiptSettlement {
   org            Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   entry          FinancialReceiptEntry   @relation(fields: [entryId, orgId], references: [id, orgId], onDelete: Cascade, onUpdate: NoAction)
 
+  treasuryCredit TreasuryReceiptCredit?
+
+  @@unique([id, orgId, entryId], map: "ReceiptSettlement_treasury_scope_key")
   @@unique([orgId, entryKey])
   @@index([orgId, settledAt])
   @@index([orgId, entryId])
@@ -2819,6 +2828,8 @@ model TreasuryAccount {
   outgoing            TreasuryMovement[] @relation("TreasuryOutgoing")
   incoming            TreasuryMovement[] @relation("TreasuryIncoming")
 
+  receiptCredits TreasuryReceiptCredit[]
+
   @@unique([id, orgId, currency], map: "TreasuryAccount_scope_key")
   @@unique([orgId, entryKey], map: "TreasuryAccount_entry_key")
   @@index([orgId, currency])
@@ -2840,6 +2851,8 @@ model TreasuryPayable {
   createdAt         DateTime           @default(now())
   org               Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
   payments          TreasuryMovement[] @relation("TreasuryPayablePayments")
+
+  expenseLink TreasuryExpenseLink?
 
   @@unique([id, orgId, currency], map: "TreasuryPayable_scope_key")
   @@unique([orgId, batchKey, installmentNumber], map: "TreasuryPayable_batch_key")
@@ -2897,4 +2910,70 @@ model TreasuryReversal {
   @@unique([movementId, orgId, currency], map: "TreasuryReversal_movement_key")
   @@unique([orgId, entryKey], map: "TreasuryReversal_entry_key")
   @@index([orgId, createdAt])
+}
+
+/// Verified net bank credit. No automatic posting, no receipt or revenue recognition.
+model TreasuryReceiptCredit {
+  id           String                @id @default(uuid())
+  orgId        String
+  currency     String
+  accountId    String
+  entryId      String
+  settlementId String
+  netCents     Int
+  entryKey     String
+  requestHash  String
+  actorUserId  String
+  reference    String
+  createdAt    DateTime              @default(now())
+  account      TreasuryAccount       @relation(fields: [accountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_account_fkey")
+  entry        FinancialReceiptEntry @relation(fields: [entryId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_entry_fkey")
+  settlement   ReceiptSettlement     @relation(fields: [settlementId, orgId, entryId], references: [id, orgId, entryId], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_settlement_fkey")
+  compensation TreasuryReceiptCompensation?
+
+  @@unique([id, orgId, currency], map: "TreasuryReceiptCredit_scope_key")
+  @@unique([entryId, orgId, currency], map: "TreasuryReceiptCredit_entry_key")
+  @@unique([settlementId, orgId, entryId], map: "TreasuryReceiptCredit_settlement_key")
+  @@unique([orgId, entryKey], map: "TreasuryReceiptCredit_replay_key")
+  @@index([orgId, accountId, currency])
+}
+
+/// One full compensating record for an independently verified return after voiding a settlement.
+model TreasuryReceiptCompensation {
+  id          String                @id @default(uuid())
+  orgId       String
+  currency    String
+  creditId    String
+  entryKey    String
+  requestHash String
+  actorUserId String
+  reason      String
+  reference   String
+  createdAt   DateTime              @default(now())
+  credit      TreasuryReceiptCredit @relation(fields: [creditId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCompensation_credit_fkey")
+
+  @@unique([creditId, orgId, currency], map: "TreasuryReceiptCompensation_credit_key")
+  @@unique([orgId, entryKey], map: "TreasuryReceiptCompensation_replay_key")
+  @@index([orgId, createdAt])
+}
+
+/// Evidence link only; does not recognize an Expense again or create a payment.
+model TreasuryExpenseLink {
+  id          String          @id @default(uuid())
+  orgId       String
+  currency    String
+  expenseId   String
+  payableId   String
+  amountCents Int
+  entryKey    String
+  requestHash String
+  actorUserId String
+  reference   String
+  createdAt   DateTime        @default(now())
+  expense     Expense         @relation(fields: [expenseId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryExpenseLink_expense_fkey")
+  payable     TreasuryPayable @relation(fields: [payableId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryExpenseLink_payable_fkey")
+
+  @@unique([expenseId, orgId], map: "TreasuryExpenseLink_expense_key")
+  @@unique([payableId, orgId, currency], map: "TreasuryExpenseLink_payable_key")
+  @@unique([orgId, entryKey], map: "TreasuryExpenseLink_replay_key")
 }

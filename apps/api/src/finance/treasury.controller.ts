@@ -53,6 +53,29 @@ export class TreasuryController {
     return { ...data, writesEnabled: TREASURY_WRITE_RELEASE_ENABLED }
   }
 
+  @Get('sources')
+  sources(@Org() orgId: string, @User() user: {sub?:string; userId?:string},
+    @Query('receiptPage') receiptPage?: string, @Query('expensePage') expensePage?: string) {
+    return this.treasury.sourceReview(this.actor(orgId,user), {
+      receiptPage: treasuryPage(receiptPage), expensePage: treasuryPage(expensePage),
+    })
+  }
+
+  @Get('cash-flow')
+  cashFlow(@Org() orgId: string, @User() user: {sub?:string; userId?:string},
+    @Query('currency') currency?: string, @Query('accountId') accountId?: string,
+    @Query('historyDays') historyDays?: string, @Query('forecastDays') forecastDays?: string) {
+    const period = (value: string | undefined, allowed: string[], fallback: number) => {
+      if (value === undefined) return fallback
+      if (!allowed.includes(value)) throw new BadRequestException('Período inválido.')
+      return Number(value)
+    }
+    return this.treasury.cashFlow(this.actor(orgId,user), {
+      currency, accountId, historyDays: period(historyDays,['30','90','180'],30),
+      forecastDays: period(forecastDays,['30','60','90'],30),
+    })
+  }
+
   @Post('accounts')
   createAccount(@Body() body: TreasuryAccountDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
     assertTreasuryWritesAvailable()
