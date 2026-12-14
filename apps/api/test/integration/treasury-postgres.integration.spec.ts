@@ -182,7 +182,7 @@ suite('Treasury V9 foundation / disposable PostgreSQL', () => {
     await expect(service.reverseMovement(a,input)).rejects.toThrow('Saldo insuficiente')
     await expect(service.reverseMovement(b,input)).rejects.toThrow('não encontrada')
     await expect(service.reverseMovement(manager,input)).rejects.toThrow('não autorizada')
-    await expect(service.reverseMovement(a,{...input,reason:'curto'})).rejects.toThrow()
+    expect(() => service.reverseMovement(a,{...input,reason:'curto'})).toThrow('Informe uma justificativa com pelo menos 10 caracteres.')
     expect(await db.treasuryReversal.count({where:{orgId:a.orgId}})).toBe(0)
     expect(await service.getAccountBalance(a,from.id,'BRL')).toBe(800)
     expect(await service.getAccountBalance(a,to.id,'BRL')).toBe(200)
