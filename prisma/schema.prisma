@@ -8,6 +8,8 @@ datasource db {
 }
 
 model Organization {
+  treasuryAccounts                 TreasuryAccount[]
+  treasuryPayables                 TreasuryPayable[]
   appointmentSeries                AppointmentSeries[]
   stockReservations                StockReservation[]
   salesOrders                      SalesOrder[]
@@ -2800,4 +2802,76 @@ model FinancialLedgerSetting {
   switchedByUserId       String
   reconciliationSnapshot Json?
   org                    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// V9 treasury foundation. Explicit opening balance; never inferred from receipts or PDV.
+model TreasuryAccount {
+  id                  String             @id @default(uuid())
+  orgId               String
+  name                String
+  currency            String
+  openingBalanceCents Int
+  entryKey            String
+  requestHash         String
+  actorUserId         String
+  createdAt           DateTime           @default(now())
+  org                 Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  outgoing            TreasuryMovement[] @relation("TreasuryOutgoing")
+  incoming            TreasuryMovement[] @relation("TreasuryIncoming")
+
+  @@unique([id, orgId, currency], map: "TreasuryAccount_scope_key")
+  @@unique([orgId, entryKey], map: "TreasuryAccount_entry_key")
+  @@index([orgId, currency])
+}
+
+/// Each row is one explicitly dated installment. No expense recognition is implied.
+model TreasuryPayable {
+  id                String             @id @default(uuid())
+  orgId             String
+  currency          String
+  title             String
+  amountCents       Int
+  dueDate           DateTime           @db.Date
+  batchKey          String
+  requestHash       String
+  installmentNumber Int
+  installmentCount  Int
+  actorUserId       String
+  createdAt         DateTime           @default(now())
+  org               Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  payments          TreasuryMovement[] @relation("TreasuryPayablePayments")
+
+  @@unique([id, orgId, currency], map: "TreasuryPayable_scope_key")
+  @@unique([orgId, batchKey, installmentNumber], map: "TreasuryPayable_batch_key")
+  @@index([orgId, currency, dueDate])
+}
+
+enum TreasuryMovementKind {
+  TRANSFER
+  PAYABLE_PAYMENT
+}
+
+/// A transfer is one movement, not two independently mutable legs. No API writes are enabled in this lot.
+model TreasuryMovement {
+  id            String               @id @default(uuid())
+  orgId         String
+  currency      String
+  kind          TreasuryMovementKind
+  amountCents   Int
+  fromAccountId String
+  toAccountId   String?
+  payableId     String?
+  entryKey      String
+  requestHash   String
+  actorUserId   String
+  reference     String
+  createdAt     DateTime             @default(now())
+  fromAccount   TreasuryAccount      @relation("TreasuryOutgoing", fields: [fromAccountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_from_fkey")
+  toAccount     TreasuryAccount?     @relation("TreasuryIncoming", fields: [toAccountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_to_fkey")
+  payable       TreasuryPayable?     @relation("TreasuryPayablePayments", fields: [payableId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_payable_fkey")
+
+  @@unique([orgId, entryKey], map: "TreasuryMovement_entry_key")
+  @@index([orgId, fromAccountId, createdAt])
+  @@index([orgId, toAccountId, createdAt])
+  @@index([orgId, payableId])
 }
