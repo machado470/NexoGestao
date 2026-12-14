@@ -80,7 +80,8 @@ repositório, por exemplo `openssl rand -base64 48`, e cadastrar só no Railway.
    residual vem de chamadas que não passam pelo BFF (webhooks, healthchecks, acesso direto).
    `bad_signature` contínuo indica chave divergente ou URL de API com prefixo diferente do assinado;
    `replay_check_unavailable` indica Redis indisponível; `expired`/`future` indicam relógio.
-5. Só a C7.2e poderá usar o resultado, sempre com exceções para webhooks e healthchecks.
+5. Fora do livro de uso da Luma (seção acima), só a C7.2e poderá usar o resultado, sempre com
+   exceções para webhooks e healthchecks.
 
 ## Rotação
 
@@ -92,5 +93,7 @@ repositório, por exemplo `openssl rand -base64 48`, e cadastrar só no Railway.
 
 - Web: `NEXO_INTERNAL_AUTH_SIGNING=false` → requisições voltam a sair sem assinatura.
 - API: `NEXO_INTERNAL_AUTH_MODE=off` → o middleware não faz nada e nenhuma conexão Redis extra é aberta.
-- Como nada depende do resultado nesta fase, qualquer combinação (assinando/não assinando,
-  off/observe) mantém o comportamento atual. Nenhum rollback passa a confiar em cabeçalhos ou IPs.
+- Fora do livro de uso da Luma, nada depende do resultado: qualquer combinação (assinando/não
+  assinando, off/observe) mantém o comportamento atual. No livro da Luma, sem assinatura válida as
+  rotas respondem 403 e a Luma fica indisponível, o que é seguro (sem chamada paga). Nenhum
+  rollback passa a confiar em cabeçalhos ou IPs.
