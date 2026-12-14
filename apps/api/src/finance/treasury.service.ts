@@ -1,0 +1,154 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { Prisma, TreasuryAccount, TreasuryPayable } from '@prisma/client'
+import { createHash } from 'node:crypto'
+import { PrismaService } from '../prisma/prisma.service'
+import { treasuryCents, treasuryCurrency, treasuryInstallments, treasuryText } from './treasury-rules'
+
+type Actor = { orgId: string; actorUserId: string }
+type Transfer = { entryKey: string; fromAccountId: string; toAccountId: string; currency: string; amountCents: number; reference: string }
+type PayablePayment = { entryKey: string; fromAccountId: string; payableId: string; currency: string; amountCents: number; reference: string }
+
+const hash = (values: readonly unknown[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
+function replay(saved: { requestHash: string }, requestHash: string) {
+  if (saved.requestHash !== requestHash) throw new ConflictException('Chave de operação já utilizada com outros dados.')
+}
+
+/**
+ * V9 foundation, intentionally not exposed by an HTTP controller or registered as a provider yet.
+ * Every operation is serialized per organization; audit and money movement commit together.
+ * This is treasury only: no automatic postings to expenses, receipts, Stripe, or POS.
+ * Account balances are derived from explicit opening balances and journal movements.
+ */
+@Injectable()
+export class TreasuryService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private run<T>(actor: Actor, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async tx => {
+      const org = await tx.$queryRaw<Array<{id: string}>>`SELECT "id" FROM "Organization" WHERE "id" = ${actor.orgId} FOR UPDATE`
+      if (!org.length) throw new NotFoundException('Organização não encontrada.')
+      const user = await tx.user.findFirst({ where: { id: actor.actorUserId, orgId: actor.orgId, active: true, role: { in: ['ADMIN', 'MANAGER'] } }, select: { id: true } })
+      if (!user) throw new ForbiddenException('Operação financeira não autorizada.')
+      return work(tx)
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
+  }
+
+  private async audit(tx: Prisma.TransactionClient, actor: Actor, action: string, entityType: string, entityId: string, metadata: Prisma.InputJsonObject) {
+    await tx.auditEvent.create({ data: { orgId: actor.orgId, actorUserId: actor.actorUserId, action, entityType, entityId, metadata } })
+  }
+
+  private async account(tx: Prisma.TransactionClient, orgId: string, id: string, currency: string) {
+    const account = await tx.treasuryAccount.findFirst({ where: { id, orgId, currency } })
+    if (!account) throw new NotFoundException('Conta financeira não encontrada nesta organização e moeda.')
+    return account
+  }
+
+  private async accountBalance(tx: Prisma.TransactionClient, account: TreasuryAccount): Promise<number> {
+    // SQL sum uses bigint, preventing overflow of accumulated historical Int movements.
+    const [row] = await tx.$queryRaw<Array<{ balance: bigint }>>`
+      SELECT (${account.openingBalanceCents}::bigint
+        + COALESCE(SUM(CASE WHEN "toAccountId" = ${account.id} THEN "amountCents"::bigint ELSE 0 END), 0)
+        - COALESCE(SUM(CASE WHEN "fromAccountId" = ${account.id} THEN "amountCents"::bigint ELSE 0 END), 0))::bigint AS balance
+      FROM "TreasuryMovement"
+      WHERE "orgId" = ${account.orgId} AND "currency" = ${account.currency}
+        AND ("fromAccountId" = ${account.id} OR "toAccountId" = ${account.id})
+    `
+    const amount = Number(row.balance)
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new ConflictException('Saldo da conta exige conferência.')
+    return amount
+  }
+
+  private async payableBalance(tx: Prisma.TransactionClient, payable: TreasuryPayable) {
+    const paid = await tx.treasuryMovement.aggregate({ where: { orgId: payable.orgId, payableId: payable.id, currency: payable.currency, kind: 'PAYABLE_PAYMENT' }, _sum: { amountCents: true } })
+    const amount = payable.amountCents - (paid._sum.amountCents ?? 0)
+    if (amount < 0) throw new ConflictException('Saldo da obrigação exige conferência.')
+    return amount
+  }
+
+  createAccount(actor: Actor, input: { entryKey: string; name: string; currency: string; openingBalanceCents: number }) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const name = treasuryText(input.name, 'Nome')
+    const currency = treasuryCurrency(input.currency)
+    const openingBalanceCents = treasuryCents(input.openingBalanceCents, true)
+    const requestHash = hash([name, currency, openingBalanceCents])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryAccount.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      const account = await tx.treasuryAccount.create({ data: { orgId: actor.orgId, name, currency, openingBalanceCents, entryKey, requestHash, actorUserId: actor.actorUserId } })
+      await this.audit(tx, actor, 'TREASURY_ACCOUNT_CREATED', 'TreasuryAccount', account.id, { name, currency, openingBalanceCents, entryKey })
+      return account
+    })
+  }
+
+  createPayables(actor: Actor, input: { entryKey: string; title: string; currency: string; totalCents: number; dueDates: string[] }) {
+    const batchKey = treasuryText(input.entryKey, 'Chave', 120)
+    const title = treasuryText(input.title, 'Descrição')
+    const currency = treasuryCurrency(input.currency)
+    const installments = treasuryInstallments(input.totalCents, input.dueDates)
+    const requestHash = hash([title, currency, input.totalCents, input.dueDates])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryPayable.findMany({ where: { orgId: actor.orgId, batchKey }, orderBy: { installmentNumber: 'asc' } })
+      if (saved.length) {
+        for (const item of saved) replay(item, requestHash)
+        if (saved.length !== installments.length) throw new ConflictException('Parcelamento incompleto; conferência necessária.')
+        return saved
+      }
+      const rows: TreasuryPayable[] = []
+      for (const installment of installments) rows.push(await tx.treasuryPayable.create({ data: { ...installment, orgId: actor.orgId, currency, title, batchKey, requestHash, actorUserId: actor.actorUserId } }))
+      await this.audit(tx, actor, 'TREASURY_PAYABLES_CREATED', 'TreasuryPayable', rows[0].id, { batchKey, title, currency, totalCents: input.totalCents, installmentIds: rows.map(r => r.id) })
+      return rows
+    })
+  }
+
+  transfer(actor: Actor, input: Transfer) {
+    return this.move(actor, { ...input, kind: 'TRANSFER', payableId: null })
+  }
+
+  payPayable(actor: Actor, input: PayablePayment) {
+    return this.move(actor, { ...input, kind: 'PAYABLE_PAYMENT', toAccountId: null })
+  }
+
+  private move(actor: Actor, input: (Transfer & { kind: 'TRANSFER'; payableId: null }) | (PayablePayment & { kind: 'PAYABLE_PAYMENT'; toAccountId: null })) {
+    const entryKey = treasuryText(input.entryKey, 'Chave', 120)
+    const currency = treasuryCurrency(input.currency)
+    const amountCents = treasuryCents(input.amountCents)
+    const fromAccountId = treasuryText(input.fromAccountId, 'Conta de origem', 120)
+    const toAccountId = input.kind === 'TRANSFER' ? treasuryText(input.toAccountId, 'Conta de destino', 120) : null
+    const payableId = input.kind === 'PAYABLE_PAYMENT' ? treasuryText(input.payableId, 'Obrigação', 120) : null
+    const reference = treasuryText(input.reference, 'Referência')
+    if (fromAccountId === toAccountId) throw new BadRequestException('Origem e destino devem ser diferentes.')
+    const requestHash = hash([input.kind, currency, amountCents, fromAccountId, toAccountId, payableId, reference])
+    return this.run(actor, async tx => {
+      const saved = await tx.treasuryMovement.findFirst({ where: { orgId: actor.orgId, entryKey } })
+      if (saved) { replay(saved, requestHash); return saved }
+      const from = await this.account(tx, actor.orgId, fromAccountId, currency)
+      if (amountCents > await this.accountBalance(tx, from)) throw new ConflictException('Saldo insuficiente.')
+      if (toAccountId) {
+        const to = await this.account(tx, actor.orgId, toAccountId, currency)
+        if (!Number.isSafeInteger(await this.accountBalance(tx, to) + amountCents)) throw new ConflictException('Saldo de destino excede o limite.')
+      }
+      if (payableId) {
+        const payable = await tx.treasuryPayable.findFirst({ where: { id: payableId, orgId: actor.orgId, currency } })
+        if (!payable) throw new NotFoundException('Obrigação não encontrada nesta organização e moeda.')
+        if (amountCents > await this.payableBalance(tx, payable)) throw new ConflictException('Pagamento superior ao saldo da obrigação.')
+      }
+      const movement = await tx.treasuryMovement.create({ data: { orgId: actor.orgId, kind: input.kind, currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, requestHash, actorUserId: actor.actorUserId, reference } })
+      await this.audit(tx, actor, input.kind === 'TRANSFER' ? 'TREASURY_TRANSFER_RECORDED' : 'TREASURY_PAYABLE_PAID', 'TreasuryMovement', movement.id, { currency, amountCents, fromAccountId, toAccountId, payableId, entryKey, reference })
+      return movement
+    })
+  }
+
+  getAccountBalance(actor: Actor, id: string, currency: string) {
+    treasuryCurrency(currency)
+    return this.run(actor, async tx => this.accountBalance(tx, await this.account(tx, actor.orgId, id, currency)))
+  }
+
+  getPayableBalance(actor: Actor, id: string, currency: string) {
+    treasuryCurrency(currency)
+    return this.run(actor, async tx => {
+      const payable = await tx.treasuryPayable.findFirst({ where: { id, orgId: actor.orgId, currency } })
+      if (!payable) throw new NotFoundException('Obrigação não encontrada nesta organização e moeda.')
+      return this.payableBalance(tx, payable)
+    })
+  }
+}
