@@ -53,6 +53,14 @@ export class TreasuryController {
     return { ...data, writesEnabled: TREASURY_WRITE_RELEASE_ENABLED }
   }
 
+  @Get('sources')
+  sources(@Org() orgId: string, @User() user: {sub?:string; userId?:string},
+    @Query('receiptPage') receiptPage?: string, @Query('expensePage') expensePage?: string) {
+    return this.treasury.sourceReview(this.actor(orgId,user), {
+      receiptPage: treasuryPage(receiptPage), expensePage: treasuryPage(expensePage),
+    })
+  }
+
   @Post('accounts')
   createAccount(@Body() body: TreasuryAccountDto, @Org() orgId: string, @User() user: {sub?:string; userId?:string}) {
     assertTreasuryWritesAvailable()
