@@ -1706,6 +1706,12 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
    - Entradas vencidas saem antes de contar o limite.
    - A leitura usa o relógio do Redis.
 
+**Segunda rodada do Codex na #1406 (quatro P2, todos corrigidos com teste):**
+1. Recorte que a fonte não separa ("e os cancelados?" depois da agenda) continua avisado, sem números.
+2. "Não" de negação de verdade no começo ("não os recebimentos, só a agenda") não é mais tratado como correção. Só "não, …" e "não quis/queria/era…" são.
+3. O contexto lembra a seleção efetiva depois de exclusões, e a contestação repete a consulta que foi respondida.
+4. Contestação depois de uma explicação consulta de novo.
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.

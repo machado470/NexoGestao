@@ -225,3 +225,37 @@ describe("Luma L1-D1: revisão do Codex na #1406", () => {
     expect((await ask("de onde veio esse número?", ledger, { now: NOW + 1_000 })).trace.plan?.kind).toBe("clarify");
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 2)", () => {
+  it("recorte sem fonte continua avisado ao resolver pelo contexto ('e os cancelados?' depois da agenda)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda de hoje", ledger);
+    const { answer, trace } = await ask("e os cancelados?", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("unsupported_filter");
+    expect(answer.sources).toEqual([]);
+  });
+
+  it("negação de verdade no começo não é correção: 'não os recebimentos, só a agenda' consulta só a agenda", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    const { trace } = await ask("não os recebimentos, só a agenda", ledger);
+    expect(trace.plan?.steps.map((s) => s.capability.id)).toEqual(["agenda"]);
+  });
+
+  it("contestação repete a seleção efetiva (com exclusões)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("ordens de serviço sem as concluídas", ledger);
+    const { trace } = await ask("isso está errado", ledger, { now: NOW + 1_000 });
+    expect(trace.contextMode).toBe("contradiction");
+    expect(trace.plan?.steps[0].indicators).not.toContain("os_concluidas");
+    expect(trace.plan?.steps[0].indicators.length).toBeGreaterThan(0);
+  });
+
+  it("contestação depois de uma explicação ainda consulta de novo", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda de hoje", ledger);
+    await ask("de onde veio esse número?", ledger, { now: NOW + 1_000 });
+    const { answer, trace } = await ask("isso está errado", ledger, { now: NOW + 2_000 });
+    expect(trace.contextMode).toBe("contradiction");
+    expect(answer.text).toContain("Conferi de novo");
+  });
+});

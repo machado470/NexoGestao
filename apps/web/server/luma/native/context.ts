@@ -12,9 +12,10 @@
  */
 import { foldText } from "./normalize";
 import { LUMA_CAPABILITIES, LUMA_CAPABILITY_BY_ID, capabilitiesForRole } from "./capabilities";
-import { qualifierTargets, type LumaInterpretation, type LumaCapabilityRequest } from "./interpret";
+import { qualifierIsUnsupported, qualifierTargets, type LumaInterpretation, type LumaCapabilityRequest } from "./interpret";
 import type { LumaPlan, LumaPlanKind } from "./plan";
 import { PERIOD_WORDS } from "./templates";
+import { focusOf } from "./brain";
 import type { LumaRole } from "../tools";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
 
@@ -118,7 +119,8 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
     return {
       k: plan.kind,
       c: plan.steps.map((s) => s.capability.id),
-      i: [...new Set(plan.steps.flatMap((s) => s.indicators))],
+      // Seleção efetiva: com exclusões ("sem as concluídas"), lembra o que sobrou (P2 do Codex na #1406).
+      i: [...new Set(plan.steps.flatMap((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))))],
       p: plan.steps.map((s) => s.period),
       t: now,
     };
@@ -188,7 +190,7 @@ const CORRECTION = [
   /\bna verdade\b/,
   /\b(errei|me enganei|foi mal)\b/,
   /\b(eu )?queria (era |na verdade )?(a|o|as|os|saber)\b/,
-  /^\s*nao[\s,.;:!]+(eu |era |e |é |quis |queria |a |o |as |os |da |do |das |dos |de |pra |para |na |no )/,
+  /^\s*nao\s+(eu\s+)?(era|quis|queria)\b/,
   /^\s*nao\s*[,.;:!]/,
   /^\s*era (hoje|amanha|a |o |da |do |de )/,
 ];
@@ -210,7 +212,9 @@ export function conversationSignals(question: string): LumaConversationSignals {
   return {
     followUp: has(text, FOLLOW_UP),
     correction,
-    leadingNo: correction && /^\s*nao\b/.test(text),
+    // Só o "não" de correção ("não, …", "não quis…") sai; "não os recebimentos, só a agenda" é negação de
+    // verdade e fica (P2 do Codex na #1406).
+    leadingNo: correction && /^\s*n[ãa]o\s*([,.;:!]|\s+(eu\s+)?(era|quis|queria)\b)/i.test(question.trim()),
     contradiction,
     explain,
   };
@@ -277,7 +281,7 @@ export function resolveWithContext(
     return { mode: "no_reference", reason: "explain" };
   }
   if (signals.contradiction && !ownAnchor && !interpretation.outOfScope) {
-    if (prev && prev.c.length && prev.k === "answer") {
+    if (prev && prev.c.length && (prev.k === "answer" || prev.k === "explain")) {
       const caps = prev.c.map((id, n) => request(id, ownIndicators(id, prev.i), prev.p[n] ?? null, n));
       return { mode: "contradiction", interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
     }
@@ -327,7 +331,10 @@ export function resolveWithContext(
     const inPrev = amb.candidates.filter((c) => prev.c.includes(c));
     if (inPrev.length !== 1) continue;
     const id = inPrev[0];
-    fromAmbiguous.push(request(id, qualifierIndicators(amb.phrase, id), null, fromAmbiguous.length));
+    const req = request(id, qualifierIndicators(amb.phrase, id), null, fromAmbiguous.length);
+    // Recorte que a fonte não separa continua sendo avisado, sem números (P2 do Codex na #1406).
+    if (qualifierIsUnsupported(amb.phrase, id)) req.unsupportedFilters = [amb.phrase];
+    fromAmbiguous.push(req);
   }
   const ambiguousLeft = interpretation.ambiguous.filter((a) => a.candidates.filter((c) => prev.c.includes(c)).length !== 1);
 

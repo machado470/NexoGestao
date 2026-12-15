@@ -141,6 +141,11 @@ export function qualifierTargets(phrase: string, cap: LumaCapabilityId): LumaInd
   return target === "unsupported" ? [] : asList(target);
 }
 
+/** O qualificador pede um recorte que a fonte da consulta não separa ("cancelados" na agenda). */
+export function qualifierIsUnsupported(phrase: string, cap: LumaCapabilityId): boolean {
+  return (LUMA_LEXICON.find((s) => s.phrase === phrase)?.targets ?? {})[cap] === "unsupported";
+}
+
 /** Marcadores de pendência antes de "receber" (L1-D1). */
 const PENDING_MARKERS: readonly string[] = ["falta", "faltam", "resta", "restam", "ainda", "pra", "para", "por"];
 const A_RECEBER: CompiledSignal = (() => {
