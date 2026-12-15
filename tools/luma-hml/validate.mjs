@@ -47,20 +47,26 @@ async function waitSignal(step, timeoutMin = 90) {
   while (Date.now() < until) {
     const res = await fetch(`https://api.github.com/repos/${REPO}/commits/${SHA}/comments?per_page=100`, { headers: { authorization: `Bearer ${GH}`, accept: "application/vnd.github+json" } });
     const comments = res.ok ? await res.json() : [];
+    console.log(`poll ${step}: http=${res.status} comments=${Array.isArray(comments) ? comments.length : "?"}`);
     for (const c of comments) {
       if (seen.has(c.id) || !String(c.body).startsWith("LUMA-HML ")) continue;
       seen.add(c.id);
       try {
         const { epk, nonce, box } = JSON.parse(Buffer.from(c.body.slice(9).trim(), "base64").toString());
         const opened = nacl.box.open(Buffer.from(box, "base64"), Buffer.from(nonce, "base64"), Buffer.from(epk, "base64"), kp.secretKey);
-        if (!opened) continue;
+        if (!opened) {
+          console.log("signal not for this key");
+          continue;
+        }
         const msg = JSON.parse(Buffer.from(opened).toString());
         if (msg.step === step) {
           for (const v of Object.values(msg.data ?? {})) if (typeof v === "string") mask(v);
           console.log(`SIGNAL ${step} received`);
           return msg.data ?? {};
         }
-      } catch {}
+      } catch (e) {
+        console.log(`signal decode error: ${e?.message}`);
+      }
     }
     await sleep(15_000);
   }
