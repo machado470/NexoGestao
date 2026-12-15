@@ -55,7 +55,7 @@ export function readLumaGuardianConfig(env: NodeJS.ProcessEnv = process.env): Lu
 }
 
 /** Motivos de recusa na admissão (antes de qualquer consumo). */
-export type LumaAdmissionRefusal = "heap" | "event_loop" | "pending_reads" | "breaker_open";
+export type LumaAdmissionRefusal = "heap" | "event_loop" | "pending_reads" | "breaker_open" | "process_inflight";
 
 export type LumaPressure = { heapRatio: number; eventLoopP99Ms: number; pendingReads: number };
 

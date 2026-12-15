@@ -269,7 +269,12 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
 
   if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [] });
   if (!capabilitiesForRole(deps.role).length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
-  if (inFlight >= deps.config.maxInFlightPerProcess) return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+  if (inFlight >= deps.config.maxInFlightPerProcess) {
+    // L1-D1.1: limite por processo (já existia) agora aparece no log e no resumo.
+    admission = "process_inflight";
+    guardian.note("refused.process_inflight");
+    return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [] });
+  }
   // L1-D1.1: admissão antes de qualquer consumo (livro de uso, leituras). A operação principal vem antes.
   const gate = guardian.admit();
   if (!gate.ok) {
