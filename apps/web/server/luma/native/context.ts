@@ -48,6 +48,10 @@ export type LumaContextTurn = {
     /** Consultas cuja fonte não separa o recorte pedido, e o termo do léxico (nunca texto livre). */
     u?: LumaCapabilityId[];
     f?: string;
+    /** Demais consultas do pedido composto em espera ("estoque e agenda hoje e amanhã"), com período e seleção. */
+    r?: LumaCapabilityId[];
+    rp?: LumaPeriodKind[];
+    ri?: LumaIndicatorId[];
   };
 };
 
@@ -98,8 +102,15 @@ export function parseContext(raw: unknown, now: number): LumaConversationContext
       const qx = periodList(qr!.x);
       const qu = qr!.u === undefined ? [] : idList<LumaCapabilityId>(qr!.u, CAPABILITY_IDS, 5);
       const qf = qr!.f === undefined ? undefined : typeof qr!.f === "string" && LEXICON_PHRASES.has(qr!.f) ? qr!.f : null;
-      if (!qw || !qx || !qu || qf === null) return null;
-      q = { c: qc, i: qi, p: qp, ...(qw.length ? { w: qw } : {}), ...(qx.length ? { x: qx } : {}), ...(qu.length && qf ? { u: qu, f: qf } : {}) };
+      const qr2 = qr!.r === undefined ? [] : idList<LumaCapabilityId>(qr!.r, CAPABILITY_IDS, 5);
+      const qrp = periodList(qr!.rp);
+      const qri = qr!.ri === undefined ? [] : idList<LumaIndicatorId>(qr!.ri, INDICATOR_IDS, 20);
+      if (!qw || !qx || !qu || qf === null || !qr2 || !qrp || !qri || qr2.length !== qrp.length) return null;
+      q = {
+        c: qc, i: qi, p: qp,
+        ...(qw.length ? { w: qw } : {}), ...(qx.length ? { x: qx } : {}), ...(qu.length && qf ? { u: qu, f: qf } : {}),
+        ...(qr2.length ? { r: qr2, rp: qrp, ri: qri } : {}),
+      };
     }
     // Turno vencido (15 min) não vale, mesmo que o armazenamento ainda o tenha.
     if (now - r.t > LUMA_CONTEXT_TTL_MS || r.t - now > 60_000) continue;
@@ -122,7 +133,7 @@ export function serializeContext(context: LumaConversationContext): string {
 export function revalidateContext(context: LumaConversationContext | null, role: LumaRole | null): LumaConversationContext | null {
   if (!context) return null;
   const allowed = new Set<string>(capabilitiesForRole(role).map((c) => c.id));
-  const remembered = context.turns.flatMap((t) => [...t.c, ...(t.q?.c ?? [])]);
+  const remembered = context.turns.flatMap((t) => [...t.c, ...(t.q?.c ?? []), ...(t.q?.r ?? [])]);
   if (remembered.some((c) => !allowed.has(c))) return null;
   return context;
 }
@@ -159,7 +170,20 @@ function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaCo
     const cap = plan.clarify.capability;
     const req = interpretation.capabilities.find((r) => r.id === cap.id);
     const indicators = req?.indicators.length ? req.indicators : req?.excludedIndicators.length ? cap.indicators.map((x) => x.id).filter((id) => !req.excludedIndicators.includes(id)) : [];
-    return { c: [cap.id], i: indicators, p: plan.clarify.periods };
+    // As outras consultas do pedido composto ficam em espera junto (P2 do Codex na #1406).
+    const others = interpretation.capabilities.filter((r) => r.id !== cap.id && r.periods.length <= 1 && plan.offered.some((o) => o.id === r.id));
+    const rest = others.map((r) => {
+      const spec = LUMA_CAPABILITY_BY_ID.get(r.id)!;
+      const period = r.period && (spec.periods.supported.includes(r.period) || spec.periods.sameAsCurrent.includes(r.period)) ? r.period : spec.periods.default;
+      const sel = r.indicators.length ? r.indicators : r.excludedIndicators.length ? spec.indicators.map((x) => x.id).filter((id) => !r.excludedIndicators.includes(id)) : [];
+      return { id: r.id, period, sel };
+    });
+    return {
+      c: [cap.id],
+      i: indicators,
+      p: plan.clarify.periods,
+      ...(rest.length ? { r: rest.map((x) => x.id), rp: rest.map((x) => x.period), ri: [...new Set(rest.flatMap((x) => x.sel))] } : {}),
+    };
   }
   const offered = new Set<string>(plan.offered.map((c) => c.id));
   const amb = interpretation.ambiguous.find((a) => a.candidates.some((c) => offered.has(c)));
@@ -333,10 +357,12 @@ export function resolveWithContext(
     // Só o período: escolhe entre os períodos perguntados (ou qualquer período da consulta em aberto).
     if (!anchoredCaps.length && q.c.length === 1 && interpretation.periodsWanted.length === 1 && !caps.some((c) => c.indicators.length)) {
       const period = interpretation.periodsWanted[0];
-      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0)], ambiguous: [], vague: false } };
+      const resumed = (q.r ?? []).map((id, n) => request(id, ownIndicators(id, q.ri ?? []), q.rp?.[n] ?? null, n + 1));
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), ...resumed], ambiguous: [], vague: false } };
     }
     // A consulta escolhida: os indicadores em aberto que pertencem a ela.
-    if (anchoredCaps.length === 1 && !anchoredCaps[0].indicators.some((i) => !q.i.includes(i)) && caps.length === 1) {
+    // Só vale como resposta uma das consultas oferecidas; outra consulta é assunto novo (P2 do Codex na #1406).
+    if (anchoredCaps.length === 1 && q.c.includes(anchoredCaps[0].id) && !anchoredCaps[0].indicators.some((i) => !q.i.includes(i)) && caps.length === 1) {
       const chosen = anchoredCaps[0];
       const pending = ownIndicators(chosen.id, q.i);
       const periods = chosen.periods.length ? chosen.periods : q.w ?? [];

@@ -314,3 +314,20 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 5)", () => {
     expect((await ask("isso está errado", ledger, { now: NOW + 2_000 })).trace.contextMode).toBe("no_reference");
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 6)", () => {
+  it("outra consulta durante um esclarecimento é assunto novo ('atrasadas amanhã' → 'estoque')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("atrasadas amanhã", ledger);
+    const { trace } = await ask("estoque", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("answer");
+    expect(trace.plan?.steps.map((s) => s.capability.id)).toEqual(["estoque"]);
+  });
+
+  it("pedido composto em espera é retomado inteiro ('estoque e agenda hoje e amanhã' → 'amanhã')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("estoque e agenda hoje e amanhã", ledger)).trace.plan?.kind).toBe("clarify");
+    const { trace } = await ask("amanhã", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps.map((s) => `${s.capability.id}@${s.period}`).sort()).toEqual(["agenda@amanha", "estoque@atual"]);
+  });
+});

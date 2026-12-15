@@ -1724,6 +1724,10 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
 1. Uma consulta excluída na continuação não volta: "e esta semana, sem os recebimentos?" consulta só a agenda.
 2. "Período sem fonte" continua valendo como assunto, mas não como origem de dados. Explicação e contestação exigem uma resposta com fatos.
 
+**Sexta rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. Durante um esclarecimento, só uma das consultas oferecidas conta como resposta. Outra consulta é assunto novo: "atrasadas amanhã" → "estoque" lê o estoque atual.
+2. Pedido composto em espera é retomado inteiro: "estoque e agenda hoje e amanhã" → "amanhã" lê a agenda de amanhã e o estoque. As consultas em espera também passam pela revalidação de papel.
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.
