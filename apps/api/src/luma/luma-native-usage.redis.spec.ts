@@ -96,7 +96,7 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     const [a, b] = [await replica(env), await replica(env)]
     const results = await Promise.all(Array.from({ length: 24 }, (_, i) => (i % 2 ? b : a).nativeBegin('org-a', `user-${i}`, NOW)))
     expect(results.filter((r) => r.granted)).toHaveLength(4)
-    expect(results.filter((r) => !r.granted).every((r) => !r.granted && r.reason === 'busy_organization')).toBe(true)
+    expect(results.filter((r) => !r.granted)).toEqual(Array.from({ length: 20 }, () => ({ granted: false, reason: 'busy_organization' })))
     await expect(a.nativeBegin('org-b', 'user-x', NOW)).resolves.toMatchObject({ granted: true })
   })
 
