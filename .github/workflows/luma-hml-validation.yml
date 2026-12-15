@@ -16,4 +16,5 @@ jobs:
       - name: Validação da memória de conversa (L1-D1) e rollback na homologação
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ONLY: expiry
         run: node tools/luma-hml/validate-d1.mjs

@@ -74,7 +74,22 @@ const login = async (u) => {
   return r.json?.token;
 };
 
+async function expiryOnly() {
+  // M9 isolado: empresa nova (a 1ª tentativa bateu no limite diário de 10 perguntas da homologação).
+  await post(`START expiry-only run=${RUN}`);
+  const C = await register("c");
+  const c = randomUUID();
+  const before = await ask(C.token, "como está a agenda de hoje?", c);
+  const within = await ask(C.token, "e amanhã?", c);
+  await record("M9a", within.data?.status === "answered" && within.data?.sources?.some((s) => s.tool === "agenda"), `antes de expirar: ${brief(before)}; "e amanhã?": ${brief(within)}`);
+  await post("WAITING expiry 16min");
+  await sleep(16 * 60_000);
+  const after = await ask(C.token, "e amanhã?", c);
+  await record("M9", isClarify(after), `depois de 16 min sem perguntas: ${brief(after)}`);
+}
+
 async function main() {
+  if (process.env.ONLY === "expiry") return expiryOnly();
   await post(`START run=${RUN}`);
   const A = await register("a");
   const B = await register("b");
