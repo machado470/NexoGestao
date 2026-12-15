@@ -151,6 +151,9 @@ function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
   return [...byTool.values()];
 }
 
+/** Espera máxima pelo encerramento da pergunta no livro de uso, dentro do prazo total. */
+export const LUMA_FINISH_GRACE_MS = 1_000;
+
 let inFlight = 0;
 /** Só para testes: perguntas em andamento neste processo. */
 export const lumaInFlight = () => inFlight;
@@ -309,6 +312,12 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     return finish({ status: "answered", text: `${composition.body}${notesText}`, sources: sourcesFor(cited) });
   } finally {
     inFlight -= 1;
-    if (questionId) await deps.usage.finish(questionId).catch(() => undefined);
+    if (questionId) {
+      // Encerrar a pergunta não pode estourar o prazo (P2 do Codex na #1405): espera no máximo o que
+      // resta do prazo (até 1 s). Se não der tempo, o encerramento segue em segundo plano e, se falhar,
+      // a concessão expira sozinha no livro (`LUMA_QUESTION_LEASE_MS`).
+      const release = deps.usage.finish(questionId).catch(() => undefined);
+      await withDeadline(release, Math.min(deadline, Date.now() + LUMA_FINISH_GRACE_MS)).catch(() => undefined);
+    }
   }
 }

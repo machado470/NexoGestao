@@ -1450,7 +1450,7 @@ Confirmado antes do início, só por leitura:
 | Componente | Arquivo | Contrato |
 |---|---|---|
 | **LumaBrain** | `native/brain.ts` | Interface: interpretar → planejar → redigir → verificar. Uma implementação ligada: a nativa |
-| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo |
+| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.0.1` após a revisão do Codex) |
 | **Luma Reasoning** | `native/plan.ts` | Estrutura + papel → plano: só capacidades permitidas ao papel; período que a fonte tem (ou "sem fonte", nunca outro período); até 3 capacidades. Fora do escopo, ajuda, saudação e pergunta vaga não leem dados |
 | **Catálogo de capacidades** | `native/capabilities.ts` | As cinco ferramentas existentes, com id, versão, estado, fonte oficial (GET), papéis, módulo comercial por indicador, períodos, unidade, moeda, custo em leituras e sensibilidade. Fontes vetadas por teste: `/timeline/*`, `/risk/people/*`, diagnóstico de plataforma e escrita |
 | **Fatos estruturados** | `facts.ts`, `tools.ts` | Cada fato leva indicador, valor, unidade, moeda (BRL), tipo de período e fonte |
@@ -1530,6 +1530,14 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 - Os direitos comerciais são uma leitura a mais por pergunta quando há módulo fora do Core.
 
 **Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
+
+**Revisão do Codex na #1405 (dois P2, corrigidos com teste):**
+1. Datas numéricas ("agenda de 20/12") viravam dois números soltos na normalização, e a Luma respondia a agenda de hoje. Agora a data é preservada e cai em "período sem fonte".
+   - Léxico `1.0.1`: sem mudança de termos, só a normalização.
+   - Avaliação repetida, com resultados idênticos nos dois splits.
+2. O encerramento da pergunta no livro (`/native/finish`) era esperado sem limite e podia passar do prazo total (o `nexoFetch` espera até 12 s).
+   - Agora espera no máximo o que resta do prazo, até 1 s.
+   - Se não der tempo, o encerramento segue em segundo plano e a concessão expira sozinha no livro.
 
 **Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.
 - Autorização da Timeline e do Risco de pessoas: P3 e P4 da §38. Correção: o `JwtAuthGuard` já recusa CONTRACTOR nessas rotas.

@@ -89,6 +89,15 @@ describe("motor nativo: fluxo", () => {
     expect(reader.calls).toEqual([]);
   });
 
+  it("data numérica explícita (P2 do Codex na #1405): sem fonte para a data, nunca a agenda de hoje", async () => {
+    const reader = countingReader();
+    const { answer, trace } = await askLumaNative("agenda de 20/12", deps({ reader }));
+    expect(trace.plan?.kind).toBe("unsupported_period");
+    expect(answer.status).toBe("no_data");
+    expect(answer.text).not.toMatch(/Agenda de hoje/);
+    expect(reader.calls).toEqual([]);
+  });
+
   it("dado indisponível nunca vira zero", async () => {
     const reader = countingReader({ dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), pendingPaymentsInCents: null }) });
     const { answer } = await askLumaNative("quanto tenho a receber", deps({ reader }));
@@ -192,6 +201,30 @@ describe("motor nativo: controle de consumo e concorrência", () => {
     expect(answer.status).toBe("no_data");
     expect(answer.text).toContain("não consegui consultar os dados agora");
     expect(finished).toEqual(["q"]);
+  });
+});
+
+describe("motor nativo: encerramento dentro do prazo (P2 do Codex na #1405)", () => {
+  it("encerramento lento não atrasa a resposta além do prazo; a concessão expira no livro", async () => {
+    let finished = false;
+    const usage: LumaNativeUsage = {
+      begin: async () => ({ ok: true, questionId: "q" }),
+      reads: async () => ({ ok: true }),
+      finish: () => new Promise((resolve) => setTimeout(() => ((finished = true), resolve()), 400)),
+    };
+    const started = Date.now();
+    const { answer } = await askLumaNative("quantos clientes", deps({ usage, config: { enabled: true, timeoutMs: 80, maxInFlightPerProcess: 4 } }));
+    expect(answer.status).toBe("answered");
+    expect(Date.now() - started).toBeLessThan(300);
+    expect(finished).toBe(false);
+    await new Promise((r) => setTimeout(r, 450));
+    expect(finished).toBe(true);
+  });
+
+  it("encerramento que falha não muda a resposta", async () => {
+    const usage: LumaNativeUsage = { begin: async () => ({ ok: true, questionId: "q" }), reads: async () => ({ ok: true }), finish: async () => Promise.reject(new Error("503")) };
+    const { answer } = await askLumaNative("quantos clientes", deps({ usage }));
+    expect(answer.status).toBe("answered");
   });
 });
 

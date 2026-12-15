@@ -65,6 +65,10 @@ describe("expressões de tempo", () => {
     expect(kinds("vendas de 2024")).toEqual(["ano"]);
     expect(kinds("em março")).toEqual(["data"]);
     expect(kinds("amanhã e ontem")).toEqual(["amanha", "ontem"]);
+    // P2 do Codex na #1405: data numérica preservada.
+    expect(kinds("agenda de 20/12")).toEqual(["data"]);
+    expect(kinds("recebimentos de 20-12-2026")).toEqual(["data"]);
+    expect(tokens("agenda de 20/12")).toBe("agenda de 20/12");
   });
 
   it("dias civis no fuso da organização, com horário de verão", () => {

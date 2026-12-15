@@ -163,10 +163,14 @@ export function normalizeQuestion(question: string, vocabulary: Vocabulary): Nor
   const folded = foldText(question).replace(/\s+/g, " ").trim();
   const prepared = foldText(marked).replace(/\u0001os/g, "osigla");
   const raw = prepared
+    // Datas numéricas ("20/12", "20-12-2026") ficam inteiras para a gramática de tempo (P2 do Codex na #1405):
+    // separadas, "agenda de 20/12" virava a agenda de hoje.
+    .replace(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/g, (_m, d: string, mo: string, y?: string) => `${d}\u0002${mo}${y ? `\u0002${y}` : ""}`)
     .replace(/(\d)[.,](\d)/g, "$1\u0000$2")
-    .replace(/[^a-z0-9\u0000\s|]/g, " ")
+    .replace(/[^a-z0-9\u0000\u0002\s|]/g, " ")
     .replace(/\|/g, " | ")
     .replace(/\u0000/g, ".")
+    .replace(/\u0002/g, "/")
     .split(/\s+/)
     .filter(Boolean);
   const truncated = raw.length > LUMA_MAX_TOKENS;

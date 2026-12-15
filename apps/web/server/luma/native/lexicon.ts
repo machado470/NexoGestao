@@ -16,7 +16,12 @@
  */
 import type { LumaCapabilityId, LumaIndicatorId } from "./types";
 
-export const LUMA_LEXICON_VERSION = "1.0.0";
+/**
+ * 1.0.0 — léxico congelado antes da medição do split test (L1-C).
+ * 1.0.1 — sem mudança de termos: a normalização preserva datas numéricas ("20/12"), que antes viravam
+ *         dois números soltos (P2 do Codex na #1405). Avaliação repetida, resultados registrados no §15.5.
+ */
+export const LUMA_LEXICON_VERSION = "1.0.1";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */
