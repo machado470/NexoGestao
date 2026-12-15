@@ -27,8 +27,9 @@ describe("Assistant entry presentation boundary", () => {
     expect(assistant).toContain("trpc.luma.status.useQuery(");
     expect(assistant).toContain("const chat = status.data?.enabled ? <LumaChat role={role} /> : undefined;");
     expect(panel).toContain("{chat ?? (");
-    // The only BFF calls of the Luma screen: status and the read-only question.
-    expect(assistant.match(/trpc\.[a-zA-Z.]+/g)?.sort()).toEqual(["trpc.luma.ask.useMutation", "trpc.luma.status.useQuery"]);
+    // The only BFF calls of the Luma screen: status, the read-only question and (L1-D1) clearing the
+    // conversation context on the server.
+    expect(assistant.match(/trpc\.[a-zA-Z.]+/g)?.sort()).toEqual(["trpc.luma.ask.useMutation", "trpc.luma.clear.useMutation", "trpc.luma.status.useQuery"]);
     // Nothing is persisted in the browser, and the view has no data access of its own.
     for (const file of [assistant, chatView, chatState]) expect(file).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
     expect(chatView).not.toMatch(/trpc\.|fetch\(/);

@@ -190,7 +190,7 @@ const CORRECTION = [
   /\b(eu )?queria (era |na verdade )?(a|o|as|os|saber)\b/,
   /^\s*nao[\s,.;:!]+(eu |era |e |é |quis |queria |a |o |as |os |da |do |das |dos |de |pra |para |na |no )/,
   /^\s*nao\s*[,.;:!]/,
-  /^\s*(era|e|é) (hoje|amanha|a |o |da |do |de )/,
+  /^\s*era (hoje|amanha|a |o |da |do |de )/,
 ];
 const FOLLOW_UP = [
   /^\s*e\s+/,
@@ -204,7 +204,9 @@ export function conversationSignals(question: string): LumaConversationSignals {
   const text = foldText(question).replace(/[?]+/g, " ").replace(/\s+/g, " ").trim();
   const contradiction = has(text, CONTRADICTION);
   const explain = !contradiction && has(text, EXPLAIN);
-  const correction = !contradiction && !explain && has(text, CORRECTION);
+  // "é amanhã" corrige; "e amanhã" continua (a dobra tira o acento, então olha a pergunta original).
+  const isCorrectionVerb = /^\s*é\s+(hoje|amanh|a |o |da |do |de )/i.test(question.trim());
+  const correction = !contradiction && !explain && (has(text, CORRECTION) || isCorrectionVerb);
   return {
     followUp: has(text, FOLLOW_UP),
     correction,

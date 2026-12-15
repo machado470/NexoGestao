@@ -1,7 +1,7 @@
 import IORedis from 'ioredis'
 import { ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { LUMA_USAGE_REDIS_CLIENT_OPTIONS, LumaUsageStore, LumaUsageUnavailableException, readLumaUsageConfig } from './luma-usage.store'
+import { LUMA_USAGE_REDIS_CLIENT_OPTIONS, LumaUsageStore, LumaUsageUnavailableException, lumaSessionDigest, readLumaUsageConfig } from './luma-usage.store'
 
 /**
  * Luma L1-C — livro de uso do MOTOR NATIVO em Redis real: duas réplicas da API, concorrência
@@ -131,6 +131,35 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     // BFF caiu sem encerrar: a pergunta expirou, a concorrência voltou.
     await expect(a.nativeBegin('org-secreta', 'outro-usuario', NOW)).resolves.toMatchObject({ granted: true })
     await expect(a.nativeReads('org-secreta', 'user-secreto', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+  })
+
+  it('L1-D1: contexto da conversa compartilhado entre réplicas, isolado por sessão, limpo e protegido contra resposta atrasada', async () => {
+    const [a, b] = [await replica({}), await replica({})]
+    const ref = { session: lumaSessionDigest('token-ctx'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const ctx = '{"v":1,"turns":[{"k":"answer","c":["agenda"],"i":[],"p":["hoje"],"t":1}]}'
+    const q1 = (await a.nativeBegin('org-ctx', 'user-a', NOW, ref)) as { granted: true; questionId: string; context: string | null }
+    expect(q1.context).toBeNull()
+    await expect(a.nativeFinish('org-ctx', 'user-a', q1.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: true })
+    const q2 = (await b.nativeBegin('org-ctx', 'user-a', NOW, ref)) as { granted: true; questionId: string; context: string | null }
+    expect(q2.context).toBe(ctx)
+    const other = (await b.nativeBegin('org-ctx', 'user-b', NOW, ref)) as { granted: true; questionId: string; context: string | null }
+    expect(other.context).toBeNull()
+    await b.nativeFinish('org-ctx', 'user-b', other.questionId, NOW)
+    // Limpa com a pergunta q2 em andamento: a resposta atrasada não recria o contexto.
+    await expect(a.clearConversation('org-ctx', 'user-a', ref, NOW)).resolves.toEqual({ cleared: true })
+    await expect(b.nativeFinish('org-ctx', 'user-a', q2.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: false })
+    const q3 = (await a.nativeBegin('org-ctx', 'user-a', NOW, ref)) as { granted: true; questionId: string; context: string | null }
+    expect(q3.context).toBeNull()
+    await a.nativeFinish('org-ctx', 'user-a', q3.questionId, NOW)
+    // Nenhum id em texto nas chaves; validade de até 15 minutos.
+    const keys = await admin.keys('*cx:*')
+    expect(keys.length).toBe(1)
+    expect(keys[0]).not.toMatch(/org-ctx|user-a|token/)
+    const ttl = await admin.pttl(keys[0])
+    expect(ttl).toBeGreaterThan(0)
+    expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000)
+    await expect(b.clearSession('org-ctx', 'user-a', ref.session, NOW)).resolves.toEqual({ cleared: true })
+    expect(await admin.keys('*cx:*')).toEqual([])
   })
 
   it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {

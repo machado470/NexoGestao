@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { createLumaRouter, lumaEntitlementsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
+import { createLumaRouter, lumaClearConversation, lumaEntitlementsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
 import { INTERNAL_AUTH_HEADER, resetInternalAuthSignerForTests } from "./_core/internalAuth";
 import { readLumaNativeConfig } from "./luma/native/config";
 
@@ -77,6 +77,8 @@ function mockApi(
     readsDenied?: boolean;
     envelope?: boolean;
     entitlements?: ReturnType<typeof entitlementsBody> | "error";
+    /** L1-D1: contexto devolvido pelo begin (com conversa). */
+    context?: string | null;
   } = {},
 ) {
   const seen: Array<{ token: string; path: string; method: string; body: string; internal?: string }> = [];
@@ -91,10 +93,13 @@ function mockApi(
       if (options.usageDown) return new Response(JSON.stringify({ message: "Controle de uso da Luma indisponível." }), { status: 503 });
       const reply = (body: unknown) => new Response(JSON.stringify(options.envelope ? { success: true, data: body } : body), { status: 200 });
       if (url.pathname.endsWith("/native/begin")) {
-        return reply(options.beginDenied ? { granted: false, reason: options.beginDenied } : { granted: true, questionId: QUESTION_ID });
+        if (options.beginDenied) return reply({ granted: false, reason: options.beginDenied });
+        const asked = JSON.parse(String(init?.body ?? "{}"));
+        return reply(asked.conversationId ? { granted: true, questionId: QUESTION_ID, context: options.context ?? null } : { granted: true, questionId: QUESTION_ID });
       }
       if (url.pathname.endsWith("/native/reads")) return reply(options.readsDenied ? { granted: false, reason: "organization_daily_reads" } : { granted: true });
       if (url.pathname.endsWith("/native/finish")) return reply({ finished: true });
+      if (url.pathname.endsWith("/native/context/clear")) return reply({ cleared: true });
       return new Response(JSON.stringify({ message: "Gone" }), { status: 410 });
     }
     if (url.pathname.endsWith("/commercial/entitlements")) {
@@ -119,6 +124,7 @@ function enabledRouter(log: (event: unknown) => void = () => undefined) {
     config: () => ({ ...readLumaNativeConfig({}), enabled: true }),
     reader: lumaReaderFor,
     usage: lumaNativeUsageFor,
+    clear: lumaClearConversation,
     entitlements: lumaEntitlementsFor,
     now: () => new Date("2026-12-14T15:00:00Z"),
     log,
@@ -325,5 +331,70 @@ describe("luma.ask (BFF, motor nativo)", () => {
       vi.unstubAllEnvs();
       resetInternalAuthSignerForTests();
     }
+  });
+});
+
+describe("luma (BFF) — L1-D1, memória de conversa", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const CONVERSATION = "3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f";
+  const NOW = new Date("2026-12-14T15:00:00Z").getTime();
+
+  it("sem conversa, nada muda em relação à L1-C: begin e finish sem contexto", async () => {
+    const seen = mockApi();
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+    const usage = seen.filter((s) => s.path.includes("/luma/usage/"));
+    expect(JSON.parse(usage[0].body)).toEqual({});
+    expect(JSON.parse(usage[usage.length - 1].body)).toEqual({ questionId: QUESTION_ID });
+  });
+
+  it("com conversa: begin pede o contexto e finish guarda só a estrutura (sem texto, valores ou papel), até 2 KB", async () => {
+    const seen = mockApi();
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Quanto recebi esta semana?", conversationId: CONVERSATION });
+    const usage = seen.filter((s) => s.path.includes("/luma/usage/"));
+    expect(JSON.parse(usage[0].body)).toEqual({ conversationId: CONVERSATION });
+    const finish = JSON.parse(usage[usage.length - 1].body);
+    expect(finish.conversationId).toBe(CONVERSATION);
+    expect(Buffer.byteLength(finish.context, "utf8")).toBeLessThanOrEqual(2048);
+    const stored = JSON.parse(finish.context);
+    expect(stored.turns[0]).toMatchObject({ k: "answer", c: ["recebimentos"] });
+    expect(finish.context).not.toMatch(/recebi esta|R\$|ADMIN|7777|token|org-a/);
+    for (const call of usage) expect(call.body).not.toMatch(/organization|userId|role/i);
+  });
+
+  it("continuação: com o contexto devolvido pela API, 'e amanhã?' consulta a agenda de amanhã", async () => {
+    const context = JSON.stringify({ v: 1, turns: [{ k: "answer", c: ["agenda"], i: [], p: ["hoje"], t: NOW - 60_000 }] });
+    const seen = mockApi({ context });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "e amanhã?", conversationId: CONVERSATION });
+    expect(answer.status).toBe("answered");
+    expect(answer.text).toContain("Agenda de amanhã");
+    expect(dataCalls(seen).some((s) => s.path.includes("/appointments"))).toBe(true);
+  });
+
+  it("contexto adulterado ou de consulta fora do papel é descartado: STAFF não herda recebimentos", async () => {
+    for (const context of ["{\"v\":1,\"turns\":[{\"k\":\"answer\",\"c\":[\"x\"],\"i\":[],\"p\":[],\"t\":1}]}", "não é json", JSON.stringify({ v: 1, turns: [{ k: "answer", c: ["recebimentos"], i: [], p: ["semana_atual"], t: NOW }] })]) {
+      const seen = mockApi({ context });
+      const answer = await enabledRouter().createCaller(ctx(session("token-staff", "org-a", "STAFF"))).ask({ question: "e essa semana?", conversationId: CONVERSATION });
+      expect(answer.sources).toEqual([]);
+      expect(dataCalls(seen).filter((s) => !s.path.includes("/organization-settings"))).toEqual([]);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("id de conversa inválido é recusado (BAD_REQUEST)", async () => {
+    mockApi();
+    const caller: any = enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN")));
+    await expect(caller.ask({ question: "Resumo", conversationId: "org-b" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(caller.clear({ conversationId: "../x" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("luma.clear: chama a API com o token da sessão e só o id da conversa; falha não quebra a tela", async () => {
+    const seen = mockApi();
+    await expect(enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).clear({ conversationId: CONVERSATION })).resolves.toEqual({ cleared: true });
+    const call = seen.find((s) => s.path.endsWith("/native/context/clear"));
+    expect(call?.token).toBe("token-a");
+    expect(JSON.parse(call!.body)).toEqual({ conversationId: CONVERSATION });
+    vi.restoreAllMocks();
+    mockApi({ usageDown: true });
+    await expect(enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).clear({ conversationId: CONVERSATION })).resolves.toEqual({ cleared: false });
   });
 });

@@ -15,10 +15,26 @@ import { initialLumaChatState, lumaChatReducer, lumaSuggestions, normalizeQuesti
  * ferramentas para o papel). Desligado, ou enquanto o status carrega ou falha, o card fica igual ao
  * aprovado ("Chat em preparação"). A conversa vive só na memória deste componente.
  */
+/** UUID v4 da conversa (sem dados do usuário). */
+export function newConversationId(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const b = new Uint8Array(16);
+  c.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 function LumaChat({ role }: { role: Role }) {
   const [state, dispatch] = useReducer(lumaChatReducer, initialLumaChatState);
   const [draft, setDraft] = useState("");
+  // L1-D1: id aleatório da conversa na tela. Recarregar a página ou "Limpar conversa" começa outra;
+  // o servidor só lembra a estrutura dos três últimos turnos desta conversa, por 15 minutos.
+  const [conversationId, setConversationId] = useState(newConversationId);
   const ask = trpc.luma.ask.useMutation();
+  const clear = trpc.luma.clear.useMutation();
   const entitlements = useCommercialEntitlements();
   const canOpenRoute = (route: string) => canVisitMobileRoute(role, route) && commercialRouteAccess(route, entitlements).kind === "allow";
 
@@ -28,7 +44,7 @@ function LumaChat({ role }: { role: Role }) {
     dispatch({ type: "ask", question });
     setDraft("");
     try {
-      dispatch({ type: "answer", answer: await ask.mutateAsync({ question }) });
+      dispatch({ type: "answer", answer: await ask.mutateAsync({ question, conversationId }) });
     } catch {
       dispatch({ type: "fail", question });
     }
@@ -43,7 +59,12 @@ function LumaChat({ role }: { role: Role }) {
       onDraftChange={setDraft}
       onAsk={(question) => void send(question)}
       onRetry={(question) => void send(question)}
-      onClear={() => dispatch({ type: "clear" })}
+      onClear={() => {
+        if (state.pending) return;
+        dispatch({ type: "clear" });
+        clear.mutate({ conversationId });
+        setConversationId(newConversationId());
+      }}
       canOpenRoute={canOpenRoute}
     />
   );

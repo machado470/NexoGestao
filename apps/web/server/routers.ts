@@ -20,7 +20,8 @@ import { expensesRouter } from "./routers/expenses";
 import { launchesRouter } from "./routers/launches";
 import { referralsRouter } from "./routers/referrals";
 import { aiRouter } from "./routers/ai";
-import { lumaRouter } from "./routers/luma";
+import { lumaClearSession, lumaRouter } from "./routers/luma";
+import { readLumaNativeConfig } from "./luma/native/config";
 import { billingRouter } from "./routers/billing";
 import { commercialCatalogAdminRouter } from "./routers/commercial-catalog-admin";
 import { analyticsRouter } from "./routers/analytics";
@@ -105,7 +106,19 @@ export const appRouter = router({
       }
     }),
 
-    logout: publicProcedure.mutation(({ ctx }) => {
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      // L1-D1: apaga as conversas da Luma desta sessão antes de sair. Melhor esforço, com prazo curto:
+      // falha (chat desligado, API fora) não impede a saída; o contexto expira sozinho em 15 minutos.
+      if (readLumaNativeConfig().enabled) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          lumaClearSession(ctx).catch(() => undefined),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, 1_500);
+          }),
+        ]);
+        if (timer) clearTimeout(timer);
+      }
       const cookieOptions = getSessionCookieOptions(ctx.req);
 
       for (const cookieName of SESSION_COOKIES) {
