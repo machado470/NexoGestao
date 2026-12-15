@@ -131,13 +131,24 @@ export function timeZoneOffsetMinutes(instant: Date, timeZone: string): number {
   return Math.round((asUtc - Math.floor(instant.getTime() / 1000) * 1000) / 60_000);
 }
 
-/** Instante UTC em que começa a data civil no fuso (respeita horário de verão). */
+/**
+ * Primeiro instante UTC da data civil no fuso (respeita horário de verão).
+ *
+ * Onde o relógio pula a meia-noite (00:00 → 01:00, como no Chile e no Brasil até 2019), a meia-noite
+ * não existe: o dia começa no primeiro instante válido, 01:00 (P2 do Codex na #1405). Os saltos de
+ * horário de verão caem em múltiplos de 15 minutos, então a busca em passos de 15 minutos é exata.
+ */
 export function zonedStartOfDay(date: string, timeZone: string): Date {
   const [y, m, d] = date.split("-").map(Number);
   const guess = Date.UTC(y, m - 1, d);
   let instant = guess - timeZoneOffsetMinutes(new Date(guess), timeZone) * 60_000;
   // Segunda passada: o deslocamento pode mudar entre o palpite e a meia-noite local.
   instant = guess - timeZoneOffsetMinutes(new Date(instant), timeZone) * 60_000;
+  const QUARTER = 15 * 60_000;
+  // Caiu no dia anterior (meia-noite inexistente): avança até o primeiro instante do dia pedido.
+  for (let k = 0; k < 12 && civilDate(new Date(instant), timeZone) < date; k += 1) instant += QUARTER;
+  // Caiu depois do começo do dia: recua enquanto o instante anterior ainda for do mesmo dia.
+  for (let k = 0; k < 12 && civilDate(new Date(instant - QUARTER), timeZone) === date; k += 1) instant -= QUARTER;
   return new Date(instant);
 }
 

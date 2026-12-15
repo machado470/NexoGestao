@@ -85,6 +85,13 @@ describe("expressões de tempo", () => {
     // Nova York: dia da mudança para o horário de verão tem 23 horas.
     expect(zonedDayRange("2026-03-08", "2026-03-08", "America/New_York")).toEqual({ from: "2026-03-08T05:00:00.000Z", to: "2026-03-09T03:59:59.999Z" });
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    // Meia-noite inexistente (relógio pula 00:00 → 01:00): o dia começa às 01:00 local (P2 do Codex na #1405).
+    expect(zonedDayRange("2027-09-05", "2027-09-05", "America/Santiago").from).toBe("2027-09-05T04:00:00.000Z");
+    expect(zonedDayRange("2027-09-04", "2027-09-04", "America/Santiago").to).toBe("2027-09-05T03:59:59.999Z");
+    expect(zonedDayRange("2018-11-04", "2018-11-04", "America/Sao_Paulo").from).toBe("2018-11-04T03:00:00.000Z");
+    // Volta do horário de verão à meia-noite (23:00 se repete): o dia seguinte começa uma vez só.
+    expect(zonedDayRange("2027-04-04", "2027-04-04", "America/Santiago").from).toBe("2027-04-04T04:00:00.000Z");
+    expect(zonedDayRange("2027-04-03", "2027-04-03", "America/Santiago").to).toBe("2027-04-04T03:59:59.999Z");
   });
 
   it("semana da agenda: de segunda a domingo", () => {

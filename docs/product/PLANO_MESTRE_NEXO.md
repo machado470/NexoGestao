@@ -1532,7 +1532,7 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 
 **Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
 
-**Revisão do Codex na #1405 (nove P2 em quatro rodadas, todos corrigidos com teste):**
+**Revisão do Codex na #1405 (dez P2 em cinco rodadas, todos corrigidos com teste):**
 1. Datas numéricas ("agenda de 20/12") viravam dois números soltos na normalização, e a Luma respondia a agenda de hoje. Agora a data é preservada e cai em "período sem fonte".
    - Léxico `1.0.1`: sem mudança de termos, só a normalização.
    - Avaliação repetida, com resultados idênticos nos dois splits.
@@ -1553,6 +1553,8 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 8. Dia da semana ("agenda na segunda-feira") e "fim de semana" caíam no padrão (hoje). Agora são reconhecidos como data específica, sem fonte na L1-C.
 9. Consulta excluída cujos indicadores também vêm por outra ("resumo sem ordens de serviço") ainda mostrava as O.S. no resumo. Agora os indicadores em comum saem do foco.
    - Léxico `1.1.1`; avaliação repetida, com resultados idênticos nos dois splits.
+10. Meia-noite inexistente (relógio pula de 00:00 para 01:00, como no Chile e no Brasil até 2019) fazia o dia começar uma hora antes. Agora o dia começa no primeiro instante válido.
+    - Testado com Santiago nas duas mudanças, São Paulo em 2018, Nova York e o salto de 30 minutos de Lord Howe.
 
 **Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.
 - Autorização da Timeline e do Risco de pessoas: P3 e P4 da §38. Correção: o `JwtAuthGuard` já recusa CONTRACTOR nessas rotas.
