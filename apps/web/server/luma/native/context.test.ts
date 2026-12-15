@@ -297,3 +297,20 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 4)", () => {
     expect(answer.sources).toEqual([]);
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 5)", () => {
+  it("consulta excluída na continuação não volta ('e esta semana, sem os recebimentos?')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda e recebimentos", ledger);
+    const { answer, trace } = await ask("e esta semana, sem os recebimentos?", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps.map((s) => s.capability.id)).toEqual(["agenda"]);
+    expect(answer.sources.some((s) => s.tool === "recebimentos")).toBe(false);
+  });
+
+  it("'período sem fonte' não vira origem de dados: explicação e contestação pedem a pergunta", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("agenda ontem", ledger)).trace.plan?.kind).toBe("unsupported_period");
+    expect((await ask("de onde veio esse número?", ledger, { now: NOW + 1_000 })).trace.contextMode).toBe("no_reference");
+    expect((await ask("isso está errado", ledger, { now: NOW + 2_000 })).trace.contextMode).toBe("no_reference");
+  });
+});

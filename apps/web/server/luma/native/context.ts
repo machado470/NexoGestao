@@ -270,6 +270,8 @@ export type LumaContextResolution =
   | { mode: "no_reference"; reason: "explain" | "contradiction" };
 
 const lastAnswered = (ctx: LumaConversationContext | null) => [...(ctx?.turns ?? [])].reverse().find((t) => t.k === "answer" || t.k === "unsupported_period" || t.k === "explain");
+/** Último turno que respondeu com fatos (ou a explicação de um). "Período sem fonte" não é origem de dados. */
+const lastFactual = (ctx: LumaConversationContext | null) => [...(ctx?.turns ?? [])].reverse().find((t) => t.k === "answer" || t.k === "explain");
 const last = (ctx: LumaConversationContext | null) => ctx?.turns[ctx.turns.length - 1] ?? null;
 
 const request = (id: LumaCapabilityId, indicators: LumaIndicatorId[], period: LumaPeriodKind | null, position: number): LumaCapabilityRequest => ({
@@ -309,14 +311,14 @@ export function resolveWithContext(
 
   // Só uma âncora própria ("agenda") faz da pergunta uma consulta nova; "valor", "número" não.
   const ownAnchor = interpretation.capabilities.some((c) => c.anchored);
+  const factual = lastFactual(context);
   if (signals.explain && !ownAnchor && !interpretation.outOfScope) {
-    if (prev && prev.k !== "explain" && prev.c.length) return { mode: "explain", turn: prev };
-    if (prev?.k === "explain") return { mode: "explain", turn: prev };
+    if (factual && factual.c.length) return { mode: "explain", turn: factual };
     return { mode: "no_reference", reason: "explain" };
   }
   if (signals.contradiction && !ownAnchor && !interpretation.outOfScope) {
-    if (prev && prev.c.length && (prev.k === "answer" || prev.k === "explain")) {
-      const caps = prev.c.map((id, n) => request(id, ownIndicators(id, prev.i), prev.p[n] ?? null, n));
+    if (factual && factual.c.length) {
+      const caps = factual.c.map((id, n) => request(id, ownIndicators(id, factual.i), factual.p[n] ?? null, n));
       return { mode: "contradiction", interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
     }
     return { mode: "no_reference", reason: "contradiction" };
@@ -398,8 +400,11 @@ export function resolveWithContext(
   } else if (hasPeriod) {
     // Só o período: as consultas anteriores (as que têm esse período; se nenhuma, todas, para avisar).
     // Períodos negados ("e não hoje?") ficam como exclusão, nunca como pedido (P2 do Codex na #1406).
-    const supporting = prev.c.filter((id) => wanted.every((k) => LUMA_CAPABILITY_BY_ID.get(id)?.periods.supported.includes(k)));
-    const targets = supporting.length ? supporting : prev.c;
+    // Consultas excluídas na própria pergunta ("sem os recebimentos") não voltam (P2 do Codex na #1406).
+    const remaining = prev.c.filter((id) => !interpretation.negatedCapabilities.includes(id));
+    if (!remaining.length) return { mode: "standalone", interpretation };
+    const supporting = remaining.filter((id) => wanted.every((k) => LUMA_CAPABILITY_BY_ID.get(id)?.periods.supported.includes(k)));
+    const targets = supporting.length ? supporting : remaining;
     caps = targets.map((id) => {
       const n = prev.c.indexOf(id);
       const periods = wanted.length ? wanted : prev.p[n] ? [prev.p[n]] : [];
