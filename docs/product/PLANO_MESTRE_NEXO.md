@@ -1698,6 +1698,14 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
 
 **Custo:** resolução pela conversa com p95 abaixo de 2 ms (teste); pergunta completa no avaliador com p95 de cerca de 3 ms. Uma leitura extra no Redis por pergunta (o contexto), sem leitura extra de dados.
 
+**Revisão do Codex na #1406 (três P2, todos corrigidos com teste):**
+1. Período explícito ao resolver qualificador pelo contexto. "e as atrasadas amanhã?" depois de recebimentos herdava a semana; agora vira "período sem fonte". Com dois períodos, a Luma pede esclarecimento.
+2. Consulta que falhou, deu limite ou foi bloqueada deixava de lado o contexto certo: virava assunto lembrado, e a explicação dava a ela uma origem. Agora só as consultas que responderam com fatos entram no contexto.
+3. Conversas limpas ocupavam vaga (até 8 por sessão), e qualquer atividade prolongava todas.
+   - Cada entrada guarda o seu instante e vence sozinha: contexto em 15 minutos; marca de limpeza depois da concessão, quando nenhuma pergunta daquele momento continua viva.
+   - Entradas vencidas saem antes de contar o limite.
+   - A leitura usa o relógio do Redis.
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.
