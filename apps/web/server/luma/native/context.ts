@@ -36,6 +36,8 @@ export type LumaContextTurn = {
   p: LumaPeriodKind[];
   /** Instante do turno (ms). */
   t: number;
+  /** Seleção efetiva de cada consulta (mesma ordem de `c`): consultas diferentes podem ter indicadores em comum. */
+  s?: LumaIndicatorId[][];
   /** Esclarecimento em aberto: consultas e períodos/indicadores entre os quais a Luma perguntou. */
   q?: {
     c: LumaCapabilityId[];
@@ -52,6 +54,9 @@ export type LumaContextTurn = {
     r?: LumaCapabilityId[];
     rp?: LumaPeriodKind[];
     ri?: LumaIndicatorId[];
+    /** Seleção e recortes sem fonte de cada consulta em espera (mesma ordem de `r`). */
+    rs?: LumaIndicatorId[][];
+    rf?: string[][];
   };
 };
 
@@ -90,6 +95,13 @@ export function parseContext(raw: unknown, now: number): LumaConversationContext
     const i = idList<LumaIndicatorId>(r.i, INDICATOR_IDS, 20);
     const p = Array.isArray(r.p) && r.p.length <= 5 && r.p.every((x) => typeof x === "string" && PERIOD_IDS.has(x)) ? (r.p as LumaPeriodKind[]) : null;
     if (!c || !i || !p || typeof r.t !== "number" || !Number.isFinite(r.t)) return null;
+    let sel: LumaIndicatorId[][] | undefined;
+    if (r.s !== undefined) {
+      if (!Array.isArray(r.s) || r.s.length !== c.length) return null;
+      const lists = r.s.map((x) => idList<LumaIndicatorId>(x, INDICATOR_IDS, 20));
+      if (lists.some((x) => !x)) return null;
+      sel = lists as LumaIndicatorId[][];
+    }
     let q: LumaContextTurn["q"];
     if (r.q !== undefined) {
       const qr = r.q as Record<string, unknown> | null;
@@ -106,15 +118,20 @@ export function parseContext(raw: unknown, now: number): LumaConversationContext
       const qrp = periodList(qr!.rp);
       const qri = qr!.ri === undefined ? [] : idList<LumaIndicatorId>(qr!.ri, INDICATOR_IDS, 20);
       if (!qw || !qx || !qu || qf === null || !qr2 || !qrp || !qri || qr2.length !== qrp.length) return null;
+      const listOf = <T extends string>(v: unknown, ok: (x: unknown) => T[] | null): T[][] | null =>
+        v === undefined ? [] : Array.isArray(v) && v.length === qr2.length && v.every((x) => ok(x)) ? v.map((x) => ok(x) as T[]) : null;
+      const qrs = listOf<LumaIndicatorId>(qr!.rs, (x) => idList<LumaIndicatorId>(x, INDICATOR_IDS, 20));
+      const qrf = listOf<string>(qr!.rf, (x) => (Array.isArray(x) && x.length <= 5 && x.every((y) => typeof y === "string" && LEXICON_PHRASES.has(y)) ? (x as string[]) : null));
+      if (!qrs || !qrf) return null;
       q = {
         c: qc, i: qi, p: qp,
         ...(qw.length ? { w: qw } : {}), ...(qx.length ? { x: qx } : {}), ...(qu.length && qf ? { u: qu, f: qf } : {}),
-        ...(qr2.length ? { r: qr2, rp: qrp, ri: qri } : {}),
+        ...(qr2.length ? { r: qr2, rp: qrp, ri: qri, ...(qrs.length ? { rs: qrs } : {}), ...(qrf.length ? { rf: qrf } : {}) } : {}),
       };
     }
     // Turno vencido (15 min) não vale, mesmo que o armazenamento ainda o tenha.
     if (now - r.t > LUMA_CONTEXT_TTL_MS || r.t - now > 60_000) continue;
-    turns.push({ k: r.k as LumaPlanKind, c, i, p, t: r.t, ...(q ? { q } : {}) });
+    turns.push({ k: r.k as LumaPlanKind, c, i, p, t: r.t, ...(sel ? { s: sel } : {}), ...(q ? { q } : {}) });
   }
   return turns.length ? { v: 1, turns } : null;
 }
@@ -151,6 +168,8 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
       c: plan.steps.map((s) => s.capability.id),
       // Seleção efetiva: com exclusões ("sem as concluídas"), lembra o que sobrou (P2 do Codex na #1406).
       i: [...new Set(plan.steps.flatMap((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))))],
+      // Por consulta: "resumo e ordens abertas" não restringe o resumo às abertas (P2 do Codex na #1406).
+      s: plan.steps.map((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))),
       p: plan.steps.map((s) => s.period),
       t: now,
     };
@@ -182,14 +201,22 @@ function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaCo
     // O período pedido fica como foi pedido: ao retomar, o plano recusa o que a fonte não tem.
     const rest = others.map((r) => {
       const spec = LUMA_CAPABILITY_BY_ID.get(r.id)!;
-      return { id: r.id, period: r.period ?? spec.periods.default, sel: selection(r, spec) };
+      return { id: r.id, period: r.period ?? spec.periods.default, sel: selection(r, spec), filters: r.unsupportedFilters.filter((f) => LEXICON_PHRASES.has(f)) };
     });
     return {
       c: [cap.id],
       i: selection(focusReq, cap),
       p: clarify?.reason === "multiple_periods" ? clarify.periods : [],
       ...(focusReq.excludedPeriods.length ? { x: focusReq.excludedPeriods } : {}),
-      ...(rest.length ? { r: rest.map((x) => x.id), rp: rest.map((x) => x.period), ri: [...new Set(rest.flatMap((x) => x.sel))] } : {}),
+      ...(rest.length
+        ? {
+            r: rest.map((x) => x.id),
+            rp: rest.map((x) => x.period),
+            ri: [...new Set(rest.flatMap((x) => x.sel))],
+            rs: rest.map((x) => x.sel),
+            ...(rest.some((x) => x.filters.length) ? { rf: rest.map((x) => x.filters) } : {}),
+          }
+        : {}),
     };
   }
   const offered = new Set<string>(plan.offered.map((c) => c.id));
@@ -319,6 +346,9 @@ const request = (id: LumaCapabilityId, indicators: LumaIndicatorId[], period: Lu
   anchored: false,
 });
 
+/** Seleção lembrada da n-ésima consulta do turno (por consulta quando guardada; senão, a lista comum). */
+const selectionOf = (turn: LumaContextTurn, n: number): LumaIndicatorId[] => turn.s?.[n] ?? ownIndicators(turn.c[n], turn.i);
+
 const ownIndicators = (cap: LumaCapabilityId, ids: readonly LumaIndicatorId[]) => {
   const spec = LUMA_CAPABILITY_BY_ID.get(cap);
   return ids.filter((i) => spec?.indicators.some((x) => x.id === i));
@@ -349,7 +379,7 @@ export function resolveWithContext(
   }
   if (signals.contradiction && !ownAnchor && !interpretation.outOfScope) {
     if (factual && factual.c.length) {
-      const caps = factual.c.map((id, n) => request(id, ownIndicators(id, factual.i), factual.p[n] ?? null, n));
+      const caps = factual.c.map((id, n) => request(id, selectionOf(factual, n), factual.p[n] ?? null, n));
       return { mode: "contradiction", interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
     }
     return { mode: "no_reference", reason: "contradiction" };
@@ -364,7 +394,11 @@ export function resolveWithContext(
     // Só o período: escolhe entre os períodos perguntados (ou qualquer período da consulta em aberto).
     if (!anchoredCaps.length && q.c.length === 1 && interpretation.periodsWanted.length === 1 && !caps.some((c) => c.indicators.length)) {
       const period = interpretation.periodsWanted[0];
-      const resumed = (q.r ?? []).map((id, n) => request(id, ownIndicators(id, q.ri ?? []), q.rp?.[n] ?? null, n + 1));
+      // Recortes sem fonte das consultas em espera continuam avisados (P2 do Codex na #1406).
+      const resumed = (q.r ?? []).map((id, n) => ({
+        ...request(id, q.rs?.[n] ?? ownIndicators(id, q.ri ?? []), q.rp?.[n] ?? null, n + 1),
+        unsupportedFilters: q.rf?.[n] ?? [],
+      }));
       const main = { ...request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), excludedPeriods: q.x ?? [] };
       return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [main, ...resumed], ambiguous: [], vague: false } };
     }
@@ -442,7 +476,7 @@ export function resolveWithContext(
     caps = targets.map((id) => {
       const n = prev.c.indexOf(id);
       const periods = wanted.length ? wanted : prev.p[n] ? [prev.p[n]] : [];
-      return { ...request(id, ownIndicators(id, prev.i), null, n), periods, period: periods.length ? periods[periods.length - 1] : null, excludedPeriods: excluded };
+      return { ...request(id, selectionOf(prev, n), null, n), periods, period: periods.length ? periods[periods.length - 1] : null, excludedPeriods: excluded };
     });
   } else {
     return { mode: "standalone", interpretation };
@@ -465,7 +499,7 @@ export function explainText(turn: LumaContextTurn): string {
     const cap = LUMA_CAPABILITY_BY_ID.get(id);
     if (!cap) return null;
     const period = turn.p[n] ? PERIOD_WORDS[turn.p[n]] : null;
-    const focus = ownIndicators(id, turn.i).map((i) => cap.indicators.find((x) => x.id === i)?.label.toLowerCase()).filter(Boolean);
+    const focus = selectionOf(turn, n).map((i) => cap.indicators.find((x) => x.id === i)?.label.toLowerCase()).filter(Boolean);
     return `• ${cap.title}: ${focus.length ? `${focus.join(", ")}, ` : ""}${period ? `${period}, ` : ""}lidos na fonte oficial do app (tela ${cap.screenRoute}), com o seu acesso e no momento da pergunta.`;
   });
   return [

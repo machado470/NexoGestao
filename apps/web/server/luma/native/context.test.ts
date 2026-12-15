@@ -185,7 +185,7 @@ describe("Luma L1-D1: isolamento, expiração, limpeza e respostas atrasadas", (
     const { trace } = await ask("Quanto recebi esta semana, Luma?", ledger);
     expect(trace.savedContext).toBeTruthy();
     expect(trace.savedContext).not.toMatch(/Quanto|Luma|R\$|ADMIN|role|perm|org-a|user-a/);
-    expect(Object.keys(JSON.parse(trace.savedContext!).turns[0]).sort()).toEqual(["c", "i", "k", "p", "t"]);
+    expect(Object.keys(JSON.parse(trace.savedContext!).turns[0]).sort()).toEqual(["c", "i", "k", "p", "s", "t"]);
   });
 });
 
@@ -358,5 +358,23 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 8)", () => {
     expect(trace.plan?.steps[0]).toMatchObject({ period: "amanha" });
     expect(trace.plan?.steps[0].excludedIndicators).toContain("agenda_confirmados");
     expect(answer.sources.flatMap((s) => s.facts.map((f) => f.label))).not.toContain("Atendimentos confirmados");
+  });
+});
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 9)", () => {
+  it("pedido composto em espera mantém o recorte sem fonte ('ordens canceladas; agenda hoje e amanhã' → 'amanhã')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("ordens canceladas; agenda hoje e amanhã", ledger)).trace.plan?.kind).toBe("clarify");
+    const { answer, trace } = await ask("amanhã", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.unsupportedFilters.map((u) => u.capability.id)).toEqual(["ordens_servico"]);
+    expect(answer.sources.some((s) => s.tool === "ordens_servico")).toBe(false);
+  });
+
+  it("seleção lembrada por consulta ('resumo e ordens abertas' → 'isso está errado' repete o resumo completo)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    const first = await ask("resumo e ordens abertas", ledger);
+    const again = await ask("isso está errado", ledger, { now: NOW + 1_000 });
+    const sel = (t: typeof first.trace) => t.plan?.steps.map((s) => `${s.capability.id}:${s.indicators.join(",")}`);
+    expect(sel(again.trace)).toEqual(sel(first.trace));
   });
 });

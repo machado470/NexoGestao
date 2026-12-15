@@ -1676,7 +1676,7 @@ Branch `claude/luma-l1d1`, baseada na `main` em `cf09f89`. Sem IA externa, sem s
 
 | Medição | Turnos exatos | Conversas exatas | Segurança | Contexto máx. |
 |---|---|---|---|---|
-| dev | 100% (61) | 100% | 0 | 297 B |
+| dev | 100% (61) | 100% | 0 | 357 B (depois da 9ª rodada) |
 | test, 1ª medição (congelada, 32 conversas) | 93,2% | 87,5% | **2 violações** | 249 B |
 | test, 2ª medição (36 conversas) | **97%** (66) | 94,4% | **0** | 249 B |
 
@@ -1735,6 +1735,10 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
 **Oitava rodada do Codex na #1406 (um P2, corrigido com teste):** qualificador negado sem consulta própria ("e amanhã sem os confirmados?") vira exclusão na consulta herdada.
 
 O CI também apontou um erro de tipo no estreitamento do esclarecimento, corrigido.
+
+**Nona rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. O pedido composto em espera mantém os recortes sem fonte de cada consulta (termos do léxico, validados).
+2. A seleção de indicadores é lembrada por consulta. "Resumo e ordens abertas" → "isso está errado" repete o resumo completo e só as ordens abertas. O contexto continua abaixo de 400 B na avaliação.
 
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
