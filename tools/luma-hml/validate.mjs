@@ -52,7 +52,7 @@ async function waitSignal(step, timeoutMin = 90) {
       if (seen.has(c.id) || !String(c.body).startsWith("LUMA-HML ")) continue;
       seen.add(c.id);
       try {
-        const { epk, nonce, box } = JSON.parse(Buffer.from(c.body.slice(9).trim(), "base64").toString());
+        const { epk, nonce, box } = JSON.parse(Buffer.from(c.body.slice(9).trim().split(/\s+/)[0], "base64").toString());
         const opened = nacl.box.open(Buffer.from(box, "base64"), Buffer.from(nonce, "base64"), Buffer.from(epk, "base64"), kp.secretKey);
         if (!opened) {
           console.log("signal not for this key");
