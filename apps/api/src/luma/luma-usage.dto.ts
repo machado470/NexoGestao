@@ -1,4 +1,4 @@
-import { IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
+import { IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
 
 /** Reserva do teto de tokens de uma chamada. O limite superior fino vem de LUMA_MAX_TOKENS_PER_CALL. */
 export class LumaReserveTokensDto {
@@ -46,10 +46,38 @@ export class LumaNativeReadsDto {
   count!: number
 }
 
-/** L1-C — fim da pergunta do motor nativo. */
+/** L1-C — fim da pergunta do motor nativo. L1-D1: pode guardar o contexto da conversa. */
 export class LumaNativeFinishDto {
   @IsString()
   @MaxLength(100)
   @Matches(/^\d{4}-\d{2}-\d{2}\.[0-9a-f-]{36}$/)
   questionId!: string
+
+  /** Id aleatório da conversa na tela (UUID). Sem ele, nada é guardado. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  conversationId?: string
+
+  /** Contexto opaco do BFF: só ASCII imprimível, até 2 KB (estrutura, sem texto nem valores). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @Matches(/^[\x20-\x7e]{1,2048}$/)
+  context?: string
+}
+
+/** L1-D1 — início da pergunta, com a conversa cujo contexto o BFF quer ler. */
+export class LumaNativeBeginDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  conversationId?: string
+}
+
+/** L1-D1 — "Limpar conversa". */
+export class LumaContextClearDto {
+  @IsString()
+  @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  conversationId!: string
 }

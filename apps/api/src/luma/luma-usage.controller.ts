@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, GoneException, HttpCode, Post, UseGuards } from '@nestjs/common'
+import { BadRequestException, Body, Controller, ForbiddenException, GoneException, HttpCode, Post, Req, UseGuards } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
@@ -7,9 +7,9 @@ import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { MINUTE_MS } from '../common/throttling/throttling'
-import { LumaUsageStore } from './luma-usage.store'
+import { LumaUsageStore, lumaSessionDigest, type LumaConversationRef } from './luma-usage.store'
 import { LumaInternalCallGuard } from './luma-internal-call.guard'
-import { LumaNativeFinishDto, LumaNativeReadsDto, LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
+import { LumaContextClearDto, LumaNativeBeginDto, LumaNativeFinishDto, LumaNativeReadsDto, LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
 
 type SessionUser = { userId?: string; sub?: string; id?: string } | null
 
@@ -22,6 +22,21 @@ export const LUMA_TOKEN_ROUTES_ENABLED = false
 export const LUMA_TOKEN_ROUTES_DISABLED_MESSAGE = 'Rotas de tokens da Luma desativadas: a Luma usa o motor nativo, sem provedor de IA.'
 
 const sessionUserId = (user: SessionUser) => user?.userId ?? user?.sub ?? user?.id
+
+type RequestWithHeaders = { headers?: Record<string, string | string[] | undefined> } | undefined
+
+/** L1-D1: sessão = hash do token da requisição (o mesmo que a guarda de JWT validou). */
+export function sessionOf(req: RequestWithHeaders): string | null {
+  const raw = req?.headers?.authorization
+  const header = Array.isArray(raw) ? raw[0] : raw
+  const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header.trim()) : null
+  return match ? lumaSessionDigest(match[1]) : null
+}
+
+const conversationOf = (req: RequestWithHeaders, conversationId: unknown): LumaConversationRef | null => {
+  const session = sessionOf(req)
+  return session && typeof conversationId === 'string' ? { session, conversationId } : null
+}
 
 /**
  * Livro de uso da Luma (Plano Mestre §15, L1-B). Só o BFF chama estas rotas, com a sessão do
@@ -93,9 +108,11 @@ export class LumaUsageController {
   @HttpCode(200)
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
-  nativeBegin(@Org() orgId: string | null, @User() user: SessionUser) {
+  nativeBegin(@Org() orgId: string | null, @User() user: SessionUser, @Body() body?: LumaNativeBeginDto, @Req() req?: RequestWithHeaders) {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
+    // L1-D1: com conversa, devolve também o contexto guardado (ou null).
+    if (body?.conversationId !== undefined) return this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
     return this.store.nativeBegin(orgId, userId)
   }
 
@@ -119,10 +136,38 @@ export class LumaUsageController {
   @HttpCode(200)
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
-  nativeFinish(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaNativeFinishDto) {
+  nativeFinish(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaNativeFinishDto, @Req() req?: RequestWithHeaders) {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
     if (typeof body?.questionId !== 'string') throw new BadRequestException('Pergunta inválida')
+    if (typeof body.context === 'string') {
+      return this.store.nativeFinish(orgId, userId, body.questionId, new Date(), { conversation: conversationOf(req, body.conversationId), context: body.context })
+    }
     return this.store.nativeFinish(orgId, userId, body.questionId)
+  }
+
+  /** L1-D1 — "Limpar conversa": apaga o contexto e barra respostas atrasadas dessa conversa. */
+  @Post('native/context/clear')
+  @HttpCode(200)
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
+  clearConversation(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaContextClearDto, @Req() req?: RequestWithHeaders) {
+    const userId = sessionUserId(user)
+    if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
+    const conversation = conversationOf(req, body?.conversationId)
+    if (!conversation) throw new BadRequestException('Conversa inválida')
+    return this.store.clearConversation(orgId, userId, conversation)
+  }
+
+  /** L1-D1 — saída do app: apaga as conversas da sessão. */
+  @Post('native/context/clear-session')
+  @HttpCode(200)
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  @Throttle({ default: { limit: 30, ttl: MINUTE_MS } })
+  clearSession(@Org() orgId: string | null, @User() user: SessionUser, @Req() req?: RequestWithHeaders) {
+    const userId = sessionUserId(user)
+    const session = sessionOf(req)
+    if (!orgId || !userId || !session) throw new ForbiddenException('Sessão sem organização')
+    return this.store.clearSession(orgId, userId, session)
   }
 }

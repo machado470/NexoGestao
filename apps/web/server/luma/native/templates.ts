@@ -126,6 +126,12 @@ export function nonDataText(plan: LumaPlan, ambiguous: Array<{ phrase: string; c
         const names = plan.offered.filter((c) => amb.candidates.includes(c.id)).map((c) => c.title.toLowerCase());
         return `"${amb.phrase}" pode se referir a ${names.join(" ou ")}. Qual delas você quer ver?`;
       }
+      // L1-D1: qualificador que sozinho não basta ("vencidos"): confirma antes de ler.
+      const single = ambiguous.find((a) => a.candidates.length === 1 && visible.includes(a.candidates[0]));
+      if (single) {
+        const name = plan.offered.find((c) => c.id === single.candidates[0])?.title.toLowerCase();
+        return `"${single.phrase}" sozinho pode ser mais de uma coisa. É sobre ${name}? Se for, diga por exemplo "as cobranças".`;
+      }
       return `Pode detalhar o que você quer saber? ${offerText(plan)}`;
     }
     case "out_of_scope":

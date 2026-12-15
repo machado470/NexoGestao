@@ -26,7 +26,8 @@ export type LumaPlanStep = {
   revenueTerm: boolean;
 };
 
-export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting";
+/** `explain` (L1-D1): explica a origem da resposta anterior, sem ler dados. */
+export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting" | "explain";
 
 export type LumaPlan = {
   kind: LumaPlanKind;

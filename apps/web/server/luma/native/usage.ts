@@ -18,13 +18,23 @@ export type LumaBeginDenial = "user_daily_limit" | "organization_daily_limit" | 
 export type LumaReadsDenial = "question_reads" | "organization_daily_reads" | "question_invalid";
 
 export type LumaNativeUsage = {
-  /** Conta a pergunta e abre a concessão de concorrência. Erro = livro fora do ar (falha fechada). */
-  begin(): Promise<{ ok: true; questionId: string } | { ok: false; reason: LumaBeginDenial }>;
+  /**
+   * Conta a pergunta e abre a concessão de concorrência. Erro = livro fora do ar (falha fechada).
+   * L1-D1: devolve também o contexto guardado da conversa (texto opaco ou null).
+   */
+  begin(): Promise<{ ok: true; questionId: string; context?: string | null } | { ok: false; reason: LumaBeginDenial }>;
   /** Reserva leituras da pergunta, antes de ler. */
   reads(questionId: string, count: number): Promise<{ ok: true } | { ok: false; reason: LumaReadsDenial }>;
-  /** Encerra a pergunta e libera a concorrência. Falha aqui não muda a resposta (a concessão expira). */
-  finish(questionId: string): Promise<void>;
+  /**
+   * Encerra a pergunta e libera a concorrência. Falha aqui não muda a resposta (a concessão expira).
+   * L1-D1: `context` guarda o novo contexto, só se a pergunta ainda estava viva e a conversa não foi limpa.
+   */
+  finish(questionId: string, context?: string): Promise<void>;
 };
+
+/** L1-D1 — validade do contexto e limite de conversas por sessão (iguais aos da API). */
+export const LUMA_CONTEXT_STORE_TTL_MS = 15 * 60 * 1000;
+export const LUMA_CONTEXT_STORE_MAX_CONVERSATIONS = 8;
 
 export type LumaNativeLimits = {
   maxQuestionsPerUserPerDay: number;
@@ -51,11 +61,25 @@ export class MemoryLumaNativeUsage {
   private orgInflight = new Map<string, Map<string, number>>();
   private tickets = new Map<string, { owner: string; reads: number; until: number }>();
   private sequence = 0;
+  /** L1-D1: contextos por sessão (empresa|usuário|sessão) → conversa → contexto ("!" = limpa). */
+  private contexts = new Map<string, { fields: Map<string, string>; expiresAt: number }>();
 
   constructor(private readonly limits: LumaNativeLimits = LUMA_NATIVE_DEFAULT_LIMITS, private readonly now: () => Date = () => new Date()) {}
 
-  for(organizationKey: string, userKey: string): LumaNativeUsage {
+  /** Mesmo livro, com a conversa (sessão + id da conversa) cujo contexto é lido e guardado. */
+  for(organizationKey: string, userKey: string, conversation?: { session: string; conversationId: string }): LumaNativeUsage {
     const owner = `${organizationKey}|${userKey}`;
+    const contextKey = conversation ? `${owner}|${conversation.session}` : null;
+    const contexts = () => {
+      if (!contextKey) return null;
+      const t = this.now().getTime();
+      let entry = this.contexts.get(contextKey);
+      if (!entry || entry.expiresAt <= t) {
+        entry = { fields: new Map(), expiresAt: t + LUMA_CONTEXT_STORE_TTL_MS };
+        this.contexts.set(contextKey, entry);
+      }
+      return entry;
+    };
     return {
       begin: async () => {
         const t = this.now().getTime();
@@ -76,7 +100,9 @@ export class MemoryLumaNativeUsage {
         inflight.set(questionId, t + this.limits.leaseMs);
         this.orgInflight.set(organizationKey, inflight);
         this.tickets.set(questionId, { owner, reads: 0, until: t + this.limits.leaseMs });
-        return { ok: true, questionId };
+        if (!conversation) return { ok: true, questionId };
+        const stored = contexts()?.fields.get(conversation.conversationId) ?? null;
+        return { ok: true, questionId, context: stored && stored !== "!" ? stored : null };
       },
       reads: async (questionId, count) => {
         const ticket = this.tickets.get(questionId);
@@ -88,14 +114,38 @@ export class MemoryLumaNativeUsage {
         ticket.reads += count;
         return { ok: true };
       },
-      finish: async (questionId) => {
+      finish: async (questionId, context) => {
         const lock = this.userLocks.get(owner);
         if (lock?.questionId === questionId) this.userLocks.delete(owner);
         this.orgInflight.get(organizationKey)?.delete(questionId);
         const ticket = this.tickets.get(questionId);
+        const live = ticket?.owner === owner && ticket.until > this.now().getTime();
         if (ticket?.owner === owner) this.tickets.delete(questionId);
+        if (context === undefined || !conversation || !live) return;
+        const entry = contexts();
+        if (!entry || Buffer.byteLength(context, "utf8") > 2048) return;
+        const current = entry.fields.get(conversation.conversationId);
+        if (current === "!") return;
+        if (current === undefined && entry.fields.size >= LUMA_CONTEXT_STORE_MAX_CONVERSATIONS) return;
+        entry.fields.set(conversation.conversationId, context);
+        entry.expiresAt = this.now().getTime() + LUMA_CONTEXT_STORE_TTL_MS;
       },
     };
+  }
+
+  /** "Limpar conversa" (marca "!": respostas atrasadas não recriam o contexto). */
+  clearConversation(organizationKey: string, userKey: string, conversation: { session: string; conversationId: string }): void {
+    const key = `${organizationKey}|${userKey}|${conversation.session}`;
+    const t = this.now().getTime();
+    const entry = this.contexts.get(key) && (this.contexts.get(key)?.expiresAt ?? 0) > t ? this.contexts.get(key)! : { fields: new Map<string, string>(), expiresAt: 0 };
+    entry.fields.set(conversation.conversationId, "!");
+    entry.expiresAt = t + LUMA_CONTEXT_STORE_TTL_MS;
+    this.contexts.set(key, entry);
+  }
+
+  /** Saída do app: apaga as conversas da sessão. */
+  clearSession(organizationKey: string, userKey: string, session: string): void {
+    this.contexts.delete(`${organizationKey}|${userKey}|${session}`);
   }
 
   readsToday(organizationKey: string): number {

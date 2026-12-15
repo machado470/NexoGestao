@@ -88,7 +88,7 @@ export class LumaUsageUnavailableException extends ServiceUnavailableException {
 
 export type QuestionReservation = { granted: true; questionId: string } | { granted: false; reason: 'user_daily_limit' }
 export type NativeBegin =
-  | { granted: true; questionId: string }
+  | { granted: true; questionId: string; context?: string | null }
   | { granted: false; reason: 'user_daily_limit' | 'organization_daily_limit' | 'busy_user' | 'busy_organization' }
 export type NativeReads = { granted: true } | { granted: false; reason: 'question_reads' | 'organization_daily_reads' | 'question_invalid' }
 export type TokenReservation =
@@ -220,6 +220,71 @@ redis.call('DEL', KEYS[3])
 return {1, released}
 `
 
+/**
+ * L1-D1 — fim da pergunta que também guarda o contexto da conversa, atômico.
+ * KEYS: [1] trava, [2] ZSET da empresa, [3] bilhete, [4] contextos da sessão (HASH: conversa → valor).
+ * ARGV: [1] pergunta, [2] conversa, [3] contexto, [4] validade (ms), [5] máximo de conversas vivas,
+ *       [6] concessão (ms).
+ * Valores: "c<ms>|<contexto>" (contexto) ou "x<ms>" (conversa limpa). Cada entrada vence sozinha:
+ * contexto em 15 min desde a sua gravação; marca de limpeza depois da concessão (nenhuma pergunta
+ * daquele momento continua viva). Entradas vencidas são removidas antes de contar o limite.
+ * Só guarda se o bilhete ainda existia (pergunta viva, do mesmo usuário) e se a conversa não foi limpa
+ * desde então: resposta atrasada não recria contexto apagado. Retorna {liberada, guardado}.
+ */
+const NATIVE_FINISH_SAVE_SCRIPT = `
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local released = 0
+if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]); released = 1 end
+redis.call('ZREM', KEYS[2], ARGV[1])
+local live = redis.call('EXISTS', KEYS[3])
+redis.call('DEL', KEYS[3])
+if live == 0 then return {released, 0} end
+local current = redis.call('HGET', KEYS[4], ARGV[2])
+if current and string.sub(current, 1, 1) == 'x' then
+  local ts = tonumber(string.sub(current, 2)) or 0
+  if now - ts <= tonumber(ARGV[6]) then return {released, 0} end
+end
+local all = redis.call('HGETALL', KEYS[4])
+local count = 0
+for i = 1, #all, 2 do
+  local field, value = all[i], all[i + 1]
+  local kind = string.sub(value, 1, 1)
+  local ts = tonumber(string.match(value, '^.(%d+)')) or 0
+  if kind == 'x' then
+    if now - ts > tonumber(ARGV[6]) then redis.call('HDEL', KEYS[4], field) end
+  elseif now - ts > tonumber(ARGV[4]) then
+    redis.call('HDEL', KEYS[4], field)
+  elseif field ~= ARGV[2] then
+    count = count + 1
+  end
+end
+if count >= tonumber(ARGV[5]) then return {released, 0} end
+redis.call('HSET', KEYS[4], ARGV[2], 'c' .. now .. '|' .. ARGV[3])
+redis.call('PEXPIRE', KEYS[4], ARGV[4])
+return {released, 1}
+`
+
+/** L1-D1 — "Limpar conversa": marca a conversa como limpa ("x<ms>"), o que também barra respostas atrasadas. */
+const CONTEXT_CLEAR_SCRIPT = `
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('HSET', KEYS[1], ARGV[1], 'x' .. now)
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return {1, 1}
+`
+
+/** L1-D1 — leitura do contexto: só um contexto gravado há menos de 15 minutos (relógio do Redis). */
+const CONTEXT_READ_SCRIPT = `
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local value = redis.call('HGET', KEYS[1], ARGV[1])
+if not value or string.sub(value, 1, 1) ~= 'c' then return false end
+local ts, body = string.match(value, '^c(%d+)|(.*)$')
+if not ts or now - tonumber(ts) > tonumber(ARGV[2]) then return false end
+return body
+`
+
 export const LUMA_USAGE_REDIS_CLIENT_OPTIONS = { ...THROTTLE_REDIS_CLIENT_OPTIONS, connectionName: 'nexogestao-luma-usage' } as const
 
 type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'quit' | 'disconnect' | 'on' | 'once' | 'removeListener'> & {
@@ -235,7 +300,32 @@ type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'q
   ) => Promise<unknown>
   lumaNativeReads?: (ticket: string, orgReads: string, count: number, perQuestion: number, perOrgDay: number, dayTtlMs: number) => Promise<unknown>
   lumaNativeFinish?: (lock: string, inflight: string, ticket: string, questionId: string) => Promise<unknown>
+  lumaNativeFinishSave?: (lock: string, inflight: string, ticket: string, contexts: string, questionId: string, conversationId: string, context: string, ttlMs: number, maxConversations: number, leaseMs: number) => Promise<unknown>
+  lumaContextClear?: (contexts: string, conversationId: string, ttlMs: number) => Promise<unknown>
+  lumaContextRead?: (contexts: string, conversationId: string, ttlMs: number) => Promise<unknown>
+  del?: (key: string) => Promise<number>
 }
+
+/**
+ * L1-D1 — memória de conversa da Luma. A API guarda só um texto opaco do BFF (estrutura dos três
+ * últimos turnos, sem pergunta, resposta, valores ou permissões), por empresa, usuário, sessão (hash
+ * do token) e conversa (id aleatório da tela). Expira 15 minutos depois da última pergunta.
+ */
+export const LUMA_CONTEXT_TTL_MS = 15 * 60 * 1000
+export const LUMA_CONTEXT_MAX_BYTES = 2048
+export const LUMA_CONTEXT_MAX_CONVERSATIONS = 8
+export const LUMA_CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** Só ASCII imprimível (o BFF serializa ids do catálogo); nada além disso é aceito. */
+export const LUMA_CONTEXT_VALUE = /^[\x20-\x7e]{1,2048}$/
+const SESSION_DIGEST = /^[0-9a-f]{32}$/
+
+export type LumaConversationRef = { session: string; conversationId: string }
+
+/** Sessão = hash do token da sessão (o token nunca é guardado). */
+export const lumaSessionDigest = (token: string) => createHash('sha256').update(`luma-session:${token}`).digest('hex').slice(0, 32)
+
+const validConversation = (ref: LumaConversationRef | null | undefined): ref is LumaConversationRef =>
+  Boolean(ref && SESSION_DIGEST.test(ref.session) && LUMA_CONVERSATION_ID.test(ref.conversationId))
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32)
 const RESERVATION_ID = /^(\d{4}-\d{2})\.([0-9a-f-]{36})$/
@@ -257,6 +347,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   private readonly locks = new Map<string, { questionId: string; expiresAt: number }>()
   private readonly inflight = new Map<string, Map<string, number>>()
   private readonly nativeTickets = new Map<string, { reads: number; expiresAt: number }>()
+  /** Modo memória: sessão → conversa → { tipo, instante, contexto }. */
+  private readonly contexts = new Map<string, Map<string, { kind: 'c' | 'x'; at: number; value: string }>>()
   private initialization?: Promise<void>
   private destroyed = false
   private connectTimeoutMs: number
@@ -272,6 +364,9 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       this.client.defineCommand('lumaNativeBegin', { numberOfKeys: 5, lua: NATIVE_BEGIN_SCRIPT })
       this.client.defineCommand('lumaNativeReads', { numberOfKeys: 2, lua: NATIVE_READS_SCRIPT })
       this.client.defineCommand('lumaNativeFinish', { numberOfKeys: 3, lua: NATIVE_FINISH_SCRIPT })
+      this.client.defineCommand('lumaNativeFinishSave', { numberOfKeys: 4, lua: NATIVE_FINISH_SAVE_SCRIPT })
+      this.client.defineCommand('lumaContextClear', { numberOfKeys: 1, lua: CONTEXT_CLEAR_SCRIPT })
+      this.client.defineCommand('lumaContextRead', { numberOfKeys: 1, lua: CONTEXT_READ_SCRIPT })
       this.client.on('error', () => undefined)
     }
   }
@@ -339,6 +434,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       inflight: `${this.config.keyPrefix}if:{${org}}`,
       nativeTicket: (questionId: string) => `${this.config.keyPrefix}nt:{${org}}:${user}:${questionId}`,
       orgReads: `${this.config.keyPrefix}rd:{${org}}:${day}`,
+      /** L1-D1: contextos de conversa da sessão (HASH conversa → contexto). */
+      contexts: (session: string) => `${this.config.keyPrefix}cx:{${org}}:${user}:${session}`,
     }
   }
 
@@ -415,7 +512,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
    * de concorrência (uma por usuário, `maxConcurrentPerOrganization` por empresa). Atômico no Redis;
    * a concessão expira sozinha (`questionLeaseMs`) se o BFF não encerrar a pergunta.
    */
-  async nativeBegin(orgId: string, userId: string, now = new Date()): Promise<NativeBegin> {
+  async nativeBegin(orgId: string, userId: string, now = new Date(), conversation?: LumaConversationRef | null): Promise<NativeBegin> {
     this.assertAvailable()
     const keys = this.keys(orgId, userId, now)
     const questionId = `${now.toISOString().slice(0, 10)}.${randomUUID()}`
@@ -426,7 +523,10 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
           c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
         ))))[0]
       : this.memoryNativeBegin(keys, questionId, now)
-    if (code === 1) return { granted: true, questionId }
+    if (code === 1) {
+      if (conversation === undefined) return { granted: true, questionId }
+      return { granted: true, questionId, context: await this.readContext(keys, conversation, now) }
+    }
     if (code === -3) return { granted: false, reason: 'busy_user' }
     if (code === -4) return { granted: false, reason: 'busy_organization' }
     if (code === -1) return { granted: false, reason: 'organization_daily_limit' }
@@ -449,15 +549,99 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   }
 
   /** L1-C — encerra a pergunta e libera a concorrência. Pergunta de outro usuário ou já encerrada: nada muda. */
-  async nativeFinish(orgId: string, userId: string, questionId: string, now = new Date()): Promise<{ finished: boolean }> {
+  async nativeFinish(
+    orgId: string, userId: string, questionId: string, now = new Date(),
+    save?: { conversation: LumaConversationRef | null; context: string } | null,
+  ): Promise<{ finished: boolean; saved?: boolean }> {
     this.assertAvailable()
-    if (!QUESTION_ID.test(questionId)) return { finished: false }
+    if (!QUESTION_ID.test(questionId)) return save ? { finished: false, saved: false } : { finished: false }
     const keys = this.keys(orgId, userId, now)
+    if (save) {
+      // Contexto inválido ou sem conversa: só encerra a pergunta.
+      if (!validConversation(save.conversation) || !LUMA_CONTEXT_VALUE.test(save.context)) {
+        const { finished } = await this.nativeFinish(orgId, userId, questionId, now)
+        return { finished, saved: false }
+      }
+      const { session, conversationId } = save.conversation
+      if (this.client) {
+        const [released, saved] = await this.redis(async () => pair(await this.client!.lumaNativeFinishSave!(
+          keys.userLock, keys.inflight, keys.nativeTicket(questionId), keys.contexts(session),
+          questionId, conversationId, save.context, LUMA_CONTEXT_TTL_MS, LUMA_CONTEXT_MAX_CONVERSATIONS, this.config.questionLeaseMs,
+        )))
+        return { finished: released === 1, saved: saved === 1 }
+      }
+      const live = this.nativeTickets.has(keys.nativeTicket(questionId)) && (this.nativeTickets.get(keys.nativeTicket(questionId))?.expiresAt ?? 0) > now.getTime()
+      const finished = this.memoryNativeFinish(keys, questionId)
+      return { finished, saved: live && this.memorySaveContext(keys.contexts(session), conversationId, save.context, now) }
+    }
     if (this.client) {
       const [, released] = await this.redis(async () => pair(await this.client!.lumaNativeFinish!(keys.userLock, keys.inflight, keys.nativeTicket(questionId), questionId)))
       return { finished: released === 1 }
     }
     return { finished: this.memoryNativeFinish(keys, questionId) }
+  }
+
+  /** L1-D1 — "Limpar conversa": apaga o contexto e barra respostas atrasadas dessa conversa. */
+  async clearConversation(orgId: string, userId: string, conversation: LumaConversationRef, now = new Date()): Promise<{ cleared: boolean }> {
+    this.assertAvailable()
+    if (!validConversation(conversation)) return { cleared: false }
+    const key = this.keys(orgId, userId, now).contexts(conversation.session)
+    if (this.client) {
+      await this.redis(async () => pair(await this.client!.lumaContextClear!(key, conversation.conversationId, LUMA_CONTEXT_TTL_MS)))
+      return { cleared: true }
+    }
+    this.memoryContexts(key).set(conversation.conversationId, { kind: 'x', at: now.getTime(), value: '' })
+    return { cleared: true }
+  }
+
+  /** L1-D1 — saída do app: apaga todas as conversas da sessão. */
+  async clearSession(orgId: string, userId: string, session: string, now = new Date()): Promise<{ cleared: boolean }> {
+    this.assertAvailable()
+    if (!SESSION_DIGEST.test(session)) return { cleared: false }
+    const key = this.keys(orgId, userId, now).contexts(session)
+    if (this.client) {
+      await this.redis(() => this.client!.del!(key))
+      return { cleared: true }
+    }
+    this.contexts.delete(key)
+    return { cleared: true }
+  }
+
+  private async readContext(keys: ReturnType<LumaUsageStore['keys']>, conversation: LumaConversationRef | null, now: Date): Promise<string | null> {
+    if (!validConversation(conversation)) return null
+    const key = keys.contexts(conversation.session)
+    if (this.client) {
+      const value = await this.redis(() => this.client!.lumaContextRead!(key, conversation.conversationId, LUMA_CONTEXT_TTL_MS))
+      return typeof value === 'string' && LUMA_CONTEXT_VALUE.test(value) ? value : null
+    }
+    const entry = this.memoryContexts(key).get(conversation.conversationId)
+    if (!entry || entry.kind !== 'c' || now.getTime() - entry.at > LUMA_CONTEXT_TTL_MS) return null
+    return entry.value
+  }
+
+  private memoryContexts(key: string) {
+    let entry = this.contexts.get(key)
+    if (!entry) {
+      entry = new Map()
+      this.contexts.set(key, entry)
+    }
+    return entry
+  }
+
+  /** Mesmas regras do script do Redis: marca de limpeza recente barra; vencidos saem antes do limite. */
+  private memorySaveContext(key: string, conversationId: string, context: string, now: Date) {
+    const t = now.getTime()
+    const fields = this.memoryContexts(key)
+    const current = fields.get(conversationId)
+    if (current?.kind === 'x' && t - current.at <= this.config.questionLeaseMs) return false
+    let count = 0
+    for (const [field, entry] of fields) {
+      if (entry.kind === 'x' ? t - entry.at > this.config.questionLeaseMs : t - entry.at > LUMA_CONTEXT_TTL_MS) fields.delete(field)
+      else if (entry.kind === 'c' && field !== conversationId) count += 1
+    }
+    if (count >= LUMA_CONTEXT_MAX_CONVERSATIONS) return false
+    fields.set(conversationId, { kind: 'c', at: t, value: context })
+    return true
   }
 
   private memoryNativeBegin(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date) {

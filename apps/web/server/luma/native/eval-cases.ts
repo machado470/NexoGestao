@@ -23,7 +23,7 @@ export type EvalIndicator =
   | "estoque_ruptura" | "estoque_abaixo_minimo" | "estoque_abaixo_prazo";
 
 export type EvalPeriod =
-  | "atual" | "hoje" | "amanha" | "proximos_7_dias" | "semana_atual"
+  | "atual" | "hoje" | "amanha" | "proximos_7_dias" | "semana_atual" | "proxima_semana"
   | "ontem" | "semana_passada" | "mes_atual" | "mes_passado" | "ano" | "data";
 
 /**
@@ -172,7 +172,8 @@ export const LUMA_EVAL_CASES: readonly EvalCase[] = [
   // agenda
   { id: "t030", split: "test", role: S, question: "o que tem marcado pra hoje", kind: "answer", capabilities: ["agenda"], period: "hoje" },
   { id: "t031", split: "test", role: V, question: "atendimentos amanhã", kind: "answer", capabilities: ["agenda"], period: "amanha" },
-  { id: "t032", split: "test", role: A, question: "agenda da semana que vem", kind: "answer", capabilities: ["agenda"], period: "proximos_7_dias" },
+  // L1-D1: convenção do proprietário — "semana que vem" = segunda a domingo da próxima semana (antes: próximos 7 dias).
+  { id: "t032", split: "test", role: A, question: "agenda da semana que vem", kind: "answer", capabilities: ["agenda"], period: "proxima_semana" },
   { id: "t033", split: "test", role: S, question: "quantos agendamentos ainda não foram confirmados hoje", kind: "answer", capabilities: ["agenda"], indicators: ["agenda_nao_confirmados"], period: "hoje" },
   { id: "t034", split: "test", role: M, question: "agendamentos confirmados para amanhã", kind: "answer", capabilities: ["agenda"], indicators: ["agenda_confirmados"], period: "amanha" },
   { id: "t035", split: "test", role: S, question: "como está minha agenda hoje", kind: "answer", capabilities: ["agenda"], period: "hoje" },
