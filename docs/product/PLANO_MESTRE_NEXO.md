@@ -1716,6 +1716,10 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
 1. O esclarecimento de período guarda a seleção do pedido: "agenda confirmada hoje e amanhã" → "amanhã" mostra só os confirmados.
 2. Período negado numa continuação ("e não hoje?", "amanhã, não hoje") vira exclusão, nunca pedido.
 
+**Quarta rodada do Codex na #1406 (dois P2, corrigidos com teste):** o esclarecimento de um qualificador ambíguo guarda o período pedido e o negado, e o recorte sem fonte (só o termo do léxico, validado contra ele, nunca texto livre). Escolher a consulta não amplia mais o pedido:
+- "atrasadas amanhã" → "recebimentos" responde "período sem fonte".
+- "cancelados" → "agenda" responde "recorte sem fonte".
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.

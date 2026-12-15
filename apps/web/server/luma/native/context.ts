@@ -15,6 +15,7 @@ import { LUMA_CAPABILITIES, LUMA_CAPABILITY_BY_ID, capabilitiesForRole } from ".
 import { qualifierIsUnsupported, qualifierTargets, type LumaInterpretation, type LumaCapabilityRequest } from "./interpret";
 import type { LumaPlan, LumaPlanKind } from "./plan";
 import { PERIOD_WORDS } from "./templates";
+import { LUMA_LEXICON } from "./lexicon";
 import { focusOf } from "./brain";
 import type { LumaRole } from "../tools";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
@@ -36,7 +37,18 @@ export type LumaContextTurn = {
   /** Instante do turno (ms). */
   t: number;
   /** Esclarecimento em aberto: consultas e períodos/indicadores entre os quais a Luma perguntou. */
-  q?: { c: LumaCapabilityId[]; i: LumaIndicatorId[]; p: LumaPeriodKind[] };
+  q?: {
+    c: LumaCapabilityId[];
+    i: LumaIndicatorId[];
+    /** Períodos entre os quais a Luma perguntou. */
+    p: LumaPeriodKind[];
+    /** Períodos pedidos e negados junto do qualificador ambíguo ("atrasadas amanhã"). */
+    w?: LumaPeriodKind[];
+    x?: LumaPeriodKind[];
+    /** Consultas cuja fonte não separa o recorte pedido, e o termo do léxico (nunca texto livre). */
+    u?: LumaCapabilityId[];
+    f?: string;
+  };
 };
 
 export type LumaConversationContext = { v: 1; turns: LumaContextTurn[] };
@@ -44,6 +56,7 @@ export type LumaConversationContext = { v: 1; turns: LumaContextTurn[] };
 const CAPABILITY_IDS = new Set<string>(LUMA_CAPABILITIES.map((c) => c.id));
 const INDICATOR_IDS = new Set<string>(LUMA_CAPABILITIES.flatMap((c) => c.indicators.map((i) => i.id)));
 const PERIOD_IDS = new Set<string>(Object.keys(PERIOD_WORDS));
+const LEXICON_PHRASES = new Set<string>(LUMA_LEXICON.map((s) => s.phrase));
 const PLAN_KINDS = new Set<string>(["answer", "refuse_role", "unsupported_period", "unsupported_filter", "out_of_scope", "clarify", "help", "greeting", "explain"]);
 
 const idList = <T extends string>(value: unknown, allowed: Set<string>, max: number): T[] | null => {
@@ -80,7 +93,13 @@ export function parseContext(raw: unknown, now: number): LumaConversationContext
       const qi = qr && idList<LumaIndicatorId>(qr.i, INDICATOR_IDS, 20);
       const qp = qr && Array.isArray(qr.p) && qr.p.length <= 5 && qr.p.every((x) => typeof x === "string" && PERIOD_IDS.has(x)) ? (qr.p as LumaPeriodKind[]) : null;
       if (!qc || !qi || !qp) return null;
-      q = { c: qc, i: qi, p: qp };
+      const periodList = (v: unknown) => (v === undefined ? [] : Array.isArray(v) && v.length <= 5 && v.every((x) => typeof x === "string" && PERIOD_IDS.has(x)) ? (v as LumaPeriodKind[]) : null);
+      const qw = periodList(qr!.w);
+      const qx = periodList(qr!.x);
+      const qu = qr!.u === undefined ? [] : idList<LumaCapabilityId>(qr!.u, CAPABILITY_IDS, 5);
+      const qf = qr!.f === undefined ? undefined : typeof qr!.f === "string" && LEXICON_PHRASES.has(qr!.f) ? qr!.f : null;
+      if (!qw || !qx || !qu || qf === null) return null;
+      q = { c: qc, i: qi, p: qp, ...(qw.length ? { w: qw } : {}), ...(qx.length ? { x: qx } : {}), ...(qu.length && qf ? { u: qu, f: qf } : {}) };
     }
     // Turno vencido (15 min) não vale, mesmo que o armazenamento ainda o tenha.
     if (now - r.t > LUMA_CONTEXT_TTL_MS || r.t - now > 60_000) continue;
@@ -147,7 +166,16 @@ function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaCo
   if (!amb) return null;
   const caps = amb.candidates.filter((c) => offered.has(c));
   const indicators = caps.flatMap((cap) => qualifierIndicators(amb.phrase, cap));
-  return { c: caps, i: [...new Set(indicators)], p: [] };
+  // Guarda também o período e o recorte sem fonte, para a escolha não ampliar o pedido (P2 do Codex na #1406).
+  const unsupported = caps.filter((cap) => qualifierIsUnsupported(amb.phrase, cap));
+  return {
+    c: caps,
+    i: [...new Set(indicators)],
+    p: [],
+    ...(interpretation.periodsWanted.length ? { w: interpretation.periodsWanted } : {}),
+    ...(interpretation.periodsExcluded.length ? { x: interpretation.periodsExcluded } : {}),
+    ...(unsupported.length ? { u: unsupported, f: amb.phrase } : {}),
+  };
 }
 
 const qualifierIndicators = (phrase: string, cap: LumaCapabilityId) => qualifierTargets(phrase, cap);
@@ -309,8 +337,16 @@ export function resolveWithContext(
     if (anchoredCaps.length === 1 && !anchoredCaps[0].indicators.some((i) => !q.i.includes(i)) && caps.length === 1) {
       const chosen = anchoredCaps[0];
       const pending = ownIndicators(chosen.id, q.i);
-      if (pending.length) return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [{ ...chosen, indicators: pending }], ambiguous: [], vague: false } };
-      return { mode: "clarify_answer", interpretation };
+      const periods = chosen.periods.length ? chosen.periods : q.w ?? [];
+      const restored: LumaCapabilityRequest = {
+        ...chosen,
+        indicators: pending.length ? pending : chosen.indicators,
+        periods,
+        period: periods.length ? periods[periods.length - 1] : null,
+        excludedPeriods: [...new Set([...chosen.excludedPeriods, ...(q.x ?? [])])],
+        unsupportedFilters: q.u?.includes(chosen.id) && q.f ? [...new Set([...chosen.unsupportedFilters, q.f])] : chosen.unsupportedFilters,
+      };
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [restored], ambiguous: [], vague: false } };
     }
     // Ambíguo de novo, mas só uma das opções em aberto bate.
     if (!caps.length && interpretation.ambiguous.length) {

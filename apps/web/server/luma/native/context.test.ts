@@ -279,3 +279,21 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 3)", () => {
     expect(b.trace.plan?.steps[0].period).toBe("amanha");
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 4)", () => {
+  it("o período do pedido ambíguo vale depois da escolha ('atrasadas amanhã' → 'recebimentos' = período sem fonte)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("atrasadas amanhã", ledger)).trace.plan?.kind).toBe("clarify");
+    const { answer, trace } = await ask("recebimentos", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("unsupported_period");
+    expect(answer.sources).toEqual([]);
+  });
+
+  it("o recorte sem fonte vale depois da escolha ('cancelados' → 'agenda' = aviso sem números)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("cancelados", ledger)).trace.plan?.kind).toBe("clarify");
+    const { answer, trace } = await ask("agenda", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("unsupported_filter");
+    expect(answer.sources).toEqual([]);
+  });
+});
