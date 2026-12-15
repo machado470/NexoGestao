@@ -18,7 +18,14 @@ import { indicatorSpec } from "./capabilities";
 import type { LumaIndicatorId } from "./types";
 
 export type LumaStepResult =
-  | { step: LumaPlanStep; status: "ok"; facts: LumaFact[]; notes: string[]; withheld: string[] }
+  | {
+      step: LumaPlanStep;
+      status: "ok";
+      facts: LumaFact[];
+      notes: string[];
+      /** Indicadores retirados pelos direitos comerciais: fora do plano (`plan`) ou direitos ilegíveis (`unknown`). */
+      withheld: Array<{ indicator: LumaIndicatorId; reason: "plan" | "unknown" }>;
+    }
   | { step: LumaPlanStep; status: "sem_permissao" | "modulo_nao_contratado" | "indisponivel" };
 
 export type LumaComposition = {
@@ -76,7 +83,10 @@ function composeNative(plan: LumaPlan, results: LumaStepResult[]): LumaCompositi
       used.push(...chosen);
     }
     notes.push(...result.notes);
-    if (result.withheld.length) notes.push(`Parte dos dados de ${step.capability.title.toLowerCase()} não está incluída no plano da empresa.`);
+    // Só avisa quando o indicador retirado fazia parte do que foi pedido.
+    const withheld = result.withheld.filter((w) => focus.includes(w.indicator));
+    if (withheld.some((w) => w.reason === "plan")) notes.push(`Parte dos dados de ${step.capability.title.toLowerCase()} não está incluída no plano da empresa.`);
+    if (withheld.some((w) => w.reason === "unknown")) notes.push(`Parte dos dados de ${step.capability.title.toLowerCase()} não pôde ser conferida agora e ficou de fora.`);
     if (step.revenueTerm) notes.push("Faturamento (o valor faturado) ainda não está entre as minhas consultas; mostrei o que foi recebido.");
   }
   if (plan.refused.length) notes.push("Parte do que você pediu não está disponível para o seu perfil.");

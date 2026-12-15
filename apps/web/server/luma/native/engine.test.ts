@@ -259,6 +259,15 @@ describe("motor nativo: direitos comerciais (estágios simulados, sem alterar am
     expect(reader.calls).not.toContain("restock");
     expect(answer.text).toContain("1.248 clientes cadastrados");
     expect(answer.text).toContain("Reposição de estoque: não consegui consultar os dados agora.");
+    // As ordens do painel não foram pedidas: nenhum aviso sobre elas.
+    expect(answer.text).not.toContain("não pôde ser conferida");
+  });
+
+  it("direitos ilegíveis com indicador pedido: o aviso diz que não pôde ser conferido (não 'fora do plano')", async () => {
+    const { answer } = await askLumaNative("resumo do painel", deps({ entitlements: async () => Promise.reject(new Error("500")) }));
+    expect(answer.text).toContain("1.248 clientes cadastrados");
+    expect(answer.text).toContain("Parte dos dados de resumo do painel não pôde ser conferida agora e ficou de fora.");
+    expect(answer.text).not.toContain("plano da empresa");
   });
 
   it("capacidades só do Core não leem os direitos", async () => {

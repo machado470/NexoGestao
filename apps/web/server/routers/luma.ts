@@ -23,7 +23,6 @@ import { normalizeLumaRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
 import { appointmentsRouter } from "./appointments";
 import { commerceRouter } from "./commerce";
-import { billingRouter } from "./billing";
 import { settingsRouter } from "./settings";
 
 export const LUMA_QUESTION_MAX_LENGTH = 500;
@@ -64,13 +63,28 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   };
 }
 
-/** Direitos comerciais pelo mesmo procedimento da navegação modular (MOD-06a). */
+/**
+ * Direitos comerciais da organização: mesma rota e mesma regra de coerência da navegação modular
+ * (`billing.entitlements`, MOD-06a e Lote L): só `mode = enforce` com `active` restringe; sem `mode`
+ * (API anterior), vale `inactive`. Lido com a sessão da pergunta (`nexoFetch(ctx)`), como as demais
+ * leituras da Luma. Papel sem leitura dos direitos (403) segue só o RBAC.
+ */
+const lumaEntitlementsSchema = z.object({
+  enforcement: z
+    .object({ active: z.boolean(), mode: z.enum(["inactive", "shadow", "enforce"]).default("inactive") })
+    .transform(({ active, mode }) => ({ active: active && mode === "enforce", mode })),
+  modules: z.array(z.object({ id: z.string(), allowed: z.boolean() }).passthrough()),
+});
+
 export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitlements> {
-  const billing = billingRouter.createCaller(ctx);
   return async () => {
-    const value = await billing.entitlements();
-    if (!value) return null;
-    return { enforcement: value.enforcement, modules: value.modules.map((m) => ({ id: m.id, allowed: m.allowed })) };
+    try {
+      const value = lumaEntitlementsSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/commercial/entitlements", { method: "GET" })));
+      return { enforcement: value.enforcement, modules: value.modules.map((m) => ({ id: m.id, allowed: m.allowed })) };
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "FORBIDDEN") return null;
+      throw error;
+    }
   };
 }
 

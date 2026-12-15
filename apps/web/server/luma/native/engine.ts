@@ -269,13 +269,13 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
           () => ({ tool: step.capability.id, status: "indisponivel" as const }),
         );
         if (outcome.status !== "ok") return { step, status: outcome.status };
-        const withheld: LumaIndicatorId[] = [];
+        const withheld: Array<{ indicator: LumaIndicatorId; reason: "plan" | "unknown" }> = [];
         const facts: LumaFact[] = [];
         for (const fact of outcome.facts) {
           const spec = step.capability.indicators.find((i) => i.id === fact.indicator);
           const moduleDecision = spec ? view.decide(spec.module) : "unknown";
           if (moduleDecision !== "allow") {
-            if (fact.indicator) withheld.push(fact.indicator);
+            if (fact.indicator) withheld.push({ indicator: fact.indicator, reason: moduleDecision === "deny" ? "plan" : "unknown" });
             continue;
           }
           facts.push({ ...fact, id: "", periodKind: step.period });
@@ -284,7 +284,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       }),
     );
     trace.readsUsed += memo.used();
-    commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.length ? [r.step.capability.id] : [])) };
+    commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
 
     // Identificadores na ordem da resposta: primeiro os fatos em foco (citados), depois os demais.
