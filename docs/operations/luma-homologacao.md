@@ -155,3 +155,17 @@ Ressalvas:
   API (as mesmas rotas das telas). É isso que a linha V14 mede.
 - A avaliação com provedor pago (`scripts/luma-eval.ts`) está suspensa por decisão do proprietário
   e não executa, com ou sem `LUMA_EVAL_ALLOW_PAID`.
+
+## 6. Resultado da ativação (15/12/2026) e L1-D1
+
+- A ativação controlada foi executada com V1–V15. As evidências estão no Plano Mestre §15.6, sem credenciais.
+- Limitação: o e-mail da homologação falha, então não houve convites, e os papéis além do ADMIN não foram testados ao vivo.
+- A L1-D1 (memória de conversa) usa o mesmo Redis e as mesmas rotas assinadas, mais duas rotas novas:
+  - `native/context/clear`;
+  - `native/context/clear-session`.
+- Sem variável nova.
+- Validação adicional depois do deploy da L1-D1 na homologação (só com autorização):
+  - "Agenda de hoje" → "e amanhã?" responde a agenda de amanhã.
+  - "Limpar conversa" → "e amanhã?" pede esclarecimento.
+  - Sair e entrar → "e amanhã?" pede esclarecimento.
+  - Chaves `cx:` no Redis sem ids em texto e com validade de até 15 minutos.

@@ -76,8 +76,8 @@ describe('Luma L1-B: livro de uso só aceita chamadas assinadas pelo BFF (C7.2d)
   const previousSecret = process.env.JWT_SECRET
   const http = () => request(app.getHttpServer())
   const bearer = () => jwt.sign({ sub: 'user-a', orgId: 'org-a', role: 'STAFF', personId: 'p', sessionVersion: 0 })
-  const post = (path: string, body: string, header?: string) => {
-    const req = http().post(path).auth(bearer(), { type: 'bearer' }).set('content-type', 'application/json')
+  const post = (path: string, body: string, header?: string, token = bearer()) => {
+    const req = http().post(path).auth(token, { type: 'bearer' }).set('content-type', 'application/json')
     return (header ? req.set(INTERNAL_AUTH_HEADER, header) : req).send(body)
   }
 
@@ -130,27 +130,29 @@ describe('Luma L1-B: livro de uso só aceita chamadas assinadas pelo BFF (C7.2d)
   })
 
   it('L1-D1: contexto da conversa pelo fluxo assinado — guarda, devolve, limpa; corpo fora do formato é 400', async () => {
+    // Mesma sessão (mesmo token) em todas as chamadas: a sessão é o hash do token.
+    const token = bearer()
     const conversationId = '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f'
     const context = '{"v":1,"turns":[{"k":"answer","c":["agenda"],"i":[],"p":["hoje"],"t":1}]}'
     const beginBody = JSON.stringify({ conversationId })
-    const first = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody)).expect(200)
+    const first = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody), token).expect(200)
     expect(first.body).toMatchObject({ granted: true, context: null })
     const finishBody = JSON.stringify({ questionId: first.body.questionId, conversationId, context })
-    await post('/luma/usage/native/finish', finishBody, sign('POST', '/luma/usage/native/finish', finishBody)).expect(200, { finished: true, saved: true })
-    const second = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody)).expect(200)
+    await post('/luma/usage/native/finish', finishBody, sign('POST', '/luma/usage/native/finish', finishBody), token).expect(200, { finished: true, saved: true })
+    const second = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody), token).expect(200)
     expect(second.body).toMatchObject({ granted: true, context })
     const end = JSON.stringify({ questionId: second.body.questionId })
-    await post('/luma/usage/native/finish', end, sign('POST', '/luma/usage/native/finish', end)).expect(200)
+    await post('/luma/usage/native/finish', end, sign('POST', '/luma/usage/native/finish', end), token).expect(200)
     const clearBody = JSON.stringify({ conversationId })
-    await post('/luma/usage/native/context/clear', clearBody, sign('POST', '/luma/usage/native/context/clear', clearBody)).expect(200, { cleared: true })
-    const third = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody)).expect(200)
+    await post('/luma/usage/native/context/clear', clearBody, sign('POST', '/luma/usage/native/context/clear', clearBody), token).expect(200, { cleared: true })
+    const third = await post('/luma/usage/native/begin', beginBody, sign('POST', '/luma/usage/native/begin', beginBody), token).expect(200)
     expect(third.body).toMatchObject({ granted: true, context: null })
     const bad = JSON.stringify({ questionId: third.body.questionId, conversationId, context: 'R$ 100 — José' })
-    await post('/luma/usage/native/finish', bad, sign('POST', '/luma/usage/native/finish', bad)).expect(400)
+    await post('/luma/usage/native/finish', bad, sign('POST', '/luma/usage/native/finish', bad), token).expect(400)
     const extra = JSON.stringify({ conversationId, organizationId: 'org-b' })
-    await post('/luma/usage/native/begin', extra, sign('POST', '/luma/usage/native/begin', extra)).expect(400)
+    await post('/luma/usage/native/begin', extra, sign('POST', '/luma/usage/native/begin', extra), token).expect(400)
     const done = JSON.stringify({ questionId: third.body.questionId })
-    await post('/luma/usage/native/finish', done, sign('POST', '/luma/usage/native/finish', done)).expect(200)
+    await post('/luma/usage/native/finish', done, sign('POST', '/luma/usage/native/finish', done), token).expect(200)
   })
 
   it('assinatura repetida, forjada, de outro corpo ou de outra rota: 403', async () => {
