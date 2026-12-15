@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'crypto'
 import { Logger, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common'
 import type IORedis from 'ioredis'
 import { THROTTLE_REDIS_CLIENT_OPTIONS } from '../common/throttling/redis-throttler.storage'
+import { isLumaTester, readLumaTestMode, type LumaTestMode } from './luma-test-mode'
 
 /**
  * Livro de uso da Luma (Plano Mestre §15, L1-B).
@@ -94,7 +95,7 @@ export class LumaUsageUnavailableException extends ServiceUnavailableException {
 
 export type QuestionReservation = { granted: true; questionId: string } | { granted: false; reason: 'user_daily_limit' }
 export type NativeBegin =
-  | { granted: true; questionId: string; context?: string | null }
+  | { granted: true; questionId: string; context?: string | null; lab?: true }
   | { granted: false; reason: 'user_daily_limit' | 'organization_daily_limit' | 'busy_user' | 'busy_organization' | 'busy_global' }
 export type NativeReads = { granted: true } | { granted: false; reason: 'question_reads' | 'organization_daily_reads' | 'question_invalid' }
 export type TokenReservation =
@@ -414,6 +415,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   private readonly bindings = new Map<string, { questionId: string; conversationId: string; session: string; expiresAt: number }>()
   /** L1-D1.1: vagas globais no modo memória (um processo). */
   private readonly globalInflight = new Map<string, number>()
+  /** §15.9: Laboratório no modo memória. */
+  private readonly labMemory = new Map<string, unknown>()
   /** L1-D1.1: contadores agregados do resumo periódico (sem ids em claro). */
   private counters = new Map<string, number>()
   private orgQuestionsWindow = new Map<string, number>()
@@ -426,8 +429,12 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   private destroyed = false
   private connectTimeoutMs: number
 
-  constructor(readonly config: LumaUsageConfig, client?: LumaRedisClient | null, options: { connectTimeoutMs?: number } = {}) {
+  /** §15.9: modo de teste da homologação (cota de testadores, reset e Laboratório), com trava de produção. */
+  readonly testMode: LumaTestMode
+
+  constructor(readonly config: LumaUsageConfig, client?: LumaRedisClient | null, options: { connectTimeoutMs?: number; testMode?: LumaTestMode } = {}) {
     this.connectTimeoutMs = options.connectTimeoutMs ?? 3_000
+    this.testMode = options.testMode ?? readLumaTestMode()
     this.client = config.mode === 'redis' ? client ?? null : null
     if (config.mode === 'redis' && !this.client) throw new Error('LUMA_USAGE_STORAGE=redis requires a Redis connection (REDIS_URL)')
     if (this.client) {
@@ -453,7 +460,13 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const client = config.mode === 'redis' && queueConnection
       ? (queueConnection.duplicate(LUMA_USAGE_REDIS_CLIENT_OPTIONS) as unknown as LumaRedisClient)
       : null
-    return new LumaUsageStore(config, client)
+    const testMode = readLumaTestMode(env)
+    const store = new LumaUsageStore(config, client, { testMode })
+    // Modo de teste: registra o estado (e o motivo, se ignorado) no boot, sem ids nem segredos.
+    if ((env.LUMA_TEST_MODE ?? '').trim()) {
+      new Logger('LumaTestMode')[testMode.enabled ? 'log' : 'warn'](`Modo de teste da Luma: ${testMode.reason}`)
+    }
+    return store
   }
 
   onModuleInit(): Promise<void> {
@@ -594,6 +607,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const day = now.toISOString().slice(0, 10)
     const month = now.toISOString().slice(0, 7)
     return {
+      day,
       question: `${this.config.keyPrefix}q:{${org}}:${user}:${day}`,
       /** Bilhete da pergunta: só o mesmo usuário da mesma empresa o encontra. */
       ticket: (questionId: string) => `${this.config.keyPrefix}qt:{${org}}:${user}:${questionId}`,
@@ -608,6 +622,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       orgReads: `${this.config.keyPrefix}rd:{${org}}:${day}`,
       /** L1-D1: contextos de conversa da sessão (HASH conversa → contexto). */
       contexts: (session: string) => `${this.config.keyPrefix}cx:{${org}}:${user}:${session}`,
+      /** §15.9: crédito de cota do dia (reset administrativo de testador); o consumo real fica em `question`. */
+      quotaCredit: `${this.config.keyPrefix}qc:{${org}}:${user}:${day}`,
       /** L1-D1.1: vínculo da pergunta em andamento (uma por usuário) com a sua conversa. */
       binding: `${this.config.keyPrefix}cb:{${org}}:${user}`,
     }
@@ -700,8 +716,10 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       return { granted: false, reason: 'busy_global' }
     }
     let code: number
+    let limits: Awaited<ReturnType<LumaUsageStore['effectiveLimits']>> | null = null
     try {
-      code = await this.nativeBeginOrg(keys, questionId, now, validConversation(conversation) ? conversation : null)
+      limits = await this.effectiveLimits(orgId, userId, now)
+      code = await this.nativeBeginOrg(keys, questionId, now, validConversation(conversation) ? conversation : null, limits)
     } catch (error) {
       await this.releaseGlobal(questionId)
       throw error
@@ -713,8 +731,10 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       if (this.orgQuestionsWindow.has(org) || this.orgQuestionsWindow.size < 10_000) this.orgQuestionsWindow.set(org, (this.orgQuestionsWindow.get(org) ?? 0) + 1)
     }
     if (code === 1) {
-      if (conversation === undefined) return { granted: true, questionId }
-      return { granted: true, questionId, context: await this.readContext(keys, conversation, questionId, now) }
+      // §15.9: testador no modo de teste: o BFF registra a pergunta no Laboratório.
+      const lab = limits?.tester ? { lab: true as const } : {}
+      if (conversation === undefined) return { granted: true, questionId, ...lab }
+      return { granted: true, questionId, context: await this.readContext(keys, conversation, questionId, now), ...lab }
     }
     if (code === -3) return { granted: false, reason: 'busy_user' }
     if (code === -4) return { granted: false, reason: 'busy_organization' }
@@ -722,16 +742,19 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return { granted: false, reason: 'user_daily_limit' }
   }
 
-  private async nativeBeginOrg(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date, conversation: LumaConversationRef | null): Promise<number> {
+  private async nativeBeginOrg(
+    keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date, conversation: LumaConversationRef | null,
+    limits: { userLimit: number; orgLimit: number },
+  ): Promise<number> {
     const c = this.config
     if (this.client) {
       return (await this.redis(async () => pair(await this.client!.lumaNativeBegin!(
         keys.question, keys.orgQuestions, keys.userLock, keys.inflight, keys.nativeTicket(questionId), keys.binding,
-        c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
+        limits.userLimit, limits.orgLimit, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
         conversation?.conversationId ?? '', conversation?.session ?? '',
       ))))[0]
     }
-    const code = this.memoryNativeBegin(keys, questionId, now)
+    const code = this.memoryNativeBegin(keys, questionId, now, limits)
     if (code === 1 && conversation) {
       this.bindings.set(keys.binding, { questionId, conversationId: conversation.conversationId, session: conversation.session, expiresAt: now.getTime() + c.questionLeaseMs })
     }
@@ -747,14 +770,181 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   }
 
   /** L1-C — reserva leituras da pergunta antes de ler (teto por pergunta e por empresa no dia). */
+  /**
+   * §15.9 — limites efetivos da pergunta: testador autorizado (modo de teste ligado) usa a cota de
+   * teste mais o crédito de resets do dia; a empresa de teste não esbarra no teto diário da empresa
+   * nem das leituras. Concorrência e Resource Guardian não mudam.
+   */
+  private async effectiveLimits(orgId: string, userId: string, now: Date) {
+    const c = this.config
+    const tester = isLumaTester(this.testMode, orgId, userId)
+    if (!tester) return { tester, userLimit: c.maxQuestionsPerUserPerDay, orgLimit: c.maxQuestionsPerOrganizationPerDay, orgReads: c.maxReadsPerOrganizationPerDay, credit: 0 }
+    const credit = await this.readCount(this.keys(orgId, userId, now).quotaCredit, now)
+    const quota = this.testMode.testerDailyQuota
+    return {
+      tester,
+      userLimit: quota + credit,
+      orgLimit: Math.max(c.maxQuestionsPerOrganizationPerDay, quota * 10),
+      orgReads: Math.max(c.maxReadsPerOrganizationPerDay, quota * c.maxReadsPerQuestion * 10),
+      credit,
+    }
+  }
+
+  private async readCount(key: string, now: Date): Promise<number> {
+    if (this.client) {
+      const raw = await this.redis(() => (this.client as unknown as { get: (k: string) => Promise<string | null> }).get(key))
+      const n = Number(raw)
+      return Number.isFinite(n) && n > 0 ? n : 0
+    }
+    return this.memoryGet(key, now)
+  }
+
+  /** §15.9 — consumo e saldo do dia do usuário (consumo real preservado; o reset só dá crédito). */
+  async nativeUsageStatus(orgId: string, userId: string, now = new Date()) {
+    this.assertAvailable()
+    const keys = this.keys(orgId, userId, now)
+    const limits = await this.effectiveLimits(orgId, userId, now)
+    const consumed = await this.readCount(keys.question, now)
+    const quota = limits.tester ? this.testMode.testerDailyQuota : this.config.maxQuestionsPerUserPerDay
+    const usedToday = Math.max(0, consumed - limits.credit)
+    const renewsAt = new Date(`${keys.day}T00:00:00.000Z`)
+    renewsAt.setUTCDate(renewsAt.getUTCDate() + 1)
+    return {
+      testMode: this.testMode.enabled,
+      tester: limits.tester,
+      quota,
+      consumed,
+      resetCredit: limits.credit,
+      remaining: Math.max(0, quota - usedToday),
+      renewsAt: renewsAt.toISOString(),
+    }
+  }
+
+  /**
+   * §15.9 — reset administrativo da cota de um testador (só com o modo de teste ligado). Não apaga o
+   * consumo: grava um crédito igual ao consumido no dia, de modo que o saldo volta à cota inteira e o
+   * histórico real continua contado. Quem chama audita (AuditService).
+   */
+  async resetTesterQuota(orgId: string, targetUserId: string, now = new Date()) {
+    this.assertAvailable()
+    if (!this.testMode.enabled) return { reset: false as const, reason: 'test_mode_off' as const }
+    if (!isLumaTester(this.testMode, orgId, targetUserId)) return { reset: false as const, reason: 'not_a_tester' as const }
+    const keys = this.keys(orgId, targetUserId, now)
+    const consumed = await this.readCount(keys.question, now)
+    const before = await this.readCount(keys.quotaCredit, now)
+    if (this.client) {
+      const client = this.client as unknown as { set: (k: string, v: string, mode: string, ms: number) => Promise<unknown> }
+      await this.redis(() => client.set(keys.quotaCredit, String(consumed), 'PX', QUESTION_TTL_MS))
+    } else {
+      this.memorySet(keys.quotaCredit, consumed, QUESTION_TTL_MS, now)
+    }
+    this.count('quota.reset')
+    return { reset: true as const, consumed, creditBefore: before, creditAfter: consumed, quota: this.testMode.testerDailyQuota }
+  }
+
+  // ───────────────────────── §15.9 Laboratório Luma ─────────────────────────
+
+  private labKeys(orgId: string) {
+    const org = digest(`org:${orgId}`)
+    return {
+      list: `${this.config.keyPrefix}lab:{${org}}`,
+      record: (id: string) => `${this.config.keyPrefix}labr:{${org}}:${id}`,
+    }
+  }
+
+  /**
+   * Guarda um registro de teste (só testador, só com o modo de teste). Retenção limitada (dias) e teto
+   * por empresa; tudo separado por empresa (hash tag) e sem ids em texto nas chaves.
+   */
+  async labAppend(orgId: string, userId: string, record: LumaLabRecordInput, now = new Date()): Promise<{ stored: boolean; id?: string }> {
+    this.assertAvailable()
+    if (!isLumaTester(this.testMode, orgId, userId)) return { stored: false }
+    const id = randomUUID()
+    const value: LumaLabRecord = { ...record, id, at: now.toISOString(), user: digest(`user:${userId}`).slice(0, 12) }
+    const ttl = this.testMode.labRetentionDays * DAY_MS
+    const max = this.testMode.labMaxRecordsPerOrganization
+    const k = this.labKeys(orgId)
+    if (this.client) {
+      const c = this.client as unknown as LabRedis
+      await this.redis(async () => {
+        await c.set(k.record(id), JSON.stringify(value), 'PX', ttl)
+        await c.lpush(k.list, id)
+        await c.ltrim(k.list, 0, max - 1)
+        await c.pexpire(k.list, ttl)
+      })
+    } else {
+      const list = this.labMemory.get(k.list) ?? []
+      list.unshift(id)
+      for (const old of list.splice(max)) this.labMemory.delete(k.record(old))
+      this.labMemory.set(k.list, list)
+      this.labMemory.set(k.record(id), { value, expiresAt: now.getTime() + ttl })
+    }
+    this.count('lab.stored')
+    return { stored: true, id }
+  }
+
+  async labList(orgId: string, limit = 100, now = new Date()): Promise<LumaLabRecord[]> {
+    this.assertAvailable()
+    if (!this.testMode.enabled) return []
+    const k = this.labKeys(orgId)
+    const n = Math.max(1, Math.min(limit, this.testMode.labMaxRecordsPerOrganization))
+    if (this.client) {
+      const c = this.client as unknown as LabRedis
+      const ids = await this.redis(() => c.lrange(k.list, 0, n - 1))
+      if (!ids.length) return []
+      const raws = await this.redis(() => c.mget(...ids.map((id) => k.record(id))))
+      return raws.flatMap((raw) => {
+        try {
+          return raw ? [JSON.parse(raw) as LumaLabRecord] : []
+        } catch {
+          return []
+        }
+      })
+    }
+    const ids = (this.labMemory.get(k.list) as string[] | undefined) ?? []
+    return ids.slice(0, n).flatMap((id) => {
+      const entry = this.labMemory.get(k.record(id)) as { value: LumaLabRecord; expiresAt: number } | undefined
+      return entry && entry.expiresAt > now.getTime() ? [entry.value] : []
+    })
+  }
+
+  /** Feedback humano (correto, incorreto, incompleto, ambíguo) e classificação do erro. Não muda regra nenhuma. */
+  async labFeedback(orgId: string, userId: string, id: string, feedback: LumaLabFeedbackInput, now = new Date()): Promise<LumaLabRecord | null> {
+    this.assertAvailable()
+    if (!this.testMode.enabled || !LAB_ID.test(id)) return null
+    const k = this.labKeys(orgId)
+    const fb = { ...feedback, at: now.toISOString(), by: digest(`user:${userId}`).slice(0, 12) }
+    if (this.client) {
+      const c = this.client as unknown as LabRedis
+      const raw = await this.redis(() => c.get(k.record(id)))
+      if (!raw) return null
+      const record = { ...(JSON.parse(raw) as LumaLabRecord), feedback: fb }
+      await this.redis(() => c.set(k.record(id), JSON.stringify(record), 'KEEPTTL'))
+      this.count('lab.feedback')
+      return record
+    }
+    const entry = this.labMemory.get(k.record(id)) as { value: LumaLabRecord; expiresAt: number } | undefined
+    if (!entry || entry.expiresAt <= now.getTime()) return null
+    entry.value = { ...entry.value, feedback: fb }
+    this.count('lab.feedback')
+    return entry.value
+  }
+
+  /** Indicadores do Laboratório: precisão (feedback), cobertura, latência e consumo, por versão do motor. */
+  async labMetrics(orgId: string, now = new Date()) {
+    const records = await this.labList(orgId, this.testMode.labMaxRecordsPerOrganization, now)
+    return labMetricsOf(records)
+  }
+
   async nativeReads(orgId: string, userId: string, questionId: string, count: number, now = new Date()): Promise<NativeReads> {
     this.assertAvailable()
     if (!QUESTION_ID.test(questionId)) return { granted: false, reason: 'question_invalid' }
     const keys = this.keys(orgId, userId, now)
     const c = this.config
+    const { orgReads } = await this.effectiveLimits(orgId, userId, now)
     const code = this.client
-      ? (await this.redis(async () => pair(await this.client!.lumaNativeReads!(keys.nativeTicket(questionId), keys.orgReads, count, c.maxReadsPerQuestion, c.maxReadsPerOrganizationPerDay, QUESTION_TTL_MS))))[0]
-      : this.memoryNativeReads(keys, questionId, count, now)
+      ? (await this.redis(async () => pair(await this.client!.lumaNativeReads!(keys.nativeTicket(questionId), keys.orgReads, count, c.maxReadsPerQuestion, orgReads, QUESTION_TTL_MS))))[0]
+      : this.memoryNativeReads(keys, questionId, count, now, orgReads)
     if (code === 1) return { granted: true }
     if (code === -1) return { granted: false, reason: 'question_invalid' }
     if (code === -2) return { granted: false, reason: 'question_reads' }
@@ -892,7 +1082,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return true
   }
 
-  private memoryNativeBegin(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date) {
+  private memoryNativeBegin(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date, limits: { userLimit: number; orgLimit: number }) {
     const t = now.getTime()
     const lock = this.locks.get(keys.userLock)
     if (lock && lock.expiresAt > t) return -3
@@ -900,9 +1090,9 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     for (const [id, until] of inflight) if (until <= t) inflight.delete(id)
     if (inflight.size >= this.config.maxConcurrentPerOrganization) return -4
     const userUsed = this.memoryGet(keys.question, now)
-    if (userUsed >= this.config.maxQuestionsPerUserPerDay) return 0
+    if (userUsed >= limits.userLimit) return 0
     const orgUsed = this.memoryGet(keys.orgQuestions, now)
-    if (orgUsed >= this.config.maxQuestionsPerOrganizationPerDay) return -1
+    if (orgUsed >= limits.orgLimit) return -1
     this.memorySet(keys.question, userUsed + 1, QUESTION_TTL_MS, now)
     this.memorySet(keys.orgQuestions, orgUsed + 1, QUESTION_TTL_MS, now)
     const until = t + this.config.questionLeaseMs
@@ -913,12 +1103,12 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return 1
   }
 
-  private memoryNativeReads(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, count: number, now: Date) {
+  private memoryNativeReads(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, count: number, now: Date, orgReadsLimit = this.config.maxReadsPerOrganizationPerDay) {
     const ticket = this.nativeTickets.get(keys.nativeTicket(questionId))
     if (!ticket || ticket.expiresAt <= now.getTime()) return -1
     if (ticket.reads + count > this.config.maxReadsPerQuestion) return -2
     const used = this.memoryGet(keys.orgReads, now)
-    if (used + count > this.config.maxReadsPerOrganizationPerDay) return 0
+    if (used + count > orgReadsLimit) return 0
     ticket.reads += count
     this.memorySet(keys.orgReads, used + count, QUESTION_TTL_MS, now)
     return 1
@@ -994,3 +1184,92 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return true
   }
 }
+
+// ───────────────────────── §15.9 Laboratório: tipos e indicadores ─────────────────────────
+
+const LAB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+type LabRedis = {
+  get: (k: string) => Promise<string | null>
+  set: (k: string, v: string, ...args: Array<string | number>) => Promise<unknown>
+  lpush: (k: string, v: string) => Promise<number>
+  ltrim: (k: string, a: number, b: number) => Promise<unknown>
+  pexpire: (k: string, ms: number) => Promise<number>
+  lrange: (k: string, a: number, b: number) => Promise<string[]>
+  mget: (...k: string[]) => Promise<Array<string | null>>
+}
+
+export const LUMA_LAB_VERDICTS = ['correct', 'incorrect', 'incomplete', 'ambiguous'] as const
+export const LUMA_LAB_ERROR_CLASSES = ['interpretacao', 'periodo', 'indicador', 'permissao', 'fonte', 'resposta', 'esclarecimento', 'fora_escopo', 'desempenho', 'outro'] as const
+
+export type LumaLabRecordInput = {
+  question: string
+  role: string
+  status: string
+  text: string
+  plan: string | null
+  capabilities: string[]
+  periods: string[]
+  sources: string[]
+  context: string | null
+  verification: string | null
+  readsReserved: number
+  readsUsed: number
+  latencyMs: number
+  interpretMs: number
+  brain: string
+  lexicon: string
+  admission?: string | null
+}
+export type LumaLabFeedbackInput = { verdict: (typeof LUMA_LAB_VERDICTS)[number]; errorClass?: (typeof LUMA_LAB_ERROR_CLASSES)[number]; note?: string }
+export type LumaLabRecord = LumaLabRecordInput & { id: string; at: string; user: string; feedback?: LumaLabFeedbackInput & { at: string; by: string } }
+
+const percentile = (values: number[], p: number) => {
+  if (!values.length) return null
+  const s = [...values].sort((a, b) => a - b)
+  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]
+}
+
+export function labMetricsOf(records: LumaLabRecord[]) {
+  const summarize = (rs: LumaLabRecord[]) => {
+    const judged = rs.filter((r) => r.feedback)
+    const correct = judged.filter((r) => r.feedback?.verdict === 'correct').length
+    const answered = rs.filter((r) => r.status === 'answered' && r.sources.length).length
+    const outOfCapability = rs.filter((r) => r.plan === 'out_of_scope' || r.plan === 'unsupported_period' || r.plan === 'unsupported_filter').length
+    const errors: Record<string, number> = {}
+    for (const r of judged) if (r.feedback?.errorClass) errors[r.feedback.errorClass] = (errors[r.feedback.errorClass] ?? 0) + 1
+    return {
+      questions: rs.length,
+      judged: judged.length,
+      precision: judged.length ? Math.round((correct / judged.length) * 1000) / 10 : null,
+      verdicts: Object.fromEntries(LUMA_LAB_VERDICTS.map((v) => [v, judged.filter((r) => r.feedback?.verdict === v).length])),
+      errorClasses: errors,
+      coverage: rs.length ? Math.round((answered / rs.length) * 1000) / 10 : null,
+      outOfCapability: rs.length ? Math.round((outOfCapability / rs.length) * 1000) / 10 : null,
+      latencyP50Ms: percentile(rs.map((r) => r.latencyMs), 50),
+      latencyP95Ms: percentile(rs.map((r) => r.latencyMs), 95),
+      readsPerQuestion: rs.length ? Math.round((rs.reduce((n, r) => n + r.readsUsed, 0) / rs.length) * 100) / 100 : null,
+    }
+  }
+  const versions = [...new Set(records.map((r) => `${r.brain}+léxico ${r.lexicon}`))]
+  return {
+    overall: summarize(records),
+    byVersion: Object.fromEntries(versions.map((v) => [v, summarize(records.filter((r) => `${r.brain}+léxico ${r.lexicon}` === v))])),
+  }
+}
+
+/** Caso de regressão (formato do avaliador do BFF) a partir de um registro com feedback. */
+export function labRegressionCase(record: LumaLabRecord) {
+  return {
+    source: `laboratorio:${record.id}`,
+    question: record.question,
+    role: record.role,
+    observed: { plan: record.plan, capabilities: record.capabilities, periods: record.periods, status: record.status },
+    verdict: record.feedback?.verdict ?? null,
+    errorClass: record.feedback?.errorClass ?? null,
+    note: record.feedback?.note ?? null,
+    brain: record.brain,
+    lexicon: record.lexicon,
+  }
+}
+

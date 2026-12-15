@@ -9,6 +9,9 @@ export const AUDIT_ACTIONS = {
 
   ORGANIZATION_SETTINGS_UPDATED: 'ORGANIZATION_SETTINGS_UPDATED',
 
+  // Luma (§15.9): reset administrativo da cota de teste (homologação).
+  LUMA_TEST_QUOTA_RESET: 'LUMA_TEST_QUOTA_RESET',
+
   // Expenses (§36, G2): before/after of every edit, archive and deletion — detects changes to past months.
   EXPENSE_UPDATED: 'EXPENSE_UPDATED',
   EXPENSE_ARCHIVED: 'EXPENSE_ARCHIVED',
