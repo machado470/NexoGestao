@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askLuma, LUMA_MESSAGES, type LumaDeps, type LumaModel, type LumaModelResult } from "./engine";
+import { askLuma, LUMA_MESSAGES, type LumaDeps, type LumaModel, type LumaModelResult } from "./engine-model";
 import { MemoryLumaUsageLedger, readLumaConfig, type LumaUsageLedger } from "./limits";
 import type { LumaReader, LumaRole } from "./tools";
 

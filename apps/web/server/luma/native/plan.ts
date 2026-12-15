@@ -1,0 +1,98 @@
+/**
+ * Luma Reasoning — planejamento (L1-C).
+ *
+ * Interpretação + papel + catálogo → plano. Regras explícitas, sem cálculo de domínio:
+ * - só capacidades ativas e permitidas ao papel entram no plano (as outras viram recusa sem números);
+ * - cada capacidade recebe um período que a FONTE tem; período sem fonte vira "não suportado", nunca
+ *   um número de outro período apresentado como se fosse do pedido;
+ * - no máximo `LUMA_MAX_CAPABILITIES_PER_QUESTION` capacidades;
+ * - fora do escopo, saudação, ajuda e perguntas vagas não leem dados.
+ */
+import type { LumaRole } from "../tools";
+import { LUMA_CAPABILITY_BY_ID, capabilitiesForRole, type LumaCapability } from "./capabilities";
+import type { LumaInterpretation } from "./interpret";
+import type { OutOfScopeReason } from "./lexicon";
+import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
+
+export const LUMA_MAX_CAPABILITIES_PER_QUESTION = 3;
+
+export type LumaPlanStep = {
+  capability: LumaCapability;
+  /** Período que será consultado (sempre um dos aceitos pela capacidade). */
+  period: LumaPeriodKind;
+  /** Indicadores em foco (vazio = todos). */
+  indicators: LumaIndicatorId[];
+  excludedIndicators: LumaIndicatorId[];
+  revenueTerm: boolean;
+};
+
+export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "out_of_scope" | "clarify" | "help" | "greeting";
+
+export type LumaPlan = {
+  kind: LumaPlanKind;
+  steps: LumaPlanStep[];
+  refused: LumaCapabilityId[];
+  unsupported: Array<{ capability: LumaCapability; requested: LumaPeriodKind }>;
+  outOfScope: OutOfScopeReason | null;
+  missingIndicator: boolean;
+  /** Capacidades pedidas além do teto (avisadas na resposta). */
+  dropped: LumaCapabilityId[];
+  /** Capacidades que o papel pode consultar (para ajuda e esclarecimento). */
+  offered: LumaCapability[];
+};
+
+function resolvePeriod(capability: LumaCapability, requested: LumaPeriodKind | null): { ok: true; period: LumaPeriodKind } | { ok: false } {
+  if (!requested) return { ok: true, period: capability.periods.default };
+  if (capability.periods.supported.includes(requested)) return { ok: true, period: requested };
+  if (capability.periods.sameAsCurrent.includes(requested)) return { ok: true, period: capability.periods.default };
+  return { ok: false };
+}
+
+export function planQuestion(interpretation: LumaInterpretation, role: LumaRole | null): LumaPlan {
+  const offered = capabilitiesForRole(role);
+  const base: LumaPlan = {
+    kind: "answer",
+    steps: [],
+    refused: [],
+    unsupported: [],
+    outOfScope: null,
+    missingIndicator: interpretation.missingIndicator,
+    dropped: [],
+    offered,
+  };
+
+  if (interpretation.outOfScope) return { ...base, kind: "out_of_scope", outOfScope: interpretation.outOfScope };
+  if (interpretation.greeting) return { ...base, kind: "greeting" };
+  if (interpretation.help) return { ...base, kind: "help" };
+  if (!interpretation.capabilities.length) return { ...base, kind: interpretation.vague ? "clarify" : "out_of_scope" };
+
+  const requested = [...interpretation.capabilities];
+  const steps: LumaPlanStep[] = [];
+  for (const req of requested) {
+    const capability = LUMA_CAPABILITY_BY_ID.get(req.id);
+    if (!capability || !offered.includes(capability)) {
+      base.refused.push(req.id);
+      continue;
+    }
+    const period = resolvePeriod(capability, req.period);
+    if (!period.ok) {
+      base.unsupported.push({ capability, requested: req.period as LumaPeriodKind });
+      continue;
+    }
+    if (steps.length >= LUMA_MAX_CAPABILITIES_PER_QUESTION) {
+      base.dropped.push(req.id);
+      continue;
+    }
+    steps.push({
+      capability,
+      period: period.period,
+      indicators: req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i)),
+      excludedIndicators: req.excludedIndicators,
+      revenueTerm: req.revenueTerm,
+    });
+  }
+
+  if (steps.length) return { ...base, steps };
+  if (base.unsupported.length) return { ...base, kind: "unsupported_period" };
+  return { ...base, kind: "refuse_role" };
+}

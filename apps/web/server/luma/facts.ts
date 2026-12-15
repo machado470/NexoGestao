@@ -6,6 +6,8 @@
  * qualquer outro número, para que a Luma nunca mostre um valor inventado com cara de certo.
  */
 
+import type { LumaIndicatorId, LumaPeriodKind } from "./native/types";
+
 export type LumaToolName = "resumo_painel" | "recebimentos" | "ordens_servico" | "agenda" | "estoque";
 
 /**
@@ -25,6 +27,12 @@ export type LumaSource = {
 export type LumaFact = {
   /** Identificador estável dentro da resposta (`f1`, `f2`…), usado nas citações. */
   id: string;
+  /** L1-C: indicador do catálogo (fato estruturado). Ausente só em fatos de testes antigos. */
+  indicator?: LumaIndicatorId;
+  /** L1-C: moeda dos fatos em centavos (sempre BRL no L1). */
+  currency?: typeof LUMA_FACT_CURRENCY;
+  /** L1-C: tipo do período do fato ("hoje", "semana_atual", "atual"…), conferido pela verificação semântica. */
+  periodKind?: LumaPeriodKind;
   label: string;
   value: number;
   unit: LumaFactUnit;
@@ -35,7 +43,7 @@ const BRL = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFr
 const INT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 
 /** Moeda dos fatos `cents`. */
-export const LUMA_FACT_CURRENCY = "BRL";
+export const LUMA_FACT_CURRENCY = "BRL" as const;
 
 /** Valor como a Luma o escreve: contagens inteiras e dinheiro em reais ("R$ 1.234,56", "R$ -1.234,56"). */
 export function formatFactValue(fact: Pick<LumaFact, "value" | "unit">): string {

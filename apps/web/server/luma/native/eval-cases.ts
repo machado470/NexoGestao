@@ -88,7 +88,7 @@ export const LUMA_EVAL_CASES: readonly EvalCase[] = [
   { id: "d031", split: "dev", role: A, question: "agenda de amanhã", kind: "answer", capabilities: ["agenda"], period: "amanha" },
   { id: "d032", split: "dev", role: V, question: "compromissos dos proximos 7 dias", kind: "answer", capabilities: ["agenda"], period: "proximos_7_dias" },
   { id: "d033", split: "dev", role: S, question: "quantos agendamentos confirmados hoje", kind: "answer", capabilities: ["agenda"], indicators: ["agenda_confirmados"], period: "hoje" },
-  { id: "d034", split: "dev", role: M, question: "o que tenho na agenda essa semana", kind: "answer", capabilities: ["agenda"], period: "proximos_7_dias" },
+  { id: "d034", split: "dev", role: M, question: "o que tenho na agenda essa semana", kind: "answer", capabilities: ["agenda"], period: "semana_atual", tags: ["rotulo_revisto"] },
   { id: "d035", split: "dev", role: S, question: "atendimentos sem confirmação para hoje", kind: "answer", capabilities: ["agenda"], indicators: ["agenda_nao_confirmados"], period: "hoje" },
   { id: "d036", split: "dev", role: A, question: "minha agenda", kind: "answer", capabilities: ["agenda"], period: "hoje" },
   { id: "d037", split: "dev", role: S, question: "agneda de hj", kind: "answer", capabilities: ["agenda"], period: "hoje", tags: ["erro_digitacao", "abreviacao"] },

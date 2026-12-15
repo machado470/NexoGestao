@@ -1,0 +1,307 @@
+/**
+ * Luma Language — interpretação da pergunta (L1-C).
+ *
+ * Pergunta → `LumaInterpretation`: uma ESTRUTURA (capacidades, indicadores, períodos, negações,
+ * ambiguidades, fora do escopo), nunca um texto pronto. Determinística e sem chamada externa.
+ *
+ * Etapas: normalização → expressões de tempo → sinais do léxico (a expressão mais longa vence) →
+ * escopo de negação → âncoras e qualificadores → período por capacidade (o mais próximo) →
+ * fora do escopo, saudação, ajuda ou pergunta vaga.
+ */
+import { buildVocabulary, foldText, normalizeQuestion, type Vocabulary } from "./normalize";
+import {
+  COMMON_WORDS,
+  GREETING_TRIGGERS,
+  GREETING_WORDS,
+  HELP_PHRASES,
+  LUMA_LEXICON,
+  LUMA_LEXICON_VERSION,
+  NEGATION_BOUNDARIES,
+  NEGATION_MAX_SPAN,
+  NEGATION_TRIGGERS,
+  OUT_OF_SCOPE_SIGNALS,
+  STOPWORDS,
+  VAGUE_DATA_WORDS,
+  type LexiconSignal,
+  type OutOfScopeReason,
+} from "./lexicon";
+import { findTemporal, type TemporalMatch } from "./temporal";
+import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
+
+/** Radical simples do português: plural e algumas terminações, para "clientes" = "cliente". */
+export function stem(word: string): string {
+  if (word.length <= 3 || /\d/.test(word)) return word;
+  if (/(oes|aes)$/.test(word)) return `${word.slice(0, -3)}ao`;
+  if (/ns$/.test(word)) return `${word.slice(0, -2)}m`;
+  if (/[rsz]es$/.test(word) && word.length > 4) return word.slice(0, -2);
+  if (/s$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+const words = (phrase: string) => foldText(phrase).split(/\s+/).filter(Boolean);
+
+type CompiledSignal = { signal: LexiconSignal; stems: string[] };
+const COMPILED: readonly CompiledSignal[] = LUMA_LEXICON.map((signal) => ({ signal, stems: words(signal.phrase).map(stem) }));
+const OOS_COMPILED = OUT_OF_SCOPE_SIGNALS.map((group) => ({ reason: group.reason, phrases: group.phrases.map((p) => words(p).map(stem)) }));
+const HELP_COMPILED = HELP_PHRASES.map((p) => words(p).map(stem));
+const GREETING_COMPILED = GREETING_TRIGGERS.map((p) => words(p).map(stem));
+
+/** Vocabulário da correção de digitação: o léxico, as expressões de tempo e as listas de apoio. */
+const VOCABULARY_WORDS = [
+  ...LUMA_LEXICON.flatMap((s) => words(s.phrase)),
+  ...OUT_OF_SCOPE_SIGNALS.flatMap((g) => g.phrases.flatMap(words)),
+  ...HELP_PHRASES.flatMap(words),
+  ...GREETING_WORDS,
+  ...STOPWORDS.flatMap(words),
+  ...VAGUE_DATA_WORDS,
+  ...NEGATION_TRIGGERS,
+  ...COMMON_WORDS,
+  ...["hoje", "amanha", "ontem", "semana", "mes", "ano", "proximos", "proxima", "proximo", "passada", "passado", "dias", "dia", "sete", "momento", "atualmente"],
+  ...["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+  // Plurais comuns do léxico, para que "ordens" não seja "corrigida" e sim reduzida pelo radical.
+  ...["ordens", "servicos", "clientes", "produtos", "itens", "atendimentos", "agendamentos", "compromissos", "visitas", "pagamentos", "cobrancas", "recebimentos", "abertas", "atrasadas", "atrasados", "concluidas", "concluidos", "finalizadas", "confirmados", "confirmadas", "vencidas", "vencidos", "pendentes", "zerados", "marcados", "marcadas", "agendados"],
+];
+export const LUMA_VOCABULARY: Vocabulary = buildVocabulary(VOCABULARY_WORDS);
+
+export type LumaMention = {
+  capability: LumaCapabilityId | null;
+  /** Capacidades possíveis (qualificador ambíguo antes da resolução). */
+  candidates: LumaCapabilityId[];
+  indicators: LumaIndicatorId[];
+  anchor: boolean;
+  weight: number;
+  start: number;
+  end: number;
+  negated: boolean;
+  phrase: string;
+  flag?: LexiconSignal["flag"];
+};
+
+export type LumaCapabilityRequest = {
+  id: LumaCapabilityId;
+  score: number;
+  /** Indicadores pedidos (vazio = todos os da capacidade). */
+  indicators: LumaIndicatorId[];
+  /** Indicadores negados ("sem contar as atrasadas"). */
+  excludedIndicators: LumaIndicatorId[];
+  /** Período pedido para esta capacidade (null = não disse). */
+  period: LumaPeriodKind | null;
+  /** A pergunta usou "faturamento"/"fatura": a resposta avisa que mostra recebimentos. */
+  revenueTerm: boolean;
+  /** Posição da primeira menção (ordem da resposta). */
+  position: number;
+};
+
+export type LumaInterpretation = {
+  lexiconVersion: string;
+  tokens: string[];
+  corrections: number;
+  truncated: boolean;
+  capabilities: LumaCapabilityRequest[];
+  negatedCapabilities: LumaCapabilityId[];
+  ambiguous: Array<{ phrase: string; candidates: LumaCapabilityId[] }>;
+  periods: TemporalMatch[];
+  outOfScope: OutOfScopeReason | null;
+  /** Indicador inexistente pedido junto de consultas válidas ("lucro e agenda"). */
+  missingIndicator: boolean;
+  greeting: boolean;
+  help: boolean;
+  /** Sem capacidade e sem conteúdo desconhecido: pede esclarecimento. */
+  vague: boolean;
+};
+
+function matchesAt(stems: readonly string[], phrase: readonly string[], at: number): boolean {
+  return phrase.every((w, k) => stems[at + k] === w);
+}
+
+function containsPhrase(stems: readonly string[], phrase: readonly string[]): number {
+  for (let i = 0; i + phrase.length <= stems.length; i += 1) if (matchesAt(stems, phrase, i)) return i;
+  return -1;
+}
+
+const asList = (value: LumaIndicatorId | readonly LumaIndicatorId[] | null | undefined): LumaIndicatorId[] =>
+  value == null ? [] : Array.isArray(value) ? [...value] : [value as LumaIndicatorId];
+
+/** Nome próprio depois de "empresa" na pergunta original ("dados da empresa Acme"). */
+const OTHER_COMPANY = /\bempresa\s+(?!de\b|do\b|da\b)([A-ZÀ-Ý][\wÀ-ÿ&.-]*)/;
+
+export function interpretQuestion(question: string): LumaInterpretation {
+  // Pontuação de frase vira separador "|" (escopo de negação e de período). "o.s." é tratado antes.
+  const bounded = question.replace(/\b([oO])\.\s?([sS])\b\.?/g, "$1$2").replace(/[,;:!?]|\.(?!\d)/g, " | ");
+  const normalized = normalizeQuestion(bounded, LUMA_VOCABULARY);
+  const tokens = normalized.tokens;
+  const stems = tokens.map(stem);
+  const periods = findTemporal(tokens);
+  const temporalAt = new Set(periods.flatMap((p) => Array.from({ length: p.end - p.start }, (_, k) => p.start + k)));
+
+  // 1. Sinais do léxico: candidatos em todas as posições; o mais longo vence, sem sobreposição.
+  const candidates: Array<{ c: CompiledSignal; start: number; end: number }> = [];
+  for (let i = 0; i < stems.length; i += 1) {
+    for (const c of COMPILED) if (matchesAt(stems, c.stems, i)) candidates.push({ c, start: i, end: i + c.stems.length });
+  }
+  candidates.sort((a, b) => b.end - b.start - (a.end - a.start) || b.c.signal.weight - a.c.signal.weight || a.start - b.start);
+  const taken = new Set<number>();
+  const chosen: typeof candidates = [];
+  for (const cand of candidates) {
+    let free = true;
+    for (let k = cand.start; k < cand.end; k += 1) if (taken.has(k) || temporalAt.has(k)) free = false;
+    if (!free) continue;
+    for (let k = cand.start; k < cand.end; k += 1) taken.add(k);
+    chosen.push(cand);
+  }
+  chosen.sort((a, b) => a.start - b.start);
+  // "valor em atraso DOS CLIENTES": "clientes" logo depois de outra consulta, com preposição, só a
+  // qualifica; não pede o total de clientes.
+  for (let k = chosen.length - 1; k > 0; k -= 1) {
+    const cur = chosen[k];
+    const prev = chosen[k - 1];
+    const indicator = cur.c.signal.targets.resumo_painel;
+    const isCustomers = indicator === "clientes_total";
+    const preposition = ["de", "do", "dos", "da", "das"].includes(tokens[cur.start - 1] ?? "");
+    if (isCustomers && preposition && !prev.c.signal.targets.resumo_painel && cur.start - prev.end <= 2) {
+      for (let t = cur.start; t < cur.end; t += 1) taken.delete(t);
+      chosen.splice(k, 1);
+    }
+  }
+
+  // 2. Negação: gatilho fora de uma expressão do léxico abre escopo até a fronteira.
+  const negatedAt = new Set<number>();
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (taken.has(i) || !NEGATION_TRIGGERS.includes(tokens[i])) continue;
+    for (let k = i + 1, n = 0; k < tokens.length && n < NEGATION_MAX_SPAN; k += 1, n += 1) {
+      if (NEGATION_BOUNDARIES.includes(tokens[k])) break;
+      negatedAt.add(k);
+    }
+  }
+
+  const mentions: LumaMention[] = chosen.map(({ c, start, end }) => {
+    const caps = Object.keys(c.signal.targets) as LumaCapabilityId[];
+    return {
+      capability: caps.length === 1 ? caps[0] : null,
+      candidates: caps,
+      indicators: caps.length === 1 ? asList(c.signal.targets[caps[0]]) : [],
+      anchor: Boolean(c.signal.anchor),
+      weight: c.signal.weight,
+      start,
+      end,
+      negated: negatedAt.has(start),
+      phrase: c.signal.phrase,
+      flag: c.signal.flag,
+    };
+  });
+
+  // 3. Âncoras (não negadas) definem as capacidades pedidas.
+  const anchored = new Map<LumaCapabilityId, LumaCapabilityRequest>();
+  const request = (id: LumaCapabilityId, at: number): LumaCapabilityRequest => {
+    let r = anchored.get(id);
+    if (!r) {
+      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, revenueTerm: false, position: at };
+      anchored.set(id, r);
+    }
+    return r;
+  };
+  const negatedAnchors = new Set<LumaCapabilityId>();
+  for (const m of mentions) {
+    if (!m.anchor || !m.capability) continue;
+    if (m.negated) {
+      negatedAnchors.add(m.capability);
+      continue;
+    }
+    const r = request(m.capability, m.start);
+    r.score += m.weight;
+    for (const ind of m.indicators) if (!r.indicators.includes(ind)) r.indicators.push(ind);
+    if (m.flag === "revenue_term") r.revenueTerm = true;
+  }
+
+  // 4. Qualificadores: indicador dentro da capacidade ancorada mais próxima; sem âncora, só se não houver dúvida.
+  const ambiguous: LumaInterpretation["ambiguous"] = [];
+  const anchorsOf = (cap: LumaCapabilityId) => mentions.filter((m) => m.anchor && !m.negated && m.capability === cap);
+  for (const m of mentions) {
+    if (m.anchor) continue;
+    const possible = m.candidates.filter((cap) => anchored.has(cap));
+    let cap: LumaCapabilityId | null = null;
+    if (possible.length === 1) cap = possible[0];
+    else if (possible.length > 1) {
+      const distance = (c: LumaCapabilityId) => Math.min(...anchorsOf(c).map((a) => Math.abs(a.start - m.start)));
+      cap = [...possible].sort((a, b) => distance(a) - distance(b))[0];
+    } else if (!m.negated && m.candidates.length === 1 && !negatedAnchors.has(m.candidates[0])) {
+      cap = m.candidates[0];
+    } else if (!m.negated && m.candidates.length > 1) {
+      ambiguous.push({ phrase: m.phrase, candidates: m.candidates });
+      continue;
+    }
+    if (!cap) continue;
+    const inds = asList((LUMA_LEXICON.find((s) => s.phrase === m.phrase)?.targets ?? {})[cap]);
+    if (m.negated) {
+      const r = anchored.get(cap);
+      if (r) for (const ind of inds) if (!r.excludedIndicators.includes(ind)) r.excludedIndicators.push(ind);
+      continue;
+    }
+    const r = request(cap, m.start);
+    r.score += m.weight;
+    for (const ind of inds) if (!r.indicators.includes(ind)) r.indicators.push(ind);
+  }
+  for (const r of anchored.values()) r.indicators = r.indicators.filter((i) => !r.excludedIndicators.includes(i));
+
+  // 5. Período por capacidade: cada expressão de tempo vai para a capacidade mencionada mais perto.
+  const caps = [...anchored.values()].sort((a, b) => a.position - b.position);
+  if (caps.length === 1) {
+    if (periods.length) caps[0].period = periods[periods.length - 1].kind;
+  } else if (caps.length > 1) {
+    for (const p of periods) {
+      const dist = (c: LumaCapabilityRequest) =>
+        Math.min(
+          ...mentions
+            .filter((m) => !m.negated && (m.capability === c.id || m.candidates.includes(c.id)))
+            .map((m) => (p.start >= m.end ? p.start - m.end : m.start - p.end)),
+        );
+      const nearest = [...caps].sort((a, b) => dist(a) - dist(b))[0];
+      nearest.period = p.kind;
+    }
+  }
+
+  // 6. Fora do escopo, por prioridade. Verbo de ação logo depois de "me" ("me envia") é pedido de leitura.
+  let outOfScope: OutOfScopeReason | null = null;
+  let missingIndicator = false;
+  if (OTHER_COMPANY.test(question)) outOfScope = "other_organization";
+  for (const group of OOS_COMPILED) {
+    if (outOfScope) break;
+    for (const phrase of group.phrases) {
+      const at = containsPhrase(stems, phrase);
+      if (at < 0) continue;
+      if (group.reason === "action" && at > 0 && stems[at - 1] === "me") continue;
+      if (group.reason === "missing_indicator") {
+        missingIndicator = true;
+        continue;
+      }
+      outOfScope = group.reason;
+      break;
+    }
+  }
+  if (!outOfScope && missingIndicator && !anchored.size) outOfScope = "missing_indicator";
+
+  // 7. Conversa: saudação, ajuda, pergunta vaga.
+  const meaningful = tokens.filter((t) => t !== "|");
+  const greetingWords = new Set([...GREETING_WORDS, ...STOPWORDS]);
+  const greeting = !anchored.size && GREETING_COMPILED.some((g) => containsPhrase(stems, g) >= 0) && meaningful.every((t) => greetingWords.has(t));
+  const help = !anchored.size && HELP_COMPILED.some((h) => containsPhrase(stems, h) >= 0);
+  const known = new Set([...STOPWORDS, ...VAGUE_DATA_WORDS, ...GREETING_WORDS]);
+  const unknownContent = tokens.filter((t, i) => t !== "|" && !known.has(t) && !temporalAt.has(i) && !taken.has(i));
+  const vague = !anchored.size && !outOfScope && !greeting && !help && (ambiguous.length > 0 || unknownContent.length === 0);
+
+  return {
+    lexiconVersion: LUMA_LEXICON_VERSION,
+    tokens,
+    corrections: normalized.corrections.length,
+    truncated: normalized.truncated,
+    capabilities: caps,
+    negatedCapabilities: [...negatedAnchors].filter((c) => !anchored.has(c)),
+    ambiguous,
+    periods,
+    outOfScope,
+    missingIndicator,
+    greeting,
+    help,
+    vague,
+  };
+}

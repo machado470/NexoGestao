@@ -11,7 +11,7 @@
  * Resumo final: acerto de ferramentas, respostas conferidas e tokens gastos.
  * São no máximo 60 chamadas ao modelo (2 por pergunta), com o teto de tokens de saída da Luma.
  */
-import { askLuma, type LumaLogEvent } from "../server/luma/engine";
+import { askLuma, type LumaLogEvent } from "../server/luma/engine-model";
 import { LUMA_EVAL_CASES, LUMA_EVAL_DEMO_READER, LUMA_EVAL_DEMO_READER_RESTRICTED } from "../server/luma/eval-set";
 import { MemoryLumaUsageLedger, readLumaConfig } from "../server/luma/limits";
 import { forgeLumaModel } from "../server/luma/model";
