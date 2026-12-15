@@ -145,4 +145,13 @@ describe('Luma L1-D1 — contexto de conversa (modo memória)', () => {
     await s.clearSession('org-a', 'user-a', S1, NOW)
     await expect(s.nativeFinish('org-a', 'user-a', inflight.questionId, NOW, { conversation: { session: S1, conversationId: C1 }, context: CTX })).resolves.toEqual({ finished: true, saved: false })
   })
+
+  it('L1-D1.1: limpar logo depois da admissão (antes da leitura do contexto) não é desfeito (P2 do Codex na #1407)', async () => {
+    const s = store()
+    const pending = s.nativeBegin('org-a', 'user-a', NOW, { session: S1, conversationId: C1 })
+    await s.clearConversation('org-a', 'user-a', { session: S1, conversationId: C1 }, NOW)
+    const begun = await pending
+    if (begun.granted !== true) throw new Error('negado')
+    await expect(s.nativeFinish('org-a', 'user-a', begun.questionId, NOW, { conversation: { session: S1, conversationId: C1 }, context: CTX })).resolves.toEqual({ finished: true, saved: false })
+  })
 })

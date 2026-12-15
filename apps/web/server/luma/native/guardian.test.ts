@@ -196,3 +196,35 @@ describe("Luma L1-D1.1: o disjuntor separa limite da pessoa de pane", () => {
     expect(g.breakerState()).toBe("open");
   });
 });
+
+describe("Luma L1-D1.1: revisão do Codex na #1407", () => {
+  it("sucesso de pergunta admitida antes da abertura não fecha o disjuntor (só a sonda fecha)", () => {
+    const { g, clock } = guardian();
+    const old = g.admit();
+    expect(old).toEqual({ ok: true, probe: false });
+    for (let n = 0; n < 3; n += 1) g.settle("infra_failure", false);
+    expect(g.breakerState()).toBe("open");
+    g.settle("ok", false);
+    expect(g.breakerState()).toBe("open");
+    clock.t += 10_001;
+    const probe = g.admit();
+    expect(probe).toEqual({ ok: true, probe: true });
+    g.settle("ok", true);
+    expect(g.breakerState()).toBe("closed");
+  });
+
+  it("atraso do event loop medido em janela recente: pane antiga não bloqueia para sempre", () => {
+    const clock = { t: 0 };
+    const hist = { p99Ns: 0, percentile: () => hist.p99Ns, reset: () => (hist.p99Ns = 0), enable: () => true };
+    const g = new LumaGuardian(() => baseConfig({ maxEventLoopDelayMs: 50 }), () => clock.t, undefined, () => hist as never);
+    expect(g.admit()).toMatchObject({ ok: true });
+    hist.p99Ns = 400e6; // pane de 400 ms na janela em curso
+    expect(g.admit()).toEqual({ ok: false, reason: "event_loop" });
+    clock.t += 10_000; // janela fecha com a pane e zera
+    expect(g.admit()).toEqual({ ok: false, reason: "event_loop" });
+    clock.t += 10_000; // janela seguinte limpa
+    expect(g.admit()).toMatchObject({ ok: true });
+    hist.p99Ns = 300e6; // pane nova não é mascarada pelo histórico bom
+    expect(g.admit()).toEqual({ ok: false, reason: "event_loop" });
+  });
+});

@@ -68,6 +68,9 @@ export type LumaGuardianSnapshot = LumaPressure & {
 
 type Clock = () => number;
 
+/** Janela do atraso do event loop usada na admissão. */
+export const EVENT_LOOP_WINDOW_MS = 10_000;
+
 /**
  * Estado do guardião em um processo. `pressure` é injetável para testes; em produção lê o heap do V8
  * e um histograma do event loop (o mesmo mecanismo do Node, sem dependência nova).
@@ -78,29 +81,53 @@ export class LumaGuardian {
   private openUntil = 0;
   private probing = false;
   private counters = new Map<string, number>();
-  private histogram: IntervalHistogram | null = null;
+  private histogram: Pick<IntervalHistogram, "percentile" | "reset" | "enable"> | null = null;
 
   constructor(
     private readonly config: () => LumaGuardianConfig,
     private readonly now: Clock = Date.now,
     private readonly pressureProbe?: () => Omit<LumaPressure, "pendingReads">,
+    /** Só para testes: histograma do event loop substituível. */
+    private readonly histogramFactory: () => Pick<IntervalHistogram, "percentile" | "reset" | "enable"> = () => monitorEventLoopDelay({ resolution: 20 }),
   ) {}
 
   private count(name: string, by = 1) {
     this.counters.set(name, (this.counters.get(name) ?? 0) + by);
   }
 
+  /**
+   * Atraso do event loop numa janela recente e limitada (P2 do Codex na #1407): o histograma é lido e
+   * zerado a cada `EVENT_LOOP_WINDOW_MS`; a admissão usa a maior p99 entre a última janela fechada e a
+   * janela em curso. Uma pane antiga não bloqueia para sempre, e um histórico bom não mascara a atual.
+   */
+  private lastWindowP99 = 0;
+  private windowStartedAt = 0;
+
+  private eventLoopP99(): number {
+    if (!this.histogram) {
+      this.histogram = this.histogramFactory();
+      this.histogram.enable();
+      this.windowStartedAt = this.now();
+    }
+    const read = () => {
+      const v = this.histogram!.percentile(99) / 1e6;
+      return Number.isFinite(v) ? v : 0;
+    };
+    if (this.now() - this.windowStartedAt >= EVENT_LOOP_WINDOW_MS) {
+      this.lastWindowP99 = read();
+      this.histogram.reset();
+      this.windowStartedAt = this.now();
+      return this.lastWindowP99;
+    }
+    return Math.max(this.lastWindowP99, read());
+  }
+
   private pressure(): LumaPressure {
     if (this.pressureProbe) return { ...this.pressureProbe(), pendingReads: this.pendingReads };
-    if (!this.histogram) {
-      this.histogram = monitorEventLoopDelay({ resolution: 20 });
-      this.histogram.enable();
-    }
     const heap = getHeapStatistics();
-    const p99 = this.histogram.percentile(99) / 1e6;
     return {
       heapRatio: heap.heap_size_limit ? heap.used_heap_size / heap.heap_size_limit : 0,
-      eventLoopP99Ms: Number.isFinite(p99) ? p99 : 0,
+      eventLoopP99Ms: this.eventLoopP99(),
       pendingReads: this.pendingReads,
     };
   }
@@ -140,7 +167,12 @@ export class LumaGuardian {
   settle(outcome: "ok" | "infra_failure", probe: boolean) {
     if (probe) this.probing = false;
     if (outcome === "ok") {
-      if (this.openUntil !== 0) this.count("breaker.recovered");
+      // Só a sonda da meia-abertura fecha um disjuntor aberto; sucessos de perguntas admitidas antes da
+      // abertura não pulam o tempo de espera (P2 do Codex na #1407).
+      if (this.openUntil !== 0) {
+        if (!probe) return;
+        this.count("breaker.recovered");
+      }
       this.consecutiveFailures = 0;
       this.openUntil = 0;
       return;

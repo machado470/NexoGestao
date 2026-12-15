@@ -194,6 +194,9 @@ redis.call('ZADD', KEYS[4], now + tonumber(ARGV[4]), ARGV[7])
 redis.call('PEXPIRE', KEYS[4], ARGV[4])
 redis.call('HSET', KEYS[5], 'reads', 0)
 redis.call('PEXPIRE', KEYS[5], ARGV[4])
+-- L1-D1.1: vínculo pergunta→conversa criado junto da admissão (P2 do Codex na #1407): uma limpeza
+-- que chegue depois o desfaz, e nada a recria.
+if ARGV[8] ~= '' then redis.call('SET', KEYS[6], ARGV[7] .. '|' .. ARGV[8], 'PX', ARGV[4]) end
 return {1, 0}
 `
 
@@ -304,14 +307,13 @@ return {1, 1}
 `
 
 /**
- * L1-D1 — início com conversa: liga a pergunta à conversa (até o fim da concessão) e lê o contexto,
- * só se gravado há menos de 15 minutos (relógio do Redis).
- * KEYS: [1] contextos da sessão, [2] vínculo. ARGV: [1] conversa, [2] validade, [3] pergunta, [4] concessão.
+ * L1-D1 — leitura do contexto da conversa, só se gravado há menos de 15 minutos (relógio do Redis).
+ * O vínculo pergunta→conversa é criado na admissão (NATIVE_BEGIN_SCRIPT), não aqui.
+ * KEYS: [1] contextos da sessão, [2] vínculo (não usado). ARGV: [1] conversa, [2] validade.
  */
 const CONTEXT_READ_SCRIPT = `
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-redis.call('SET', KEYS[2], ARGV[3] .. '|' .. ARGV[1], 'PX', ARGV[4])
 local value = redis.call('HGET', KEYS[1], ARGV[1])
 if not value then return false end
 local ts, body = string.match(value, '^c(%d+)|(.*)$')
@@ -329,8 +331,8 @@ type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'q
   ) => Promise<unknown>
   lumaSettle?: (tokensKey: string, reservationKey: string, ticketKey: string, actual: number, ttlMs: number, maxPerQuestion: number, questionId: string) => Promise<unknown>
   lumaNativeBegin?: (
-    userDay: string, orgDay: string, lock: string, inflight: string, ticket: string,
-    userLimit: number, orgLimit: number, dayTtlMs: number, leaseMs: number, nowMs: number, orgConcurrency: number, questionId: string,
+    userDay: string, orgDay: string, lock: string, inflight: string, ticket: string, binding: string,
+    userLimit: number, orgLimit: number, dayTtlMs: number, leaseMs: number, nowMs: number, orgConcurrency: number, questionId: string, conversationId: string,
   ) => Promise<unknown>
   lumaNativeReads?: (ticket: string, orgReads: string, count: number, perQuestion: number, perOrgDay: number, dayTtlMs: number) => Promise<unknown>
   lumaNativeFinish?: (lock: string, inflight: string, ticket: string, questionId: string) => Promise<unknown>
@@ -415,7 +417,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       this.client.defineCommand('lumaQuestion', { numberOfKeys: 2, lua: QUESTION_SCRIPT })
       this.client.defineCommand('lumaReserve', { numberOfKeys: 3, lua: RESERVE_SCRIPT })
       this.client.defineCommand('lumaSettle', { numberOfKeys: 3, lua: SETTLE_SCRIPT })
-      this.client.defineCommand('lumaNativeBegin', { numberOfKeys: 5, lua: NATIVE_BEGIN_SCRIPT })
+      this.client.defineCommand('lumaNativeBegin', { numberOfKeys: 6, lua: NATIVE_BEGIN_SCRIPT })
       this.client.defineCommand('lumaNativeReads', { numberOfKeys: 2, lua: NATIVE_READS_SCRIPT })
       this.client.defineCommand('lumaNativeFinish', { numberOfKeys: 3, lua: NATIVE_FINISH_SCRIPT })
       this.client.defineCommand('lumaNativeFinishSave', { numberOfKeys: 5, lua: NATIVE_FINISH_SAVE_SCRIPT })
@@ -681,7 +683,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     }
     let code: number
     try {
-      code = await this.nativeBeginOrg(keys, questionId, now)
+      code = await this.nativeBeginOrg(keys, questionId, now, validConversation(conversation) ? conversation : null)
     } catch (error) {
       await this.releaseGlobal(questionId)
       throw error
@@ -702,14 +704,20 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return { granted: false, reason: 'user_daily_limit' }
   }
 
-  private async nativeBeginOrg(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date): Promise<number> {
+  private async nativeBeginOrg(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date, conversation: LumaConversationRef | null): Promise<number> {
     const c = this.config
-    return this.client
-      ? (await this.redis(async () => pair(await this.client!.lumaNativeBegin!(
-          keys.question, keys.orgQuestions, keys.userLock, keys.inflight, keys.nativeTicket(questionId),
-          c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
-        ))))[0]
-      : this.memoryNativeBegin(keys, questionId, now)
+    if (this.client) {
+      return (await this.redis(async () => pair(await this.client!.lumaNativeBegin!(
+        keys.question, keys.orgQuestions, keys.userLock, keys.inflight, keys.nativeTicket(questionId), keys.binding,
+        c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
+        conversation?.conversationId ?? '',
+      ))))[0]
+    }
+    const code = this.memoryNativeBegin(keys, questionId, now)
+    if (code === 1 && conversation) {
+      this.bindings.set(keys.binding, { questionId, conversationId: conversation.conversationId, session: conversation.session, expiresAt: now.getTime() + c.questionLeaseMs })
+    }
+    return code
   }
 
   private memoryGlobalAcquire(questionId: string, now: Date): number {
@@ -835,7 +843,6 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       const value = await this.redis(() => this.client!.lumaContextRead!(key, keys.binding, conversation.conversationId, LUMA_CONTEXT_TTL_MS, questionId, this.config.questionLeaseMs))
       return typeof value === 'string' && LUMA_CONTEXT_VALUE.test(value) ? value : null
     }
-    this.bindings.set(keys.binding, { questionId, conversationId: conversation.conversationId, session: conversation.session, expiresAt: now.getTime() + this.config.questionLeaseMs })
     const entry = this.contexts.get(key)?.get(conversation.conversationId)
     if (!entry || now.getTime() - entry.at > LUMA_CONTEXT_TTL_MS) return null
     return entry.value

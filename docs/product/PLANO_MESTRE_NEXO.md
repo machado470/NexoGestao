@@ -1818,6 +1818,11 @@ Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
 
 **Conjunto cego do proprietário:** segue reservado e ainda não foi recebido. Não entra no desenvolvimento.
 
+**Revisão do Codex na #1407 (três P2, corrigidos com teste):**
+1. O vínculo pergunta→conversa passou a nascer no mesmo script da admissão. Uma limpeza logo depois da admissão não é mais desfeita pela leitura do contexto.
+2. O atraso do event loop é medido em janela de 10 s (a maior p99 entre a última janela fechada e a atual), e não mais na vida inteira do processo.
+3. Só a sonda da meia-abertura fecha um disjuntor aberto. Sucessos de perguntas admitidas antes da abertura não pulam a espera.
+
 **Critérios de aceite da L1-D1.1:**
 - 0 violações de segurança.
 - Avaliações anteriores mantidas.
