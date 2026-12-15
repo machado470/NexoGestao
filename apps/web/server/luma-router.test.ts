@@ -145,7 +145,7 @@ function enabledRouter(log: (event: unknown) => void = () => undefined) {
   });
 }
 
-const dataCalls = (seen: Array<{ path: string }>) => seen.filter((s) => !s.path.includes("/luma/usage/"));
+const dataCalls = (seen: Array<{ path: string }>) => seen.filter((s) => !s.path.includes("/luma/usage/") && !s.path.includes("/luma/lab/"));
 
 describe("luma.ask (BFF, motor nativo)", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -256,7 +256,9 @@ describe("luma.ask (BFF, motor nativo)", () => {
       vi.restoreAllMocks();
       let seen = mockApi({ beginDenied: "user_daily_limit", envelope });
       const daily = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
-      expect(daily).toMatchObject({ status: "limit", text: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã." });
+      expect(daily).toMatchObject({ status: "limit", reason: "user_daily_limit" });
+      // §15.9: o limite diário mostra consumo, cota e renovação.
+      expect(daily.text).toMatch(/^Você chegou ao limite de perguntas à Luma por hoje\. Tente novamente amanhã\. Hoje: \d+ de \d+ perguntas; renova às \d\d:\d\d/);
       expect(dataCalls(seen)).toEqual([]);
 
       vi.restoreAllMocks();

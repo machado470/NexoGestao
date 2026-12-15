@@ -369,18 +369,39 @@ export function createLumaRouter(deps: LumaRouterDeps) {
 
 /** §15.9 — chamadas do Laboratório e da cota na API (assinadas pelo `nexoFetch`, com a sessão). */
 export function lumaLabDepsFor(): LumaLabDeps {
-  const post = async (ctx: TrpcContext, path: string, body: unknown) =>
-    unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, path, { method: "POST", body: JSON.stringify(body) }));
+  // Chamadas explícitas (caminho e campos literais) para a análise estática do contrato BFF → API.
+  const json = async (res: Promise<unknown>) => unwrapNexoApiResponse(await res);
   return {
-    quotaStatus: async (ctx) => quotaStatusSchema.parse(await post(ctx, "/luma/lab/quota/status", {})),
-    quotaReset: (ctx, userId) => post(ctx, "/luma/lab/quota/reset", userId ? { userId } : {}),
-    record: async (ctx, record) => {
-      await post(ctx, "/luma/lab/records", record);
+    quotaStatus: async (ctx) => quotaStatusSchema.parse(await json(nexoFetch<unknown>(ctx, "/luma/lab/quota/status", { method: "POST", body: "{}" }))),
+    quotaReset: (ctx, userId) => json(nexoFetch<unknown>(ctx, "/luma/lab/quota/reset", { method: "POST", body: JSON.stringify({ userId }) })),
+    record: async (ctx, r) => {
+      await nexoFetch<unknown>(ctx, "/luma/lab/records", {
+        method: "POST",
+        body: JSON.stringify({
+          question: r.question,
+          role: r.role,
+          status: r.status,
+          text: r.text,
+          plan: r.plan,
+          capabilities: r.capabilities,
+          periods: r.periods,
+          sources: r.sources,
+          context: r.context,
+          verification: r.verification,
+          readsReserved: r.readsReserved,
+          readsUsed: r.readsUsed,
+          latencyMs: r.latencyMs,
+          interpretMs: r.interpretMs,
+          brain: r.brain,
+          lexicon: r.lexicon,
+        }),
+      });
     },
-    list: (ctx, limit) => post(ctx, "/luma/lab/records/list", { limit }),
-    feedback: (ctx, input) => post(ctx, "/luma/lab/records/feedback", input),
-    metrics: (ctx) => post(ctx, "/luma/lab/metrics", {}),
-    regressionCase: (ctx, id) => post(ctx, "/luma/lab/records/regression-case", { id }),
+    list: (ctx, limit) => json(nexoFetch<unknown>(ctx, "/luma/lab/records/list", { method: "POST", body: JSON.stringify({ limit }) })),
+    feedback: (ctx, input) =>
+      json(nexoFetch<unknown>(ctx, "/luma/lab/records/feedback", { method: "POST", body: JSON.stringify({ id: input.id, verdict: input.verdict, errorClass: input.errorClass, note: input.note }) })),
+    metrics: (ctx) => json(nexoFetch<unknown>(ctx, "/luma/lab/metrics", { method: "POST", body: "{}" })),
+    regressionCase: (ctx, id) => json(nexoFetch<unknown>(ctx, "/luma/lab/records/regression-case", { method: "POST", body: JSON.stringify({ id }) })),
   };
 }
 
