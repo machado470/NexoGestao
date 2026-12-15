@@ -196,7 +196,7 @@ redis.call('HSET', KEYS[5], 'reads', 0)
 redis.call('PEXPIRE', KEYS[5], ARGV[4])
 -- L1-D1.1: vínculo pergunta→conversa criado junto da admissão (P2 do Codex na #1407): uma limpeza
 -- que chegue depois o desfaz, e nada a recria.
-if ARGV[8] ~= '' then redis.call('SET', KEYS[6], ARGV[7] .. '|' .. ARGV[8], 'PX', ARGV[4]) end
+if ARGV[8] ~= '' then redis.call('SET', KEYS[6], ARGV[7] .. '|' .. ARGV[9] .. '|' .. ARGV[8], 'PX', ARGV[4]) end
 return {1, 0}
 `
 
@@ -249,7 +249,8 @@ return {1, released}
  * L1-D1 — fim da pergunta que também guarda o contexto da conversa, atômico.
  * KEYS: [1] trava, [2] ZSET da empresa, [3] bilhete, [4] contextos da sessão (HASH: conversa → valor),
  *       [5] vínculo da pergunta em andamento com a sua conversa ("pergunta|conversa").
- * ARGV: [1] pergunta, [2] conversa, [3] contexto, [4] validade (ms), [5] máximo de conversas por sessão.
+ * ARGV: [1] pergunta, [2] conversa, [3] contexto, [4] validade (ms), [5] máximo de conversas por sessão,
+ *       [6] sessão. Vínculo: "pergunta|sessão|conversa".
  * Valores: "c<ms>|<contexto>"; cada entrada vence sozinha em 15 minutos desde a sua gravação, e as
  * vencidas saem antes de contar o limite. Só guarda se o bilhete ainda existia (pergunta viva, do
  * mesmo usuário) E o vínculo com a conversa continua de pé: limpar a conversa ou sair do app desfaz o
@@ -264,7 +265,7 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]); releas
 redis.call('ZREM', KEYS[2], ARGV[1])
 local live = redis.call('EXISTS', KEYS[3])
 redis.call('DEL', KEYS[3])
-local bound = redis.call('GET', KEYS[5]) == (ARGV[1] .. '|' .. ARGV[2])
+local bound = redis.call('GET', KEYS[5]) == (ARGV[1] .. '|' .. ARGV[6] .. '|' .. ARGV[2])
 if bound then redis.call('DEL', KEYS[5]) end
 if live == 0 or not bound then return {released, 0} end
 local all = redis.call('HGETALL', KEYS[4])
@@ -297,12 +298,27 @@ return {1, 1}
 /**
  * L1-D1.1 — "Limpar conversa": apaga o contexto da conversa e desfaz o vínculo da pergunta em andamento
  * com ela. Nada é marcado: o que barra a resposta atrasada é a falta do vínculo.
- * KEYS: [1] contextos da sessão, [2] vínculo. ARGV: [1] conversa.
+ * KEYS: [1] contextos da sessão, [2] vínculo. ARGV: [1] conversa, [2] sessão.
  */
 const CONTEXT_CLEAR_SCRIPT = `
 redis.call('HDEL', KEYS[1], ARGV[1])
 local bound = redis.call('GET', KEYS[2])
-if bound and string.match(bound, '|(.*)$') == ARGV[1] then redis.call('DEL', KEYS[2]) end
+if bound then
+  local session, conversation = string.match(bound, '^[^|]*|([^|]*)|(.*)$')
+  if session == ARGV[2] and conversation == ARGV[1] then redis.call('DEL', KEYS[2]) end
+end
+return {1, 1}
+`
+
+/**
+ * L1-D1.1 — saída do app: apaga as conversas da sessão e só o vínculo da pergunta DESTA sessão
+ * (P2 do Codex na #1407: outra sessão do mesmo usuário segue intacta).
+ * KEYS: [1] contextos da sessão, [2] vínculo. ARGV: [1] sessão.
+ */
+const CONTEXT_CLEAR_SESSION_SCRIPT = `
+redis.call('DEL', KEYS[1])
+local bound = redis.call('GET', KEYS[2])
+if bound and string.match(bound, '^[^|]*|([^|]*)|') == ARGV[1] then redis.call('DEL', KEYS[2]) end
 return {1, 1}
 `
 
@@ -332,13 +348,14 @@ type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'q
   lumaSettle?: (tokensKey: string, reservationKey: string, ticketKey: string, actual: number, ttlMs: number, maxPerQuestion: number, questionId: string) => Promise<unknown>
   lumaNativeBegin?: (
     userDay: string, orgDay: string, lock: string, inflight: string, ticket: string, binding: string,
-    userLimit: number, orgLimit: number, dayTtlMs: number, leaseMs: number, nowMs: number, orgConcurrency: number, questionId: string, conversationId: string,
+    userLimit: number, orgLimit: number, dayTtlMs: number, leaseMs: number, nowMs: number, orgConcurrency: number, questionId: string, conversationId: string, session: string,
   ) => Promise<unknown>
   lumaNativeReads?: (ticket: string, orgReads: string, count: number, perQuestion: number, perOrgDay: number, dayTtlMs: number) => Promise<unknown>
   lumaNativeFinish?: (lock: string, inflight: string, ticket: string, questionId: string) => Promise<unknown>
-  lumaNativeFinishSave?: (lock: string, inflight: string, ticket: string, contexts: string, binding: string, questionId: string, conversationId: string, context: string, ttlMs: number, maxConversations: number) => Promise<unknown>
+  lumaNativeFinishSave?: (lock: string, inflight: string, ticket: string, contexts: string, binding: string, questionId: string, conversationId: string, context: string, ttlMs: number, maxConversations: number, session: string) => Promise<unknown>
   lumaContextUnbind?: (binding: string, questionId: string) => Promise<unknown>
-  lumaContextClear?: (contexts: string, binding: string, conversationId: string) => Promise<unknown>
+  lumaContextClear?: (contexts: string, binding: string, conversationId: string, session: string) => Promise<unknown>
+  lumaContextClearSession?: (contexts: string, binding: string, session: string) => Promise<unknown>
   lumaContextRead?: (contexts: string, binding: string, conversationId: string, ttlMs: number, questionId: string, leaseMs: number) => Promise<unknown>
   lumaGlobalAcquire?: (global: string, max: number, leaseMs: number, questionId: string) => Promise<unknown>
   zrem?: (key: string, member: string) => Promise<number>
@@ -423,6 +440,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       this.client.defineCommand('lumaNativeFinishSave', { numberOfKeys: 5, lua: NATIVE_FINISH_SAVE_SCRIPT })
       this.client.defineCommand('lumaContextUnbind', { numberOfKeys: 1, lua: CONTEXT_UNBIND_SCRIPT })
       this.client.defineCommand('lumaContextClear', { numberOfKeys: 2, lua: CONTEXT_CLEAR_SCRIPT })
+      this.client.defineCommand('lumaContextClearSession', { numberOfKeys: 2, lua: CONTEXT_CLEAR_SESSION_SCRIPT })
       this.client.defineCommand('lumaContextRead', { numberOfKeys: 2, lua: CONTEXT_READ_SCRIPT })
       this.client.defineCommand('lumaGlobalAcquire', { numberOfKeys: 1, lua: GLOBAL_ACQUIRE_SCRIPT })
       this.client.on('error', () => undefined)
@@ -710,7 +728,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       return (await this.redis(async () => pair(await this.client!.lumaNativeBegin!(
         keys.question, keys.orgQuestions, keys.userLock, keys.inflight, keys.nativeTicket(questionId), keys.binding,
         c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
-        conversation?.conversationId ?? '',
+        conversation?.conversationId ?? '', conversation?.session ?? '',
       ))))[0]
     }
     const code = this.memoryNativeBegin(keys, questionId, now)
@@ -778,7 +796,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       if (this.client) {
         const [released, saved] = await this.redis(async () => pair(await this.client!.lumaNativeFinishSave!(
           keys.userLock, keys.inflight, keys.nativeTicket(questionId), keys.contexts(session), keys.binding,
-          questionId, conversationId, save.context, LUMA_CONTEXT_TTL_MS, LUMA_CONTEXT_MAX_CONVERSATIONS,
+          questionId, conversationId, save.context, LUMA_CONTEXT_TTL_MS, LUMA_CONTEXT_MAX_CONVERSATIONS, session,
         )))
         this.count(saved === 1 ? 'context.saved' : 'context.not_saved')
         return { finished: released === 1, saved: saved === 1 }
@@ -810,13 +828,14 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const keys = this.keys(orgId, userId, now)
     const key = keys.contexts(conversation.session)
     if (this.client) {
-      await this.redis(async () => pair(await this.client!.lumaContextClear!(key, keys.binding, conversation.conversationId)))
+      await this.redis(async () => pair(await this.client!.lumaContextClear!(key, keys.binding, conversation.conversationId, conversation.session)))
       return { cleared: true }
     }
     const fields = this.contexts.get(key)
     fields?.delete(conversation.conversationId)
     if (fields && !fields.size) this.contexts.delete(key)
-    if (this.bindings.get(keys.binding)?.conversationId === conversation.conversationId) this.bindings.delete(keys.binding)
+    const bound = this.bindings.get(keys.binding)
+    if (bound?.conversationId === conversation.conversationId && bound.session === conversation.session) this.bindings.delete(keys.binding)
     return { cleared: true }
   }
 
@@ -827,8 +846,8 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     const keys = this.keys(orgId, userId, now)
     const key = keys.contexts(session)
     if (this.client) {
-      // Apaga as conversas e o vínculo da pergunta em andamento (resposta atrasada não recria).
-      await this.redis(() => this.client!.del!(key, keys.binding))
+      // Apaga as conversas e o vínculo da pergunta em andamento desta sessão (resposta atrasada não recria).
+      await this.redis(async () => pair(await this.client!.lumaContextClearSession!(key, keys.binding, session)))
       return { cleared: true }
     }
     this.contexts.delete(key)

@@ -189,6 +189,20 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(await admin.zcard('nexogestao:test:luma:v1:gi:{luma-global}')).toBe(0)
   })
 
+  it('L1-D1.1: sair de uma sessão não desfaz a pergunta em andamento de outra sessão do mesmo usuário (P2 do Codex na #1407)', async () => {
+    const [a] = [await replica({})]
+    const sA = { session: lumaSessionDigest('token-sessao-a'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const sB = { session: lumaSessionDigest('token-sessao-b'), conversationId: '4f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const ctx = '{"v":1,"turns":[]}'
+    const q = (await a.nativeBegin('org-s', 'user-s', NOW, sB)) as { granted: true; questionId: string }
+    await expect(a.clearSession('org-s', 'user-s', sA.session, NOW)).resolves.toEqual({ cleared: true })
+    await expect(a.nativeFinish('org-s', 'user-s', q.questionId, NOW, { conversation: sB, context: ctx })).resolves.toEqual({ finished: true, saved: true })
+    // E sair da sessão B (com pergunta em andamento) barra a resposta atrasada de B.
+    const q2 = (await a.nativeBegin('org-s', 'user-s', NOW, sB)) as { granted: true; questionId: string }
+    await a.clearSession('org-s', 'user-s', sB.session, NOW)
+    await expect(a.nativeFinish('org-s', 'user-s', q2.questionId, NOW, { conversation: sB, context: ctx })).resolves.toEqual({ finished: true, saved: false })
+  })
+
   it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {
     const a = await replica({})
     const q = (await a.nativeBegin('org-a', 'user-a', NOW)) as { granted: true; questionId: string }

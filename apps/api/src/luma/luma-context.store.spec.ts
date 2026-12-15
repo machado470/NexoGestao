@@ -154,4 +154,12 @@ describe('Luma L1-D1 — contexto de conversa (modo memória)', () => {
     if (begun.granted !== true) throw new Error('negado')
     await expect(s.nativeFinish('org-a', 'user-a', begun.questionId, NOW, { conversation: { session: S1, conversationId: C1 }, context: CTX })).resolves.toEqual({ finished: true, saved: false })
   })
+
+  it('L1-D1.1: sair de uma sessão não desfaz a pergunta de outra sessão do mesmo usuário', async () => {
+    const s = store()
+    const q = await s.nativeBegin('org-a', 'user-a', NOW, { session: S2, conversationId: C2 })
+    if (q.granted !== true) throw new Error('negado')
+    await s.clearSession('org-a', 'user-a', S1, NOW)
+    await expect(s.nativeFinish('org-a', 'user-a', q.questionId, NOW, { conversation: { session: S2, conversationId: C2 }, context: CTX })).resolves.toEqual({ finished: true, saved: true })
+  })
 })

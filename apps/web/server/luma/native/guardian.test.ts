@@ -249,3 +249,25 @@ describe("Luma L1-D1.1: revisão do Codex na #1407 (2ª rodada)", () => {
     expect(g.breakerState()).toBe("open");
   });
 });
+
+describe("Luma L1-D1.1: revisão do Codex na #1407 (3ª rodada)", () => {
+  it("429 da pessoa na leitura dos direitos comerciais não abre o disjuntor", async () => {
+    const { g } = guardian();
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    for (let n = 0; n < 6; n += 1) {
+      await askLumaNative("como está o estoque?", {
+        config: { enabled: true, timeoutMs: 5_000, maxInFlightPerProcess: 16 },
+        reader: evalReaderFor("ADMIN"),
+        usage: ledger.for("org-e", `u${n}`),
+        entitlements: async () => {
+          throw Object.assign(new Error("limite"), { code: "TOO_MANY_REQUESTS" });
+        },
+        role: "ADMIN",
+        now: () => new Date(NOW),
+        log: () => undefined,
+        guardian: g,
+      });
+    }
+    expect(g.breakerState()).toBe("closed");
+  });
+});

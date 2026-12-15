@@ -1825,6 +1825,10 @@ Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
 
 **Segunda rodada do Codex na #1407 (um P2, corrigido com teste):** um 429 ou 403 da própria pessoa no livro de uso (início ou reserva de leituras) não conta mais como pane para o disjuntor. A mesma regra já valia para as leituras.
 
+**Terceira rodada do Codex na #1407 (dois P2, corrigidos com teste):**
+1. Um 429 da pessoa na leitura dos direitos comerciais entra na mesma classificação das leituras e não abre o disjuntor.
+2. Sair de uma sessão só desfaz o vínculo da pergunta *dessa* sessão: o vínculo agora guarda "pergunta|sessão|conversa". Uma pergunta em andamento em outra sessão do mesmo usuário continua gravando o contexto.
+
 **Critérios de aceite da L1-D1.1:**
 - 0 violações de segurança.
 - Avaliações anteriores mantidas.

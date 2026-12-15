@@ -389,10 +389,20 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     }
 
     const memo = memoizedReader(deps.reader, (read) => guardian.track(read));
+    /** Erros das leituras de controle (direitos comerciais), para o disjuntor. */
+    const controlErrors: string[] = [];
     const needsEntitlements = enabledSteps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
     const [entitlements, timeZone] = await runWithAbortSignal(abort.signal, () => Promise.all([
       needsEntitlements
-        ? withDeadline(deps.entitlements(), deadline).then((e) => e, () => "error" as const)
+        ? withDeadline(deps.entitlements(), deadline).then(
+            (e) => e,
+            (error: unknown) => {
+              // O código entra na mesma classificação das leituras (P2 do Codex na #1407).
+              const code = (error as { code?: unknown })?.code;
+              controlErrors.push(typeof code === "string" ? code : "error");
+              return "error" as const;
+            },
+          )
         : Promise.resolve("not_needed" as const),
       enabledSteps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
         ? withDeadline(memo.reader.organizationTimeZone(), deadline).then((tz) => (isValidTimeZone(tz) ? tz : null), () => null)
@@ -433,8 +443,9 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     // Todas as consultas tentadas falharam por indisponibilidade: conta para o disjuntor.
     const attempted = results.filter((r) => !guardian.isDisabled(r.step.capability.id) && r.status !== "modulo_nao_contratado");
     // Recusas da própria pessoa (limite de requisições, permissão) não são pane da infraestrutura.
-    const infraErrors = memo.errorCodes().filter((code) => !PERSONAL_ERROR_CODES.has(code));
-    if (attempted.length && attempted.every((r) => r.status === "indisponivel") && (infraErrors.length || !memo.errorCodes().length)) infraFailure = true;
+    const allErrors = [...memo.errorCodes(), ...controlErrors];
+    const infraErrors = allErrors.filter((code) => !PERSONAL_ERROR_CODES.has(code));
+    if (attempted.length && attempted.every((r) => r.status === "indisponivel") && (infraErrors.length || !allErrors.length)) infraFailure = true;
     commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
 
