@@ -287,7 +287,9 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
               ? LUMA_MESSAGES.organizationLimit
               : begun.reason === "busy_user"
                 ? LUMA_MESSAGES.busyUser
-                : LUMA_MESSAGES.busyOrganization;
+                : begun.reason === "busy_global"
+                  ? LUMA_MESSAGES.saturated
+                  : LUMA_MESSAGES.busyOrganization;
         return finish({ status: "limit", text, sources: [] });
       }
       questionId = begun.questionId;

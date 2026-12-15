@@ -102,7 +102,7 @@ export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitle
  */
 const beginReply = z.union([
   z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional() }).strict(),
-  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization"]) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global"]) }).strict(),
 ]);
 const readsReply = z.union([
   z.object({ granted: z.literal(true) }).strict(),

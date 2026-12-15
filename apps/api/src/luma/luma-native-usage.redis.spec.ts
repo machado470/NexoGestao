@@ -169,6 +169,24 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(await admin.keys('*cb:*')).toEqual([])
   })
 
+  it('L1-D1.1: vaga global somando réplicas; devolvida no fim; resumo com cardinalidade e memória do Redis', async () => {
+    const [a, b] = [await replica({ LUMA_MAX_CONCURRENT_GLOBAL: '2' }), await replica({ LUMA_MAX_CONCURRENT_GLOBAL: '2' })]
+    const q1 = await a.nativeBegin('org-g1', 'u1', NOW)
+    const q2 = await b.nativeBegin('org-g2', 'u2', NOW)
+    await expect(a.nativeBegin('org-g3', 'u3', NOW)).resolves.toEqual({ granted: false, reason: 'busy_global' })
+    if (q1.granted !== true || q2.granted !== true) throw new Error('negado')
+    await b.nativeFinish('org-g1', 'u1', q1.questionId, NOW)
+    const q3 = await a.nativeBegin('org-g3', 'u3', NOW)
+    expect(q3).toMatchObject({ granted: true })
+    await a.checkRedisMemory()
+    const summary = await a.logSummary()
+    expect(summary).toMatchObject({ event: 'luma_usage_summary', globalInflight: 2, contextSavesPaused: false })
+    expect((summary.keys as { byType: Record<string, number> }).byType.gi).toBe(1)
+    if (q3.granted === true) await a.nativeFinish('org-g3', 'u3', q3.questionId, NOW)
+    await b.nativeFinish('org-g2', 'u2', q2.questionId, NOW)
+    expect(await admin.zcard('nexogestao:test:luma:v1:gi:{luma-global}')).toBe(0)
+  })
+
   it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {
     const a = await replica({})
     const q = (await a.nativeBegin('org-a', 'user-a', NOW)) as { granted: true; questionId: string }
