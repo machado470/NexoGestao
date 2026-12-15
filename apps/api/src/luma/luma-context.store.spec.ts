@@ -14,7 +14,7 @@ const store = () => new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test' })
 
 async function turn(s: LumaUsageStore, at: Date, ref = { session: S1, conversationId: C1 }, org = 'org-a', user = 'user-a', save: string | null = CTX) {
   const begun = await s.nativeBegin(org, user, at, ref)
-  if (!begun.granted) throw new Error(`negado: ${begun.reason}`)
+  if (begun.granted !== true) throw new Error("negado")
   if (save !== null) await s.nativeFinish(org, user, begun.questionId, at, { conversation: ref, context: save })
   else await s.nativeFinish(org, user, begun.questionId, at)
   return begun
