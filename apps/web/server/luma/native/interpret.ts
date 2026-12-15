@@ -119,6 +119,8 @@ export type LumaInterpretation = {
   help: boolean;
   /** Sem capacidade e sem conteúdo desconhecido: pede esclarecimento. */
   vague: boolean;
+  /** L1-D1: palavras que a Luma não reconheceu (nem léxico, nem tempo, nem apoio). */
+  unknownWords: number;
 };
 
 function matchesAt(stems: readonly string[], phrase: readonly string[], at: number): boolean {
@@ -376,5 +378,6 @@ export function interpretQuestion(question: string): LumaInterpretation {
     greeting,
     help,
     vague,
+    unknownWords: unknownContent.length,
   };
 }

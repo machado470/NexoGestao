@@ -267,12 +267,14 @@ export function resolveWithContext(
   const prev = lastAnswered(context);
   const latest = last(context);
 
-  if (signals.explain && !interpretation.capabilities.length && !interpretation.outOfScope) {
+  // Só uma âncora própria ("agenda") faz da pergunta uma consulta nova; "valor", "número" não.
+  const ownAnchor = interpretation.capabilities.some((c) => c.anchored);
+  if (signals.explain && !ownAnchor && !interpretation.outOfScope) {
     if (prev && prev.k !== "explain" && prev.c.length) return { mode: "explain", turn: prev };
     if (prev?.k === "explain") return { mode: "explain", turn: prev };
     return { mode: "no_reference", reason: "explain" };
   }
-  if (signals.contradiction && !interpretation.capabilities.length && !interpretation.outOfScope) {
+  if (signals.contradiction && !ownAnchor && !interpretation.outOfScope) {
     if (prev && prev.c.length && prev.k === "answer") {
       const caps = prev.c.map((id, n) => request(id, ownIndicators(id, prev.i), prev.p[n] ?? null, n));
       return { mode: "contradiction", interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
@@ -313,6 +315,9 @@ export function resolveWithContext(
   const hasQualifier = interpretation.capabilities.length > 0 || interpretation.ambiguous.length > 0;
   // Sem período, sem qualificador e sem marca de conversa: pergunta vaga, não continuação.
   if (!hasPeriod && !hasQualifier && !signals.followUp && !signals.correction) return { mode: "standalone", interpretation };
+  // Conteúdo que a Luma não reconhece, sem marca de continuação ou correção: não completa com o
+  // assunto anterior (um "agora" no meio de outro pedido não vira "a mesma consulta, agora").
+  if (interpretation.unknownWords > 0 && !signals.followUp && !signals.correction) return { mode: "standalone", interpretation };
 
   // Qualificador ambíguo resolvido pelo assunto anterior ("e as atrasadas?" depois de ordens).
   const fromAmbiguous: LumaCapabilityRequest[] = [];
