@@ -1748,3 +1748,81 @@ O CI também apontou um erro de tipo no estreitamento do esclarecimento, corrigi
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.
 
+### 15.8 Registro da execução — L1-D1.1, blindagem da Luma Native (15/12/2026)
+
+Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
+- Sem IA externa, sem serviço novo e sem mudança em produção (que segue em `e84109a`) ou no enforcement comercial. O Dashboard V5 não mudou.
+- Na homologação, só `LUMA_CHAT_ENABLED` foi mexida, no teste de rollback autorizado. Ela foi desligada e religada e terminou `true`.
+
+**Conferência inicial:**
+- CI da `main` verde. Deploy da #1406 na homologação em SUCCESS (`api` e `web` em `65343f0`).
+- Produção intacta.
+
+**1. Pendências da #1406:**
+- Os dois P2 do Codex (11ª rodada), corrigidos com teste:
+  - recorte sem fonte ao estreitar as opções ("atrasadas" → "canceladas");
+  - consulta excluída na retomada ("amanhã sem o estoque").
+- **Marcas acumuladas no Redis:** o `CONTEXT_CLEAR_SCRIPT` gravava uma marca por conversa limpa e renovava a validade da sessão a cada limpeza. Com limpezas seguidas (até 60/min, inclusive de conversas inexistentes), a estrutura podia crescer sem fim.
+  - Correção: em vez de marcas, um vínculo pergunta→conversa por usuário (`cb:`), criado no início e desfeito ao limpar ou sair.
+  - A gravação exige o vínculo intacto, e a resposta atrasada continua sem recriar nada.
+  - Teste: 500 limpezas não deixam nenhuma chave.
+
+**2. Memória:** mesmo formato e limites (2 KB, 15 min, 8 conversas por sessão). A seleção de indicadores agora é guardada por consulta, e os campos novos são opcionais, então o formato antigo continua válido. Cada entrada vence sozinha.
+
+**3. Resource Guardian:** reaproveita os limites que já existiam (por usuário, empresa, dia, processo e prazo).
+- **Admissão no web** (`luma/native/guardian.ts`), antes de qualquer consumo. Recusa quando:
+  - o heap passa de 85% do limite;
+  - o p99 do event loop passa de 250 ms;
+  - há mais de 64 leituras pendentes, inclusive as que sobram de perguntas que estouraram o prazo.
+  A operação principal tem prioridade.
+- **Disjuntor:** 5 falhas seguidas de infraestrutura abrem por 30 s; depois, uma sonda por vez decide se fecha (recuperação automática). Limite da própria pessoa (429/403) não conta.
+- **Emergência por consulta:** `LUMA_DISABLED_CAPABILITIES`.
+- **Vaga global na API** (`gi:{luma-global}`): 32 perguntas somando as réplicas. Ela volta no fim da pergunta e vence sozinha com a concessão; recusas de empresa ou de usuário não prendem vaga.
+- **Redis perto do `maxmemory`** (90%): a gravação de contexto pausa e as respostas seguem.
+
+**4. Eficiência:**
+- As leituras já eram reaproveitadas dentro da pergunta (agora contadas em `readsDeduplicated`).
+- **Leituras que seguiam depois do prazo da pergunta:** agora são canceladas. Um sinal de cancelamento por escopo (`_core/abortScope.ts`) é lido pelo `nexoFetch`.
+- Consulta desligada não lê nem reserva leitura.
+- O consumo diário não zera quando o contexto expira: são chaves separadas.
+
+**5. Monitoramento:** `luma.ask` com admissão, disjuntor e reaproveitamento. `luma.resources` no web, por minuto. `luma_usage_summary` na API, a cada 15 min, com:
+- contadores de recusa e vagas globais;
+- chaves por tipo (SCAN limitado);
+- empresas ativas e maior volume por empresa (sem ids);
+- memória do Redis.
+
+**6. Escala e resiliência** (`docs/operations/luma-escala.md`; pilha descartável no runner, critérios definidos antes):
+- De 10 a 1.000 usuários simulados, zero erro HTTP em 11.326 chamadas, e nenhum critério de interrupção atingido.
+- Com 1.000 usuários:
+  - a operação principal foi de p95 21 ms para 104 ms;
+  - a Luma teve p95 de 309 ms;
+  - 656 perguntas foram recusadas por proteção, todas pelo limite por processo.
+- A API é o gargalo (CPU de 91%). Na recuperação, a operação principal voltou a 15 ms.
+- **Resiliência:**
+  - Redis fora: a Luma responde `unavailable` em 93 ms e volta em 3 s.
+  - Reinícios: a Luma volta em 3 a 6 s.
+  - Nenhuma vaga presa.
+- Achado fora da Luma: com PostgreSQL ou API fora, todo o app responde 401 (a validação `/me` do BFF falha).
+
+**7. Central de comunicação:** auditoria somente leitura e plano de integração futura em `docs/audits/2026/2026-12-15-luma-central-comunicacao.md`. Nenhuma fila nova. Achados:
+- a trava do cron de vencidas é por processo;
+- não há preferências de notificação por usuário.
+
+**8. Validação na homologação:** memória da #1406 com 9/9 (M1–M9) e rollback testado (§7 de `luma-homologacao.md`). As validações parciais da L1-C continuam como em §15.6: V2/V4 sem perfis além do ADMIN ao vivo e V3 com valor zero.
+
+**Avaliações preservadas:**
+- L1-C: dev e test 100%, 0 violações.
+- L1-D1: dev 100%, test 97% (66 turnos), 0 violações.
+- Testes novos: `guardian.test.ts`, `luma-guardian.store.spec.ts`, os specs de Redis e de contexto e o roteiro de escala.
+
+**Conjunto cego do proprietário:** segue reservado e ainda não foi recebido. Não entra no desenvolvimento.
+
+**Critérios de aceite da L1-D1.1:**
+- 0 violações de segurança.
+- Avaliações anteriores mantidas.
+- Nenhuma estrutura auxiliar sem limite.
+- Operação principal sem erro e com p95 abaixo de base + 500 ms em todas as etapas até 1.000 usuários.
+- Recuperação automática depois de falhas.
+- Rollback testado.
+

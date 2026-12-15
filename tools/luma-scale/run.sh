@@ -87,8 +87,7 @@ kill $sampler || true
   echo "ANALYSIS resources_lines $(grep -c 'luma.resources' "$work/web-load.log" || true)"
   grep -A40 'luma.resources' "$work/web-load.log" | grep -E '"(refused|breaker|reads|capability|infra)[^"]*": *[0-9]+' | tr -s ' ' | sort | uniq -c | head -20 | sed 's/^/ANALYSIS counter /'
   awk -F'\t' 'NR>1 && $3!="-" { gsub("%","",$3); split($4,m," "); v=m[1]; u=v; gsub(/[0-9.]/,"",u); gsub(/[^0-9.]/,"",v); mb=(u=="GiB")?v*1024:(u=="KiB")?v/1024:v; if($3>cpu[$2]) cpu[$2]=$3; if(mb>mem[$2]) mem[$2]=mb } END { for (c in cpu) printf "ANALYSIS peak %s cpu=%s%% mem=%.0fMiB\n", c, cpu[c], mem[c] }' "$work/samples.tsv"
-  grep -P '\tredis\t' "$work/samples.tsv" | awk -F'\t' '{print $4}' | sort -t= -k2 -n | tail -1 | sed 's/^/ANALYSIS redis_peak /'
-  grep -P '\tpostgres\t' "$work/samples.tsv" | awk -F'connections=' '{print $2}' | sort -n | tail -1 | sed 's/^/ANALYSIS postgres_connections_peak /'
+  awk -F'\t' '$2=="redis" { split($4,a," "); split(a[1],m,"="); split(a[2],k,"="); if (m[2]+0>mm) mm=m[2]+0; if (k[2]+0>kk) kk=k[2]+0 } $2=="postgres" { split($4,p,"="); if (p[2]+0>pp) pp=p[2]+0 } END { printf "ANALYSIS redis_used_memory_peak=%d luma_keys_peak=%d postgres_connections_peak=%d\n", mm, kk, pp }' "$work/samples.tsv"
 } | tee "$work/resilience.log"
 
 # ── Resiliência (cada falha, depois recuperação) ──

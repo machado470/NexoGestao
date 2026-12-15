@@ -46,3 +46,43 @@ Recusas da Luma por proteção (`limit`, `unavailable` por saturação) **não**
 - Os números valem como comparação (com e sem Luma, por etapa), não como capacidade de produção.
 - Os dados sintéticos são pequenos, e as leituras são rápidas.
 - Usuários simulados não são pessoas: a pausa entre perguntas é fixa no intervalo.
+
+## 5. Resultados (15/12/2026, runner do GitHub, pilha descartável)
+
+Três execuções com o mesmo roteiro. A tabela usa a 3ª (`3d75b94`), a que tem a análise de motivos. As outras duas confirmam a ordem de grandeza: na 1ª (`24abba0`), a operação principal teve p95 de 126 ms com 1.000 usuários.
+
+| Etapa | Luma req/s | Luma p50 / p95 / p99 (ms) | Respostas da Luma | Operação principal p50 / p95 / p99 (ms) | Erros |
+|---|---|---|---|---|---|
+| Base (sem Luma) | — | — | — | 13 / 21 / 62 | 0 |
+| 10 usuários | 0,4 | 30 / 55 / 105 | 27 respondidas, 8 sem dado | 12 / 16 / 24 | 0 |
+| 50 | 2,0 | 27 / 48 / 71 | 137 / 36 | 12 / 17 / 23 | 0 |
+| 100 | 3,8 | 27 / 52 / 74 | 261 / 69 | 12 / 17 / 23 | 0 |
+| 500 | 19,1 | 30 / 217 / 518 | 1.290 / 339, **72 recusadas (proteção)** | 11 / 50 / 149 | 0 |
+| 1.000 | 38,2 | 47 / 309 / 555 | 2.251 / 589, **584 recusadas (proteção)** | 15 / 104 / 230 | 0 |
+| Recuperação (sem Luma) | — | — | — | 12 / 15 / 24 | 0 |
+
+- **Interrupções:** nenhuma etapa bateu os critérios do §2. Com 1.000 usuários, o p95 da operação principal foi 5× o da base (104 ms contra 21 ms), mas ficou abaixo do limite de +500 ms. Na recuperação voltou a 15 ms.
+- **Recusas por proteção:** 656, todas pelo limite por processo (`process_inflight`, 16 perguntas simultâneas no BFF), que agora aparece no log.
+  - O disjuntor ficou fechado o tempo todo. Não houve recusa por heap, event loop ou leituras pendentes.
+  - Nenhum HTTP diferente de 200 em 11.326 chamadas.
+- **"Sem dado" (~20%):** são continuações sem contexto ou perguntas sobre dados que não existem na base sintética. É o comportamento esperado.
+- **Picos de recursos (amostras a cada 5 s):**
+  - API: CPU de 91% e 461 MiB. É o gargalo: as leituras da Luma e o painel passam por ela.
+  - Web: 10% e 100 MiB.
+  - PostgreSQL: 10% e 86 MiB.
+  - Redis: 7% e 10 MiB.
+- **Leituras reaproveitadas:** 0 nesta mistura de perguntas, que têm uma consulta por pergunta. O reaproveitamento é coberto pelos testes de unidade.
+
+### Resiliência (1ª execução, `24abba0`)
+
+| Falha | Luma durante a falha | Operação principal | Volta da Luma |
+|---|---|---|---|
+| Redis fora | `unavailable` em 93 ms (falha fechada) | 200 | respondeu em 3,2 s |
+| PostgreSQL fora | 401 (sessão não validada) | 401 | 0,2 s depois da volta |
+| API fora | 401 | 401 | 3,3 s |
+| Web reiniciado | — | — | 3,3 s |
+| API reiniciada | — | — | 6,4 s |
+
+- Nenhuma vaga global ficou presa depois da concessão (`gi` = 0).
+- **Achado (fora da Luma):** com PostgreSQL ou API fora, o BFF trata a sessão como inválida (401) em todo o app, porque a validação `/me` falha. Isso é anterior à Luma e não foi corrigido neste lote.
+- Os 429 da sonda logo depois de algumas voltas vinham do limite padrão de 10 requisições/min por usuário, porque a sonda repetia o mesmo usuário. A sonda foi corrigida.
