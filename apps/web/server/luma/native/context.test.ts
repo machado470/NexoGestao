@@ -331,3 +331,21 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 6)", () => {
     expect(trace.plan?.steps.map((s) => `${s.capability.id}@${s.period}`).sort()).toEqual(["agenda@amanha", "estoque@atual"]);
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 7)", () => {
+  it("pedido composto retomado mantém o período sem fonte de outra consulta", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("recebimentos amanhã e agenda hoje e amanhã", ledger)).trace.plan?.kind).toBe("clarify");
+    const { answer, trace } = await ask("amanhã", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.unsupported.map((u) => u.capability.id)).toEqual(["recebimentos"]);
+    expect(answer.sources.some((s) => s.tool === "recebimentos")).toBe(false);
+  });
+
+  it("esclarecimento de período negado guarda o pedido ('agenda não hoje' → 'amanhã')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("como está o estoque?", ledger);
+    expect((await ask("agenda não hoje", ledger, { now: NOW + 1_000 })).trace.plan?.kind).toBe("clarify");
+    const { trace } = await ask("amanhã", ledger, { now: NOW + 2_000 });
+    expect(trace.plan?.steps.map((s) => `${s.capability.id}@${s.period}`)).toEqual(["agenda@amanha"]);
+  });
+});

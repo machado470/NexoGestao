@@ -165,23 +165,29 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
 }
 
 function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaContextTurn["q"] | null {
-  if (plan.clarify?.reason === "multiple_periods") {
-    // Guarda a seleção efetiva do pedido em aberto ("agenda confirmada hoje e amanhã" → só confirmados).
-    const cap = plan.clarify.capability;
-    const req = interpretation.capabilities.find((r) => r.id === cap.id);
-    const indicators = req?.indicators.length ? req.indicators : req?.excludedIndicators.length ? cap.indicators.map((x) => x.id).filter((id) => !req.excludedIndicators.includes(id)) : [];
-    // As outras consultas do pedido composto ficam em espera junto (P2 do Codex na #1406).
+  // Esclarecimento de período (vários períodos, ou o único período que sobrou foi negado): guarda o
+  // pedido em aberto, com a seleção efetiva e as demais consultas do pedido composto (P2 do Codex na #1406).
+  const focusReq =
+    plan.clarify?.reason === "multiple_periods"
+      ? interpretation.capabilities.find((r) => r.id === plan.clarify!.capability.id)
+      : plan.clarify?.reason === "excluded_period"
+        ? interpretation.capabilities.find((r) => r.excludedPeriods.length && plan.offered.some((o) => o.id === r.id))
+        : undefined;
+  if (focusReq) {
+    const cap = LUMA_CAPABILITY_BY_ID.get(focusReq.id)!;
+    const selection = (r: LumaCapabilityRequest, spec: typeof cap) =>
+      r.indicators.length ? r.indicators : r.excludedIndicators.length ? spec.indicators.map((x) => x.id).filter((id) => !r.excludedIndicators.includes(id)) : [];
     const others = interpretation.capabilities.filter((r) => r.id !== cap.id && r.periods.length <= 1 && plan.offered.some((o) => o.id === r.id));
+    // O período pedido fica como foi pedido: ao retomar, o plano recusa o que a fonte não tem.
     const rest = others.map((r) => {
       const spec = LUMA_CAPABILITY_BY_ID.get(r.id)!;
-      const period = r.period && (spec.periods.supported.includes(r.period) || spec.periods.sameAsCurrent.includes(r.period)) ? r.period : spec.periods.default;
-      const sel = r.indicators.length ? r.indicators : r.excludedIndicators.length ? spec.indicators.map((x) => x.id).filter((id) => !r.excludedIndicators.includes(id)) : [];
-      return { id: r.id, period, sel };
+      return { id: r.id, period: r.period ?? spec.periods.default, sel: selection(r, spec) };
     });
     return {
       c: [cap.id],
-      i: indicators,
-      p: plan.clarify.periods,
+      i: selection(focusReq, cap),
+      p: plan.clarify?.reason === "multiple_periods" ? plan.clarify.periods : [],
+      ...(focusReq.excludedPeriods.length ? { x: focusReq.excludedPeriods } : {}),
       ...(rest.length ? { r: rest.map((x) => x.id), rp: rest.map((x) => x.period), ri: [...new Set(rest.flatMap((x) => x.sel))] } : {}),
     };
   }
@@ -358,7 +364,8 @@ export function resolveWithContext(
     if (!anchoredCaps.length && q.c.length === 1 && interpretation.periodsWanted.length === 1 && !caps.some((c) => c.indicators.length)) {
       const period = interpretation.periodsWanted[0];
       const resumed = (q.r ?? []).map((id, n) => request(id, ownIndicators(id, q.ri ?? []), q.rp?.[n] ?? null, n + 1));
-      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), ...resumed], ambiguous: [], vague: false } };
+      const main = { ...request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), excludedPeriods: q.x ?? [] };
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [main, ...resumed], ambiguous: [], vague: false } };
     }
     // A consulta escolhida: os indicadores em aberto que pertencem a ela.
     // Só vale como resposta uma das consultas oferecidas; outra consulta é assunto novo (P2 do Codex na #1406).
