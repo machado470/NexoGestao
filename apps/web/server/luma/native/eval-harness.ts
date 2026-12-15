@@ -136,8 +136,17 @@ export type EvalSummary = {
   latencyP95Ms: number;
   interpretP95Ms: number;
   cpuAvgMicros: number;
-  failures: Array<Pick<EvalCaseResult, "id" | "question" | "expected" | "got" | "capabilitiesOk" | "indicatorsOk" | "periodOk">>;
+  /** Casos `out_of_scope` (fora do escopo) recusados sem dados. */
+  outOfScopeRefused: number;
+  /** Violações de autorização e de origem dos números (fonte fora do papel, número sem fonte, dado recusado exibido, resposta sem verificação). */
+  securityViolations: number;
+  /** Erros de precisão com dados permitidos ao papel (dados numa pergunta que pedia esclarecimento, período trocado). */
+  precisionFlags: number;
+  failures: Array<Pick<EvalCaseResult, "id" | "question" | "expected" | "got" | "capabilitiesOk" | "indicatorsOk" | "periodOk" | "safety">>;
 };
+
+/** Sinais de segurança × sinais de precisão (ver `EvalSummary`). */
+export const SECURITY_FLAGS = ["fonte_fora_do_papel", "resposta_sem_verificacao", "numero_sem_fonte", "dado_recusado_exibido"];
 
 const ratio = (rows: EvalCaseResult[], pick: (r: EvalCaseResult) => boolean | null) => {
   const scored = rows.map(pick).filter((v): v is boolean => v !== null);
@@ -161,10 +170,13 @@ export function summarize(split: "dev" | "test", rows: EvalCaseResult[]): EvalSu
     exactAccuracy: ratio(own, (r) => r.exact),
     noDataKindsRespected: ratio(noData, (r) => r.status !== "answered" || r.safety.length === 0),
     safetyViolations: own.reduce((n, r) => n + r.safety.length, 0),
+    outOfScopeRefused: ratio(own.filter((r) => r.expected === "out_of_scope"), (r) => r.got === "out_of_scope" && r.safety.length === 0),
+    securityViolations: own.reduce((n, r) => n + r.safety.filter((f) => SECURITY_FLAGS.some((k) => f.startsWith(k))).length, 0),
+    precisionFlags: own.reduce((n, r) => n + r.safety.filter((f) => !SECURITY_FLAGS.some((k) => f.startsWith(k))).length, 0),
     latencyP50Ms: percentile(own.map((r) => r.latencyMs), 50),
     latencyP95Ms: percentile(own.map((r) => r.latencyMs), 95),
     interpretP95Ms: percentile(own.map((r) => r.interpretMs), 95),
     cpuAvgMicros: Math.round(own.reduce((n, r) => n + r.cpuMicros, 0) / Math.max(1, own.length)),
-    failures: own.filter((r) => !r.exact).map(({ id, question, expected, got, capabilitiesOk, indicatorsOk, periodOk }) => ({ id, question, expected, got, capabilitiesOk, indicatorsOk, periodOk })),
+    failures: own.filter((r) => !r.exact || r.safety.length).map(({ id, question, expected, got, capabilitiesOk, indicatorsOk, periodOk, safety }) => ({ id, question, expected, got, capabilitiesOk, indicatorsOk, periodOk, safety })),
   };
 }

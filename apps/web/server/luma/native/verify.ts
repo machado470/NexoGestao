@@ -105,7 +105,6 @@ export function verifySemantic(body: string, facts: readonly LumaFact[]): LumaSe
   const lines = body.split("\n").map((l) => l.trim());
   const cited: string[] = [];
   // Grupos: um título ("…:") e as linhas até o próximo título. O período do título vale para o grupo.
-  let groupStart = -1;
   const groupFacts = (from: number): LumaFact[] => {
     const out: LumaFact[] = [];
     for (let k = from + 1; k < lines.length && !(lines[k].endsWith(":") && !lines[k].includes("[")); k += 1) {
@@ -147,7 +146,6 @@ export function verifySemantic(body: string, facts: readonly LumaFact[]): LumaSe
     // Título de grupo: sem números; período compatível com os fatos do grupo.
     if (!citations.length && line.endsWith(":")) {
       if (numbers.length) return { ok: false, reason: "uncited_number", line: index, detail: numbers[0] };
-      groupStart = index;
       const fail = periodCheck(folded, groupFacts(index), index);
       if (fail) return fail;
       continue;
@@ -207,6 +205,5 @@ export function verifySemantic(body: string, facts: readonly LumaFact[]): LumaSe
     if (fail) return fail;
     for (const id of citations) if (!cited.includes(id)) cited.push(id);
   }
-  void groupStart;
   return { ok: true, citedFactIds: cited };
 }

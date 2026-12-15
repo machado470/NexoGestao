@@ -1,0 +1,148 @@
+import IORedis from 'ioredis'
+import { ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:net'
+import { LUMA_USAGE_REDIS_CLIENT_OPTIONS, LumaUsageStore, LumaUsageUnavailableException, readLumaUsageConfig } from './luma-usage.store'
+
+/**
+ * Luma L1-C — livro de uso do MOTOR NATIVO em Redis real: duas réplicas da API, concorrência
+ * distribuída (uma pergunta por usuário, N por empresa), perguntas e leituras sob concorrência,
+ * concessão que expira sozinha e falha fechada quando o Redis cai. Mesmo padrão da suíte da L1-B.
+ */
+const REDIS_BIN = process.env.REDIS_SERVER_BIN || 'redis-server'
+const HAS_REDIS_BIN = spawnSync(REDIS_BIN, ['--version']).status === 0
+if (process.env.REQUIRE_REDIS_SERVER === 'true' && !HAS_REDIS_BIN) {
+  throw new Error(`REQUIRE_REDIS_SERVER=true but "${REDIS_BIN}" is not executable`)
+}
+if (!HAS_REDIS_BIN) console.warn('[luma-native-usage] no redis-server binary: shared-ledger tests skipped')
+const describeRedis = HAS_REDIS_BIN ? describe : describe.skip
+
+const NOW = new Date('2026-12-14T15:00:00Z')
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const freePort = () => new Promise<number>((resolve, reject) => {
+  const server = createServer()
+  server.once('error', reject)
+  server.listen(0, '127.0.0.1', () => {
+    const { port } = server.address() as { port: number }
+    server.close(() => resolve(port))
+  })
+})
+
+describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () => {
+  jest.setTimeout(20_000)
+  let port: number
+  let server: ChildProcess | null = null
+  let admin: IORedis
+  const stores: LumaUsageStore[] = []
+
+  const startServer = async () => {
+    server = spawn(REDIS_BIN, ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'], { stdio: 'ignore' })
+    const probe = new IORedis({ host: '127.0.0.1', port, lazyConnect: true, maxRetriesPerRequest: 0, retryStrategy: () => null })
+    for (let i = 0; i < 100; i += 1) {
+      try {
+        await probe.connect()
+        await probe.ping()
+        break
+      } catch {
+        probe.disconnect()
+        await sleep(50)
+      }
+    }
+    probe.disconnect()
+  }
+
+  const replica = async (env: Record<string, string>) => {
+    const client = new IORedis({ host: '127.0.0.1', port, ...LUMA_USAGE_REDIS_CLIENT_OPTIONS })
+    const store = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test', LUMA_USAGE_STORAGE: 'redis', ...env }), client as any, { connectTimeoutMs: 2_000 })
+    await store.onModuleInit()
+    stores.push(store)
+    return store
+  }
+
+  beforeAll(async () => {
+    port = await freePort()
+    await startServer()
+    admin = new IORedis({ host: '127.0.0.1', port, lazyConnect: true, maxRetriesPerRequest: 1 })
+    await admin.connect()
+  })
+
+  afterEach(async () => {
+    while (stores.length) await stores.pop()!.onModuleDestroy()
+    if (admin.status === 'ready') await admin.flushall()
+  })
+
+  afterAll(async () => {
+    admin.disconnect()
+    server?.kill('SIGKILL')
+  })
+
+  it('uma pergunta por usuário de cada vez entre réplicas; o fim em outra réplica libera; limite diário compartilhado', async () => {
+    const env = { LUMA_MAX_QUESTIONS_PER_USER_PER_DAY: '2' }
+    const [a, b] = [await replica(env), await replica(env)]
+    const first = (await a.nativeBegin('org-a', 'user-a', NOW)) as { granted: true; questionId: string }
+    expect(first.granted).toBe(true)
+    await expect(b.nativeBegin('org-a', 'user-a', NOW)).resolves.toEqual({ granted: false, reason: 'busy_user' })
+    await expect(b.nativeFinish('org-a', 'user-b', first.questionId, NOW)).resolves.toEqual({ finished: false })
+    await expect(b.nativeFinish('org-a', 'user-a', first.questionId, NOW)).resolves.toEqual({ finished: true })
+    const second = (await b.nativeBegin('org-a', 'user-a', NOW)) as { granted: true; questionId: string }
+    expect(second.granted).toBe(true)
+    await a.nativeFinish('org-a', 'user-a', second.questionId, NOW)
+    await expect(a.nativeBegin('org-a', 'user-a', NOW)).resolves.toEqual({ granted: false, reason: 'user_daily_limit' })
+    await expect(a.nativeBegin('org-b', 'user-a', NOW)).resolves.toMatchObject({ granted: true })
+  })
+
+  it('perguntas simultâneas em duas réplicas nunca passam do teto de concorrência da empresa', async () => {
+    const env = { LUMA_MAX_CONCURRENT_PER_ORG: '4' }
+    const [a, b] = [await replica(env), await replica(env)]
+    const results = await Promise.all(Array.from({ length: 24 }, (_, i) => (i % 2 ? b : a).nativeBegin('org-a', `user-${i}`, NOW)))
+    expect(results.filter((r) => r.granted)).toHaveLength(4)
+    expect(results.filter((r) => !r.granted).every((r) => !r.granted && r.reason === 'busy_organization')).toBe(true)
+    await expect(a.nativeBegin('org-b', 'user-x', NOW)).resolves.toMatchObject({ granted: true })
+  })
+
+  it('leituras simultâneas nunca passam do teto da empresa no dia nem do teto da pergunta; bilhete é do usuário', async () => {
+    const env = { LUMA_MAX_READS_PER_ORG_PER_DAY: '20', LUMA_MAX_READS_PER_QUESTION: '8', LUMA_MAX_CONCURRENT_PER_ORG: '50' }
+    const [a, b] = [await replica(env), await replica(env)]
+    const begun = (await Promise.all(Array.from({ length: 10 }, (_, i) => a.nativeBegin('org-a', `user-${i}`, NOW)))) as Array<{ granted: true; questionId: string }>
+    const q = begun[0]
+    await expect(b.nativeReads('org-a', 'user-0', q.questionId, 3, NOW)).resolves.toEqual({ granted: true })
+    const results = await Promise.all(begun.slice(1).map((other, k) => (k % 2 ? a : b).nativeReads('org-a', `user-${k + 1}`, other.questionId, 3, NOW)))
+    expect(results.filter((r) => r.granted)).toHaveLength(5) // 3 + 5 × 3 = 18 ≤ 20
+    const own = await b.nativeReads('org-a', 'user-0', q.questionId, 1, NOW)
+    expect(own.granted).toBe(true) // 19
+    await expect(b.nativeReads('org-a', 'user-1', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+    await expect(a.nativeReads('org-b', 'user-0', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+    await expect(a.nativeReads('org-a', 'user-0', q.questionId, 5, NOW)).resolves.toEqual({ granted: false, reason: 'question_reads' })
+    await expect(a.nativeReads('org-a', 'user-0', q.questionId, 2, NOW)).resolves.toEqual({ granted: false, reason: 'organization_daily_reads' })
+  })
+
+  it('a concessão expira sozinha (TTL do Redis); chaves com hash, sem ids em texto, e todas com validade', async () => {
+    const a = await replica({ LUMA_QUESTION_LEASE_MS: '300', LUMA_MAX_CONCURRENT_PER_ORG: '1' })
+    const q = (await a.nativeBegin('org-secreta', 'user-secreto', NOW)) as { granted: true; questionId: string }
+    await expect(a.nativeReads('org-secreta', 'user-secreto', q.questionId, 2, NOW)).resolves.toEqual({ granted: true })
+    await expect(a.nativeBegin('org-secreta', 'outro-usuario', NOW)).resolves.toEqual({ granted: false, reason: 'busy_organization' })
+    const keys = await admin.keys('nexogestao:test:luma:v1:*')
+    expect(keys.join(' ')).not.toMatch(/secret/)
+    for (const key of keys) {
+      expect(await admin.pttl(key)).toBeGreaterThan(0)
+      expect(key).toMatch(/\{[0-9a-f]{32}\}/)
+    }
+    await sleep(450)
+    // BFF caiu sem encerrar: a pergunta expirou, a concorrência voltou.
+    await expect(a.nativeBegin('org-secreta', 'outro-usuario', NOW)).resolves.toMatchObject({ granted: true })
+    await expect(a.nativeReads('org-secreta', 'user-secreto', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+  })
+
+  it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {
+    const a = await replica({})
+    const q = (await a.nativeBegin('org-a', 'user-a', NOW)) as { granted: true; questionId: string }
+    expect(q.granted).toBe(true)
+    server?.kill('SIGKILL')
+    await sleep(300)
+    await expect(a.nativeBegin('org-a', 'user-b', NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+    await expect(a.nativeReads('org-a', 'user-a', q.questionId, 1, NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+    await expect(a.nativeFinish('org-a', 'user-a', q.questionId, NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+    await startServer()
+    if (admin.status !== 'ready') await admin.connect().catch(() => undefined)
+  })
+})

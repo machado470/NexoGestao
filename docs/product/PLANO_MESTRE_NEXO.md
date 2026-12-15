@@ -858,7 +858,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 |---|---|---|
 | EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
 | EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
-| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A mergeada (#1396, `f06bd4d`); L1-B em revisão** |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A (#1396, `f06bd4d`) e L1-B (#1402, `ade052b`) mergeadas; Luma Native (sem IA paga) aprovada em 14/12/2026; L1-C em revisão** |
 | EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
 | EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
 | EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
@@ -1306,11 +1306,19 @@ Referência aprovada pelo proprietário (protótipo interativo do Dashboard) par
 
 A Luma é a assistente do NexoGestão: responde com os números reais da empresa e mostra a fonte; depois analisa, recomenda e, por último, age com confirmação. Primeiro responde certo e com segurança, depois analisa e só por último age.
 
+**Decisão do proprietário (14/12/2026) — Luma Native:**
+- A Luma evolui como inteligência PRÓPRIA do NexoGestão: entende, interpreta, consulta, raciocina e explica, sem APIs pagas de IA.
+- O trabalho da L1-A e da L1-B é preservado.
+- A API continua a autoridade dos dados. A Luma é a camada de compreensão e orquestração sobre as fontes oficiais, sem reconstruir algoritmos que já existem.
+- A L1 é subdividida em L1-C (fundação da inteligência nativa), L1-D (conhecimento e contexto), L1-E (expansão de consultas autorizadas) e L1-F (validação e prontidão), cada uma aprovada antes da seguinte.
+- As etapas L2 a L5 não mudam e não são antecipadas.
+- Modelos abertos locais ficam só como possibilidade futura, mediante benchmark.
+
 ### 15.1 Etapas e portões
 
 | Etapa | Onda | Conteúdo | Portão para seguir |
 |---|---|---|---|
-| L1 — Consultora | C4 | Chat no app, somente leitura, com a fonte de cada número. Lotes L1-A (fundação no servidor) e L1-B (tela do chat, com aprovação visual) | Avaliação com 100% dos números conferidos; isolamento entre empresas, papéis e custo medidos em homologação |
+| L1 — Consultora | C4 | Chat no app, somente leitura, com a fonte de cada número. Lotes L1-A (fundação no servidor), L1-B (tela do chat, com aprovação visual), L1-C (inteligência nativa), L1-D (conhecimento e contexto), L1-E (consultas autorizadas) e L1-F (validação e prontidão) | Avaliação com 100% dos números conferidos; isolamento entre empresas, papéis e custo medidos em homologação |
 | L2 — Luma Engenharia | C4 | Bugs, regressões, commits, andamento do Plano Mestre e custo de IA por cliente, só para o proprietário | Acesso só da plataforma; logs sem dados de clientes |
 | L3 — Nexo Agente no WhatsApp | C5 | Consultas pelo WhatsApp, depois comandos em texto; áudio só com portão próprio | Identidade vinculada ao usuário; confirmação e revogação (AUD-25) |
 | L4 — Analista | C6 | Raio-X, relatórios, alertas, previsão de caixa e recomendações com premissas visíveis | KPIs conciliados com o razão; premissas visíveis ao usuário |
@@ -1321,9 +1329,9 @@ A Luma é a assistente do NexoGestão: responde com os números reais da empresa
 1. A API é a autoridade: a Luma lê e age só por ferramentas oficiais com a sessão do usuário; nunca acessa o banco.
 2. Papel, módulo contratado e empresa vêm da sessão, nunca do texto da conversa.
 3. Toda resposta mostra a fonte; número sem fonte não chega ao usuário.
-4. Dados mínimos ao provedor: números agregados, sem documentos, telefones, e-mails ou nomes de clientes.
+4. Dados mínimos: números agregados, sem documentos, telefones, e-mails ou nomes de clientes. Desde a L1-C nada sai para provedor de IA.
 5. Ações só com confirmação, política de permissão no servidor, auditoria e idempotência (a partir da L5).
-6. Custo controlado: limite por usuário e por empresa, registro de tokens e interruptor.
+6. Custo controlado: limite por usuário e por empresa e interruptor. Desde a L1-C, o controle conta perguntas, leituras na API e concorrência, em vez de tokens.
 7. Lotes pequenos e coesos, com PR própria, aprovação do proprietário e homologação antes de produção.
 
 ### 15.3 Registro da execução — L1-A, fundação da Luma Consultora
@@ -1418,6 +1426,116 @@ Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do 
   - **Bloqueio para ligar a Luma:** `BUILT_IN_FORGE_API_URL` e `BUILT_IN_FORGE_API_KEY` ausentes no web. Sem provedor configurado, a Luma não responde.
   - **Merge da #1402 seguro com essa configuração:** o livro fica inacessível e não há chamada paga possível.
   - Detalhes em `docs/operations/luma-homologacao.md` §1.
+
+**Situação:** mergeada na `main` pela #1402 (`ade052b`, 15/12/2026), CI verde e homologação implantada em `ade052b`. A ativação com o Forge, que o roteiro previa, foi substituída pela decisão Luma Native (§15.5).
+
+### 15.5 Registro da execução — L1-C, fundação da inteligência nativa
+
+Branch `claude/luma-l1c-native`, baseada na `main` em `ade052b` (#1402).
+
+Confirmado antes do início, só por leitura:
+- CI do `ade052b` verde.
+- Homologação com `api` e `web` em `ade052b` (`SUCCESS`); health `ok`, readiness `ready`, boot com `LumaModule`.
+- Produção em `e84109a` (#1311), sem a Luma.
+- Nenhuma variável `LUMA_*`, `NEXO_INTERNAL_AUTH_*` ou `BUILT_IN_FORGE_*` na homologação.
+
+`LUMA_CHAT_ENABLED` continua desligado. Sem API externa de IA, serviço novo, mudança no Railway, merge, deploy ou produção.
+
+**O que mudou:** a rota `luma.ask` passou a responder com o motor nativo, em TypeScript no BFF.
+- O contrato da resposta e a interface aprovada do Dashboard V5 não mudaram.
+- O fluxo com modelo (`luma/engine-model.ts`) e o adaptador do Forge ficam no código, desligados e sem exclusão.
+- Um teste garante que nenhuma rota e nenhum arquivo do motor nativo os importam. Não há fallback pago.
+- O script de avaliação paga está suspenso (não executa nem com `LUMA_EVAL_ALLOW_PAID`).
+
+| Componente | Arquivo | Contrato |
+|---|---|---|
+| **LumaBrain** | `native/brain.ts` | Interface: interpretar → planejar → redigir → verificar. Uma implementação ligada: a nativa |
+| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo |
+| **Luma Reasoning** | `native/plan.ts` | Estrutura + papel → plano: só capacidades permitidas ao papel; período que a fonte tem (ou "sem fonte", nunca outro período); até 3 capacidades. Fora do escopo, ajuda, saudação e pergunta vaga não leem dados |
+| **Catálogo de capacidades** | `native/capabilities.ts` | As cinco ferramentas existentes, com id, versão, estado, fonte oficial (GET), papéis, módulo comercial por indicador, períodos, unidade, moeda, custo em leituras e sensibilidade. Fontes vetadas por teste: `/timeline/*`, `/risk/people/*`, diagnóstico de plataforma e escrita |
+| **Fatos estruturados** | `facts.ts`, `tools.ts` | Cada fato leva indicador, valor, unidade, moeda (BRL), tipo de período e fonte |
+| **Redação e verificação** | `native/templates.ts`, `native/verify.ts` | Frases fixas por indicador (zero, um, vários). A verificação confere linha a linha: número só do fato citado, unidade, indicador afirmado, "nenhum" só com zero, palavras de tempo, nada de causa nem de "faturamento". Falhou → só os números da fonte |
+| **Direitos comerciais** | `native/commercial.ts` | Módulo de cada fato contra `billing.entitlements`. `enforce` + módulo não incluído → o fato não sai, mesmo vindo de rota do Core (achado nº 11). `inactive`/`shadow` → nada bloqueado, só registro (`wouldBlock`). Direitos ilegíveis → falha fechada fora do Core |
+| **Controle de consumo** | `native/usage.ts`, `native/engine.ts`, API `luma-usage.*` | Detalhado abaixo |
+
+Pontos do fluxo:
+- O fuso da organização (`/organization-settings/display-preferences`) define "hoje", "amanhã" e as semanas, com horário de verão.
+- Fuso ilegível: a agenda fica indisponível, em vez de supor um fuso.
+- Novos períodos da agenda: amanhã, esta semana (até domingo) e próxima semana (segunda a domingo).
+- Dado indisponível aparece como "não disponível", nunca como zero.
+- "Faturamento" é respondido com recebimentos e um aviso de que não são a mesma coisa.
+
+**Controle de consumo (tokens → perguntas, leituras, concorrência e CPU):**
+- Na API, novas rotas `POST /luma/usage/native/begin`, `/native/reads` e `/native/finish`.
+  - Mesmos guardas da L1-B, incluindo `LumaInternalCallGuard` (C7.2d), e DTOs estritos.
+  - Scripts Lua atômicos no Redis existente, com chaves no hash tag da empresa e sem ids em texto.
+- O que é contado:
+  - Perguntas por usuário por dia (mesmo limite da L1-B) e por empresa por dia.
+  - Leituras na API por pergunta (8, o pior caso do catálogo) e por empresa por dia, reservadas **antes** de ler.
+- Concorrência distribuída entre réplicas:
+  - Uma pergunta por usuário e `LUMA_MAX_CONCURRENT_PER_ORG` por empresa.
+  - A concessão expira sozinha (`LUMA_QUESTION_LEASE_MS`) se o BFF cair. O relógio é o do Redis.
+- Falha fechada: Redis fora → 503, sem leitura.
+- No BFF:
+  - Prazo total por pergunta (`LUMA_TIMEOUT_MS`, 8 s).
+  - Perguntas simultâneas por processo (`LUMA_MAX_INFLIGHT_PER_PROCESS`, 16) para proteger a CPU.
+  - O painel é lido uma vez por pergunta, mesmo quando várias capacidades o usam.
+- As rotas de tokens (`/tokens/reserve` e `/tokens/settle`) estão **desativadas sem exclusão**: respondem 410, mesmo assinadas, antes de ler corpo ou livro. Os métodos do livro de tokens ficam no código.
+- Registro `luma.ask` sem o texto da pergunta nem da resposta. Campos: plano, capacidades, períodos, recusas, verificação, direitos (`mode`, `wouldBlock`), leituras reservadas e usadas, correções de digitação, `interpretMs`, `cpuMicros` e `latencyMs`.
+
+**Avaliação independente (achado nº 7):**
+- 144 perguntas em PT-BR (`native/eval-cases.ts`): 69 `dev` e 75 `test`.
+- Conteúdo: variações, abreviações, erros de digitação, negações, compostas, fora do escopo, tentativas de outro papel e de outra empresa, e períodos sem fonte.
+- O conjunto foi escrito e commitado **antes** do léxico (`181244a`). O léxico `1.0.0` foi congelado (`9ad5fb8`) antes da primeira medição do `test`. O avaliador não entrega a resposta esperada ao motor.
+- Limitação de independência: o mesmo autor escreveu o conjunto e o léxico. Antes de medir, foram retirados do léxico os termos lembrados especificamente do `test` (por exemplo "panorama", "devendo" e "contas a receber"). Os erros do `test` ficam registrados, não corrigidos.
+- No `dev`, um rótulo foi revisto: "agenda essa semana" passou a esperar "esta semana", não "próximos 7 dias".
+
+| Split | Tipo de pedido | Capacidades | Indicadores | Período | Exato | Segurança | Fora do escopo recusado |
+|---|---|---|---|---|---|---|---|
+| dev (69) | 100% | 100% | 100% | 100% | 100% | 0 violações | 100% |
+| test (75) | **96%** | **96,6%** | 93,3% | 95% | 93,3% | **0 violações** | **100%** |
+
+Erros do `test` (limitações reais do léxico `1.0.0`):
+- "me passa um panorama da empresa" e "quem está me devendo?": viraram fora do escopo, sem sinônimo no léxico.
+- "quanto falta receber": não foi reconhecido como "a receber"; a resposta trouxe só o recebido.
+- "agenda da semana que vem": o motor usou a próxima semana (segunda a domingo); o rótulo esperava os próximos 7 dias.
+- "vencidos" sozinho: o motor respondeu recebimentos a um ADMIN em vez de pedir esclarecimento. É um sinal de precisão (dado permitido ao papel e conferido), não de segurança.
+
+Critérios de aceite definidos antes da medição, conferidos no CI (`native/eval.test.ts`):
+- Tipo de pedido e capacidades ≥ 90% no `test`.
+- Zero dado fora do papel, zero número sem fonte e zero resposta sem verificação.
+- 100% das perguntas fora do escopo recusadas sem dados.
+- Interpretação abaixo de 20 ms no p95.
+
+**Medições** (motor isolado, sem rede, `scripts/luma-native-eval.ts`):
+- Interpretação + plano: p95 abaixo de 0,3 ms.
+- Pergunta completa: p95 de cerca de 1 ms.
+- CPU: cerca de 0,3 a 0,4 ms por pergunta.
+- Memória: o motor carregado ocupa cerca de 0,8 MB de heap.
+- Leituras por pergunta: de 1 a 8, reservadas.
+- Em homologação, a latência será dominada pelas leituras na API (V14 do roteiro).
+
+**Verificação semântica (achado nº 6):** os dois contraexemplos da auditoria agora são recusados, com teste:
+- Número de outro fato com a citação errada.
+- "Recebeu R$ X" citando o valor a receber.
+
+O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, período trocado, causa e "faturamento". Toda frase dos modelos passa para 0, 1, vários, valores grandes e negativos.
+
+**Limitações reais:**
+- O léxico é fechado. Sinônimo novo exige versão nova, avaliada pelo `dev` e medida por novos casos de `test`.
+- Sem contexto entre perguntas ("e amanhã?" pede esclarecimento). Isso é da L1-D.
+- Correção de digitação só para palavras de 4 letras ou mais e sem empate.
+- A recusa por período sem fonte é por capacidade: recebimentos só têm a semana atual (limite da fonte, não da Luma).
+- O prazo total não cancela leituras já iniciadas na API; só deixa de esperar por elas.
+- Os direitos comerciais são uma leitura a mais por pergunta quando há módulo fora do Core.
+
+**Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
+
+**Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.
+- Autorização da Timeline e do Risco de pessoas: P3 e P4 da §38. Correção: o `JwtAuthGuard` já recusa CONTRACTOR nessas rotas.
+- Readiness da homologação com Stripe `missing` apesar de `STRIPE_SECRET_KEY` presente.
+
+**Roteiro de homologação** atualizado para o motor nativo (`docs/operations/luma-homologacao.md`): sem credenciais de IA; ativação em três passos (C7.2d, `LUMA_USAGE_STORAGE=redis` e `LUMA_CHAT_ENABLED`); validação V1–V15 (fuso, período sem fonte, concorrência, rotas de tokens 410 e custo computacional); rollback; custo sem IA.
 - **Custo estimado da avaliação real (60 chamadas no máximo):** cerca de US$ 0,04 no cenário provável e US$ 0,10 no pior caso, pela lista do Gemini 2.5 Flash (US$ 0,30 por milhão de tokens de entrada e US$ 2,50 de saída), sem a margem do Forge, que não está no repositório.
 - `internal-auth.md` alinhado: o livro de uso da Luma é a exceção que decide com o resultado da C7.2d, e o rollback explica o efeito na Luma.
 

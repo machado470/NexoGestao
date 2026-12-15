@@ -47,10 +47,12 @@ NEXO-INTERNAL-AUTH\nv1\n<kid>\n<ts>\n<nonce>\n<MÉTODO>\n<request-target>\n<sha2
 - Boot do web: `[web] internal auth signing=enabled kid=<kid>` ou `signing=disabled`.
 - Nunca: chave, assinatura, nonce, cookie, token, `Authorization` ou IP.
 
-## Primeiro uso que decide: livro de uso da Luma (§15.4)
+## Primeiro uso que decide: livro de uso da Luma (§15.4, §15.5)
 
-As rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle`
-(livro de consumo da Luma) **exigem** o resultado `valid` (`LumaInternalCallGuard`). Qualquer
+As rotas `POST /luma/usage/question`, `/luma/usage/native/begin`, `/luma/usage/native/reads`,
+`/luma/usage/native/finish` (motor nativo, L1-C) e as rotas de tokens `/luma/usage/tokens/reserve`
+e `/luma/usage/tokens/settle` (desativadas desde a L1-C: 410 mesmo com assinatura válida) **exigem**
+o resultado `valid` (`LumaInternalCallGuard`). Qualquer
 outro resultado dá 403. Com `NEXO_INTERNAL_AUTH_MODE=off` em produção, também dá 403, e a Luma
 fica indisponível. Fora delas, nada muda: a API continua só observando. A assinatura nunca
 substitui o JWT. Ligar a Luma (`LUMA_CHAT_ENABLED=true`) exige `observe` na API e assinatura no web.
@@ -95,5 +97,5 @@ repositório, por exemplo `openssl rand -base64 48`, e cadastrar só no Railway.
 - API: `NEXO_INTERNAL_AUTH_MODE=off` → o middleware não faz nada e nenhuma conexão Redis extra é aberta.
 - Fora do livro de uso da Luma, nada depende do resultado: qualquer combinação (assinando/não
   assinando, off/observe) mantém o comportamento atual. No livro da Luma, sem assinatura válida as
-  rotas respondem 403 e a Luma fica indisponível, o que é seguro (sem chamada paga). Nenhum
+  rotas respondem 403 e a Luma fica indisponível, o que é seguro (sem leitura de dados). Nenhum
   rollback passa a confiar em cabeçalhos ou IPs.

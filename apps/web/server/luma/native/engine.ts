@@ -137,7 +137,6 @@ function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
     promise,
     new Promise<T>((_, reject) => {
       timer = setTimeout(() => reject(new Error("luma_deadline")), left);
-      timer.unref?.();
     }),
   ]).finally(() => timer && clearTimeout(timer));
 }

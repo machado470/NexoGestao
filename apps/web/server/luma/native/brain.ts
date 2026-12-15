@@ -66,10 +66,9 @@ function composeNative(plan: LumaPlan, results: LumaStepResult[]): LumaCompositi
     const chosen = result.facts.filter((f) => f.indicator && focus.includes(f.indicator));
     const groupLines: string[] = [];
     for (const fact of chosen) groupLines.push(sentenceFor(fact));
-    // Indicador pedido sem fato (restrito, nulo ou fora do plano da empresa): nunca vira zero.
-    for (const id of focus) {
+    // Indicador PEDIDO sem fato (restrito, nulo ou fora do plano da empresa): nunca vira zero.
+    for (const id of step.indicators) {
       if (chosen.some((f) => f.indicator === id)) continue;
-      if (!step.indicators.includes(id) && !result.withheld.includes(id)) continue;
       groupLines.push(`• ${indicatorSpec(id).indicator.label}: não disponível.`);
     }
     if (groupLines.length) {
