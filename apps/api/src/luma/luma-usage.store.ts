@@ -948,7 +948,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     if (!QUESTION_ID.test(questionId)) return { granted: false, reason: 'question_invalid' }
     const keys = this.keys(orgId, userId, now)
     const c = this.config
-    const { orgReads } = await this.effectiveLimits(orgId, userId, now)
+    const { orgReads } = isLumaTester(this.testMode, orgId, userId) ? await this.effectiveLimits(orgId, userId, now) : this.baseLimits()
     const code = this.client
       ? (await this.redis(async () => pair(await this.client!.lumaNativeReads!(keys.nativeTicket(questionId), keys.orgReads, count, c.maxReadsPerQuestion, orgReads, QUESTION_TTL_MS))))[0]
       : this.memoryNativeReads(keys, questionId, count, now, orgReads)
