@@ -378,3 +378,20 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 9)", () => {
     expect(sel(again.trace)).toEqual(sel(first.trace));
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 10)", () => {
+  it("exclusão nova vale ao responder o esclarecimento de período ('agenda hoje e amanhã' → 'amanhã sem os confirmados')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda hoje e amanhã", ledger);
+    const { answer, trace } = await ask("amanhã sem os confirmados", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps[0].excludedIndicators).toContain("agenda_confirmados");
+    expect(answer.sources.flatMap((s) => s.facts.map((f) => f.label))).not.toContain("Atendimentos confirmados");
+  });
+
+  it("qualificador que estreita as opções vale na consulta escolhida ('atrasadas' → 'concluídas')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("atrasadas", ledger);
+    const { trace } = await ask("concluídas", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps.map((s) => `${s.capability.id}:${s.indicators.join(",")}`)).toEqual(["ordens_servico:os_concluidas"]);
+  });
+});

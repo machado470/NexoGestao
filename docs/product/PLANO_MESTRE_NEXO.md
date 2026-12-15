@@ -1740,6 +1740,10 @@ O CI também apontou um erro de tipo no estreitamento do esclarecimento, corrigi
 1. O pedido composto em espera mantém os recortes sem fonte de cada consulta (termos do léxico, validados).
 2. A seleção de indicadores é lembrada por consulta. "Resumo e ordens abertas" → "isso está errado" repete o resumo completo e só as ordens abertas. O contexto continua abaixo de 400 B na avaliação.
 
+**Décima rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. Exclusão nova vale ao responder um esclarecimento ("amanhã sem os confirmados").
+2. Qualificador que estreita as opções vale dentro da consulta escolhida: "atrasadas" → "concluídas" mostra só as ordens concluídas.
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.

@@ -346,6 +346,16 @@ const request = (id: LumaCapabilityId, indicators: LumaIndicatorId[], period: Lu
   anchored: false,
 });
 
+/** Qualificadores negados sem consulta própria ("sem os confirmados") excluem indicadores das consultas completadas. */
+function withExclusions(caps: LumaCapabilityRequest[], interpretation: LumaInterpretation): LumaCapabilityRequest[] {
+  return caps.map((c) => {
+    const excludedNow = interpretation.negatedQualifiers.filter((q) => q.candidates.includes(c.id)).flatMap((q) => qualifierIndicators(q.phrase, c.id));
+    if (!excludedNow.length) return c;
+    const excludedIndicators = [...new Set([...c.excludedIndicators, ...excludedNow])];
+    return { ...c, excludedIndicators, indicators: c.indicators.filter((i) => !excludedIndicators.includes(i)) };
+  });
+}
+
 /** Seleção lembrada da n-ésima consulta do turno (por consulta quando guardada; senão, a lista comum). */
 const selectionOf = (turn: LumaContextTurn, n: number): LumaIndicatorId[] => turn.s?.[n] ?? ownIndicators(turn.c[n], turn.i);
 
@@ -390,6 +400,7 @@ export function resolveWithContext(
   if (latest?.k === "clarify" && latest.q) {
     const q = latest.q;
     const caps = interpretation.capabilities;
+    const wanted0 = interpretation.periodsWanted;
     const anchoredCaps = caps.filter((c) => c.anchored);
     // Só o período: escolhe entre os períodos perguntados (ou qualquer período da consulta em aberto).
     if (!anchoredCaps.length && q.c.length === 1 && interpretation.periodsWanted.length === 1 && !caps.some((c) => c.indicators.length)) {
@@ -400,7 +411,7 @@ export function resolveWithContext(
         unsupportedFilters: q.rf?.[n] ?? [],
       }));
       const main = { ...request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), excludedPeriods: q.x ?? [] };
-      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [main, ...resumed], ambiguous: [], vague: false } };
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions([main, ...resumed], interpretation), ambiguous: [], vague: false } };
     }
     // A consulta escolhida: os indicadores em aberto que pertencem a ela.
     // Só vale como resposta uma das consultas oferecidas; outra consulta é assunto novo (P2 do Codex na #1406).
@@ -416,13 +427,19 @@ export function resolveWithContext(
         excludedPeriods: [...new Set([...chosen.excludedPeriods, ...(q.x ?? [])])],
         unsupportedFilters: q.u?.includes(chosen.id) && q.f ? [...new Set([...chosen.unsupportedFilters, q.f])] : chosen.unsupportedFilters,
       };
-      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [restored], ambiguous: [], vague: false } };
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions([restored], interpretation), ambiguous: [], vague: false } };
     }
     // Ambíguo de novo, mas só uma das opções em aberto bate.
     if (!caps.length && interpretation.ambiguous.length) {
       const hit = interpretation.ambiguous.flatMap((a) => a.candidates).filter((c) => q.c.includes(c));
       if (new Set(hit).size === 1) {
-        return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(hit[0], [], null, 0)], ambiguous: [], vague: false } };
+        // O novo qualificador vale dentro da consulta escolhida ("atrasadas" → "concluídas" = ordens
+        // concluídas), com o período do pedido em aberto (P2 do Codex na #1406).
+        const id = hit[0];
+        const indicators = [...new Set(interpretation.ambiguous.flatMap((a) => (a.candidates.includes(id) ? qualifierIndicators(a.phrase, id) : [])))];
+        const periods = wanted0.length ? wanted0 : q.w ?? [];
+        const chosen = { ...request(id, indicators, null, 0), periods, period: periods.length ? periods[periods.length - 1] : null, excludedPeriods: [...new Set([...interpretation.periodsExcluded, ...(q.x ?? [])])] };
+        return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions([chosen], interpretation), ambiguous: [], vague: false } };
       }
     }
   }
@@ -484,13 +501,7 @@ export function resolveWithContext(
   if (ambiguousLeft.length) return { mode: "standalone", interpretation };
   // Qualificador negado sem consulta própria ("e amanhã sem os confirmados?") vale como exclusão na
   // consulta herdada (P2 do Codex na #1406).
-  caps = caps.map((c) => {
-    const excludedNow = interpretation.negatedQualifiers.filter((q) => q.candidates.includes(c.id)).flatMap((q) => qualifierIndicators(q.phrase, c.id));
-    if (!excludedNow.length) return c;
-    const excludedIndicators = [...new Set([...c.excludedIndicators, ...excludedNow])];
-    return { ...c, excludedIndicators, indicators: c.indicators.filter((i) => !excludedIndicators.includes(i)) };
-  });
-  return { mode, interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
+  return { mode, interpretation: { ...interpretation, capabilities: withExclusions(caps, interpretation), ambiguous: [], vague: false } };
 }
 
 /** Explicação da origem da resposta anterior, sem números e sem ler dados de novo. */
