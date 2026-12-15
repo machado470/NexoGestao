@@ -37,7 +37,9 @@ export type LumaPeriodKind =
   | "mes_passado"
   | "proximo_mes"
   | "ano"
-  | "data";
+  | "data"
+  /** Intervalo explícito sem fonte ("próximos 30 dias", "últimas 2 semanas"). */
+  | "intervalo";
 
 /** Módulos comerciais do catálogo (MOD-02a) que as cinco capacidades usam. */
 export type LumaCommercialModule = "core" | "gestao_servicos" | "estoque_produtos";

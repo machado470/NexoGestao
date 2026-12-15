@@ -68,6 +68,7 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
 
   const requested = [...interpretation.capabilities];
   const steps: LumaPlanStep[] = [];
+  let conflicts = 0;
   for (const req of requested) {
     const capability = LUMA_CAPABILITY_BY_ID.get(req.id);
     if (!capability || !offered.includes(capability)) {
@@ -77,6 +78,11 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     const period = resolvePeriod(capability, req.period);
     if (!period.ok) {
       base.unsupported.push({ capability, requested: req.period as LumaPeriodKind });
+      continue;
+    }
+    // O período que sobrou (o padrão) foi excluído na própria pergunta: pede esclarecimento.
+    if (req.excludedPeriods.includes(period.period) || (period.period === "atual" && req.excludedPeriods.includes("hoje") && !req.period)) {
+      conflicts += 1;
       continue;
     }
     if (steps.length >= LUMA_MAX_CAPABILITIES_PER_QUESTION) {
@@ -94,5 +100,6 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
 
   if (steps.length) return { ...base, steps };
   if (base.unsupported.length) return { ...base, kind: "unsupported_period" };
+  if (conflicts) return { ...base, kind: "clarify" };
   return { ...base, kind: "refuse_role" };
 }

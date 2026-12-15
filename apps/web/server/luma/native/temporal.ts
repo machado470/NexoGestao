@@ -61,6 +61,23 @@ const EXPRESSIONS: ReadonlyArray<{ words: string[]; kind: LumaPeriodKind }> = [
   { words: ["anteontem"], kind: "ontem" },
 ];
 
+const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, quinze: 15, vinte: 20, trinta: 30, sessenta: 60, noventa: 90 };
+const RANGE_OPENERS = ["proximos", "proximas", "ultimos", "ultimas"];
+const RANGE_UNITS = ["dia", "dias", "semana", "semanas", "mes", "meses", "ano", "anos"];
+
+/**
+ * Intervalo com número ("próximos 30 dias", "últimas 2 semanas"): só "próximos 7 dias" tem fonte; o resto
+ * vira `intervalo` (sem fonte), nunca "período não informado" (P2 do Codex na #1405).
+ */
+function rangeAt(tokens: readonly string[], i: number): Candidate | null {
+  if (!RANGE_OPENERS.includes(tokens[i])) return null;
+  const raw = tokens[i + 1] ?? "";
+  const n = /^\d{1,4}$/.test(raw) ? Number(raw) : NUMBER_WORDS[raw];
+  if (n === undefined || !RANGE_UNITS.includes(tokens[i + 2] ?? "")) return null;
+  const nextSeven = tokens[i].startsWith("proxim") && n === 7 && tokens[i + 2] === "dias";
+  return { kind: nextSeven ? "proximos_7_dias" : "intervalo", start: i, end: i + 3, priority: -1 };
+}
+
 const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 export function findTemporal(tokens: readonly string[]): TemporalMatch[] {
@@ -70,6 +87,8 @@ export function findTemporal(tokens: readonly string[]): TemporalMatch[] {
       if (expr.words.every((w, k) => tokens[i + k] === w)) candidates.push({ kind: expr.kind, start: i, end: i + expr.words.length, priority });
     });
     const t = tokens[i];
+    const range = rangeAt(tokens, i);
+    if (range) candidates.push(range);
     if (MONTHS.includes(t)) candidates.push({ kind: "data", start: i, end: i + 1, priority: 0 });
     if (/^(19|20)\d{2}$/.test(t)) candidates.push({ kind: "ano", start: i, end: i + 1, priority: 0 });
     if (t === "dia" && /^\d{1,2}$/.test(tokens[i + 1] ?? "")) candidates.push({ kind: "data", start: i, end: i + 2, priority: 0 });

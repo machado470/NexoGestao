@@ -83,6 +83,7 @@ export const PERIOD_WORDS: Record<LumaPeriodKind, string> = {
   proximo_mes: "o próximo mês",
   ano: "um ano inteiro",
   data: "uma data ou mês específico",
+  intervalo: "esse intervalo de tempo",
 };
 
 const list = (items: string[]) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join("; ")}; e ${items[items.length - 1]}`);

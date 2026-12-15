@@ -98,6 +98,20 @@ describe("motor nativo: fluxo", () => {
     expect(reader.calls).toEqual([]);
   });
 
+  it("intervalo sem fonte ('próximos 30 dias') e período negado: nunca a agenda de hoje (P2 do Codex na #1405)", async () => {
+    const reader = countingReader();
+    const range = await askLumaNative("agenda dos próximos 30 dias", deps({ reader }));
+    expect(range.trace.plan?.kind).toBe("unsupported_period");
+    expect(range.answer.text).toContain("esse intervalo de tempo");
+    expect(reader.calls).toEqual([]);
+    const negated = await askLumaNative("agenda de amanhã, não a de hoje", deps({ reader }));
+    expect(negated.answer.sources[0].period).toContain("amanhã, 16/12");
+    // Só exclui hoje, sem dizer qual: pede esclarecimento em vez de responder hoje.
+    const onlyExcluded = await askLumaNative("agenda sem ser a de hoje", deps({ reader: countingReader() }));
+    expect(onlyExcluded.trace.plan?.kind).toBe("clarify");
+    expect(onlyExcluded.answer.sources).toEqual([]);
+  });
+
   it("dado indisponível nunca vira zero", async () => {
     const reader = countingReader({ dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), pendingPaymentsInCents: null }) });
     const { answer } = await askLumaNative("quanto tenho a receber", deps({ reader }));

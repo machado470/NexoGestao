@@ -21,7 +21,11 @@ import type { LumaCapabilityId, LumaIndicatorId } from "./types";
  * 1.0.1 — sem mudança de termos: a normalização preserva datas numéricas ("20/12"), que antes viravam
  *         dois números soltos (P2 do Codex na #1405). Avaliação repetida, resultados registrados no §15.5.
  */
-export const LUMA_LEXICON_VERSION = "1.0.1";
+/*
+ * 1.0.2 — sem mudança de termos: período negado não escolhe o período, e intervalos com número
+ *         ("próximos 30 dias") são reconhecidos como período sem fonte (P2 do Codex na #1405).
+ */
+export const LUMA_LEXICON_VERSION = "1.0.2";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */

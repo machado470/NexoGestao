@@ -86,6 +86,8 @@ export type LumaCapabilityRequest = {
   excludedIndicators: LumaIndicatorId[];
   /** Período pedido para esta capacidade (null = não disse). */
   period: LumaPeriodKind | null;
+  /** Períodos excluídos na pergunta ("não a de hoje"): o padrão da capacidade não pode ser um deles. */
+  excludedPeriods: LumaPeriodKind[];
   /** A pergunta usou "faturamento"/"fatura": a resposta avisa que mostra recebimentos. */
   revenueTerm: boolean;
   /** Posição da primeira menção (ordem da resposta). */
@@ -195,7 +197,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
   const request = (id: LumaCapabilityId, at: number): LumaCapabilityRequest => {
     let r = anchored.get(id);
     if (!r) {
-      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, revenueTerm: false, position: at };
+      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, excludedPeriods: [], revenueTerm: false, position: at };
       anchored.set(id, r);
     }
     return r;
@@ -244,11 +246,15 @@ export function interpretQuestion(question: string): LumaInterpretation {
   for (const r of anchored.values()) r.indicators = r.indicators.filter((i) => !r.excludedIndicators.includes(i));
 
   // 5. Período por capacidade: cada expressão de tempo vai para a capacidade mencionada mais perto.
+  // Expressão negada ("amanhã, não a de hoje") não escolhe período (P2 do Codex na #1405).
   const caps = [...anchored.values()].sort((a, b) => a.position - b.position);
+  const wanted = periods.filter((p) => !negatedAt.has(p.start));
+  const excludedPeriods = periods.filter((p) => negatedAt.has(p.start)).map((p) => p.kind);
+  for (const c of caps) c.excludedPeriods = excludedPeriods;
   if (caps.length === 1) {
-    if (periods.length) caps[0].period = periods[periods.length - 1].kind;
+    if (wanted.length) caps[0].period = wanted[wanted.length - 1].kind;
   } else if (caps.length > 1) {
-    for (const p of periods) {
+    for (const p of wanted) {
       const dist = (c: LumaCapabilityRequest) =>
         Math.min(
           ...mentions

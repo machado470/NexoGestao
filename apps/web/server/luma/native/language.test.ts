@@ -69,6 +69,10 @@ describe("expressões de tempo", () => {
     expect(kinds("agenda de 20/12")).toEqual(["data"]);
     expect(kinds("recebimentos de 20-12-2026")).toEqual(["data"]);
     expect(tokens("agenda de 20/12")).toBe("agenda de 20/12");
+    // Intervalos com número: só "próximos 7 dias" tem fonte.
+    expect(kinds("agenda dos próximos 30 dias")).toEqual(["intervalo"]);
+    expect(kinds("ordens das últimas duas semanas")).toEqual(["intervalo"]);
+    expect(kinds("próximos sete dias")).toEqual(["proximos_7_dias"]);
   });
 
   it("dias civis no fuso da organização, com horário de verão", () => {
@@ -103,6 +107,11 @@ describe("interpretação", () => {
     expect(interpretQuestion("ordens abertas exceto as atrasadas").capabilities[0]).toMatchObject({ indicators: ["os_abertas"], excludedIndicators: ["os_atrasadas"] });
     // "não confirmados" é expressão do léxico, não negação.
     expect(caps("agendamentos não confirmados")).toEqual(["agenda[agenda_nao_confirmados]"]);
+  });
+
+  it("período negado não escolhe o período (P2 do Codex na #1405)", () => {
+    expect(caps("agenda de amanhã, não a de hoje")).toEqual(["agenda@amanha"]);
+    expect(interpretQuestion("agenda sem ser a de hoje").capabilities[0]).toMatchObject({ period: null, excludedPeriods: ["hoje"] });
   });
 
   it("qualificador ambíguo sem âncora pede esclarecimento", () => {
