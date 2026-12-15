@@ -38,6 +38,7 @@ const internalAuth = new InternalAuthService({ mode: 'observe', keys: new Map([[
 const store = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test' }))
 const USERS: Record<string, any> = {
   'user-a': { id: 'user-a', orgId: 'org-a', role: 'STAFF', active: true, sessionVersion: 0, person: { id: 'p', active: true } },
+  'user-ctx': { id: 'user-ctx', orgId: 'org-a', role: 'STAFF', active: true, sessionVersion: 0, person: { id: 'p2', active: true } },
 }
 const prisma = {
   user: {
@@ -130,8 +131,9 @@ describe('Luma L1-B: livro de uso só aceita chamadas assinadas pelo BFF (C7.2d)
   })
 
   it('L1-D1: contexto da conversa pelo fluxo assinado — guarda, devolve, limpa; corpo fora do formato é 400', async () => {
-    // Mesma sessão (mesmo token) em todas as chamadas: a sessão é o hash do token.
-    const token = bearer()
+    // Mesma sessão (mesmo token) em todas as chamadas: a sessão é o hash do token. Outro usuário,
+    // para não esbarrar na concessão deixada pelo teste anterior.
+    const token = jwt.sign({ sub: 'user-ctx', orgId: 'org-a', role: 'STAFF', personId: 'p2', sessionVersion: 0 })
     const conversationId = '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f'
     const context = '{"v":1,"turns":[{"k":"answer","c":["agenda"],"i":[],"p":["hoje"],"t":1}]}'
     const beginBody = JSON.stringify({ conversationId })

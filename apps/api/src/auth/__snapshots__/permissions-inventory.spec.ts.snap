@@ -364,6 +364,8 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "POST /invoices | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /launches | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /luma/usage/native/begin | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
+  "POST /luma/usage/native/context/clear | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
+  "POST /luma/usage/native/context/clear-session | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/native/finish | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/native/reads | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/question | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
