@@ -4,7 +4,7 @@ A C7.2d prova à API que uma requisição foi produzida pelo BFF que conhece uma
 compartilhada. **Ela não comprova a identidade nem o IP do usuário final**: a identidade continua
 sendo o JWT, e o IP do cliente continua não verificado (`NO_TRUST`, ver `client-ip-chain.md`).
 Nesta fase o resultado é **somente observado**: nenhum guard, throttler ou decisão de autorização
-o consulta. Os limites de rate limiting não mudaram.
+o consulta, com uma exceção: o livro de uso da Luma (ver abaixo). Os limites de rate limiting não mudaram.
 
 ## Protocolo v1
 
@@ -47,6 +47,14 @@ NEXO-INTERNAL-AUTH\nv1\n<kid>\n<ts>\n<nonce>\n<MÉTODO>\n<request-target>\n<sha2
 - Boot do web: `[web] internal auth signing=enabled kid=<kid>` ou `signing=disabled`.
 - Nunca: chave, assinatura, nonce, cookie, token, `Authorization` ou IP.
 
+## Primeiro uso que decide: livro de uso da Luma (§15.4)
+
+As rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle`
+(livro de consumo da Luma) **exigem** o resultado `valid` (`LumaInternalCallGuard`). Qualquer
+outro resultado dá 403. Com `NEXO_INTERNAL_AUTH_MODE=off` em produção, também dá 403, e a Luma
+fica indisponível. Fora delas, nada muda: a API continua só observando. A assinatura nunca
+substitui o JWT. Ligar a Luma (`LUMA_CHAT_ENABLED=true`) exige `observe` na API e assinatura no web.
+
 ## Variáveis (nenhuma é configurada pelo código nem por este PR)
 
 | Serviço | Variável | Valores | Padrão |
@@ -72,7 +80,8 @@ repositório, por exemplo `openssl rand -base64 48`, e cadastrar só no Railway.
    residual vem de chamadas que não passam pelo BFF (webhooks, healthchecks, acesso direto).
    `bad_signature` contínuo indica chave divergente ou URL de API com prefixo diferente do assinado;
    `replay_check_unavailable` indica Redis indisponível; `expired`/`future` indicam relógio.
-5. Só a C7.2e poderá usar o resultado, sempre com exceções para webhooks e healthchecks.
+5. Fora do livro de uso da Luma (seção acima), só a C7.2e poderá usar o resultado, sempre com
+   exceções para webhooks e healthchecks.
 
 ## Rotação
 
@@ -84,5 +93,7 @@ repositório, por exemplo `openssl rand -base64 48`, e cadastrar só no Railway.
 
 - Web: `NEXO_INTERNAL_AUTH_SIGNING=false` → requisições voltam a sair sem assinatura.
 - API: `NEXO_INTERNAL_AUTH_MODE=off` → o middleware não faz nada e nenhuma conexão Redis extra é aberta.
-- Como nada depende do resultado nesta fase, qualquer combinação (assinando/não assinando,
-  off/observe) mantém o comportamento atual. Nenhum rollback passa a confiar em cabeçalhos ou IPs.
+- Fora do livro de uso da Luma, nada depende do resultado: qualquer combinação (assinando/não
+  assinando, off/observe) mantém o comportamento atual. No livro da Luma, sem assinatura válida as
+  rotas respondem 403 e a Luma fica indisponível, o que é seguro (sem chamada paga). Nenhum
+  rollback passa a confiar em cabeçalhos ou IPs.

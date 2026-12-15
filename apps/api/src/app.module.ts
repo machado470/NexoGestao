@@ -51,6 +51,7 @@ import { GovernanceModule } from './governance/governance.module'
 import { ExpensesModule } from './expenses/expenses.module'
 import { InvoicesModule } from './invoices/invoices.module'
 import { DashboardModule } from './dashboard/dashboard.module'
+import { LumaModule } from './luma/luma.module'
 import { ReportsModule } from './reports/reports.module'
 import { PlansModule } from './plans/plans.module'
 import { EmailModule } from './email/email.module'
@@ -167,6 +168,7 @@ class AllowAllThrottlerGuard implements CanActivate {
     PlansModule,
     GovernanceModule,
     DashboardModule,
+    LumaModule,
     ReportsModule,
     AdminModule,
     OrganizationSettingsModule,

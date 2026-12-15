@@ -858,7 +858,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 |---|---|---|
 | EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
 | EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
-| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A em execução** |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A mergeada (#1396, `f06bd4d`); L1-B em revisão** |
 | EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
 | EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
 | EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
@@ -1340,4 +1340,85 @@ Branch `claude/luma-l1a-fundacao`, baseada na `main` confirmada em `c523d1d` (#1
 
 **Limitações conhecidas:** os limites ficam em memória do processo (reiniciar zera; cada réplica conta sozinha) — a persistência é pré-requisito para ligar o interruptor para clientes. "Hoje" na agenda usa o horário de Brasília, não o fuso da empresa. O isolamento real entre empresas segue garantido pela API (testes de integração em PostgreSQL do CI); a Luma não tem parâmetro de empresa e repassa o token da sessão, o que é testado no BFF.
 
-**Próximo passo:** validação do CI e revisão; depois L1-B (tela do chat no padrão do Dashboard V5, com aprovação visual) e persistência dos limites antes de ligar o interruptor em homologação.
+**Situação:** mergeada na `main` pela #1396 (`f06bd4d`, 14/12/2026), com CI verde e homologação implantada. Os três apontamentos P2 do Codex na revisão da #1396 ficaram para a L1-B (§15.4).
+
+### 15.4 Registro da execução — L1-B, tela do chat e livro de uso compartilhado
+
+Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do início: CI da `main` verde (quality-gates, build, disposable-compose, disposable-railway, build-and-push e deploy) e homologação implantada em `aa0fa42` (deploy `success` em 14/12/2026, 10:41 UTC). `LUMA_CHAT_ENABLED` continua desligado; nenhuma chamada paga de IA, nenhum serviço novo no Railway, sem merge nem deploy em produção.
+
+**Apontamentos P2 do Codex na #1396 — conferidos: nenhum tinha sido corrigido antes do merge (a #1396 só tinha os dois commits do L1-A). Corrigidos neste lote:**
+
+| Apontamento | Correção |
+|---|---|
+| Teto de tokens conferido uma vez só e corrida entre perguntas simultâneas | Antes de CADA chamada ao provedor, a Luma reserva no livro de uso da API o teto daquela chamada (entrada estimada com folga + teto de saída). A reserva é atômica e já conta contra o teto mensal; sem reserva, a chamada não acontece. Se o teto acabar entre o planejamento e a redação, a redação não é chamada e a Luma mostra os números da fonte. O acerto só soma o que o provedor gastou além da reserva; nada é devolvido. |
+| Moeda da organização ignorada (USD exibido como R$) | A ferramenta de recebimentos lê `financialAuthority.currency`. No L1 a Luma só mostra valores em reais: outra moeda, ou moeda não informada, deixa os valores em dinheiro fora dos fatos, com aviso na resposta. Valores em outras moedas fora dos totais em reais também geram aviso. |
+| Sinal dos valores descartado na verificação | A verificação lê o sinal ("R$ -1.234,56", "-R$ 1.234,56", "−5") e compara com o sinal do fato: valor positivo escrito como negativo é recusado, e um líquido negativo correto (estornos maiores que recebimentos) é aceito. Hífen colado a letra ou dígito ("L1-A", "14-12") não conta como sinal. |
+
+**Livro de uso compartilhado (persistência distribuída dos limites):**
+
+- A API passa a ser a autoridade dos limites da Luma: rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle` (JWT, usuário ativo, papéis ADMIN/MANAGER/STAFF/VIEWER, área Core). Empresa e usuário vêm da sessão; o corpo é validado com DTO estrito (`forbidNonWhitelisted`) e não aceita empresa, usuário, papel ou limite.
+- Infraestrutura existente: `LUMA_USAGE_STORAGE=redis` usa o mesmo Redis das filas e do rate limit (`REDIS_URL`), numa conexão duplicada com as opções de falha rápida da C7.1, scripts Lua atômicos e TTL medido pelo Redis (perguntas 2 dias, tokens 40 dias, reservas 15 minutos). Chaves com hash: nenhum id de empresa ou usuário em texto. Nenhum serviço novo.
+- Falha fechada: Redis fora do ar responde 503 e a Luma fica indisponível, sem chamada paga. Em produção (`NODE_ENV=production`), o modo `memory` também responde 503, porque contadores por processo não são limite.
+- Limites da API: `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY` (30), `LUMA_MAX_TOKENS_PER_ORG_PER_MONTH` (200 mil), `LUMA_MAX_TOKENS_PER_CALL` (8 mil) e `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil, 2 chamadas). O BFF mantém só `LUMA_CHAT_ENABLED`, `LUMA_MAX_OUTPUT_TOKENS` e `LUMA_TIMEOUT_MS`. Dia e mês em UTC.
+- Redis avaliado contra as alternativas: tabela no PostgreSQL exigiria migração e não daria a reserva atômica sob concorrência sem bloqueio; memória do BFF não é compartilhada entre réplicas. O Redis já está em produção e homologação para as filas e tem o padrão de falha da C7.1.
+
+**Tela do chat no Dashboard V5:**
+
+- Nova rota `luma.status` (sem chamada à API nem ao provedor): o chat aparece só com o interruptor ligado e ferramentas para o papel. Desligado, carregando ou com falha, o card fica igual ao aprovado ("Chat em preparação").
+- Ligado, a conversa ocupa o lugar do aviso, dentro do mesmo card, com os tokens de tema existentes (claro e escuro) e alvos de toque de 44 px. Em telas estreitas, as sugestões rolam na horizontal, como as consultas.
+- O card inclui sugestões de perguntas conforme o papel (financeiro só para ADMIN/MANAGER e estoque só para ADMIN), um campo de até 500 caracteres com contador e o envio bloqueado enquanto a pergunta é respondida. Mostra a fonte de cada número, com link só quando o papel e o módulo contratado permitem a tela. Também tem selos para os estados "Números da fonte", "Sem dados", "Limite de uso", "Indisponível" e "Falha de conexão", com nova tentativa nesse último caso, e um botão para limpar a conversa.
+- A conversa fica só na memória da tela: nada vai para `localStorage`/`sessionStorage`, e o BFF não recebe histórico. O card continua só de apresentação; as chamadas ficam em `LumaAssistant` (`luma.status` e `luma.ask`).
+
+**Fora do escopo:** etapas L2 a L5, ações, voz, WhatsApp, memória, migração de banco, mudança no fluxo de respostas além das correções P2, ligar o interruptor em qualquer ambiente.
+
+**Para ligar em homologação (depende de autorização):** depois da aprovação visual e da avaliação com o provedor real, configurar três coisas no ambiente de homologação:
+1. Na API: `LUMA_USAGE_STORAGE=redis` (Redis existente).
+2. A autenticação interna da C7.2d: `NEXO_INTERNAL_AUTH_MODE=observe` e `NEXO_INTERNAL_AUTH_KEYS` na API; `NEXO_INTERNAL_AUTH_SIGNING=true`, `NEXO_INTERNAL_AUTH_KEY_ID` e `NEXO_INTERNAL_AUTH_SECRET` no web. Sem ela, o livro de uso recusa as chamadas em produção e a Luma fica indisponível.
+3. No web: `LUMA_CHAT_ENABLED=true`.
+
+**Revisão do Codex na #1402:** dois P2.
+- O primeiro era real: a API respondia `{ ok: false, reason }` na recusa de limite, e `unwrapNexoApiResponse` trata `ok: false` como erro de transporte. Com isso, a recusa virava "indisponível". Corrigido: o livro responde com `granted`, e um teste cobre a recusa diária e a mensal, com e sem envelope.
+- O segundo, um teste que pegava "recebimentos" no texto de exemplo do campo, já tinha sido corrigido antes da revisão: o texto ficou neutro para todos os papéis.
+
+**Nova revisão do Codex no `83427a7`:** sem apontamentos. **CI verde no `83427a7`:** web com 2002 testes, API com 2478 e a suíte da Luma em Redis real com 5 de 5.
+
+**Fechamento técnico (auditoria de reserva, acerto e Redis, 14/12/2026):**
+- Pendência encontrada e corrigida: qualquer usuário com sessão podia chamar `POST /luma/usage/tokens/reserve` direto e esgotar o teto mensal da empresa sem gastar perguntas. Isso daria cerca de 480 mil tokens por minuto com o throttle de 60 por minuto.
+- Agora toda reserva exige o bilhete da pergunta (`questionId`), devolvido por `/luma/usage/question`. O bilhete vale para o mesmo usuário da mesma empresa por 15 minutos, aceita no máximo 2 chamadas e soma no máximo `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil). Com isso, quem chama direto gasta no máximo o que o próprio limite diário de perguntas permite.
+- Bilhete esgotado não é tratado como "limite mensal": sem a 2ª chamada, a resposta mostra os números da fonte.
+- **P1 do Codex na #1402 (em `b7de096`):** o acerto aceitava qualquer `actualTokens` informado. Com isso, uma sessão podia reservar 1 token e acertar 1 milhão. Agora o acerto exige a mesma pergunta da reserva, é de uso único e só soma o excedente até o teto por pergunta (12 mil), de forma atômica no Lua. Uma pergunta nunca conta mais que 12 mil tokens, seja na reserva, seja no acerto.
+- ~~Limite residual~~ **corrigido na sincronização de 14/12/2026:** as rotas do livro de uso não distinguiam o BFF de uma chamada direta. Agora só aceitam chamadas assinadas pelo BFF (`LumaInternalCallGuard`), reaproveitando a autenticação interna da C7.2d: HMAC, janela de ±30 s, nonce de uso único no Redis e verificação no `InternalAuthMiddleware`. É o primeiro uso da C7.2d que decide, e só nestas três rotas; o resto da API continua só observando.
+- A checagem é atômica no Redis (mesmo script da reserva, chaves no mesmo hash tag da empresa), com testes em memória, no controlador e em Redis real.
+- Ajustes visuais depois das capturas: texto de exemplo do campo encurtado ("Pergunte à Luma"), porque cortava no celular, e esmaecimento no topo da conversa quando ela rola.
+
+**Fechamento visual:** capturas com os componentes reais (`LumaAssistant`, `AssistantEntryPanel`, `LumaChatView`) dentro da moldura do Dashboard V5, servidos pela rota real `createLumaRouter`. Só o modelo, os dados e o livro de uso foram simulados, sem provedor. Foram 9 estados × desktop e celular × claro e escuro (36 capturas, todas sem erro), geradas numa branch temporária fora da PR (`claude/luma-l1b-visual`).
+
+**Sincronização com a `main` e fechamento (14/12/2026, fim do dia):**
+- A branch foi sincronizada com a `main` em `f50d258` (#1404, financeiro V9), por merge e sem conflitos. As peças da Luma foram preservadas: módulo, rota `/luma` no Core, snapshot de permissões, CI e §15.
+- **Chamadas diretas ao livro de uso:** `LumaInternalCallGuard` nas três rotas `/luma/usage/*`.
+  - Só passa o resultado `valid` do `InternalAuthMiddleware`.
+  - Ausente, forjada, repetida, de outro corpo ou de outra rota, fora da janela, ou Redis de nonces indisponível: 403. O BFF trata como "indisponível", sem chamada paga.
+  - Com `NEXO_INTERNAL_AUTH_MODE=off`: em produção, 403 (falha fechada); fora de produção, passa (desenvolvimento e testes sem chaves).
+  - A identidade continua vindo do JWT: assinatura sem JWT dá 401.
+  - O BFF já assina toda chamada pelo `nexoFetch` quando `NEXO_INTERNAL_AUTH_SIGNING=true`.
+  - Testes: guard unitário; pilha HTTP real do Nest com middleware, JWT, `ActiveUserGuard`, `RolesGuard` e `ValidationPipe`; e BFF conferindo a assinatura HMAC das 5 chamadas de uma pergunta.
+- **Os três comentários do Codex na #1402**, conferidos e corrigidos:
+  1. Recusa de limite virava "indisponível" no `unwrapNexoApiResponse`: campo `granted` (`1199782`), com teste com e sem envelope.
+  2. Teste da sugestão financeira pegava "recebimentos" no texto de exemplo: o texto ficou neutro (`033f466`), e agora a verificação olha só a lista de sugestões, como o Codex sugeriu.
+  3. Acerto aceitava qualquer `actualTokens` vindo de quem chamasse: limitado ao teto da pergunta e preso à reserva (`6a6fcb6`), e agora restrito a chamadas assinadas pelo BFF.
+
+**Fechamento da PR (14/12/2026, noite):**
+- **Interface aprovada pelo proprietário.**
+- Conferido antes do fechamento: `main` em `f50d258`, sem novos commits; PR em `cfcaf2e` com `mergeable_state: clean`; CI verde (`quality-gates`, `build`, `disposable-compose`, `disposable-railway`); os 3 comentários do Codex respondidos e resolvidos; última revisão do Codex sem apontamentos.
+- **Roteiro de homologação** em `docs/operations/luma-homologacao.md`: auditoria somente leitura das variáveis (quais se reaproveitam), ativação em ordem segura, plano de validação V1–V11, rollback e estimativa de custo.
+- **Auditoria somente leitura do Railway (conector, só nomes de variáveis, nada alterado), homologação em `f50d258`:**
+  - **Reaproveitáveis:** o Redis (redis:8.2, 1,9 MB usados, conectado no boot da API), `REDIS_URL`, `NEXO_API_URL` e o `NODE_ENV=production` das imagens.
+  - **C7.2d desligada:** nenhuma variável `NEXO_INTERNAL_AUTH_*` na API nem no web.
+  - **Rate limit:** `THROTTLE_STORAGE` ausente, então o rate limit fica em memória.
+  - **Bloqueio para ligar a Luma:** `BUILT_IN_FORGE_API_URL` e `BUILT_IN_FORGE_API_KEY` ausentes no web. Sem provedor configurado, a Luma não responde.
+  - **Merge da #1402 seguro com essa configuração:** o livro fica inacessível e não há chamada paga possível.
+  - Detalhes em `docs/operations/luma-homologacao.md` §1.
+- **Custo estimado da avaliação real (60 chamadas no máximo):** cerca de US$ 0,04 no cenário provável e US$ 0,10 no pior caso, pela lista do Gemini 2.5 Flash (US$ 0,30 por milhão de tokens de entrada e US$ 2,50 de saída), sem a margem do Forge, que não está no repositório.
+- `internal-auth.md` alinhado: o livro de uso da Luma é a exceção que decide com o resultado da C7.2d, e o rollback explica o efeito na Luma.
+
+**Próximo passo:** autorização de merge da #1402 (o merge faz deploy automático na homologação com o interruptor desligado). Depois, auditoria do Railway e ativação conforme o roteiro, cada passo com autorização.

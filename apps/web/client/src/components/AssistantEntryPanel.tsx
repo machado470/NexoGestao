@@ -15,12 +15,16 @@ const consultationTopics = [
 ] as const;
 
 /**
- * Luma — entry point for the planned assistant, not an AI client or workflow executor.
- * The chat is not available yet: the card says so and shows no input or send control,
- * only the real consultation shortcuts. On wide screens it can also host the dashboard's
- * quick actions (passed in by the caller). Nexo Agente stays reachable as a discreet link.
+ * Luma — card of the approved Dashboard V5. This component stays presentational: it never calls
+ * the BFF, a provider or browser storage.
+ * - Without `chat` (default, and whenever LUMA_CHAT_ENABLED is off): the card says the chat is in
+ *   preparation and shows no input or send control, only the real consultation shortcuts.
+ * - With `chat` (L1-B, §15): the caller passes the read-only conversation, which takes the place of
+ *   the "in preparation" notice. The Luma only reads data; it never executes actions.
+ * On wide screens it can also host the dashboard's quick actions (passed in by the caller).
+ * Nexo Agente stays reachable as a discreet link.
  */
-export function AssistantEntryPanel({ role, actions }: { role: Role; actions?: ReactNode }) {
+export function AssistantEntryPanel({ role, actions, chat }: { role: Role; actions?: ReactNode; chat?: ReactNode }) {
   const entitlements = useCommercialEntitlements();
   const canOpen = (route: string) =>
     canVisitMobileRoute(role, route) && commercialRouteAccess(route, entitlements).kind === "allow";
@@ -41,9 +45,11 @@ export function AssistantEntryPanel({ role, actions }: { role: Role; actions?: R
         </div>
       </div>
       <h4 className="mt-3 text-lg font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-xl">O que vamos resolver hoje?</h4>
-      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--warning)]" />Chat em preparação: a Luma ainda não responde perguntas.
-      </p>
+      {chat ?? (
+        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--warning)]" />Chat em preparação: a Luma ainda não responde perguntas.
+        </p>
+      )}
       {actions ? <div className="mt-4 hidden lg:block">{actions}</div> : null}
       {topics.length ? (
         <ul aria-label="Consultas disponíveis" className={`-mx-4 mt-3 flex min-w-0 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 ${actions ? "lg:hidden" : ""}`}>
@@ -66,7 +72,11 @@ export function AssistantEntryPanel({ role, actions }: { role: Role; actions?: R
             <Link href="/whatsapp">Abrir WhatsApp</Link>
           </span>
         ) : null}
-        <span className="sr-only">Este painel não envia mensagens, não executa ações e não consulta um provedor de IA.</span>
+        <span className="sr-only">
+          {chat
+            ? "A Luma só consulta dados da sua empresa, conforme o seu perfil; não envia mensagens e não executa ações."
+            : "Este painel não envia mensagens, não executa ações e não consulta um provedor de IA."}
+        </span>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { askLuma, type LumaModel } from "./engine";
-import { LumaUsageLimiter, readLumaConfig } from "./limits";
+import { MemoryLumaUsageLedger, readLumaConfig } from "./limits";
 import { LUMA_EVAL_CASES, LUMA_EVAL_DEMO_READER, LUMA_EVAL_DEMO_READER_RESTRICTED } from "./eval-set";
 import { verifyAnswer } from "./facts";
 
@@ -44,9 +44,8 @@ describe("Luma L1-A — conjunto de avaliação (30 perguntas, modelo simulado)"
       config,
       model: simulatedModel(testCase.expectedTools, testCase.forbiddenTools ?? [], hallucinate),
       reader: finance ? LUMA_EVAL_DEMO_READER : LUMA_EVAL_DEMO_READER_RESTRICTED,
-      limiter: new LumaUsageLimiter(config),
+      usage: new MemoryLumaUsageLedger({ maxQuestionsPerUserPerDay: 30, maxTokensPerOrganizationPerMonth: 1_000_000 }, () => NOW).for("demo", testCase.id),
       role: testCase.role,
-      usageKey: { userKey: testCase.id, organizationKey: "demo" },
       now: () => NOW,
       log: (e) => events.push(e),
     });
