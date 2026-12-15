@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# L1-D1.1 — teste de escala e resiliência da Luma em pilha Compose DESCARTÁVEL (runner do CI).
+# Nada aqui toca homologação ou produção. Critérios de interrupção: docs/operations/luma-escala.md §2.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work="$(mktemp -d "${TMPDIR:-/tmp}/luma-scale-XXXXXX")"
+export COMPOSE_PROJECT_NAME="lumascale$(date +%s)"
+export NEXO_ENV_FILE="$work/compose.env"
+compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$NEXO_ENV_FILE" -f docker-compose.prod.yml)
+cleanup() {
+  "${compose[@]}" logs --no-color api > "$work/api.log" 2>&1 || true
+  "${compose[@]}" logs --no-color web > "$work/web.log" 2>&1 || true
+  mkdir -p "${RESULT_DIR:-/tmp/luma-scale-result}"
+  # Sem tokens nem SQL (mesmo descartáveis): só resultados, amostras e logs.
+  cp "$work"/load-result.json "$work"/*.log "$work"/samples.tsv "${RESULT_DIR:-/tmp/luma-scale-result}/" 2>/dev/null || true
+  "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+key="$(openssl rand -hex 32)"
+cat > "$NEXO_ENV_FILE" <<ENV
+POSTGRES_USER=nexo_scale
+POSTGRES_PASSWORD=disposable-scale-password
+POSTGRES_DB=nexo_scale
+DATABASE_URL=postgresql://nexo_scale:disposable-scale-password@postgres:5432/nexo_scale?schema=public
+REDIS_PASSWORD=disposable-redis-password
+REDIS_URL=redis://:disposable-redis-password@redis:6379
+JWT_SECRET=disposable-scale-jwt-secret-at-least-32-characters
+STRIPE_ENABLED=false
+DOMAIN=nexo.test
+TLS_CERT_DIR=$work
+HTTP_PORT=0
+HTTPS_PORT=0
+VITE_API_URL=https://api.nexo.test
+APP_URL=https://app.nexo.test
+FRONTEND_URL=https://app.nexo.test
+CORS_ORIGINS=https://app.nexo.test
+WHATSAPP_PROVIDER=disabled
+LUMA_CHAT_ENABLED=true
+LUMA_USAGE_STORAGE=redis
+LUMA_MAX_QUESTIONS_PER_USER_PER_DAY=500
+LUMA_MAX_QUESTIONS_PER_ORG_PER_DAY=50000
+LUMA_MAX_READS_PER_ORG_PER_DAY=500000
+NEXO_INTERNAL_AUTH_MODE=observe
+NEXO_INTERNAL_AUTH_KEYS=scale1:$key
+NEXO_INTERNAL_AUTH_KEY_ID=scale1
+NEXO_INTERNAL_AUTH_SECRET=$key
+NEXO_INTERNAL_AUTH_SIGNING=true
+ENV
+chmod 600 "$NEXO_ENV_FILE"
+"${compose[@]}" build api web migrate
+"${compose[@]}" up -d --wait postgres redis
+"${compose[@]}" run --rm migrate
+"${compose[@]}" up -d --wait --wait-timeout 300 api web
+JWT_SECRET=disposable-scale-jwt-secret-at-least-32-characters node tools/luma-scale/seed.mjs "${USERS:-1000}" 10 "$work"
+"${compose[@]}" exec -T postgres psql -q -U nexo_scale -d nexo_scale -v ON_ERROR_STOP=1 < "$work/seed.sql"
+cp tools/luma-scale/load.mjs tools/luma-scale/probe.mjs "$work/"
+net="$(docker network ls --format '{{.Name}}' | grep "^${COMPOSE_PROJECT_NAME}_" | head -1)"
+runner=(docker run --rm --network "$net" -v "$work:/work" -e STAGES -e STAGE_MS -e THINK_MS node:22-alpine)
+
+# Amostras de recursos a cada 5 s: CPU/memória dos contêineres, memória e chaves do Redis, conexões do PostgreSQL.
+sample() {
+  printf 'ts\tcontainer\tcpu\tmem\n' > "$work/samples.tsv"
+  while true; do
+    ts=$(date +%s)
+    docker stats --no-stream --format "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" | grep "$COMPOSE_PROJECT_NAME" | sed "s/^/$ts\t/" >> "$work/samples.tsv" || true
+    redis=$("${compose[@]}" exec -T redis redis-cli -a disposable-redis-password --no-auth-warning INFO memory 2>/dev/null | grep -E '^used_memory:' | cut -d: -f2 | tr -d '\r' || true)
+    keys=$("${compose[@]}" exec -T redis redis-cli -a disposable-redis-password --no-auth-warning --scan --pattern '*luma*' 2>/dev/null | wc -l || true)
+    pg=$("${compose[@]}" exec -T postgres psql -tA -U nexo_scale -d nexo_scale -c 'select count(*) from pg_stat_activity' 2>/dev/null || true)
+    printf '%s\tredis\t-\tused_memory=%s luma_keys=%s\n%s\tpostgres\t-\tconnections=%s\n' "$ts" "$redis" "$keys" "$ts" "$pg" >> "$work/samples.tsv"
+    sleep 5
+  done
+}
+sample & sampler=$!
+
+"${runner[@]}" node /work/load.mjs | tee "$work/load.log"
+kill $sampler || true
+
+# ── Resiliência (cada falha, depois recuperação) ──
+probe() { "${runner[@]}" node /work/probe.mjs "$@" | tee -a "$work/resilience.log"; }
+probe "normal" 1
+"${compose[@]}" stop redis; probe "redis_fora" 1; "${compose[@]}" start redis; probe "redis_recuperado" 120000 1
+"${compose[@]}" stop postgres; probe "postgres_fora" 1; "${compose[@]}" start postgres; sleep 5; probe "postgres_recuperado" 120000 1
+"${compose[@]}" stop api; probe "api_fora" 1; "${compose[@]}" start api; probe "api_recuperada" 180000 1
+"${compose[@]}" restart web; probe "web_reiniciado" 120000 1
+"${compose[@]}" restart api; probe "api_reiniciada" 180000 1
+sleep 35
+gi=$("${compose[@]}" exec -T redis redis-cli -a disposable-redis-password --no-auth-warning ZCARD 'nexogestao:production:luma:v1:gi:{luma-global}' < /dev/null | tr -d '\r')
+echo "GLOBAL_SLOTS_AFTER_LEASE ${gi:-0}" | tee -a "$work/resilience.log"
