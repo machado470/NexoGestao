@@ -12,7 +12,9 @@
  * Nada aqui guarda dados de empresa ou usuário; só contadores agregados.
  */
 import { getHeapStatistics } from "node:v8";
-import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
+import { monitorEventLoopDelay } from "node:perf_hooks";
+
+type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
 import type { LumaCapabilityId } from "./types";
 
 export type LumaGuardianConfig = {
