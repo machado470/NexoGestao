@@ -59,6 +59,7 @@ const VOCABULARY_WORDS = [
   ...COMMON_WORDS,
   ...["hoje", "amanha", "ontem", "semana", "mes", "ano", "proximos", "proxima", "proximo", "passada", "passado", "dias", "dia", "sete", "momento", "atualmente"],
   ...["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+  ...["falta", "faltam", "resta", "restam", "ainda", "pra", "para", "por", "receber"],
   ...["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "feira", "fim"],
   // Plurais comuns do léxico, para que "ordens" não seja "corrigida" e sim reduzida pelo radical.
   ...["ordens", "servicos", "clientes", "produtos", "itens", "atendimentos", "agendamentos", "compromissos", "visitas", "pagamentos", "cobrancas", "recebimentos", "abertas", "atrasadas", "atrasados", "concluidas", "concluidos", "finalizadas", "confirmados", "confirmadas", "vencidas", "vencidos", "pendentes", "zerados", "marcados", "marcadas", "agendados"],
@@ -98,6 +99,8 @@ export type LumaCapabilityRequest = {
   revenueTerm: boolean;
   /** Posição da primeira menção (ordem da resposta). */
   position: number;
+  /** L1-D1: a consulta foi nomeada por uma âncora ("agenda"), não só deduzida de um qualificador ("confirmados"). */
+  anchored: boolean;
 };
 
 export type LumaInterpretation = {
@@ -129,6 +132,20 @@ function containsPhrase(stems: readonly string[], phrase: readonly string[]): nu
 
 const asList = (value: LumaIndicatorId | readonly LumaIndicatorId[] | null | "unsupported" | undefined): LumaIndicatorId[] =>
   value == null || value === "unsupported" ? [] : Array.isArray(value) ? [...value] : [value as LumaIndicatorId];
+
+/** Indicadores de um qualificador dentro de uma consulta (L1-D1: resolução pelo contexto). */
+export function qualifierTargets(phrase: string, cap: LumaCapabilityId): LumaIndicatorId[] {
+  const target = (LUMA_LEXICON.find((s) => s.phrase === phrase)?.targets ?? {})[cap];
+  return target === "unsupported" ? [] : asList(target);
+}
+
+/** Marcadores de pendência antes de "receber" (L1-D1). */
+const PENDING_MARKERS: readonly string[] = ["falta", "faltam", "resta", "restam", "ainda", "pra", "para", "por"];
+const A_RECEBER: CompiledSignal = (() => {
+  const found = COMPILED.find((c) => c.signal.phrase === "a receber");
+  if (!found) throw new Error("léxico sem 'a receber'");
+  return found;
+})();
 
 /** Nome próprio depois de "empresa" na pergunta original ("dados da empresa Acme"). */
 const OTHER_COMPANY = /\bempresa\s+(?!de\b|do\b|da\b)([A-ZÀ-Ý][\wÀ-ÿ&.-]*)/;
@@ -172,6 +189,17 @@ export function interpretQuestion(question: string): LumaInterpretation {
     }
   }
 
+  // L1-D1 (regra geral, "receber" com marcador de pendência): "falta receber", "ainda tenho pra
+  // receber", "resta receber" pedem o valor a receber, como "a receber".
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] !== "receber" || taken.has(i) || temporalAt.has(i)) continue;
+    const before = tokens.slice(Math.max(0, i - 3), i);
+    if (!before.some((t) => PENDING_MARKERS.includes(t))) continue;
+    taken.add(i);
+    chosen.push({ c: A_RECEBER, start: i, end: i + 1 });
+  }
+  chosen.sort((a, b) => a.start - b.start);
+
   // 2. Negação: gatilho fora de uma expressão do léxico abre escopo até a fronteira.
   const negatedAt = new Set<number>();
   for (let i = 0; i < tokens.length; i += 1) {
@@ -203,7 +231,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
   const request = (id: LumaCapabilityId, at: number): LumaCapabilityRequest => {
     let r = anchored.get(id);
     if (!r) {
-      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, excludedPeriods: [], periods: [], unsupportedFilters: [], revenueTerm: false, position: at };
+      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, excludedPeriods: [], periods: [], unsupportedFilters: [], revenueTerm: false, position: at, anchored: false };
       anchored.set(id, r);
     }
     return r;
@@ -216,6 +244,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
       continue;
     }
     const r = request(m.capability, m.start);
+    r.anchored = true;
     r.score += m.weight;
     for (const ind of m.indicators) if (!r.indicators.includes(ind)) r.indicators.push(ind);
     if (m.flag === "revenue_term") r.revenueTerm = true;
@@ -240,6 +269,10 @@ export function interpretQuestion(question: string): LumaInterpretation {
     else if (possible.length > 1) {
       const distance = (c: LumaCapabilityId) => Math.min(...anchorsOf(c).map((a) => Math.abs(a.start - m.start)));
       cap = [...possible].sort((a, b) => distance(a) - distance(b))[0];
+    } else if (!m.negated && m.candidates.length === 1 && m.flag === "ambiguous_alone") {
+      // L1-D1: qualificador que sozinho não basta ("vencidos"): pergunta antes de ler.
+      ambiguous.push({ phrase: m.phrase, candidates: m.candidates });
+      continue;
     } else if (!m.negated && m.candidates.length === 1 && !negatedAnchors.has(m.candidates[0])) {
       cap = m.candidates[0];
     } else if (!m.negated && m.candidates.length > 1) {

@@ -1,0 +1,371 @@
+/**
+ * Luma Native — memória de conversa (L1-D1).
+ *
+ * O que a Luma lembra entre perguntas: só a ESTRUTURA dos três últimos turnos (consultas, indicadores,
+ * períodos, o tipo do plano e, quando pediu esclarecimento, as opções em aberto). Nunca o texto da
+ * pergunta ou da resposta, valores, fatos, papel ou permissões. Até 2 KB, expira 15 minutos depois da
+ * última pergunta e fica separada por empresa, usuário e sessão (guardada pela API, no Redis).
+ *
+ * Toda pergunta revalida o contexto contra o papel ATUAL: se uma consulta lembrada deixou de ser
+ * permitida, o contexto inteiro é descartado. O contexto só completa a pergunta; nunca amplia acesso,
+ * nunca troca de empresa e nunca dispensa o plano, a reserva de leituras ou a verificação.
+ */
+import { foldText } from "./normalize";
+import { LUMA_CAPABILITIES, LUMA_CAPABILITY_BY_ID, capabilitiesForRole } from "./capabilities";
+import { qualifierTargets, type LumaInterpretation, type LumaCapabilityRequest } from "./interpret";
+import type { LumaPlan, LumaPlanKind } from "./plan";
+import { PERIOD_WORDS } from "./templates";
+import type { LumaRole } from "../tools";
+import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
+
+export const LUMA_CONTEXT_MAX_TURNS = 3;
+export const LUMA_CONTEXT_MAX_BYTES = 2048;
+export const LUMA_CONTEXT_TTL_MS = 15 * 60 * 1000;
+
+/** Um turno lembrado. Chaves curtas para caber em 2 KB. */
+export type LumaContextTurn = {
+  /** Tipo do plano. */
+  k: LumaPlanKind;
+  /** Consultas, na ordem da resposta. */
+  c: LumaCapabilityId[];
+  /** Indicadores em foco (todas as consultas). */
+  i: LumaIndicatorId[];
+  /** Período de cada consulta (mesma ordem de `c`). */
+  p: LumaPeriodKind[];
+  /** Instante do turno (ms). */
+  t: number;
+  /** Esclarecimento em aberto: consultas e períodos/indicadores entre os quais a Luma perguntou. */
+  q?: { c: LumaCapabilityId[]; i: LumaIndicatorId[]; p: LumaPeriodKind[] };
+};
+
+export type LumaConversationContext = { v: 1; turns: LumaContextTurn[] };
+
+const CAPABILITY_IDS = new Set<string>(LUMA_CAPABILITIES.map((c) => c.id));
+const INDICATOR_IDS = new Set<string>(LUMA_CAPABILITIES.flatMap((c) => c.indicators.map((i) => i.id)));
+const PERIOD_IDS = new Set<string>(Object.keys(PERIOD_WORDS));
+const PLAN_KINDS = new Set<string>(["answer", "refuse_role", "unsupported_period", "unsupported_filter", "out_of_scope", "clarify", "help", "greeting", "explain"]);
+
+const idList = <T extends string>(value: unknown, allowed: Set<string>, max: number): T[] | null => {
+  if (!Array.isArray(value) || value.length > max) return null;
+  if (!value.every((v) => typeof v === "string" && allowed.has(v))) return null;
+  return [...new Set(value as T[])];
+};
+
+/** Lê o contexto guardado. Qualquer coisa fora do formato é descartada (nunca interpretada). */
+export function parseContext(raw: unknown, now: number): LumaConversationContext | null {
+  if (typeof raw !== "string" || !raw || raw.length > LUMA_CONTEXT_MAX_BYTES) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object" || (data as { v?: unknown }).v !== 1) return null;
+  const turnsRaw = (data as { turns?: unknown }).turns;
+  if (!Array.isArray(turnsRaw) || turnsRaw.length > LUMA_CONTEXT_MAX_TURNS) return null;
+  const turns: LumaContextTurn[] = [];
+  for (const t of turnsRaw) {
+    if (!t || typeof t !== "object") return null;
+    const r = t as Record<string, unknown>;
+    if (typeof r.k !== "string" || !PLAN_KINDS.has(r.k)) return null;
+    const c = idList<LumaCapabilityId>(r.c, CAPABILITY_IDS, 5);
+    const i = idList<LumaIndicatorId>(r.i, INDICATOR_IDS, 20);
+    const p = Array.isArray(r.p) && r.p.length <= 5 && r.p.every((x) => typeof x === "string" && PERIOD_IDS.has(x)) ? (r.p as LumaPeriodKind[]) : null;
+    if (!c || !i || !p || typeof r.t !== "number" || !Number.isFinite(r.t)) return null;
+    let q: LumaContextTurn["q"];
+    if (r.q !== undefined) {
+      const qr = r.q as Record<string, unknown> | null;
+      const qc = qr && idList<LumaCapabilityId>(qr.c, CAPABILITY_IDS, 5);
+      const qi = qr && idList<LumaIndicatorId>(qr.i, INDICATOR_IDS, 20);
+      const qp = qr && Array.isArray(qr.p) && qr.p.length <= 5 && qr.p.every((x) => typeof x === "string" && PERIOD_IDS.has(x)) ? (qr.p as LumaPeriodKind[]) : null;
+      if (!qc || !qi || !qp) return null;
+      q = { c: qc, i: qi, p: qp };
+    }
+    // Turno vencido (15 min) não vale, mesmo que o armazenamento ainda o tenha.
+    if (now - r.t > LUMA_CONTEXT_TTL_MS || r.t - now > 60_000) continue;
+    turns.push({ k: r.k as LumaPlanKind, c, i, p, t: r.t, ...(q ? { q } : {}) });
+  }
+  return turns.length ? { v: 1, turns } : null;
+}
+
+/** Serializa até 3 turnos em no máximo 2 KB (os mais antigos saem primeiro). */
+export function serializeContext(context: LumaConversationContext): string {
+  let turns = context.turns.slice(-LUMA_CONTEXT_MAX_TURNS);
+  for (;;) {
+    const raw = JSON.stringify({ v: 1, turns });
+    if (Buffer.byteLength(raw, "utf8") <= LUMA_CONTEXT_MAX_BYTES || turns.length <= 1) return raw;
+    turns = turns.slice(1);
+  }
+}
+
+/** O contexto vale para este papel? Uma consulta lembrada fora do papel atual descarta tudo. */
+export function revalidateContext(context: LumaConversationContext | null, role: LumaRole | null): LumaConversationContext | null {
+  if (!context) return null;
+  const allowed = new Set<string>(capabilitiesForRole(role).map((c) => c.id));
+  const remembered = context.turns.flatMap((t) => [...t.c, ...(t.q?.c ?? [])]);
+  if (remembered.some((c) => !allowed.has(c))) return null;
+  return context;
+}
+
+/** Turno a lembrar depois de um plano. Fora do escopo, saudação e ajuda não mudam o assunto. */
+export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation, now: number): LumaContextTurn | null {
+  if (plan.kind === "out_of_scope" || plan.kind === "greeting" || plan.kind === "help") return null;
+  if (plan.kind === "clarify") {
+    const q = pendingFrom(plan, interpretation);
+    return q ? { k: "clarify", c: [], i: [], p: [], t: now, q } : null;
+  }
+  if (plan.kind === "answer" || plan.kind === "explain") {
+    return {
+      k: plan.kind,
+      c: plan.steps.map((s) => s.capability.id),
+      i: [...new Set(plan.steps.flatMap((s) => s.indicators))],
+      p: plan.steps.map((s) => s.period),
+      t: now,
+    };
+  }
+  if (plan.kind === "unsupported_period") {
+    // O assunto continua (a consulta), o período pedido não tinha fonte: lembra o padrão da consulta.
+    const caps = plan.unsupported.map((u) => u.capability);
+    return { k: "unsupported_period", c: caps.map((c) => c.id), i: [], p: caps.map((c) => c.periods.default), t: now };
+  }
+  // Recusa por papel e filtro sem fonte: não viram assunto lembrado.
+  return null;
+}
+
+function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaContextTurn["q"] | null {
+  if (plan.clarify?.reason === "multiple_periods") return { c: [plan.clarify.capability.id], i: [], p: plan.clarify.periods };
+  const offered = new Set<string>(plan.offered.map((c) => c.id));
+  const amb = interpretation.ambiguous.find((a) => a.candidates.some((c) => offered.has(c)));
+  if (!amb) return null;
+  const caps = amb.candidates.filter((c) => offered.has(c));
+  const indicators = caps.flatMap((cap) => qualifierIndicators(amb.phrase, cap));
+  return { c: caps, i: [...new Set(indicators)], p: [] };
+}
+
+const qualifierIndicators = (phrase: string, cap: LumaCapabilityId) => qualifierTargets(phrase, cap);
+
+/** Acrescenta um turno e mantém os três últimos. */
+export function rememberTurn(context: LumaConversationContext | null, turn: LumaContextTurn | null): LumaConversationContext | null {
+  if (!turn) return context;
+  return { v: 1, turns: [...(context?.turns ?? []), turn].slice(-LUMA_CONTEXT_MAX_TURNS) };
+}
+
+// ───────────────────────── sinais de conversa ─────────────────────────
+
+/** Sinais lidos na pergunta original dobrada (sem correção de digitação). */
+export type LumaConversationSignals = {
+  /** "e amanhã?", "e as atrasadas?", "desses…": continua o assunto anterior. */
+  followUp: boolean;
+  /** "não, quis dizer…", "na verdade…", "errei…": corrige o turno anterior. */
+  correction: boolean;
+  /** A correção começa com "não": o "não" é da correção, não nega o que vem depois. */
+  leadingNo: boolean;
+  /** "isso está errado", "não bate": contesta a resposta anterior. */
+  contradiction: boolean;
+  /** "de onde veio esse número?": pede a origem da resposta anterior. */
+  explain: boolean;
+};
+
+const has = (text: string, patterns: readonly RegExp[]) => patterns.some((p) => p.test(text));
+
+const CONTRADICTION = [
+  /\b(isso|isto|esse|essa|ai|aí)?\s*(esta|ta|tá|estao|tao)\s+(errad[oa]s?|incorret[oa]s?)\b/,
+  /\bnao (bate|confere|condiz|fecha)\b/,
+  /\b(numero|valor|resposta|dado)s?\s+(errad[oa]s?|incorret[oa]s?)\b/,
+  /^\s*(errado|incorreto)\b/,
+  /\bvoce (errou|se enganou)\b/,
+];
+const EXPLAIN = [
+  /\bde onde (veio|vem|vieram|saiu|sairam|tirou)\b/,
+  /\bcomo (voce )?(chegou|calculou|achou|contou|obteve)\b/,
+  /\bqual (e |foi )?a fonte\b/,
+  /\bque fonte\b/,
+  /\bpor ?que (deu|veio|esse numero|esse valor)\b/,
+  /\bme explica (esse|essa|isso|o numero|o valor)\b/,
+];
+const CORRECTION = [
+  /\bquis dizer\b/,
+  /\bna verdade\b/,
+  /\b(errei|me enganei|foi mal)\b/,
+  /\b(eu )?queria (era |na verdade )?(a|o|as|os|saber)\b/,
+  /^\s*nao[\s,.;:!]+(eu |era |e |é |quis |queria |a |o |as |os |da |do |das |dos |de |pra |para |na |no )/,
+  /^\s*nao\s*[,.;:!]/,
+  /^\s*(era|e|é) (hoje|amanha|a |o |da |do |de )/,
+];
+const FOLLOW_UP = [
+  /^\s*e\s+/,
+  /\b(desses|dessas|deles|delas|disso|destes|destas|nesses|nessas|neles|nelas)\b/,
+  /^\s*(e )?(quantos|quantas|quanto)\s+(estao|sao|foram|ja)?\s*(confirmad|atrasad|conclu|vencid|abert|pendent)/,
+  /^\s*(e )?(os|as|o|a)\s+(de|da|do|dos|das)\s/,
+  /\bentao\b/,
+];
+
+export function conversationSignals(question: string): LumaConversationSignals {
+  const text = foldText(question).replace(/[?]+/g, " ").replace(/\s+/g, " ").trim();
+  const contradiction = has(text, CONTRADICTION);
+  const explain = !contradiction && has(text, EXPLAIN);
+  const correction = !contradiction && !explain && has(text, CORRECTION);
+  return {
+    followUp: has(text, FOLLOW_UP),
+    correction,
+    leadingNo: correction && /^\s*nao\b/.test(text),
+    contradiction,
+    explain,
+  };
+}
+
+/** Tira o "não" inicial de uma correção ("não, da semana que vem"). */
+export function stripLeadingNo(question: string): string {
+  return question.replace(/^\s*n[ãa]o\b[\s,.;:!]*/i, "");
+}
+
+// ───────────────────────── resolução com o contexto ─────────────────────────
+
+export type LumaContextResolution =
+  | { mode: "standalone"; interpretation: LumaInterpretation }
+  | { mode: "followup" | "correction" | "clarify_answer"; interpretation: LumaInterpretation }
+  | { mode: "contradiction"; interpretation: LumaInterpretation }
+  | { mode: "explain"; turn: LumaContextTurn }
+  /** Referência ao que veio antes, sem nada lembrado: pergunta antes de ler. */
+  | { mode: "no_reference"; reason: "explain" | "contradiction" };
+
+const lastAnswered = (ctx: LumaConversationContext | null) => [...(ctx?.turns ?? [])].reverse().find((t) => t.k === "answer" || t.k === "unsupported_period" || t.k === "explain");
+const last = (ctx: LumaConversationContext | null) => ctx?.turns[ctx.turns.length - 1] ?? null;
+
+const request = (id: LumaCapabilityId, indicators: LumaIndicatorId[], period: LumaPeriodKind | null, position: number): LumaCapabilityRequest => ({
+  id,
+  score: 1,
+  indicators,
+  excludedIndicators: [],
+  period,
+  excludedPeriods: [],
+  periods: period ? [period] : [],
+  unsupportedFilters: [],
+  revenueTerm: false,
+  position,
+  anchored: false,
+});
+
+const ownIndicators = (cap: LumaCapabilityId, ids: readonly LumaIndicatorId[]) => {
+  const spec = LUMA_CAPABILITY_BY_ID.get(cap);
+  return ids.filter((i) => spec?.indicators.some((x) => x.id === i));
+};
+
+/** Pergunta só com período, qualificador ou referência ("e amanhã?", "e as atrasadas?"). */
+const isElliptic = (it: LumaInterpretation) =>
+  !it.outOfScope && !it.greeting && !it.help && it.capabilities.every((c) => !c.anchored);
+
+/**
+ * Completa a interpretação com o contexto. Sem contexto, ou com pergunta completa (âncora própria),
+ * a pergunta vale sozinha: troca de assunto.
+ */
+export function resolveWithContext(
+  interpretation: LumaInterpretation,
+  context: LumaConversationContext | null,
+  signals: LumaConversationSignals,
+): LumaContextResolution {
+  const prev = lastAnswered(context);
+  const latest = last(context);
+
+  if (signals.explain && !interpretation.capabilities.length && !interpretation.outOfScope) {
+    if (prev && prev.k !== "explain" && prev.c.length) return { mode: "explain", turn: prev };
+    if (prev?.k === "explain") return { mode: "explain", turn: prev };
+    return { mode: "no_reference", reason: "explain" };
+  }
+  if (signals.contradiction && !interpretation.capabilities.length && !interpretation.outOfScope) {
+    if (prev && prev.c.length && prev.k === "answer") {
+      const caps = prev.c.map((id, n) => request(id, ownIndicators(id, prev.i), prev.p[n] ?? null, n));
+      return { mode: "contradiction", interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
+    }
+    return { mode: "no_reference", reason: "contradiction" };
+  }
+  if (interpretation.outOfScope || interpretation.greeting || interpretation.help) return { mode: "standalone", interpretation };
+
+  // Resposta a um esclarecimento em aberto (o último turno).
+  if (latest?.k === "clarify" && latest.q) {
+    const q = latest.q;
+    const caps = interpretation.capabilities;
+    const anchoredCaps = caps.filter((c) => c.anchored);
+    // Só o período: escolhe entre os períodos perguntados (ou qualquer período da consulta em aberto).
+    if (!anchoredCaps.length && q.c.length === 1 && interpretation.periods.length === 1 && !caps.some((c) => c.indicators.length)) {
+      const period = interpretation.periods[0].kind;
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0)], ambiguous: [], vague: false } };
+    }
+    // A consulta escolhida: os indicadores em aberto que pertencem a ela.
+    if (anchoredCaps.length === 1 && !anchoredCaps[0].indicators.some((i) => !q.i.includes(i)) && caps.length === 1) {
+      const chosen = anchoredCaps[0];
+      const pending = ownIndicators(chosen.id, q.i);
+      if (pending.length) return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [{ ...chosen, indicators: pending }], ambiguous: [], vague: false } };
+      return { mode: "clarify_answer", interpretation };
+    }
+    // Ambíguo de novo, mas só uma das opções em aberto bate.
+    if (!caps.length && interpretation.ambiguous.length) {
+      const hit = interpretation.ambiguous.flatMap((a) => a.candidates).filter((c) => q.c.includes(c));
+      if (new Set(hit).size === 1) {
+        return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(hit[0], [], null, 0)], ambiguous: [], vague: false } };
+      }
+    }
+  }
+
+  if (!prev || !prev.c.length || !isElliptic(interpretation)) return { mode: "standalone", interpretation };
+  const mode = signals.correction ? "correction" : "followup";
+  const hasPeriod = interpretation.periods.length > 0;
+  const hasQualifier = interpretation.capabilities.length > 0 || interpretation.ambiguous.length > 0;
+  // Sem período, sem qualificador e sem marca de conversa: pergunta vaga, não continuação.
+  if (!hasPeriod && !hasQualifier && !signals.followUp && !signals.correction) return { mode: "standalone", interpretation };
+
+  // Qualificador ambíguo resolvido pelo assunto anterior ("e as atrasadas?" depois de ordens).
+  const fromAmbiguous: LumaCapabilityRequest[] = [];
+  for (const amb of interpretation.ambiguous) {
+    const inPrev = amb.candidates.filter((c) => prev.c.includes(c));
+    if (inPrev.length !== 1) continue;
+    const id = inPrev[0];
+    fromAmbiguous.push(request(id, qualifierIndicators(amb.phrase, id), null, fromAmbiguous.length));
+  }
+  const ambiguousLeft = interpretation.ambiguous.filter((a) => a.candidates.filter((c) => prev.c.includes(c)).length !== 1);
+
+  let caps: LumaCapabilityRequest[];
+  if (interpretation.capabilities.length || fromAmbiguous.length) {
+    // Qualificador: só vale dentro do assunto anterior. Fora dele, é troca de assunto.
+    const merged = [...interpretation.capabilities, ...fromAmbiguous];
+    if (!merged.every((c) => prev.c.includes(c.id))) return { mode: "standalone", interpretation };
+    caps = merged.map((c) => {
+      const n = prev.c.indexOf(c.id);
+      const period = c.period ?? prev.p[n] ?? null;
+      return { ...c, period, periods: period ? [period] : [] };
+    });
+  } else if (hasPeriod) {
+    // Só o período: as consultas anteriores (as que têm esse período; se nenhuma, todas, para avisar).
+    const kinds = interpretation.periods.map((p) => p.kind);
+    const supporting = prev.c.filter((id) => kinds.every((k) => LUMA_CAPABILITY_BY_ID.get(id)?.periods.supported.includes(k)));
+    const targets = supporting.length ? supporting : prev.c;
+    caps = targets.map((id, n) => ({ ...request(id, ownIndicators(id, prev.i), null, n), periods: [...new Set(kinds)], period: kinds[kinds.length - 1] }));
+  } else {
+    return { mode: "standalone", interpretation };
+  }
+  if (ambiguousLeft.length) return { mode: "standalone", interpretation };
+  return { mode, interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
+}
+
+/** Explicação da origem da resposta anterior, sem números e sem ler dados de novo. */
+export function explainText(turn: LumaContextTurn): string {
+  const lines = turn.c.map((id, n) => {
+    const cap = LUMA_CAPABILITY_BY_ID.get(id);
+    if (!cap) return null;
+    const period = turn.p[n] ? PERIOD_WORDS[turn.p[n]] : null;
+    const focus = ownIndicators(id, turn.i).map((i) => cap.indicators.find((x) => x.id === i)?.label.toLowerCase()).filter(Boolean);
+    return `• ${cap.title}: ${focus.length ? `${focus.join(", ")}, ` : ""}${period ? `${period}, ` : ""}lidos na fonte oficial do app (tela ${cap.screenRoute}), com o seu acesso e no momento da pergunta.`;
+  });
+  return [
+    "A resposta anterior veio destas fontes:",
+    ...lines.filter((l): l is string => Boolean(l)),
+    "Cada valor é o que a fonte informou, sem estimativa. Se quiser, pergunte de novo que eu consulto agora.",
+  ].join("\n");
+}
+
+export const NO_REFERENCE_TEXT = {
+  explain: "Não tenho uma resposta anterior nesta conversa para explicar. Sobre o que você quer saber?",
+  contradiction: "Não tenho uma resposta anterior nesta conversa para conferir. Pode repetir a pergunta?",
+} as const;
+
+export const CONTRADICTION_PREFIX = "Conferi de novo na fonte, agora:";

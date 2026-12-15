@@ -34,7 +34,7 @@ import type { LumaCapabilityId, LumaIndicatorId } from "./types";
  * 1.1.1 — dias da semana e "fim de semana" reconhecidos como data específica (sem fonte); consulta
  *         excluída tira os indicadores em comum de outra consulta (P2 do Codex na #1405).
  */
-export const LUMA_LEXICON_VERSION = "1.1.1";
+export const LUMA_LEXICON_VERSION = "1.2.0";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */
@@ -47,7 +47,12 @@ export type LexiconSignal = {
    */
   targets: Partial<Record<LumaCapabilityId, LumaIndicatorId | readonly LumaIndicatorId[] | null | "unsupported">>;
   /** Marca termos que pedem um aviso ao compor (ex.: "faturamento" ≠ recebimento). */
-  flag?: "revenue_term";
+  /**
+   * `revenue_term`: pede um aviso ao compor (faturamento ≠ recebimento).
+   * `ambiguous_alone` (L1-D1): sem âncora nem contexto, o qualificador sozinho não basta ("vencidos" pode
+   * ser cobrança, produto ou prazo): a Luma pergunta antes de ler.
+   */
+  flag?: "revenue_term" | "ambiguous_alone";
 };
 
 const anchor = (phrase: string, cap: LumaCapabilityId, weight = 3, indicator: LumaIndicatorId | readonly LumaIndicatorId[] | null = null): LexiconSignal => ({
@@ -71,6 +76,11 @@ export const LUMA_LEXICON: readonly LexiconSignal[] = [
   anchor("visao do negocio", "resumo_painel"),
   anchor("visao geral do negocio", "resumo_painel"),
   anchor("situacao geral", "resumo_painel"),
+  // L1-D1 (regra geral, classe "visão de conjunto"): substantivos de panorama pedem o resumo.
+  anchor("panorama", "resumo_painel"),
+  anchor("quadro geral", "resumo_painel"),
+  anchor("apanhado geral", "resumo_painel"),
+  anchor("situacao da empresa", "resumo_painel"),
   anchor("cliente", "resumo_painel", 3, "clientes_total"),
   anchor("base de cliente", "resumo_painel", 3, "clientes_total"),
 
@@ -123,7 +133,12 @@ export const LUMA_LEXICON: readonly LexiconSignal[] = [
   anchor("inadimplente", "recebimentos", 4, ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"]),
   anchor("valor em atraso", "recebimentos", 4, "cobrancas_vencidas_valor"),
   qualifier("vencida", { recebimentos: ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"] }),
-  qualifier("vencido", { recebimentos: ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"] }),
+  { ...qualifier("vencido", { recebimentos: ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"] }), flag: "ambiguous_alone" },
+  // L1-D1 (regra geral, verbo "dever" no sentido de dívida com a empresa): quem deve = cobranças vencidas.
+  anchor("devendo", "recebimentos", 4, ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"]),
+  anchor("devedor", "recebimentos", 4, ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"]),
+  anchor("me deve", "recebimentos", 4, ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"]),
+  anchor("me devem", "recebimentos", 4, ["cobrancas_vencidas_qtd", "cobrancas_vencidas_valor"]),
   qualifier("valor", { recebimentos: null }, 1),
 
   // ── agenda ──

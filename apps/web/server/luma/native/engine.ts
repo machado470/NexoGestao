@@ -18,6 +18,21 @@ import { focusOf, nativeLumaBrain, type LumaBrain, type LumaStepResult } from ".
 import { capabilitiesForRole } from "./capabilities";
 import { commercialView, type LumaCommercialView, type LumaEntitlements } from "./commercial";
 import type { LumaPlan, LumaPlanKind, LumaPlanStep } from "./plan";
+import {
+  CONTRADICTION_PREFIX,
+  NO_REFERENCE_TEXT,
+  conversationSignals,
+  explainText,
+  parseContext,
+  rememberTurn,
+  resolveWithContext,
+  revalidateContext,
+  serializeContext,
+  stripLeadingNo,
+  turnFromPlan,
+  type LumaContextResolution,
+  type LumaContextTurn,
+} from "./context";
 import type { LumaNativeUsage } from "./usage";
 import type { LumaIndicatorId } from "./types";
 
@@ -46,6 +61,10 @@ export type LumaNativeLogEvent = {
   readsReserved: number;
   readsUsed: number;
   corrections: number;
+  /** L1-D1: como a pergunta usou a conversa (sem conteúdo). */
+  context?: LumaContextResolution["mode"] | "none";
+  /** L1-D1: turnos lembrados antes da pergunta. */
+  contextTurns?: number;
   interpretMs: number;
   cpuMicros: number;
   latencyMs: number;
@@ -60,6 +79,9 @@ export type LumaNativeTrace = {
   readsUsed: number;
   interpretMs: number;
   cpuMicros: number;
+  /** L1-D1: modo de uso da conversa e o contexto guardado ao fim (texto opaco, sem valores). */
+  contextMode: LumaContextResolution["mode"] | "none";
+  savedContext: string | null;
 };
 
 export type LumaNativeDeps = {
@@ -166,7 +188,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
   const started = Date.now();
   const deadline = started + deps.config.timeoutMs;
   const cpuStart = process.cpuUsage();
-  const trace: LumaNativeTrace = { plan: null, facts: [], verification: null, readsReserved: 0, readsUsed: 0, interpretMs: 0, cpuMicros: 0 };
+  const trace: LumaNativeTrace = { plan: null, facts: [], verification: null, readsReserved: 0, readsUsed: 0, interpretMs: 0, cpuMicros: 0, contextMode: "none", savedContext: null };
+  let contextTurns = 0;
   let failures: LumaNativeLogEvent["failures"] = [];
   let corrections = 0;
   let commercial: LumaNativeLogEvent["commercial"];
@@ -192,6 +215,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       readsReserved: trace.readsReserved,
       readsUsed: trace.readsUsed,
       corrections,
+      context: trace.contextMode,
+      contextTurns,
       interpretMs: trace.interpretMs,
       cpuMicros: trace.cpuMicros,
       latencyMs: Date.now() - started,
@@ -205,6 +230,9 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
 
   inFlight += 1;
   let questionId: string | null = null;
+  let storedContext: string | null | undefined;
+  /** Contexto a guardar no fim (undefined = não mexe). */
+  let nextContext: string | undefined;
   try {
     try {
       const begun = await withDeadline(deps.usage.begin(), deadline);
@@ -220,18 +248,50 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         return finish({ status: "limit", text, sources: [] });
       }
       questionId = begun.questionId;
+      storedContext = begun.context;
     } catch {
       // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados.
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     }
 
-    // Language + Reasoning (síncronos, medidos).
+    // Language + Reasoning (síncronos, medidos). L1-D1: a conversa completa a pergunta, revalidada
+    // contra o papel ATUAL; ela nunca amplia acesso nem dispensa plano, reserva e verificação.
     const t0 = performance.now();
-    const interpretation = brain.interpret(question);
+    const nowMs = deps.now().getTime();
+    const conversationOn = storedContext !== undefined;
+    const context = conversationOn ? revalidateContext(parseContext(storedContext, nowMs), deps.role) : null;
+    contextTurns = context?.turns.length ?? 0;
+    const signals = conversationSignals(question);
+    const interpretation0 = brain.interpret(signals.leadingNo ? stripLeadingNo(question) : question);
+    const resolution = resolveWithContext(interpretation0, context, signals);
+    trace.contextMode = resolution.mode;
+    const remember = (turn: LumaContextTurn | null) => {
+      if (!conversationOn) return;
+      nextContext = serializeContext(rememberTurn(context, turn) ?? { v: 1, turns: [] });
+      trace.savedContext = nextContext;
+    };
+
+    if (resolution.mode === "explain" || resolution.mode === "no_reference") {
+      const base = { steps: [], refused: [], unsupported: [], outOfScope: null, missingIndicator: false, dropped: [], offered: capabilitiesForRole(deps.role), unsupportedFilters: [] };
+      const plan: LumaPlan = { ...base, kind: resolution.mode === "explain" ? "explain" : "clarify" };
+      trace.interpretMs = Math.round((performance.now() - t0) * 1000) / 1000;
+      trace.plan = plan;
+      corrections = interpretation0.corrections;
+      if (resolution.mode === "explain") {
+        remember({ ...resolution.turn, k: "explain", t: nowMs });
+        return finish({ status: "answered", text: explainText(resolution.turn), sources: [] });
+      }
+      remember(null);
+      return finish({ status: "answered", text: NO_REFERENCE_TEXT[resolution.reason], sources: [] });
+    }
+
+    const interpretation = resolution.interpretation;
     const plan = brain.plan(interpretation, deps.role);
     trace.interpretMs = Math.round((performance.now() - t0) * 1000) / 1000;
     trace.plan = plan;
     corrections = interpretation.corrections;
+    remember(turnFromPlan(plan, interpretation, nowMs));
+    const prefix = resolution.mode === "contradiction" ? `${CONTRADICTION_PREFIX}\n` : "";
 
     if (!plan.steps.length) {
       const status: LumaAnswerStatus = plan.kind === "refuse_role" || plan.kind === "unsupported_period" || plan.kind === "unsupported_filter" ? "no_data" : "answered";
@@ -306,17 +366,17 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     const check = brain.verify(composition.body, allFacts);
     trace.verification = check.ok ? "ok" : check.reason;
     if (!check.ok) {
-      return finish({ status: "facts_only", text: `${LUMA_MESSAGES.unverified}\n${factsAsText(composition.used)}${notesText}`, sources: sourcesFor(composition.used) });
+      return finish({ status: "facts_only", text: `${prefix}${LUMA_MESSAGES.unverified}\n${factsAsText(composition.used)}${notesText}`, sources: sourcesFor(composition.used) });
     }
     const cited = allFacts.filter((f) => check.citedFactIds.includes(f.id));
-    return finish({ status: "answered", text: `${composition.body}${notesText}`, sources: sourcesFor(cited) });
+    return finish({ status: "answered", text: `${prefix}${composition.body}${notesText}`, sources: sourcesFor(cited) });
   } finally {
     inFlight -= 1;
     if (questionId) {
       // Encerrar a pergunta não pode estourar o prazo (P2 do Codex na #1405): espera no máximo o que
       // resta do prazo (até 1 s). Se não der tempo, o encerramento segue em segundo plano e, se falhar,
       // a concessão expira sozinha no livro (`LUMA_QUESTION_LEASE_MS`).
-      const release = deps.usage.finish(questionId).catch(() => undefined);
+      const release = (nextContext === undefined ? deps.usage.finish(questionId) : deps.usage.finish(questionId, nextContext)).catch(() => undefined);
       await withDeadline(release, Math.min(deadline, Date.now() + LUMA_FINISH_GRACE_MS)).catch(() => undefined);
     }
   }
