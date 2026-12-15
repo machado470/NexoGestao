@@ -160,6 +160,13 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000)
     await expect(b.clearSession('org-ctx', 'user-a', ref.session, NOW)).resolves.toEqual({ cleared: true })
     expect(await admin.keys('*cx:*')).toEqual([])
+    // L1-D1.1: limpar muitas vezes (conversas inexistentes) não cria marca nenhuma.
+    for (let n = 0; n < 200; n += 1) {
+      await a.clearConversation('org-ctx', 'user-a', { session: ref.session, conversationId: `3f2b8c1e-9d4a-4c7b-8e2f-${String(n).padStart(12, '0')}` }, NOW)
+    }
+    expect(await admin.keys('*cx:*')).toEqual([])
+    // Nenhum vínculo pergunta→conversa sobra depois das perguntas encerradas.
+    expect(await admin.keys('*cb:*')).toEqual([])
   })
 
   it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {
