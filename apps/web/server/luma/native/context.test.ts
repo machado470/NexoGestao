@@ -204,3 +204,24 @@ describe("Luma L1-D1: custo", () => {
     expect(times[Math.floor(times.length * 0.95)]).toBeLessThan(2);
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406", () => {
+  it("período explícito vale ao resolver qualificador pelo contexto ('e as atrasadas amanhã?' depois de recebimentos)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("quanto recebi esta semana?", ledger);
+    const { trace } = await ask("e as atrasadas amanhã?", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("unsupported_period");
+    const ledger2 = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda de hoje", ledger2);
+    expect((await ask("e os confirmados hoje e amanhã?", ledger2, { now: NOW + 1_000 })).trace.plan?.kind).toBe("clarify");
+  });
+
+  it("consulta que falhou não vira assunto lembrado (nem ganha 'origem' na explicação)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    const base = evalReaderFor("ADMIN");
+    const broken: LumaReader = { ...base, appointmentsTotal: async () => { throw new Error("fora"); } };
+    const failed = await ask("agenda de hoje", ledger, { reader: broken });
+    expect(failed.answer.sources).toEqual([]);
+    expect((await ask("de onde veio esse número?", ledger, { now: NOW + 1_000 })).trace.plan?.kind).toBe("clarify");
+  });
+});

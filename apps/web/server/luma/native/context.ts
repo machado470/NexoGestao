@@ -336,10 +336,14 @@ export function resolveWithContext(
     // Qualificador: só vale dentro do assunto anterior. Fora dele, é troca de assunto.
     const merged = [...interpretation.capabilities, ...fromAmbiguous];
     if (!merged.every((c) => prev.c.includes(c.id))) return { mode: "standalone", interpretation };
+    // Período dito na pergunta vale (todos, para o plano esclarecer se houver mais de um); só sem
+    // período algum herda o do turno anterior (P2 do Codex na #1406).
+    const explicit = [...new Set(interpretation.periods.map((p) => p.kind))];
     caps = merged.map((c) => {
       const n = prev.c.indexOf(c.id);
-      const period = c.period ?? prev.p[n] ?? null;
-      return { ...c, period, periods: period ? [period] : [] };
+      const periods = c.periods.length ? c.periods : explicit.length ? explicit : prev.p[n] ? [prev.p[n]] : [];
+      const period = periods.length ? periods[periods.length - 1] : null;
+      return { ...c, period, periods };
     });
   } else if (hasPeriod) {
     // Só o período: as consultas anteriores (as que têm esse período; se nenhuma, todas, para avisar).

@@ -105,4 +105,25 @@ describe('Luma L1-D1 — contexto de conversa (modo memória)', () => {
     if (!begun.granted) throw new Error('negado')
     await expect(s.nativeFinish('org-a', 'user-a', begun.questionId, NOW, { conversation: { session: S1, conversationId: ids[8] }, context: CTX })).resolves.toMatchObject({ saved: false })
   })
+
+  it('conversas limpas não ocupam vaga: limpar 8 e abrir a 9ª ainda guarda (P2 do Codex na #1406)', async () => {
+    const s = store()
+    const ids = Array.from({ length: 9 }, (_, n) => `3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e${String(n).padStart(2, '0')}`)
+    for (const id of ids.slice(0, 8)) {
+      await turn(s, NOW, { session: S1, conversationId: id })
+      await s.clearConversation('org-a', 'user-a', { session: S1, conversationId: id }, NOW)
+    }
+    await turn(s, NOW, { session: S1, conversationId: ids[8] })
+    expect((await turn(s, NOW, { session: S1, conversationId: ids[8] }, undefined, undefined, null)).context).toBe(CTX)
+  })
+
+  it('cada conversa vence sozinha: atividade numa não prolonga a outra', async () => {
+    const s = store()
+    await turn(s, NOW)
+    const later = new Date(NOW.getTime() + 10 * 60_000)
+    await turn(s, later, { session: S1, conversationId: C2 })
+    const after = new Date(NOW.getTime() + 16 * 60_000)
+    expect((await turn(s, after, undefined, undefined, undefined, null)).context).toBeNull()
+    expect((await turn(s, after, { session: S1, conversationId: C2 }, undefined, undefined, null)).context).toBe(CTX)
+  })
 })

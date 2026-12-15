@@ -290,13 +290,17 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     trace.interpretMs = Math.round((performance.now() - t0) * 1000) / 1000;
     trace.plan = plan;
     corrections = interpretation.corrections;
-    remember(turnFromPlan(plan, interpretation, nowMs));
     const prefix = resolution.mode === "contradiction" ? `${CONTRADICTION_PREFIX}\n` : "";
 
     if (!plan.steps.length) {
+      remember(turnFromPlan(plan, interpretation, nowMs));
       const status: LumaAnswerStatus = plan.kind === "refuse_role" || plan.kind === "unsupported_period" || plan.kind === "unsupported_filter" ? "no_data" : "answered";
       return finish({ status, text: brain.respondWithoutData(plan, interpretation), sources: [] });
     }
+
+    // Consulta com dados: só vira assunto lembrado depois de responder com fatos da fonte (P2 do Codex
+    // na #1406). Até lá, limite, falha ou bloqueio mantêm o contexto como estava.
+    remember(null);
 
     // Leituras reservadas antes de ler (pior caso).
     const needed = readsFor(plan.steps);
@@ -358,6 +362,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     trace.facts = allFacts;
 
     const composition = brain.compose(plan, results);
+    const answeredSteps = results.filter((r) => r.status === "ok" && composition.used.some((f) => r.facts.includes(f))).map((r) => r.step);
+    if (answeredSteps.length) remember(turnFromPlan({ ...plan, steps: answeredSteps }, interpretation, nowMs));
     const notesText = composition.notes.length ? `\n\n${composition.notes.join("\n")}` : "";
     if (!composition.used.length) {
       const text = composition.body ? `${composition.body}${notesText}` : composition.notes.join("\n") || "Não encontrei dados para responder a essa pergunta.";
