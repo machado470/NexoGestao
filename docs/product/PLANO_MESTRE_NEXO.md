@@ -1450,7 +1450,7 @@ Confirmado antes do início, só por leitura:
 | Componente | Arquivo | Contrato |
 |---|---|---|
 | **LumaBrain** | `native/brain.ts` | Interface: interpretar → planejar → redigir → verificar. Uma implementação ligada: a nativa |
-| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.1.0` após a revisão do Codex) |
+| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.1.1` após a revisão do Codex) |
 | **Luma Reasoning** | `native/plan.ts` | Estrutura + papel → plano: só capacidades permitidas ao papel; período que a fonte tem (ou "sem fonte", nunca outro período); até 3 capacidades. Fora do escopo, ajuda, saudação e pergunta vaga não leem dados |
 | **Catálogo de capacidades** | `native/capabilities.ts` | As cinco ferramentas existentes, com id, versão, estado, fonte oficial (GET), papéis, módulo comercial por indicador, períodos, unidade, moeda, custo em leituras e sensibilidade. Fontes vetadas por teste: `/timeline/*`, `/risk/people/*`, diagnóstico de plataforma e escrita |
 | **Fatos estruturados** | `facts.ts`, `tools.ts` | Cada fato leva indicador, valor, unidade, moeda (BRL), tipo de período e fonte |
@@ -1523,6 +1523,7 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 
 **Limitações reais:**
 - O léxico é fechado. Sinônimo novo exige versão nova, avaliada pelo `dev` e medida por novos casos de `test`.
+- A L1-C não resolve dia da semana, data numérica, mês, intervalo com número ou mais de um período por pergunta. A Luma avisa ou pede esclarecimento, sem responder outro período.
 - Sem contexto entre perguntas ("e amanhã?" pede esclarecimento). Isso é da L1-D.
 - Correção de digitação só para palavras de 4 letras ou mais e sem empate.
 - A recusa por período sem fonte é por capacidade: recebimentos só têm a semana atual (limite da fonte, não da Luma).
@@ -1531,7 +1532,7 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 
 **Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
 
-**Revisão do Codex na #1405 (sete P2 em três rodadas, todos corrigidos com teste):**
+**Revisão do Codex na #1405 (nove P2 em quatro rodadas, todos corrigidos com teste):**
 1. Datas numéricas ("agenda de 20/12") viravam dois números soltos na normalização, e a Luma respondia a agenda de hoje. Agora a data é preservada e cai em "período sem fonte".
    - Léxico `1.0.1`: sem mudança de termos, só a normalização.
    - Avaliação repetida, com resultados idênticos nos dois splits.
@@ -1549,6 +1550,9 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 7. Vários períodos para a mesma consulta ("agenda de hoje e amanhã") ficavam só com o último. Agora a Luma pede um período por vez.
    - Léxico `1.1.0`: só termos de situação de agenda e O.S., sem sinônimos novos das consultas.
    - Avaliação repetida, com resultados idênticos nos dois splits.
+8. Dia da semana ("agenda na segunda-feira") e "fim de semana" caíam no padrão (hoje). Agora são reconhecidos como data específica, sem fonte na L1-C.
+9. Consulta excluída cujos indicadores também vêm por outra ("resumo sem ordens de serviço") ainda mostrava as O.S. no resumo. Agora os indicadores em comum saem do foco.
+   - Léxico `1.1.1`; avaliação repetida, com resultados idênticos nos dois splits.
 
 **Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.
 - Autorização da Timeline e do Risco de pessoas: P3 e P4 da §38. Correção: o `JwtAuthGuard` já recusa CONTRACTOR nessas rotas.

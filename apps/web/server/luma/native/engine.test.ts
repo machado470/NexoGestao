@@ -141,6 +141,17 @@ describe("motor nativo: fluxo", () => {
     expect(reader.calls).toEqual([]);
   });
 
+  it("dia da semana e consulta excluída que se sobrepõe ao resumo (P2 do Codex na #1405)", async () => {
+    const reader = countingReader();
+    const weekday = await askLumaNative("agenda na segunda-feira", deps({ reader }));
+    expect(weekday.trace.plan?.kind).toBe("unsupported_period");
+    expect(weekday.answer.text).not.toMatch(/Agenda de hoje/);
+    expect(reader.calls).toEqual([]);
+    const summary = await askLumaNative("resumo sem ordens de serviço", deps());
+    expect(summary.answer.text).toContain("1.248 clientes cadastrados");
+    expect(summary.answer.text).not.toMatch(/ordens? de serviço/);
+  });
+
   it("dado indisponível nunca vira zero", async () => {
     const reader = countingReader({ dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), pendingPaymentsInCents: null }) });
     const { answer } = await askLumaNative("quanto tenho a receber", deps({ reader }));

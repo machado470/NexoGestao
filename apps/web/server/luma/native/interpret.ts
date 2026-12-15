@@ -26,6 +26,7 @@ import {
   type OutOfScopeReason,
 } from "./lexicon";
 import { findTemporal, type TemporalMatch } from "./temporal";
+import { LUMA_CAPABILITY_BY_ID } from "./capabilities";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
 
 /** Radical simples do português: plural e algumas terminações, para "clientes" = "cliente". */
@@ -58,6 +59,7 @@ const VOCABULARY_WORDS = [
   ...COMMON_WORDS,
   ...["hoje", "amanha", "ontem", "semana", "mes", "ano", "proximos", "proxima", "proximo", "passada", "passado", "dias", "dia", "sete", "momento", "atualmente"],
   ...["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+  ...["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "feira", "fim"],
   // Plurais comuns do léxico, para que "ordens" não seja "corrigida" e sim reduzida pelo radical.
   ...["ordens", "servicos", "clientes", "produtos", "itens", "atendimentos", "agendamentos", "compromissos", "visitas", "pagamentos", "cobrancas", "recebimentos", "abertas", "atrasadas", "atrasados", "concluidas", "concluidos", "finalizadas", "confirmados", "confirmadas", "vencidas", "vencidos", "pendentes", "zerados", "marcados", "marcadas", "agendados"],
 ];
@@ -262,6 +264,16 @@ export function interpretQuestion(question: string): LumaInterpretation {
     const r = request(cap, m.start);
     r.score += m.weight;
     for (const ind of inds) if (!r.indicators.includes(ind)) r.indicators.push(ind);
+  }
+  // Consulta excluída cujos indicadores também vêm por outra ("resumo sem ordens de serviço"): os
+  // indicadores em comum saem do foco da outra (P2 do Codex na #1405).
+  for (const negated of negatedAnchors) {
+    if (anchored.has(negated)) continue;
+    const ids = LUMA_CAPABILITY_BY_ID.get(negated)?.indicators.map((i) => i.id) ?? [];
+    for (const r of anchored.values()) {
+      const own = LUMA_CAPABILITY_BY_ID.get(r.id)?.indicators.map((i) => i.id) ?? [];
+      for (const id of ids) if (own.includes(id) && !r.excludedIndicators.includes(id)) r.excludedIndicators.push(id);
+    }
   }
   for (const r of anchored.values()) r.indicators = r.indicators.filter((i) => !r.excludedIndicators.includes(i));
 

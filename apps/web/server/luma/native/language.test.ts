@@ -73,6 +73,8 @@ describe("expressões de tempo", () => {
     expect(kinds("agenda dos próximos 30 dias")).toEqual(["intervalo"]);
     expect(kinds("ordens das últimas duas semanas")).toEqual(["intervalo"]);
     expect(kinds("próximos sete dias")).toEqual(["proximos_7_dias"]);
+    expect(kinds("agenda na segunda-feira")).toEqual(["data"]);
+    expect(kinds("atendimentos do fim de semana")).toEqual(["data"]);
   });
 
   it("dias civis no fuso da organização, com horário de verão", () => {

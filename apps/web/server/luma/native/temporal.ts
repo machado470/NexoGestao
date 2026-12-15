@@ -61,6 +61,9 @@ const EXPRESSIONS: ReadonlyArray<{ words: string[]; kind: LumaPeriodKind }> = [
   { words: ["anteontem"], kind: "ontem" },
 ];
 
+/** Dias da semana e fim de semana: datas específicas, sem fonte na L1-C (P2 do Codex na #1405). */
+const WEEKDAYS = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"];
+
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, quinze: 15, vinte: 20, trinta: 30, sessenta: 60, noventa: 90 };
 const RANGE_OPENERS = ["proximos", "proximas", "ultimos", "ultimas"];
 const RANGE_UNITS = ["dia", "dias", "semana", "semanas", "mes", "meses", "ano", "anos"];
@@ -89,6 +92,8 @@ export function findTemporal(tokens: readonly string[]): TemporalMatch[] {
     const t = tokens[i];
     const range = rangeAt(tokens, i);
     if (range) candidates.push(range);
+    if (WEEKDAYS.includes(t)) candidates.push({ kind: "data", start: i, end: tokens[i + 1] === "feira" ? i + 2 : i + 1, priority: 0 });
+    if (t === "fim" && tokens[i + 1] === "de" && tokens[i + 2] === "semana") candidates.push({ kind: "data", start: i, end: i + 3, priority: -1 });
     if (MONTHS.includes(t)) candidates.push({ kind: "data", start: i, end: i + 1, priority: 0 });
     if (/^(19|20)\d{2}$/.test(t)) candidates.push({ kind: "ano", start: i, end: i + 1, priority: 0 });
     if (t === "dia" && /^\d{1,2}$/.test(tokens[i + 1] ?? "")) candidates.push({ kind: "data", start: i, end: i + 2, priority: 0 });

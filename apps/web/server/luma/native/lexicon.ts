@@ -30,7 +30,11 @@ import type { LumaCapabilityId, LumaIndicatorId } from "./types";
  *         avisados; indicador de âncora negada é excluído; vários períodos para a mesma consulta pedem
  *         esclarecimento (P2 do Codex na #1405). Termos novos só de situação de agenda e O.S.
  */
-export const LUMA_LEXICON_VERSION = "1.1.0";
+/*
+ * 1.1.1 — dias da semana e "fim de semana" reconhecidos como data específica (sem fonte); consulta
+ *         excluída tira os indicadores em comum de outra consulta (P2 do Codex na #1405).
+ */
+export const LUMA_LEXICON_VERSION = "1.1.1";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */
