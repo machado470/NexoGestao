@@ -1450,7 +1450,7 @@ Confirmado antes do início, só por leitura:
 | Componente | Arquivo | Contrato |
 |---|---|---|
 | **LumaBrain** | `native/brain.ts` | Interface: interpretar → planejar → redigir → verificar. Uma implementação ligada: a nativa |
-| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.0.2` após a revisão do Codex) |
+| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.1.0` após a revisão do Codex) |
 | **Luma Reasoning** | `native/plan.ts` | Estrutura + papel → plano: só capacidades permitidas ao papel; período que a fonte tem (ou "sem fonte", nunca outro período); até 3 capacidades. Fora do escopo, ajuda, saudação e pergunta vaga não leem dados |
 | **Catálogo de capacidades** | `native/capabilities.ts` | As cinco ferramentas existentes, com id, versão, estado, fonte oficial (GET), papéis, módulo comercial por indicador, períodos, unidade, moeda, custo em leituras e sensibilidade. Fontes vetadas por teste: `/timeline/*`, `/risk/people/*`, diagnóstico de plataforma e escrita |
 | **Fatos estruturados** | `facts.ts`, `tools.ts` | Cada fato leva indicador, valor, unidade, moeda (BRL), tipo de período e fonte |
@@ -1531,7 +1531,7 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 
 **Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
 
-**Revisão do Codex na #1405 (quatro P2 em duas rodadas, todos corrigidos com teste):**
+**Revisão do Codex na #1405 (sete P2 em três rodadas, todos corrigidos com teste):**
 1. Datas numéricas ("agenda de 20/12") viravam dois números soltos na normalização, e a Luma respondia a agenda de hoje. Agora a data é preservada e cai em "período sem fonte".
    - Léxico `1.0.1`: sem mudança de termos, só a normalização.
    - Avaliação repetida, com resultados idênticos nos dois splits.
@@ -1541,6 +1541,13 @@ O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, per
 3. Período negado ("agenda de amanhã, não a de hoje") ainda escolhia o período. Agora a expressão negada é ignorada. Se só sobra o padrão excluído ("agenda sem ser a de hoje"), a Luma pede esclarecimento.
 4. Intervalo explícito sem fonte ("próximos 30 dias", "últimas 2 semanas") caía no padrão (hoje). Agora é reconhecido como período sem fonte; só "próximos 7 dias" tem fonte.
    - Léxico `1.0.2`: sem mudança de termos.
+   - Avaliação repetida, com resultados idênticos nos dois splits.
+5. Âncora negada que nomeia um indicador ("recebimentos sem pagamentos") não tirava o indicador do foco. Agora tira.
+6. Filtro que a fonte não separa ("atendimentos cancelados") era respondido com o total sem filtro.
+   - Agora a Luma avisa o que a fonte tem, sem números (novo plano `unsupported_filter`).
+   - Os filtros cobertos são cancelados, realizados, concluídos na agenda, remarcados e "não compareceu".
+7. Vários períodos para a mesma consulta ("agenda de hoje e amanhã") ficavam só com o último. Agora a Luma pede um período por vez.
+   - Léxico `1.1.0`: só termos de situação de agenda e O.S., sem sinônimos novos das consultas.
    - Avaliação repetida, com resultados idênticos nos dois splits.
 
 **Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.

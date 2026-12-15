@@ -56,7 +56,8 @@ describe("catálogo de capacidades", () => {
       for (const [cap, target] of Object.entries(signal.targets)) {
         const capability = LUMA_CAPABILITIES.find((c) => c.id === cap);
         expect(capability, signal.phrase).toBeDefined();
-        const list = target == null ? [] : Array.isArray(target) ? target : [target];
+        // "unsupported" = filtro que a fonte não separa (avisado, nunca respondido com o total sem filtro).
+        const list = target == null || target === "unsupported" ? [] : Array.isArray(target) ? target : [target];
         for (const id of list) expect(capability!.indicators.some((i) => i.id === id), `${signal.phrase} → ${id}`).toBe(true);
       }
     }

@@ -25,15 +25,23 @@ import type { LumaCapabilityId, LumaIndicatorId } from "./types";
  * 1.0.2 — sem mudança de termos: período negado não escolhe o período, e intervalos com número
  *         ("próximos 30 dias") são reconhecidos como período sem fonte (P2 do Codex na #1405).
  */
-export const LUMA_LEXICON_VERSION = "1.0.2";
+/*
+ * 1.1.0 — filtros que a fonte não separa (cancelados, realizados, remarcados, não compareceu) passam a ser
+ *         avisados; indicador de âncora negada é excluído; vários períodos para a mesma consulta pedem
+ *         esclarecimento (P2 do Codex na #1405). Termos novos só de situação de agenda e O.S.
+ */
+export const LUMA_LEXICON_VERSION = "1.1.0";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */
   phrase: string;
   weight: number;
   anchor?: boolean;
-  /** Capacidade → indicador (ou `null` quando só aponta a capacidade). */
-  targets: Partial<Record<LumaCapabilityId, LumaIndicatorId | readonly LumaIndicatorId[] | null>>;
+  /**
+   * Capacidade → indicador (ou `null` quando só aponta a capacidade). `"unsupported"`: filtro que a
+   * fonte NÃO separa ("atendimentos cancelados"): a Luma avisa em vez de responder com o total sem filtro.
+   */
+  targets: Partial<Record<LumaCapabilityId, LumaIndicatorId | readonly LumaIndicatorId[] | null | "unsupported">>;
   /** Marca termos que pedem um aviso ao compor (ex.: "faturamento" ≠ recebimento). */
   flag?: "revenue_term";
 };
@@ -84,10 +92,10 @@ export const LUMA_LEXICON: readonly LexiconSignal[] = [
   qualifier("em atraso", { ordens_servico: "os_atrasadas", recebimentos: "cobrancas_vencidas_valor" }),
   qualifier("atraso", { ordens_servico: "os_atrasadas", recebimentos: "cobrancas_vencidas_qtd" }),
   qualifier("fora do prazo", { ordens_servico: "os_atrasadas" }, 3),
-  qualifier("concluida", { ordens_servico: "os_concluidas" }),
-  qualifier("concluido", { ordens_servico: "os_concluidas" }),
-  qualifier("finalizada", { ordens_servico: "os_concluidas" }),
-  qualifier("finalizado", { ordens_servico: "os_concluidas" }),
+  qualifier("concluida", { ordens_servico: "os_concluidas", agenda: "unsupported" }),
+  qualifier("concluido", { ordens_servico: "os_concluidas", agenda: "unsupported" }),
+  qualifier("finalizada", { ordens_servico: "os_concluidas", agenda: "unsupported" }),
+  qualifier("finalizado", { ordens_servico: "os_concluidas", agenda: "unsupported" }),
   qualifier("pronta", { ordens_servico: "os_concluidas" }),
 
   // ── recebimentos ──
@@ -130,6 +138,15 @@ export const LUMA_LEXICON: readonly LexiconSignal[] = [
   qualifier("ainda nao foram confirmado", { agenda: "agenda_nao_confirmados" }, 4),
   qualifier("sem confirmacao", { agenda: "agenda_nao_confirmados" }, 4),
   qualifier("a confirmar", { agenda: "agenda_nao_confirmados" }, 4),
+  // Situações que a fonte da agenda e a do painel não separam (P2 do Codex na #1405).
+  qualifier("cancelado", { agenda: "unsupported", ordens_servico: "unsupported" }, 3),
+  qualifier("cancelada", { agenda: "unsupported", ordens_servico: "unsupported" }, 3),
+  qualifier("realizado", { agenda: "unsupported" }, 3),
+  qualifier("realizada", { agenda: "unsupported" }, 3),
+  qualifier("remarcado", { agenda: "unsupported" }, 3),
+  qualifier("remarcada", { agenda: "unsupported" }, 3),
+  qualifier("nao compareceu", { agenda: "unsupported" }, 4),
+  qualifier("no show", { agenda: "unsupported" }, 4),
 
   // ── estoque ──
   anchor("estoque", "estoque", 4),

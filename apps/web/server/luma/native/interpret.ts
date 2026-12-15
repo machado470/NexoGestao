@@ -88,6 +88,10 @@ export type LumaCapabilityRequest = {
   period: LumaPeriodKind | null;
   /** Períodos excluídos na pergunta ("não a de hoje"): o padrão da capacidade não pode ser um deles. */
   excludedPeriods: LumaPeriodKind[];
+  /** Mais de um período pedido para a mesma consulta ("agenda de hoje e amanhã"). */
+  periods: LumaPeriodKind[];
+  /** Filtros que a fonte não separa ("cancelados"): a resposta avisa em vez de mostrar o total sem filtro. */
+  unsupportedFilters: string[];
   /** A pergunta usou "faturamento"/"fatura": a resposta avisa que mostra recebimentos. */
   revenueTerm: boolean;
   /** Posição da primeira menção (ordem da resposta). */
@@ -121,8 +125,8 @@ function containsPhrase(stems: readonly string[], phrase: readonly string[]): nu
   return -1;
 }
 
-const asList = (value: LumaIndicatorId | readonly LumaIndicatorId[] | null | undefined): LumaIndicatorId[] =>
-  value == null ? [] : Array.isArray(value) ? [...value] : [value as LumaIndicatorId];
+const asList = (value: LumaIndicatorId | readonly LumaIndicatorId[] | null | "unsupported" | undefined): LumaIndicatorId[] =>
+  value == null || value === "unsupported" ? [] : Array.isArray(value) ? [...value] : [value as LumaIndicatorId];
 
 /** Nome próprio depois de "empresa" na pergunta original ("dados da empresa Acme"). */
 const OTHER_COMPANY = /\bempresa\s+(?!de\b|do\b|da\b)([A-ZÀ-Ý][\wÀ-ÿ&.-]*)/;
@@ -197,7 +201,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
   const request = (id: LumaCapabilityId, at: number): LumaCapabilityRequest => {
     let r = anchored.get(id);
     if (!r) {
-      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, excludedPeriods: [], revenueTerm: false, position: at };
+      r = { id, score: 0, indicators: [], excludedIndicators: [], period: null, excludedPeriods: [], periods: [], unsupportedFilters: [], revenueTerm: false, position: at };
       anchored.set(id, r);
     }
     return r;
@@ -213,6 +217,14 @@ export function interpretQuestion(question: string): LumaInterpretation {
     r.score += m.weight;
     for (const ind of m.indicators) if (!r.indicators.includes(ind)) r.indicators.push(ind);
     if (m.flag === "revenue_term") r.revenueTerm = true;
+  }
+
+  // Âncora negada que nomeia um indicador de consulta já pedida ("recebimentos sem pagamentos"):
+  // o indicador sai do foco (P2 do Codex na #1405).
+  for (const m of mentions) {
+    if (!m.anchor || !m.negated || !m.capability || !m.indicators.length) continue;
+    const r = anchored.get(m.capability);
+    if (r) for (const ind of m.indicators) if (!r.excludedIndicators.includes(ind)) r.excludedIndicators.push(ind);
   }
 
   // 4. Qualificadores: indicador dentro da capacidade ancorada mais próxima; sem âncora, só se não houver dúvida.
@@ -233,7 +245,15 @@ export function interpretQuestion(question: string): LumaInterpretation {
       continue;
     }
     if (!cap) continue;
-    const inds = asList((LUMA_LEXICON.find((s) => s.phrase === m.phrase)?.targets ?? {})[cap]);
+    const target = (LUMA_LEXICON.find((s) => s.phrase === m.phrase)?.targets ?? {})[cap];
+    if (target === "unsupported") {
+      if (!m.negated) {
+        const r = request(cap, m.start);
+        if (!r.unsupportedFilters.includes(m.phrase)) r.unsupportedFilters.push(m.phrase);
+      }
+      continue;
+    }
+    const inds = asList(target);
     if (m.negated) {
       const r = anchored.get(cap);
       if (r) for (const ind of inds) if (!r.excludedIndicators.includes(ind)) r.excludedIndicators.push(ind);
@@ -252,7 +272,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
   const excludedPeriods = periods.filter((p) => negatedAt.has(p.start)).map((p) => p.kind);
   for (const c of caps) c.excludedPeriods = excludedPeriods;
   if (caps.length === 1) {
-    if (wanted.length) caps[0].period = wanted[wanted.length - 1].kind;
+    for (const p of wanted) if (!caps[0].periods.includes(p.kind)) caps[0].periods.push(p.kind);
   } else if (caps.length > 1) {
     for (const p of wanted) {
       const dist = (c: LumaCapabilityRequest) =>
@@ -262,9 +282,11 @@ export function interpretQuestion(question: string): LumaInterpretation {
             .map((m) => (p.start >= m.end ? p.start - m.end : m.start - p.end)),
         );
       const nearest = [...caps].sort((a, b) => dist(a) - dist(b))[0];
-      nearest.period = p.kind;
+      if (!nearest.periods.includes(p.kind)) nearest.periods.push(p.kind);
     }
   }
+  // Um período por consulta: com mais de um, o plano pede esclarecimento em vez de escolher (P2 do Codex na #1405).
+  for (const c of caps) c.period = c.periods.length === 1 ? c.periods[0] : c.periods.length > 1 ? c.periods[c.periods.length - 1] : null;
 
   // 6. Fora do escopo, por prioridade. Verbo de ação logo depois de "me" ("me envia") é pedido de leitura.
   let outOfScope: OutOfScopeReason | null = null;

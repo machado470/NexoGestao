@@ -12,7 +12,7 @@ import type { LumaRole } from "../tools";
 import { interpretQuestion, type LumaInterpretation } from "./interpret";
 import { LUMA_LEXICON_VERSION } from "./lexicon";
 import { planQuestion, type LumaPlan, type LumaPlanStep } from "./plan";
-import { headingFor, nonDataText, sentenceFor, unsupportedNotes } from "./templates";
+import { headingFor, nonDataText, sentenceFor, unsupportedFilterNotes, unsupportedNotes } from "./templates";
 import { verifySemantic, type LumaSemanticVerification } from "./verify";
 import { indicatorSpec } from "./capabilities";
 import type { LumaIndicatorId } from "./types";
@@ -91,6 +91,7 @@ function composeNative(plan: LumaPlan, results: LumaStepResult[]): LumaCompositi
   }
   if (plan.refused.length) notes.push("Parte do que você pediu não está disponível para o seu perfil.");
   notes.push(...unsupportedNotes(plan));
+  notes.push(...unsupportedFilterNotes(plan));
   if (plan.dropped.length) notes.push("Respondi as três primeiras consultas; pergunte as outras em seguida.");
   if (plan.missingIndicator) notes.push("Lucro, despesas, custos, saldo e caixa ainda não estão entre as minhas consultas.");
   return { body: lines.join("\n"), notes: [...new Set(notes)].filter((n) => !/\d/.test(n)), used };

@@ -26,7 +26,7 @@ export type LumaPlanStep = {
   revenueTerm: boolean;
 };
 
-export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "out_of_scope" | "clarify" | "help" | "greeting";
+export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting";
 
 export type LumaPlan = {
   kind: LumaPlanKind;
@@ -39,6 +39,10 @@ export type LumaPlan = {
   dropped: LumaCapabilityId[];
   /** Capacidades que o papel pode consultar (para ajuda e esclarecimento). */
   offered: LumaCapability[];
+  /** Por que o plano pede esclarecimento, quando pede. */
+  clarify?: { reason: "multiple_periods"; capability: LumaCapability; periods: LumaPeriodKind[] } | { reason: "excluded_period" };
+  /** Filtros que a fonte não separa: a consulta não é feita (aviso sem números). */
+  unsupportedFilters: Array<{ capability: LumaCapability; filters: string[] }>;
 };
 
 function resolvePeriod(capability: LumaCapability, requested: LumaPeriodKind | null): { ok: true; period: LumaPeriodKind } | { ok: false } {
@@ -59,6 +63,7 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     missingIndicator: interpretation.missingIndicator,
     dropped: [],
     offered,
+    unsupportedFilters: [],
   };
 
   if (interpretation.outOfScope) return { ...base, kind: "out_of_scope", outOfScope: interpretation.outOfScope };
@@ -75,6 +80,15 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
       base.refused.push(req.id);
       continue;
     }
+    if (req.unsupportedFilters.length) {
+      base.unsupportedFilters.push({ capability, filters: req.unsupportedFilters });
+      continue;
+    }
+    if (req.periods.length > 1) {
+      base.clarify = { reason: "multiple_periods", capability, periods: req.periods };
+      conflicts += 1;
+      continue;
+    }
     const period = resolvePeriod(capability, req.period);
     if (!period.ok) {
       base.unsupported.push({ capability, requested: req.period as LumaPeriodKind });
@@ -82,6 +96,7 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     }
     // O período que sobrou (o padrão) foi excluído na própria pergunta: pede esclarecimento.
     if (req.excludedPeriods.includes(period.period) || (period.period === "atual" && req.excludedPeriods.includes("hoje") && !req.period)) {
+      base.clarify ??= { reason: "excluded_period" };
       conflicts += 1;
       continue;
     }
@@ -98,8 +113,10 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     });
   }
 
+  // Pergunta composta com uma parte ambígua: esclarece antes de responder só uma parte.
+  if (conflicts) return { ...base, steps: [], kind: "clarify" };
   if (steps.length) return { ...base, steps };
   if (base.unsupported.length) return { ...base, kind: "unsupported_period" };
-  if (conflicts) return { ...base, kind: "clarify" };
+  if (base.unsupportedFilters.length) return { ...base, kind: "unsupported_filter" };
   return { ...base, kind: "refuse_role" };
 }

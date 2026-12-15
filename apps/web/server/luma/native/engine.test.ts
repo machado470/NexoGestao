@@ -112,6 +112,35 @@ describe("motor nativo: fluxo", () => {
     expect(onlyExcluded.answer.sources).toEqual([]);
   });
 
+  it("indicador de âncora negada sai do foco ('recebimentos sem pagamentos') (P2 do Codex na #1405)", async () => {
+    const { answer } = await askLumaNative("recebimentos sem pagamentos", deps());
+    expect(answer.status).toBe("answered");
+    expect(answer.text).not.toMatch(/pagamentos recebidos/);
+    expect(answer.text).toContain("Valor a receber");
+  });
+
+  it("filtro que a fonte não separa ('atendimentos cancelados'): avisa, não mostra o total sem filtro (P2 do Codex na #1405)", async () => {
+    const reader = countingReader();
+    const { answer, trace } = await askLumaNative("quantos atendimentos cancelados tenho hoje?", deps({ reader }));
+    expect(trace.plan?.kind).toBe("unsupported_filter");
+    expect(answer.status).toBe("no_data");
+    expect(answer.text).toContain('Ainda não consigo separar agenda por "cancelado"');
+    expect(answer.text).not.toMatch(/\d/);
+    expect(reader.calls).toEqual([]);
+    // Em pergunta composta, a outra parte responde e o filtro vira aviso.
+    const mixed = await askLumaNative("ordens atrasadas e atendimentos cancelados", deps());
+    expect(mixed.answer.text).toContain("ordens de serviço atrasadas");
+    expect(mixed.answer.text).toContain('Ainda não consigo separar agenda por "cancelado"');
+  });
+
+  it("vários períodos para a mesma consulta ('agenda de hoje e amanhã'): pede esclarecimento, não descarta um (P2 do Codex na #1405)", async () => {
+    const reader = countingReader();
+    const { answer, trace } = await askLumaNative("agenda de hoje e amanhã", deps({ reader }));
+    expect(trace.plan?.kind).toBe("clarify");
+    expect(answer.text).toBe("Consigo mostrar agenda de um período por vez. Quer hoje ou amanhã?");
+    expect(reader.calls).toEqual([]);
+  });
+
   it("dado indisponível nunca vira zero", async () => {
     const reader = countingReader({ dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), pendingPaymentsInCents: null }) });
     const { answer } = await askLumaNative("quanto tenho a receber", deps({ reader }));

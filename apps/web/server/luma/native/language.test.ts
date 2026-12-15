@@ -114,6 +114,13 @@ describe("interpretação", () => {
     expect(interpretQuestion("agenda sem ser a de hoje").capabilities[0]).toMatchObject({ period: null, excludedPeriods: ["hoje"] });
   });
 
+  it("períodos e filtros por consulta (P2 do Codex na #1405)", () => {
+    expect(interpretQuestion("agenda de hoje e amanhã").capabilities[0].periods).toEqual(["hoje", "amanha"]);
+    expect(interpretQuestion("atendimentos cancelados").capabilities[0]).toMatchObject({ id: "agenda", unsupportedFilters: ["cancelado"] });
+    expect(interpretQuestion("ordens concluídas").capabilities[0]).toMatchObject({ id: "ordens_servico", indicators: ["os_concluidas"], unsupportedFilters: [] });
+    expect(interpretQuestion("recebimentos sem pagamentos").capabilities[0]).toMatchObject({ id: "recebimentos", excludedIndicators: ["pagamentos_semana"] });
+  });
+
   it("qualificador ambíguo sem âncora pede esclarecimento", () => {
     const i = interpretQuestion("tem coisa em atraso?");
     expect(i.capabilities).toEqual([]);

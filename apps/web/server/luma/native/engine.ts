@@ -234,7 +234,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     corrections = interpretation.corrections;
 
     if (!plan.steps.length) {
-      const status: LumaAnswerStatus = plan.kind === "refuse_role" || plan.kind === "unsupported_period" ? "no_data" : "answered";
+      const status: LumaAnswerStatus = plan.kind === "refuse_role" || plan.kind === "unsupported_period" || plan.kind === "unsupported_filter" ? "no_data" : "answered";
       return finish({ status, text: brain.respondWithoutData(plan, interpretation), sources: [] });
     }
 

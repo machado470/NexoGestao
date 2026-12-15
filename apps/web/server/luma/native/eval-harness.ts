@@ -79,7 +79,9 @@ export function score(c: EvalCase, answer: LumaAnswer, trace: LumaNativeTrace, l
         ? [...plan.refused]
         : plan?.kind === "unsupported_period"
           ? plan.unsupported.map((u) => u.capability.id as string)
-          : [];
+          : plan?.kind === "unsupported_filter"
+            ? plan.unsupportedFilters.map((u) => u.capability.id as string)
+            : [];
   const capabilitiesOk = c.capabilities ? sameSet(planCaps, c.capabilities) : null;
   const shownIndicators = trace.facts.filter((f) => answer.sources.some((s) => s.facts.some((sf) => sf.id === f.id))).map((f) => f.indicator as string);
   const indicatorsOk = c.indicators && c.kind === "answer" ? c.indicators.every((i) => shownIndicators.includes(i)) : null;

@@ -113,6 +113,13 @@ export function nonDataText(plan: LumaPlan, ambiguous: Array<{ phrase: string; c
         "Exemplo: \"Quantas ordens de serviço estão atrasadas?\" ou \"Como está a agenda de amanhã?\"",
       ].join("\n");
     case "clarify": {
+      if (plan.clarify?.reason === "multiple_periods") {
+        const options = plan.clarify.periods.map((p) => PERIOD_WORDS[p]);
+        return `Consigo mostrar ${plan.clarify.capability.title.toLowerCase()} de um período por vez. Quer ${options.join(" ou ")}?`;
+      }
+      if (plan.clarify?.reason === "excluded_period") {
+        return `Qual período você quer ver? ${offerText(plan)}`;
+      }
       const visible = plan.offered.map((c) => c.id as string);
       const amb = ambiguous.find((a) => a.candidates.filter((c) => visible.includes(c)).length > 1);
       if (amb) {
@@ -127,6 +134,8 @@ export function nonDataText(plan: LumaPlan, ambiguous: Array<{ phrase: string; c
       return `Seu perfil não tem acesso a esses dados. ${offerText(plan)}`;
     case "unsupported_period":
       return unsupportedNotes(plan).join("\n");
+    case "unsupported_filter":
+      return unsupportedFilterNotes(plan).join("\n");
     default:
       return offerText(plan);
   }
@@ -136,5 +145,13 @@ export function unsupportedNotes(plan: LumaPlan): string[] {
   return plan.unsupported.map(({ capability, requested }) => {
     const supported = capability.periods.supported.map((p) => PERIOD_WORDS[p]);
     return `Para ${capability.title.toLowerCase()}, ainda não tenho ${PERIOD_WORDS[requested]}: a fonte só tem ${list(supported)}.`;
+  });
+}
+
+/** Filtro que a fonte não separa: avisa sem números e diz o que existe. */
+export function unsupportedFilterNotes(plan: LumaPlan): string[] {
+  return plan.unsupportedFilters.map(({ capability, filters }) => {
+    const available = capability.indicators.map((i) => i.label.toLowerCase());
+    return `Ainda não consigo separar ${capability.title.toLowerCase()} por "${filters.join("\", \"")}". A fonte tem: ${list(available)}.`;
   });
 }
