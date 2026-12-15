@@ -80,11 +80,12 @@ kill $sampler || true
 "${compose[@]}" logs --no-color api > "$work/api-load.log" 2>&1 || true
 {
   echo "ANALYSIS luma.ask=$(grep -c 'luma.ask' "$work/web-load.log" || true)"
-  echo "ANALYSIS outcomes $(grep -o '"outcome":"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
-  echo "ANALYSIS admission $(grep -o '"admission":"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
-  echo "ANALYSIS breaker $(grep -o '"breaker":"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
-  echo "ANALYSIS dedup $(grep -o '"readsDeduplicated":[0-9]*' "$work/web-load.log" | cut -d: -f2 | paste -sd+ | bc 2>/dev/null || echo 0)"
-  echo "ANALYSIS resources $(grep -c 'luma.resources' "$work/web-load.log" || true) $(grep -o 'luma.resources.*' "$work/web-load.log" | tail -1 | cut -c1-400)"
+  echo "ANALYSIS outcomes $(grep -o '"outcome": *"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  echo "ANALYSIS admission $(grep -o '"admission": *"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  echo "ANALYSIS breaker $(grep -o '"breaker": *"[a-z_]*"' "$work/web-load.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  echo "ANALYSIS dedup $(grep -o '"readsDeduplicated": *[0-9]*' "$work/web-load.log" | cut -d: -f2 | tr -d ' ' | paste -sd+ | bc 2>/dev/null || echo 0)"
+  echo "ANALYSIS resources_lines $(grep -c 'luma.resources' "$work/web-load.log" || true)"
+  grep -A40 'luma.resources' "$work/web-load.log" | grep -E '"(refused|breaker|reads|capability|infra)[^"]*": *[0-9]+' | tr -s ' ' | sort | uniq -c | head -20 | sed 's/^/ANALYSIS counter /'
   awk -F'\t' 'NR>1 && $3!="-" { gsub("%","",$3); split($4,m," "); v=m[1]; u=v; gsub(/[0-9.]/,"",u); gsub(/[^0-9.]/,"",v); mb=(u=="GiB")?v*1024:(u=="KiB")?v/1024:v; if($3>cpu[$2]) cpu[$2]=$3; if(mb>mem[$2]) mem[$2]=mb } END { for (c in cpu) printf "ANALYSIS peak %s cpu=%s%% mem=%.0fMiB\n", c, cpu[c], mem[c] }' "$work/samples.tsv"
   grep -P '\tredis\t' "$work/samples.tsv" | awk -F'\t' '{print $4}' | sort -t= -k2 -n | tail -1 | sed 's/^/ANALYSIS redis_peak /'
   grep -P '\tpostgres\t' "$work/samples.tsv" | awk -F'connections=' '{print $2}' | sort -n | tail -1 | sed 's/^/ANALYSIS postgres_connections_peak /'
