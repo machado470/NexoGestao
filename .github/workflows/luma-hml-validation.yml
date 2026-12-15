@@ -13,8 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save --prefix tools/luma-hml tweetnacl@1.0.3
-      - name: Validação V1–V13 na homologação
+      - name: Validação da memória de conversa (L1-D1) e rollback na homologação
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/luma-hml/validate.mjs
+        run: node tools/luma-hml/validate-d1.mjs
