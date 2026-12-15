@@ -92,7 +92,7 @@ export class LumaQuotaResetDto {
   userId?: string
 }
 
-const SHORT_ID = /^[a-z_]{1,40}$/
+const SHORT_ID = /^[a-z0-9_]{1,40}$/
 
 /** Registro de uma pergunta de teste (enviado pelo BFF; só vale para testador no modo de teste). */
 export class LumaLabRecordDto {

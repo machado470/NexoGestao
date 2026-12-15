@@ -91,6 +91,8 @@ export type LumaNativeTrace = {
   /** L1-D1: modo de uso da conversa e o contexto guardado ao fim (texto opaco, sem valores). */
   contextMode: LumaContextResolution["mode"] | "none";
   savedContext: string | null;
+  /** §15.9: a API marcou a pergunta como de testador (registrar no Laboratório). */
+  lab?: boolean;
 };
 
 export type LumaNativeDeps = {
@@ -274,19 +276,24 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     return { answer, trace };
   };
 
-  if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [] });
+  if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [], reason: "disabled" });
   if (!capabilitiesForRole(deps.role).length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
   if (inFlight >= deps.config.maxInFlightPerProcess) {
     // L1-D1.1: limite por processo (já existia) agora aparece no log e no resumo.
     admission = "process_inflight";
     guardian.note("refused.process_inflight");
-    return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [] });
+    return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "process_inflight" });
   }
   // L1-D1.1: admissão antes de qualquer consumo (livro de uso, leituras). A operação principal vem antes.
   const gate = guardian.admit();
   if (!gate.ok) {
     admission = gate.reason;
-    return finish({ status: "unavailable", text: gate.reason === "breaker_open" ? LUMA_MESSAGES.unavailable : LUMA_MESSAGES.saturated, sources: [] });
+    return finish({
+      status: "unavailable",
+      text: gate.reason === "breaker_open" ? LUMA_MESSAGES.unavailable : LUMA_MESSAGES.saturated,
+      sources: [],
+      reason: gate.reason === "breaker_open" ? "breaker_open" : gate.reason === "process_inflight" ? "process_inflight" : "resource_protection",
+    });
   }
   admitted = { probe: gate.probe };
 
@@ -311,15 +318,16 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
                 : begun.reason === "busy_global"
                   ? LUMA_MESSAGES.saturated
                   : LUMA_MESSAGES.busyOrganization;
-        return finish({ status: "limit", text, sources: [] });
+        return finish({ status: "limit", text, sources: [], reason: begun.reason });
       }
       questionId = begun.questionId;
       storedContext = begun.context;
+      trace.lab = begun.lab === true;
     } catch (error) {
       // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados. Limite ou permissão da
       // própria pessoa (429/403) não conta para o disjuntor (P2 do Codex na #1407).
       if (!isPersonalError(error)) infraFailure = true;
-      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "usage_unavailable" });
     }
 
     // Language + Reasoning (síncronos, medidos). L1-D1: a conversa completa a pergunta, revalidada
@@ -380,12 +388,12 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     try {
       if (needed > 0) {
         const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
-        if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
+        if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [], reason: "reads_limit" });
       }
       trace.readsReserved = needed;
     } catch (error) {
       if (!isPersonalError(error)) infraFailure = true;
-      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "usage_unavailable" });
     }
 
     const memo = memoizedReader(deps.reader, (read) => guardian.track(read));

@@ -22,7 +22,7 @@ export type LumaNativeUsage = {
    * Conta a pergunta e abre a concessão de concorrência. Erro = livro fora do ar (falha fechada).
    * L1-D1: devolve também o contexto guardado da conversa (texto opaco ou null).
    */
-  begin(): Promise<{ ok: true; questionId: string; context?: string | null } | { ok: false; reason: LumaBeginDenial }>;
+  begin(): Promise<{ ok: true; questionId: string; context?: string | null; lab?: boolean } | { ok: false; reason: LumaBeginDenial }>;
   /** Reserva leituras da pergunta, antes de ler. */
   reads(questionId: string, count: number): Promise<{ ok: true } | { ok: false; reason: LumaReadsDenial }>;
   /**
