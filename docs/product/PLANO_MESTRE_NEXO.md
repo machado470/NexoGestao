@@ -1314,15 +1314,20 @@ A Luma é a assistente do NexoGestão: responde com os números reais da empresa
 - As etapas L2 a L5 não mudam e não são antecipadas.
 - Modelos abertos locais ficam só como possibilidade futura, mediante benchmark.
 
+**Decisão do proprietário (15/12/2026) — foco em L1 e L2:** a prioridade passa a ser só a L1 (Luma
+Consultora) e a L2 (Luma Engenharia). As etapas L3 (WhatsApp), L4 (Analista) e L5 (Executa) ficam
+**congeladas** até nova autorização: nenhum código, rota ou configuração dessas etapas. O conteúdo e
+os portões delas na tabela abaixo continuam registrados como histórico e plano futuro.
+
 ### 15.1 Etapas e portões
 
 | Etapa | Onda | Conteúdo | Portão para seguir |
 |---|---|---|---|
 | L1 — Consultora | C4 | Chat no app, somente leitura, com a fonte de cada número. Lotes L1-A (fundação no servidor), L1-B (tela do chat, com aprovação visual), L1-C (inteligência nativa), L1-D (conhecimento e contexto), L1-E (consultas autorizadas) e L1-F (validação e prontidão) | Avaliação com 100% dos números conferidos; isolamento entre empresas, papéis e custo medidos em homologação |
 | L2 — Luma Engenharia | C4 | Bugs, regressões, commits, andamento do Plano Mestre e custo de IA por cliente, só para o proprietário | Acesso só da plataforma; logs sem dados de clientes |
-| L3 — Nexo Agente no WhatsApp | C5 | Consultas pelo WhatsApp, depois comandos em texto; áudio só com portão próprio | Identidade vinculada ao usuário; confirmação e revogação (AUD-25) |
-| L4 — Analista | C6 | Raio-X, relatórios, alertas, previsão de caixa e recomendações com premissas visíveis | KPIs conciliados com o razão; premissas visíveis ao usuário |
-| L5 — Assistente que executa | C5/C6 | Cobrar, agendar e abrir OS sempre com confirmação; voz e memória só com autorização | Confirmação, idempotência, auditoria e permissão decidida no servidor |
+| L3 — Nexo Agente no WhatsApp (**congelada em 15/12/2026**) | C5 | Consultas pelo WhatsApp, depois comandos em texto; áudio só com portão próprio | Identidade vinculada ao usuário; confirmação e revogação (AUD-25) |
+| L4 — Analista (**congelada em 15/12/2026**) | C6 | Raio-X, relatórios, alertas, previsão de caixa e recomendações com premissas visíveis | KPIs conciliados com o razão; premissas visíveis ao usuário |
+| L5 — Assistente que executa (**congelada em 15/12/2026**) | C5/C6 | Cobrar, agendar e abrir OS sempre com confirmação; voz e memória só com autorização | Confirmação, idempotência, auditoria e permissão decidida no servidor |
 
 ### 15.2 Princípios
 
@@ -1836,4 +1841,51 @@ Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
 - Operação principal sem erro e com p95 abaixo de base + 500 ms em todas as etapas até 1.000 usuários.
 - Recuperação automática depois de falhas.
 - Rollback testado.
+
+### 15.9 Registro da execução — lote L1 + L2: homologação, Laboratório, Consultora e fundação da Engenharia (15/12/2026)
+
+**Escopo conciliado.** Reaproveita o motor nativo (L1-C), a memória (L1-D1), a blindagem (L1-D1.1),
+o livro de uso, a auditoria (`AuditService`) e o inventário de permissões. Não antecipa L3–L5, não cria
+serviço no Railway, não toca produção, Stripe nem enforcement comercial, preserva o Dashboard V5.
+L1-D2–D4/L1-E/L1-F continuam na ordem; deste lote saem só melhorias compatíveis com a L1.
+
+**Homologação — modo de teste (API).**
+- `apps/api/src/luma/luma-test-mode.ts`: liga só com `LUMA_TEST_MODE=true`, fora do projeto de produção,
+  com nome de ambiente que não seja de produção e com `LUMA_TEST_MODE_ENVIRONMENT` igual ao do Railway.
+- Cota configurável por testador (padrão 5.000/dia); reset administrativo que preserva o consumo (crédito)
+  e gera auditoria `LUMA_TEST_QUOTA_RESET`; status com consumo, saldo e renovação.
+- Motivo específico em cada bloqueio (limite diário, concorrência, proteção de recursos, indisponibilidade).
+- Concorrência, Resource Guardian, disjuntor, memória e Redis inalterados para testadores.
+
+**Laboratório Luma.** Registros de perguntas de testadores (diagnóstico de interpretação, consultas e
+fontes), feedback com classe do erro, indicadores por versão (precisão, cobertura, fora da capacidade,
+latência, leituras), exportação de caso de regressão, retenção limitada, teto por empresa, isolamento por
+empresa e usuário por digest. Tela `/admin/luma-laboratorio`. Nenhuma regra muda por feedback: casos
+confirmados entram na **base de aprendizados versionada** (`learning-cases.ts`), rodada sempre no CI.
+
+**Consultora (L1) — auditoria de cobertura e melhorias (léxico 1.3.0).**
+- Orientação operacional sobre telas que já existem ("como cadastro um cliente?" → menu, rota e botão,
+  sem executar nada); rota e rótulos conferidos contra o código do cliente por teste.
+- Comparação explícita de dois períodos que a fonte tem ("compare a agenda de hoje com amanhã"): duas
+  leituras lado a lado, sem calcular diferença. Sem palavra de comparação, segue pedindo um período.
+- "Prever/projetar" é previsão (fora do escopo), não consulta.
+- Já cobertos e conferidos: abreviações e digitação, incompletas/ambíguas, continuidade, correção e troca
+  de assunto (L1-D1), referências, explicação de fontes e datas, e a distinção entre zero, sem dados, sem
+  permissão, módulo não contratado e indisponível.
+
+**Engenharia (L2) — fundação.** `tools/engineering-kb/build.mjs` gera `docs/engineering-kb/kb.json` do
+repositório: pacotes, módulos da API e dependências, rotas com papéis e guardas, modelos, enums e
+migrações, telas, variáveis (só nomes; segredos marcados), testes, CI, infraestrutura, ADRs e seções deste
+plano. Cada item com fonte (arquivo, linha, commit). Estados planejado → implementado → implantado →
+habilitado → validado; acima de "implementado" só com evidência em `status.json`. Divergências
+(documento citando arquivo inexistente, estado sem item) listadas; workflow `engineering-kb` avisa no CI.
+Servir a base a pessoas é da L2 completa, só para o administrador da plataforma.
+
+**Auditoria independente e 401.** `docs/audits/2026/2026-12-15-luma-lote-15-9-auditoria.md`: achados A1–A15
+e a causa do 401 generalizado na indisponibilidade da API/PostgreSQL (o BFF converte indisponibilidade
+em usuário nulo → `UNAUTHORIZED` → logout). Correção proposta em PR separada (503
+`SESSION_UPSTREAM_UNAVAILABLE`, que o cliente já trata).
+
+**Pendências do lote.** Ligar o modo de teste na homologação (autorização do responsável); conjunto cego
+(30–50 perguntas) não recebido — executor pronto em `tools/luma-blind/`; lacunas A13 para o próximo lote.
 

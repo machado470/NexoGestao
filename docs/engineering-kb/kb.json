@@ -15,12 +15,12 @@
   "modelo_banco": 109,
   "modulo_api": 62,
   "pacote": 3,
-  "plano_mestre": 43,
+  "plano_mestre": 44,
   "rota_api": 438,
   "tela_web": 38,
   "testes": 3,
   "variavel_ambiente": 117,
-  "workflow_ci": 6
+  "workflow_ci": 7
  },
  "items": [
   {
@@ -4688,7 +4688,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1317,
+    "line": 1322,
     "commit": "dcd72d08"
    }
   },
@@ -4698,7 +4698,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1327,
+    "line": 1332,
     "commit": "dcd72d08"
    }
   },
@@ -4708,7 +4708,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1337,
+    "line": 1342,
     "commit": "dcd72d08"
    }
   },
@@ -4718,7 +4718,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1353,
+    "line": 1358,
     "commit": "dcd72d08"
    }
   },
@@ -4728,7 +4728,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1432,
+    "line": 1437,
     "commit": "dcd72d08"
    }
   },
@@ -4738,7 +4738,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1569,
+    "line": 1574,
     "commit": "dcd72d08"
    }
   },
@@ -4748,7 +4748,7 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1622,
+    "line": 1627,
     "commit": "dcd72d08"
    }
   },
@@ -4758,7 +4758,17 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1751,
+    "line": 1756,
+    "commit": "dcd72d08"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "15.9 Registro da execução — lote L1 + L2: homologação, Laboratório, Consultora e fundação da Engenharia (15/12/2026)",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 1845,
     "commit": "dcd72d08"
    }
   },
@@ -10093,7 +10103,7 @@
    "kind": "testes",
    "id": "apps/web",
    "state": "implementado",
-   "files": 235,
+   "files": 236,
    "source": {
     "path": "apps/web",
     "line": null,
@@ -11551,6 +11561,22 @@
   },
   {
    "kind": "workflow_ci",
+   "id": ".github/workflows/engineering-kb.yml",
+   "state": "implementado",
+   "name": "engineering-kb",
+   "jobs": [
+    "pull_request",
+    "push",
+    "kb"
+   ],
+   "source": {
+    "path": ".github/workflows/engineering-kb.yml",
+    "line": null,
+    "commit": "d4fe0300"
+   }
+  },
+  {
+   "kind": "workflow_ci",
    "id": ".github/workflows/luma-scale.yml",
    "state": "implementado",
    "name": "luma-scale",
@@ -12476,9 +12502,9 @@
    "ref": "scripts/luma-native-eval.ts",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 1510
+    "line": 1515
    }
   }
  ],
- "contentDigest": "b67937f08fb4b23e"
+ "contentDigest": "9ada538ecf234f9d"
 }
