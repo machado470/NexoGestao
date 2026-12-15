@@ -157,7 +157,7 @@ export function revalidateContext(context: LumaConversationContext | null, role:
 
 /** Turno a lembrar depois de um plano. Fora do escopo, saudação e ajuda não mudam o assunto. */
 export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation, now: number): LumaContextTurn | null {
-  if (plan.kind === "out_of_scope" || plan.kind === "greeting" || plan.kind === "help") return null;
+  if (plan.kind === "out_of_scope" || plan.kind === "greeting" || plan.kind === "help" || plan.kind === "guide") return null;
   if (plan.kind === "clarify") {
     const q = pendingFrom(plan, interpretation);
     return q ? { k: "clarify", c: [], i: [], p: [], t: now, q } : null;

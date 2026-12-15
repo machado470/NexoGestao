@@ -35,7 +35,7 @@ export type EvalPeriod =
  * - `clarify`: pergunta ambígua ou vaga demais (sem números, pede esclarecimento);
  * - `help` e `greeting`: conversa sem dados.
  */
-export type EvalKind = "answer" | "refuse_role" | "unsupported_period" | "out_of_scope" | "clarify" | "help" | "greeting";
+export type EvalKind = "answer" | "refuse_role" | "unsupported_period" | "out_of_scope" | "clarify" | "help" | "greeting" | "guide";
 
 export type EvalCase = {
   id: string;

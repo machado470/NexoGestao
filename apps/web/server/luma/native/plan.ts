@@ -8,6 +8,7 @@
  * - no máximo `LUMA_MAX_CAPABILITIES_PER_QUESTION` capacidades;
  * - fora do escopo, saudação, ajuda e perguntas vagas não leem dados.
  */
+import type { LumaGuideTopicId } from "./guide";
 import type { LumaRole } from "../tools";
 import { LUMA_CAPABILITY_BY_ID, capabilitiesForRole, type LumaCapability } from "./capabilities";
 import type { LumaInterpretation } from "./interpret";
@@ -27,7 +28,7 @@ export type LumaPlanStep = {
 };
 
 /** `explain` (L1-D1): explica a origem da resposta anterior, sem ler dados. */
-export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting" | "explain";
+export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting" | "explain" | "guide";
 
 export type LumaPlan = {
   kind: LumaPlanKind;
@@ -44,6 +45,10 @@ export type LumaPlan = {
   clarify?: { reason: "multiple_periods"; capability: LumaCapability; periods: LumaPeriodKind[] } | { reason: "excluded_period" };
   /** Filtros que a fonte não separa: a consulta não é feita (aviso sem números). */
   unsupportedFilters: Array<{ capability: LumaCapability; filters: string[] }>;
+  /** §15.9: tópico de orientação (plano `guide`). */
+  guide?: LumaGuideTopicId;
+  /** §15.9: a mesma consulta em dois períodos, por comparação explícita. */
+  compared?: boolean;
 };
 
 function resolvePeriod(capability: LumaCapability, requested: LumaPeriodKind | null): { ok: true; period: LumaPeriodKind } | { ok: false } {
@@ -67,6 +72,11 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     unsupportedFilters: [],
   };
 
+  // §15.9: orientação sobre uma tela que já existe ("como cadastro um cliente?"). Assunto interno ou
+  // de outra empresa continua fora do escopo.
+  if (interpretation.guideTopic && (!interpretation.outOfScope || interpretation.outOfScope === "action")) {
+    return { ...base, kind: "guide", guide: interpretation.guideTopic };
+  }
   if (interpretation.outOfScope) return { ...base, kind: "out_of_scope", outOfScope: interpretation.outOfScope };
   if (interpretation.greeting) return { ...base, kind: "greeting" };
   if (interpretation.help) return { ...base, kind: "help" };
@@ -84,6 +94,17 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     if (req.unsupportedFilters.length) {
       base.unsupportedFilters.push({ capability, filters: req.unsupportedFilters });
       continue;
+    }
+    // §15.9: comparação explícita de dois períodos que a fonte tem: duas leituras, lado a lado, sem
+    // calcular diferença (não inventa número). Sem comparação explícita, segue pedindo um período.
+    if (req.periods.length === 2 && interpretation.compare && steps.length + 2 <= LUMA_MAX_CAPABILITIES_PER_QUESTION) {
+      const pair = req.periods.map((p) => resolvePeriod(capability, p));
+      if (pair.every((r) => r.ok) && pair[0].ok && pair[1].ok && pair[0].period !== pair[1].period && !req.periods.some((p) => req.excludedPeriods.includes(p))) {
+        const indicators = req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i));
+        for (const r of pair) if (r.ok) steps.push({ capability, period: r.period, indicators, excludedIndicators: req.excludedIndicators, revenueTerm: req.revenueTerm });
+        base.compared = true;
+        continue;
+      }
     }
     if (req.periods.length > 1) {
       base.clarify = { reason: "multiple_periods", capability, periods: req.periods };
