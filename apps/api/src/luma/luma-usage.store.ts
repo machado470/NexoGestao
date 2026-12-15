@@ -718,7 +718,9 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     let code: number
     let limits: Awaited<ReturnType<LumaUsageStore['effectiveLimits']>> | null = null
     try {
-      limits = await this.effectiveLimits(orgId, userId, now)
+      // Sem testador, nada é aguardado antes da admissão: limpar a conversa logo depois do pedido não
+      // pode passar na frente do vínculo (P2 do Codex na #1407).
+      limits = isLumaTester(this.testMode, orgId, userId) ? await this.effectiveLimits(orgId, userId, now) : this.baseLimits()
       code = await this.nativeBeginOrg(keys, questionId, now, validConversation(conversation) ? conversation : null, limits)
     } catch (error) {
       await this.releaseGlobal(questionId)
@@ -775,10 +777,15 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
    * teste mais o crédito de resets do dia; a empresa de teste não esbarra no teto diário da empresa
    * nem das leituras. Concorrência e Resource Guardian não mudam.
    */
+  private baseLimits() {
+    const c = this.config
+    return { tester: false, userLimit: c.maxQuestionsPerUserPerDay, orgLimit: c.maxQuestionsPerOrganizationPerDay, orgReads: c.maxReadsPerOrganizationPerDay, credit: 0 }
+  }
+
   private async effectiveLimits(orgId: string, userId: string, now: Date) {
     const c = this.config
     const tester = isLumaTester(this.testMode, orgId, userId)
-    if (!tester) return { tester, userLimit: c.maxQuestionsPerUserPerDay, orgLimit: c.maxQuestionsPerOrganizationPerDay, orgReads: c.maxReadsPerOrganizationPerDay, credit: 0 }
+    if (!tester) return this.baseLimits()
     const credit = await this.readCount(this.keys(orgId, userId, now).quotaCredit, now)
     const quota = this.testMode.testerDailyQuota
     return {
@@ -940,7 +947,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     this.assertAvailable()
     if (!QUESTION_ID.test(questionId)) return { granted: false, reason: 'question_invalid' }
     const keys = this.keys(orgId, userId, now)
-    const c = this.config
+    const { orgReads } = isLumaTester(this.testMode, orgId, userId) ? await this.effectiveLimits(orgId, userId, now) : this.baseLimits()
     const { orgReads } = await this.effectiveLimits(orgId, userId, now)
     const code = this.client
       ? (await this.redis(async () => pair(await this.client!.lumaNativeReads!(keys.nativeTicket(questionId), keys.orgReads, count, c.maxReadsPerQuestion, orgReads, QUESTION_TTL_MS))))[0]
