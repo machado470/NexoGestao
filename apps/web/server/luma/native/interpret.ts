@@ -121,6 +121,9 @@ export type LumaInterpretation = {
   vague: boolean;
   /** L1-D1: palavras que a Luma não reconheceu (nem léxico, nem tempo, nem apoio). */
   unknownWords: number;
+  /** L1-D1: períodos pedidos e períodos negados ("não hoje"), para completar pela conversa. */
+  periodsWanted: LumaPeriodKind[];
+  periodsExcluded: LumaPeriodKind[];
 };
 
 function matchesAt(stems: readonly string[], phrase: readonly string[], at: number): boolean {
@@ -384,5 +387,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
     help,
     vague,
     unknownWords: unknownContent.length,
+    periodsWanted: [...new Set(wanted.map((p) => p.kind))],
+    periodsExcluded: [...new Set(excludedPeriods)],
   };
 }

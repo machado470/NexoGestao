@@ -135,7 +135,13 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
 }
 
 function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaContextTurn["q"] | null {
-  if (plan.clarify?.reason === "multiple_periods") return { c: [plan.clarify.capability.id], i: [], p: plan.clarify.periods };
+  if (plan.clarify?.reason === "multiple_periods") {
+    // Guarda a seleção efetiva do pedido em aberto ("agenda confirmada hoje e amanhã" → só confirmados).
+    const cap = plan.clarify.capability;
+    const req = interpretation.capabilities.find((r) => r.id === cap.id);
+    const indicators = req?.indicators.length ? req.indicators : req?.excludedIndicators.length ? cap.indicators.map((x) => x.id).filter((id) => !req.excludedIndicators.includes(id)) : [];
+    return { c: [cap.id], i: indicators, p: plan.clarify.periods };
+  }
   const offered = new Set<string>(plan.offered.map((c) => c.id));
   const amb = interpretation.ambiguous.find((a) => a.candidates.some((c) => offered.has(c)));
   if (!amb) return null;
@@ -295,8 +301,8 @@ export function resolveWithContext(
     const caps = interpretation.capabilities;
     const anchoredCaps = caps.filter((c) => c.anchored);
     // Só o período: escolhe entre os períodos perguntados (ou qualquer período da consulta em aberto).
-    if (!anchoredCaps.length && q.c.length === 1 && interpretation.periods.length === 1 && !caps.some((c) => c.indicators.length)) {
-      const period = interpretation.periods[0].kind;
+    if (!anchoredCaps.length && q.c.length === 1 && interpretation.periodsWanted.length === 1 && !caps.some((c) => c.indicators.length)) {
+      const period = interpretation.periodsWanted[0];
       return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: [request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0)], ambiguous: [], vague: false } };
     }
     // A consulta escolhida: os indicadores em aberto que pertencem a ela.
@@ -317,7 +323,9 @@ export function resolveWithContext(
 
   if (!prev || !prev.c.length || !isElliptic(interpretation)) return { mode: "standalone", interpretation };
   const mode = signals.correction ? "correction" : "followup";
-  const hasPeriod = interpretation.periods.length > 0;
+  const wanted = interpretation.periodsWanted;
+  const excluded = interpretation.periodsExcluded;
+  const hasPeriod = wanted.length > 0 || excluded.length > 0;
   const hasQualifier = interpretation.capabilities.length > 0 || interpretation.ambiguous.length > 0;
   // Sem período, sem qualificador e sem marca de conversa: pergunta vaga, não continuação.
   if (!hasPeriod && !hasQualifier && !signals.followUp && !signals.correction) return { mode: "standalone", interpretation };
@@ -345,19 +353,22 @@ export function resolveWithContext(
     if (!merged.every((c) => prev.c.includes(c.id))) return { mode: "standalone", interpretation };
     // Período dito na pergunta vale (todos, para o plano esclarecer se houver mais de um); só sem
     // período algum herda o do turno anterior (P2 do Codex na #1406).
-    const explicit = [...new Set(interpretation.periods.map((p) => p.kind))];
     caps = merged.map((c) => {
       const n = prev.c.indexOf(c.id);
-      const periods = c.periods.length ? c.periods : explicit.length ? explicit : prev.p[n] ? [prev.p[n]] : [];
+      const periods = c.periods.length ? c.periods : wanted.length ? wanted : prev.p[n] ? [prev.p[n]] : [];
       const period = periods.length ? periods[periods.length - 1] : null;
-      return { ...c, period, periods };
+      return { ...c, period, periods, excludedPeriods: excluded };
     });
   } else if (hasPeriod) {
     // Só o período: as consultas anteriores (as que têm esse período; se nenhuma, todas, para avisar).
-    const kinds = interpretation.periods.map((p) => p.kind);
-    const supporting = prev.c.filter((id) => kinds.every((k) => LUMA_CAPABILITY_BY_ID.get(id)?.periods.supported.includes(k)));
+    // Períodos negados ("e não hoje?") ficam como exclusão, nunca como pedido (P2 do Codex na #1406).
+    const supporting = prev.c.filter((id) => wanted.every((k) => LUMA_CAPABILITY_BY_ID.get(id)?.periods.supported.includes(k)));
     const targets = supporting.length ? supporting : prev.c;
-    caps = targets.map((id, n) => ({ ...request(id, ownIndicators(id, prev.i), null, n), periods: [...new Set(kinds)], period: kinds[kinds.length - 1] }));
+    caps = targets.map((id) => {
+      const n = prev.c.indexOf(id);
+      const periods = wanted.length ? wanted : prev.p[n] ? [prev.p[n]] : [];
+      return { ...request(id, ownIndicators(id, prev.i), null, n), periods, period: periods.length ? periods[periods.length - 1] : null, excludedPeriods: excluded };
+    });
   } else {
     return { mode: "standalone", interpretation };
   }

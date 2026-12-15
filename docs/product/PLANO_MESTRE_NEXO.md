@@ -1712,6 +1712,10 @@ Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB,
 3. O contexto lembra a seleção efetiva depois de exclusões, e a contestação repete a consulta que foi respondida.
 4. Contestação depois de uma explicação consulta de novo.
 
+**Terceira rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. O esclarecimento de período guarda a seleção do pedido: "agenda confirmada hoje e amanhã" → "amanhã" mostra só os confirmados.
+2. Período negado numa continuação ("e não hoje?", "amanhã, não hoje") vira exclusão, nunca pedido.
+
 **Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
 
 **Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.

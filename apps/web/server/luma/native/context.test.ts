@@ -259,3 +259,23 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 2)", () => {
     expect(answer.text).toContain("Conferi de novo");
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 3)", () => {
+  it("esclarecimento de período mantém a seleção ('agenda confirmada hoje e amanhã' → 'amanhã' = só confirmados)", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    expect((await ask("agenda confirmada hoje e amanhã", ledger)).trace.plan?.kind).toBe("clarify");
+    const { trace } = await ask("amanhã", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps[0]).toMatchObject({ period: "amanha", indicators: ["agenda_confirmados"] });
+  });
+
+  it("período negado na continuação é exclusão, não pedido", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda de amanhã", ledger);
+    const a = await ask("e não hoje?", ledger, { now: NOW + 1_000 });
+    expect(a.trace.plan?.steps.map((s) => s.period)).not.toContain("hoje");
+    await ask("agenda de hoje", ledger, { now: NOW + 2_000 });
+    const b = await ask("amanhã, não hoje", ledger, { now: NOW + 3_000 });
+    expect(b.trace.plan?.kind).toBe("answer");
+    expect(b.trace.plan?.steps[0].period).toBe("amanha");
+  });
+});
