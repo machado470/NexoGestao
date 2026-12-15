@@ -125,7 +125,8 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(keys.join(' ')).not.toMatch(/secret/)
     for (const key of keys) {
       expect(await admin.pttl(key)).toBeGreaterThan(0)
-      expect(key).toMatch(/\{[0-9a-f]{32}\}/)
+      // Hash da empresa; a única exceção é a vaga global da L1-D1.1, que não é de empresa nenhuma.
+      expect(key).toMatch(/\{([0-9a-f]{32}|luma-global)\}/)
     }
     await sleep(450)
     // BFF caiu sem encerrar: a pergunta expirou, a concorrência voltou.
@@ -150,7 +151,8 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     await expect(b.nativeFinish('org-ctx', 'user-a', q2.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: false })
     const q3 = (await a.nativeBegin('org-ctx', 'user-a', NOW, ref)) as { granted: true; questionId: string; context: string | null }
     expect(q3.context).toBeNull()
-    await a.nativeFinish('org-ctx', 'user-a', q3.questionId, NOW)
+    // L1-D1.1: limpar apaga a entrada (sem marca); a próxima pergunta grava de novo normalmente.
+    await expect(a.nativeFinish('org-ctx', 'user-a', q3.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: true })
     // Nenhum id em texto nas chaves; validade de até 15 minutos.
     const keys = await admin.keys('*cx:*')
     expect(keys.length).toBe(1)
