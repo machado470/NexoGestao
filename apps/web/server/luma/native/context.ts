@@ -411,7 +411,10 @@ export function resolveWithContext(
         unsupportedFilters: q.rf?.[n] ?? [],
       }));
       const main = { ...request(q.c[0], q.i.length ? ownIndicators(q.c[0], q.i) : [], period, 0), excludedPeriods: q.x ?? [] };
-      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions([main, ...resumed], interpretation), ambiguous: [], vague: false } };
+      // Consultas excluídas na resposta ("amanhã sem o estoque") saem da retomada (P2 do Codex na #1406, 11ª rodada).
+      const kept = [main, ...resumed].filter((r) => !interpretation.negatedCapabilities.includes(r.id));
+      if (!kept.length) return { mode: "standalone", interpretation };
+      return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions(kept, interpretation), ambiguous: [], vague: false } };
     }
     // A consulta escolhida: os indicadores em aberto que pertencem a ela.
     // Só vale como resposta uma das consultas oferecidas; outra consulta é assunto novo (P2 do Codex na #1406).
@@ -438,7 +441,15 @@ export function resolveWithContext(
         const id = hit[0];
         const indicators = [...new Set(interpretation.ambiguous.flatMap((a) => (a.candidates.includes(id) ? qualifierIndicators(a.phrase, id) : [])))];
         const periods = wanted0.length ? wanted0 : q.w ?? [];
-        const chosen = { ...request(id, indicators, null, 0), periods, period: periods.length ? periods[periods.length - 1] : null, excludedPeriods: [...new Set([...interpretation.periodsExcluded, ...(q.x ?? [])])] };
+        // Recorte que a fonte não separa ("canceladas") continua avisado (P2 do Codex na #1406, 11ª rodada).
+        const filters = interpretation.ambiguous.filter((a) => a.candidates.includes(id) && qualifierIsUnsupported(a.phrase, id)).map((a) => a.phrase);
+        const chosen = {
+          ...request(id, indicators, null, 0),
+          periods,
+          period: periods.length ? periods[periods.length - 1] : null,
+          excludedPeriods: [...new Set([...interpretation.periodsExcluded, ...(q.x ?? [])])],
+          unsupportedFilters: [...new Set([...filters, ...(q.u?.includes(id) && q.f ? [q.f] : [])])],
+        };
         return { mode: "clarify_answer", interpretation: { ...interpretation, capabilities: withExclusions([chosen], interpretation), ambiguous: [], vague: false } };
       }
     }

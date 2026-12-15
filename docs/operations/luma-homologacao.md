@@ -169,3 +169,32 @@ Ressalvas:
   - "Limpar conversa" → "e amanhã?" pede esclarecimento.
   - Sair e entrar → "e amanhã?" pede esclarecimento.
   - Chaves `cx:` no Redis sem ids em texto e com validade de até 15 minutos.
+
+## 7. L1-D1.1 — validação da memória, rollback e controles de emergência
+
+**Memória (#1406) na homologação, 15/12/2026:** 9 de 9 passaram (runner temporário, empresas `Luma Memória …` com e-mails `@example.test`).
+- M1 continuação; M2 contestação; M3 explicação sem números.
+- M4 limpar a conversa; M5 isolamento por conversa; M6 por empresa; M7 por sessão.
+- M8 sem id de conversa, como na L1-C.
+- M9 expiração depois de 16 min sem perguntas.
+- A 1ª tentativa da M9 bateu no limite diário de 10 perguntas do usuário. A segunda, com empresa nova, passou.
+
+**Rollback testado:** `LUMA_CHAT_ENABLED=false` no web levou `status.enabled=false` e a pergunta a responder `disabled`. Com `true`, voltou a responder.
+
+**Procedimentos (só com autorização do proprietário):**
+
+| Situação | Ação | Efeito |
+|---|---|---|
+| Desligar a Luma inteira | `LUMA_CHAT_ENABLED=false` no web | O chat some; nada é lido |
+| Desligar uma consulta | `LUMA_DISABLED_CAPABILITIES=recebimentos,estoque` no web | Essas consultas não leem nem reservam; as outras seguem |
+| Aliviar o processo do web | `LUMA_MAX_INFLIGHT_PER_PROCESS` (padrão 16) | Menos perguntas simultâneas por processo |
+| Limitar a plataforma toda | `LUMA_MAX_CONCURRENT_GLOBAL` na API (padrão 32) | Teto somando réplicas |
+| Pressão no web | `LUMA_MAX_HEAP_RATIO` (0,85) e `LUMA_MAX_EVENT_LOOP_DELAY_MS` (250) | A Luma recusa antes de consumir |
+| Disjuntor | `LUMA_BREAKER_FAILURES` (5) e `LUMA_BREAKER_COOLDOWN_MS` (30.000) | Para de chamar a API em pane e volta sozinho |
+| Redis cheio | `LUMA_MAX_REDIS_MEMORY_RATIO` na API (0,9) | Pausa a gravação de contexto; as respostas seguem |
+
+**Logs para acompanhar:**
+- `luma.ask` (web), por pergunta, sem texto: `admission`, `breaker`, `readsDeduplicated`, `disabled`, `context`.
+- `luma.resources` (web), a cada minuto quando há atividade: pressão do processo, leituras pendentes, disjuntor e contadores de recusa.
+- `luma_usage_summary` (API), a cada 15 min: recusas por motivo, vagas globais, contextos gravados ou pausados, chaves da Luma por tipo, empresas ativas e maior volume por empresa (sem ids) e memória do Redis.
+

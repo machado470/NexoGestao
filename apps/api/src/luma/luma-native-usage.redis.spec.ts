@@ -125,7 +125,8 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(keys.join(' ')).not.toMatch(/secret/)
     for (const key of keys) {
       expect(await admin.pttl(key)).toBeGreaterThan(0)
-      expect(key).toMatch(/\{[0-9a-f]{32}\}/)
+      // Hash da empresa; a única exceção é a vaga global da L1-D1.1, que não é de empresa nenhuma.
+      expect(key).toMatch(/\{([0-9a-f]{32}|luma-global)\}/)
     }
     await sleep(450)
     // BFF caiu sem encerrar: a pergunta expirou, a concorrência voltou.
@@ -150,7 +151,8 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     await expect(b.nativeFinish('org-ctx', 'user-a', q2.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: false })
     const q3 = (await a.nativeBegin('org-ctx', 'user-a', NOW, ref)) as { granted: true; questionId: string; context: string | null }
     expect(q3.context).toBeNull()
-    await a.nativeFinish('org-ctx', 'user-a', q3.questionId, NOW)
+    // L1-D1.1: limpar apaga a entrada (sem marca); a próxima pergunta grava de novo normalmente.
+    await expect(a.nativeFinish('org-ctx', 'user-a', q3.questionId, NOW, { conversation: ref, context: ctx })).resolves.toEqual({ finished: true, saved: true })
     // Nenhum id em texto nas chaves; validade de até 15 minutos.
     const keys = await admin.keys('*cx:*')
     expect(keys.length).toBe(1)
@@ -160,6 +162,45 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000)
     await expect(b.clearSession('org-ctx', 'user-a', ref.session, NOW)).resolves.toEqual({ cleared: true })
     expect(await admin.keys('*cx:*')).toEqual([])
+    // L1-D1.1: limpar muitas vezes (conversas inexistentes) não cria marca nenhuma.
+    for (let n = 0; n < 200; n += 1) {
+      await a.clearConversation('org-ctx', 'user-a', { session: ref.session, conversationId: `3f2b8c1e-9d4a-4c7b-8e2f-${String(n).padStart(12, '0')}` }, NOW)
+    }
+    expect(await admin.keys('*cx:*')).toEqual([])
+    // Nenhum vínculo pergunta→conversa sobra depois das perguntas encerradas.
+    expect(await admin.keys('*cb:*')).toEqual([])
+  })
+
+  it('L1-D1.1: vaga global somando réplicas; devolvida no fim; resumo com cardinalidade e memória do Redis', async () => {
+    const [a, b] = [await replica({ LUMA_MAX_CONCURRENT_GLOBAL: '2' }), await replica({ LUMA_MAX_CONCURRENT_GLOBAL: '2' })]
+    const q1 = await a.nativeBegin('org-g1', 'u1', NOW)
+    const q2 = await b.nativeBegin('org-g2', 'u2', NOW)
+    await expect(a.nativeBegin('org-g3', 'u3', NOW)).resolves.toEqual({ granted: false, reason: 'busy_global' })
+    if (q1.granted !== true || q2.granted !== true) throw new Error('negado')
+    await b.nativeFinish('org-g1', 'u1', q1.questionId, NOW)
+    const q3 = await a.nativeBegin('org-g3', 'u3', NOW)
+    expect(q3).toMatchObject({ granted: true })
+    await a.checkRedisMemory()
+    const summary = await a.logSummary()
+    expect(summary).toMatchObject({ event: 'luma_usage_summary', globalInflight: 2, contextSavesPaused: false })
+    expect((summary.keys as { byType: Record<string, number> }).byType.gi).toBe(1)
+    if (q3.granted === true) await a.nativeFinish('org-g3', 'u3', q3.questionId, NOW)
+    await b.nativeFinish('org-g2', 'u2', q2.questionId, NOW)
+    expect(await admin.zcard('nexogestao:test:luma:v1:gi:{luma-global}')).toBe(0)
+  })
+
+  it('L1-D1.1: sair de uma sessão não desfaz a pergunta em andamento de outra sessão do mesmo usuário (P2 do Codex na #1407)', async () => {
+    const [a] = [await replica({})]
+    const sA = { session: lumaSessionDigest('token-sessao-a'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const sB = { session: lumaSessionDigest('token-sessao-b'), conversationId: '4f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const ctx = '{"v":1,"turns":[]}'
+    const q = (await a.nativeBegin('org-s', 'user-s', NOW, sB)) as { granted: true; questionId: string }
+    await expect(a.clearSession('org-s', 'user-s', sA.session, NOW)).resolves.toEqual({ cleared: true })
+    await expect(a.nativeFinish('org-s', 'user-s', q.questionId, NOW, { conversation: sB, context: ctx })).resolves.toEqual({ finished: true, saved: true })
+    // E sair da sessão B (com pergunta em andamento) barra a resposta atrasada de B.
+    const q2 = (await a.nativeBegin('org-s', 'user-s', NOW, sB)) as { granted: true; questionId: string }
+    await a.clearSession('org-s', 'user-s', sB.session, NOW)
+    await expect(a.nativeFinish('org-s', 'user-s', q2.questionId, NOW, { conversation: sB, context: ctx })).resolves.toEqual({ finished: true, saved: false })
   })
 
   it('Redis fora do ar: falha fechada (503) em begin, reads e finish', async () => {

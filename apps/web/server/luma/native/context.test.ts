@@ -395,3 +395,21 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 10)", () => {
     expect(trace.plan?.steps.map((s) => `${s.capability.id}:${s.indicators.join(",")}`)).toEqual(["ordens_servico:os_concluidas"]);
   });
 });
+
+describe("Luma L1-D1.1: pendências do Codex na #1406 (11ª rodada)", () => {
+  it("recorte sem fonte continua avisado ao estreitar as opções ('atrasadas' → 'canceladas')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("atrasadas", ledger);
+    const { answer, trace } = await ask("canceladas", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.kind).toBe("unsupported_filter");
+    expect(answer.sources).toEqual([]);
+  });
+
+  it("consulta excluída sai da retomada do pedido composto ('estoque e agenda hoje e amanhã' → 'amanhã sem o estoque')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("estoque e agenda hoje e amanhã", ledger);
+    const { answer, trace } = await ask("amanhã sem o estoque", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps.map((s) => `${s.capability.id}@${s.period}`)).toEqual(["agenda@amanha"]);
+    expect(answer.sources.some((s) => s.tool === "estoque")).toBe(false);
+  });
+});

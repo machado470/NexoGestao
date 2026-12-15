@@ -126,4 +126,40 @@ describe('Luma L1-D1 — contexto de conversa (modo memória)', () => {
     expect((await turn(s, after, undefined, undefined, undefined, null)).context).toBeNull()
     expect((await turn(s, after, { session: S1, conversationId: C2 }, undefined, undefined, null)).context).toBe(CTX)
   })
+
+  it('L1-D1.1: limpar repetidamente (inclusive conversas inexistentes) não acumula nada', async () => {
+    const s = store()
+    await turn(s, NOW)
+    for (let n = 0; n < 500; n += 1) {
+      const id = `3f2b8c1e-9d4a-4c7b-8e2f-${String(n).padStart(12, '0')}`
+      await s.clearConversation('org-a', 'user-a', { session: S1, conversationId: id }, NOW)
+    }
+    await s.clearConversation('org-a', 'user-a', { session: S1, conversationId: C1 }, NOW)
+    expect((s as unknown as { contexts: Map<string, Map<string, unknown>> }).contexts.size).toBe(0)
+  })
+
+  it('L1-D1.1: sair do app com pergunta em andamento — a resposta atrasada não recria a conversa', async () => {
+    const s = store()
+    const inflight = await s.nativeBegin('org-a', 'user-a', NOW, { session: S1, conversationId: C1 })
+    if (inflight.granted !== true) throw new Error('negado')
+    await s.clearSession('org-a', 'user-a', S1, NOW)
+    await expect(s.nativeFinish('org-a', 'user-a', inflight.questionId, NOW, { conversation: { session: S1, conversationId: C1 }, context: CTX })).resolves.toEqual({ finished: true, saved: false })
+  })
+
+  it('L1-D1.1: limpar logo depois da admissão (antes da leitura do contexto) não é desfeito (P2 do Codex na #1407)', async () => {
+    const s = store()
+    const pending = s.nativeBegin('org-a', 'user-a', NOW, { session: S1, conversationId: C1 })
+    await s.clearConversation('org-a', 'user-a', { session: S1, conversationId: C1 }, NOW)
+    const begun = await pending
+    if (begun.granted !== true) throw new Error('negado')
+    await expect(s.nativeFinish('org-a', 'user-a', begun.questionId, NOW, { conversation: { session: S1, conversationId: C1 }, context: CTX })).resolves.toEqual({ finished: true, saved: false })
+  })
+
+  it('L1-D1.1: sair de uma sessão não desfaz a pergunta de outra sessão do mesmo usuário', async () => {
+    const s = store()
+    const q = await s.nativeBegin('org-a', 'user-a', NOW, { session: S2, conversationId: C2 })
+    if (q.granted !== true) throw new Error('negado')
+    await s.clearSession('org-a', 'user-a', S1, NOW)
+    await expect(s.nativeFinish('org-a', 'user-a', q.questionId, NOW, { conversation: { session: S2, conversationId: C2 }, context: CTX })).resolves.toEqual({ finished: true, saved: true })
+  })
 })
