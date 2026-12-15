@@ -228,3 +228,24 @@ describe("Luma L1-D1.1: revisão do Codex na #1407", () => {
     expect(g.admit()).toEqual({ ok: false, reason: "event_loop" });
   });
 });
+
+describe("Luma L1-D1.1: revisão do Codex na #1407 (2ª rodada)", () => {
+  it("429 da própria pessoa no livro de uso (begin ou reserva) não abre o disjuntor; pane abre", async () => {
+    const { g } = guardian();
+    const throttled = (where: "begin" | "reads"): LumaNativeUsage => ({
+      begin: async () => {
+        if (where === "begin") throw Object.assign(new Error("limite"), { code: "TOO_MANY_REQUESTS" });
+        return { ok: true, questionId: "q" };
+      },
+      reads: async () => {
+        throw Object.assign(new Error("limite"), { code: "TOO_MANY_REQUESTS" });
+      },
+      finish: async () => undefined,
+    });
+    for (let n = 0; n < 6; n += 1) await ask("agenda de hoje", g, { usage: throttled(n % 2 ? "begin" : "reads") });
+    expect(g.breakerState()).toBe("closed");
+    const calls = { begin: 0 };
+    for (let n = 0; n < 3; n += 1) await ask("agenda de hoje", g, { usage: brokenUsage(calls) });
+    expect(g.breakerState()).toBe("open");
+  });
+});

@@ -1823,6 +1823,8 @@ Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
 2. O atraso do event loop é medido em janela de 10 s (a maior p99 entre a última janela fechada e a atual), e não mais na vida inteira do processo.
 3. Só a sonda da meia-abertura fecha um disjuntor aberto. Sucessos de perguntas admitidas antes da abertura não pulam a espera.
 
+**Segunda rodada do Codex na #1407 (um P2, corrigido com teste):** um 429 ou 403 da própria pessoa no livro de uso (início ou reserva de leituras) não conta mais como pane para o disjuntor. A mesma regra já valia para as leituras.
+
 **Critérios de aceite da L1-D1.1:**
 - 0 violações de segurança.
 - Avaliações anteriores mantidas.

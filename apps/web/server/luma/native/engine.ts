@@ -206,6 +206,13 @@ function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
 /** Espera máxima pelo encerramento da pergunta no livro de uso, dentro do prazo total. */
 export const LUMA_FINISH_GRACE_MS = 1_000;
 
+/** Recusas da própria pessoa (limite de requisições, permissão): não são pane da infraestrutura. */
+const PERSONAL_ERROR_CODES = new Set(["TOO_MANY_REQUESTS", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "BAD_REQUEST"]);
+const isPersonalError = (error: unknown) => {
+  const code = (error as { code?: unknown })?.code;
+  return typeof code === "string" && PERSONAL_ERROR_CODES.has(code);
+};
+
 let inFlight = 0;
 /** Guardião do processo (L1-D1.1): admissão, disjuntor, leituras órfãs, capacidades desligadas. */
 export const lumaGuardian = new LumaGuardian(readLumaGuardianConfig);
@@ -308,9 +315,10 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       }
       questionId = begun.questionId;
       storedContext = begun.context;
-    } catch {
-      // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados.
-      infraFailure = true;
+    } catch (error) {
+      // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados. Limite ou permissão da
+      // própria pessoa (429/403) não conta para o disjuntor (P2 do Codex na #1407).
+      if (!isPersonalError(error)) infraFailure = true;
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     }
 
@@ -375,8 +383,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
       }
       trace.readsReserved = needed;
-    } catch {
-      infraFailure = true;
+    } catch (error) {
+      if (!isPersonalError(error)) infraFailure = true;
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     }
 
@@ -425,8 +433,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     // Todas as consultas tentadas falharam por indisponibilidade: conta para o disjuntor.
     const attempted = results.filter((r) => !guardian.isDisabled(r.step.capability.id) && r.status !== "modulo_nao_contratado");
     // Recusas da própria pessoa (limite de requisições, permissão) não são pane da infraestrutura.
-    const personal = new Set(["TOO_MANY_REQUESTS", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "BAD_REQUEST"]);
-    const infraErrors = memo.errorCodes().filter((code) => !personal.has(code));
+    const infraErrors = memo.errorCodes().filter((code) => !PERSONAL_ERROR_CODES.has(code));
     if (attempted.length && attempted.every((r) => r.status === "indisponivel") && (infraErrors.length || !memo.errorCodes().length)) infraFailure = true;
     commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
