@@ -139,4 +139,34 @@ describe('Luma — livro de uso (modo memória)', () => {
     expect(keys.tokens()).toMatch(/^nexogestao:test:luma:v1:t:\{[0-9a-f]{32}\}:2026-12$/)
     expect(keys.ticket('2026-12-14.x')).toMatch(/^nexogestao:test:luma:v1:qt:\{[0-9a-f]{32}\}:[0-9a-f]{32}:2026-12-14\.x$/)
   })
+
+  it('L1-C: limites do motor nativo com padrões e tetos; produção sem Redis recusa também as perguntas nativas', async () => {
+    const c = readLumaUsageConfig({ NODE_ENV: 'test' })
+    expect(c).toMatchObject({ maxQuestionsPerOrganizationPerDay: 600, maxReadsPerQuestion: 8, maxReadsPerOrganizationPerDay: 5_000, maxConcurrentPerOrganization: 4, questionLeaseMs: 30_000 })
+    expect(readLumaUsageConfig({ NODE_ENV: 'test', LUMA_MAX_READS_PER_QUESTION: '999', LUMA_MAX_CONCURRENT_PER_ORG: '0' })).toMatchObject({ maxReadsPerQuestion: 20, maxConcurrentPerOrganization: 4 })
+    const prod = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'production' }))
+    await expect(prod.nativeBegin('org-a', 'user-a', NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+    await expect(prod.nativeReads('org-a', 'user-a', '2026-12-14.00000000-0000-4000-8000-000000000000', 1, NOW)).rejects.toBeInstanceOf(LumaUsageUnavailableException)
+  })
+
+  it('L1-C: concessão por usuário e por empresa, leituras e fim (modo memória, mesmas regras do Lua)', async () => {
+    const s = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test', LUMA_MAX_CONCURRENT_PER_ORG: '2', LUMA_MAX_READS_PER_ORG_PER_DAY: '10', LUMA_MAX_QUESTIONS_PER_ORG_PER_DAY: '3' }))
+    const a = (await s.nativeBegin('org-a', 'a', NOW)) as { granted: true; questionId: string }
+    await expect(s.nativeBegin('org-a', 'a', NOW)).resolves.toEqual({ granted: false, reason: 'busy_user' })
+    const b = (await s.nativeBegin('org-a', 'b', NOW)) as { granted: true; questionId: string }
+    await expect(s.nativeBegin('org-a', 'c', NOW)).resolves.toEqual({ granted: false, reason: 'busy_organization' })
+    await expect(s.nativeReads('org-a', 'a', a.questionId, 8, NOW)).resolves.toEqual({ granted: true })
+    await expect(s.nativeReads('org-a', 'a', a.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_reads' })
+    await expect(s.nativeReads('org-a', 'b', b.questionId, 3, NOW)).resolves.toEqual({ granted: false, reason: 'organization_daily_reads' })
+    await expect(s.nativeReads('org-a', 'b', 'invalido', 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+    await expect(s.nativeFinish('org-a', 'a', a.questionId, NOW)).resolves.toEqual({ finished: true })
+    await expect(s.nativeFinish('org-a', 'a', a.questionId, NOW)).resolves.toEqual({ finished: false })
+    await s.nativeFinish('org-a', 'b', b.questionId, NOW)
+    await expect(s.nativeBegin('org-a', 'c', NOW)).resolves.toMatchObject({ granted: true })
+    await expect(s.nativeBegin('org-a', 'd', NOW)).resolves.toEqual({ granted: false, reason: 'organization_daily_limit' })
+    // A concessão vence sozinha.
+    const later = new Date(NOW.getTime() + 31_000)
+    await expect(s.nativeBegin('org-b', 'x', NOW)).resolves.toMatchObject({ granted: true })
+    await expect(s.nativeBegin('org-b', 'x', later)).resolves.toMatchObject({ granted: true })
+  })
 })

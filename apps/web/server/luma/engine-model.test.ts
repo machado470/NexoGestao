@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askLuma, LUMA_MESSAGES, type LumaDeps, type LumaModel, type LumaModelResult } from "./engine";
+import { askLuma, LUMA_MESSAGES, type LumaDeps, type LumaModel, type LumaModelResult } from "./engine-model";
 import { MemoryLumaUsageLedger, readLumaConfig, type LumaUsageLedger } from "./limits";
 import type { LumaReader, LumaRole } from "./tools";
 
@@ -160,7 +160,7 @@ describe("Luma L1-A — fluxo da pergunta", () => {
       expect(Object.keys(query).sort()).toEqual(expect.arrayContaining(["from", "to"]));
       expect(JSON.stringify(query)).not.toMatch(/empresa-x|organization|role/i);
     }
-    expect(r.appointmentsTotal).toHaveBeenCalledWith({ from: "2026-12-14T00:00:00-03:00", to: "2026-12-14T23:59:59.999-03:00" });
+    expect(r.appointmentsTotal).toHaveBeenCalledWith({ from: "2026-12-14T03:00:00.000Z", to: "2026-12-15T02:59:59.999Z" });
   });
 
   it("módulo não contratado e sem permissão viram motivos claros, sem detalhes internos", async () => {

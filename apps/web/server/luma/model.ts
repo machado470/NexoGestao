@@ -5,7 +5,7 @@
  * Erros do provedor não chegam ao navegador: o fluxo da Luma os transforma em "indisponível".
  */
 import { invokeLLM, type InvokeResult } from "../_core/llm";
-import type { LumaModel, LumaModelResult } from "./engine";
+import type { LumaModel, LumaModelResult } from "./engine-model";
 
 function textOf(result: InvokeResult): string {
   const content = result?.choices?.[0]?.message?.content;

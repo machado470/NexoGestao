@@ -31,3 +31,25 @@ export class LumaSettleTokensDto {
   @Max(1_000_000)
   actualTokens!: number
 }
+
+/** L1-C — reserva de leituras do motor nativo. O teto fino vem de LUMA_MAX_READS_PER_QUESTION. */
+export class LumaNativeReadsDto {
+  /** Bilhete devolvido por POST /luma/usage/native/begin (`AAAA-MM-DD.<uuid>`). */
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^\d{4}-\d{2}-\d{2}\.[0-9a-f-]{36}$/)
+  questionId!: string
+
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  count!: number
+}
+
+/** L1-C — fim da pergunta do motor nativo. */
+export class LumaNativeFinishDto {
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^\d{4}-\d{2}-\d{2}\.[0-9a-f-]{36}$/)
+  questionId!: string
+}

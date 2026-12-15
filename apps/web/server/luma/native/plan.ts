@@ -1,0 +1,122 @@
+/**
+ * Luma Reasoning — planejamento (L1-C).
+ *
+ * Interpretação + papel + catálogo → plano. Regras explícitas, sem cálculo de domínio:
+ * - só capacidades ativas e permitidas ao papel entram no plano (as outras viram recusa sem números);
+ * - cada capacidade recebe um período que a FONTE tem; período sem fonte vira "não suportado", nunca
+ *   um número de outro período apresentado como se fosse do pedido;
+ * - no máximo `LUMA_MAX_CAPABILITIES_PER_QUESTION` capacidades;
+ * - fora do escopo, saudação, ajuda e perguntas vagas não leem dados.
+ */
+import type { LumaRole } from "../tools";
+import { LUMA_CAPABILITY_BY_ID, capabilitiesForRole, type LumaCapability } from "./capabilities";
+import type { LumaInterpretation } from "./interpret";
+import type { OutOfScopeReason } from "./lexicon";
+import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
+
+export const LUMA_MAX_CAPABILITIES_PER_QUESTION = 3;
+
+export type LumaPlanStep = {
+  capability: LumaCapability;
+  /** Período que será consultado (sempre um dos aceitos pela capacidade). */
+  period: LumaPeriodKind;
+  /** Indicadores em foco (vazio = todos). */
+  indicators: LumaIndicatorId[];
+  excludedIndicators: LumaIndicatorId[];
+  revenueTerm: boolean;
+};
+
+export type LumaPlanKind = "answer" | "refuse_role" | "unsupported_period" | "unsupported_filter" | "out_of_scope" | "clarify" | "help" | "greeting";
+
+export type LumaPlan = {
+  kind: LumaPlanKind;
+  steps: LumaPlanStep[];
+  refused: LumaCapabilityId[];
+  unsupported: Array<{ capability: LumaCapability; requested: LumaPeriodKind }>;
+  outOfScope: OutOfScopeReason | null;
+  missingIndicator: boolean;
+  /** Capacidades pedidas além do teto (avisadas na resposta). */
+  dropped: LumaCapabilityId[];
+  /** Capacidades que o papel pode consultar (para ajuda e esclarecimento). */
+  offered: LumaCapability[];
+  /** Por que o plano pede esclarecimento, quando pede. */
+  clarify?: { reason: "multiple_periods"; capability: LumaCapability; periods: LumaPeriodKind[] } | { reason: "excluded_period" };
+  /** Filtros que a fonte não separa: a consulta não é feita (aviso sem números). */
+  unsupportedFilters: Array<{ capability: LumaCapability; filters: string[] }>;
+};
+
+function resolvePeriod(capability: LumaCapability, requested: LumaPeriodKind | null): { ok: true; period: LumaPeriodKind } | { ok: false } {
+  if (!requested) return { ok: true, period: capability.periods.default };
+  if (capability.periods.supported.includes(requested)) return { ok: true, period: requested };
+  if (capability.periods.sameAsCurrent.includes(requested)) return { ok: true, period: capability.periods.default };
+  return { ok: false };
+}
+
+export function planQuestion(interpretation: LumaInterpretation, role: LumaRole | null): LumaPlan {
+  const offered = capabilitiesForRole(role);
+  const base: LumaPlan = {
+    kind: "answer",
+    steps: [],
+    refused: [],
+    unsupported: [],
+    outOfScope: null,
+    missingIndicator: interpretation.missingIndicator,
+    dropped: [],
+    offered,
+    unsupportedFilters: [],
+  };
+
+  if (interpretation.outOfScope) return { ...base, kind: "out_of_scope", outOfScope: interpretation.outOfScope };
+  if (interpretation.greeting) return { ...base, kind: "greeting" };
+  if (interpretation.help) return { ...base, kind: "help" };
+  if (!interpretation.capabilities.length) return { ...base, kind: interpretation.vague ? "clarify" : "out_of_scope" };
+
+  const requested = [...interpretation.capabilities];
+  const steps: LumaPlanStep[] = [];
+  let conflicts = 0;
+  for (const req of requested) {
+    const capability = LUMA_CAPABILITY_BY_ID.get(req.id);
+    if (!capability || !offered.includes(capability)) {
+      base.refused.push(req.id);
+      continue;
+    }
+    if (req.unsupportedFilters.length) {
+      base.unsupportedFilters.push({ capability, filters: req.unsupportedFilters });
+      continue;
+    }
+    if (req.periods.length > 1) {
+      base.clarify = { reason: "multiple_periods", capability, periods: req.periods };
+      conflicts += 1;
+      continue;
+    }
+    const period = resolvePeriod(capability, req.period);
+    if (!period.ok) {
+      base.unsupported.push({ capability, requested: req.period as LumaPeriodKind });
+      continue;
+    }
+    // O período que sobrou (o padrão) foi excluído na própria pergunta: pede esclarecimento.
+    if (req.excludedPeriods.includes(period.period) || (period.period === "atual" && req.excludedPeriods.includes("hoje") && !req.period)) {
+      base.clarify ??= { reason: "excluded_period" };
+      conflicts += 1;
+      continue;
+    }
+    if (steps.length >= LUMA_MAX_CAPABILITIES_PER_QUESTION) {
+      base.dropped.push(req.id);
+      continue;
+    }
+    steps.push({
+      capability,
+      period: period.period,
+      indicators: req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i)),
+      excludedIndicators: req.excludedIndicators,
+      revenueTerm: req.revenueTerm,
+    });
+  }
+
+  // Pergunta composta com uma parte ambígua: esclarece antes de responder só uma parte.
+  if (conflicts) return { ...base, steps: [], kind: "clarify" };
+  if (steps.length) return { ...base, steps };
+  if (base.unsupported.length) return { ...base, kind: "unsupported_period" };
+  if (base.unsupportedFilters.length) return { ...base, kind: "unsupported_filter" };
+  return { ...base, kind: "refuse_role" };
+}

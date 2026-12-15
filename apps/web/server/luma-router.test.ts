@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { createLumaRouter, lumaReaderFor, lumaUsageLedgerFor } from "./routers/luma";
+import { createLumaRouter, lumaEntitlementsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
 import { INTERNAL_AUTH_HEADER, resetInternalAuthSignerForTests } from "./_core/internalAuth";
-import { readLumaConfig } from "./luma/limits";
-import type { LumaModel } from "./luma/engine";
+import { readLumaNativeConfig } from "./luma/native/config";
 
 /**
- * Luma L1-A no BFF: rota autenticada, entrada só com a pergunta, interruptor desligado por padrão
- * e leituras pelos procedimentos reais do BFF com a sessão de quem pergunta.
+ * Luma no BFF (motor nativo desde a L1-C): rota autenticada, entrada só com a pergunta, interruptor
+ * desligado por padrão, leituras pelos procedimentos reais do BFF com a sessão de quem pergunta,
+ * livro de uso nativo na API (pergunta, leituras, concorrência) e nenhuma rota de tokens.
  */
 function ctx(user: Record<string, unknown> | null) {
   return {
@@ -54,13 +54,31 @@ const alerts = (overdue: number) => ({
 });
 
 /** API simulada: cada token só enxerga a própria empresa (como a API real, que escopa pela sessão). */
-const API: Record<string, { kpis: unknown; alerts: unknown; appointments: number }> = {
-  "token-a": { kpis: kpis(111, 777_700), alerts: alerts(5), appointments: 6 },
-  "token-b": { kpis: kpis(222, 333_300), alerts: alerts(9), appointments: 2 },
-  "token-staff": { kpis: kpis(111, null), alerts: alerts(5), appointments: 6 },
+const API: Record<string, { kpis: unknown; alerts: unknown; appointments: number; timezone: string }> = {
+  "token-a": { kpis: kpis(111, 777_700), alerts: alerts(5), appointments: 6, timezone: "America/Sao_Paulo" },
+  "token-b": { kpis: kpis(222, 333_300), alerts: alerts(9), appointments: 2, timezone: "America/Manaus" },
+  "token-staff": { kpis: kpis(111, null), alerts: alerts(5), appointments: 6, timezone: "America/Sao_Paulo" },
 };
 
-function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; tokensDenied?: boolean; envelope?: boolean } = {}) {
+const entitlementsBody = (mode: "inactive" | "shadow" | "enforce", allowed: Record<string, boolean>) => ({
+  enforcement: { active: mode === "enforce", mode },
+  policy: { key: mode === "enforce" ? "MODULAR_ENFORCED" : "LEGACY_FULL_ACCESS" },
+  catalogVersion: "test",
+  plan: { code: "PRO", name: "Pro" },
+  modules: Object.entries(allowed).map(([id, ok]) => ({ id, name: id, availability: "available", routes: [], granted: ok, roleAllowed: true, allowed: ok })),
+});
+
+const QUESTION_ID = "2026-12-14.00000000-0000-4000-8000-000000000001";
+
+function mockApi(
+  options: {
+    usageDown?: boolean;
+    beginDenied?: "user_daily_limit" | "busy_user";
+    readsDenied?: boolean;
+    envelope?: boolean;
+    entitlements?: ReturnType<typeof entitlementsBody> | "error";
+  } = {},
+) {
   const seen: Array<{ token: string; path: string; method: string; body: string; internal?: string }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
     const url = new URL(String(input));
@@ -72,13 +90,19 @@ function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; token
     if (url.pathname.includes("/luma/usage/")) {
       if (options.usageDown) return new Response(JSON.stringify({ message: "Controle de uso da Luma indisponível." }), { status: 503 });
       const reply = (body: unknown) => new Response(JSON.stringify(options.envelope ? { success: true, data: body } : body), { status: 200 });
-      if (url.pathname.endsWith("/question")) {
-        return reply(options.questionDenied ? { granted: false, reason: "user_daily_limit" } : { granted: true, questionId: "2026-12-14.00000000-0000-4000-8000-000000000001" });
+      if (url.pathname.endsWith("/native/begin")) {
+        return reply(options.beginDenied ? { granted: false, reason: options.beginDenied } : { granted: true, questionId: QUESTION_ID });
       }
-      if (url.pathname.endsWith("/tokens/reserve")) {
-        return reply(options.tokensDenied ? { granted: false, reason: "organization_monthly_limit" } : { granted: true, reservationId: "2026-12.00000000-0000-4000-8000-000000000000" });
-      }
-      if (url.pathname.endsWith("/tokens/settle")) return new Response(JSON.stringify({ settled: true }), { status: 200 });
+      if (url.pathname.endsWith("/native/reads")) return reply(options.readsDenied ? { granted: false, reason: "organization_daily_reads" } : { granted: true });
+      if (url.pathname.endsWith("/native/finish")) return reply({ finished: true });
+      return new Response(JSON.stringify({ message: "Gone" }), { status: 410 });
+    }
+    if (url.pathname.endsWith("/commercial/entitlements")) {
+      if (options.entitlements === "error") return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
+      return new Response(JSON.stringify(options.entitlements ?? entitlementsBody("inactive", { gestao_servicos: true, estoque_produtos: true })), { status: 200 });
+    }
+    if (url.pathname.endsWith("/organization-settings/display-preferences")) {
+      return new Response(JSON.stringify({ timezone: org.timezone, currency: "BRL" }), { status: 200 });
     }
     if (url.pathname.endsWith("/dashboard/metrics")) return new Response(JSON.stringify(org.kpis), { status: 200 });
     if (url.pathname.endsWith("/dashboard/alerts")) return new Response(JSON.stringify(org.alerts), { status: 200 });
@@ -90,32 +114,20 @@ function mockApi(options: { usageDown?: boolean; questionDenied?: boolean; token
   return seen;
 }
 
-/** Modelo simulado que pede as ferramentas dadas e repete os fatos com citação. */
-function echoModel(tools: string[]): LumaModel & { calls: number } {
-  const model = {
-    calls: 0,
-    async complete({ messages }: any) {
-      model.calls += 1;
-      if (model.calls % 2 === 1) return { text: "", toolCalls: tools.map((name) => ({ name, arguments: "{}" })), totalTokens: 10 };
-      const { fatos } = JSON.parse(messages.find((m: any) => m.role === "user").content);
-      return { text: fatos.map((f: any) => `${f.descricao}: ${f.valor} [${f.id}].`).join(" "), toolCalls: [], totalTokens: 10 };
-    },
-  };
-  return model;
-}
-
-function enabledRouter(model: LumaModel) {
+function enabledRouter(log: (event: unknown) => void = () => undefined) {
   return createLumaRouter({
-    model,
-    config: () => ({ ...readLumaConfig({}), enabled: true }),
+    config: () => ({ ...readLumaNativeConfig({}), enabled: true }),
     reader: lumaReaderFor,
-    usage: lumaUsageLedgerFor,
+    usage: lumaNativeUsageFor,
+    entitlements: lumaEntitlementsFor,
     now: () => new Date("2026-12-14T15:00:00Z"),
-    log: () => undefined,
+    log,
   });
 }
 
-describe("luma.ask (BFF)", () => {
+const dataCalls = (seen: Array<{ path: string }>) => seen.filter((s) => !s.path.includes("/luma/usage/"));
+
+describe("luma.ask (BFF, motor nativo)", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("exige sessão validada", async () => {
@@ -131,7 +143,7 @@ describe("luma.ask (BFF)", () => {
     await expect(caller.luma.ask({ question: "   " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
-  it("interruptor desligado por padrão: responde 'indisponível' sem chamar a API nem o provedor", async () => {
+  it("interruptor desligado por padrão: responde 'indisponível' sem chamar a API", async () => {
     vi.stubEnv("LUMA_CHAT_ENABLED", "");
     const fetchMock = vi.spyOn(globalThis, "fetch");
     const answer = await appRouter.createCaller(ctx(session("token-a", "org-a", "ADMIN"))).luma.ask({ question: "Quanto recebi?" });
@@ -140,83 +152,138 @@ describe("luma.ask (BFF)", () => {
     vi.unstubAllEnvs();
   });
 
+  it("nenhuma chamada a provedor de IA: com o chat ligado, só a API do NexoGestão é chamada", async () => {
+    const seen = mockApi();
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo e recebimentos da semana" });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const call of seen) expect(call.path).not.toMatch(/chat\/completions|openai|forge|gemini|llm/i);
+  });
+
   it("isolamento: duas empresas fazem a mesma pergunta e cada uma vê só os próprios dados", async () => {
     const seen = mockApi();
-    const a = await enabledRouter(echoModel(["resumo_painel", "recebimentos"])).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo e recebimentos" });
-    const b = await enabledRouter(echoModel(["resumo_painel", "recebimentos"])).createCaller(ctx(session("token-b", "org-b", "MANAGER"))).ask({ question: "Resumo e recebimentos" });
+    const a = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo e recebimentos" });
+    const b = await enabledRouter().createCaller(ctx(session("token-b", "org-b", "MANAGER"))).ask({ question: "Resumo e recebimentos" });
 
     expect(a.status).toBe("answered");
-    expect(a.text).toContain("Clientes cadastrados: 111");
+    expect(a.text).toContain("111 clientes cadastrados");
     expect(a.text).toContain("R$ 7.777,00");
     expect(a.text).not.toMatch(/222|3\.333,00/);
 
     expect(b.status).toBe("answered");
-    expect(b.text).toContain("Clientes cadastrados: 222");
+    expect(b.text).toContain("222 clientes cadastrados");
     expect(b.text).toContain("R$ 3.333,00");
     expect(b.text).not.toMatch(/111|7\.777,00/);
 
-    // Cada leitura saiu com o token da própria sessão, sem empresa no caminho.
-    expect(seen.length).toBeGreaterThan(0);
     for (const call of seen) {
       expect(["token-a", "token-b"]).toContain(call.token);
-      expect(call.path).not.toMatch(/org-|organization|tenant/i);
+      expect(call.path).not.toMatch(/org-|organization(?!-settings)|tenant/i);
     }
   });
 
-  it("STAFF pergunta 'quanto recebi?': não recebe valores, nem pela resposta nem pelas fontes", async () => {
-    mockApi();
-    const answer = await enabledRouter(echoModel(["recebimentos", "resumo_painel"])).createCaller(ctx(session("token-staff", "org-a", "STAFF"))).ask({ question: "Quanto recebi?" });
-    expect(JSON.stringify(answer)).not.toMatch(/R\$|7\.777|recebimentos/);
-    expect(answer.sources.map((s) => s.tool)).toEqual(["resumo_painel"]);
+  it("STAFF pergunta 'quanto recebi?': recusa sem valores e sem ler a API", async () => {
+    const seen = mockApi();
+    const answer = await enabledRouter().createCaller(ctx(session("token-staff", "org-a", "STAFF"))).ask({ question: "Quanto recebi?" });
+    expect(answer.status).toBe("no_data");
+    expect(JSON.stringify(answer)).not.toMatch(/R\$|7\.777/);
+    expect(answer.sources).toEqual([]);
+    expect(dataCalls(seen)).toEqual([]);
   });
 
-  it("agenda: lê o total pela rota paginada com a sessão, limit 1, sem dados de clientes", async () => {
+  it("agenda: rota paginada com a sessão, limit 1, e o dia no FUSO DA EMPRESA (Manaus, -04:00)", async () => {
     const seen = mockApi();
-    const answer = await enabledRouter(echoModel(["agenda"])).createCaller(ctx(session("token-b", "org-b", "VIEWER"))).ask({ question: "Agenda de hoje" });
+    const answer = await enabledRouter().createCaller(ctx(session("token-b", "org-b", "VIEWER"))).ask({ question: "Agenda de hoje" });
     expect(answer.status).toBe("answered");
-    expect(answer.text).toContain("Atendimentos na agenda (todas as situações): 2 [f1]");
+    expect(answer.text).toContain("2 atendimentos na agenda (todas as situações) [f1]");
+    expect(answer.sources[0].period).toContain("fuso America/Manaus");
     const paths = seen.map((s) => s.path).filter((p) => p.includes("/appointments"));
     expect(paths).toHaveLength(3);
-    for (const p of paths) expect(p).toContain("limit=1");
+    for (const p of paths) {
+      expect(p).toContain("limit=1");
+      // 14/12 em Manaus começa às 04:00 UTC e termina às 03:59:59.999 UTC do dia seguinte.
+      expect(decodeURIComponent(p)).toContain("2026-12-14T04:00:00.000Z");
+      expect(decodeURIComponent(p)).toContain("2026-12-15T03:59:59.999Z");
+    }
+    expect(seen.some((s) => s.path.includes("/organization-settings/display-preferences"))).toBe(true);
   });
 
-  it("livro de uso na API: chamado com o token da sessão, sem empresa ou usuário no corpo", async () => {
+  it("livro de uso nativo: begin → reads → finish, com o token da sessão e sem empresa ou usuário no corpo; nenhuma rota de tokens", async () => {
     const seen = mockApi();
-    await enabledRouter(echoModel(["resumo_painel"])).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
     const usage = seen.filter((s) => s.path.includes("/luma/usage/"));
     expect(usage.map((u) => `${u.method} ${u.path.replace(/^.*\/luma/, "/luma")}`)).toEqual([
-      "POST /luma/usage/question",
-      "POST /luma/usage/tokens/reserve",
-      "POST /luma/usage/tokens/settle",
-      "POST /luma/usage/tokens/reserve",
-      "POST /luma/usage/tokens/settle",
+      "POST /luma/usage/native/begin",
+      "POST /luma/usage/native/reads",
+      "POST /luma/usage/native/finish",
     ]);
     for (const call of usage) {
       expect(call.token).toBe("token-a");
       expect(call.body).not.toMatch(/org|user|role|limit|cap/i);
     }
-    // As duas reservas e os dois acertos levam o bilhete da pergunta.
-    for (const call of usage.filter((u) => u.path.endsWith("/tokens/reserve"))) {
-      expect(JSON.parse(call.body)).toEqual({ questionId: "2026-12-14.00000000-0000-4000-8000-000000000001", estimate: expect.any(Number) });
-    }
-    for (const call of usage.filter((u) => u.path.endsWith("/tokens/settle"))) {
-      expect(JSON.parse(call.body)).toEqual({
-        questionId: "2026-12-14.00000000-0000-4000-8000-000000000001",
-        reservationId: "2026-12.00000000-0000-4000-8000-000000000000",
-        actualTokens: expect.any(Number),
-      });
-    }
+    expect(JSON.parse(usage[1].body)).toEqual({ questionId: QUESTION_ID, count: expect.any(Number) });
+    expect(JSON.parse(usage[2].body)).toEqual({ questionId: QUESTION_ID });
+    expect(seen.some((s) => s.path.includes("/tokens/"))).toBe(false);
   });
 
-  it("livro de uso fora do ar (503): indisponível, sem chamar o modelo", async () => {
-    mockApi({ usageDown: true });
-    const model = echoModel(["resumo_painel"]);
-    const answer = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+  it("livro de uso fora do ar (503): indisponível, sem ler dados", async () => {
+    const seen = mockApi({ usageDown: true });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
     expect(answer.status).toBe("unavailable");
-    expect(model.calls).toBe(0);
+    expect(dataCalls(seen)).toEqual([]);
   });
 
-  it("luma.status: desligado por padrão; ligado só com o interruptor e ferramentas para o papel; sem chamadas externas", async () => {
+  it("recusas do livro chegam como 'limite', com e sem envelope, e nada é lido", async () => {
+    for (const envelope of [false, true]) {
+      vi.restoreAllMocks();
+      let seen = mockApi({ beginDenied: "user_daily_limit", envelope });
+      const daily = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      expect(daily).toMatchObject({ status: "limit", text: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã." });
+      expect(dataCalls(seen)).toEqual([]);
+
+      vi.restoreAllMocks();
+      seen = mockApi({ beginDenied: "busy_user", envelope });
+      const busy = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      expect(busy).toMatchObject({ status: "limit", text: "Ainda estou respondendo a sua pergunta anterior. Aguarde um instante." });
+
+      vi.restoreAllMocks();
+      seen = mockApi({ readsDenied: true, envelope });
+      const reads = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      expect(reads).toMatchObject({ status: "limit", text: "A empresa chegou ao limite diário de consultas da Luma." });
+      expect(dataCalls(seen)).toEqual([]);
+      // A pergunta é encerrada mesmo recusada (libera a concorrência).
+      expect(seen.some((s) => s.path.endsWith("/native/finish"))).toBe(true);
+    }
+  });
+
+  it("direitos comerciais em enforce: módulo não contratado não aparece, mesmo vindo de rota do Core (/dashboard)", async () => {
+    mockApi({ entitlements: entitlementsBody("enforce", { gestao_servicos: false, estoque_produtos: true }) });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo do painel" });
+    expect(answer.status).toBe("answered");
+    expect(answer.text).toContain("111 clientes cadastrados");
+    expect(answer.text).not.toMatch(/ordens de serviço abertas|ordens de serviço atrasadas/);
+    expect(answer.text).toContain("não está incluída no plano da empresa");
+    const facts = answer.sources.flatMap((s) => s.facts.map((f) => f.label));
+    expect(facts).toEqual(["Clientes cadastrados"]);
+  });
+
+  it("direitos comerciais desligados (inactive) ou em sombra: nada é bloqueado; a recusa que haveria só é registrada", async () => {
+    for (const mode of ["inactive", "shadow"] as const) {
+      vi.restoreAllMocks();
+      mockApi({ entitlements: entitlementsBody(mode, { gestao_servicos: false, estoque_produtos: true }) });
+      const events: any[] = [];
+      const answer = await enabledRouter((e) => events.push(e)).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Ordens atrasadas" });
+      expect(answer.text).toContain("1 ordem de serviço atrasada");
+      expect(events[0].commercial).toMatchObject({ mode, wouldBlock: ["gestao_servicos"] });
+    }
+  });
+
+  it("direitos ilegíveis: falha fechada para módulos; o Core continua respondendo", async () => {
+    mockApi({ entitlements: "error" });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Quantos clientes e quantas OS atrasadas?" });
+    expect(answer.text).toContain("111 clientes cadastrados");
+    expect(answer.text).not.toContain("ordem de serviço atrasada");
+  });
+
+  it("luma.status: desligado por padrão; ligado só com o interruptor e capacidades para o papel; sem chamadas externas", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     vi.stubEnv("LUMA_CHAT_ENABLED", "");
     await expect(appRouter.createCaller(ctx(session("token-a", "org-a", "ADMIN"))).luma.status()).resolves.toEqual({ enabled: false, maxQuestionLength: 500 });
@@ -228,20 +295,13 @@ describe("luma.ask (BFF)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("recusa de limite da API chega como 'limite', com e sem envelope (P2 do Codex na #1402)", async () => {
-    for (const envelope of [false, true]) {
-      vi.restoreAllMocks();
-      mockApi({ questionDenied: true, envelope });
-      const model = echoModel(["resumo_painel"]);
-      const daily = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
-      expect(daily).toMatchObject({ status: "limit", text: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã." });
-
-      vi.restoreAllMocks();
-      mockApi({ tokensDenied: true, envelope });
-      const monthly = await enabledRouter(model).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
-      expect(monthly).toMatchObject({ status: "limit", text: "A empresa chegou ao limite mensal de uso da Luma." });
-      expect(model.calls).toBe(0);
-    }
+  it("o registro não leva o texto da pergunta nem da resposta", async () => {
+    mockApi();
+    const events: any[] = [];
+    await enabledRouter((e) => events.push(e)).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Quanto recebi esta semana? segredo-xyz" });
+    expect(events).toHaveLength(1);
+    expect(JSON.stringify(events[0])).not.toMatch(/segredo-xyz|7\.777/);
+    expect(events[0]).toMatchObject({ event: "luma.ask", engine: "native", outcome: "answered" });
   });
 
   it("com a assinatura interna ligada (C7.2d), toda chamada ao livro de uso sai assinada pelo BFF", async () => {
@@ -252,9 +312,9 @@ describe("luma.ask (BFF)", () => {
     resetInternalAuthSignerForTests();
     try {
       const seen = mockApi();
-      await enabledRouter(echoModel(["resumo_painel"])).createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+      await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
       const usage = seen.filter((s) => s.path.includes("/luma/usage/"));
-      expect(usage).toHaveLength(5);
+      expect(usage).toHaveLength(3);
       for (const call of usage) {
         const [v, kid, ts, nonce, sig] = String(call.internal).split(".");
         expect([v, kid]).toEqual(["v1", "k1"]);

@@ -1,5 +1,12 @@
 /**
- * Luma L1-A — fluxo de uma pergunta.
+ * Luma L1-A — fluxo de uma pergunta COM MODELO EXTERNO (Forge). DESLIGADO desde a L1-C.
+ *
+ * Mantido sem exclusão, como as rotas antigas de IA: nenhuma rota usa este fluxo (a `luma.ask` usa o
+ * motor nativo, `native/engine.ts`), e as rotas de tokens do livro de uso que ele exigiria estão
+ * desativadas na API (410). Um teste estático garante que a rota não o importa. Remoção definitiva só
+ * depois da validação da arquitetura nativa (decisão do proprietário).
+ *
+ * Fluxo original:
  *
  * 1. Interruptor, papel e o limite de perguntas do usuário são conferidos antes de tudo.
  *    Antes de CADA chamada ao provedor, a Luma reserva no livro de uso compartilhado (API + Redis)
@@ -45,26 +52,9 @@ export type LumaModel = {
   }): Promise<LumaModelResult>;
 };
 
-export type LumaAnswerStatus =
-  | "answered"
-  | "facts_only"
-  | "no_data"
-  | "limit"
-  | "disabled"
-  | "unavailable";
+import type { LumaAnswer, LumaAnswerSource, LumaAnswerStatus } from "./answer";
 
-export type LumaAnswerSource = {
-  tool: LumaToolName;
-  route: string;
-  period: string;
-  facts: Array<{ id: string; label: string; value: string }>;
-};
-
-export type LumaAnswer = {
-  status: LumaAnswerStatus;
-  text: string;
-  sources: LumaAnswerSource[];
-};
+export type { LumaAnswer, LumaAnswerSource, LumaAnswerStatus } from "./answer";
 
 export type LumaLogEvent = {
   event: "luma.ask";

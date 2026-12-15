@@ -21,6 +21,11 @@ import { THROTTLE_REDIS_CLIENT_OPTIONS } from '../common/throttling/redis-thrott
  * - Falha fechada: Redis fora do ar, ou modo `memory` em produção, responde 503 e a Luma não chama
  *   o provedor. O modo `memory` (padrão) serve a desenvolvimento e testes, por processo.
  * - Dia e mês em UTC.
+ * - L1-C (motor nativo, sem modelo): o livro passa a contar perguntas por usuário e por empresa,
+ *   leituras por pergunta e por empresa, e a concorrência (1 pergunta por usuário, N por empresa) com
+ *   concessão que expira sozinha. As rotas de tokens ficam DESATIVADAS no controlador (410), sem
+ *   exclusão; os métodos de tokens abaixo continuam só para os testes da L1-B e reativação futura
+ *   por decisão do proprietário.
  */
 export type LumaUsageStorageMode = 'memory' | 'redis'
 
@@ -33,6 +38,16 @@ export type LumaUsageConfig = {
   maxTokensPerCall: number
   /** Soma das reservas de uma pergunta (planejamento + redação). */
   maxTokensPerQuestion: number
+  /** L1-C (motor nativo): perguntas por empresa por dia. */
+  maxQuestionsPerOrganizationPerDay: number
+  /** L1-C: leituras na API por pergunta (pior caso do catálogo: 8). */
+  maxReadsPerQuestion: number
+  /** L1-C: leituras na API por empresa por dia. */
+  maxReadsPerOrganizationPerDay: number
+  /** L1-C: perguntas simultâneas por empresa (por usuário é sempre 1). */
+  maxConcurrentPerOrganization: number
+  /** L1-C: validade da concessão de concorrência (expira sozinha se o BFF cair). */
+  questionLeaseMs: number
   keyPrefix: string
 }
 
@@ -54,6 +69,11 @@ export function readLumaUsageConfig(env: NodeJS.ProcessEnv = process.env): LumaU
     maxTokensPerOrganizationPerMonth: positiveInt(env.LUMA_MAX_TOKENS_PER_ORG_PER_MONTH, 200_000, 50_000_000),
     maxTokensPerCall: positiveInt(env.LUMA_MAX_TOKENS_PER_CALL, 8_000, 32_000),
     maxTokensPerQuestion: positiveInt(env.LUMA_MAX_TOKENS_PER_QUESTION, 12_000, 64_000),
+    maxQuestionsPerOrganizationPerDay: positiveInt(env.LUMA_MAX_QUESTIONS_PER_ORG_PER_DAY, 600, 50_000),
+    maxReadsPerQuestion: positiveInt(env.LUMA_MAX_READS_PER_QUESTION, 8, 20),
+    maxReadsPerOrganizationPerDay: positiveInt(env.LUMA_MAX_READS_PER_ORG_PER_DAY, 5_000, 500_000),
+    maxConcurrentPerOrganization: positiveInt(env.LUMA_MAX_CONCURRENT_PER_ORG, 4, 50),
+    questionLeaseMs: positiveInt(env.LUMA_QUESTION_LEASE_MS, 30_000, 120_000),
     keyPrefix: `nexogestao:${nodeEnv}:luma:v1:`,
   }
 }
@@ -67,6 +87,10 @@ export class LumaUsageUnavailableException extends ServiceUnavailableException {
 }
 
 export type QuestionReservation = { granted: true; questionId: string } | { granted: false; reason: 'user_daily_limit' }
+export type NativeBegin =
+  | { granted: true; questionId: string }
+  | { granted: false; reason: 'user_daily_limit' | 'organization_daily_limit' | 'busy_user' | 'busy_organization' }
+export type NativeReads = { granted: true } | { granted: false; reason: 'question_reads' | 'organization_daily_reads' | 'question_invalid' }
 export type TokenReservation =
   | { granted: true; reservationId: string }
   | { granted: false; reason: 'organization_monthly_limit' | 'question_budget' | 'question_invalid' }
@@ -138,6 +162,64 @@ redis.call('HINCRBY', KEYS[3], 'tokens', extra)
 return {1, extra}
 `
 
+/**
+ * L1-C — início de uma pergunta do motor nativo, atômico.
+ * KEYS: [1] perguntas do usuário no dia, [2] perguntas da empresa no dia, [3] trava do usuário,
+ *       [4] perguntas em andamento da empresa (ZSET: membro = pergunta, nota = vencimento), [5] bilhete.
+ * ARGV: [1] limite usuário/dia, [2] limite empresa/dia, [3] ttl do dia, [4] concessão (ms), [5] agora (ms),
+ *       [6] simultâneas por empresa, [7] id da pergunta.
+ * Retorna {1} concedida, {-3} usuário ocupado, {-4} empresa ocupada, {0} limite do usuário, {-1} limite da empresa.
+ * O relógio é o do Redis (TIME) quando disponível; ARGV[5] só serve de reserva.
+ */
+const NATIVE_BEGIN_SCRIPT = `
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+if redis.call('EXISTS', KEYS[3]) == 1 then return {-3, 0} end
+redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', now)
+if redis.call('ZCARD', KEYS[4]) >= tonumber(ARGV[6]) then return {-4, 0} end
+local userUsed = tonumber(redis.call('GET', KEYS[1]) or '0')
+if userUsed >= tonumber(ARGV[1]) then return {0, userUsed} end
+local orgUsed = tonumber(redis.call('GET', KEYS[2]) or '0')
+if orgUsed >= tonumber(ARGV[2]) then return {-1, orgUsed} end
+if redis.call('INCR', KEYS[1]) == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[3]) end
+if redis.call('INCR', KEYS[2]) == 1 then redis.call('PEXPIRE', KEYS[2], ARGV[3]) end
+redis.call('SET', KEYS[3], ARGV[7], 'PX', ARGV[4])
+redis.call('ZADD', KEYS[4], now + tonumber(ARGV[4]), ARGV[7])
+redis.call('PEXPIRE', KEYS[4], ARGV[4])
+redis.call('HSET', KEYS[5], 'reads', 0)
+redis.call('PEXPIRE', KEYS[5], ARGV[4])
+return {1, 0}
+`
+
+/**
+ * L1-C — reserva de leituras de uma pergunta, antes de ler.
+ * KEYS: [1] bilhete, [2] leituras da empresa no dia. ARGV: [1] quantidade, [2] por pergunta, [3] empresa/dia, [4] ttl do dia.
+ * Retorna {1} concedida, {-1} bilhete inválido/vencido, {-2} teto da pergunta, {0} teto da empresa.
+ */
+const NATIVE_READS_SCRIPT = `
+if redis.call('EXISTS', KEYS[1]) == 0 then return {-1, 0} end
+local count = tonumber(ARGV[1])
+local reads = tonumber(redis.call('HGET', KEYS[1], 'reads') or '0')
+if reads + count > tonumber(ARGV[2]) then return {-2, reads} end
+local used = tonumber(redis.call('GET', KEYS[2]) or '0')
+if used + count > tonumber(ARGV[3]) then return {0, used} end
+redis.call('HINCRBY', KEYS[1], 'reads', count)
+if redis.call('INCRBY', KEYS[2], count) == count then redis.call('PEXPIRE', KEYS[2], ARGV[4]) end
+return {1, used + count}
+`
+
+/**
+ * L1-C — fim da pergunta: libera a trava (só se for desta pergunta), sai das perguntas em andamento e
+ * apaga o bilhete. KEYS: [1] trava do usuário, [2] ZSET da empresa, [3] bilhete. ARGV: [1] id da pergunta.
+ */
+const NATIVE_FINISH_SCRIPT = `
+local released = 0
+if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]); released = 1 end
+redis.call('ZREM', KEYS[2], ARGV[1])
+redis.call('DEL', KEYS[3])
+return {1, released}
+`
+
 export const LUMA_USAGE_REDIS_CLIENT_OPTIONS = { ...THROTTLE_REDIS_CLIENT_OPTIONS, connectionName: 'nexogestao-luma-usage' } as const
 
 type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'quit' | 'disconnect' | 'on' | 'once' | 'removeListener'> & {
@@ -147,6 +229,12 @@ type LumaRedisClient = Pick<IORedis, 'defineCommand' | 'status' | 'connect' | 'q
     cap: number, estimate: number, ttlMs: number, reservationTtlMs: number, maxCalls: number, maxPerQuestion: number, questionId: string,
   ) => Promise<unknown>
   lumaSettle?: (tokensKey: string, reservationKey: string, ticketKey: string, actual: number, ttlMs: number, maxPerQuestion: number, questionId: string) => Promise<unknown>
+  lumaNativeBegin?: (
+    userDay: string, orgDay: string, lock: string, inflight: string, ticket: string,
+    userLimit: number, orgLimit: number, dayTtlMs: number, leaseMs: number, nowMs: number, orgConcurrency: number, questionId: string,
+  ) => Promise<unknown>
+  lumaNativeReads?: (ticket: string, orgReads: string, count: number, perQuestion: number, perOrgDay: number, dayTtlMs: number) => Promise<unknown>
+  lumaNativeFinish?: (lock: string, inflight: string, ticket: string, questionId: string) => Promise<unknown>
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32)
@@ -166,6 +254,9 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   private readonly memory = new Map<string, { value: number; expiresAt: number }>()
   private readonly tickets = new Map<string, { calls: number; tokens: number; expiresAt: number }>()
   private readonly reservationQuestion = new Map<string, string>()
+  private readonly locks = new Map<string, { questionId: string; expiresAt: number }>()
+  private readonly inflight = new Map<string, Map<string, number>>()
+  private readonly nativeTickets = new Map<string, { reads: number; expiresAt: number }>()
   private initialization?: Promise<void>
   private destroyed = false
   private connectTimeoutMs: number
@@ -178,6 +269,9 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       this.client.defineCommand('lumaQuestion', { numberOfKeys: 2, lua: QUESTION_SCRIPT })
       this.client.defineCommand('lumaReserve', { numberOfKeys: 3, lua: RESERVE_SCRIPT })
       this.client.defineCommand('lumaSettle', { numberOfKeys: 3, lua: SETTLE_SCRIPT })
+      this.client.defineCommand('lumaNativeBegin', { numberOfKeys: 5, lua: NATIVE_BEGIN_SCRIPT })
+      this.client.defineCommand('lumaNativeReads', { numberOfKeys: 2, lua: NATIVE_READS_SCRIPT })
+      this.client.defineCommand('lumaNativeFinish', { numberOfKeys: 3, lua: NATIVE_FINISH_SCRIPT })
       this.client.on('error', () => undefined)
     }
   }
@@ -239,6 +333,12 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       tokens: (m = month) => `${this.config.keyPrefix}t:{${org}}:${m}`,
       reservation: (m: string, id: string) => `${this.config.keyPrefix}r:{${org}}:${m}:${id}`,
       month,
+      /** L1-C: perguntas da empresa no dia, trava do usuário, perguntas em andamento, bilhete e leituras do dia. */
+      orgQuestions: `${this.config.keyPrefix}oq:{${org}}:${day}`,
+      userLock: `${this.config.keyPrefix}lk:{${org}}:${user}`,
+      inflight: `${this.config.keyPrefix}if:{${org}}`,
+      nativeTicket: (questionId: string) => `${this.config.keyPrefix}nt:{${org}}:${user}:${questionId}`,
+      orgReads: `${this.config.keyPrefix}rd:{${org}}:${day}`,
     }
   }
 
@@ -308,6 +408,99 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       return { settled: settled === 1 }
     }
     return { settled: this.memorySettle(tokensKey, reservationKey, ticketKey, actualTokens, perQuestion, questionId, now) }
+  }
+
+  /**
+   * L1-C — começa uma pergunta do motor nativo: conta no dia (usuário e empresa) e abre a concessão
+   * de concorrência (uma por usuário, `maxConcurrentPerOrganization` por empresa). Atômico no Redis;
+   * a concessão expira sozinha (`questionLeaseMs`) se o BFF não encerrar a pergunta.
+   */
+  async nativeBegin(orgId: string, userId: string, now = new Date()): Promise<NativeBegin> {
+    this.assertAvailable()
+    const keys = this.keys(orgId, userId, now)
+    const questionId = `${now.toISOString().slice(0, 10)}.${randomUUID()}`
+    const c = this.config
+    const code = this.client
+      ? (await this.redis(async () => pair(await this.client!.lumaNativeBegin!(
+          keys.question, keys.orgQuestions, keys.userLock, keys.inflight, keys.nativeTicket(questionId),
+          c.maxQuestionsPerUserPerDay, c.maxQuestionsPerOrganizationPerDay, QUESTION_TTL_MS, c.questionLeaseMs, now.getTime(), c.maxConcurrentPerOrganization, questionId,
+        ))))[0]
+      : this.memoryNativeBegin(keys, questionId, now)
+    if (code === 1) return { granted: true, questionId }
+    if (code === -3) return { granted: false, reason: 'busy_user' }
+    if (code === -4) return { granted: false, reason: 'busy_organization' }
+    if (code === -1) return { granted: false, reason: 'organization_daily_limit' }
+    return { granted: false, reason: 'user_daily_limit' }
+  }
+
+  /** L1-C — reserva leituras da pergunta antes de ler (teto por pergunta e por empresa no dia). */
+  async nativeReads(orgId: string, userId: string, questionId: string, count: number, now = new Date()): Promise<NativeReads> {
+    this.assertAvailable()
+    if (!QUESTION_ID.test(questionId)) return { granted: false, reason: 'question_invalid' }
+    const keys = this.keys(orgId, userId, now)
+    const c = this.config
+    const code = this.client
+      ? (await this.redis(async () => pair(await this.client!.lumaNativeReads!(keys.nativeTicket(questionId), keys.orgReads, count, c.maxReadsPerQuestion, c.maxReadsPerOrganizationPerDay, QUESTION_TTL_MS))))[0]
+      : this.memoryNativeReads(keys, questionId, count, now)
+    if (code === 1) return { granted: true }
+    if (code === -1) return { granted: false, reason: 'question_invalid' }
+    if (code === -2) return { granted: false, reason: 'question_reads' }
+    return { granted: false, reason: 'organization_daily_reads' }
+  }
+
+  /** L1-C — encerra a pergunta e libera a concorrência. Pergunta de outro usuário ou já encerrada: nada muda. */
+  async nativeFinish(orgId: string, userId: string, questionId: string, now = new Date()): Promise<{ finished: boolean }> {
+    this.assertAvailable()
+    if (!QUESTION_ID.test(questionId)) return { finished: false }
+    const keys = this.keys(orgId, userId, now)
+    if (this.client) {
+      const [, released] = await this.redis(async () => pair(await this.client!.lumaNativeFinish!(keys.userLock, keys.inflight, keys.nativeTicket(questionId), questionId)))
+      return { finished: released === 1 }
+    }
+    return { finished: this.memoryNativeFinish(keys, questionId) }
+  }
+
+  private memoryNativeBegin(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, now: Date) {
+    const t = now.getTime()
+    const lock = this.locks.get(keys.userLock)
+    if (lock && lock.expiresAt > t) return -3
+    const inflight = this.inflight.get(keys.inflight) ?? new Map<string, number>()
+    for (const [id, until] of inflight) if (until <= t) inflight.delete(id)
+    if (inflight.size >= this.config.maxConcurrentPerOrganization) return -4
+    const userUsed = this.memoryGet(keys.question, now)
+    if (userUsed >= this.config.maxQuestionsPerUserPerDay) return 0
+    const orgUsed = this.memoryGet(keys.orgQuestions, now)
+    if (orgUsed >= this.config.maxQuestionsPerOrganizationPerDay) return -1
+    this.memorySet(keys.question, userUsed + 1, QUESTION_TTL_MS, now)
+    this.memorySet(keys.orgQuestions, orgUsed + 1, QUESTION_TTL_MS, now)
+    const until = t + this.config.questionLeaseMs
+    this.locks.set(keys.userLock, { questionId, expiresAt: until })
+    inflight.set(questionId, until)
+    this.inflight.set(keys.inflight, inflight)
+    this.nativeTickets.set(keys.nativeTicket(questionId), { reads: 0, expiresAt: until })
+    return 1
+  }
+
+  private memoryNativeReads(keys: ReturnType<LumaUsageStore['keys']>, questionId: string, count: number, now: Date) {
+    const ticket = this.nativeTickets.get(keys.nativeTicket(questionId))
+    if (!ticket || ticket.expiresAt <= now.getTime()) return -1
+    if (ticket.reads + count > this.config.maxReadsPerQuestion) return -2
+    const used = this.memoryGet(keys.orgReads, now)
+    if (used + count > this.config.maxReadsPerOrganizationPerDay) return 0
+    ticket.reads += count
+    this.memorySet(keys.orgReads, used + count, QUESTION_TTL_MS, now)
+    return 1
+  }
+
+  private memoryNativeFinish(keys: ReturnType<LumaUsageStore['keys']>, questionId: string) {
+    let released = false
+    if (this.locks.get(keys.userLock)?.questionId === questionId) {
+      this.locks.delete(keys.userLock)
+      released = true
+    }
+    this.inflight.get(keys.inflight)?.delete(questionId)
+    this.nativeTickets.delete(keys.nativeTicket(questionId))
+    return released
   }
 
   /** Tokens contados no mês (testes e operação). */

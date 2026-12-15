@@ -1,0 +1,323 @@
+/**
+ * Luma Native — fluxo de uma pergunta (L1-C). Sem modelo, sem chamada externa de IA, sem fallback pago.
+ *
+ * 1. Interruptor e papel. Limite por processo (CPU do BFF).
+ * 2. Livro de uso na API: pergunta do dia, concorrência (usuário e empresa). Livro fora do ar → indisponível.
+ * 3. Luma Language + Reasoning: interpretação e plano (só capacidades do catálogo permitidas ao papel).
+ * 4. Leituras reservadas ANTES de ler (pior caso do catálogo + leituras de controle).
+ * 5. Direitos comerciais por módulo de cada fato (achado nº 11) e fuso da organização (agenda).
+ * 6. Ferramentas oficiais, com a sessão de quem pergunta, prazo total e leituras repetidas reaproveitadas.
+ * 7. Redação por modelos de frase e verificação semântica; se a verificação falhar, só os fatos.
+ *
+ * O texto da pergunta nunca muda empresa, papel, ferramentas ou limites.
+ */
+import type { LumaAnswer, LumaAnswerSource, LumaAnswerStatus } from "../answer";
+import { factsAsText, formatFactValue, type LumaFact, type LumaToolName } from "../facts";
+import { runTool, type LumaReader, type LumaRole, type LumaToolArgs, type LumaToolFailure } from "../tools";
+import { focusOf, nativeLumaBrain, type LumaBrain, type LumaStepResult } from "./brain";
+import { capabilitiesForRole } from "./capabilities";
+import { commercialView, type LumaCommercialView, type LumaEntitlements } from "./commercial";
+import type { LumaPlan, LumaPlanKind, LumaPlanStep } from "./plan";
+import type { LumaNativeUsage } from "./usage";
+import type { LumaIndicatorId } from "./types";
+
+export type LumaNativeConfig = {
+  enabled: boolean;
+  /** Prazo total de uma pergunta (leituras incluídas). */
+  timeoutMs: number;
+  /** Perguntas simultâneas por processo do BFF (proteção de CPU). */
+  maxInFlightPerProcess: number;
+};
+
+export type LumaNativeLogEvent = {
+  event: "luma.ask";
+  engine: "native";
+  brain: string;
+  outcome: LumaAnswerStatus;
+  plan: LumaPlanKind | null;
+  role: LumaRole | null;
+  capabilities: LumaToolName[];
+  periods: string[];
+  refused: LumaToolName[];
+  unsupported: LumaToolName[];
+  failures: Array<{ tool: LumaToolName; reason: LumaToolFailure }>;
+  verification?: "ok" | string;
+  commercial?: { mode: LumaCommercialView["mode"]; wouldBlock: string[]; blocked: string[] };
+  readsReserved: number;
+  readsUsed: number;
+  corrections: number;
+  interpretMs: number;
+  cpuMicros: number;
+  latencyMs: number;
+};
+
+/** Rastro da decisão (avaliação e testes). Nunca sai na resposta ao navegador. */
+export type LumaNativeTrace = {
+  plan: LumaPlan | null;
+  facts: LumaFact[];
+  verification: "ok" | string | null;
+  readsReserved: number;
+  readsUsed: number;
+  interpretMs: number;
+  cpuMicros: number;
+};
+
+export type LumaNativeDeps = {
+  config: LumaNativeConfig;
+  reader: LumaReader;
+  usage: LumaNativeUsage;
+  /** Direitos comerciais da organização (`billing.entitlements`). */
+  entitlements: () => Promise<LumaEntitlements>;
+  role: LumaRole | null;
+  now: () => Date;
+  log: (event: LumaNativeLogEvent) => void;
+  brain?: LumaBrain;
+};
+
+export const LUMA_MESSAGES = {
+  disabled: "A Luma ainda não está disponível. O chat está em preparação.",
+  noTools: "A Luma ainda não tem consultas liberadas para o seu perfil.",
+  userLimit: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã.",
+  organizationLimit: "A empresa chegou ao limite diário de perguntas à Luma.",
+  busyUser: "Ainda estou respondendo a sua pergunta anterior. Aguarde um instante.",
+  busyOrganization: "Muitas perguntas à Luma ao mesmo tempo na empresa. Tente de novo em alguns segundos.",
+  readsLimit: "A empresa chegou ao limite diário de consultas da Luma.",
+  unavailable: "A Luma está indisponível no momento. Tente novamente em alguns instantes.",
+  unverified: "Não consegui montar uma resposta conferida. Estes são os números da fonte:",
+} as const;
+
+/** Leituras de controle: direitos comerciais (se algum fato não é do Core) e fuso (agenda). */
+export function readsFor(steps: readonly LumaPlanStep[]): number {
+  const data = steps.reduce((n, s) => n + s.capability.maxReads, 0);
+  const needsEntitlements = steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+  const needsTimeZone = steps.some((s) => s.capability.needsTimeZone);
+  return data + (needsEntitlements ? 1 : 0) + (needsTimeZone ? 1 : 0);
+}
+
+/** Leitor com memória por pergunta: "painel" lido uma vez serve resumo, ordens e recebimentos. */
+export function memoizedReader(reader: LumaReader): { reader: LumaReader; used: () => number } {
+  const cache = new Map<string, Promise<unknown>>();
+  let used = 0;
+  const once = <T>(key: string, run: () => Promise<T>): Promise<T> => {
+    let hit = cache.get(key) as Promise<T> | undefined;
+    if (!hit) {
+      used += 1;
+      hit = run();
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+  return {
+    used: () => used,
+    reader: {
+      dashboardKpis: () => once("kpis", () => reader.dashboardKpis()),
+      dashboardAlerts: () => once("alerts", () => reader.dashboardAlerts()),
+      appointmentsTotal: (query) => once(`appointments:${JSON.stringify(query)}`, () => reader.appointmentsTotal(query)),
+      restock: () => once("restock", () => reader.restock()),
+      organizationTimeZone: reader.organizationTimeZone ? () => once("tz", () => (reader.organizationTimeZone as () => Promise<string>)()) : undefined,
+    },
+  };
+}
+
+function isValidTimeZone(value: unknown): value is string {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    new Intl.DateTimeFormat("pt-BR", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
+  const left = deadline - Date.now();
+  if (left <= 0) return Promise.reject(new Error("luma_deadline"));
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("luma_deadline")), left);
+    }),
+  ]).finally(() => timer && clearTimeout(timer));
+}
+
+function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
+  const byTool = new Map<LumaToolName, LumaAnswerSource>();
+  for (const fact of facts) {
+    const existing = byTool.get(fact.source.tool) ?? { ...fact.source, facts: [] };
+    existing.facts.push({ id: fact.id, label: fact.label, value: formatFactValue(fact) });
+    byTool.set(fact.source.tool, existing);
+  }
+  return [...byTool.values()];
+}
+
+/** Espera máxima pelo encerramento da pergunta no livro de uso, dentro do prazo total. */
+export const LUMA_FINISH_GRACE_MS = 1_000;
+
+let inFlight = 0;
+/** Só para testes: perguntas em andamento neste processo. */
+export const lumaInFlight = () => inFlight;
+
+const agendaArgs = (step: LumaPlanStep): LumaToolArgs =>
+  step.capability.id === "agenda" ? { periodo: step.period as LumaToolArgs["periodo"] } : {};
+
+export async function askLumaNative(question: string, deps: LumaNativeDeps): Promise<{ answer: LumaAnswer; trace: LumaNativeTrace }> {
+  const brain = deps.brain ?? nativeLumaBrain;
+  const started = Date.now();
+  const deadline = started + deps.config.timeoutMs;
+  const cpuStart = process.cpuUsage();
+  const trace: LumaNativeTrace = { plan: null, facts: [], verification: null, readsReserved: 0, readsUsed: 0, interpretMs: 0, cpuMicros: 0 };
+  let failures: LumaNativeLogEvent["failures"] = [];
+  let corrections = 0;
+  let commercial: LumaNativeLogEvent["commercial"];
+
+  const finish = (answer: LumaAnswer) => {
+    const cpu = process.cpuUsage(cpuStart);
+    trace.cpuMicros = cpu.user + cpu.system;
+    const plan = trace.plan;
+    deps.log({
+      event: "luma.ask",
+      engine: "native",
+      brain: brain.version,
+      outcome: answer.status,
+      plan: plan?.kind ?? null,
+      role: deps.role,
+      capabilities: plan?.steps.map((s) => s.capability.id) ?? [],
+      periods: plan?.steps.map((s) => s.period) ?? [],
+      refused: plan?.refused ?? [],
+      unsupported: plan?.unsupported.map((u) => u.capability.id) ?? [],
+      failures,
+      ...(trace.verification ? { verification: trace.verification } : {}),
+      ...(commercial ? { commercial } : {}),
+      readsReserved: trace.readsReserved,
+      readsUsed: trace.readsUsed,
+      corrections,
+      interpretMs: trace.interpretMs,
+      cpuMicros: trace.cpuMicros,
+      latencyMs: Date.now() - started,
+    });
+    return { answer, trace };
+  };
+
+  if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [] });
+  if (!capabilitiesForRole(deps.role).length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
+  if (inFlight >= deps.config.maxInFlightPerProcess) return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+
+  inFlight += 1;
+  let questionId: string | null = null;
+  try {
+    try {
+      const begun = await withDeadline(deps.usage.begin(), deadline);
+      if (!begun.ok) {
+        const text =
+          begun.reason === "user_daily_limit"
+            ? LUMA_MESSAGES.userLimit
+            : begun.reason === "organization_daily_limit"
+              ? LUMA_MESSAGES.organizationLimit
+              : begun.reason === "busy_user"
+                ? LUMA_MESSAGES.busyUser
+                : LUMA_MESSAGES.busyOrganization;
+        return finish({ status: "limit", text, sources: [] });
+      }
+      questionId = begun.questionId;
+    } catch {
+      // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados.
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+    }
+
+    // Language + Reasoning (síncronos, medidos).
+    const t0 = performance.now();
+    const interpretation = brain.interpret(question);
+    const plan = brain.plan(interpretation, deps.role);
+    trace.interpretMs = Math.round((performance.now() - t0) * 1000) / 1000;
+    trace.plan = plan;
+    corrections = interpretation.corrections;
+
+    if (!plan.steps.length) {
+      const status: LumaAnswerStatus = plan.kind === "refuse_role" || plan.kind === "unsupported_period" || plan.kind === "unsupported_filter" ? "no_data" : "answered";
+      return finish({ status, text: brain.respondWithoutData(plan, interpretation), sources: [] });
+    }
+
+    // Leituras reservadas antes de ler (pior caso).
+    const needed = readsFor(plan.steps);
+    try {
+      const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
+      if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
+      trace.readsReserved = needed;
+    } catch {
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+    }
+
+    const memo = memoizedReader(deps.reader);
+    const needsEntitlements = plan.steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+    const [entitlements, timeZone] = await Promise.all([
+      needsEntitlements
+        ? withDeadline(deps.entitlements(), deadline).then((e) => e, () => "error" as const)
+        : Promise.resolve("not_needed" as const),
+      plan.steps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
+        ? withDeadline(memo.reader.organizationTimeZone(), deadline).then((tz) => (isValidTimeZone(tz) ? tz : null), () => null)
+        : Promise.resolve(null),
+    ]);
+    if (needsEntitlements) trace.readsUsed += 1;
+    const view = commercialView(entitlements);
+
+    const results: LumaStepResult[] = await Promise.all(
+      plan.steps.map(async (step): Promise<LumaStepResult> => {
+        // Capacidade inteira fora do plano (ou direitos ilegíveis): não lê.
+        const decision = view.decide(step.capability.module);
+        if (decision === "deny") return { step, status: "modulo_nao_contratado" };
+        if (decision === "unknown") return { step, status: "indisponivel" };
+        if (step.capability.needsTimeZone && !timeZone) return { step, status: "indisponivel" };
+        const outcome = await withDeadline(runTool(step.capability.tool, memo.reader, agendaArgs(step), deps.now(), { timeZone: timeZone ?? undefined }), deadline).catch(
+          () => ({ tool: step.capability.id, status: "indisponivel" as const }),
+        );
+        if (outcome.status !== "ok") return { step, status: outcome.status };
+        const withheld: Array<{ indicator: LumaIndicatorId; reason: "plan" | "unknown" }> = [];
+        const facts: LumaFact[] = [];
+        for (const fact of outcome.facts) {
+          const spec = step.capability.indicators.find((i) => i.id === fact.indicator);
+          const moduleDecision = spec ? view.decide(spec.module) : "unknown";
+          if (moduleDecision !== "allow") {
+            if (fact.indicator) withheld.push({ indicator: fact.indicator, reason: moduleDecision === "deny" ? "plan" : "unknown" });
+            continue;
+          }
+          facts.push({ ...fact, id: "", periodKind: step.period });
+        }
+        return { step, status: "ok", facts, notes: outcome.notes, withheld };
+      }),
+    );
+    trace.readsUsed += memo.used();
+    commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
+    failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
+
+    // Identificadores na ordem da resposta: primeiro os fatos em foco (citados), depois os demais.
+    let n = 0;
+    for (const r of results) if (r.status === "ok") for (const f of r.facts) if (f.indicator && focusOf(r.step).includes(f.indicator)) f.id = `f${(n += 1)}`;
+    for (const r of results) if (r.status === "ok") for (const f of r.facts) if (!f.id) f.id = `f${(n += 1)}`;
+    const allFacts = results.flatMap((r) => (r.status === "ok" ? r.facts : []));
+    trace.facts = allFacts;
+
+    const composition = brain.compose(plan, results);
+    const notesText = composition.notes.length ? `\n\n${composition.notes.join("\n")}` : "";
+    if (!composition.used.length) {
+      const text = composition.body ? `${composition.body}${notesText}` : composition.notes.join("\n") || "Não encontrei dados para responder a essa pergunta.";
+      return finish({ status: "no_data", text, sources: [] });
+    }
+    const check = brain.verify(composition.body, allFacts);
+    trace.verification = check.ok ? "ok" : check.reason;
+    if (!check.ok) {
+      return finish({ status: "facts_only", text: `${LUMA_MESSAGES.unverified}\n${factsAsText(composition.used)}${notesText}`, sources: sourcesFor(composition.used) });
+    }
+    const cited = allFacts.filter((f) => check.citedFactIds.includes(f.id));
+    return finish({ status: "answered", text: `${composition.body}${notesText}`, sources: sourcesFor(cited) });
+  } finally {
+    inFlight -= 1;
+    if (questionId) {
+      // Encerrar a pergunta não pode estourar o prazo (P2 do Codex na #1405): espera no máximo o que
+      // resta do prazo (até 1 s). Se não der tempo, o encerramento segue em segundo plano e, se falhar,
+      // a concessão expira sozinha no livro (`LUMA_QUESTION_LEASE_MS`).
+      const release = deps.usage.finish(questionId).catch(() => undefined);
+      await withDeadline(release, Math.min(deadline, Date.now() + LUMA_FINISH_GRACE_MS)).catch(() => undefined);
+    }
+  }
+}

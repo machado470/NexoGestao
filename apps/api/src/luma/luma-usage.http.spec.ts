@@ -16,7 +16,7 @@ import { LumaUsageController } from './luma-usage.controller'
 import { LumaUsageStore, readLumaUsageConfig } from './luma-usage.store'
 
 /**
- * Luma L1-B (§15.4) sobre a pilha HTTP real do Nest: o livro de uso só aceita chamadas assinadas
+ * Luma L1-B/L1-C (§15.4, §15.5) sobre a pilha HTTP real do Nest: o livro de uso só aceita chamadas assinadas
  * pelo BFF (C7.2d). Chamada direta com JWT válido, assinatura forjada, repetida ou de outra
  * requisição → 403. Assinatura válida sem JWT → 401: a assinatura não substitui o usuário.
  */
@@ -94,22 +94,37 @@ describe('Luma L1-B: livro de uso só aceita chamadas assinadas pelo BFF (C7.2d)
     else process.env.JWT_SECRET = previousSecret
   })
 
-  it('chamada direta com JWT válido e sem assinatura: 403 nas três rotas, sem mexer no livro', async () => {
+  it('chamada direta com JWT válido e sem assinatura: 403 em todas as rotas, sem mexer no livro', async () => {
     await post('/luma/usage/question', '{}').expect(403)
+    await post('/luma/usage/native/begin', '{}').expect(403)
+    await post('/luma/usage/native/reads', JSON.stringify({ questionId: '2026-12-14.00000000-0000-4000-8000-000000000000', count: 1 })).expect(403)
+    await post('/luma/usage/native/finish', JSON.stringify({ questionId: '2026-12-14.00000000-0000-4000-8000-000000000000' })).expect(403)
     await post('/luma/usage/tokens/reserve', JSON.stringify({ questionId: '2026-12-14.00000000-0000-4000-8000-000000000000', estimate: 10 })).expect(403)
     await post('/luma/usage/tokens/settle', JSON.stringify({ questionId: '2026-12-14.00000000-0000-4000-8000-000000000000', reservationId: '2026-12.00000000-0000-4000-8000-000000000000', actualTokens: 1_000_000 })).expect(403)
     expect(await store.tokensThisMonth('org-a')).toBe(0)
   })
 
-  it('fluxo assinado pelo BFF: pergunta → reserva → acerto, com o JWT do usuário', async () => {
+  it('L1-C: rotas de tokens desativadas — mesmo assinadas pelo BFF, 410, sem mexer no livro', async () => {
     const question = await post('/luma/usage/question', '{}', sign('POST', '/luma/usage/question', '{}')).expect(200)
     expect(question.body).toMatchObject({ granted: true, questionId: expect.any(String) })
     const reserveBody = JSON.stringify({ questionId: question.body.questionId, estimate: 100 })
-    const reserve = await post('/luma/usage/tokens/reserve', reserveBody, sign('POST', '/luma/usage/tokens/reserve', reserveBody)).expect(200)
-    expect(reserve.body).toMatchObject({ granted: true })
-    const settleBody = JSON.stringify({ questionId: question.body.questionId, reservationId: reserve.body.reservationId, actualTokens: 150 })
-    await post('/luma/usage/tokens/settle', settleBody, sign('POST', '/luma/usage/tokens/settle', settleBody)).expect(200, { settled: true })
-    expect(await store.tokensThisMonth('org-a')).toBe(150)
+    await post('/luma/usage/tokens/reserve', reserveBody, sign('POST', '/luma/usage/tokens/reserve', reserveBody)).expect(410)
+    const settleBody = JSON.stringify({ questionId: question.body.questionId, reservationId: '2026-12.00000000-0000-4000-8000-000000000000', actualTokens: 150 })
+    await post('/luma/usage/tokens/settle', settleBody, sign('POST', '/luma/usage/tokens/settle', settleBody)).expect(410)
+    expect(await store.tokensThisMonth('org-a')).toBe(0)
+  })
+
+  it('L1-C: fluxo assinado pelo BFF no motor nativo: begin → reads → finish, com o JWT do usuário', async () => {
+    const begin = await post('/luma/usage/native/begin', '{}', sign('POST', '/luma/usage/native/begin', '{}')).expect(200)
+    expect(begin.body).toMatchObject({ granted: true, questionId: expect.any(String) })
+    const readsBody = JSON.stringify({ questionId: begin.body.questionId, count: 4 })
+    await post('/luma/usage/native/reads', readsBody, sign('POST', '/luma/usage/native/reads', readsBody)).expect(200, { granted: true })
+    const busy = await post('/luma/usage/native/begin', '{}', sign('POST', '/luma/usage/native/begin', '{}')).expect(200)
+    expect(busy.body).toEqual({ granted: false, reason: 'busy_user' })
+    const finishBody = JSON.stringify({ questionId: begin.body.questionId })
+    await post('/luma/usage/native/finish', finishBody, sign('POST', '/luma/usage/native/finish', finishBody)).expect(200, { finished: true })
+    const again = await post('/luma/usage/native/begin', '{}', sign('POST', '/luma/usage/native/begin', '{}')).expect(200)
+    expect(again.body).toMatchObject({ granted: true })
   })
 
   it('assinatura repetida, forjada, de outro corpo ou de outra rota: 403', async () => {

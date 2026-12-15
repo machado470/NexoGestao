@@ -54,10 +54,11 @@ describe("rotas antigas de IA — desativadas", () => {
     expect(importers).toEqual(["luma/model.ts"]);
   });
 
-  it("o adaptador da Luma só é usado pela rota da Luma", () => {
+  it("L1-C: o adaptador do provedor e o fluxo com modelo não são usados por nenhuma rota (motor nativo)", () => {
     const importers = sources(serverDir)
-      .filter((file) => /from\s+["'][./]*luma\/model["']/.test(readFileSync(file, "utf8")))
+      .filter((file) => /from\s+["'](?:[./]*luma\/|\.\/)(?:model|engine-model)["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(serverDir, file).replace(/\\/g, "/"));
-    expect(importers).toEqual(["routers/luma.ts"]);
+    // Só o adaptador referencia (por tipo) o fluxo com modelo; nenhuma rota, nem o motor nativo, importa os dois.
+    expect(importers).toEqual(["luma/model.ts"]);
   });
 });

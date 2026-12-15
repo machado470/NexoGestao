@@ -1,24 +1,29 @@
 /**
- * Luma — rota `luma.ask` (L1-A; livro de uso na API desde a L1-B). Somente leitura, interruptor
- * `LUMA_CHAT_ENABLED` desligado por padrão.
+ * Luma — rota `luma.ask`. Desde a L1-C responde com o motor NATIVO (Plano Mestre §15): sem modelo,
+ * sem chamada externa de IA e sem fallback pago. Somente leitura; `LUMA_CHAT_ENABLED` desligado por padrão.
  *
  * Entrada: só a pergunta. Empresa, usuário e papel vêm da sessão validada; as leituras passam pelos
  * procedimentos do próprio BFF com o mesmo contexto, e portanto pelas mesmas guardas de papel, pela
  * redação de valores da API (§34), pelo isolamento entre empresas e pelos direitos comerciais.
+ * O livro de uso (perguntas, leituras, concorrência) é da API, compartilhado entre réplicas.
  */
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
-import { askLuma, type LumaLogEvent, type LumaModel } from "../luma/engine";
-import { readLumaConfig, type LumaConfig, type LumaUsageLedger } from "../luma/limits";
-import { forgeLumaModel } from "../luma/model";
-import { normalizeLumaRole, toolsForRole, type LumaReader } from "../luma/tools";
+import { capabilitiesForRole } from "../luma/native/capabilities";
+import type { LumaEntitlements } from "../luma/native/commercial";
+import { readLumaNativeConfig } from "../luma/native/config";
+import { askLumaNative, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
+import type { LumaNativeUsage } from "../luma/native/usage";
+import { normalizeLumaRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
 import { appointmentsRouter } from "./appointments";
 import { commerceRouter } from "./commerce";
+import { settingsRouter } from "./settings";
 
 export const LUMA_QUESTION_MAX_LENGTH = 500;
 
@@ -48,49 +53,71 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   const dashboard = dashboardRouter.createCaller(ctx);
   const appointments = appointmentsRouter.createCaller(ctx);
   const commerce = commerceRouter.createCaller(ctx);
+  const settings = settingsRouter.createCaller(ctx);
   return {
     dashboardKpis: () => dashboard.kpis(),
     dashboardAlerts: () => dashboard.alerts(),
     appointmentsTotal: async (query) => (await appointments.page({ ...query, page: 1, limit: 1 })).meta.total,
     restock: () => commerce.restock({ windowDays: 30, reviewDays: 7 }),
+    organizationTimeZone: async () => (await settings.displayPreferences()).timezone,
   };
 }
 
 /**
- * Respostas do livro de uso. O campo é `granted` (não `ok`): `unwrapNexoApiResponse` trata qualquer
- * `ok: false` como erro de transporte, e uma recusa de limite não é erro (P2 do Codex na #1402).
+ * Direitos comerciais da organização: mesma rota e mesma regra de coerência da navegação modular
+ * (`billing.entitlements`, MOD-06a e Lote L): só `mode = enforce` com `active` restringe; sem `mode`
+ * (API anterior), vale `inactive`. Lido com a sessão da pergunta (`nexoFetch(ctx)`), como as demais
+ * leituras da Luma. Papel sem leitura dos direitos (403) segue só o RBAC.
  */
-const questionReply = z.union([
+const lumaEntitlementsSchema = z.object({
+  enforcement: z
+    .object({ active: z.boolean(), mode: z.enum(["inactive", "shadow", "enforce"]).default("inactive") })
+    .transform(({ active, mode }) => ({ active: active && mode === "enforce", mode })),
+  modules: z.array(z.object({ id: z.string(), allowed: z.boolean() }).passthrough()),
+});
+
+export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitlements> {
+  return async () => {
+    try {
+      const value = lumaEntitlementsSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/commercial/entitlements", { method: "GET" })));
+      return { enforcement: value.enforcement, modules: value.modules.map((m) => ({ id: m.id, allowed: m.allowed })) };
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "FORBIDDEN") return null;
+      throw error;
+    }
+  };
+}
+
+/**
+ * Respostas do livro de uso nativo. O campo é `granted` (não `ok`): `unwrapNexoApiResponse` trata
+ * qualquer `ok: false` como erro de transporte, e uma recusa de limite não é erro (P2 do Codex na #1402).
+ */
+const beginReply = z.union([
   z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100) }).strict(),
-  z.object({ granted: z.literal(false), reason: z.literal("user_daily_limit") }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization"]) }).strict(),
 ]);
-const tokensReply = z.union([
-  z.object({ granted: z.literal(true), reservationId: z.string().min(1).max(100) }).strict(),
-  z.object({ granted: z.literal(false), reason: z.enum(["organization_monthly_limit", "question_budget", "question_invalid"]) }).strict(),
+const readsReply = z.union([
+  z.object({ granted: z.literal(true) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["question_reads", "organization_daily_reads", "question_invalid"]) }).strict(),
 ]);
 
 /**
- * Livro de uso da Luma na API (compartilhado entre réplicas via Redis). Empresa e usuário vêm da
- * sessão do lado da API; o BFF não envia identificadores. Qualquer falha é lançada e vira
- * "indisponível", sem chamada paga.
+ * Livro de uso da Luma na API (Redis compartilhado entre réplicas). Empresa e usuário vêm da sessão
+ * do lado da API; o BFF não envia identificadores. Qualquer falha é lançada e vira "indisponível".
  */
-export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
+export function lumaNativeUsageFor(ctx: TrpcContext): LumaNativeUsage {
+  const post = async (path: string, body: unknown) => unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, path, { method: "POST", body: JSON.stringify(body) }));
   return {
-    reserveQuestion: async () => {
-      const reply = questionReply.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/question", { method: "POST", body: "{}" })));
+    begin: async () => {
+      const reply = beginReply.parse(await post("/luma/usage/native/begin", {}));
       return reply.granted ? { ok: true, questionId: reply.questionId } : { ok: false, reason: reply.reason };
     },
-    reserveTokens: async (questionId, estimate) => {
-      const reply = tokensReply.parse(
-        unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/luma/usage/tokens/reserve", { method: "POST", body: JSON.stringify({ questionId, estimate }) })),
-      );
-      return reply.granted ? { ok: true, reservationId: reply.reservationId } : { ok: false, reason: reply.reason };
+    reads: async (questionId, count) => {
+      const reply = readsReply.parse(await post("/luma/usage/native/reads", { questionId, count }));
+      return reply.granted ? { ok: true } : { ok: false, reason: reply.reason };
     },
-    settleTokens: async (questionId, reservationId, actualTokens) => {
-      await nexoFetch<unknown>(ctx, "/luma/usage/tokens/settle", {
-        method: "POST",
-        body: JSON.stringify({ questionId, reservationId, actualTokens: Math.max(0, Math.ceil(actualTokens)) }),
-      });
+    finish: async (questionId) => {
+      await post("/luma/usage/native/finish", { questionId });
     },
   };
 }
@@ -98,12 +125,12 @@ export function lumaUsageLedgerFor(ctx: TrpcContext): LumaUsageLedger {
 const logger = createLogger("luma");
 
 export type LumaRouterDeps = {
-  model: LumaModel;
-  config: () => LumaConfig;
+  config: () => LumaNativeConfig;
   reader: (ctx: TrpcContext) => LumaReader;
-  usage: (ctx: TrpcContext) => LumaUsageLedger;
+  usage: (ctx: TrpcContext) => LumaNativeUsage;
+  entitlements: (ctx: TrpcContext) => () => Promise<LumaEntitlements>;
   now: () => Date;
-  log: (event: LumaLogEvent) => void;
+  log: (event: LumaNativeLogEvent) => void;
 };
 
 const lumaStatusOutput = z
@@ -113,11 +140,11 @@ const lumaStatusOutput = z
 export function createLumaRouter(deps: LumaRouterDeps) {
   return router({
     /**
-     * L1-B: a tela pergunta se o chat está ligado para este usuário. Não chama a API nem o provedor.
-     * Ligado = interruptor `LUMA_CHAT_ENABLED` e ao menos uma ferramenta para o papel da sessão.
+     * A tela pergunta se o chat está ligado para este usuário. Não chama a API.
+     * Ligado = interruptor `LUMA_CHAT_ENABLED` e ao menos uma capacidade para o papel da sessão.
      */
     status: protectedProcedure.output(lumaStatusOutput).query(({ ctx }) => ({
-      enabled: deps.config().enabled && toolsForRole(normalizeLumaRole(ctx.user?.role)).length > 0,
+      enabled: deps.config().enabled && capabilitiesForRole(normalizeLumaRole(ctx.user?.role)).length > 0,
       maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
     })),
 
@@ -125,24 +152,30 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       .input(lumaAskInput)
       .output(lumaAskOutput)
       .mutation(async ({ ctx, input }) => {
-        return askLuma(input.question, {
-          config: deps.config(),
-          model: deps.model,
-          reader: deps.reader(ctx),
-          usage: deps.usage(ctx),
-          role: normalizeLumaRole(ctx.user?.role),
-          now: deps.now,
-          log: deps.log,
-        });
+        try {
+          const { answer } = await askLumaNative(input.question, {
+            config: deps.config(),
+            reader: deps.reader(ctx),
+            usage: deps.usage(ctx),
+            entitlements: deps.entitlements(ctx),
+            role: normalizeLumaRole(ctx.user?.role),
+            now: deps.now,
+            log: deps.log,
+          });
+          return answer;
+        } catch {
+          // Nenhum detalhe interno chega ao navegador.
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Luma indisponível." });
+        }
       }),
   });
 }
 
 export const lumaRouter = createLumaRouter({
-  model: forgeLumaModel,
-  config: () => readLumaConfig(),
+  config: () => readLumaNativeConfig(),
   reader: lumaReaderFor,
-  usage: lumaUsageLedgerFor,
+  usage: lumaNativeUsageFor,
+  entitlements: lumaEntitlementsFor,
   now: () => new Date(),
   // Registro de uso e custo, sem o texto da pergunta nem da resposta.
   log: (event) => logger.info("luma.ask", event),
