@@ -124,6 +124,8 @@ export type LumaInterpretation = {
   /** L1-D1: períodos pedidos e períodos negados ("não hoje"), para completar pela conversa. */
   periodsWanted: LumaPeriodKind[];
   periodsExcluded: LumaPeriodKind[];
+  /** L1-D1: qualificadores negados sem consulta na pergunta ("sem os confirmados"), para a conversa. */
+  negatedQualifiers: Array<{ phrase: string; candidates: LumaCapabilityId[] }>;
 };
 
 function matchesAt(stems: readonly string[], phrase: readonly string[], at: number): boolean {
@@ -270,6 +272,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
 
   // 4. Qualificadores: indicador dentro da capacidade ancorada mais próxima; sem âncora, só se não houver dúvida.
   const ambiguous: LumaInterpretation["ambiguous"] = [];
+  const negatedQualifiers: LumaInterpretation["negatedQualifiers"] = [];
   const anchorsOf = (cap: LumaCapabilityId) => mentions.filter((m) => m.anchor && !m.negated && m.capability === cap);
   for (const m of mentions) {
     if (m.anchor) continue;
@@ -289,7 +292,10 @@ export function interpretQuestion(question: string): LumaInterpretation {
       ambiguous.push({ phrase: m.phrase, candidates: m.candidates });
       continue;
     }
-    if (!cap) continue;
+    if (!cap) {
+      if (m.negated) negatedQualifiers.push({ phrase: m.phrase, candidates: m.candidates });
+      continue;
+    }
     const target = (LUMA_LEXICON.find((s) => s.phrase === m.phrase)?.targets ?? {})[cap];
     if (target === "unsupported") {
       if (!m.negated) {
@@ -389,5 +395,6 @@ export function interpretQuestion(question: string): LumaInterpretation {
     unknownWords: unknownContent.length,
     periodsWanted: [...new Set(wanted.map((p) => p.kind))],
     periodsExcluded: [...new Set(excludedPeriods)],
+    negatedQualifiers,
   };
 }

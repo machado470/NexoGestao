@@ -349,3 +349,14 @@ describe("Luma L1-D1: revisão do Codex na #1406 (rodada 7)", () => {
     expect(trace.plan?.steps.map((s) => `${s.capability.id}@${s.period}`)).toEqual(["agenda@amanha"]);
   });
 });
+
+describe("Luma L1-D1: revisão do Codex na #1406 (rodada 8)", () => {
+  it("qualificador negado na continuação exclui o indicador ('e amanhã sem os confirmados?')", async () => {
+    const ledger = new MemoryLumaNativeUsage(undefined, () => new Date(NOW));
+    await ask("agenda hoje", ledger);
+    const { answer, trace } = await ask("e amanhã sem os confirmados?", ledger, { now: NOW + 1_000 });
+    expect(trace.plan?.steps[0]).toMatchObject({ period: "amanha" });
+    expect(trace.plan?.steps[0].excludedIndicators).toContain("agenda_confirmados");
+    expect(answer.sources.flatMap((s) => s.facts.map((f) => f.label))).not.toContain("Atendimentos confirmados");
+  });
+});

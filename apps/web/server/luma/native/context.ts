@@ -167,10 +167,11 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
 function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaContextTurn["q"] | null {
   // Esclarecimento de período (vários períodos, ou o único período que sobrou foi negado): guarda o
   // pedido em aberto, com a seleção efetiva e as demais consultas do pedido composto (P2 do Codex na #1406).
+  const clarify = plan.clarify;
   const focusReq =
-    plan.clarify?.reason === "multiple_periods"
-      ? interpretation.capabilities.find((r) => r.id === plan.clarify!.capability.id)
-      : plan.clarify?.reason === "excluded_period"
+    clarify?.reason === "multiple_periods"
+      ? interpretation.capabilities.find((r) => r.id === clarify.capability.id)
+      : clarify?.reason === "excluded_period"
         ? interpretation.capabilities.find((r) => r.excludedPeriods.length && plan.offered.some((o) => o.id === r.id))
         : undefined;
   if (focusReq) {
@@ -186,7 +187,7 @@ function pendingFrom(plan: LumaPlan, interpretation: LumaInterpretation): LumaCo
     return {
       c: [cap.id],
       i: selection(focusReq, cap),
-      p: plan.clarify?.reason === "multiple_periods" ? plan.clarify.periods : [],
+      p: clarify?.reason === "multiple_periods" ? clarify.periods : [],
       ...(focusReq.excludedPeriods.length ? { x: focusReq.excludedPeriods } : {}),
       ...(rest.length ? { r: rest.map((x) => x.id), rp: rest.map((x) => x.period), ri: [...new Set(rest.flatMap((x) => x.sel))] } : {}),
     };
@@ -447,6 +448,14 @@ export function resolveWithContext(
     return { mode: "standalone", interpretation };
   }
   if (ambiguousLeft.length) return { mode: "standalone", interpretation };
+  // Qualificador negado sem consulta própria ("e amanhã sem os confirmados?") vale como exclusão na
+  // consulta herdada (P2 do Codex na #1406).
+  caps = caps.map((c) => {
+    const excludedNow = interpretation.negatedQualifiers.filter((q) => q.candidates.includes(c.id)).flatMap((q) => qualifierIndicators(q.phrase, c.id));
+    if (!excludedNow.length) return c;
+    const excludedIndicators = [...new Set([...c.excludedIndicators, ...excludedNow])];
+    return { ...c, excludedIndicators, indicators: c.indicators.filter((i) => !excludedIndicators.includes(i)) };
+  });
   return { mode, interpretation: { ...interpretation, capabilities: caps, ambiguous: [], vague: false } };
 }
 
