@@ -873,7 +873,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
         await c.pexpire(k.list, ttl)
       })
     } else {
-      const list = this.labMemory.get(k.list) ?? []
+      const list = (this.labMemory.get(k.list) as string[] | undefined) ?? []
       list.unshift(id)
       for (const old of list.splice(max)) this.labMemory.delete(k.record(old))
       this.labMemory.set(k.list, list)
