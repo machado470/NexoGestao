@@ -17,7 +17,7 @@ import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import { capabilitiesForRole } from "../luma/native/capabilities";
 import type { LumaEntitlements } from "../luma/native/commercial";
 import { readLumaNativeConfig } from "../luma/native/config";
-import { askLumaNative, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
+import { askLumaNative, lumaGuardian, lumaInFlight, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
 import type { LumaNativeUsage } from "../luma/native/usage";
 import { normalizeLumaRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
@@ -221,3 +221,30 @@ export const lumaRouter = createLumaRouter({
   // Registro de uso e custo, sem o texto da pergunta nem da resposta.
   log: (event) => logger.info("luma.ask", event),
 });
+
+/**
+ * L1-D1.1 — resumo periódico de recursos da Luma neste processo (`luma.resources`), no mesmo log
+ * estruturado. Só contadores agregados e pressão do processo: sem empresa, usuário ou texto. Sai a
+ * cada minuto, e só quando houve atividade ou algo fora do normal (disjuntor, leituras pendentes).
+ */
+export const LUMA_RESOURCES_INTERVAL_MS = 60_000;
+if (process.env.NODE_ENV !== "test") {
+  const timer = setInterval(() => {
+    if (!readLumaNativeConfig().enabled) return;
+    const snap = lumaGuardian.drain(lumaInFlight());
+    const quiet = !Object.keys(snap.counters).length && snap.inFlight === 0 && snap.pendingReads === 0 && snap.breaker === "closed";
+    if (quiet) return;
+    logger.info("luma.resources", {
+      event: "luma.resources",
+      inFlight: snap.inFlight,
+      pendingReads: snap.pendingReads,
+      heapRatio: Math.round(snap.heapRatio * 1000) / 1000,
+      eventLoopP99Ms: Math.round(snap.eventLoopP99Ms * 10) / 10,
+      breaker: snap.breaker,
+      disabledCapabilities: snap.disabledCapabilities,
+      counters: snap.counters,
+    });
+  }, LUMA_RESOURCES_INTERVAL_MS);
+  timer.unref?.();
+}
+

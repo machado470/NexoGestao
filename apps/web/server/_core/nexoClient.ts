@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import cookie from "cookie";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
+import { scopedAbortSignal } from "./abortScope";
 
 const NEXO_API_URL = resolveNexoApiUrl();
 const NEXO_TOKEN_COOKIE = "nexo_token";
@@ -219,7 +220,8 @@ async function requestNexo<T>(
       : 12000;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort("timeout"), timeoutMs);
-  const upstreamSignal = init?.signal;
+  // L1-D1.1: sem sinal próprio, vale o do escopo (ex.: prazo da pergunta da Luma).
+  const upstreamSignal = init?.signal ?? scopedAbortSignal();
 
   if (upstreamSignal) {
     if (upstreamSignal.aborted) {

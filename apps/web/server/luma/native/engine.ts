@@ -34,6 +34,8 @@ import {
   type LumaContextTurn,
 } from "./context";
 import type { LumaNativeUsage } from "./usage";
+import { LumaGuardian, readLumaGuardianConfig, type LumaAdmissionRefusal } from "./guardian";
+import { runWithAbortSignal } from "../../_core/abortScope";
 import type { LumaIndicatorId } from "./types";
 
 export type LumaNativeConfig = {
@@ -61,6 +63,13 @@ export type LumaNativeLogEvent = {
   readsReserved: number;
   readsUsed: number;
   corrections: number;
+  /** L1-D1.1: recusa na admissão (pressão do processo ou disjuntor) e estado do disjuntor. */
+  admission?: LumaAdmissionRefusal;
+  breaker?: "closed" | "open" | "half_open";
+  /** L1-D1.1: leituras evitadas por reaproveitamento dentro da pergunta. */
+  readsDeduplicated?: number;
+  /** L1-D1.1: capacidades desligadas em emergência que a pergunta pediu. */
+  disabled?: string[];
   /** L1-D1: como a pergunta usou a conversa (sem conteúdo). */
   context?: LumaContextResolution["mode"] | "none";
   /** L1-D1: turnos lembrados antes da pergunta. */
@@ -85,6 +94,8 @@ export type LumaNativeTrace = {
 };
 
 export type LumaNativeDeps = {
+  /** L1-D1.1: guardião de recursos (padrão: o do processo). */
+  guardian?: LumaGuardian;
   config: LumaNativeConfig;
   reader: LumaReader;
   usage: LumaNativeUsage;
@@ -105,6 +116,8 @@ export const LUMA_MESSAGES = {
   busyOrganization: "Muitas perguntas à Luma ao mesmo tempo na empresa. Tente de novo em alguns segundos.",
   readsLimit: "A empresa chegou ao limite diário de consultas da Luma.",
   unavailable: "A Luma está indisponível no momento. Tente novamente em alguns instantes.",
+  /** L1-D1.1: o sistema está ocupado; a operação principal tem prioridade. */
+  saturated: "A Luma pausou por alguns instantes para não atrasar o sistema. Tente novamente em seguida.",
   unverified: "Não consegui montar uma resposta conferida. Estes são os números da fonte:",
 } as const;
 
@@ -117,20 +130,28 @@ export function readsFor(steps: readonly LumaPlanStep[]): number {
 }
 
 /** Leitor com memória por pergunta: "painel" lido uma vez serve resumo, ordens e recebimentos. */
-export function memoizedReader(reader: LumaReader): { reader: LumaReader; used: () => number } {
+export function memoizedReader(
+  reader: LumaReader,
+  track: <T>(read: Promise<T>) => Promise<T> = (read) => read,
+): { reader: LumaReader; used: () => number; hits: () => number } {
   const cache = new Map<string, Promise<unknown>>();
   let used = 0;
+  let hits = 0;
   const once = <T>(key: string, run: () => Promise<T>): Promise<T> => {
     let hit = cache.get(key) as Promise<T> | undefined;
     if (!hit) {
       used += 1;
-      hit = run();
+      // L1-D1.1: a leitura é acompanhada até terminar de fato (o guardião conta as órfãs).
+      hit = track(run());
       cache.set(key, hit);
+    } else {
+      hits += 1;
     }
     return hit;
   };
   return {
     used: () => used,
+    hits: () => hits,
     reader: {
       dashboardKpis: () => once("kpis", () => reader.dashboardKpis()),
       dashboardAlerts: () => once("alerts", () => reader.dashboardAlerts()),
@@ -177,6 +198,8 @@ function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
 export const LUMA_FINISH_GRACE_MS = 1_000;
 
 let inFlight = 0;
+/** Guardião do processo (L1-D1.1): admissão, disjuntor, leituras órfãs, capacidades desligadas. */
+export const lumaGuardian = new LumaGuardian(readLumaGuardianConfig);
 /** Só para testes: perguntas em andamento neste processo. */
 export const lumaInFlight = () => inFlight;
 
@@ -193,6 +216,13 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
   let failures: LumaNativeLogEvent["failures"] = [];
   let corrections = 0;
   let commercial: LumaNativeLogEvent["commercial"];
+  const guardian = deps.guardian ?? lumaGuardian;
+  let admission: LumaAdmissionRefusal | undefined;
+  let readsDeduplicated = 0;
+  let disabledAsked: string[] = [];
+  /** Pergunta admitida: o disjuntor recebe exatamente um resultado. */
+  let admitted: { probe: boolean } | null = null;
+  let infraFailure = false;
 
   const finish = (answer: LumaAnswer) => {
     const cpu = process.cpuUsage(cpuStart);
@@ -217,6 +247,10 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       corrections,
       context: trace.contextMode,
       contextTurns,
+      ...(admission ? { admission } : {}),
+      breaker: guardian.breakerState(),
+      ...(readsDeduplicated ? { readsDeduplicated } : {}),
+      ...(disabledAsked.length ? { disabled: disabledAsked } : {}),
       interpretMs: trace.interpretMs,
       cpuMicros: trace.cpuMicros,
       latencyMs: Date.now() - started,
@@ -227,8 +261,17 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
   if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [] });
   if (!capabilitiesForRole(deps.role).length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
   if (inFlight >= deps.config.maxInFlightPerProcess) return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+  // L1-D1.1: admissão antes de qualquer consumo (livro de uso, leituras). A operação principal vem antes.
+  const gate = guardian.admit();
+  if (!gate.ok) {
+    admission = gate.reason;
+    return finish({ status: "unavailable", text: gate.reason === "breaker_open" ? LUMA_MESSAGES.unavailable : LUMA_MESSAGES.saturated, sources: [] });
+  }
+  admitted = { probe: gate.probe };
 
   inFlight += 1;
+  // Corta as leituras ainda em andamento quando a pergunta termina (inclusive por prazo).
+  const abort = new AbortController();
   let questionId: string | null = null;
   let storedContext: string | null | undefined;
   /** Contexto a guardar no fim (undefined = não mexe). */
@@ -251,6 +294,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       storedContext = begun.context;
     } catch {
       // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados.
+      infraFailure = true;
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     }
 
@@ -302,31 +346,40 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     // na #1406). Até lá, limite, falha ou bloqueio mantêm o contexto como estava.
     remember(null);
 
+    // L1-D1.1: capacidades desligadas em emergência não leem nem reservam leituras.
+    const enabledSteps = plan.steps.filter((st) => !guardian.isDisabled(st.capability.id));
+    disabledAsked = plan.steps.filter((st) => guardian.isDisabled(st.capability.id)).map((st) => st.capability.id);
+    if (disabledAsked.length) guardian.note("capability.disabled", disabledAsked.length);
+
     // Leituras reservadas antes de ler (pior caso).
-    const needed = readsFor(plan.steps);
+    const needed = enabledSteps.length ? readsFor(enabledSteps) : 0;
     try {
-      const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
-      if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
+      if (needed > 0) {
+        const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
+        if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
+      }
       trace.readsReserved = needed;
     } catch {
+      infraFailure = true;
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
     }
 
-    const memo = memoizedReader(deps.reader);
-    const needsEntitlements = plan.steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
-    const [entitlements, timeZone] = await Promise.all([
+    const memo = memoizedReader(deps.reader, (read) => guardian.track(read));
+    const needsEntitlements = enabledSteps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+    const [entitlements, timeZone] = await runWithAbortSignal(abort.signal, () => Promise.all([
       needsEntitlements
         ? withDeadline(deps.entitlements(), deadline).then((e) => e, () => "error" as const)
         : Promise.resolve("not_needed" as const),
-      plan.steps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
+      enabledSteps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
         ? withDeadline(memo.reader.organizationTimeZone(), deadline).then((tz) => (isValidTimeZone(tz) ? tz : null), () => null)
         : Promise.resolve(null),
-    ]);
+    ]));
     if (needsEntitlements) trace.readsUsed += 1;
     const view = commercialView(entitlements);
 
-    const results: LumaStepResult[] = await Promise.all(
+    const results: LumaStepResult[] = await runWithAbortSignal(abort.signal, () => Promise.all(
       plan.steps.map(async (step): Promise<LumaStepResult> => {
+        if (guardian.isDisabled(step.capability.id)) return { step, status: "indisponivel" };
         // Capacidade inteira fora do plano (ou direitos ilegíveis): não lê.
         const decision = view.decide(step.capability.module);
         if (decision === "deny") return { step, status: "modulo_nao_contratado" };
@@ -349,8 +402,13 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         }
         return { step, status: "ok", facts, notes: outcome.notes, withheld };
       }),
-    );
+    ));
     trace.readsUsed += memo.used();
+    readsDeduplicated = memo.hits();
+    guardian.note("reads.deduplicated", readsDeduplicated);
+    // Todas as consultas tentadas falharam por indisponibilidade: conta para o disjuntor.
+    const attempted = results.filter((r) => !guardian.isDisabled(r.step.capability.id) && r.status !== "modulo_nao_contratado");
+    if (attempted.length && attempted.every((r) => r.status === "indisponivel")) infraFailure = true;
     commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
 
@@ -378,6 +436,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     return finish({ status: "answered", text: `${prefix}${composition.body}${notesText}`, sources: sourcesFor(cited) });
   } finally {
     inFlight -= 1;
+    abort.abort("luma_done");
+    if (admitted) guardian.settle(infraFailure ? "infra_failure" : "ok", admitted.probe);
     if (questionId) {
       // Encerrar a pergunta não pode estourar o prazo (P2 do Codex na #1405): espera no máximo o que
       // resta do prazo (até 1 s). Se não der tempo, o encerramento segue em segundo plano e, se falhar,
