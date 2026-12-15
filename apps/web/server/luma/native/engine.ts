@@ -133,16 +133,24 @@ export function readsFor(steps: readonly LumaPlanStep[]): number {
 export function memoizedReader(
   reader: LumaReader,
   track: <T>(read: Promise<T>) => Promise<T> = (read) => read,
-): { reader: LumaReader; used: () => number; hits: () => number } {
+): { reader: LumaReader; used: () => number; hits: () => number; errorCodes: () => string[] } {
   const cache = new Map<string, Promise<unknown>>();
   let used = 0;
   let hits = 0;
+  const errors: string[] = [];
   const once = <T>(key: string, run: () => Promise<T>): Promise<T> => {
     let hit = cache.get(key) as Promise<T> | undefined;
     if (!hit) {
       used += 1;
       // L1-D1.1: a leitura é acompanhada até terminar de fato (o guardião conta as órfãs).
-      hit = track(run());
+      hit = track(
+        run().catch((error: unknown) => {
+          // Só o código (ex.: TOO_MANY_REQUESTS), para o disjuntor separar limite do usuário de pane.
+          const code = (error as { code?: unknown })?.code;
+          errors.push(typeof code === "string" ? code : "error");
+          throw error;
+        }),
+      );
       cache.set(key, hit);
     } else {
       hits += 1;
@@ -152,6 +160,7 @@ export function memoizedReader(
   return {
     used: () => used,
     hits: () => hits,
+    errorCodes: () => [...errors],
     reader: {
       dashboardKpis: () => once("kpis", () => reader.dashboardKpis()),
       dashboardAlerts: () => once("alerts", () => reader.dashboardAlerts()),
@@ -410,7 +419,10 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     guardian.note("reads.deduplicated", readsDeduplicated);
     // Todas as consultas tentadas falharam por indisponibilidade: conta para o disjuntor.
     const attempted = results.filter((r) => !guardian.isDisabled(r.step.capability.id) && r.status !== "modulo_nao_contratado");
-    if (attempted.length && attempted.every((r) => r.status === "indisponivel")) infraFailure = true;
+    // Recusas da própria pessoa (limite de requisições, permissão) não são pane da infraestrutura.
+    const personal = new Set(["TOO_MANY_REQUESTS", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "BAD_REQUEST"]);
+    const infraErrors = memo.errorCodes().filter((code) => !personal.has(code));
+    if (attempted.length && attempted.every((r) => r.status === "indisponivel") && (infraErrors.length || !memo.errorCodes().length)) infraFailure = true;
     commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
 

@@ -178,3 +178,21 @@ describe("Luma L1-D1.1: eficiência e liberação", () => {
     expect(g.snapshot(0).pendingReads).toBe(0);
   });
 });
+
+describe("Luma L1-D1.1: o disjuntor separa limite da pessoa de pane", () => {
+  it("leituras recusadas por limite de requisições (429) não abrem o disjuntor", async () => {
+    const { g } = guardian();
+    const base = evalReaderFor("ADMIN");
+    const throttled: LumaReader = { ...base, appointmentsTotal: async () => { throw Object.assign(new Error("limite"), { code: "TOO_MANY_REQUESTS" }); } };
+    for (let n = 0; n < 5; n += 1) await ask("agenda de hoje", g, { reader: throttled });
+    expect(g.breakerState()).toBe("closed");
+  });
+
+  it("leituras com pane (API fora) abrem o disjuntor", async () => {
+    const { g } = guardian();
+    const base = evalReaderFor("ADMIN");
+    const down: LumaReader = { ...base, appointmentsTotal: async () => { throw Object.assign(new Error("fora"), { code: "INTERNAL_SERVER_ERROR" }); } };
+    for (let n = 0; n < 3; n += 1) await ask("agenda de hoje", g, { reader: down });
+    expect(g.breakerState()).toBe("open");
+  });
+});
