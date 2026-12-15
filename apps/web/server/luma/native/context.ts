@@ -163,14 +163,17 @@ export function turnFromPlan(plan: LumaPlan, interpretation: LumaInterpretation,
     return q ? { k: "clarify", c: [], i: [], p: [], t: now, q } : null;
   }
   if (plan.kind === "answer" || plan.kind === "explain") {
+    // §15.9: comparação lê a mesma consulta em dois períodos; o contexto guarda uma entrada por
+    // consulta (o primeiro período), senão a leitura do contexto o rejeitaria (P2 do Codex na #1408).
+    const steps = plan.steps.filter((st, i) => plan.steps.findIndex((o) => o.capability.id === st.capability.id) === i);
     return {
       k: plan.kind,
-      c: plan.steps.map((s) => s.capability.id),
+      c: steps.map((s) => s.capability.id),
       // Seleção efetiva: com exclusões ("sem as concluídas"), lembra o que sobrou (P2 do Codex na #1406).
-      i: [...new Set(plan.steps.flatMap((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))))],
+      i: [...new Set(steps.flatMap((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))))],
       // Por consulta: "resumo e ordens abertas" não restringe o resumo às abertas (P2 do Codex na #1406).
-      s: plan.steps.map((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))),
-      p: plan.steps.map((s) => s.period),
+      s: steps.map((s) => (s.indicators.length || !s.excludedIndicators.length ? s.indicators : focusOf(s))),
+      p: steps.map((s) => s.period),
       t: now,
     };
   }

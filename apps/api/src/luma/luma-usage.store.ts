@@ -867,7 +867,7 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     this.assertAvailable()
     if (!isLumaTester(this.testMode, orgId, userId)) return { stored: false }
     const id = randomUUID()
-    const value: LumaLabRecord = { ...record, id, at: now.toISOString(), user: digest(`user:${userId}`).slice(0, 12) }
+    const value: LumaLabRecord = { ...record, id, at: now.toISOString(), user: labOwner(userId) }
     const ttl = this.testMode.labRetentionDays * DAY_MS
     const max = this.testMode.labMaxRecordsPerOrganization
     const k = this.labKeys(orgId)
@@ -876,7 +876,11 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       await this.redis(async () => {
         await c.set(k.record(id), JSON.stringify(value), 'PX', ttl)
         await c.lpush(k.list, id)
+        // O teto vale para os registros, não só para o índice (P2 do Codex na #1408): os ids que
+        // saem da lista têm o registro apagado junto.
+        const evicted = await c.lrange(k.list, max, -1)
         await c.ltrim(k.list, 0, max - 1)
+        if (evicted.length) await c.del(...evicted.map((old) => k.record(old)))
         await c.pexpire(k.list, ttl)
       })
     } else {
@@ -890,7 +894,18 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
     return { stored: true, id }
   }
 
-  async labList(orgId: string, limit = 100, now = new Date()): Promise<LumaLabRecord[]> {
+  /**
+   * Registros da empresa. Com `ownerUserId`, só os dessa pessoa (P1 do Codex na #1408): quem não é
+   * ADMIN não vê respostas de outro papel (por exemplo, valores financeiros de um ADMIN).
+   */
+  async labList(orgId: string, limit = 100, now = new Date(), ownerUserId?: string): Promise<LumaLabRecord[]> {
+    const all = await this.labListAll(orgId, ownerUserId ? this.testMode.labMaxRecordsPerOrganization : limit, now)
+    if (!ownerUserId) return all
+    const owner = labOwner(ownerUserId)
+    return all.filter((r) => r.user === owner).slice(0, Math.max(1, limit))
+  }
+
+  private async labListAll(orgId: string, limit: number, now: Date): Promise<LumaLabRecord[]> {
     this.assertAvailable()
     if (!this.testMode.enabled) return []
     const k = this.labKeys(orgId)
@@ -916,30 +931,33 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Feedback humano (correto, incorreto, incompleto, ambíguo) e classificação do erro. Não muda regra nenhuma. */
-  async labFeedback(orgId: string, userId: string, id: string, feedback: LumaLabFeedbackInput, now = new Date()): Promise<LumaLabRecord | null> {
+  async labFeedback(orgId: string, userId: string, id: string, feedback: LumaLabFeedbackInput, now = new Date(), ownOnly = false): Promise<LumaLabRecord | null> {
     this.assertAvailable()
     if (!this.testMode.enabled || !LAB_ID.test(id)) return null
     const k = this.labKeys(orgId)
-    const fb = { ...feedback, at: now.toISOString(), by: digest(`user:${userId}`).slice(0, 12) }
+    const fb = { ...feedback, at: now.toISOString(), by: labOwner(userId) }
     if (this.client) {
       const c = this.client as unknown as LabRedis
       const raw = await this.redis(() => c.get(k.record(id)))
       if (!raw) return null
-      const record = { ...(JSON.parse(raw) as LumaLabRecord), feedback: fb }
+      const current = JSON.parse(raw) as LumaLabRecord
+      if (ownOnly && current.user !== labOwner(userId)) return null
+      const record = { ...current, feedback: fb }
       await this.redis(() => c.set(k.record(id), JSON.stringify(record), 'KEEPTTL'))
       this.count('lab.feedback')
       return record
     }
     const entry = this.labMemory.get(k.record(id)) as { value: LumaLabRecord; expiresAt: number } | undefined
     if (!entry || entry.expiresAt <= now.getTime()) return null
+    if (ownOnly && entry.value.user !== labOwner(userId)) return null
     entry.value = { ...entry.value, feedback: fb }
     this.count('lab.feedback')
     return entry.value
   }
 
   /** Indicadores do Laboratório: precisão (feedback), cobertura, latência e consumo, por versão do motor. */
-  async labMetrics(orgId: string, now = new Date()) {
-    const records = await this.labList(orgId, this.testMode.labMaxRecordsPerOrganization, now)
+  async labMetrics(orgId: string, now = new Date(), ownerUserId?: string) {
+    const records = await this.labList(orgId, this.testMode.labMaxRecordsPerOrganization, now, ownerUserId)
     return labMetricsOf(records)
   }
 
@@ -1204,7 +1222,11 @@ type LabRedis = {
   pexpire: (k: string, ms: number) => Promise<number>
   lrange: (k: string, a: number, b: number) => Promise<string[]>
   mget: (...k: string[]) => Promise<Array<string | null>>
+  del: (...k: string[]) => Promise<number>
 }
+
+/** Dono de um registro do Laboratório (digest curto; o id do usuário não é guardado). */
+const labOwner = (userId: string) => digest(`user:${userId}`).slice(0, 12)
 
 export const LUMA_LAB_VERDICTS = ['correct', 'incorrect', 'incomplete', 'ambiguous'] as const
 export const LUMA_LAB_ERROR_CLASSES = ['interpretacao', 'periodo', 'indicador', 'permissao', 'fonte', 'resposta', 'esclarecimento', 'fora_escopo', 'desempenho', 'outro'] as const

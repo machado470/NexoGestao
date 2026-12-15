@@ -11,6 +11,7 @@ import { EVAL_NOW, evalReaderFor } from "./eval-harness";
 import { LUMA_GUIDE_TOPICS, guideTopicFor, isHowTo } from "./guide";
 import { interpretQuestion } from "./interpret";
 import { planQuestion } from "./plan";
+import { parseContext, serializeContext, turnFromPlan } from "./context";
 import { readLumaNativeConfig } from "./config";
 import { MemoryLumaNativeUsage } from "./usage";
 
@@ -79,6 +80,14 @@ describe("comparação explícita de períodos", () => {
     expect(answer.status).toBe("answered");
     expect(answer.text).toMatch(/Agenda de hoje:[\s\S]*Agenda de amanhã:/);
     expect(trace.verification).toBe("ok");
+  });
+
+  it("a comparação vira contexto válido (ida e volta), para a pergunta seguinte não perder a referência", () => {
+    const q = "compare a agenda de hoje com amanhã";
+    const turn = turnFromPlan(plan(q), interpretQuestion(q), EVAL_NOW.getTime());
+    expect(turn).toMatchObject({ c: ["agenda"], p: ["hoje"] });
+    const parsed = parseContext(serializeContext({ v: 1, turns: [turn!] }), EVAL_NOW.getTime());
+    expect(parsed?.turns).toHaveLength(1);
   });
 
   it("sem palavra de comparação, dois períodos continuam pedindo esclarecimento (L1-D1 preservado)", () => {

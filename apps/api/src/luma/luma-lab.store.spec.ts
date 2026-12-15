@@ -89,6 +89,18 @@ describe('Luma §15.9 — Laboratório', () => {
     expect(labRegressionCase(failed)).toMatchObject({ source: `laboratorio:${b.id}`, verdict: 'incorrect', errorClass: 'periodo', observed: { plan: 'unsupported_period' } })
   })
 
+  it('quem não é ADMIN só vê, avalia e mede os próprios registros (P1 do Codex na #1408)', async () => {
+    const s = store(testMode({ LUMA_TESTER_USER_IDS: `${TESTER},${OTHER}` }))
+    const mine = await s.labAppend(ORG, TESTER, record({ question: 'do admin', text: 'Recebido: R$ 9.000,00 [f1].' }), NOW)
+    await s.labAppend(ORG, OTHER, record({ question: 'da equipe', role: 'STAFF' }), NOW)
+    expect((await s.labList(ORG, 10, NOW, OTHER)).map((r) => r.question)).toEqual(['da equipe'])
+    expect(JSON.stringify(await s.labList(ORG, 10, NOW, OTHER))).not.toContain('9.000')
+    expect(await s.labFeedback(ORG, OTHER, mine.id!, { verdict: 'correct' }, NOW, true)).toBeNull()
+    expect((await s.labMetrics(ORG, NOW, OTHER)).overall.questions).toBe(1)
+    // ADMIN (sem dono) vê todos.
+    expect((await s.labList(ORG, 10, NOW)).length).toBe(2)
+  })
+
   it('sem modo de teste: nada é listado nem aceita feedback', async () => {
     const s = store(readLumaTestMode({}))
     expect(await s.labList(ORG, 10, NOW)).toEqual([])

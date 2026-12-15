@@ -80,6 +80,9 @@ export class LumaLabController {
   private assertLabReader(orgId: string, userId: string, role: string | undefined) {
     if (!this.store.testMode.enabled) throw new ForbiddenException('Modo de teste desligado')
     if (role !== 'ADMIN' && !isLumaTester(this.store.testMode, orgId, userId)) throw new ForbiddenException('Laboratório só para ADMIN ou testador')
+    // Quem não é ADMIN só vê, avalia e exporta os PRÓPRIOS registros (P1 do Codex na #1408): as
+    // respostas guardadas seguem o papel de quem perguntou (valores financeiros, por exemplo).
+    return role === 'ADMIN' ? undefined : userId
   }
 
   @Post('records/list')
@@ -88,8 +91,8 @@ export class LumaLabController {
   @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
   async list(@Org() orgId: string | null, @User() user: SessionUser & { role?: string }, @Body() body: LumaLabListDto) {
     const { orgId: org, userId } = this.ids(orgId, user)
-    this.assertLabReader(org, userId, user?.role)
-    return { records: await this.store.labList(org, body?.limit ?? 100) }
+    const owner = this.assertLabReader(org, userId, user?.role)
+    return { records: await this.store.labList(org, body?.limit ?? 100, new Date(), owner) }
   }
 
   @Post('records/feedback')
@@ -98,9 +101,9 @@ export class LumaLabController {
   @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
   async feedback(@Org() orgId: string | null, @User() user: SessionUser & { role?: string }, @Body() body: LumaLabFeedbackDto) {
     const { orgId: org, userId } = this.ids(orgId, user)
-    this.assertLabReader(org, userId, user?.role)
+    const owner = this.assertLabReader(org, userId, user?.role)
     if (body.verdict !== 'correct' && !body.errorClass) throw new BadRequestException('Classifique o erro')
-    const record = await this.store.labFeedback(org, userId, body.id, { verdict: body.verdict, errorClass: body.errorClass, note: body.note })
+    const record = await this.store.labFeedback(org, userId, body.id, { verdict: body.verdict, errorClass: body.errorClass, note: body.note }, new Date(), owner !== undefined)
     if (!record) throw new NotFoundException('Registro não encontrado ou vencido')
     return record
   }
@@ -111,8 +114,8 @@ export class LumaLabController {
   @Throttle({ default: { limit: 30, ttl: MINUTE_MS } })
   async metrics(@Org() orgId: string | null, @User() user: SessionUser & { role?: string }) {
     const { orgId: org, userId } = this.ids(orgId, user)
-    this.assertLabReader(org, userId, user?.role)
-    return this.store.labMetrics(org)
+    const owner = this.assertLabReader(org, userId, user?.role)
+    return this.store.labMetrics(org, new Date(), owner)
   }
 
   /** Falha → caso permanente de regressão (JSON para o repositório; nada muda sozinho). */
@@ -122,8 +125,8 @@ export class LumaLabController {
   @Throttle({ default: { limit: 60, ttl: MINUTE_MS } })
   async regressionCase(@Org() orgId: string | null, @User() user: SessionUser & { role?: string }, @Body() body: LumaLabCaseDto) {
     const { orgId: org, userId } = this.ids(orgId, user)
-    this.assertLabReader(org, userId, user?.role)
-    const record = (await this.store.labList(org, 500)).find((r) => r.id === body.id)
+    const owner = this.assertLabReader(org, userId, user?.role)
+    const record = (await this.store.labList(org, 500, new Date(), owner)).find((r) => r.id === body.id)
     if (!record) throw new NotFoundException('Registro não encontrado ou vencido')
     return labRegressionCase(record)
   }

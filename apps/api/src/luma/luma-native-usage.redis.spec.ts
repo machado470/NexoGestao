@@ -1,6 +1,7 @@
 import IORedis from 'ioredis'
 import { ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
+import { readLumaTestMode } from './luma-test-mode'
 import { LUMA_USAGE_REDIS_CLIENT_OPTIONS, LumaUsageStore, LumaUsageUnavailableException, lumaSessionDigest, readLumaUsageConfig } from './luma-usage.store'
 
 /**
@@ -74,6 +75,21 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
   afterAll(async () => {
     admin.disconnect()
     server?.kill('SIGKILL')
+  })
+
+  it('§15.9: Laboratório no Redis — o teto por empresa apaga os registros que saem do índice (P2 do Codex na #1408)', async () => {
+    const tester = '11111111-2222-4333-8444-555555555555'
+    const org = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const client = new IORedis({ host: '127.0.0.1', port, ...LUMA_USAGE_REDIS_CLIENT_OPTIONS })
+    const testMode = readLumaTestMode({ LUMA_TEST_MODE: 'true', NODE_ENV: 'test', LUMA_TESTER_USER_IDS: tester, LUMA_LAB_MAX_RECORDS_PER_ORG: '10' })
+    const store = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test', LUMA_USAGE_STORAGE: 'redis' }), client as any, { connectTimeoutMs: 2_000, testMode })
+    await store.onModuleInit()
+    stores.push(store)
+    const record = { question: 'q', role: 'ADMIN', status: 'answered', text: 't', plan: 'answer', capabilities: ['agenda'], periods: ['hoje'], sources: ['agenda'], context: null, verification: 'ok', readsReserved: 1, readsUsed: 1, latencyMs: 5, interpretMs: 0.1, brain: 'native-1', lexicon: '1.3.0' }
+    for (let n = 0; n < 25; n += 1) await store.labAppend(org, tester, { ...record, question: `q${n}` }, NOW)
+    expect((await store.labList(org, 100, NOW)).map((r) => r.question)).toEqual(Array.from({ length: 10 }, (_, i) => `q${24 - i}`))
+    const recordKeys = (await admin.keys('*')).filter((k) => k.includes('labr'))
+    expect(recordKeys).toHaveLength(10)
   })
 
   it('uma pergunta por usuário de cada vez entre réplicas; o fim em outra réplica libera; limite diário compartilhado', async () => {
