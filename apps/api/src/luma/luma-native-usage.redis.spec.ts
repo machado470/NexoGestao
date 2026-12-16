@@ -90,6 +90,14 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     expect((await store.labList(org, 100, NOW)).map((r) => r.question)).toEqual(Array.from({ length: 10 }, (_, i) => `q${24 - i}`))
     const recordKeys = (await admin.keys('*')).filter((k) => k.includes('labr'))
     expect(recordKeys).toHaveLength(10)
+    // Feedback mantém a validade e não recria registro que sumiu (SET XX KEEPTTL).
+    const [newest] = await store.labList(org, 1, NOW)
+    await expect(store.labFeedback(org, tester, newest.id, { verdict: 'correct' }, NOW)).resolves.toMatchObject({ feedback: { verdict: 'correct' } })
+    const key = recordKeys.find((k) => k.endsWith(newest.id))!
+    expect(await admin.pttl(key)).toBeGreaterThan(0)
+    await admin.del(key)
+    await expect(store.labFeedback(org, tester, newest.id, { verdict: 'incorrect', errorClass: 'outro' }, NOW)).resolves.toBeNull()
+    expect(await admin.exists(key)).toBe(0)
   })
 
   it('uma pergunta por usuário de cada vez entre réplicas; o fim em outra réplica libera; limite diário compartilhado', async () => {

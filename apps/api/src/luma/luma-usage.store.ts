@@ -943,7 +943,10 @@ export class LumaUsageStore implements OnModuleInit, OnModuleDestroy {
       const current = JSON.parse(raw) as LumaLabRecord
       if (ownOnly && current.user !== labOwner(userId)) return null
       const record = { ...current, feedback: fb }
-      await this.redis(() => c.set(k.record(id), JSON.stringify(record), 'KEEPTTL'))
+      // XX: só atualiza se o registro ainda existe — expirado ou evictado entre o GET e o SET não é
+      // recriado sem validade (P2 do Codex na #1408).
+      const updated = await this.redis(() => c.set(k.record(id), JSON.stringify(record), 'XX', 'KEEPTTL'))
+      if (updated !== 'OK') return null
       this.count('lab.feedback')
       return record
     }
