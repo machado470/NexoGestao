@@ -18,9 +18,9 @@ describe("Premium inventory presentation", () => {
   it("keeps the product window mounted while the list refetches in the background", () => {
     expect(inventory).toContain("const detailProduct = catalogItems.find(item => item.id === detailId);");
   });
-  it("shows the balance before and after a movement and never lets an exit use reserved units", () => {
+  it("shows the balance before and after a movement, from the freshest read, and leaves the decision to the API", () => {
     expect(inventory).toContain("stockPreview({ onHand: movementProduct.onHand, reserved: movementProduct.reservedQuantity");
-    expect(inventory).toContain("count > target.onHand - target.reservedQuantity");
+    expect(inventory).toContain("products.data?.items.find(p => p.id === selectedProduct.id) ?? selectedProduct");
     expect(inventory).toContain("<OrderPicker");
     expect(inventory).not.toContain("Identificador da O.S.");
   });

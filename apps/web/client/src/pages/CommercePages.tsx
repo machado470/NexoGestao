@@ -523,8 +523,6 @@ export function InventoryPage() {
       const target = movementOptions.find(p => p.id === v.product);
       const material = target?.rawMaterialUnit;
       const count = material ? materialQuantity(v.quantity, 1) : integer(v.quantity, 1);
-      if (target && v.direction === "OUT" && count > target.onHand - target.reservedQuantity)
-        throw new Error("A saída é maior que o saldo disponível. Unidades reservadas não podem ser usadas.");
       return {
         productId: v.product,
         direction: v.direction as "IN" | "OUT",
@@ -555,7 +553,8 @@ export function InventoryPage() {
     });
   };
   const movementOptions = [
-    ...(selectedProduct ? [selectedProduct] : []),
+    // O saldo mais recente da lista vale mais que o do momento em que a janela abriu.
+    ...(selectedProduct ? [products.data?.items.find(p => p.id === selectedProduct.id) ?? selectedProduct] : []),
     ...(products.data?.items ?? []).filter(p => p.kind !== "PARENT" && p.kind !== "KIT" && p.id !== selectedProduct?.id),
   ];
   const movementProduct = movementOptions.find(p => p.id === moveForm.values.product);
@@ -1194,7 +1193,7 @@ export function InventoryPage() {
         {movementPreview ? (
           <p role="status" className={cn("rounded-xl border border-[var(--border-subtle)] p-3 text-sm", movementPreview.exceeds && "border-[var(--danger)] text-[var(--danger)]")}>
             Saldo físico agora: <strong>{showStock(movementProduct!.onHand)}</strong> ({showStock(movementPreview.available)} sem reserva).{" "}
-            {movementPreview.exceeds ? "A saída passa do saldo sem reserva." : movementPreview.after !== null ? <>Depois: <strong>{showStock(movementPreview.after)}</strong>.</> : null}
+            {movementPreview.exceeds ? "A saída passa do saldo sem reserva e deve ser recusada." : movementPreview.after !== null ? <>Depois: <strong>{showStock(movementPreview.after)}</strong>.</> : null}
           </p>
         ) : null}
         {moveForm.open ? <OrderPicker value={moveForm.values.order} onChange={id => moveForm.edit("order", id)} /> : null}
