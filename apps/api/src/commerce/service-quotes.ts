@@ -285,7 +285,8 @@ export class ServiceQuotesService {
     if (stage !== undefined && !Object.prototype.hasOwnProperty.call(quoteStages, stage))
       throw new BadRequestException("Etapa inválida");
     const where = { orgId, ...(stage ? quoteStages[stage as QuoteStage] : {}) };
-    const [items, total, byStatus, converted] = await this.db.$transaction([
+    const stageTotal = (key: QuoteStage) => this.db.serviceQuote.count({ where: { orgId, ...quoteStages[key] } });
+    const [items, total, DRAFT, SHARED, ACCEPTED, REJECTED, CONVERTED] = await this.db.$transaction([
       this.db.serviceQuote.findMany({
         where,
         include: {orderConversion:{select:conversionFields}},
@@ -294,19 +295,14 @@ export class ServiceQuotesService {
         take: 10,
       }),
       this.db.serviceQuote.count({ where }),
-      this.db.serviceQuote.groupBy({ by: ["status"], where: { orgId, orderConversion: { is: null } }, orderBy: { status: "asc" }, _count: { _all: true } }),
-      this.db.serviceQuote.count({ where: { orgId, ...quoteStages.CONVERTED } }),
+      stageTotal("DRAFT"),
+      stageTotal("SHARED"),
+      stageTotal("ACCEPTED"),
+      stageTotal("REJECTED"),
+      stageTotal("CONVERTED"),
     ]);
-    const statusTotal = (status: string) =>
-      (byStatus.find((row) => row.status === status)?._count as { _all?: number } | undefined)?._all ?? 0;
     return {
-      stages: {
-        DRAFT: statusTotal("DRAFT"),
-        SHARED: statusTotal("SHARED"),
-        ACCEPTED: statusTotal("ACCEPTED"),
-        REJECTED: statusTotal("REJECTED"),
-        CONVERTED: converted,
-      },
+      stages: { DRAFT, SHARED, ACCEPTED, REJECTED, CONVERTED },
       items: items.map(publicQuote),
       total,
       page,

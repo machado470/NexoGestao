@@ -141,7 +141,7 @@ export default function TimelinePage() {
   const isScoped = customerId !== null || serviceOrderId !== null;
   const scopeLabel = serviceOrderId !== null ? "Histórico da O.S." : "Histórico do cliente";
   const scopeId = serviceOrderId ?? customerId;
-  // Eventos registrados por uma pessoa da equipe. O nome vem da mesma lista usada em Responsáveis.
+  // Eventos ligados a uma pessoa da equipe: o que ela fez e o que o sistema registrou sobre ela. O nome vem da mesma lista usada em Responsáveis.
   const personId = isScoped ? null : personIdFromRoute(params);
   const peopleQuery = trpc.people.assignees.useQuery(undefined, { enabled: isAuthenticated && personId !== null, ...transientReadOptions });
   const personName = personId ? peopleQuery.data?.find(person => person.id === personId)?.name ?? null : null;
@@ -275,7 +275,7 @@ export default function TimelinePage() {
       ) : null}
       {personId ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 break-words text-sm font-medium" role="status">Eventos registrados por {personName ?? "uma pessoa da equipe"}</p>
+          <p className="min-w-0 break-words text-sm font-medium" role="status">Histórico ligado a {personName ?? "uma pessoa da equipe"}</p>
           <Button variant="outline" className="min-h-11" onClick={() => { clearFilters(); navigate("/timeline"); }}>Ver Timeline geral</Button>
         </div>
       ) : null}

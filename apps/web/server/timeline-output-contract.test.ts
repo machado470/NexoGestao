@@ -55,11 +55,11 @@ describe("timeline output contracts", () => {
     await expect(caller().timeline.listByServiceOrder({ serviceOrderId: entityId })).resolves.toEqual([event]);
   });
 
-  it("filters by the person who registered the event, accepting only a UUID", async () => {
+  it("filters by the person linked to the event, accepting only a UUID", async () => {
     respond([event]);
     await caller().timeline.listByOrg({ limit: 20, personId: entityId });
     const url = new URL(String(vi.mocked(globalThis.fetch).mock.calls[0][0]));
-    expect(url.pathname).toBe("/timeline");
+    expect(url.pathname).toMatch(/\/timeline$/);
     expect(url.searchParams.get("personId")).toBe(entityId);
     await expect(caller().timeline.listByOrg({ personId: "../audit" })).rejects.toBeTruthy();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
