@@ -76,6 +76,18 @@ export function ProductImageField({
     <fieldset className="grid min-w-0 gap-2">
       <legend className="text-sm font-medium">Imagem principal (opcional)</legend>
       {preview ? <img src={preview} alt="Prévia da imagem" referrerPolicy="no-referrer" className="h-24 w-24 rounded-lg object-contain" /> : null}
+      {enabled.isPending ? (
+        <p role="status" className={muted}>Verificando o envio de fotos…</p>
+      ) : enabled.isError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className={muted}>Não foi possível verificar o envio de fotos.</p>
+          <Button type="button" variant="outline" size="sm" disabled={enabled.isFetching} onClick={() => void enabled.refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : enabled.data === false ? (
+        <p className={muted}>O envio de arquivos está indisponível neste ambiente.</p>
+      ) : null}
       {enabled.data ? (
         <>
           <label className="grid min-w-0 gap-1 text-sm">
