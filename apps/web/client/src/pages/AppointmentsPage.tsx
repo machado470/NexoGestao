@@ -151,7 +151,7 @@ export default function AppointmentsPage() {
   // O dia acompanha a troca entre Calendário e Lista (?date=AAAA-MM-DD).
   const routeDay = params.get("date");
   const [dateFilter, setDateFilter] = useState(() => premiumSkin && routeDay && /^\d{4}-\d{2}-\d{2}$/.test(routeDay) && organizationDayRange(routeDay) ? routeDay : "");
-  const [agendaView, setAgendaView] = useState<AgendaView>("day");
+  const [agendaView, setAgendaView] = useState<AgendaView>(() => { const view = params.get("view"); return dateFilter && (view === "week" || view === "month") ? view : "day"; });
   const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
   const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
   // Alertas e Pessoas chegam com o filtro na URL (?status=pending-confirmation, ?personId=).

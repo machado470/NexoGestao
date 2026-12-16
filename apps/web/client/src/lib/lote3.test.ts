@@ -7,6 +7,7 @@ import { monthLabel, shiftMonth } from "./month-nav";
 import { searchDestinations } from "./search-destinations";
 import { normalizeGlobalSearchResults } from "./global-search-results";
 import { serviceDuration } from "./service-duration";
+import { agendaPeriodOf } from "@/components/AgendaViewSwitch";
 import { withChosen } from "@/components/commerce/SearchPicker";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -59,6 +60,13 @@ describe("Conciliação em áreas", () => {
     expect(anchors.length).toBeGreaterThan(3);
     for (const anchor of anchors) expect(ledgerAreaOf(anchor)).not.toBeNull();
     expect(ledgerAreaOf("#toString")).toBeNull();
+  });
+});
+
+describe("Agenda e Calendário", () => {
+  it("a Lista abre no período que o Calendário mostra agora", () => {
+    expect(["timeGridDay", "timeGridWeek", "dayGridMonth"].map(agendaPeriodOf)).toEqual(["day", "week", "month"]);
+    expect(read("../pages/CalendarPage.tsx")).toContain("day={shownDay}");
   });
 });
 

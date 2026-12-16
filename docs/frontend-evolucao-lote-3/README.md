@@ -31,7 +31,7 @@ As imagens desta pasta são os componentes reais com o CSS real, renderizados no
 | Notas fiscais | O.S. por identificador técnico | O.S. e cliente por busca, preenchimento só do que está em branco, lista do que falta e cópia dos dados. Continua dizendo que não emite |
 | Saúde financeira | Só o mês escolhido, sem leitura | Mês anterior e próximo, valores do mês anterior e sinais tirados dos números da tela |
 | Conciliação | Dez seções empilhadas | Resumo, Conferência, Movimentações e Fechamento. Divergência aparece em qualquer área; as âncoras antigas abrem a área certa |
-| Agenda e Calendário | Duas telas sem ligação clara | Alternador Lista / Calendário nas duas, levando o dia |
+| Agenda e Calendário | Duas telas sem ligação clara | Alternador Lista / Calendário nas duas, levando o dia e o período |
 | Clientes | "Próximo agendamento" mostrava o mais antigo; saldo somava o valor cheio | Próximo compromisso futuro e válido. Saldo oficial quando a carteira carregada o informa |
 | Busca universal | Clientes e O.S. | Também cobranças, serviços, produtos, páginas e criação, por tipo. Diz o que não conseguiu consultar |
 | Criar universal | Oito ações em uma lista | Onze, em três grupos: entram Serviço, Pessoa e Despesa |

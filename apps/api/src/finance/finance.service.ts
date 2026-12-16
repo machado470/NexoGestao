@@ -429,7 +429,9 @@ export class FinanceService {
     if (query?.q) {
       const q = String(query.q)
       where.OR = [
-        { id: q },
+        // Parte do identificador da cobrança ou da O.S., como a busca da tela sempre aceitou.
+        { id: { contains: q, mode: 'insensitive' } },
+        { serviceOrderId: { contains: q, mode: 'insensitive' } },
         { serviceOrder: { title: { contains: q, mode: 'insensitive' } } },
         { notes: { contains: q, mode: 'insensitive' } },
         {

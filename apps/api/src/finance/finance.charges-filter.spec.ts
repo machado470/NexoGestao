@@ -12,7 +12,8 @@ describe('Carteira de cobranças: filtros no servidor', () => {
     const { where } = db.charge.findMany.mock.calls[0][0]
     expect(where).toMatchObject({ orgId: 'org', customerId: 'cliente', status: 'OVERDUE' })
     expect(where.OR).toEqual(expect.arrayContaining([
-      { id: 'Pintura' },
+      { id: { contains: 'Pintura', mode: 'insensitive' } },
+      { serviceOrderId: { contains: 'Pintura', mode: 'insensitive' } },
       { serviceOrder: { title: { contains: 'Pintura', mode: 'insensitive' } } },
     ]))
     expect(db.charge.count).toHaveBeenCalledWith({ where })
