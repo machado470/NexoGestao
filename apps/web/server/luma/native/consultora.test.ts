@@ -59,6 +59,17 @@ describe("orientação operacional (telas que já existem)", () => {
     expect(trace.readsUsed).toBe(0);
   });
 
+  it("o botão citado é o da operação pedida; sem botão para ela, só a tela (P2 do Codex na #1408)", async () => {
+    const cancel = await ask("como cancelo um agendamento?");
+    expect(cancel.answer.text).toContain('"Cancelar agendamento"');
+    expect(cancel.answer.text).not.toContain("Novo agendamento");
+    expect((await ask("como remarco um agendamento")).answer.text).toContain('"Editar / Remarcar"');
+    expect((await ask("onde vejo os agendamentos")).answer.text).not.toMatch(/Na tela, use/);
+    const del = await ask("como excluo um cliente?");
+    expect(del.answer.text).toContain("Operação → Clientes");
+    expect(del.answer.text).not.toContain("Novo cliente");
+  });
+
   it("cada tópico aponta rota e botão que existem no código do cliente (a orientação não fica velha)", () => {
     const client = join(__dirname, "../../../client/src");
     const app = readFileSync(join(client, "App.tsx"), "utf8");
@@ -67,7 +78,7 @@ describe("orientação operacional (telas que já existem)", () => {
       expect(app.includes(`path="${topic.route}"`)).toBe(true);
       expect(layout.includes(`"${topic.route}"`)).toBe(true);
       const sources = topic.sources.map((s) => readFileSync(join(client, s), "utf8")).join("\n");
-      for (const action of topic.actions) expect(sources.includes(action)).toBe(true);
+      for (const action of [...topic.actions, ...Object.values(topic.operations ?? {}).flat()]) expect(sources.includes(action)).toBe(true);
     }
   });
 });

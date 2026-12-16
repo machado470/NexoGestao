@@ -7,7 +7,7 @@
  *
  * Avisos (moeda, perfil, período sem fonte, plano) não têm números e ficam fora do corpo verificado.
  */
-import { LUMA_GUIDE_TOPICS, guideText } from "./guide";
+import { LUMA_GUIDE_TOPICS, guideText, type LumaGuideOperation } from "./guide";
 import { formatFactValue, type LumaFact } from "../facts";
 import type { LumaCapability } from "./capabilities";
 import type { OutOfScopeReason } from "./lexicon";
@@ -107,7 +107,7 @@ export function nonDataText(plan: LumaPlan, ambiguous: Array<{ phrase: string; c
   switch (plan.kind) {
     case "guide": {
       const topic = LUMA_GUIDE_TOPICS.find((t) => t.id === plan.guide);
-      return topic ? guideText(topic) : `Ainda não sei orientar sobre isso. ${offerText(plan)}`;
+      return topic ? guideText(topic, plan.guideOperation as LumaGuideOperation | undefined) : `Ainda não sei orientar sobre isso. ${offerText(plan)}`;
     }
     case "greeting":
       return `Olá! Sou a Luma. ${offerText(plan)} O que você quer saber?`;

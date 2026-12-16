@@ -28,7 +28,7 @@ import {
 import { findTemporal, type TemporalMatch } from "./temporal";
 import { LUMA_CAPABILITY_BY_ID } from "./capabilities";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
-import { guideTopicFor, isHowTo, type LumaGuideTopicId } from "./guide";
+import { guideOperationFor, guideTopicFor, isHowTo, type LumaGuideOperation, type LumaGuideTopicId } from "./guide";
 
 /** Radical simples do português: plural e algumas terminações, para "clientes" = "cliente". */
 export function stem(word: string): string {
@@ -129,6 +129,7 @@ export type LumaInterpretation = {
   negatedQualifiers: Array<{ phrase: string; candidates: LumaCapabilityId[] }>;
   /** §15.9: pedido de orientação ("como cadastro um cliente?") e o tópico da tela que já existe. */
   guideTopic: LumaGuideTopicId | null;
+  guideOperation: LumaGuideOperation | null;
   /** §15.9: comparação explícita entre períodos ("compare", "versus", "em relação a"). */
   compare: boolean;
 };
@@ -402,6 +403,7 @@ export function interpretQuestion(question: string): LumaInterpretation {
     periodsExcluded: [...new Set(excludedPeriods)],
     negatedQualifiers,
     guideTopic: isHowTo(question) ? (guideTopicFor(question)?.id ?? null) : null,
+    guideOperation: isHowTo(question) ? guideOperationFor(question) : null,
     compare: COMPARE.test(foldText(question)),
   };
 }

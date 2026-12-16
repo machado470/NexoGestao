@@ -8,7 +8,7 @@
  * - no máximo `LUMA_MAX_CAPABILITIES_PER_QUESTION` capacidades;
  * - fora do escopo, saudação, ajuda e perguntas vagas não leem dados.
  */
-import type { LumaGuideTopicId } from "./guide";
+import type { LumaGuideOperation, LumaGuideTopicId } from "./guide";
 import type { LumaRole } from "../tools";
 import { LUMA_CAPABILITY_BY_ID, capabilitiesForRole, type LumaCapability } from "./capabilities";
 import type { LumaInterpretation } from "./interpret";
@@ -47,6 +47,8 @@ export type LumaPlan = {
   unsupportedFilters: Array<{ capability: LumaCapability; filters: string[] }>;
   /** §15.9: tópico de orientação (plano `guide`). */
   guide?: LumaGuideTopicId;
+  /** §15.9: operação pedida na orientação (criar, editar, cancelar, ver). */
+  guideOperation?: LumaGuideOperation;
   /** §15.9: a mesma consulta em dois períodos, por comparação explícita. */
   compared?: boolean;
 };
@@ -75,7 +77,7 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
   // §15.9: orientação sobre uma tela que já existe ("como cadastro um cliente?"). Assunto interno ou
   // de outra empresa continua fora do escopo.
   if (interpretation.guideTopic && (!interpretation.outOfScope || interpretation.outOfScope === "action")) {
-    return { ...base, kind: "guide", guide: interpretation.guideTopic };
+    return { ...base, kind: "guide", guide: interpretation.guideTopic, guideOperation: interpretation.guideOperation ?? "criar" };
   }
   if (interpretation.outOfScope) return { ...base, kind: "out_of_scope", outOfScope: interpretation.outOfScope };
   if (interpretation.greeting) return { ...base, kind: "greeting" };

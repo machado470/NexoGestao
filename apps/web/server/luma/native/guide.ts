@@ -17,8 +17,10 @@ export type LumaGuideTopic = {
   /** Caminho no menu lateral (`components/MainLayout.tsx`). */
   menu: string;
   route: string;
-  /** Rótulos de botão que existem na tela (fonte: arquivos citados). Vazio: só a tela. */
+  /** Rótulos de botão de CRIAÇÃO que existem na tela (fonte: arquivos citados). Vazio: só a tela. */
   actions: readonly string[];
+  /** Rótulos de outras operações que existem na tela (editar, cancelar). Sem rótulo: só a tela. */
+  operations?: Partial<Record<"editar" | "cancelar", readonly string[]>>;
   /** Arquivos do cliente onde os rótulos estão (verificados no teste). */
   sources: readonly string[];
 };
@@ -38,6 +40,7 @@ export const LUMA_GUIDE_TOPICS: readonly LumaGuideTopic[] = [
     menu: "Operação → Agendamentos",
     route: "/appointments",
     actions: ["Novo agendamento"],
+    operations: { editar: ["Editar / Remarcar"], cancelar: ["Cancelar agendamento"] },
     sources: ["pages/AppointmentsPage.tsx"],
   },
   {
@@ -117,8 +120,24 @@ export function guideTopicFor(question: string): LumaGuideTopic | null {
   return best?.topic ?? null;
 }
 
-export function guideText(topic: LumaGuideTopic): string {
-  const action = topic.actions.length ? ` Na tela, use ${topic.actions.map((a) => `"${a}"`).join(" ou ")}.` : "";
+export type LumaGuideOperation = "criar" | "editar" | "cancelar" | "ver";
+
+/**
+ * Operação pedida (P2 do Codex na #1408): "como cancelo um agendamento?" não pode receber o botão de
+ * criação. Ordem importa: "agendamento" contém "agend", então cancelar/editar/ver vêm antes de criar.
+ */
+export function guideOperationFor(question: string): LumaGuideOperation {
+  const f = foldText(question);
+  if (/\b(cancel\w*|exclu\w*|apag\w*|remov\w*|delet\w*|desmarc\w*)\b/.test(f)) return "cancelar";
+  if (/\b(edit\w*|alter\w*|mud\w*|remarc\w*|atualiz\w*|corrig\w*|reagend\w*)\b/.test(f)) return "editar";
+  if (/\b(vejo|ver|fica|ficam|encontr\w*|ach\w*|consult\w*|funciona|acompanh\w*)\b/.test(f)) return "ver";
+  return "criar";
+}
+
+export function guideText(topic: LumaGuideTopic, operation: LumaGuideOperation = "criar"): string {
+  // Só cita botão que existe para a operação pedida; sem ele, aponta só a tela (não inventa caminho).
+  const labels = operation === "criar" ? topic.actions : operation === "ver" ? [] : topic.operations?.[operation] ?? [];
+  const action = labels.length ? ` Na tela, use ${labels.map((a) => `"${a}"`).join(" ou ")}.` : "";
   return [
     `Isso é feito na tela ${topic.menu} (${topic.route}).${action}`,
     "Eu não faço essa ação por você: só consulto dados. Se a opção não aparecer no seu menu, o seu perfil ou o seu plano não dá acesso a ela.",
