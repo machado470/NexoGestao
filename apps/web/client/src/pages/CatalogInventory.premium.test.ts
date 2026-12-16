@@ -25,8 +25,8 @@ describe("Catalog and inventory Premium V1", () => {
     expect(catalog).toContain('context: "Nesta página"');
     expect(catalog).toContain('list.isError ? "Indisponível"');
     expect(inventory).toContain("Total do resultado filtrado");
-    expect(inventory).toContain('note: "Nesta página"');
-    expect(inventory).toContain('products.isError ? "Indisponível"');
+    expect(inventory).toContain('note: "Catálogo inteiro"');
+    expect(inventory).toContain('(own ? products.isError : radar.isError) return "Indisponível"');
   });
 
   it("keeps the selected item explicit and opens its official details", () => {

@@ -28,6 +28,11 @@ describe("Atividade: pendências", () => {
     const labels = Object.fromEntries(buildActivityGroups(source, "ADMIN").map(group => [group.key, group.countLabel]));
     expect(labels).toEqual({ OVERDUE_CHARGE: "10+", OVERDUE_SERVICE_ORDER: "1", FAILED_MESSAGE: null, CUSTOMER_AWAITING_RESPONSE: null, UNCONFIRMED_APPOINTMENT: null });
   });
+  it("com os totais da API, conta tudo e mostra até o tipo que não coube na amostra", () => {
+    const totals = { OVERDUE_CHARGE: 40, OVERDUE_SERVICE_ORDER: 1, FAILED_MESSAGE: 5, CUSTOMER_AWAITING_RESPONSE: 1, UNCONFIRMED_APPOINTMENT: 8 };
+    const groups = buildActivityGroups({ ...source, operationalQueue: [], operationalQueueTotals: totals }, "ADMIN");
+    expect(Object.fromEntries(groups.map(group => [group.key, group.countLabel]))).toEqual({ OVERDUE_CHARGE: "40", OVERDUE_SERVICE_ORDER: "1", FAILED_MESSAGE: "5", CUSTOMER_AWAITING_RESPONSE: "1", UNCONFIRMED_APPOINTMENT: "8" });
+  });
   it("respeita o papel e aceita a redação financeira da API (overdueCharges nulo)", () => {
     expect(buildActivityGroups(source, "STAFF").map(group => group.key)).not.toContain("OVERDUE_CHARGE");
     expect(buildActivityGroups({ ...source, overdueCharges: null }, "ADMIN").map(group => group.key)).not.toContain("OVERDUE_CHARGE");

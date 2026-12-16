@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Bell, CalendarClock, ChevronRight, CircleDollarSign, Clock, MessageCircle, MessageSquareWarning, Package, Wrench } from "lucide-react";
 import { DashboardCard } from "@/components/dashboard/DashboardCard";
-import { describePendingGroup, summarizeDashboardPending } from "@/components/DashboardPendingChart";
+import { describePendingGroup, summarizeDashboardPending, type PendingTotals } from "@/components/DashboardPendingChart";
 import { AlertRow, DetailModal, StateBlock, type AlertSeverity } from "@/components/nexo-ui";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import type { Role } from "@/lib/rbac";
@@ -36,8 +36,8 @@ const urgent = new Set(["OVERDUE_CHARGE", "OVERDUE_SERVICE_ORDER", "FAILED_MESSA
  * dashboard.alerts (filtered by role) and, when the stock module is readable, the
  * products below minimum from commerce.insights. Nothing is shown without a source.
  */
-export function buildAlertGroups(queue: readonly QueueItem[], role: Role | null, lowStock?: number | null): AlertGroup[] {
-  const groups: AlertGroup[] = summarizeDashboardPending(queue, role).map(group => ({
+export function buildAlertGroups(queue: readonly QueueItem[], role: Role | null, lowStock?: number | null, totals?: PendingTotals | null): AlertGroup[] {
+  const groups: AlertGroup[] = summarizeDashboardPending(queue, role, totals).map(group => ({
     key: group.type,
     title: group.label,
     description: describePendingGroup(group.type, group.count),

@@ -81,7 +81,14 @@ const page = {
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
 };
-export const quotePage = z.object({ ...page, items: z.array(quoteRecord) });
+export const quoteStage = z.enum(["DRAFT", "SHARED", "ACCEPTED", "REJECTED", "CONVERTED"]);
+export type QuoteStage = z.infer<typeof quoteStage>;
+export const quotePage = z.object({
+  ...page,
+  items: z.array(quoteRecord),
+  /** Totais da empresa por etapa, sem sobreposição. Ausente quando a API ainda não filtra por etapa. */
+  stages: z.record(quoteStage, integer).optional(),
+});
 export const approvalRecord = z.object({
   id: uuid,
   quoteVersion: integer,
