@@ -2029,7 +2029,7 @@ Ordem recomendada, sujeita a autorização e compatibilidade com frentes em curs
 
 **Registro de decisão:** 15/12/2026, horário local do proprietário (Brasil). Este apêndice é documentação de continuidade; não representa aprovação de deploy, resultados de teste, novas funcionalidades ou execução dos lotes.
 
-### 16.9. Registro de execução — Lote 1 (15/12/2026; em revisão)
+### 16.9. Registro de execução — Lote 1 (15/12/2026; integrado na PR #1410, `a3894c3`)
 
 Execução autorizada pelo William em 15/12/2026. Matriz de rotas, imagens, defeitos e decisões pendentes em `docs/frontend-evolucao-lote-1/README.md`.
 
@@ -2041,3 +2041,13 @@ Execução autorizada pelo William em 15/12/2026. Matriz de rotas, imagens, defe
 - **Compartilhado:** fim de `window.confirm`, confirmação perigosa com cores do tema, barra de progresso do tema.
 - **Pendente de decisão:** D1 a D6 do registro, com prioridade para D1 (contagens cortadas nos alertas do Dashboard).
 - Não houve alteração de API, BFF, banco, planos, Stripe, enforcement, Railway ou produção. Implementado não significa aprovado visualmente: falta o QA autenticado na homologação (§16.7).
+
+### 16.10. Registro de execução — Lote 2 (16/12/2026; em revisão)
+
+Matriz de rotas, PRs, imagens, testes, decisões e ponto de retomada em `docs/frontend-evolucao-lote-2/README.md`.
+
+- **Dados:** D1 (totais reais dos alertas), D2 (etapas em Orçamentos) e D3 (Timeline por pessoa) nas PRs #1411 e #1412, com mudança de API.
+- **Páginas:** O.S. como bancada de execução (#1413), Equipe como central de pessoas (#1414), Estoque com radar de reposição e vitrine (#1415), PDV como estação de vendas (#1416), pedido de venda como jornada (#1417).
+- **D4** tem proposta escrita (uma entrada, duas visualizações) e aguarda decisão.
+- **Não iniciado:** catálogo de serviços, frente H e frente I. O Lote 3 não começou.
+- Implementado não significa integrado nem aprovado: falta a revisão do William e o QA autenticado na homologação (§16.7).
