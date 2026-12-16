@@ -22,7 +22,8 @@ describe("Catalog and inventory Premium V1", () => {
 
   it("keeps metric scopes factual and reports read failures", () => {
     expect(catalog).toContain('context: "Total filtrado"');
-    expect(catalog).toContain('context: "Nesta página"');
+    expect(catalog).toContain('value: activeTotal.data?.total, context: "Catálogo inteiro"');
+    expect(catalog).toContain('value: archivedTotal.data?.total, context: "Catálogo inteiro"');
     expect(catalog).toContain('list.isError ? "Indisponível"');
     expect(inventory).toContain("Total do resultado filtrado");
     expect(inventory).toContain('note: "Catálogo inteiro"');

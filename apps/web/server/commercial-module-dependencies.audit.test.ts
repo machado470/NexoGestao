@@ -68,6 +68,10 @@ const AUDITED_UNDECLARED_DEPENDENCIES: ReadonlyArray<{
     reason: "Vínculo opcional da movimentação com uma O.S.: sem Gestão de serviços, o campo some e a movimentação continua.",
   },
   {
+    module: "gestao_fiscal", route: "/fiscal", target: "gestao_servicos", treatment: "degradar",
+    reason: "Escolha da O.S. da preparação: sem Gestão de serviços, o campo some e a preparação continua com cliente, descrição e valor.",
+  },
+  {
     module: "comercial_crm", route: "/quotes", target: "gestao_servicos", treatment: "degradar",
     reason: "Busca no catálogo de serviços do orçamento: sem Gestão de serviços, dá lugar a um aviso; itens já incluídos continuam editáveis.",
   },
@@ -239,6 +243,10 @@ const BFF_DEGRADED: ReadonlyArray<{ procedure: string; target: string; router: s
     procedure: "globalSearch.search", target: "gestao_servicos", router: "global-search.ts",
     proof: 'if (error instanceof TRPCError && error.code === "FORBIDDEN") return [];',
   },
+  {
+    procedure: "globalSearch.search", target: "estoque_produtos", router: "global-search.ts",
+    proof: 'extra("products", authedGet(context, "/commerce/products"',
+  },
 ];
 
 function computeCoreEdges() {
@@ -288,6 +296,7 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
   it("as chamadas do Core a módulos são exatamente as auditadas", () => {
     const seen = [...new Set(edges.map(edge => `${edge.route} → ${edge.target}: ${edge.procedure}`))].sort();
     expect(seen).toEqual([
+      "(layout) → estoque_produtos: globalSearch.search",
       "(layout) → gestao_servicos: globalSearch.search",
       "/audit → gestao_equipe: people.list",
       "/customers → gestao_equipe: people.operationalSummary",

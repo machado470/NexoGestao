@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type FormEvent,
 } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   Plus,
   ArrowDownToLine,
@@ -15,7 +15,7 @@ import {
   Columns3,
   LayoutGrid,
   Rows3,
-  Package, Boxes, ShoppingCart, Truck, XCircle, Clock,
+  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert,
 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -35,7 +35,10 @@ import {
 } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
-import { parseLocalDateTimeInput } from "@/lib/local-date-time";
+import { organizationToday, parseLocalDateTimeInput } from "@/lib/local-date-time";
+import { healthSignals, type HealthSignal } from "@/lib/health-diagnosis";
+import { monthLabel, shiftMonth } from "@/lib/month-nav";
+import { MonthNavigator } from "@/components/MonthNavigator";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
@@ -396,11 +399,16 @@ export function InventoryPage() {
   }, [catalogLayout]);
   const gallery = premiumSkin && catalogLayout === "gallery";
   const { currency, timezone } = useOrganizationLocale();
+  // A busca universal abre o estoque já filtrado (?q=).
+  const routeTerm = new URLSearchParams(useSearch()).get("q")?.trim().slice(0, 120) ?? "";
   const [page, setPage] = useState(1),
-    [search, setSearch] = useState(""),
-    [query, setQuery] = useState(""),
+    [search, setSearch] = useState(routeTerm),
+    [query, setQuery] = useState(routeTerm),
     [categoryFilter, setCategoryFilter] = useState("all"),
     [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (routeTerm) { setSearch(routeTerm); setPage(1); }
+  }, [routeTerm]);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
@@ -1208,163 +1216,41 @@ export function InventoryPage() {
   );
 }
 
-export function FiscalPage() {
-  const { currency, timezone } = useOrganizationLocale();
-  const drafts = trpc.commerce.fiscalDrafts.useQuery(
-    undefined,
-    transientReadOptions
-  );
-  const customers = trpc.customers.list.useQuery(
-    undefined,
-    transientReadOptions
-  );
-  const create = trpc.commerce.createFiscalDraft.useMutation();
-  const [saved, setSaved] = useState(false);
-  const form = useCommerceForm(
-    { customer: "", order: "", description: "", amount: "" },
-    v => {
-      if (!v.customer) throw new Error("Selecione o cliente.");
-      return {
-        expectedCurrency: requiredCurrency(currency),
-        customerId: v.customer,
-        serviceOrderId: v.order.trim() || undefined,
-        description: text(v.description, 5, "Descrição do serviço"),
-        amountCents: amount(v.amount),
-      };
-    },
-    (payload, entryKey) => create.mutateAsync({ ...payload, entryKey }),
-    () => {
-      setSaved(true);
-      void drafts.refetch();
-    }
-  );
-  const people = normalizeArrayPayload<{ id: string; name: string }>(
-    customers.data
-  );
+const signalStyle = {
+  danger: { icon: TriangleAlert, color: "var(--danger)" },
+  warning: { icon: Clock, color: "var(--warning)" },
+  success: { icon: CheckCircle2, color: "var(--success)" },
+} as const;
+
+function HealthSignals({ signals }: { signals: HealthSignal[] }) {
+  if (!signals.length) return null;
   return (
-    <Workspace
-      title="Notas fiscais"
-      description="Organize os dados do cliente e do serviço para preparar uma NFS-e."
-      action={
-        <Button onClick={() => form.start()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Nova preparação
-        </Button>
-      }
-    >
-      <section className="space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3">
-        <h2 className="text-sm font-semibold">Emissão fiscal indisponível</h2>
-        <p className={muted}>
-          Esta tela salva somente preparações. A emissão pode ser feita pelo
-          canal fiscal autorizado que sua empresa usa.
-        </p>
-        <p className={muted}>
-          As faturas comerciais do Financeiro não substituem uma nota fiscal.
-        </p>
-      </section>
-      {saved ? (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <CheckCircle2 className="h-4 w-4" />
-          Preparação salva. Nenhuma nota foi emitida.
-        </p>
-      ) : null}
-      <ReadState query={drafts}>
-        {drafts.data?.items.length === 0 ? (
-          <AppEmptyState
-            title="Nenhuma preparação de nota"
-            description="Separe os dados do cliente, a descrição e o valor do serviço. Revise o enquadramento fiscal com sua contabilidade antes de emitir."
-          />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {drafts.data?.items.map(d => (
-              <article key={d.id} className={`${panel} space-y-3`}>
-                <span className="inline-block rounded-lg bg-[var(--accent-soft)] px-2 py-1 text-xs">
-                  Preparação · Não emitida
-                </span>
-                <h2 className="font-semibold">
-                  {d.customer?.name ?? "Cliente"}
-                </h2>
-                <p className={muted}>
-                  {d.customer?.cpfCnpj
-                    ? `CPF/CNPJ: ${d.customer.cpfCnpj}`
-                    : "CPF/CNPJ do cliente ainda não informado"}
-                </p>
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {d.description}
-                </p>
-                <strong className="block text-xl">
-                  {money(d.amountCents, d.currency)}
-                </strong>
-                <p className={muted}>
-                  {formatOrganizationDate(
-                    d.createdAt,
-                    timezone,
-                    "Data indisponível",
-                    { dateStyle: "short" }
-                  )}
-                </p>
-                <Link
-                  href={`/customers?customerId=${encodeURIComponent(d.customerId)}`}
-                  className="inline-flex min-h-11 items-center text-sm underline"
-                >
-                  Conferir cliente
-                </Link>
-                {d.serviceOrderId ? (
-                  <Link
-                    href={`/service-orders?id=${encodeURIComponent(d.serviceOrderId)}`}
-                    className="ml-3 inline-flex min-h-11 items-center text-sm underline"
-                  >
-                    Ver O.S.
-                  </Link>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        )}
-        <p className={`${muted} mt-3`}>Exibindo até 50 preparações recentes.</p>
-      </ReadState>
-      <Editor
-        form={form}
-        title="Nova preparação de NFS-e"
-        submitLabel="Salvar preparação"
-      >
-        <ReadState query={customers}>
-          <label className="grid gap-2 text-sm">
-            Cliente
-            <AppSelect
-              ariaLabel="Cliente da nota"
-              value={form.values.customer}
-              onValueChange={v => form.edit("customer", v)}
-              options={people.map(c => ({ value: c.id, label: c.name }))}
-            />
-          </label>
-        </ReadState>
-        <Field
-          label="Identificador da O.S. (opcional)"
-          maxLength={100}
-          value={form.values.order}
-          onChange={e => form.edit("order", e.target.value)}
-        />
-        <label className="grid gap-2 text-sm">
-          Descrição do serviço
-          <textarea
-            className="min-h-28 w-full rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-3 text-[var(--field-text)]"
-            required
-            minLength={5}
-            maxLength={3000}
-            value={form.values.description}
-            onChange={e => form.edit("description", e.target.value)}
-          />
-        </label>
-        <Field
-          label={`Valor do serviço (${currency ?? "moeda da empresa"})`}
-          required
-          inputMode="decimal"
-          value={form.values.amount}
-          onChange={e => form.edit("amount", e.target.value)}
-        />
-      </Editor>
-    </Workspace>
+    <ul aria-label="O que os números mostram" className="space-y-2">
+      {signals.map(signal => {
+        const { icon: Icon, color } = signalStyle[signal.tone];
+        return (
+          <li key={signal.key} className="flex min-w-0 items-start gap-3 rounded-xl border p-3" style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--border-subtle))` }}>
+            <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" style={{ color }} />
+            <span className="min-w-0"><strong className="block text-sm">{signal.title}</strong><span className={`${muted} break-words`}>{signal.detail}</span></span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PreviousMonth({ month, running, loading, failed, row, empty, currency }: {
+  month: string; running: boolean; loading: boolean; failed: boolean; empty: boolean; currency: string;
+  row?: { receivedCents: number | null; expensesCents: number | null; recordedResultCents: number | null };
+}) {
+  if (!month || loading) return null;
+  if (failed) return <p className={muted}>Não foi possível consultar o mês anterior para comparar.</p>;
+  if (!row) return empty ? <p className={muted}>Sem registros em {monthLabel(month)} para comparar.</p> : null;
+  return (
+    <p className={`${muted} break-words`}>
+      Em {monthLabel(month)}: {money(row.receivedCents, currency)} recebidos, {money(row.expensesCents, currency)} em despesas e resultado de {money(row.recordedResultCents, currency)}.
+      {running ? " O mês atual ainda está em andamento." : ""}
+    </p>
   );
 }
 
@@ -1376,6 +1262,14 @@ export function FinancialHealthPage() {
   const report = trpc.commerce.health.useQuery(
     { month: month || undefined },
     transientReadOptions
+  );
+  const shownMonth = month || report.data?.month || "";
+  const currentMonth = organizationToday(timezone).slice(0, 7);
+  const previousMonth = shownMonth ? shiftMonth(shownMonth, -1) : "";
+  // Comparação com o mês anterior: mesma consulta oficial, sem projetar o mês que ainda não terminou.
+  const previous = trpc.commerce.health.useQuery(
+    { month: previousMonth },
+    { ...transientReadOptions, enabled: premiumSkin && Boolean(previousMonth) }
   );
   const expense = trpc.commerce.recordExpense.useMutation();
   const classify = trpc.commerce.classifyExpenseCurrency.useMutation();
@@ -1414,6 +1308,7 @@ export function FinancialHealthPage() {
       void report.refetch();
     }
   );
+  useCreateFromRoute("financial-health:read", requested => { if (requested) form.start({ title: "", amount: "", date: organizationToday(timezone) }); });
   return (
     <Workspace
       title="Saúde financeira"
@@ -1421,7 +1316,7 @@ export function FinancialHealthPage() {
       hideCommerceNav
       description="Recebimentos, despesas registradas e valores em aberto, separados por moeda."
       action={
-        <Button onClick={() => form.start()}>
+        <Button className="min-h-11" onClick={() => form.start({ title: "", amount: "", date: organizationToday(timezone) })}>
           <Plus className="mr-2 h-4 w-4" />
           Registrar despesa
         </Button>
@@ -1430,14 +1325,14 @@ export function FinancialHealthPage() {
       <section
         className={`${panel} grid items-end gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]`}
       >
-        <Field
+        {premiumSkin ? <MonthNavigator label="Mês de análise" month={shownMonth} currentMonth={currentMonth} onChange={setMonth} /> : <Field
           label="Mês de análise"
           type="month"
           min="2000-01"
           max="9999-12"
           value={month || report.data?.month || ""}
           onChange={e => setMonth(e.target.value)}
-        />
+        />}
         <div className="min-w-0 space-y-2">
           <p className={`${muted} sm:pb-1`}>
             O período usa o fuso da empresa. Valores em aberto mostram a carteira
@@ -1466,6 +1361,7 @@ export function FinancialHealthPage() {
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
               <h2 className={cn("text-lg font-semibold", premiumSkin && "md:text-xl")}>Resumo · {r.currency}</h2>
+              {premiumSkin ? <HealthSignals signals={healthSignals(r)} /> : null}
               {[
                 {
                   title: "Movimentação do mês",
@@ -1501,6 +1397,9 @@ export function FinancialHealthPage() {
                       </div>
                     ))}
                   </dl>
+                  {premiumSkin && group.title === "Movimentação do mês" ? (
+                    <PreviousMonth month={previousMonth} running={shownMonth === currentMonth} loading={previous.isLoading} failed={previous.isError} row={previous.data?.currencies.find(item => item.currency === r.currency)} empty={Boolean(previous.data)} currency={r.currency} />
+                  ) : null}
                 </div>
               ))}
             </section>

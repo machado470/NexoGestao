@@ -1,5 +1,5 @@
 import { prepareEvidencePhoto } from "@/lib/evidence-photo";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Plus, BriefcaseBusiness, CircleCheck, Archive } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { trpc } from "@/lib/trpc";
@@ -14,6 +14,11 @@ import {
   formatOrganizationDate,
 } from "@/lib/organization-locale";
 import { parseMoneyInputToCents } from "@/lib/money-input";
+import { useSearch } from "wouter";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { serviceDuration } from "@/lib/service-duration";
+import { ServiceShowcaseCard } from "@/components/services/ServiceShowcaseCard";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormModal } from "@/components/app-modal-system";
 import {
@@ -154,8 +159,10 @@ export default function ServiceCatalogPage() {
   const { role } = useAuth(),
     { currency } = useOrganizationLocale(),
     utils = trpc.useUtils();
-  const [q, setQ] = useState(""),
-    [search, setSearch] = useState(""),
+  // A busca universal abre o catálogo já filtrado (?q=).
+  const routeTerm = new URLSearchParams(useSearch()).get("q")?.trim().slice(0, 120) ?? "";
+  const [q, setQ] = useState(routeTerm),
+    [search, setSearch] = useState(routeTerm),
     [state, setState] = useState("active"),
     [page, setPage] = useState(1),
     [historyId, setHistoryId] = useState("");
@@ -182,6 +189,17 @@ export default function ServiceCatalogPage() {
     ),
     create = trpc.serviceCatalog.create.useMutation(),
     edit = trpc.serviceCatalog.edit.useMutation();
+  // Contagens do catálogo inteiro, pelo total oficial de cada situação.
+  const activeTotal = trpc.serviceCatalog.list.useQuery({ page: 1, q: "", state: "active" }, { ...transientReadOptions, enabled: premiumSkin });
+  const archivedTotal = trpc.serviceCatalog.list.useQuery({ page: 1, q: "", state: "archived" }, { ...transientReadOptions, enabled: premiumSkin });
+  useEffect(() => { if (routeTerm) { setQ(routeTerm); setSearch(routeTerm); setPage(1); } }, [routeTerm]);
+  // No Premium a busca acompanha a digitação; o botão continua para quem prefere confirmar.
+  const typed = useDebouncedValue(q).trim();
+  useEffect(() => {
+    if (!premiumSkin) return;
+    setSearch(typed);
+    setPage(1);
+  }, [premiumSkin, typed]);
   const manage = role ? can(role, "catalog:manage") : false;
   const close = () => {
     setOpen(false);
@@ -195,6 +213,16 @@ export default function ServiceCatalogPage() {
     onDiscard: close,
     guardNavigation: true,
   });
+  const [createRequested, setCreateRequested] = useState(false);
+  useCreateFromRoute("catalog:manage", setCreateRequested);
+  useEffect(() => {
+    // O formulário precisa da moeda da empresa para abrir.
+    if (!createRequested || !currency) return;
+    setCreateRequested(false);
+    begin(null);
+  });
+  const photoPreview = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
   function begin(item: CatalogItem | null) {
     setEditing(item);
     setPhotoFile(null);
@@ -301,12 +329,12 @@ export default function ServiceCatalogPage() {
   }
   const field = (key: keyof typeof empty, value: string | boolean) =>
     setForm(prev => ({ ...prev, [key]: value }));
-  const catalogReady = list.isSuccess && !list.isFetching && !list.isError;
+  const catalogReady = list.isSuccess && !list.isError;
   const catalogItems = list.data?.items ?? [];
   const catalogMetrics = [
     { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado", tone: "orange", icon: <BriefcaseBusiness /> },
-    { label: "Ativos", value: catalogItems.filter(item => item.active).length, context: "Nesta página", tone: "green", icon: <CircleCheck /> },
-    { label: "Arquivados", value: catalogItems.filter(item => !item.active).length, context: "Nesta página", tone: "purple", icon: <Archive /> },
+    { label: "Ativos", value: activeTotal.data?.total, context: "Catálogo inteiro", tone: "green", icon: <CircleCheck /> },
+    { label: "Arquivados", value: archivedTotal.data?.total, context: "Catálogo inteiro", tone: "purple", icon: <Archive /> },
   ] as const;
   const chosenMetric = metricIndex === null ? undefined : catalogMetrics[metricIndex];
   const detailItem = catalogReady ? catalogItems.find(item => item.id === detailId) : undefined;
@@ -410,6 +438,15 @@ export default function ServiceCatalogPage() {
               description="Cadastre um serviço ou ajuste os filtros para consultar arquivados."
             />
           ) : (
+            premiumSkin ? (
+            <ul aria-label="Vitrine de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+              {list.data.items.map(item => (
+                <li key={item.id} className="min-w-0">
+                  <ServiceShowcaseCard item={item} price={price(item)} onOpen={trigger => { detailOrigin.current = trigger; setDetailId(item.id); }} />
+                </li>
+              ))}
+            </ul>
+            ) : (
             <div className={cn("grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3", premiumSkin && "items-start md:gap-4")}>
               {list.data.items.map(item => (
                 <article key={item.id} aria-label={item.name} className={panel}>
@@ -478,6 +515,7 @@ export default function ServiceCatalogPage() {
                 </article>
               ))}
             </div>
+            )
           )}
           {(page > 1 || (list.data?.pages ?? 1) > 1) && (
             <Pager
@@ -491,10 +529,10 @@ export default function ServiceCatalogPage() {
       )}
       {premiumSkin && <>
         <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem e escopo do catálogo" icon={chosenMetric?.icon}>
-          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>{chosenMetric.context === "Total filtrado" ? "Todos os serviços que correspondem à busca e situação atuais." : "Contagem restrita aos registros carregados nesta página, não ao catálogo inteiro."}</p>{list.isError && <Button variant="outline" onClick={() => void list.refetch()}>Tentar novamente</Button>}</div>}
+          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>{chosenMetric.context === "Total filtrado" ? "Todos os serviços que correspondem à busca e situação atuais." : "Todos os serviços do catálogo nesta situação, sem considerar a busca."}</p>{list.isError && <Button variant="outline" onClick={() => void list.refetch()}>Tentar novamente</Button>}</div>}
         </DetailModal>
         <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailItem?.name ?? "Detalhes do serviço"} description="Preço de referência, descrição, foto e histórico oficial" icon={<BriefcaseBusiness />} size="lg">
-          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{detailItem.durationMinutes ? `${detailItem.durationMinutes} min de referência` : "Duração não informada"}</p>{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{serviceDuration(detailItem.durationMinutes) ? `${serviceDuration(detailItem.durationMinutes)} de referência` : "Duração não informada"}</p>{manage && <Button className="nexo-brand-action min-h-11 rounded-xl" onClick={() => { setDetailId(null); begin(detailItem); }}>Editar serviço</Button>}{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
       {guard.confirmation}
@@ -587,6 +625,7 @@ export default function ServiceCatalogPage() {
               disabled={removePhoto}
               onChange={event => setPhotoFile(event.target.files?.[0] ?? null)}
             />
+            {photoPreview ? <img src={photoPreview} alt="Prévia da foto escolhida" className="max-h-40 w-full rounded-xl object-contain" /> : null}
             {editing?.hasPhoto && (
               <label className="flex min-h-11 items-center gap-3">
                 <input
