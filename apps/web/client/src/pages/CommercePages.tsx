@@ -61,6 +61,8 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
+import { SalesJourney } from "@/components/sales/SalesJourney";
+import { salesJourney } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
@@ -1746,10 +1748,77 @@ function SalesOrderDetail({
       );
     }
   };
+  const premiumSkin = isPremiumSkinEnabled();
+  const journey = premiumSkin && order ? salesJourney(order) : null;
+  const openActions = order ? (
+    <>
+          {order.status === "OPEN" ? (
+            confirming ? (
+              <div
+                role="group"
+                aria-label="Confirmar expedição"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <p className="w-full text-sm">
+                  A expedição baixa o estoque reservado e não pode ser desfeita
+                  por cancelamento.
+                </p>
+                <Button disabled={busy} onClick={() => void runFulfill()}>
+                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Voltar
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => setConfirming(true)}>
+                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
+                </Button>
+                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
+                  Separar parcialmente
+                </Link>
+                {order.lines.some(line => line.shippedQuantity > 0) ? (
+                  <p className={`${muted} w-full`}>
+                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
+                  </p>
+                ) : (
+                  <>
+                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
+                    {!order.charges.some(c => c.status !== "CANCELED") ? (
+                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
+                    ) : null}
+                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                      Cancelar pedido
+                    </Button>
+                  </>
+                )}
+              </div>
+            )
+          ) : null}
+    </>
+  ) : null;
   return (
     <ReadState query={detail}>
       {order ? (
-        <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+        <div className={premiumSkin ? "space-y-4" : "mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3"}>
+          {premiumSkin ? (
+            <div className="min-w-0 space-y-4">
+              <div className="flex min-w-0 flex-wrap items-end justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="break-words text-xl font-bold leading-tight">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
+                  <p className={muted}>{formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}{order.channel === "POS" ? " · PDV" : ""}</p>
+                </div>
+                <strong className="text-2xl font-bold tabular-nums">{money(order.totalCents, order.currency)}</strong>
+              </div>
+              {journey ? <SalesJourney steps={journey} /> : <p className="font-semibold text-[var(--danger)]">Pedido cancelado</p>}
+              {openActions}
+            </div>
+          ) : null}
           <ul className="space-y-2" aria-label="Itens do pedido">
             {order.lines.map(line => (
               <li
@@ -1973,54 +2042,7 @@ function SalesOrderDetail({
               {error}
             </p>
           ) : null}
-          {order.status === "OPEN" ? (
-            confirming ? (
-              <div
-                role="group"
-                aria-label="Confirmar expedição"
-                className="flex flex-wrap items-center gap-2"
-              >
-                <p className="w-full text-sm">
-                  A expedição baixa o estoque reservado e não pode ser desfeita
-                  por cancelamento.
-                </p>
-                <Button disabled={busy} onClick={() => void runFulfill()}>
-                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setConfirming(false)}
-                >
-                  Voltar
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={busy} onClick={() => setConfirming(true)}>
-                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
-                </Button>
-                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
-                  Separar parcialmente
-                </Link>
-                {order.lines.some(line => line.shippedQuantity > 0) ? (
-                  <p className={`${muted} w-full`}>
-                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
-                  </p>
-                ) : (
-                  <>
-                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
-                    {!order.charges.some(c => c.status !== "CANCELED") ? (
-                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
-                    ) : null}
-                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
-                      Cancelar pedido
-                    </Button>
-                  </>
-                )}
-              </div>
-            )
-          ) : null}
+          {premiumSkin ? null : openActions}
           <Editor
             form={cancelForm}
             title="Cancelar pedido"
@@ -2326,9 +2348,7 @@ export function SalesOrdersPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [metricIndex, setMetricIndex] = useState<number | null>(null);
   const orderOrigin = useRef<HTMLElement | null>(null);
-  const metricOrigin = useRef<HTMLElement | null>(null);
   const restoreFocus = (event: Event, origin: HTMLElement | null) => {
     event.preventDefault();
     if (origin?.isConnected && origin !== document.body) {
@@ -2354,7 +2374,7 @@ export function SalesOrdersPage() {
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
   const refresh = () => {
-    void orders.refetch();
+    void utils.commerce.salesOrders.invalidate();
     void utils.commerce.salesAbc.invalidate();
     void utils.commerce.products.invalidate();
   };
@@ -2420,16 +2440,17 @@ export function SalesOrdersPage() {
       return null;
     }
   })();
-  const ordersReady = orders.isSuccess && !orders.isFetching && !orders.isError;
-  const pageOrders = orders.data?.items ?? [];
-  const pageMetrics = [
-    { label: "Pedidos na página", value: pageOrders.length, tone: "orange", icon: <ShoppingCart /> },
-    { label: "Abertos", value: pageOrders.filter(order => order.status === "OPEN").length, tone: "purple", icon: <Clock /> },
-    { label: "Expedidos", value: pageOrders.filter(order => order.status === "FULFILLED").length, tone: "green", icon: <Truck /> },
-    { label: "Cancelados", value: pageOrders.filter(order => order.status === "CANCELED").length, tone: "red", icon: <XCircle /> },
+  // Totais da carteira inteira, pela própria lista oficial; não dependem da página aberta.
+  const totalOptions = { ...transientReadOptions, enabled: premiumSkin };
+  const openTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "OPEN" }, totalOptions);
+  const fulfilledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, totalOptions);
+  const canceledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "CANCELED" }, totalOptions);
+  const orderMetrics = [
+    { status: "OPEN", label: "A enviar", query: openTotal, tone: "orange", icon: <Clock /> },
+    { status: "FULFILLED", label: "Enviados", query: fulfilledTotal, tone: "green", icon: <Truck /> },
+    { status: "CANCELED", label: "Cancelados", query: canceledTotal, tone: "red", icon: <XCircle /> },
   ] as const;
-  const chosenMetric = metricIndex === null ? undefined : pageMetrics[metricIndex];
-  const metricValue = (metric: typeof pageMetrics[number]) => orders.isError ? "Indisponível" : String(ordersReady ? metric.value : "—");
+  const metricValue = (metric: typeof orderMetrics[number]) => metric.query.isError ? "Indisponível" : metric.query.isSuccess ? String(metric.query.data.total) : "—";
   return (
     <Workspace
       salesPremium={premiumSkin}
@@ -2459,8 +2480,8 @@ export function SalesOrdersPage() {
       </div>
       <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "hidden")}>
       {premiumSkin ? (
-        <section aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
-          {pageMetrics.map((metric, index) => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} note="Nesta página" tone={metric.tone} icon={metric.icon} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
+        <section aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
+          {orderMetrics.map(metric => <MetricCard key={metric.status} label={metric.label} value={metricValue(metric)} note={status === metric.status ? "Filtro ativo" : "Carteira inteira"} tone={metric.tone} icon={metric.icon} onOpen={() => { setStatus(status === metric.status ? "" : metric.status); setPage(1); }} />)}
         </section>
       ) : null}
       <AppFiltersBar>
@@ -2567,9 +2588,6 @@ export function SalesOrdersPage() {
         <AbcSection />
       </div>
       {premiumSkin && <>
-        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem dos pedidos na página filtrada" icon={chosenMetric?.icon}>
-          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>Página filtrada atual. Não representa todos os pedidos da carteira.</p>{orders.isError && <Button variant="outline" onClick={() => void orders.refetch()}>Tentar novamente</Button>}</div>}
-        </DetailModal>
         <DetailModal open={Boolean(expanded)} onOpenChange={next => { if (!next) setExpanded(null); }} onCloseAutoFocus={event => restoreFocus(event, orderOrigin.current)} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções oficiais" icon={<ShoppingCart />} size="lg">
           {expanded && <SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />}
         </DetailModal>
