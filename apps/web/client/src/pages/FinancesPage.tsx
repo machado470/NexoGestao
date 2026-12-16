@@ -3,6 +3,7 @@ import { Wallet, CircleCheck, Clock, TriangleAlert, RefreshCw } from "lucide-rea
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { chargeStatusFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, formatRecordedMoney, formatRecordedTotal, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -162,7 +163,10 @@ export default function FinancesPage() {
   const [openCreate, setOpenCreate] = useState(false);
   useCreateFromRoute("finance:update", setOpenCreate);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [status, setStatus] = useState("all");
+  // Indicadores e alertas chegam com o filtro na URL (?status=overdue, ?view=paid).
+  const routeStatus = chargeStatusFromRoute(routeParams);
+  const [status, setStatus] = useState<string>(routeStatus ?? "all");
+  useEffect(() => { if (routeStatus) setStatus(routeStatus); }, [routeStatus, routeSearch]);
   const [portfolioPage, setPortfolioPage] = useState(1);
   const [portfolioView, setPortfolioView] = useState<"list" | "agenda">("list");
   const [search, setSearch] = useState("");

@@ -4,10 +4,11 @@ import { emptyPersonForm, initialPersonEditSession, personEditSessionReducer, ty
 import { WeeklyWorkScheduleEditor } from "@/components/appointments/WeeklyWorkScheduleEditor";
 import { readWorkSchedule, parseWorkSchedule, sameWorkSchedule, type WorkScheduleDraft } from "@/lib/weekly-work-schedule";
 import { parsePlannedCapacityInput } from "@/lib/planned-capacity-input";
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Loader2, Pencil, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormModal } from "@/components/app-modal-system";
 import {
   AppCheckbox,
@@ -165,7 +166,7 @@ export default function EditPersonModal({
         toast.error(getConcurrencyErrorMessage("cadastro da pessoa"), {
           action: {
             label: "Recarregar",
-            onClick: () => void reloadPerson(),
+            onClick: () => requestReload(),
           },
         });
         return;
@@ -194,9 +195,15 @@ export default function EditPersonModal({
     dispatch({ type: "edit", values: { [field]: value } });
   };
 
+  const [confirmReload, setConfirmReload] = useState(false);
+  useEffect(() => { if (!open) setConfirmReload(false); }, [open]);
+  const requestReload = () => {
+    if (updatePerson.isPending || personQuery.isFetching) return;
+    if (hasChanges) setConfirmReload(true);
+    else void reloadPerson();
+  };
   const reloadPerson = async () => {
     if (updatePerson.isPending || personQuery.isFetching) return;
-    if (hasChanges && !window.confirm("Recarregar descartará suas alterações não salvas. Deseja continuar?")) return;
     const requestSession = current.current;
     const result = await personQuery.refetch();
     if (current.current !== requestSession || !current.current.open || current.current.personId !== personId) return;
@@ -339,7 +346,7 @@ export default function EditPersonModal({
         <AppForm id="edit-person-form" onSubmit={handleSubmit}>
           <fieldset disabled={updatePerson.isPending} className="min-w-0 space-y-4">
           {personQuery.isError ? <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os dados. Suas alterações foram preservadas.</p> : null}
-          <Button type="button" variant="outline" className="min-h-11" disabled={updatePerson.isPending || personQuery.isFetching} onClick={() => void reloadPerson()}>Recarregar dados</Button>
+          <Button type="button" variant="outline" className="min-h-11" disabled={updatePerson.isPending || personQuery.isFetching} onClick={requestReload}>Recarregar dados</Button>
           {!scheduleOnly && <>
           <AppField label="Nome" htmlFor="edit-person-name">
             <AppInput
@@ -443,6 +450,15 @@ export default function EditPersonModal({
     </FormModal>
     {closeGuard.confirmation}
     {resetGuard.confirmation}
+    <ConfirmDialog
+      open={open && confirmReload}
+      title="Recarregar e descartar alterações?"
+      description="Os dados atuais serão buscados de novo e o que você mudou sem salvar será perdido."
+      actionLabel="Recarregar"
+      cancelLabel="Continuar editando"
+      onCancel={() => setConfirmReload(false)}
+      onConfirm={() => { setConfirmReload(false); void reloadPerson(); }}
+    />
     </>
   );
 }

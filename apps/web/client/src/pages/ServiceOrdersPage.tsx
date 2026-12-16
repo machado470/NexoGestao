@@ -9,6 +9,7 @@ import { ClipboardList, CircleCheck, Clock, TriangleAlert, Plus } from "lucide-r
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { orderFilterFromRoute, personIdFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -246,6 +247,16 @@ export default function ServiceOrdersPage() {
   const [responsibleFilter, setResponsibleFilter] = useState("all");
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  // Dashboard e Pessoas chegam com o filtro na URL (?status=, ?personId=). Uma busca lembrada de antes
+  // esconderia registros do que foi pedido, então ela é limpa.
+  const routeFilter = orderFilterFromRoute(params);
+  const routePersonId = personIdFromRoute(params);
+  useEffect(() => {
+    if (!routeFilter && !routePersonId) return;
+    setActiveFilter(routeFilter ?? "all");
+    setResponsibleFilter(routePersonId ?? "all");
+    setSearchTerm("");
+  }, [routeFilter, routePersonId, routeSearch, setActiveFilter, setSearchTerm]);
   const [selectedOrderId, setSelectedOrderId] = useOperationalMemoryState<
     string | null
   >("nexo.service-orders.selected-id.v5", null);

@@ -4,7 +4,7 @@ import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { presentationLabel, PRESENTATION_LABELS } from "@/lib/presentation-labels";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
   ExternalLink,
@@ -195,6 +195,15 @@ export default function TimelinePage() {
       ),
     [actor, events, eventType, module, search]
   );
+  // Governança pede ?module=governance. O filtro só é aplicado quando a fonte trouxe esse módulo; senão a
+  // tela diz que o recorte não existe, em vez de fingir que filtrou. Por pessoa ainda não há contrato.
+  const requestedModule = isScoped ? null : params.get("module")?.trim().toLocaleLowerCase("pt-BR") || null;
+  const matchedModule = requestedModule ? modules.find(value => value.toLocaleLowerCase("pt-BR") === requestedModule) ?? null : null;
+  useEffect(() => { if (matchedModule) setModule(matchedModule); }, [matchedModule, routeSearch]);
+  const unappliedScope = isScoped || !query.isSuccess ? null
+    : params.get("personId") ? "A Timeline ainda não filtra por pessoa. Use o filtro de responsável para escolher pelo nome."
+    : requestedModule && !matchedModule ? "Os eventos retornados não trazem o módulo pedido. A lista abaixo mostra todos."
+    : null;
   const hasActiveFilters = Boolean(
     search.trim() || eventType !== "all" || module !== "all" || actor !== "all"
   );
@@ -259,6 +268,7 @@ export default function TimelinePage() {
           </Button>
         </div>
       ) : null}
+      {unappliedScope ? <p role="status" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 text-sm text-[var(--text-secondary)]">{unappliedScope}</p> : null}
       <AppFiltersBar className="module-filters gap-3 p-3 md:p-4">
         <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-2 xl:col-span-1">

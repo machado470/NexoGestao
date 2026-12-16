@@ -367,7 +367,7 @@ export default function CalendarPage() {
                         variant="outline"
                         onClick={() =>
                           navigate(
-                            `/customers?id=${selected.customerId}&source=calendar`
+                            `/customers?customerId=${selected.customerId}&source=calendar`
                           )
                         }
                       >
@@ -747,14 +747,14 @@ export default function CalendarPage() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate("/appointments?source=calendar")}
+                onClick={() => navigate("/appointments")}
               >
                 Ver Agendamentos
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate("/timeline?source=calendar")}
+                onClick={() => navigate("/timeline")}
               >
                 Abrir Timeline oficial
               </Button>

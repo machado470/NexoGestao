@@ -12,7 +12,9 @@ import {
   useDocumentPremiumSkin,
 } from "@/theme/premium/flag";
 import {
+  Activity,
   Bell,
+  Bot,
   BookOpen,
   Briefcase,
   Building2,
@@ -28,8 +30,10 @@ import {
   History,
   ClipboardList,
   LayoutDashboard,
+  Gauge,
   LogOut,
   Menu,
+  Plus,
   Search,
   MessageCircle,
   Moon,
@@ -74,6 +78,8 @@ import { useNotificationStream } from "@/hooks/useNotificationStream";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { BrandSignature } from "@/components/BrandSignature";
 import { AppShell } from "@/components/AppShell";
+import { CreateMenu, useCreateActions } from "@/components/CreateMenu";
+import { PREMIUM_ONLY_NAVIGATION } from "@/lib/mobile-tabs";
 import { cn } from "@/lib/utils";
 import { ProfileMenu } from "@/components/nexo-ui/ProfileMenu";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
@@ -227,6 +233,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const createActions = useCreateActions(role, entitlements);
+  const canCreate = premiumSkin && createActions.length > 0;
 
   if (import.meta.env.DEV && import.meta.env.VITE_BOOT_DIAGNOSTICS === "true") {
     // eslint-disable-next-line no-console
@@ -263,6 +272,18 @@ export function MainLayout({ children }: MainLayoutProps) {
           label: "Dashboard",
           route: "/executive-dashboard",
           icon: LayoutDashboard,
+        },
+        {
+          id: "luma",
+          label: "Luma",
+          route: "/luma",
+          icon: Bot,
+        },
+        {
+          id: "activity",
+          label: "Atividade",
+          route: "/activity",
+          icon: Activity,
         },
         {
           id: "customers",
@@ -386,6 +407,13 @@ export function MainLayout({ children }: MainLayoutProps) {
           requiredRoles: ["ADMIN"],
         },
         {
+          id: "cockpit",
+          label: "Cockpit operacional",
+          route: "/cockpit/operations",
+          icon: Gauge,
+          requiredRoles: ["ADMIN"],
+        },
+        {
           id: "profile",
           label: "Perfil",
           route: "/profile",
@@ -408,6 +436,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         sections.map(section => ({
           ...section,
           items: section.items.filter(item => {
+            if (!premiumSkin && PREMIUM_ONLY_NAVIGATION.has(item.id)) return false;
             const rbacVisible = (() => {
               if (
                 item.requiredRoles?.length &&
@@ -428,7 +457,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         })),
         entitlements
       ).filter(section => section.items.length > 0),
-    [role, entitlements]
+    [role, entitlements, premiumSkin]
   );
 
   const isWhatsAppRoute = isRouteActive(location, "/whatsapp");
@@ -449,6 +478,8 @@ export function MainLayout({ children }: MainLayoutProps) {
     setMobileMenuOpen(false);
     setMobileSearchOpen(false);
   }, [isMobile, location]);
+
+  useEffect(() => setCreateOpen(false), [location]);
 
   useEffect(() => {
     rememberedPushSidebarExpanded = sidebarMode === "push" && !sidebarCollapsed;
@@ -708,6 +739,10 @@ export function MainLayout({ children }: MainLayoutProps) {
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 md:gap-2">
+                    {/* O Dashboard V5 já tem as próprias ações rápidas: o cabeçalho aprovado dele não muda. */}
+                    {canCreate && !isRouteActive(location, "/executive-dashboard") ? (
+                      <button type="button" className="nexo-topbar-control max-[359px]:hidden" aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
+                    ) : null}
                     <DropdownMenu open={notificationMenuOpen} onOpenChange={setNotificationMenuOpen}>
                       <DropdownMenuTrigger asChild>
                         <button
@@ -881,7 +916,9 @@ export function MainLayout({ children }: MainLayoutProps) {
           onNavigate={handleNavigate} menuOpen={mobileMenuOpen} onMenuChange={setMobileMenuOpen}
           searchOpen={mobileSearchOpen} onSearchChange={setMobileSearchOpen}
           theme={theme} onThemeToggle={() => toggleTheme?.()}
+          onCreate={canCreate ? () => { setMobileMenuOpen(false); setCreateOpen(true); } : undefined}
         /> : null}
+        {canCreate ? <CreateMenu open={createOpen} onOpenChange={setCreateOpen} actions={createActions} navigate={handleNavigate} /> : null}
       </div>
     </AppShell>
   );

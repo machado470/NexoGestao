@@ -4204,6 +4204,28 @@ html {
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
   }
+  /* Barra de progresso: sem estilo próprio, cada navegador pinta a sua cor e ignora o tema. */
+  .nexo-progress {
+    appearance: none;
+    display: block;
+    height: 0.5rem;
+    width: 100%;
+    overflow: hidden;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--border-subtle);
+  }
+  .nexo-progress::-webkit-progress-bar {
+    background: var(--border-subtle);
+  }
+  .nexo-progress::-webkit-progress-value {
+    border-radius: 9999px;
+    background: var(--accent-primary);
+  }
+  .nexo-progress::-moz-progress-bar {
+    border-radius: 9999px;
+    background: var(--accent-primary);
+  }
   .nexo-dash .nexo-dash-luma {
     background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 30%, transparent) 0%, transparent 60%);
   }

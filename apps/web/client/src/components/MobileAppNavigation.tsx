@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { ChevronDown, ChevronRight, House, Menu, Search, Star } from "lucide-react";
+import { ChevronDown, ChevronRight, House, Menu, Plus, Search, Star } from "lucide-react";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import {
   Dialog,
@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/dialog";
 import { isFinanceAreaRoute } from "@/lib/finance-navigation";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
+import { MOBILE_TAB_LABELS, mobileTabIds, toggleFavoriteId, visibleFavorites } from "@/lib/mobile-tabs";
 import {
   navigationCommercialAttributes,
   type NavigationCommercialInfo,
@@ -35,6 +37,7 @@ export function MobileAppNavigation({
   theme,
   onThemeToggle,
   entitlements,
+  onCreate,
 }: {
   sections: Section[];
   location: string;
@@ -47,11 +50,14 @@ export function MobileAppNavigation({
   theme: string;
   onThemeToggle: () => void;
   entitlements?: TenantEntitlements | null;
+  /** Abre o Criar universal; ausente quando o perfil não pode criar nada. */
+  onCreate?: () => void;
 }) {
   const premiumSkin = isPremiumSkinEnabled();
   const [menuQuery, setMenuQuery] = useState("");
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  // Por empresa e usuário, neste navegador: o layout é remontado a cada rota e perdia os favoritos.
+  const [savedFavorites, setSavedFavorites] = useOperationalMemoryState<string[]>("nexo.menu.favorites.v1", []);
+  const [collapsedGroups, setCollapsedGroups] = useOperationalMemoryState<string[]>("nexo.menu.collapsed.v1", []);
   const [searchViewport, setSearchViewport] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     if (!searchOpen) return;
@@ -71,12 +77,7 @@ export function MobileAppNavigation({
     };
   }, [searchOpen]);
 
-  const ids = [
-    "dashboard",
-    "appointments",
-    "customers",
-    financeAllowed ? "finances" : "service-orders",
-  ];
+  const ids = mobileTabIds({ premium: premiumSkin, financeAllowed });
   const tabs = ids.flatMap(id =>
     sections.flatMap(section => section.items).filter(item => item.id === id)
   );
@@ -89,17 +90,25 @@ export function MobileAppNavigation({
   const menuItems = sections.flatMap(section => section.items);
   const query = menuQuery.trim().toLocaleLowerCase("pt-BR");
   const matches = (item: Item) => item.label.toLocaleLowerCase("pt-BR").includes(query);
-  const savedItems = menuItems.filter(item => favorites.includes(item.id));
-  const toggleFavorite = (id: string) => setFavorites(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]);
+  const savedItems = visibleFavorites(savedFavorites, menuItems);
+  const favorites = savedItems.map(item => item.id);
+  const toggleFavorite = (id: string) => setSavedFavorites(previous => toggleFavoriteId(previous, id));
+  const isCollapsed = (id: string) => Array.isArray(collapsedGroups) && collapsedGroups.includes(id);
   const billingItem = menuItems.find(item => item.id === "billing");
-  const renderMenuItem = (item: Item, allowStar = true) => (
+  const renderFavorite = (item: Item) => (
+    <button key={item.id} type="button" {...navigationCommercialAttributes(item.commercial)} aria-current={active(item) ? "page" : undefined} onClick={() => onNavigate(item.route)} className="flex min-h-20 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-1.5 py-2 text-center text-xs font-medium leading-tight aria-[current=page]:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+      <item.icon className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
+      <span className="w-full min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+    </button>
+  );
+  const renderMenuItem = (item: Item) => (
     <div key={item.id} className={`flex items-center gap-1 rounded-lg border ${active(item) ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-transparent"}`}>
       <button type="button" {...navigationCommercialAttributes(item.commercial)} aria-current={active(item) ? "page" : undefined} onClick={() => onNavigate(item.route)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--accent-soft)]">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><item.icon className="size-4" /></span>
         <span className="min-w-0 flex-1 break-words">{item.label}{active(item) ? <span className="block text-xs text-[var(--text-secondary)]">Página atual</span> : null}</span>
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" />
       </button>
-      {allowStar && item.id !== "dashboard" ? <button type="button" aria-label={`${favorites.includes(item.id) ? "Remover dos" : "Adicionar aos"} favoritos: ${item.label}`} aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} className="grid size-11 shrink-0 place-items-center text-[var(--nx-brand-text,var(--accent-primary))]"><Star className="size-4" fill={favorites.includes(item.id) ? "currentColor" : "none"} /></button> : null}
+      {item.id !== "dashboard" ? <button type="button" aria-label={`${favorites.includes(item.id) ? "Remover dos" : "Adicionar aos"} favoritos: ${item.label}`} aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} className="grid size-11 shrink-0 place-items-center text-[var(--nx-brand-text,var(--accent-primary))]"><Star className="size-4" fill={favorites.includes(item.id) ? "currentColor" : "none"} /></button> : null}
     </div>
   );
   return (
@@ -110,14 +119,7 @@ export function MobileAppNavigation({
       >
         {tabs.map(item => {
           const Icon = item.id === "dashboard" ? House : item.icon;
-          const label =
-            item.id === "dashboard"
-              ? "Início"
-              : item.id === "appointments"
-                ? "Agenda"
-                : item.id === "service-orders"
-                  ? "O.S."
-                  : item.label;
+          const label = MOBILE_TAB_LABELS[item.id] ?? item.label;
           return (
             <button
               key={item.id}
@@ -139,23 +141,24 @@ export function MobileAppNavigation({
           aria-expanded={menuOpen}
         >
           <Menu className="h-5 w-5" />
-          <span>Mais</span>
+          <span>{premiumSkin ? "Menu" : "Mais"}</span>
         </button>
       </nav>
       <Dialog open={menuOpen} onOpenChange={onMenuChange}>
         <DialogContent className="mobile-navigation-dialog max-h-[80dvh] overflow-y-auto bg-[var(--app-overlay-surface,#152036)] text-[var(--app-overlay-text,#f0f4ff)]">
           <DialogHeader>
-            <DialogTitle>{premiumSkin ? "Sua operação" : "Mais opções"}</DialogTitle>
+            <DialogTitle>{premiumSkin ? "Menu" : "Mais opções"}</DialogTitle>
           </DialogHeader>
           {premiumSkin ? <>
             <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3"><Search aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" /><input aria-label="Encontrar módulo" placeholder="Encontrar módulo ou função..." value={menuQuery} onChange={event => setMenuQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
             <nav aria-label="Todas as áreas" className="space-y-3">
-              {!query && savedItems.length > 0 ? <section><h2 className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Favoritos</h2>{savedItems.map(item => renderMenuItem(item, false))}</section> : null}
+              {!query && onCreate ? <button type="button" aria-haspopup="dialog" onClick={onCreate} className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><Plus aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />Criar</button> : null}
+              {!query ? <section aria-labelledby="menu-favorites"><h2 id="menu-favorites" className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Favoritos</h2>{savedItems.length > 0 ? <div className="grid grid-cols-3 gap-2">{savedItems.map(renderFavorite)}</div> : <p className="px-2 pb-1 text-xs text-[var(--text-secondary)]">Toque na estrela de uma área para deixá-la aqui.</p>}</section> : null}
               {sections.map(section => {
                 const items = section.items.filter(matches);
                 if (!items.length) return null;
-                const expanded = Boolean(query) || !collapsedGroups.includes(section.id);
-                return <section key={section.id} className="border-b border-[var(--border-subtle)] pb-2"><button type="button" aria-expanded={expanded} onClick={() => setCollapsedGroups(previous => previous.includes(section.id) ? previous.filter(id => id !== section.id) : [...previous, section.id])} className="flex min-h-11 w-full items-center justify-between px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{section.label}<ChevronDown aria-hidden="true" className={`size-4 ${expanded ? "" : "-rotate-90"}`} /></button>{expanded ? items.map(item => renderMenuItem(item)) : null}</section>;
+                const expanded = Boolean(query) || !isCollapsed(section.id);
+                return <section key={section.id} className="border-b border-[var(--border-subtle)] pb-2"><button type="button" aria-expanded={expanded} onClick={() => setCollapsedGroups(previous => toggleFavoriteId(previous, section.id))} className="flex min-h-11 w-full items-center justify-between px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{section.label}<ChevronDown aria-hidden="true" className={`size-4 ${expanded ? "" : "-rotate-90"}`} /></button>{expanded ? items.map(item => renderMenuItem(item)) : null}</section>;
               })}
               {query && !menuItems.some(matches) ? <p className="py-4 text-center text-sm text-[var(--text-secondary)]">Nenhuma área encontrada.</p> : null}
             </nav>

@@ -1,6 +1,7 @@
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { appointmentStatusFromRoute, personIdFromRoute } from "@/lib/route-filters";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
@@ -150,8 +151,16 @@ export default function AppointmentsPage() {
   const [agendaView, setAgendaView] = useState<AgendaView>("day");
   const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
   const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [responsibleFilter, setResponsibleFilter] = useState("all");
+  // Alertas e Pessoas chegam com o filtro na URL (?status=pending-confirmation, ?personId=).
+  const routeStatus = appointmentStatusFromRoute(params);
+  const routePersonId = personIdFromRoute(params);
+  const [statusFilter, setStatusFilter] = useState<string>(routeStatus ?? "all");
+  const [responsibleFilter, setResponsibleFilter] = useState<string>(routePersonId ?? "all");
+  useEffect(() => {
+    if (!routeStatus && !routePersonId) return;
+    setStatusFilter(routeStatus ?? "all");
+    setResponsibleFilter(routePersonId ?? "all");
+  }, [routeStatus, routePersonId, routeSearch]);
   const [selectedId, setSelectedId] = useState<string | null>(
     routeAppointmentId
   );
