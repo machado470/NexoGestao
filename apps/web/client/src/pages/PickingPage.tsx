@@ -227,7 +227,8 @@ export function PickingPage() {
   return (
     <Workspace
       title="Separação e envio"
-      description="Pedidos com unidades a enviar, dos mais antigos para os mais novos. Envios parciais mantêm o restante reservado."
+      station={<PackageOpen className="size-5" />}
+      description="Pedidos a enviar, do mais antigo ao mais novo. O que não sai agora continua reservado."
     >
       {guard.confirmation}
       {notice ? <p role="status" className={premiumSkin ? "flex items-center gap-2 rounded-xl border border-[var(--success)] px-3 py-2 text-sm font-medium text-[var(--success)]" : muted}>{premiumSkin ? <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> : null}{notice}</p> : null}

@@ -102,7 +102,8 @@ export function FiscalPage() {
   return (
     <Workspace
       title="Notas fiscais"
-      description="Estação de preparo: reúna os dados do cliente e do serviço para emitir a NFS-e no seu canal fiscal."
+      station={<FileText className="size-5" />}
+      description="Reúna os dados do cliente e do serviço para emitir a NFS-e no seu canal fiscal."
       action={
         <Button className="min-h-11" onClick={() => { setCustomerSearch(""); form.start(); }}>
           <Plus className="mr-2 h-4 w-4" />

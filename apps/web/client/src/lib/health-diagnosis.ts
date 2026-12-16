@@ -17,7 +17,7 @@ const known = (value: number | null | undefined): value is number => typeof valu
  * cada sinal repete o valor que o originou e some quando o dado não existe.
  */
 export function healthSignals(row: HealthCurrency): HealthSignal[] {
-  const money = (cents: number) => formatRecordedMoney(cents, row.currency);
+  const money = (cents: number) => formatRecordedMoney(cents, row.currency).replace(/^-/, "\u2212");
   const signals: HealthSignal[] = [];
   if (known(row.recordedResultCents) && row.recordedResultCents < 0)
     signals.push({ key: "result", tone: "danger", title: "As saídas superaram os recebimentos", detail: `Resultado dos registros do mês: ${money(row.recordedResultCents)}.` });

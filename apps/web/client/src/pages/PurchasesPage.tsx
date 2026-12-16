@@ -488,7 +488,8 @@ export function PurchasesPage() {
   return (
     <Workspace
       title="Compras"
-      description="Fornecedores e ordens de compra. O estoque e o custo médio mudam somente quando o recebimento é registrado."
+      station={<Truck className="size-5" />}
+      description="Pedidos, recebimentos e fornecedores. O estoque só muda quando o recebimento é registrado."
       action={
         <Button className="min-h-11" onClick={() => startPurchase()} disabled={!hasSuppliers}>
           <Plus className="mr-2 h-4 w-4" />
