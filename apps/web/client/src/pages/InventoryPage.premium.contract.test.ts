@@ -15,6 +15,9 @@ describe("Premium inventory presentation", () => {
     expect(inventory).toContain('products.isSuccess && !products.isFetching && !products.isError');
     expect(inventory).toContain('typeof metric.value === "number" ? String(metric.value) : "—"');
   });
+  it("keeps the product window mounted while the list refetches in the background", () => {
+    expect(inventory).toContain("const detailProduct = catalogItems.find(item => item.id === detailId);");
+  });
   it("shows the balance before and after a movement and never lets an exit use reserved units", () => {
     expect(inventory).toContain("stockPreview({ onHand: movementProduct.onHand, reserved: movementProduct.reservedQuantity");
     expect(inventory).toContain("count > target.onHand - target.reservedQuantity");

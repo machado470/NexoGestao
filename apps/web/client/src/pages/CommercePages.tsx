@@ -640,7 +640,8 @@ export function InventoryPage() {
     else { setRadarView(key); setInventoryView("radar"); }
     document.getElementById("inventory-products-tab")?.scrollIntoView({ block: "center" });
   };
-  const detailProduct = catalogReady ? catalogItems.find(item => item.id === detailId) : undefined;
+  // Continua montado durante releituras em segundo plano: as operações da janela guardam o que está sendo digitado.
+  const detailProduct = catalogItems.find(item => item.id === detailId);
   return (
     <Workspace
       inventoryPremium={premiumSkin}
