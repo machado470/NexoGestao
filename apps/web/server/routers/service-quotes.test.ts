@@ -91,6 +91,17 @@ describe("service quotes BFF", () => {
     });
     expect(fetch.mock.calls[2][1]).toBe("/service-quotes/" + id + "/revise");
   });
+  it("lists by negotiation stage and keeps the filter optional", async () => {
+    const stages = { DRAFT: 1, SHARED: 0, ACCEPTED: 0, REJECTED: 0, CONVERTED: 0 };
+    fetch.mockResolvedValue({ items: [record], total: 1, page: 1, pages: 1, stages });
+    await expect(caller().list({ page: 1, stage: "DRAFT" })).resolves.toMatchObject({ stages });
+    expect(fetch.mock.calls[0][1]).toBe("/service-quotes?page=1&stage=DRAFT");
+    fetch.mockResolvedValue({ items: [record], total: 1, page: 2, pages: 2 });
+    expect((await caller().list({ page: 2 })).stages).toBeUndefined();
+    expect(fetch.mock.calls[1][1]).toBe("/service-quotes?page=2");
+    await expect(caller().list({ page: 1, stage: "OPEN" } as any)).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it("rejects forged totals/tenants, unsafe versions and malformed line amounts before transport", async () => {
     const input = { ...values, customerId: id, entryKey: id };
     for (const change of [
