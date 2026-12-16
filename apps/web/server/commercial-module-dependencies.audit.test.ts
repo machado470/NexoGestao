@@ -64,6 +64,10 @@ const AUDITED_UNDECLARED_DEPENDENCIES: ReadonlyArray<{
     reason: "Materiais da OS (reserva e baixa de estoque) é uma seção opcional: sem Estoque, a seção some e a OS continua.",
   },
   {
+    module: "estoque_produtos", route: "/inventory", target: "gestao_servicos", treatment: "degradar",
+    reason: "Vínculo opcional da movimentação com uma O.S.: sem Gestão de serviços, o campo some e a movimentação continua.",
+  },
+  {
     module: "comercial_crm", route: "/quotes", target: "gestao_servicos", treatment: "degradar",
     reason: "Busca no catálogo de serviços do orçamento: sem Gestão de serviços, dá lugar a um aviso; itens já incluídos continuam editáveis.",
   },

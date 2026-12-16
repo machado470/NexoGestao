@@ -28,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QuoteSummary, quoteMoney } from "@/components/QuoteSummary";
-import type { QuoteRecord, QuoteConversion } from "@shared/service-quotes";
+import type { QuoteRecord, QuoteConversion, QuoteStage } from "@shared/service-quotes";
 const panel =
     "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4",
   muted = "text-sm text-[var(--text-muted)]";
@@ -47,6 +47,49 @@ export function quoteTrail(item: Pick<QuoteRecord, "status" | "conversion">) {
   if (item.status === "REJECTED") return { step: 3, next: "Recusado: revise para uma nova versão." };
   if (item.status === "SHARED") return { step: 2, next: "Aguardando a resposta do cliente." };
   return { step: 1, next: "Confira e gere o link de aprovação." };
+}
+
+const stageTabs: readonly { key: QuoteStage; label: string }[] = [
+  { key: "DRAFT", label: "Rascunhos" },
+  { key: "SHARED", label: "Enviados" },
+  { key: "ACCEPTED", label: "Aprovados" },
+  { key: "CONVERTED", label: "Viraram O.S." },
+  { key: "REJECTED", label: "Recusados" },
+];
+
+export function quoteStageFromRoute(params: URLSearchParams): QuoteStage | null {
+  return stageTabs.find(tab => tab.key === params.get("stage"))?.key ?? null;
+}
+
+/** Funil da negociação: totais oficiais da empresa por etapa, e também o filtro da lista. */
+function QuoteStages({ stages, value, onChange }: {
+  stages: Partial<Record<QuoteStage, number>> | undefined;
+  value: QuoteStage | null;
+  onChange: (stage: QuoteStage | null) => void;
+}) {
+  return (
+    <div role="group" aria-label="Filtrar por etapa da negociação" className="grid min-w-0 grid-cols-3 gap-2 sm:grid-cols-5">
+      {stageTabs.map(({ key, label }) => {
+        const active = value === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(active ? null : key)}
+            className={cn(
+              "flex min-h-16 min-w-0 flex-col justify-between rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ring)]",
+              active ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)] bg-[var(--surface-primary)] hover:bg-[var(--surface-elevated)]"
+            )}
+          >
+            <span className="text-xl font-bold leading-none tabular-nums">{stages?.[key] ?? "—"}</span>
+            <span className="mt-1 break-words text-xs leading-tight text-[var(--text-secondary)]">{label}</span>
+          </button>
+        );
+      })}
+      {value ? <button type="button" onClick={() => onChange(null)} className="min-h-11 rounded-xl text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:col-span-5 sm:justify-self-start sm:px-1">Ver todos</button> : null}
+    </div>
+  );
 }
 
 function QuoteTrail({ item }: { item: QuoteRecord }) {
@@ -838,11 +881,21 @@ export default function QuotesPage() {
     setCreateRequested(false);
     setEditor({ item: null });
   }, [createRequested, currency]);
+  const [stage, setStage] = useState<QuoteStage | null>(() => quoteStageFromRoute(new URLSearchParams(window.location.search)));
+  const chooseStage = (next: QuoteStage | null) => {
+    setStage(next);
+    setPage(1);
+  };
   const query = trpc.serviceQuotes.list.useQuery(
-      { page },
+      stage ? { page, stage } : { page },
       transientReadOptions
     ),
     manage = role ? can(role, "catalog:manage") : false;
+  // Os totais são da empresa inteira: ficam na tela enquanto a próxima etapa carrega.
+  const [stages, setStages] = useState<Partial<Record<QuoteStage, number>> | undefined>();
+  useEffect(() => {
+    if (query.data) setStages(query.data.stages);
+  }, [query.data]);
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
       <AppPageHeader
@@ -879,12 +932,18 @@ export default function QuotesPage() {
           </li>
         ))}
       </ol>}
+      {premiumSkin && (stages || stage) ? <QuoteStages stages={stages} value={stage} onChange={chooseStage} /> : null}
       {query.isLoading ? (
         <AppPageLoadingState description="Consultando orçamentos..." />
       ) : query.isError ? (
         <AppPageErrorState
           description="Não foi possível consultar os orçamentos."
           onAction={() => void query.refetch()}
+        />
+      ) : stage && !query.data?.items.length ? (
+        <AppEmptyState
+          title="Nenhum orçamento nesta etapa"
+          description="Escolha outra etapa ou veja todos os orçamentos."
         />
       ) : !query.data?.items.length ? (
         <AppEmptyState

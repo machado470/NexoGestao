@@ -20,6 +20,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   isDangerous?: boolean;
   isLoading?: boolean;
+  /** Bloqueia só a confirmação, enquanto falta uma informação que muda a decisão. Voltar continua livre. */
+  confirmDisabled?: boolean;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
@@ -32,6 +34,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancelar',
   isDangerous = false,
   isLoading = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -49,7 +52,7 @@ export function ConfirmDialog({
           <AlertDialogCancel className="min-h-11" disabled={isLoading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
-            disabled={isLoading}
+            disabled={isLoading || confirmDisabled}
             aria-busy={isLoading || undefined}
             className={cn('min-h-11', isDangerous && buttonVariants({ variant: 'danger' }), isDangerous && 'border-transparent')}
           >

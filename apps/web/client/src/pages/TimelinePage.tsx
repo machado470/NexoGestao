@@ -3,6 +3,7 @@ import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
+import { personIdFromRoute } from "@/lib/route-filters";
 import { presentationLabel, PRESENTATION_LABELS } from "@/lib/presentation-labels";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -140,6 +141,10 @@ export default function TimelinePage() {
   const isScoped = customerId !== null || serviceOrderId !== null;
   const scopeLabel = serviceOrderId !== null ? "Histórico da O.S." : "Histórico do cliente";
   const scopeId = serviceOrderId ?? customerId;
+  // Eventos ligados a uma pessoa da equipe: o que ela fez e o que o sistema registrou sobre ela. O nome vem da mesma lista usada em Responsáveis.
+  const personId = isScoped ? null : personIdFromRoute(params);
+  const peopleQuery = trpc.people.assignees.useQuery(undefined, { enabled: isAuthenticated && personId !== null, ...transientReadOptions });
+  const personName = personId ? peopleQuery.data?.find(person => person.id === personId)?.name ?? null : null;
   const invalidScope = isScoped && (
     (customerId !== null && serviceOrderId !== null) ||
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(scopeId ?? "")
@@ -150,7 +155,7 @@ export default function TimelinePage() {
   const [actor, setActor] = useState("all");
 
   const orgQuery = trpc.timeline.listByOrg.useQuery(
-    { limit: PAGE_SIZE },
+    personId ? { limit: PAGE_SIZE, personId } : { limit: PAGE_SIZE },
     { enabled: isAuthenticated && !isScoped, ...transientReadOptions }
   );
   const customerQuery = trpc.timeline.listByCustomer.useQuery(
@@ -196,12 +201,12 @@ export default function TimelinePage() {
     [actor, events, eventType, module, search]
   );
   // Governança pede ?module=governance. O filtro só é aplicado quando a fonte trouxe esse módulo; senão a
-  // tela diz que o recorte não existe, em vez de fingir que filtrou. Por pessoa ainda não há contrato.
+  // tela diz que o recorte não existe, em vez de fingir que filtrou.
   const requestedModule = isScoped ? null : params.get("module")?.trim().toLocaleLowerCase("pt-BR") || null;
   const matchedModule = requestedModule ? modules.find(value => value.toLocaleLowerCase("pt-BR") === requestedModule) ?? null : null;
   useEffect(() => { if (matchedModule) setModule(matchedModule); }, [matchedModule, routeSearch]);
   const unappliedScope = isScoped || !query.isSuccess ? null
-    : params.get("personId") ? "A Timeline ainda não filtra por pessoa. Use o filtro de responsável para escolher pelo nome."
+    : params.get("personId") && !personId ? "A pessoa pedida não é válida. A lista abaixo mostra todos os eventos."
     : requestedModule && !matchedModule ? "Os eventos retornados não trazem o módulo pedido. A lista abaixo mostra todos."
     : null;
   const hasActiveFilters = Boolean(
@@ -266,6 +271,12 @@ export default function TimelinePage() {
           <Button variant="outline" size="sm" onClick={() => { clearFilters(); navigate("/timeline"); }}>
             Ver Timeline geral
           </Button>
+        </div>
+      ) : null}
+      {personId ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 break-words text-sm font-medium" role="status">Histórico ligado a {personName ?? "uma pessoa da equipe"}</p>
+          <Button variant="outline" className="min-h-11" onClick={() => { clearFilters(); navigate("/timeline"); }}>Ver Timeline geral</Button>
         </div>
       ) : null}
       {unappliedScope ? <p role="status" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 text-sm text-[var(--text-secondary)]">{unappliedScope}</p> : null}
