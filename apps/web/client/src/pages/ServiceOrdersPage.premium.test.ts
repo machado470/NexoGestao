@@ -65,6 +65,7 @@ describe("ServiceOrders Premium V1 presentation contract", () => {
 
   it("pede confirmação antes de concluir e não conclui direto de nenhum botão", () => {
     expect(source.match(/void handleComplete\(/g)).toHaveLength(1);
+    expect(source).toContain("confirmDisabled={benchChecklistQuery.isLoading}");
     expect(source).toContain("onConfirm={() => { const id = completingId;");
   });
 });
