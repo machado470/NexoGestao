@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pickedUnits } from "./PickingPage";
 import { expectedDelivery } from "./PurchasesPage";
-import { quoteTrail } from "./QuotesPage";
+import { quoteStageFromRoute, quoteTrail } from "./QuotesPage";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -13,6 +13,17 @@ describe("Orçamentos: trilha da negociação", () => {
     expect(quoteTrail({ status: "ACCEPTED", conversion: null }).step).toBe(3);
     expect(quoteTrail({ status: "REJECTED" }).next).toContain("Recusado");
     expect(quoteTrail({ status: "ACCEPTED", conversion: {} as never }).step).toBe(4);
+  });
+});
+
+describe("Orçamentos: filtro por etapa", () => {
+  it("aceita só etapas oficiais pela URL", () => {
+    expect(quoteStageFromRoute(new URLSearchParams("stage=SHARED"))).toBe("SHARED");
+    expect(quoteStageFromRoute(new URLSearchParams("stage=shared"))).toBeNull();
+    expect(quoteStageFromRoute(new URLSearchParams(""))).toBeNull();
+  });
+  it("só oferece o filtro quando a API devolve os totais por etapa", () => {
+    expect(read("./QuotesPage.tsx")).toContain("premiumSkin && (stages || stage) ? <QuoteStages");
   });
 });
 

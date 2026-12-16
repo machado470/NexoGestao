@@ -112,6 +112,7 @@ describe('DashboardController read authorization', () => {
     })
     dashboard.getAlerts.mockResolvedValueOnce({
       operationalQueue: [{ id: 'c1', type: 'OVERDUE_CHARGE', chargeId: 'c1', amountCents: 700 }, { id: 'so1', type: 'OVERDUE_SERVICE_ORDER', serviceOrderId: 'so1' }],
+      operationalQueueTotals: { OVERDUE_SERVICE_ORDER: 1, OVERDUE_CHARGE: 1, FAILED_MESSAGE: 0, CUSTOMER_AWAITING_RESPONSE: 0, UNCONFIRMED_APPOINTMENT: 0 },
       overdueOrders: { count: 1, items: [] }, overdueCharges: { count: 1, totalAmountCents: 700, items: [] },
       todayServices: { count: 0, items: [] }, customersWithPending: { count: 1, items: [] }, doneOrdersWithoutCharge: { count: 1, totalAmountCents: 300, items: [] },
     })
@@ -128,6 +129,7 @@ describe('DashboardController read authorization', () => {
       expect(metrics.financialAuthority).toBeUndefined()
       expect(alerts).toMatchObject({ overdueCharges: null, customersWithPending: null, doneOrdersWithoutCharge: null, overdueOrders: { count: 1 }, financialDataRestricted: true })
       expect(alerts.operationalQueue.map((i: any) => i.type)).toEqual(['OVERDUE_SERVICE_ORDER'])
+      expect(alerts.operationalQueueTotals).toEqual({ OVERDUE_SERVICE_ORDER: 1, FAILED_MESSAGE: 0, CUSTOMER_AWAITING_RESPONSE: 0, UNCONFIRMED_APPOINTMENT: 0 })
       expect(JSON.stringify({ metrics, alerts })).not.toMatch(/5000|4000|9000|700|300/)
     }
   })
