@@ -62,4 +62,12 @@ describe("ServiceOrders Premium V1 presentation contract", () => {
     expect(source).toContain('can(role, "orders:create")');
     expect(source).toContain('can(role, "orders:update")');
   });
+
+  it("pede confirmação antes de concluir e não conclui direto de nenhum botão", () => {
+    expect(source.match(/void handleComplete\(/g)).toHaveLength(1);
+    expect(source).toContain("const completionChecklistReady = benchChecklistQuery.isSuccess && !benchChecklistQuery.isFetching && !benchChecklistQuery.isError;");
+    expect(source).toContain("confirmDisabled={!completionChecklistReady}");
+    expect(source).toContain("onConfirm={() => { if (!completionChecklistReady) return; const id = completingId;");
+    expect(source).toContain("Não foi possível consultar o checklist. Volte e tente novamente antes de concluir a O.S.");
+  });
 });
