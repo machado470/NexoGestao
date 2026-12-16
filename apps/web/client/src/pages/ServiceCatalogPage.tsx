@@ -329,7 +329,7 @@ export default function ServiceCatalogPage() {
   }
   const field = (key: keyof typeof empty, value: string | boolean) =>
     setForm(prev => ({ ...prev, [key]: value }));
-  const catalogReady = list.isSuccess && !list.isError;
+  const catalogReady = list.isSuccess && !list.isFetching && !list.isError;
   const catalogItems = list.data?.items ?? [];
   const catalogMetrics = [
     { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado", tone: "orange", icon: <BriefcaseBusiness /> },
@@ -337,7 +337,8 @@ export default function ServiceCatalogPage() {
     { label: "Arquivados", value: archivedTotal.data?.total, context: "Catálogo inteiro", tone: "purple", icon: <Archive /> },
   ] as const;
   const chosenMetric = metricIndex === null ? undefined : catalogMetrics[metricIndex];
-  const detailItem = catalogReady ? catalogItems.find(item => item.id === detailId) : undefined;
+  // A janela continua aberta enquanto a lista se atualiza.
+  const detailItem = list.isSuccess ? catalogItems.find(item => item.id === detailId) : undefined;
   const metricValue = (metric: typeof catalogMetrics[number]) => list.isError ? "Indisponível" : String(catalogReady && typeof metric.value === "number" ? metric.value : "—");
   const restoreFocus = (event: Event, origin: HTMLElement | null) => {
     event.preventDefault();

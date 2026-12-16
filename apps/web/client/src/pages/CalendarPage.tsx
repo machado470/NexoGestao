@@ -15,6 +15,7 @@ import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { ChevronLeft, ChevronRight, Plus, RefreshCcw } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
+import { AgendaViewSwitch } from "@/components/AgendaViewSwitch";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { DetailModal } from "@/components/nexo-ui";
 import { cn } from "@/lib/utils";
@@ -385,7 +386,7 @@ export default function CalendarPage() {
 
   return (
     <AppPageShell data-agenda={premiumSkin ? "premium" : undefined} className={premiumSkin ? "nexo-dash min-w-0 gap-3" : undefined}>
-      {premiumSkin && <div className="flex min-w-0 items-center justify-between gap-2"><Button variant="ghost" onClick={() => navigate("/appointments")}><ChevronLeft className="size-4" />Agenda</Button><span className="text-xs text-[var(--text-muted)]">Visão temporal</span></div>}
+      {premiumSkin && <AgendaViewSwitch current="/calendar" day={initialDay} />}
       <div className={premiumSkin ? "nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4" : undefined}>
       <AppOperationalHeader
         title="Calendário"

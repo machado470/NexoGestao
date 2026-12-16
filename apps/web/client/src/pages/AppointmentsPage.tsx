@@ -26,6 +26,7 @@ import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
 import { useLocation, useSearch } from "wouter";
+import { AgendaViewSwitch } from "@/components/AgendaViewSwitch";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { useAuth } from "@/contexts/AuthContext";
@@ -147,7 +148,9 @@ export default function AppointmentsPage() {
   useEffect(() => { if (premiumSkin && routeAppointmentId) setPremiumDetailOpen(true); }, [premiumSkin, routeAppointmentId]);
 
   const [queryText, setQueryText] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  // O dia acompanha a troca entre Calendário e Lista (?date=AAAA-MM-DD).
+  const routeDay = params.get("date");
+  const [dateFilter, setDateFilter] = useState(() => premiumSkin && routeDay && /^\d{4}-\d{2}-\d{2}$/.test(routeDay) && organizationDayRange(routeDay) ? routeDay : "");
   const [agendaView, setAgendaView] = useState<AgendaView>("day");
   const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
   const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
@@ -769,6 +772,7 @@ export default function AppointmentsPage() {
       <MobileDetailState visible={mobile.isOpen && !selected} loading={appointmentsQuery.isLoading} failed={appointmentsQuery.isError} onRetry={() => void appointmentsQuery.refetch()} />
       <div data-testid="appointments-operational-page" className="contents">
         <div className={`${mobile.listClass} space-y-3`}>
+        {premiumSkin ? <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} /> : null}
         {premiumSkin ? (
           <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] p-3 sm:px-4">
             <svg aria-hidden="true" viewBox="0 0 200 120" preserveAspectRatio="none" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[45%]" fill="none">

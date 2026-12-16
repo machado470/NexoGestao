@@ -20,7 +20,7 @@ describe("Premium service workspace", () => {
     for (const marker of ["<ServiceOrderMaterials", "<ServiceOrderChecklist", "<ServiceOrderEvidence", "<ServiceOrderAcceptance", "<ServiceOrderReturns", "useChargeSettlement", "getChargeUnavailableReason", "<CreateServiceOrderModal", "<EditServiceOrderModal"]) expect(orders).toContain(marker);
   });
   it("uses the factual agenda counts and preserves mobile and linked-order behavior", () => {
-    expect(agenda).toContain('premiumSkin ? "Catálogo inteiro" : "Total no escopo"');
+    expect(agenda).toContain('premiumSkin ? "Nesta página" : "Total no escopo"');
     expect(agenda).toContain("Registros carregados na página");
     expect(agenda).toContain("agenda-workspace");
     expect(agenda).toContain("useMobileDetailNavigation");
