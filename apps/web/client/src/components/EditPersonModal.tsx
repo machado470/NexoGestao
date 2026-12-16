@@ -270,7 +270,7 @@ export default function EditPersonModal({
       id: String(personId),
       name,
       role,
-      email: email || undefined,
+      email: email || null,
       active: formData.active,
       dailyServiceOrderCapacity,
       dailyAppointmentCapacity,

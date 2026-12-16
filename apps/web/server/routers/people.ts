@@ -275,7 +275,8 @@ export const peopleRouter = router({
         id: z.string(),
         name: z.string().min(1).optional(),
         role: z.string().optional(),
-        email: z.string().email().optional(),
+        // null remove o e-mail; antes, apagar o campo parecia salvar e mantinha o antigo.
+        email: z.string().email().nullable().optional(),
         active: z.boolean().optional(),
         dailyServiceOrderCapacity: z.number().int().min(1).max(100).optional(),
         dailyAppointmentCapacity: z.number().int().min(1).max(100).optional(),

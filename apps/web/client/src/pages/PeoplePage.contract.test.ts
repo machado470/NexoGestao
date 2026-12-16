@@ -14,6 +14,9 @@ const editModal = readFileSync(
   "utf8"
 );
 
+const board = readFileSync(new URL("../components/people/PeopleBoard.tsx", import.meta.url), "utf8");
+const workspace = readFileSync(new URL("../components/people/PersonWorkspace.tsx", import.meta.url), "utf8");
+
 describe("PeoplePage golden-standard contract", () => {
   it("uses the canonical page hierarchy and legitimate global CTA", () => {
     [
@@ -143,15 +146,25 @@ describe("PeoplePage golden-standard contract", () => {
     );
   });
 
-  it("shows filtered Premium counts from the official summary without deriving classifications", () => {
-    expect(source).toContain("teamSummaryReady ? metric.value");
+  it("shows Premium availability from the official summary without deriving classifications", () => {
+    expect(source).toContain("<PeopleAvailabilityBoard people={people} ready={teamSummaryReady}");
     expect(source).toContain("Array.isArray(payload?.people)");
     expect(source).toContain("!summaryQuery.isFetching && !summaryQuery.isError");
-    expect(source).toContain("Resumo oficial filtrado");
-    expect(source).toContain('person.capacityStatus === "OVER_CAPACITY"');
-    expect(source).toContain('person.availabilityStatus === "AVAILABLE"');
-    expect(source).toContain('premiumSkin ? "2xl:grid-cols-12" : "xl:grid-cols-12"');
+    expect(board).toContain("person.availabilityStatus === group.key");
     expect(source).toContain("Limpar filtros");
+  });
+
+  it("never presents the absence of a record as presence, nor a missing contact the API does not return", () => {
+    expect(source).toContain('AVAILABLE: "Sem ausência registrada"');
+    expect(source).not.toContain("Contato não informado");
+    expect(workspace).toContain("personAccess(");
+    expect(workspace).toContain("Sem login vinculado");
+  });
+
+  it("confirms before removing an absence and lets the e-mail be cleared", () => {
+    expect(source).toContain("onClick={() => setRemovingAbsence(exception)}");
+    expect(source).toContain("onConfirm={removeAbsence}");
+    expect(editModal).toContain("email: email || null");
   });
 
   it("uses canonical modals and fields for people maintenance", () => {
