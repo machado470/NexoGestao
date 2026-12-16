@@ -156,7 +156,7 @@ export default function EditPersonModal({
   const updatePerson = trpc.people.update.useMutation({
     onSuccess: (saved, input) => {
       utils.people.getById.setData({ id: input.id }, saved);
-      void Promise.allSettled([utils.people.operationalSummary.invalidate(), utils.people.list.invalidate()]);
+      void Promise.allSettled([utils.people.operationalSummary.invalidate(), utils.people.agendaAvailability.invalidate(), utils.people.list.invalidate()]);
       toast.success(scheduleOnly ? "Jornada atualizada com sucesso." : "Pessoa atualizada com sucesso.");
       onClose();
       onSaved();

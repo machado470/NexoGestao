@@ -277,6 +277,7 @@ export default function PeoplePage() {
         dispatchAvailability({ type: "saved", personId: input.personId });
         void Promise.allSettled([
           utils.people.operationalSummary.invalidate(),
+          utils.people.agendaAvailability.invalidate({ personId: input.personId }),
           utils.people.listAvailabilityExceptions.invalidate({ personId: input.personId }),
         ]);
       },
@@ -289,6 +290,7 @@ export default function PeoplePage() {
         dispatchAvailability({ type: "removed", personId: input.personId });
         void Promise.allSettled([
           utils.people.operationalSummary.invalidate(),
+          utils.people.agendaAvailability.invalidate({ personId: input.personId }),
           utils.people.listAvailabilityExceptions.invalidate({ personId: input.personId }),
         ]);
       },
