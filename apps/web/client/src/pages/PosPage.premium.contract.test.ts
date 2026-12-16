@@ -36,4 +36,16 @@ describe("Premium POS presentation", () => {
     expect(pos).toContain("supervisor ? <PendingRefundsSection");
     expect(pos).toContain("supervisor ? <CashReportSection");
   });
+
+  it("keeps the sale mounted while the cash drawer is consulted and protects an open cart", () => {
+    expect(pos).toContain('panelProps("sale")');
+    expect(pos).toContain("hidden: view !== key");
+    expect(pos).toContain("dirty: cart.length > 0");
+    expect(pos).toContain("guardNavigation: true");
+  });
+
+  it("charges exactly the current total when a single method is chosen", () => {
+    expect(pos).toContain("amount: centsInput(totals.totalCents)");
+    expect(pos).toContain("const payments: PaymentDraft[] = autoMethod");
+  });
 });
