@@ -17,7 +17,7 @@ import { runTool, type LumaReader, type LumaRole, type LumaToolArgs, type LumaTo
 import { focusOf, nativeLumaBrain, type LumaBrain, type LumaStepResult } from "./brain";
 import { capabilitiesForRole } from "./capabilities";
 import { commercialView, type LumaCommercialView, type LumaEntitlements } from "./commercial";
-import type { LumaPlan, LumaPlanKind, LumaPlanStep } from "./plan";
+import { readsFor, type LumaPlan, type LumaPlanKind, type LumaPlanStep } from "./plan";
 import {
   CONTRADICTION_PREFIX,
   NO_REFERENCE_TEXT,
@@ -124,12 +124,8 @@ export const LUMA_MESSAGES = {
 } as const;
 
 /** Leituras de controle: direitos comerciais (se algum fato não é do Core) e fuso (agenda). */
-export function readsFor(steps: readonly LumaPlanStep[]): number {
-  const data = steps.reduce((n, s) => n + s.capability.maxReads, 0);
-  const needsEntitlements = steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
-  const needsTimeZone = steps.some((s) => s.capability.needsTimeZone);
-  return data + (needsEntitlements ? 1 : 0) + (needsTimeZone ? 1 : 0);
-}
+/** Leituras reservadas por pergunta (definidas no plano, que também respeita o orçamento). */
+export { readsFor };
 
 /** Leitor com memória por pergunta: "painel" lido uma vez serve resumo, ordens e recebimentos. */
 export function memoizedReader(

@@ -10,7 +10,7 @@ import { askLumaNative } from "./engine";
 import { EVAL_NOW, evalReaderFor } from "./eval-harness";
 import { LUMA_GUIDE_TOPICS, guideTopicFor, isHowTo } from "./guide";
 import { interpretQuestion } from "./interpret";
-import { planQuestion } from "./plan";
+import { LUMA_PLAN_READ_BUDGET, planQuestion, readsFor } from "./plan";
 import { parseContext, serializeContext, turnFromPlan } from "./context";
 import { readLumaNativeConfig } from "./config";
 import { MemoryLumaNativeUsage } from "./usage";
@@ -104,6 +104,15 @@ describe("comparação explícita de períodos", () => {
     expect(turn).toMatchObject({ c: ["agenda"], p: ["hoje"] });
     const parsed = parseContext(serializeContext({ v: 1, turns: [turn!] }), EVAL_NOW.getTime());
     expect(parsed?.turns).toHaveLength(1);
+  });
+
+  it("comparação respeita o orçamento de leituras por pergunta (P2 do Codex na #1408)", async () => {
+    for (const q of ["compare a agenda de hoje com amanhã e mostre o estoque", "estoque e agenda de hoje vs amanhã", "compare a agenda de hoje com amanhã, o estoque e as cobranças"]) {
+      const p = plan(q);
+      expect(readsFor(p.steps)).toBeLessThanOrEqual(LUMA_PLAN_READ_BUDGET);
+      const { answer } = await ask(q);
+      expect(answer.status).not.toBe("limit");
+    }
   });
 
   it("sem palavra de comparação, dois períodos continuam pedindo esclarecimento (L1-D1 preservado)", () => {

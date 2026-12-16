@@ -16,6 +16,20 @@ import type { OutOfScopeReason } from "./lexicon";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
 
 export const LUMA_MAX_CAPABILITIES_PER_QUESTION = 3;
+/**
+ * §15.9: orçamento de leituras de uma pergunta — o mesmo padrão da API (`LUMA_MAX_READS_PER_QUESTION`,
+ * 8). Sem comparação, três consultas sempre cabem; a comparação lê a mesma consulta duas vezes e
+ * precisa caber (P2 do Codex na #1408).
+ */
+export const LUMA_PLAN_READ_BUDGET = 8;
+
+/** Leituras que um conjunto de passos reserva: dados + direitos comerciais + fuso horário. */
+export function readsFor(steps: readonly LumaPlanStep[]): number {
+  const data = steps.reduce((n, s) => n + s.capability.maxReads, 0);
+  const needsEntitlements = steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+  const needsTimeZone = steps.some((s) => s.capability.needsTimeZone);
+  return data + (needsEntitlements ? 1 : 0) + (needsTimeZone ? 1 : 0);
+}
 
 export type LumaPlanStep = {
   capability: LumaCapability;
@@ -103,9 +117,14 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
       const pair = req.periods.map((p) => resolvePeriod(capability, p));
       if (pair.every((r) => r.ok) && pair[0].ok && pair[1].ok && pair[0].period !== pair[1].period && !req.periods.some((p) => req.excludedPeriods.includes(p))) {
         const indicators = req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i));
-        for (const r of pair) if (r.ok) steps.push({ capability, period: r.period, indicators, excludedIndicators: req.excludedIndicators, revenueTerm: req.revenueTerm });
-        base.compared = true;
-        continue;
+        const added = pair.flatMap((r) => (r.ok ? [{ capability, period: r.period, indicators, excludedIndicators: req.excludedIndicators, revenueTerm: req.revenueTerm }] : []));
+        // Só compara se as duas leituras cabem no orçamento com o que já está no plano; senão,
+        // segue o caminho de sempre (pede um período), sem ser recusada pelo livro de uso.
+        if (readsFor([...steps, ...added]) <= LUMA_PLAN_READ_BUDGET) {
+          steps.push(...added);
+          base.compared = true;
+          continue;
+        }
       }
     }
     if (req.periods.length > 1) {
@@ -124,17 +143,19 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
       conflicts += 1;
       continue;
     }
-    if (steps.length >= LUMA_MAX_CAPABILITIES_PER_QUESTION) {
-      base.dropped.push(req.id);
-      continue;
-    }
-    steps.push({
+    const next: LumaPlanStep = {
       capability,
       period: period.period,
       indicators: req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i)),
       excludedIndicators: req.excludedIndicators,
       revenueTerm: req.revenueTerm,
-    });
+    };
+    // Teto de consultas e orçamento de leituras: o que não cabe fica para a próxima pergunta (avisado).
+    if (steps.length >= LUMA_MAX_CAPABILITIES_PER_QUESTION || readsFor([...steps, next]) > LUMA_PLAN_READ_BUDGET) {
+      base.dropped.push(req.id);
+      continue;
+    }
+    steps.push(next);
   }
 
   // Pergunta composta com uma parte ambígua: esclarece antes de responder só uma parte.
