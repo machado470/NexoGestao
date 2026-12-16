@@ -6,7 +6,10 @@ import { ServiceOrderChecklist } from '@/components/ServiceOrderChecklist';
 import { ServiceOrderAcceptance } from '@/components/ServiceOrderAcceptance';
 import { ServiceOrderReturns } from '@/components/ServiceOrderReturns';
 import { ClipboardList, CircleCheck, Clock, TriangleAlert, Plus } from "lucide-react";
-import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { DetailModal, MetricCard, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { OrderTrail } from "@/components/service-orders/OrderTrail";
+import { checklistProgress, type OrderTrailInput } from "@/lib/service-order-trail";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { orderFilterFromRoute, personIdFromRoute } from "@/lib/route-filters";
@@ -18,7 +21,7 @@ import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBa
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 
@@ -73,6 +76,13 @@ type ServiceOrdersFilter =
   | "overdue"
   | "done"
   | "without_charge";
+
+type BenchView = "execution" | "delivery" | "context";
+const benchViews: readonly { key: BenchView; label: string }[] = [
+  { key: "execution", label: "Execução" },
+  { key: "delivery", label: "Aceite e garantia" },
+  { key: "context", label: "Histórico" },
+];
 
 type DeadlineFilter = "all" | "overdue" | "no_deadline";
 type PriorityFilter = "all" | "P0" | "P1" | "P2" | "P3";
@@ -202,6 +212,11 @@ function safeText(value: unknown, fallback = "—") {
   return text.length > 0 ? text : fallback;
 }
 
+/** Na bancada a aba já separa o contexto; no tema legado ele continua recolhível no celular. */
+function OrderContext({ premium, children }: { premium: boolean; children: ReactNode }) {
+  return premium ? <div className="grid min-w-0 gap-3">{children}</div> : <ResponsiveDetails title="Contexto e histórico da O.S.">{children}</ResponsiveDetails>;
+}
+
 export default function ServiceOrdersPage() {
   const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
@@ -285,6 +300,15 @@ export default function ServiceOrdersPage() {
     document.getElementById("service-order-search")?.focus({ preventScroll: true });
   };
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [benchView, setBenchView] = useState<BenchView>("execution");
+  const benchIds = useSegmentedTabsIds("order-bench");
+  const benchPanel = (key: BenchView) =>
+    premiumSkin
+      ? { role: "tabpanel", id: benchIds.panelId(key), "aria-labelledby": benchIds.tabId(key), hidden: benchView !== key, className: "min-w-0 space-y-3" }
+      : { className: "contents" };
+  // Cada O.S. abre na execução; a mensagem da anterior não vale para ela.
+  useEffect(() => { if (!premiumSkin) return; setBenchView("execution"); setActionFeedback(null); }, [detailId, premiumSkin]);
+  const [completingId, setCompletingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<{
     orderId: string;
@@ -338,6 +362,14 @@ export default function ServiceOrdersPage() {
     { serviceOrderId: String(selectedOrderId ?? ""), limit: 20 },
     { enabled: Boolean(selectedOrderId), ...transientReadOptions }
   );
+
+  // Mesma leitura da seção Checklist (cache compartilhado): progresso na bancada e aviso ao concluir.
+  const benchChecklistId = completingId ?? (premiumSkin ? detailId : null);
+  const benchChecklistQuery = trpc.serviceOrders.checklist.useQuery(
+    { serviceOrderId: String(benchChecklistId ?? "") },
+    { enabled: Boolean(benchChecklistId), ...transientReadOptions }
+  );
+  const benchProgress = checklistProgress(benchChecklistQuery.data);
 
   const startExecutionMutation = trpc.executions.start.useMutation();
   const completeExecutionMutation = trpc.executions.complete.useMutation();
@@ -905,7 +937,7 @@ export default function ServiceOrdersPage() {
       return;
     }
     if (item.nextAction.type === "complete") {
-      void handleComplete(item.id);
+      setCompletingId(item.id);
       return;
     }
     if (item.nextAction.type === "charge") {
@@ -925,6 +957,7 @@ export default function ServiceOrdersPage() {
     if (item.nextAction.type === 'select' && item.status === 'DONE') {
       void utils.serviceOrders.returns.fetch({serviceOrderId:item.id,page:1}).then(data => {
         if(data.origin?.child.billingTreatment !== 'RETURN_PENDING') return;
+        setBenchView('delivery');
         requestAnimationFrame(() => {
           const target = document.getElementById('return-coverage-'+item.id);
           target?.scrollIntoView({block:'start'});
@@ -1036,6 +1069,30 @@ export default function ServiceOrdersPage() {
     setSearchTerm(""); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all");
     setActiveFilter(filter); setCurrentPage(1); setMetricFilter(null);
   };
+  const clearListFilters = () => {
+    setSearchTerm(""); setActiveFilter("all"); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all"); setCurrentPage(1);
+  };
+  const filterLabels: Record<ServiceOrdersFilter, string | null> = { all: null, open: "Abertas", in_progress: "Em andamento", overdue: "Atrasadas", done: "Concluídas", without_charge: "Concluídas sem cobrança" };
+  // No celular os filtros ficam recolhidos: o que está valendo precisa aparecer fora deles.
+  const activeFilters = [
+    filterLabels[activeFilter],
+    responsibleFilter === "all" ? null : responsibleFilter === "unassigned" ? "Sem responsável" : safeText(peopleById.get(String(responsibleFilter))?.name, "Responsável escolhido"),
+    customerFilter === "all" ? null : safeText(customerById.get(String(customerFilter))?.name, "Cliente escolhido"),
+    deadlineFilter === "overdue" ? "Prazo vencido" : deadlineFilter === "no_deadline" ? "Sem prazo" : null,
+    priorityFilter === "all" ? null : `Prioridade ${priorityFilter}`,
+  ].filter((label): label is string => Boolean(label));
+  const trailCharge = (order: NonNullable<typeof selectedOrder>): OrderTrailInput["charge"] =>
+    !canReadFinance || order.financialUnavailable ? null
+      // Retorno e garantia podem não gerar cobrança; só a decisão oficial diz que há algo a cobrar.
+      : !order.hasCharge ? (order.nextAction?.type === "charge" ? "none" : null)
+      : order.paymentConfirmed && order.chargeStatus === "PAID" ? "paid"
+      : order.chargeOverdue ? "overdue"
+      : "pending";
+  // Ações que não cabem no estado atual: o tema legado as mostra desabilitadas no desktop.
+  const inactiveAction = premiumSkin ? "hidden" : "hidden md:inline-flex";
+  const mainAction = premiumSkin ? "col-span-full" : undefined;
+  const completingOrder = enrichedOrders.find(item => item.id === completingId) ?? null;
+  const completionProgress = completingId ? benchProgress : null;
   const detailMatches = Boolean(detailId && selectedOrder?.id === detailId && selectedOrderId === detailId);
 
   const orderDetail = (
@@ -1047,7 +1104,26 @@ export default function ServiceOrdersPage() {
               />
             ) : (
               <div className="space-y-3">
-                <AppInfoCard className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 p-3">
+                {premiumSkin ? (
+                  <section aria-label="Resumo da O.S." className="min-w-0">
+                    <h2 className="break-words text-xl font-bold leading-tight tracking-tight">{selectedOrder.title}</h2>
+                    <button type="button" onClick={() => navigate(`/customers?customerId=${selectedOrder.customerId}`)} disabled={!selectedOrder.customerId} className="inline-flex min-h-11 max-w-full items-center break-words text-left text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline disabled:text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">{selectedOrder.customerName}</button>
+                    {selectedOrder.status === "CANCELED" ? <p className="text-sm font-semibold text-[var(--danger)]">O.S. cancelada</p> : <OrderTrail className="mt-2" status={selectedOrder.status} charge={trailCharge(selectedOrder)} />}
+                    <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-2xl bg-[var(--surface-elevated)] p-4 sm:grid-cols-3">
+                      {[
+                        { label: "Responsável", value: selectedOrder.responsibleName },
+                        { label: "Prazo", value: selectedOrder.dueDateLabel, alert: selectedOrder.isOverdue ? `Atrasada há ${selectedOrder.overdueLabel}` : null },
+                        ...(canReadFinance || selectedOrder.amountCents !== null ? [{ label: "Valor", value: formatCurrency(selectedOrder.amountCents, selectedOrder.currency, currenciesQuery.isLoading) }] : []),
+                        { label: "Situação", value: selectedOrder.riskLabel },
+                        { label: "Checklist", value: benchChecklistQuery.isError ? "Indisponível" : benchChecklistQuery.isLoading ? "…" : benchProgress ? `${benchProgress.done} de ${benchProgress.total}` : "Sem tarefas" },
+                        { label: "Agendamento", value: selectedOrder.linkedAppointment ? formatDate(selectedOrder.linkedAppointment.startsAt) : selectedOrder.appointmentId ? "Vinculado" : "Sem vínculo" },
+                      ].map(({ label, value, alert }: { label: string; value: string; alert?: string | null }) => (
+                        <div key={label} className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">{label}</dt><dd className="mt-0.5 break-words text-sm font-semibold">{value}{alert ? <span className="block text-xs font-semibold text-[var(--danger)]">{alert}</span> : null}</dd></div>
+                      ))}
+                    </dl>
+                    {selectedOrder.raw?.description ? <p className="mt-3 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">{selectedOrder.description}</p> : null}
+                  </section>
+                ) : <AppInfoCard className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 p-3">
                   <p className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
                     Resumo
                   </p>
@@ -1075,12 +1151,12 @@ export default function ServiceOrdersPage() {
                     <span>Responsável: {selectedOrder.responsibleName}</span>
                     <span>Prazo: {selectedOrder.dueDateLabel}</span>
                   </div>
-                </AppInfoCard>
+                </AppInfoCard>}
 
-                <AppActionBar className="gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 py-2">
+                <AppActionBar className={premiumSkin ? "grid grid-cols-1 gap-2 border-0 bg-transparent p-0 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap sm:justify-start [&>button]:min-w-0" : "gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 py-2"}>
                   <Button
                     type="button"
-                    className={["OPEN", "ASSIGNED"].includes(selectedOrder.status) ? undefined : "hidden md:inline-flex"}
+                    className={["OPEN", "ASSIGNED"].includes(selectedOrder.status) ? mainAction : inactiveAction}
                     title={getStartUnavailableReason(selectedOrder)}
                     aria-label={getStartUnavailableReason(selectedOrder)}
                     onClick={() => void handleStart(selectedOrder.id)}
@@ -1096,10 +1172,10 @@ export default function ServiceOrdersPage() {
                   </Button>
                   <Button
                     type="button"
-                    className={selectedOrder.status === "IN_PROGRESS" ? undefined : "hidden md:inline-flex"}
+                    className={selectedOrder.status === "IN_PROGRESS" ? mainAction : inactiveAction}
                     title={getCompleteUnavailableReason(selectedOrder)}
                     aria-label={getCompleteUnavailableReason(selectedOrder)}
-                    onClick={() => void handleComplete(selectedOrder.id)}
+                    onClick={() => setCompletingId(selectedOrder.id)}
                     isLoading={isPendingAction(selectedOrder.id, "complete")}
                     loadingLabel="Concluindo..."
                     disabled={
@@ -1114,7 +1190,7 @@ export default function ServiceOrdersPage() {
                   </Button>
                   <Button
                     type="button"
-                    className={selectedOrder.nextAction?.type === "charge" ? undefined : "hidden md:inline-flex"}
+                    className={selectedOrder.nextAction?.type === "charge" ? mainAction : inactiveAction}
                     title={getChargeUnavailableReason(selectedOrder)}
                     aria-label={getChargeUnavailableReason(selectedOrder)}
                     onClick={() => void handleGenerateCharge(selectedOrder.id)}
@@ -1149,6 +1225,12 @@ export default function ServiceOrdersPage() {
                       </Button>
                     </>
                   ) : null}
+                  {premiumSkin && capabilities.edit ? (
+                    <Button type="button" variant="outline" disabled={anyActionPending} onClick={() => setEditingId(selectedOrder.id)}>Editar O.S.</Button>
+                  ) : null}
+                  {premiumSkin && selectedOrder.appointmentId ? (
+                    <Button type="button" variant="outline" onClick={() => navigate(`/appointments?appointmentId=${selectedOrder.appointmentId}`)}>Abrir agendamento</Button>
+                  ) : null}
                   <Button
                     type="button"
                     variant="outline"
@@ -1164,6 +1246,7 @@ export default function ServiceOrdersPage() {
                   <Button
                     type="button"
                     variant="outline"
+                    className={premiumSkin ? "hidden" : undefined}
                     onClick={() =>
                       navigate(
                         `/customers?customerId=${selectedOrder.customerId}`
@@ -1175,21 +1258,28 @@ export default function ServiceOrdersPage() {
                 </AppActionBar>
 
                 {actionFeedback ? (
-                  <p className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                  <p role="status" className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
                     {actionFeedback}
                   </p>
                 ) : null}
 
+                {premiumSkin ? <SegmentedTabs tabs={benchViews} value={benchView} onChange={setBenchView} label="Áreas da O.S." ids={benchIds} /> : null}
+                {/* As áreas ficam montadas e só se escondem: trocar de aba não perde o que está sendo preenchido. */}
+                <div {...benchPanel("execution")}>
                 <ServiceOrderQuoteOrigin key={"quote-origin-"+selectedOrder.id} serviceOrderId={selectedOrder.id} />
+                <ServiceOrderChecklist key={`checklist-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
                 {role === "ADMIN" && (
                   <ServiceOrderMaterials key={`materials-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} />
                 )}
                 <ServiceOrderEvidence key={selectedOrder.id} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
-                <ServiceOrderChecklist key={`checklist-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
+                </div>
+                <div {...benchPanel("delivery")}>
                 <ServiceOrderAcceptance key={`acceptance-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canWrite={canEditOrder} />
                 <ServiceOrderReturns key={`returns-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canCreate={canCreateOrder} />
+                </div>
 
-                <ResponsiveDetails title="Contexto e histórico da O.S.">
+                <div {...benchPanel("context")}>
+                <OrderContext premium={premiumSkin}>
                 <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
                   {[
                     {
@@ -1358,7 +1448,8 @@ export default function ServiceOrdersPage() {
                     />
                   )}
                 </section>
-                </ResponsiveDetails>
+                </OrderContext>
+                </div>
 
 
               </div>
@@ -1446,6 +1537,13 @@ export default function ServiceOrdersPage() {
             Tentar novamente
           </Button>
         </AppInfoCard>
+      ) : null}
+
+      {premiumSkin && activeFilters.length > 0 ? (
+        <div role="status" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-xl bg-[var(--accent-soft)] px-3 py-1 text-sm">
+          <span className="min-w-0 break-words">Filtro: <strong className="font-semibold">{activeFilters.join(" · ")}</strong></span>
+          <button type="button" onClick={clearListFilters} className="min-h-11 shrink-0 font-semibold text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Limpar</button>
+        </div>
       ) : null}
 
       <AppFiltersBar className="min-w-0 shrink-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
@@ -1596,7 +1694,7 @@ export default function ServiceOrdersPage() {
               <AppPageEmptyState
                 title={enrichedOrders.length === 0 && !hasListFilters ? "Nenhuma ordem de serviço" : "Nenhum resultado para os filtros"}
                 description={enrichedOrders.length === 0 && !hasListFilters ? "Crie a primeira O.S. para iniciar o atendimento." : "Limpe os filtros para ver as ordens."}
-                action={hasListFilters ? <Button variant="outline" onClick={() => { setSearchTerm(""); setActiveFilter("all"); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all"); setCurrentPage(1); }}>Limpar filtros</Button> : undefined}
+                action={hasListFilters ? <Button variant="outline" onClick={clearListFilters}>Limpar filtros</Button> : undefined}
               />
             ) : (
               <div className="space-y-3">
@@ -1633,6 +1731,7 @@ export default function ServiceOrdersPage() {
                             <p className="mt-1 break-words text-xs text-[var(--text-secondary)]">
                               Serviço: {item.title}
                             </p>
+                            {premiumSkin ? <OrderTrail compact className="mt-3" status={item.status} charge={trailCharge(item)} /> : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             {item.decisionAvailable ? (
@@ -1660,15 +1759,10 @@ export default function ServiceOrdersPage() {
                             <p className="font-medium text-[var(--text-primary)]">
                               {item.responsibleName}
                             </p>
-                            <p>Prazo: {item.dueDateLabel}</p>
-                            <p
-                              className={cn(
-                                item.isOverdue &&
-                                  "font-semibold text-[var(--danger)]"
-                              )}
-                            >
-                              Atraso: {item.overdueLabel}
-                            </p>
+                            <p>{item.dueDate ? `Prazo: ${item.dueDateLabel}` : "Sem prazo"}</p>
+                            {item.isOverdue ? (
+                              <p className="font-semibold text-[var(--danger)]">Atrasada há {item.overdueLabel}</p>
+                            ) : null}
                           </div>
                           <div className="text-xs text-[var(--text-secondary)]">
                             <p data-testid={"order-amount-"+item.id} className="font-medium text-[var(--text-primary)]">
@@ -1716,7 +1810,7 @@ export default function ServiceOrdersPage() {
                                     ? "Concluir execução"
                                     : "Concluir (indisponível)",
                                   tone: "primary",
-                                  onSelect: () => void handleComplete(item.id),
+                                  onSelect: () => setCompletingId(item.id),
                                   disabled:
                                     !capabilities.complete ||
                                     item.status !== "IN_PROGRESS" ||
@@ -1831,6 +1925,22 @@ export default function ServiceOrdersPage() {
           id: String(item?.id ?? ""),
           name: safeText(item?.name, "Pessoa"),
         }))}
+      />
+      <ConfirmDialog
+        open={Boolean(completingId)}
+        title="Concluir a O.S.?"
+        description={[
+          completingOrder ? `${completingOrder.title}, de ${completingOrder.customerName}.` : "",
+          completionProgress && completionProgress.done < completionProgress.total
+            ? `O checklist tem ${completionProgress.total - completionProgress.done} ${completionProgress.total - completionProgress.done === 1 ? "tarefa pendente" : "tarefas pendentes"}, que não ${completionProgress.total - completionProgress.done === 1 ? "poderá" : "poderão"} mais ser ${completionProgress.total - completionProgress.done === 1 ? "marcada" : "marcadas"}.`
+            : "",
+          "A execução será encerrada, e a cobrança pode ser criada automaticamente.",
+        ].filter(Boolean).join(" ")}
+        actionLabel="Concluir O.S."
+        cancelLabel="Voltar"
+        isLoading={completeExecutionMutation.isPending}
+        onCancel={() => setCompletingId(null)}
+        onConfirm={() => { const id = completingId; setCompletingId(null); if (id) void handleComplete(id); }}
       />
       {settlement.dialogs}
     </AppPageShell>
