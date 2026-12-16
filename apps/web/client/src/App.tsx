@@ -74,6 +74,8 @@ const WhatsAppWebhookRecoveryPage = lazy(() => import("./pages/WhatsAppWebhookRe
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const IpDiagnosticPage = lazy(() => import("./pages/IpDiagnosticPage"));
+const LumaPage = lazy(() => import("./pages/LumaPage"));
+const ActivityPage = lazy(() => import("./pages/ActivityPage"));
 const LumaLabPage = lazy(() => import("./pages/LumaLabPage"));
 const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogAdminPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
@@ -626,6 +628,15 @@ const ExecutiveDashboardRoute = lazyProtectedPage(ExecutiveDashboard, {
   requireCompletedOnboarding: true,
 });
 
+// Barra V9 (§16.3): sem permissão extra na rota; cada leitura e cada link seguem o papel do usuário.
+const LumaRoute = lazyProtectedPage(LumaPage, {
+  requireCompletedOnboarding: true,
+});
+
+const ActivityRoute = lazyProtectedPage(ActivityPage, {
+  requireCompletedOnboarding: true,
+});
+
 const WhatsAppRoute = lazyProtectedPage(WhatsAppPage, {
   requireCompletedOnboarding: true,
 });
@@ -713,6 +724,8 @@ function Router() {
     if (typeof document === "undefined") return;
     const appPrefixes = [
       "/executive-dashboard",
+      "/luma",
+      "/activity",
       "/customers",
       "/appointments",
       "/service-orders",
@@ -822,6 +835,8 @@ function Router() {
           />
         )}
       />
+      <Route path="/luma" component={LumaRoute} />
+      <Route path="/activity" component={ActivityRoute} />
       <Route path="/whatsapp/webhooks" component={WhatsAppWebhookRecoveryRoute} />
       <Route path="/whatsapp" component={WhatsAppRoute} />
       <Route

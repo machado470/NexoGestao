@@ -8,6 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { AlertTriangle } from 'lucide-react';
 
 interface ConfirmDialogProps {
@@ -38,17 +40,18 @@ export function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <div className="flex items-center gap-2">
-            {isDangerous && <AlertTriangle className="w-5 h-5 text-red-500" />}
+            {isDangerous && <AlertTriangle aria-hidden="true" className="size-5 shrink-0 text-[var(--danger)]" />}
             <AlertDialogTitle>{title}</AlertDialogTitle>
           </div>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isLoading}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11" disabled={isLoading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
             disabled={isLoading}
-            className={isDangerous ? 'bg-red-600 hover:bg-red-700' : ''}
+            aria-busy={isLoading || undefined}
+            className={cn('min-h-11', isDangerous && buttonVariants({ variant: 'danger' }), isDangerous && 'border-transparent')}
           >
             {isLoading ? 'Processando...' : actionLabel}
           </AlertDialogAction>

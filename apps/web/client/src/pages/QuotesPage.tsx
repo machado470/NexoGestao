@@ -10,7 +10,10 @@ import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { FormModal } from "@/components/app-modal-system";
 import {
   AppPageShell,
@@ -35,6 +38,38 @@ const labels = {
   ACCEPTED: "Aprovado por link",
   REJECTED: "Recusado por link",
 };
+const trailSteps = ["Rascunho", "Envio", "Resposta", "O.S."] as const;
+
+/** Etapa e próximo passo lidos só do estado oficial do orçamento e da O.S. vinculada. */
+export function quoteTrail(item: Pick<QuoteRecord, "status" | "conversion">) {
+  if (item.conversion) return { step: 4, next: "O.S. criada a partir desta proposta." };
+  if (item.status === "ACCEPTED") return { step: 3, next: "Aprovado: crie a O.S. quando for executar." };
+  if (item.status === "REJECTED") return { step: 3, next: "Recusado: revise para uma nova versão." };
+  if (item.status === "SHARED") return { step: 2, next: "Aguardando a resposta do cliente." };
+  return { step: 1, next: "Confira e gere o link de aprovação." };
+}
+
+function QuoteTrail({ item }: { item: QuoteRecord }) {
+  const { step, next } = quoteTrail(item);
+  const refused = item.status === "REJECTED" && !item.conversion;
+  return (
+    <div className="mt-4 min-w-0">
+      <ol aria-label={`Etapa ${step} de ${trailSteps.length}: ${refused ? "Recusado" : trailSteps[step - 1]}`} className="grid grid-cols-4 gap-1">
+        {trailSteps.map((label, index) => {
+          const done = index < step;
+          return (
+            <li key={label} aria-hidden="true" className="min-w-0">
+              <span className={cn("block h-1.5 rounded-full", done ? (refused && index === step - 1 ? "bg-[var(--danger)]" : "bg-[var(--accent-primary)]") : "bg-[var(--border-subtle)]")} />
+              <span className={cn("mt-1 block truncate text-[11px]", index === step - 1 ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-muted)]")}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-2 break-words text-[13px] text-[var(--text-secondary)]">{next}</p>
+    </div>
+  );
+}
+
 type Line = {
   serviceId: string;
   serviceVersion: number;
@@ -786,6 +821,7 @@ function QuoteDetails({
   );
 }
 export default function QuotesPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth(),
     { currency } = useOrganizationLocale(),
     [page, setPage] = useState(1),
@@ -793,7 +829,15 @@ export default function QuotesPage() {
     [selected, setSelected] = useState(
       () => new URLSearchParams(window.location.search).get("id") ?? ""
     ),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [createRequested, setCreateRequested] = useState(false);
+  // Criar universal: o editor precisa da moeda da empresa, então espera a leitura dela.
+  useCreateFromRoute("catalog:manage", setCreateRequested);
+  useEffect(() => {
+    if (!createRequested || !currency) return;
+    setCreateRequested(false);
+    setEditor({ item: null });
+  }, [createRequested, currency]);
   const query = trpc.serviceQuotes.list.useQuery(
       { page },
       transientReadOptions
@@ -822,7 +866,7 @@ export default function QuotesPage() {
           {notice}
         </p>
       )}
-      <ol aria-label="Etapas do orçamento" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {premiumSkin ? null : <ol aria-label="Etapas do orçamento" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Rascunho", "Revise os itens e as condições do orçamento."],
           ["Envio", "Gere o link de aprovação e compartilhe com o cliente."],
@@ -834,7 +878,7 @@ export default function QuotesPage() {
             <p className={muted}>{description}</p>
           </li>
         ))}
-      </ol>
+      </ol>}
       {query.isLoading ? (
         <AppPageLoadingState description="Consultando orçamentos..." />
       ) : query.isError ? (
@@ -853,7 +897,7 @@ export default function QuotesPage() {
             <article
               key={item.id}
               aria-label={item.snapshot.title}
-              className={panel}
+              className={cn(panel, premiumSkin && "flex flex-col bg-[var(--surface-primary)]")}
             >
               <p className="break-words text-sm text-[var(--text-muted)]">
                 {item.customerName} · Versão {item.version + 1}
@@ -865,9 +909,10 @@ export default function QuotesPage() {
                 {quoteMoney(item.snapshot.totalCents, item.snapshot.currency)}
               </p>
               <p className="mt-2 text-sm">{labels[item.status]}</p>
+              {premiumSkin ? <QuoteTrail item={item} /> : null}
               <Button
                 variant="outline"
-                className="mt-3 min-h-11"
+                className={cn("mt-3 min-h-11", premiumSkin && "w-full")}
                 onClick={() => setSelected(item.id)}
               >
                 Ver orçamento

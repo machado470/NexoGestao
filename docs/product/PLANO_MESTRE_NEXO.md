@@ -2028,3 +2028,16 @@ Ordem recomendada, sujeita a autorização e compatibilidade com frentes em curs
 > Continue o NexoGestão (machado470/NexoGestao) a partir do Plano Mestre em docs/product/PLANO_MESTRE_NEXO.md, especialmente §14, §15 e §16. Confirme a main, PRs e homologação sem alterar nada. Use a auditoria dos 12 lotes e o manual dos 38 esboços como direção criativa: a função de cada página determina seu design, com a identidade Premium compartilhada. A barra mobile aprovada V9 é Início, Luma, Atividade, Financeiro, Menu, nessa ordem, preservando o estilo atual e o destaque discreto do ativo. Criar e Busca ficam fora da barra. Preserve os modelos já aprovados e o código/contratos reais; não invente funcionalidades. Diferencie ideias, itens confirmados, testes pendentes e dependências. Faça o inventário de rotas, componentes e fluxos reais; reconcilie os achados com o que já foi implementado. Proponha o próximo lote pequeno da fundação visual e aguarde aprovação para código, merge ou produção. Use esboços leves, um por vez, sem gerar imagens quando o proprietário pede esboço. Luma somente Consultora e Engenharia no foco atual, sem antecipar as demais etapas. Não altere Stripe, preços, assinaturas, catálogo comercial, flags, infraestrutura ou produção sem autorização. Reutilize os ambientes Railway existentes.
 
 **Registro de decisão:** 15/12/2026, horário local do proprietário (Brasil). Este apêndice é documentação de continuidade; não representa aprovação de deploy, resultados de teste, novas funcionalidades ou execução dos lotes.
+
+### 16.9. Registro de execução — Lote 1 (15/12/2026; em revisão)
+
+Execução autorizada pelo William em 15/12/2026. Matriz de rotas, imagens, defeitos e decisões pendentes em `docs/frontend-evolucao-lote-1/README.md`.
+
+- **Navegação V9** implementada no tema Premium: Início, Luma, Atividade, Financeiro, Menu. Quem não lê o Financeiro vê O.S. nessa posição. O tema legado conserva a barra anterior.
+- **`/luma`** monta o mesmo card do Dashboard V5, sem mudar capacidade, interruptor ou limite (§15). **`/activity`** separa "Exigem ação" (`dashboard.alerts`) de "Acontecimentos" (`dashboard.notificationCenter`); primeira proposta visual, pendente de aprovação.
+- **Menu** com favoritos persistidos por empresa e usuário. **Criar universal** abre só formulários oficiais existentes, conforme papel e módulo.
+- **Vínculos entre módulos:** filtros enviados pela URL passam a ser lidos por Financeiro, O.S., Agenda e Timeline.
+- **Páginas:** Orçamentos (trilha da negociação), Compras (áreas separadas e previsão de entrega), Expedição (conferência com progresso, sem perda ao trocar de pedido), Perfil (cartão de identidade) e 404 em português.
+- **Compartilhado:** fim de `window.confirm`, confirmação perigosa com cores do tema, barra de progresso do tema.
+- **Pendente de decisão:** D1 a D6 do registro, com prioridade para D1 (contagens cortadas nos alertas do Dashboard).
+- Não houve alteração de API, BFF, banco, planos, Stripe, enforcement, Railway ou produção. Implementado não significa aprovado visualmente: falta o QA autenticado na homologação (§16.7).

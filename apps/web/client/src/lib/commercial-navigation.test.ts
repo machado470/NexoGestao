@@ -52,6 +52,8 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
     const areas = Object.fromEntries(sidebarRoutes().map(route => [route, describeNavigationRoute(route, entitlements).area]));
     expect(areas).toEqual({
       "/executive-dashboard": "inteligencia_empresarial",
+      "/luma": "core",
+      "/activity": "core",
       "/customers": "core",
       "/appointments": "gestao_servicos",
       "/quotes": "comercial_crm",
@@ -72,6 +74,7 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
       "/people": "gestao_equipe",
       "/billing": "core",
       "/audit": "core",
+      "/cockpit/operations": "core",
       "/profile": "core",
       "/settings": "core",
     });
@@ -157,7 +160,7 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
     expect(layout).toMatch(/trpc\.billing\.entitlements\.useQuery\(undefined, \{[\s\S]*?retry: false/);
     expect(layout).toContain("isNavigationItemVisible(");
     expect(layout).toContain("navigationCommercialAttributes(item.commercial)");
-    // Barra inferior, menu legado e menu premium (inclui favoritos pelo mesmo renderizador).
-    expect(source("components/MobileAppNavigation.tsx").match(/navigationCommercialAttributes\(item\.commercial\)/g)).toHaveLength(3);
+    // Barra inferior, menu legado, menu premium e blocos de favoritos.
+    expect(source("components/MobileAppNavigation.tsx").match(/navigationCommercialAttributes\(item\.commercial\)/g)).toHaveLength(4);
   });
 });

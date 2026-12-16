@@ -8,6 +8,7 @@ import {
 } from "@/lib/local-date-time";
 import { Button } from "@/components/ui/button";
 import { useId, useEffect, useMemo, useState } from "react";
+import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -533,19 +534,21 @@ export default function EditServiceOrderModal({
   const isPersistedDone = persistedStatus === "DONE";
   const isPersistedCanceled = persistedStatus === "CANCELED";
 
+  // Mesma confirmação dos demais formulários (antes: window.confirm, fora do tema e bloqueado em alguns apps).
+  const closeGuard = useFormDiscardGuard({
+    open: isOpen,
+    dirty: isDirty,
+    blocked: updateServiceOrder.isPending,
+    onDiscard: onClose,
+  });
+
   return (
+    <>
+    {closeGuard.confirmation}
     <Dialog
       open={isOpen}
       onOpenChange={open => {
-        if (!open && !updateServiceOrder.isPending) {
-          if (
-            isDirty &&
-            !window.confirm("Existem alterações não salvas. Deseja descartar?")
-          ) {
-            return;
-          }
-          onClose();
-        }
+        if (!open) closeGuard.requestClose();
       }}
     >
       <DialogContent
@@ -1201,17 +1204,7 @@ export default function EditServiceOrderModal({
             </span>
           </div>
           <Button
-            onClick={() => {
-              if (
-                isDirty &&
-                !window.confirm(
-                  "Existem alterações não salvas. Deseja descartar?"
-                )
-              ) {
-                return;
-              }
-              onClose();
-            }}
+            onClick={closeGuard.requestClose}
             variant="outline"
             type="button"
             disabled={updateServiceOrder.isPending || getServiceOrder.isLoading}
@@ -1255,5 +1248,6 @@ export default function EditServiceOrderModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

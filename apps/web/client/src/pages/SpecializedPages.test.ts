@@ -1,0 +1,39 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { pickedUnits } from "./PickingPage";
+import { expectedDelivery } from "./PurchasesPage";
+import { quoteTrail } from "./QuotesPage";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+describe("Orçamentos: trilha da negociação", () => {
+  it("lê a etapa só do estado oficial e da O.S. vinculada", () => {
+    expect(quoteTrail({ status: "DRAFT" }).step).toBe(1);
+    expect(quoteTrail({ status: "SHARED" }).step).toBe(2);
+    expect(quoteTrail({ status: "ACCEPTED", conversion: null }).step).toBe(3);
+    expect(quoteTrail({ status: "REJECTED" }).next).toContain("Recusado");
+    expect(quoteTrail({ status: "ACCEPTED", conversion: {} as never }).step).toBe(4);
+  });
+});
+
+describe("Compras: previsão de entrega", () => {
+  const at = (day: string) => `${day}T12:00:00.000Z`;
+  it("compara o dia civil e só para compras a receber", () => {
+    expect(expectedDelivery({ status: "OPEN", expectedAt: at("2026-12-14") }, "2026-12-15")).toEqual({ label: "14/12/2026", late: true });
+    expect(expectedDelivery({ status: "PARTIALLY_RECEIVED", expectedAt: at("2026-12-15") }, "2026-12-15")).toEqual({ label: "15/12/2026", late: false });
+    expect(expectedDelivery({ status: "RECEIVED", expectedAt: at("2026-12-01") }, "2026-12-15")).toBeNull();
+    expect(expectedDelivery({ status: "OPEN", expectedAt: null }, "2026-12-15")).toBeNull();
+  });
+});
+
+describe("Expedição: conferência", () => {
+  it("nunca conta além do saldo atual do pedido", () => {
+    expect(pickedUnits([{ id: "a", pending: 2 }, { id: "b", pending: 3 }], { a: 5, b: 1 })).toBe(3);
+  });
+  it("trocar de pedido esconde a separação em vez de desmontá-la", () => {
+    const page = read("./PickingPage.tsx");
+    expect(page).toContain("opened.includes(order.id) ? (");
+    expect(page).toContain("<div hidden={active !== order.id}>");
+    expect(page).toContain("closeOrder(order.id)");
+  });
+});

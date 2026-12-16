@@ -1,9 +1,12 @@
-import { useState } from "react";
-import { Plus, PackageCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, PackageCheck, Truck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
+import { organizationToday } from "@/lib/local-date-time";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
@@ -39,6 +42,21 @@ const statusTone: Record<PurchaseOrderListItem["status"], string> = {
   RECEIVED: "border-[var(--border-subtle)]",
   CANCELED: "border-[var(--border-subtle)] text-[var(--text-muted)]",
 };
+type PurchasesView = "orders" | "restock" | "suppliers";
+const purchaseViews: readonly { key: PurchasesView; label: string }[] = [
+  { key: "orders", label: "Pedidos" },
+  { key: "restock", label: "Reposição" },
+  { key: "suppliers", label: "Fornecedores" },
+];
+
+/** A previsão é um dia civil gravado ao meio-dia UTC: comparar o dia, nunca o horário. */
+export function expectedDelivery(order: Pick<PurchaseOrderListItem, "expectedAt" | "status">, today: string) {
+  const waiting = order.status === "OPEN" || order.status === "PARTIALLY_RECEIVED";
+  if (!order.expectedAt || !waiting) return null;
+  const day = order.expectedAt.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  return { label: day.split("-").reverse().join("/"), late: today !== "" && day < today };
+}
 type LineDraft = { productId: string; quantity: string; cost: string };
 const centsToInput = (value: number) => (value / 100).toFixed(2).replace(".", ",");
 const digits = (value: string) => value.replace(/\D/g, "");
@@ -249,6 +267,17 @@ function SuppliersSection({ suppliers, onSaved }: { suppliers: Supplier[]; onSav
   );
 }
 
+function ExpectedDelivery({ order, today }: { order: PurchaseOrderListItem; today: string }) {
+  const expected = expectedDelivery(order, today);
+  if (!expected) return null;
+  return (
+    <p className={cn("flex items-center gap-2 text-sm", expected.late ? "font-medium text-[var(--danger)]" : "text-[var(--text-secondary)]")}>
+      <Truck aria-hidden="true" className="size-4 shrink-0" />
+      {expected.late ? `Previsão passou: ${expected.label}` : `Previsão: ${expected.label}`}
+    </p>
+  );
+}
+
 export function PurchasesPage() {
   const premiumSkin = isPremiumSkinEnabled();
   const { currency, timezone } = useOrganizationLocale();
@@ -257,6 +286,11 @@ export function PurchasesPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
+  const [view, setView] = useState<PurchasesView>("orders");
+  const viewIds = useSegmentedTabsIds("purchases");
+  const panelProps = (key: PurchasesView) =>
+    premiumSkin ? { role: "tabpanel", id: viewIds.panelId(key), "aria-labelledby": viewIds.tabId(key), hidden: view !== key } : {};
+  const today = organizationToday(timezone);
   const orders = trpc.commerce.purchaseOrders.useQuery({ page, status: status || undefined }, transientReadOptions);
   const suppliers = trpc.commerce.suppliers.useQuery({ page: 1, q: "" }, transientReadOptions);
   const products = trpc.commerce.products.useQuery({ page: 1, q: productSearch.trim() }, transientReadOptions);
@@ -290,6 +324,7 @@ export function PurchasesPage() {
     (payload, entryKey) => create.mutateAsync({ ...payload, entryKey }),
     () => {
       setNotice("Compra registrada. O estoque entra somente ao registrar o recebimento.");
+      setView("orders");
       refresh();
     }
   );
@@ -300,6 +335,18 @@ export function PurchasesPage() {
     next[index] = { ...lines[index], ...patch };
     setLines(next);
   };
+  // Criar universal: espera os fornecedores, porque sem nenhum não há compra a registrar.
+  const [createRequested, setCreateRequested] = useState(false);
+  useCreateFromRoute("inventory:manage", setCreateRequested);
+  useEffect(() => {
+    if (!createRequested || !suppliers.isSuccess) return;
+    setCreateRequested(false);
+    if (supplierList.length) form.start();
+    else {
+      setView("suppliers");
+      setNotice("Cadastre um fornecedor para registrar a primeira compra.");
+    }
+  });
   return (
     <Workspace
       title="Compras"
@@ -316,10 +363,14 @@ export function PurchasesPage() {
           {notice}
         </p>
       ) : null}
-      <RestockSection />
-      <ReadState query={suppliers}>
-        <SuppliersSection suppliers={supplierList} onSaved={refresh} />
-      </ReadState>
+      {premiumSkin ? <SegmentedTabs tabs={purchaseViews} value={view} onChange={setView} label="Áreas de Compras" ids={viewIds} /> : null}
+      <div className="min-w-0" {...panelProps("restock")}><RestockSection /></div>
+      <div className="min-w-0" {...panelProps("suppliers")}>
+        <ReadState query={suppliers}>
+          <SuppliersSection suppliers={supplierList} onSaved={refresh} />
+        </ReadState>
+      </div>
+      <div className={premiumSkin ? "min-w-0 space-y-4" : "contents"} {...panelProps("orders")}>
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>
@@ -364,10 +415,11 @@ export function PurchasesPage() {
                   </span>
                 </div>
                 <strong className="block break-words text-xl tabular-nums">{money(order.totalCents, order.currency)}</strong>
+                {premiumSkin ? <ExpectedDelivery order={order} today={today} /> : null}
                 {premiumSkin && order.unitsOrdered > 0 && order.unitsReceived >= 0 && order.unitsReceived <= order.unitsOrdered ? (
                   <div className="space-y-1">
                     <p className={muted}>Recebimento de unidades</p>
-                    <progress aria-label={`Recebimento: ${order.unitsReceived} de ${order.unitsOrdered} unidades`} value={order.unitsReceived} max={order.unitsOrdered} className="h-2 w-full accent-[var(--accent-primary)]" />
+                    <progress aria-label={`Recebimento: ${order.unitsReceived} de ${order.unitsOrdered} unidades`} value={order.unitsReceived} max={order.unitsOrdered} className="nexo-progress" />
                   </div>
                 ) : null}
                 <Button
@@ -396,6 +448,7 @@ export function PurchasesPage() {
           </nav>
         ) : null}
       </ReadState>
+      </div>
       <Editor form={form} title="Nova compra" submitLabel="Registrar compra">
         <label className="grid gap-2 text-sm">
           Fornecedor

@@ -30,6 +30,7 @@ import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -499,6 +500,7 @@ export function InventoryPage() {
     payload => payload.kind === undefined ? createKit.mutateAsync(payload) : create.mutateAsync(payload),
     saved
   );
+  useCreateFromRoute("inventory:manage", open => { if (open) productForm.start(); });
   const moveForm = useCommerceForm(
     { product: "", direction: "IN", quantity: "1", reason: "", order: "" },
     v => {

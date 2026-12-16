@@ -24,6 +24,8 @@ import {
   AppSectionBlock,
 } from "@/components/internal-page-system";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/nexo-ui/UserAvatar";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   normalizeArrayPayload,
@@ -98,6 +100,7 @@ function present(value: unknown) {
 }
 
 export default function ProfilePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { isAuthenticated, logout, isLoggingOut } = useAuth();
   const { timezone } = useOrganizationLocale();
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -133,7 +136,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5">
+    <AppPageShell className={premiumSkin ? "operational-mobile-page mobile-module-page account-page nexo-dash gap-4 p-3 md:p-5" : "operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5"}>
       <MobileModuleHeader
         title="Meu perfil"
         description="Sua conta e seu vínculo com a organização."
@@ -171,6 +174,22 @@ export default function ProfilePage() {
           }
         />
       </div>
+
+      {premiumSkin && profile ? (
+        <section aria-label="Cartão de identidade" className="nexo-dash-hero relative min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-5">
+          <div className="flex min-w-0 items-center gap-4">
+            <UserAvatar name={name} size={64} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-xl font-bold leading-tight tracking-tight">{present(name)}</p>
+              <p className="mt-0.5 break-all text-sm text-[var(--text-secondary)]">{present(email)}</p>
+            </div>
+          </div>
+          <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-[var(--border-subtle)] pt-4">
+            <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Empresa</dt><dd className="mt-0.5 break-words text-sm font-semibold">{present(organizationName)}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Papel de acesso</dt><dd className="mt-0.5 break-words text-sm font-semibold">{present(roleLabel)}</dd></div>
+          </dl>
+        </section>
+      ) : null}
 
       <AccountNavigation current="/profile" />
 
