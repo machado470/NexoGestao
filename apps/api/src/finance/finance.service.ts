@@ -422,9 +422,15 @@ export class FinanceService {
       where.serviceOrderId = query.serviceOrderId
     }
 
+    if (query?.customerId) {
+      where.customerId = query.customerId
+    }
+
     if (query?.q) {
       const q = String(query.q)
       where.OR = [
+        { id: q },
+        { serviceOrder: { title: { contains: q, mode: 'insensitive' } } },
         { notes: { contains: q, mode: 'insensitive' } },
         {
           customer: {
