@@ -1,0 +1,25 @@
+{
+  "_comment": "Estados acima de 'implementado' (implantado, habilitado, validado), mantidos por pessoas. Toda entrada exige evidência verificável (seção do Plano Mestre, PR, execução de CI). Nunca coloque valores de variáveis aqui: só nomes.",
+  "entries": [
+    {
+      "kind": "modulo_api",
+      "id": "LumaModule",
+      "state": "validado",
+      "environment": "homologacao",
+      "evidence": "Plano Mestre §15.6 (ativação V1–V15) e §15.8 (escala e memória M1–M9) — homologação; produção sem a Luma habilitada"
+    },
+    {
+      "kind": "variavel_ambiente",
+      "id": "LUMA_CHAT_ENABLED",
+      "state": "habilitado",
+      "environment": "homologacao",
+      "evidence": "docs/operations/luma-homologacao.md §2; Plano Mestre §15.6"
+    },
+    {
+      "kind": "variavel_ambiente",
+      "id": "LUMA_TEST_MODE",
+      "state": "implementado",
+      "evidence": "Plano Mestre §15.9 — ligar na homologação depende de autorização do responsável"
+    }
+  ]
+}

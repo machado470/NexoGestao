@@ -17,7 +17,7 @@ import { runTool, type LumaReader, type LumaRole, type LumaToolArgs, type LumaTo
 import { focusOf, nativeLumaBrain, type LumaBrain, type LumaStepResult } from "./brain";
 import { capabilitiesForRole } from "./capabilities";
 import { commercialView, type LumaCommercialView, type LumaEntitlements } from "./commercial";
-import type { LumaPlan, LumaPlanKind, LumaPlanStep } from "./plan";
+import { readsFor, type LumaPlan, type LumaPlanKind, type LumaPlanStep } from "./plan";
 import {
   CONTRADICTION_PREFIX,
   NO_REFERENCE_TEXT,
@@ -91,6 +91,8 @@ export type LumaNativeTrace = {
   /** L1-D1: modo de uso da conversa e o contexto guardado ao fim (texto opaco, sem valores). */
   contextMode: LumaContextResolution["mode"] | "none";
   savedContext: string | null;
+  /** §15.9: a API marcou a pergunta como de testador (registrar no Laboratório). */
+  lab?: boolean;
 };
 
 export type LumaNativeDeps = {
@@ -122,12 +124,8 @@ export const LUMA_MESSAGES = {
 } as const;
 
 /** Leituras de controle: direitos comerciais (se algum fato não é do Core) e fuso (agenda). */
-export function readsFor(steps: readonly LumaPlanStep[]): number {
-  const data = steps.reduce((n, s) => n + s.capability.maxReads, 0);
-  const needsEntitlements = steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
-  const needsTimeZone = steps.some((s) => s.capability.needsTimeZone);
-  return data + (needsEntitlements ? 1 : 0) + (needsTimeZone ? 1 : 0);
-}
+/** Leituras reservadas por pergunta (definidas no plano, que também respeita o orçamento). */
+export { readsFor };
 
 /** Leitor com memória por pergunta: "painel" lido uma vez serve resumo, ordens e recebimentos. */
 export function memoizedReader(
@@ -193,14 +191,16 @@ function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
   ]).finally(() => timer && clearTimeout(timer));
 }
 
+/** Uma fonte por consulta E período: na comparação, os números de amanhã não ficam sob "hoje" (P2 do Codex na #1408). */
 function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
-  const byTool = new Map<LumaToolName, LumaAnswerSource>();
+  const byKey = new Map<string, LumaAnswerSource>();
   for (const fact of facts) {
-    const existing = byTool.get(fact.source.tool) ?? { ...fact.source, facts: [] };
+    const key = `${fact.source.tool as LumaToolName}|${fact.source.period}`;
+    const existing = byKey.get(key) ?? { ...fact.source, facts: [] };
     existing.facts.push({ id: fact.id, label: fact.label, value: formatFactValue(fact) });
-    byTool.set(fact.source.tool, existing);
+    byKey.set(key, existing);
   }
-  return [...byTool.values()];
+  return [...byKey.values()];
 }
 
 /** Espera máxima pelo encerramento da pergunta no livro de uso, dentro do prazo total. */
@@ -274,19 +274,24 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     return { answer, trace };
   };
 
-  if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [] });
+  if (!deps.config.enabled) return finish({ status: "disabled", text: LUMA_MESSAGES.disabled, sources: [], reason: "disabled" });
   if (!capabilitiesForRole(deps.role).length) return finish({ status: "unavailable", text: LUMA_MESSAGES.noTools, sources: [] });
   if (inFlight >= deps.config.maxInFlightPerProcess) {
     // L1-D1.1: limite por processo (já existia) agora aparece no log e no resumo.
     admission = "process_inflight";
     guardian.note("refused.process_inflight");
-    return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [] });
+    return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "process_inflight" });
   }
   // L1-D1.1: admissão antes de qualquer consumo (livro de uso, leituras). A operação principal vem antes.
   const gate = guardian.admit();
   if (!gate.ok) {
     admission = gate.reason;
-    return finish({ status: "unavailable", text: gate.reason === "breaker_open" ? LUMA_MESSAGES.unavailable : LUMA_MESSAGES.saturated, sources: [] });
+    return finish({
+      status: "unavailable",
+      text: gate.reason === "breaker_open" ? LUMA_MESSAGES.unavailable : LUMA_MESSAGES.saturated,
+      sources: [],
+      reason: gate.reason === "breaker_open" ? "breaker_open" : gate.reason === "process_inflight" ? "process_inflight" : "resource_protection",
+    });
   }
   admitted = { probe: gate.probe };
 
@@ -311,15 +316,16 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
                 : begun.reason === "busy_global"
                   ? LUMA_MESSAGES.saturated
                   : LUMA_MESSAGES.busyOrganization;
-        return finish({ status: "limit", text, sources: [] });
+        return finish({ status: "limit", text, sources: [], reason: begun.reason });
       }
       questionId = begun.questionId;
       storedContext = begun.context;
+      trace.lab = begun.lab === true;
     } catch (error) {
       // Livro de uso indisponível: sem contagem confiável, a Luma não lê dados. Limite ou permissão da
       // própria pessoa (429/403) não conta para o disjuntor (P2 do Codex na #1407).
       if (!isPersonalError(error)) infraFailure = true;
-      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "usage_unavailable" });
     }
 
     // Language + Reasoning (síncronos, medidos). L1-D1: a conversa completa a pergunta, revalidada
@@ -380,12 +386,12 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     try {
       if (needed > 0) {
         const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
-        if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [] });
+        if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [], reason: "reads_limit" });
       }
       trace.readsReserved = needed;
     } catch (error) {
       if (!isPersonalError(error)) infraFailure = true;
-      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] });
+      return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "usage_unavailable" });
     }
 
     const memo = memoizedReader(deps.reader, (read) => guardian.track(read));

@@ -34,7 +34,7 @@ import type { LumaCapabilityId, LumaIndicatorId } from "./types";
  * 1.1.1 — dias da semana e "fim de semana" reconhecidos como data específica (sem fonte); consulta
  *         excluída tira os indicadores em comum de outra consulta (P2 do Codex na #1405).
  */
-export const LUMA_LEXICON_VERSION = "1.2.0";
+export const LUMA_LEXICON_VERSION = "1.3.0";
 
 export type LexiconSignal = {
   /** Expressão em palavras (sem acento, minúsculas); comparação por radical simples. */
@@ -214,7 +214,7 @@ export const OUT_OF_SCOPE_SIGNALS: ReadonlyArray<{ reason: OutOfScopeReason; phr
     ],
   },
   { reason: "causal", phrases: ["por que", "motivo", "causa", "razao", "explica por"] },
-  { reason: "projection", phrases: ["previsao", "projecao", "vai ser", "estimativa", "vou receber", "vamos receber", "vou faturar", "tendencia"] },
+  { reason: "projection", phrases: ["previsao", "projecao", "prever", "preve", "preveja", "projetar", "projete", "vai ser", "estimativa", "vou receber", "vamos receber", "vou faturar", "tendencia"] },
   { reason: "missing_indicator", phrases: ["lucro", "margem", "despesa", "custo", "gasto", "saldo", "caixa", "imposto", "ticket medio", "ebitda", "folha de pagamento", "a pagar", "contas a pagar"] },
 ];
 
@@ -237,6 +237,9 @@ export const STOPWORDS: readonly string[] = [
   "esta", "estao", "estou", "foi", "foram", "ser", "sao", "e", "isso", "isto", "esse", "essa", "este", "esta", "aqui", "la", "ai", "agora", "favor", "por favor", "pf",
   "mostra", "mostre", "mostrar", "diz", "diga", "dizer", "fala", "fale", "falar", "quero", "queria", "gostaria", "saber", "ver", "veja", "lista", "liste", "listar", "consulta", "consultar",
   "preciso", "precisa", "pode", "poderia", "consegue", "sobre", "como", "quanto", "quanta", "quantos", "quantas", "algum", "alguma", "alguns", "algumas", "coisa", "so", "apenas",
+  // §15.9: palavras de comparação e de orientação (decididas por regra própria, não pelo léxico).
+  "compare", "comparar", "comparado", "comparada", "comparando", "comparacao", "versus", "vs", "diferenca", "entre", "relacao", "contra",
+  "onde", "faco", "fazer", "vejo", "fica", "encontro", "acho", "passo", "tela", "menu", "aba", "ajuda", "ajude", "ensina",
   "a gente", "gente", "rapido", "geral", "total", "todos", "todas", "tudo", "atual", "atuais", "momento", "sistema", "empresa", "negocio", "loja", "nao", "sem", "mas", "|",
 ];
 

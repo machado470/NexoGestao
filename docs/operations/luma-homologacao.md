@@ -198,3 +198,49 @@ Ressalvas:
 - `luma.resources` (web), a cada minuto quando há atividade: pressão do processo, leituras pendentes, disjuntor e contadores de recusa.
 - `luma_usage_summary` (API), a cada 15 min: recusas por motivo, vagas globais, contextos gravados ou pausados, chaves da Luma por tipo, empresas ativas e maior volume por empresa (sem ids) e memória do Redis.
 
+
+## 8. §15.9 — modo de teste, cota de testador e Laboratório
+
+**Só homologação.** O modo de teste liga apenas quando TODAS as condições valem: `LUMA_TEST_MODE=true`,
+projeto diferente do de produção (ID fixo no código), nome de ambiente que não seja de produção e
+`LUMA_TEST_MODE_ENVIRONMENT` igual ao `RAILWAY_ENVIRONMENT_NAME`. Qualquer falha desliga o modo e o
+log de inicialização da API diz o motivo (`luma.test_mode`). Nada disto entra em produção.
+
+Variáveis (só no serviço `api` da homologação; **ligar exige autorização do responsável**):
+
+| Variável | Valor sugerido | Efeito |
+|---|---|---|
+| `LUMA_TEST_MODE` | `true` | Liga o modo de teste (com as travas acima). |
+| `LUMA_TEST_MODE_ENVIRONMENT` | `homologacao` | Precisa ser igual ao nome do ambiente no Railway. |
+| `LUMA_TESTER_USER_IDS` | UUIDs separados por vírgula | Usuários testadores. |
+| `LUMA_TESTER_ORG_IDS` | UUIDs separados por vírgula | Todas as pessoas dessas empresas (de teste) viram testadoras. |
+| `LUMA_TESTER_DAILY_QUOTA` | `5000` (máx. 20000) | Perguntas por dia por testador. Quem não é testador segue o limite comum. |
+| `LUMA_LAB_RETENTION_DAYS` | `30` (máx. 90) | Retenção dos registros do Laboratório. |
+| `LUMA_LAB_MAX_RECORDS_PER_ORG` | `500` | Teto de registros por empresa. |
+
+**O que continua valendo para testadores:** concorrência por usuário, empresa e global, Resource
+Guardian, disjuntor, teto de memória do Redis, leituras por pergunta e conversa (L1-D1). A cota só
+amplia o limite diário.
+
+**Bloqueios com motivo.** A resposta traz `reason`: `user_daily_limit`, `organization_daily_limit`,
+`reads_limit` (limite diário), `busy_user`, `busy_organization`, `busy_global` (concorrência),
+`process_inflight`, `resource_protection` (proteção de recursos), `breaker_open`, `usage_unavailable`
+(indisponibilidade) e `disabled`. No limite diário do usuário, o texto mostra consumo, cota e horário
+de renovação (meia-noite UTC = 21:00 de Brasília).
+
+**Reset administrativo da cota.** `luma.lab.resetQuota` (ADMIN, só no modo de teste, só para
+testadores). Não apaga consumo: grava um crédito igual ao consumido no dia; o histórico real fica.
+Cada reset gera evento de auditoria `LUMA_TEST_QUOTA_RESET` (quem, alvo, consumo, crédito antes e depois).
+
+**Laboratório Luma** (`/admin/luma-laboratorio`): perguntas dos testadores com a interpretação
+(capacidades e períodos), fontes, uso da conversa, verificação, leituras e latência; avaliação
+(correto, incorreto, incompleto, ambíguo) com classe do erro; precisão, cobertura, fora da capacidade,
+latência p50/p95 e leituras por pergunta, também por versão do motor e do léxico; exportação de caso
+de regressão. **Nenhum feedback muda regra da Luma:** o caso exportado entra em
+`apps/web/server/luma/native/learning-cases.ts` junto da correção, por uma pessoa, num PR.
+
+**Rollback:** remover `LUMA_TEST_MODE` (ou pôr `false`) e reiniciar a API. Testadores voltam ao limite
+comum na hora; registros do Laboratório expiram sozinhos pela retenção.
+
+**Conjunto cego:** fica FORA do repositório; executor em `tools/luma-blind/run.ts` (o `.gitignore` bloqueia
+`*.cego.json`). O relatório é gravado ao lado do arquivo de entrada.

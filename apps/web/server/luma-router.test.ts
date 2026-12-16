@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { createLumaRouter, lumaClearConversation, lumaEntitlementsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
+import { createLumaRouter, lumaClearConversation, lumaEntitlementsFor, lumaLabDepsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
 import { INTERNAL_AUTH_HEADER, resetInternalAuthSignerForTests } from "./_core/internalAuth";
 import { readLumaNativeConfig } from "./luma/native/config";
 
@@ -79,6 +79,9 @@ function mockApi(
     entitlements?: ReturnType<typeof entitlementsBody> | "error";
     /** L1-D1: contexto devolvido pelo begin (com conversa). */
     context?: string | null;
+    /** §15.9: begin marca testador; respostas do Laboratório. */
+    lab?: boolean;
+    labForbidden?: boolean;
   } = {},
 ) {
   const seen: Array<{ token: string; path: string; method: string; body: string; internal?: string }> = [];
@@ -95,12 +98,22 @@ function mockApi(
       if (url.pathname.endsWith("/native/begin")) {
         if (options.beginDenied) return reply({ granted: false, reason: options.beginDenied });
         const asked = JSON.parse(String(init?.body ?? "{}"));
-        return reply(asked.conversationId ? { granted: true, questionId: QUESTION_ID, context: options.context ?? null } : { granted: true, questionId: QUESTION_ID });
+        const lab = options.lab ? { lab: true } : {};
+        return reply(asked.conversationId ? { granted: true, questionId: QUESTION_ID, context: options.context ?? null, ...lab } : { granted: true, questionId: QUESTION_ID, ...lab });
       }
       if (url.pathname.endsWith("/native/reads")) return reply(options.readsDenied ? { granted: false, reason: "organization_daily_reads" } : { granted: true });
       if (url.pathname.endsWith("/native/finish")) return reply({ finished: true });
       if (url.pathname.endsWith("/native/context/clear")) return reply({ cleared: true });
       return new Response(JSON.stringify({ message: "Gone" }), { status: 410 });
+    }
+    if (url.pathname.includes("/luma/lab/")) {
+      if (options.labForbidden) return new Response(JSON.stringify({ message: "Modo de teste desligado" }), { status: 403 });
+      const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (url.pathname.endsWith("/quota/status")) return ok({ testMode: true, tester: true, quota: 5000, consumed: 5000, resetCredit: 0, remaining: 0, renewsAt: "2026-12-15T00:00:00.000Z" });
+      if (url.pathname.endsWith("/records")) return ok({ stored: true, id: "11111111-2222-4333-8444-555555555555" });
+      if (url.pathname.endsWith("/records/list")) return ok({ records: [] });
+      if (url.pathname.endsWith("/metrics")) return ok({ overall: { questions: 0 } });
+      return ok({});
     }
     if (url.pathname.endsWith("/commercial/entitlements")) {
       if (options.entitlements === "error") return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
@@ -126,12 +139,13 @@ function enabledRouter(log: (event: unknown) => void = () => undefined) {
     usage: lumaNativeUsageFor,
     clear: lumaClearConversation,
     entitlements: lumaEntitlementsFor,
+    lab: lumaLabDepsFor(),
     now: () => new Date("2026-12-14T15:00:00Z"),
     log,
   });
 }
 
-const dataCalls = (seen: Array<{ path: string }>) => seen.filter((s) => !s.path.includes("/luma/usage/"));
+const dataCalls = (seen: Array<{ path: string }>) => seen.filter((s) => !s.path.includes("/luma/usage/") && !s.path.includes("/luma/lab/"));
 
 describe("luma.ask (BFF, motor nativo)", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -242,7 +256,9 @@ describe("luma.ask (BFF, motor nativo)", () => {
       vi.restoreAllMocks();
       let seen = mockApi({ beginDenied: "user_daily_limit", envelope });
       const daily = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
-      expect(daily).toMatchObject({ status: "limit", text: "Você chegou ao limite de perguntas à Luma por hoje. Tente novamente amanhã." });
+      expect(daily).toMatchObject({ status: "limit", reason: "user_daily_limit" });
+      // §15.9: o limite diário mostra consumo, cota e renovação.
+      expect(daily.text).toMatch(/^Você chegou ao limite de perguntas à Luma por hoje\. Tente novamente amanhã\. Hoje: \d+ de \d+ perguntas; renova às \d\d:\d\d/);
       expect(dataCalls(seen)).toEqual([]);
 
       vi.restoreAllMocks();
@@ -398,3 +414,51 @@ describe("luma (BFF) — L1-D1, memória de conversa", () => {
     await expect(enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).clear({ conversationId: CONVERSATION })).resolves.toEqual({ cleared: false });
   });
 });
+
+describe("luma (BFF) — §15.9, cota de teste e Laboratório", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("bloqueio traz o motivo específico; limite diário mostra consumo, saldo e renovação", async () => {
+    mockApi({ beginDenied: "user_daily_limit" });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+    expect(answer).toMatchObject({ status: "limit", reason: "user_daily_limit", usage: { quota: 5000, consumed: 5000, remaining: 0 } });
+    expect(answer.text).toMatch(/Hoje: 5000 de 5000 perguntas; renova às 21:00/);
+    vi.restoreAllMocks();
+    mockApi({ beginDenied: "busy_user" });
+    const busy = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+    expect(busy).toMatchObject({ status: "limit", reason: "busy_user" });
+    expect(busy.usage).toBeUndefined();
+    vi.restoreAllMocks();
+    mockApi({ usageDown: true });
+    expect(await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" })).toMatchObject({ status: "unavailable", reason: "usage_unavailable" });
+  });
+
+  it("pergunta de testador vai para o Laboratório com o diagnóstico (sem valores nas chaves do registro); a de não testador, não", async () => {
+    const seen = mockApi({ lab: true });
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Quantos clientes eu tenho?" });
+    await new Promise((r) => setTimeout(r, 10));
+    const rec = seen.find((x) => x.path.endsWith("/luma/lab/records"));
+    expect(rec).toBeDefined();
+    const body = JSON.parse(rec!.body);
+    expect(body).toMatchObject({ question: "Quantos clientes eu tenho?", role: "ADMIN", status: "answered", plan: "answer", capabilities: ["resumo_painel"], sources: ["resumo_painel"] });
+    expect(body).not.toHaveProperty("organizationId");
+    vi.restoreAllMocks();
+    const seen2 = mockApi();
+    await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Quantos clientes eu tenho?" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(seen2.some((x) => x.path.includes("/luma/lab/"))).toBe(false);
+  });
+
+  it("procedimentos do Laboratório repassam à API com a sessão; fora do modo de teste, 403", async () => {
+    const seen = mockApi();
+    const caller = enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN")));
+    await expect(caller.lab.list({ limit: 10 })).resolves.toEqual({ records: [] });
+    await expect(caller.lab.metrics()).resolves.toEqual({ overall: { questions: 0 } });
+    await expect(caller.lab.feedback({ id: "11111111-2222-4333-8444-555555555555", verdict: "incorrect" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(seen.find((x) => x.path.endsWith("/luma/lab/records/list"))?.token).toBe("token-a");
+    vi.restoreAllMocks();
+    mockApi({ labForbidden: true });
+    await expect(enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).lab.list({ limit: 10 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+

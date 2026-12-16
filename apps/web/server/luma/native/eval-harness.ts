@@ -74,7 +74,7 @@ export function score(c: EvalCase, answer: LumaAnswer, trace: LumaNativeTrace, l
   const kindOk = got === c.kind;
   const planCaps =
     plan?.kind === "answer"
-      ? plan.steps.map((s) => s.capability.id as string)
+      ? [...new Set(plan.steps.map((s) => s.capability.id as string))]
       : plan?.kind === "refuse_role"
         ? [...plan.refused]
         : plan?.kind === "unsupported_period"

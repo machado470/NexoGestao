@@ -28,6 +28,7 @@ import {
 import { findTemporal, type TemporalMatch } from "./temporal";
 import { LUMA_CAPABILITY_BY_ID } from "./capabilities";
 import type { LumaCapabilityId, LumaIndicatorId, LumaPeriodKind } from "./types";
+import { guideOperationFor, guideTopicFor, isHowTo, type LumaGuideOperation, type LumaGuideTopicId } from "./guide";
 
 /** Radical simples do português: plural e algumas terminações, para "clientes" = "cliente". */
 export function stem(word: string): string {
@@ -126,6 +127,11 @@ export type LumaInterpretation = {
   periodsExcluded: LumaPeriodKind[];
   /** L1-D1: qualificadores negados sem consulta na pergunta ("sem os confirmados"), para a conversa. */
   negatedQualifiers: Array<{ phrase: string; candidates: LumaCapabilityId[] }>;
+  /** §15.9: pedido de orientação ("como cadastro um cliente?") e o tópico da tela que já existe. */
+  guideTopic: LumaGuideTopicId | null;
+  guideOperation: LumaGuideOperation | null;
+  /** §15.9: comparação explícita entre períodos ("compare", "versus", "em relação a"). */
+  compare: boolean;
 };
 
 function matchesAt(stems: readonly string[], phrase: readonly string[], at: number): boolean {
@@ -396,5 +402,11 @@ export function interpretQuestion(question: string): LumaInterpretation {
     periodsWanted: [...new Set(wanted.map((p) => p.kind))],
     periodsExcluded: [...new Set(excludedPeriods)],
     negatedQualifiers,
+    guideTopic: isHowTo(question) ? (guideTopicFor(question)?.id ?? null) : null,
+    guideOperation: isHowTo(question) ? guideOperationFor(question) : null,
+    compare: COMPARE.test(foldText(question)),
   };
 }
+
+/** Comparação explícita (só com dois períodos da mesma consulta vira duas leituras). */
+const COMPARE = /\b(compar\w*|versus|vs|x|em\s+relacao\s+(a|ao|à)|diferenca\s+entre|contra)\b/;

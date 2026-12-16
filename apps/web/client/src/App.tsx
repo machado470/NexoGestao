@@ -74,6 +74,7 @@ const WhatsAppWebhookRecoveryPage = lazy(() => import("./pages/WhatsAppWebhookRe
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const IpDiagnosticPage = lazy(() => import("./pages/IpDiagnosticPage"));
+const LumaLabPage = lazy(() => import("./pages/LumaLabPage"));
 const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogAdminPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
@@ -638,6 +639,11 @@ const IpDiagnosticRoute = lazyProtectedPage(IpDiagnosticPage, {
   requiredRoles: ["ADMIN"],
 });
 
+// §15.9 Laboratório Luma: a tela filtra por papel; a API decide (modo de teste + ADMIN ou testador).
+const LumaLabRoute = lazyProtectedPage(LumaLabPage, {
+  requiredRoles: ["ADMIN", "MANAGER", "STAFF", "VIEWER"],
+});
+
 // MOD-07b: same rule. The ADMIN role only filters the screen; the API (PlatformAdminGuard) decides access.
 const CommercialCatalogAdminRoute = lazyProtectedPage(CommercialCatalogAdminPage, {
   requiredRoles: ["ADMIN"],
@@ -858,6 +864,7 @@ function Router() {
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/access" component={SettingsRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
+      <Route path="/admin/luma-laboratorio" component={LumaLabRoute} />
       <Route path="/admin/commercial-catalog" component={CommercialCatalogAdminRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/timeline" component={TimelineRoute} />

@@ -92,7 +92,7 @@ function composeNative(plan: LumaPlan, results: LumaStepResult[]): LumaCompositi
   if (plan.refused.length) notes.push("Parte do que você pediu não está disponível para o seu perfil.");
   notes.push(...unsupportedNotes(plan));
   notes.push(...unsupportedFilterNotes(plan));
-  if (plan.dropped.length) notes.push("Respondi as três primeiras consultas; pergunte as outras em seguida.");
+  if (plan.dropped.length) notes.push("Respondi parte das consultas para não passar do limite por pergunta; pergunte as outras em seguida.");
   if (plan.missingIndicator) notes.push("Lucro, despesas, custos, saldo e caixa ainda não estão entre as minhas consultas.");
   return { body: lines.join("\n"), notes: [...new Set(notes)].filter((n) => !/\d/.test(n)), used };
 }
