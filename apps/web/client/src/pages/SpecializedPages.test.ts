@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { pickedUnits } from "./PickingPage";
-import { expectedDelivery } from "./PurchasesPage";
+import { matchesQueue, pickedUnits } from "./PickingPage";
+import { expectedDelivery, purchaseDraftTotal } from "./PurchasesPage";
 import { quoteStageFromRoute, quoteTrail } from "./QuotesPage";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -37,9 +37,26 @@ describe("Compras: previsão de entrega", () => {
   });
 });
 
+describe("Compras: total do formulário", () => {
+  it("soma só os itens completos e avisa dos demais", () => {
+    expect(purchaseDraftTotal([
+      { productId: "a", quantity: "3", cost: "10,50" },
+      { productId: "b", quantity: "2", cost: "0" },
+      { productId: "", quantity: "1", cost: "5,00" },
+      { productId: "c", quantity: "x", cost: "5,00" },
+    ])).toEqual({ cents: 3150, incomplete: 2 });
+  });
+});
+
 describe("Expedição: conferência", () => {
   it("nunca conta além do saldo atual do pedido", () => {
     expect(pickedUnits([{ id: "a", pending: 2 }, { id: "b", pending: 3 }], { a: 5, b: 1 })).toBe(3);
+  });
+  it("acha na fila o pedido que leva o produto lido", () => {
+    const order = { customer: { id: "c", name: "Ateliê Sol" }, lines: [{ name: "Tinta", sku: "TIN-1", barcode: "789", pending: 1 }, { name: "Pincel", sku: "PIN-1", barcode: null, pending: 0 }] } as never;
+    expect(matchesQueue(order, "789")).toBe(true);
+    expect(matchesQueue(order, "ateliê")).toBe(true);
+    expect(matchesQueue(order, "PIN-1")).toBe(false);
   });
   it("trocar de pedido esconde a separação em vez de desmontá-la", () => {
     const page = read("./PickingPage.tsx");

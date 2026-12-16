@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
-import { Plus, PackageCheck, Truck } from "lucide-react";
+import { CircleCheck, PackageCheck, PackageOpen, Plus, Truck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { organizationToday } from "@/lib/local-date-time";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
-import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { SearchPicker, useSeenRecords, withChosen } from "@/components/commerce/SearchPicker";
+import { DetailModal, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { AppSelect, AppEmptyState } from "@/components/app-system";
 import { AppFiltersBar } from "@/components/internal-page-system";
-import type { PurchaseOrderListItem, Supplier } from "@shared/commerce";
+import type { Product, PurchaseOrderListItem, Restock, Supplier } from "@shared/commerce";
 import { RestockSection } from "./RestockSection";
 import {
   Editor,
@@ -57,7 +59,20 @@ export function expectedDelivery(order: Pick<PurchaseOrderListItem, "expectedAt"
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   return { label: day.split("-").reverse().join("/"), late: today !== "" && day < today };
 }
-type LineDraft = { productId: string; quantity: string; cost: string };
+/** Total da compra enquanto se digita. Item incompleto ou inválido não entra na soma nem vira zero. */
+export function purchaseDraftTotal(lines: readonly LineDraft[]) {
+  let cents = 0, incomplete = 0;
+  for (const line of lines) {
+    try {
+      if (!line.productId) throw new Error();
+      cents += integer(line.quantity, 1) * amount(line.cost, true);
+    } catch { incomplete += 1; }
+  }
+  return { cents, incomplete };
+}
+const isPurchasable = (p: Product) => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT");
+const productOption = (p: { id: string; sku: string; name: string }) => ({ value: p.id, label: `${p.sku} · ${p.name}` });
+export type LineDraft = { productId: string; quantity: string; cost: string };
 const centsToInput = (value: number) => (value / 100).toFixed(2).replace(".", ",");
 const digits = (value: string) => value.replace(/\D/g, "");
 
@@ -100,18 +115,19 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
     refresh
   );
   const quantities: Record<string, string> = JSON.parse(receiptForm.values.quantities);
-  const startReceipt = () =>
-    receiptForm.start({
-      invoice: "",
-      notes: "",
-      quantities: JSON.stringify(
-        Object.fromEntries(pending.map(l => [l.id, String(l.quantityOrdered - l.quantityReceived)]))
-      ),
-    });
+  // Começa em branco: cada quantidade é conferida por quem recebe. "Chegou tudo" preenche de uma vez.
+  const fillReceipt = () =>
+    receiptForm.edit("quantities", JSON.stringify(Object.fromEntries(pending.map(l => [l.id, String(l.quantityOrdered - l.quantityReceived)]))));
   return (
     <ReadState query={detail}>
       {order ? (
-        <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3 text-sm">
+        <div className={cn("space-y-3 text-sm", !isPremiumSkinEnabled() && "mt-3 border-t border-[var(--border-subtle)] pt-3")}>
+          {isPremiumSkinEnabled() ? (
+            <p className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+              <span className={`rounded-lg border px-2 py-1 text-xs ${statusTone[order.status]}`}>{statusLabel[order.status]}</span>
+              <strong className="text-xl tabular-nums">{money(order.totalCents, order.currency)}</strong>
+            </p>
+          ) : null}
           <ul className="space-y-2" aria-label="Itens da compra">
             {order.lines.map(line => (
               <li key={line.id} className="grid min-w-0 gap-1">
@@ -155,13 +171,13 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
           {order.notes ? <p className="whitespace-pre-wrap break-words">{order.notes}</p> : null}
           <div className="flex flex-wrap gap-2">
             {pending.length && order.status !== "CANCELED" ? (
-              <Button onClick={startReceipt}>
+              <Button className="min-h-11" onClick={() => receiptForm.start()}>
                 <PackageCheck className="mr-2 h-4 w-4" />
                 Registrar recebimento
               </Button>
             ) : null}
             {order.status === "OPEN" ? (
-              <Button variant="outline" onClick={() => cancelForm.start()}>
+              <Button variant="outline" className="min-h-11" onClick={() => cancelForm.start()}>
                 Cancelar compra
               </Button>
             ) : null}
@@ -171,10 +187,15 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
               Somente as quantidades informadas entram no estoque. O custo médio do produto é atualizado; vendas já
               registradas mantêm o custo da época.
             </p>
+            <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={fillReceipt}>
+              <CircleCheck aria-hidden="true" className="mr-2 h-4 w-4" />
+              Chegou tudo
+            </Button>
             {pending.map(line => (
               <Field
                 key={line.id}
-                label={`${line.sku} · saldo ${line.quantityOrdered - line.quantityReceived}`}
+                label={`${line.name} (${line.sku}) · faltam ${line.quantityOrdered - line.quantityReceived}`}
+                placeholder="0"
                 inputMode="numeric"
                 value={quantities[line.id] ?? ""}
                 onChange={e =>
@@ -190,6 +211,12 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
               onChange={e => receiptForm.edit("invoice", e.target.value)}
             />
             <p className={muted}>A mesma NF-e não pode ser registrada em dois recebimentos.</p>
+            <Field
+              label="Observações do recebimento (opcional)"
+              maxLength={1000}
+              value={receiptForm.values.notes}
+              onChange={e => receiptForm.edit("notes", e.target.value)}
+            />
           </Editor>
           <Editor form={cancelForm} title="Cancelar compra" submitLabel="Cancelar compra">
             <Field
@@ -207,8 +234,55 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
   );
 }
 
-function SuppliersSection({ suppliers, onSaved }: { suppliers: Supplier[]; onSaved: () => void }) {
+function SupplierProductLink({ supplier, onSaved }: { supplier: Supplier; onSaved: () => void }) {
+  const [search, setSearch] = useState("");
+  const term = useDebouncedValue(search).trim();
+  const link = trpc.commerce.linkSupplierProduct.useMutation();
+  const form = useCommerceForm(
+    { product: "", sku: "", lead: "" },
+    v => {
+      if (!v.product) throw new Error("Selecione o produto.");
+      return { supplierId: supplier.id, productId: v.product, supplierSku: v.sku.trim() || undefined, leadTimeDays: v.lead.trim() ? integer(v.lead.trim(), 0) : undefined };
+    },
+    payload => link.mutateAsync(payload),
+    onSaved
+  );
+  const products = trpc.commerce.products.useQuery({ page: 1, q: term }, { ...transientReadOptions, enabled: form.open });
+  const seen = useSeenRecords<Product>((products.data?.items ?? []).filter(isPurchasable));
+  const chosen = seen.get(form.values.product);
+  return (
+    <>
+      <Button variant="outline" className="min-h-11" onClick={() => { setSearch(""); form.start(); }}>Vincular produto</Button>
+      <Editor form={form} title={`Produto de ${supplier.name}`} submitLabel="Salvar vínculo">
+        <p className={muted}>O prazo informado aqui alimenta a sugestão de reposição. Vincular de novo o mesmo produto atualiza os dados.</p>
+        <SearchPicker
+          label="Produto"
+          searchLabel="Buscar por nome, SKU ou código"
+          placeholder="Selecione o produto"
+          search={search}
+          onSearch={setSearch}
+          value={form.values.product}
+          onChange={v => form.edit("product", v)}
+          options={withChosen((products.data?.items ?? []).filter(isPurchasable).map(productOption), [chosen && productOption(chosen)])}
+          loading={products.isFetching}
+          failed={products.isError}
+          emptyText="Nenhum produto encontrado."
+          more={products.data && products.data.pages > 1 ? "Há mais produtos. Refine a busca." : null}
+        />
+        <Field label="Código do produto no fornecedor (opcional)" maxLength={64} value={form.values.sku} onChange={e => form.edit("sku", e.target.value)} />
+        <Field label="Prazo de entrega em dias (opcional)" inputMode="numeric" maxLength={4} value={form.values.lead} onChange={e => form.edit("lead", e.target.value)} />
+      </Editor>
+    </>
+  );
+}
+
+function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | undefined; onSaved: () => void; onBuy: (supplier: Supplier) => void }) {
   const create = trpc.commerce.createSupplier.useMutation();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const term = useDebouncedValue(search).trim();
+  const suppliers = trpc.commerce.suppliers.useQuery({ page, q: term }, transientReadOptions);
+  const refresh = () => { void suppliers.refetch(); onSaved(); };
   const form = useCommerceForm(
     { name: "", document: "", email: "", phone: "" },
     v => {
@@ -223,34 +297,60 @@ function SuppliersSection({ suppliers, onSaved }: { suppliers: Supplier[]; onSav
       };
     },
     payload => create.mutateAsync(payload),
-    onSaved
+    refresh
   );
+  const list = suppliers.data?.items ?? [];
   return (
     <section aria-labelledby="suppliers-title" className={`${panel} space-y-3`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="suppliers-title" className="text-lg font-semibold">
-          Fornecedores
+          Fornecedores{suppliers.data && !term ? ` (${suppliers.data.total})` : ""}
         </h2>
         <Button variant="outline" onClick={() => form.start()}>
           <Plus className="mr-2 h-4 w-4" />
           Novo fornecedor
         </Button>
       </div>
-      {suppliers.length === 0 ? (
-        <p className={muted}>Cadastre um fornecedor para registrar compras.</p>
-      ) : (
-        <ul className="grid gap-2 md:grid-cols-2">
-          {suppliers.map(s => (
-            <li key={s.id} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-              <strong className="block break-words">{s.name}</strong>
-              <span className={`${muted} block`}>
-                {s.document ? `CPF/CNPJ ${s.document}` : "Documento não informado"}
-                {s.products.length ? ` · ${s.products.length} produto(s) vinculado(s)` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Field label="Buscar fornecedor" type="search" maxLength={120} autoComplete="off" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+      <ReadState query={suppliers}>
+        {list.length === 0 ? (
+          <p className={muted}>{term ? "Nenhum fornecedor encontrado." : "Cadastre um fornecedor para registrar compras."}</p>
+        ) : (
+          <ul className="grid items-start gap-3 md:grid-cols-2">
+            {list.map(s => (
+              <li key={s.id} className="min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] p-3">
+                <strong className="block break-words">{s.name}</strong>
+                <p className={`${muted} break-words`}>
+                  {[s.document ? `CPF/CNPJ ${s.document}` : "Documento não informado", s.phone, s.email].filter(Boolean).join(" · ")}
+                </p>
+                {s.products.length ? (
+                  <details className="text-sm">
+                    <summary className="min-h-11 cursor-pointer py-2">Produtos vinculados ({s.products.length})</summary>
+                    <ul className="space-y-2">
+                      {s.products.map(item => (
+                        <li key={item.productId} className="min-w-0">
+                          <span className="block break-words">{item.product.sku} · {item.product.name}</span>
+                          <span className={muted}>
+                            {[
+                              item.leadTimeDays === null ? "prazo não informado" : `prazo de ${item.leadTimeDays} dia(s)`,
+                              item.lastCostCents === null ? null : `último custo ${currency ? money(item.lastCostCents, currency) : "…"}`,
+                            ].filter(Boolean).join(" · ")}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button className="min-h-11" onClick={() => onBuy(s)}>Comprar</Button>
+                  <SupplierProductLink supplier={s} onSaved={refresh} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pager label="Páginas de fornecedores" page={page} pages={suppliers.data?.pages ?? 1} onPage={setPage} />
+      </ReadState>
       <Editor form={form} title="Novo fornecedor" submitLabel="Salvar fornecedor">
         <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
         <Field
@@ -264,6 +364,17 @@ function SuppliersSection({ suppliers, onSaved }: { suppliers: Supplier[]; onSav
         <Field label="Telefone (opcional)" type="tel" value={form.values.phone} onChange={e => form.edit("phone", e.target.value)} />
       </Editor>
     </section>
+  );
+}
+
+function Pager({ label, page, pages, onPage }: { label: string; page: number; pages: number; onPage: (page: number) => void }) {
+  if (pages <= 1) return null;
+  return (
+    <nav aria-label={label} className="mt-3 flex items-center gap-2">
+      <Button variant="outline" className="min-h-11" disabled={page <= 1} onClick={() => onPage(page - 1)}>Anterior</Button>
+      <span className={muted}>Página {page} de {pages}</span>
+      <Button variant="outline" className="min-h-11" disabled={page >= pages} onClick={() => onPage(page + 1)}>Próxima</Button>
+    </nav>
   );
 }
 
@@ -286,23 +397,33 @@ export function PurchasesPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
+  const productTerm = useDebouncedValue(productSearch).trim();
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const supplierTerm = useDebouncedValue(supplierSearch).trim();
   const [view, setView] = useState<PurchasesView>("orders");
   const viewIds = useSegmentedTabsIds("purchases");
   const panelProps = (key: PurchasesView) =>
     premiumSkin ? { role: "tabpanel", id: viewIds.panelId(key), "aria-labelledby": viewIds.tabId(key), hidden: view !== key } : {};
   const today = organizationToday(timezone);
   const orders = trpc.commerce.purchaseOrders.useQuery({ page, status: status || undefined }, transientReadOptions);
-  const suppliers = trpc.commerce.suppliers.useQuery({ page: 1, q: "" }, transientReadOptions);
-  const products = trpc.commerce.products.useQuery({ page: 1, q: productSearch.trim() }, transientReadOptions);
+  const waiting = trpc.commerce.purchaseOrders.useQuery({ page: 1, status: "OPEN" }, transientReadOptions);
+  const partial = trpc.commerce.purchaseOrders.useQuery({ page: 1, status: "PARTIALLY_RECEIVED" }, transientReadOptions);
+  const suppliers = trpc.commerce.suppliers.useQuery({ page: 1, q: supplierTerm }, transientReadOptions);
+  const products = trpc.commerce.products.useQuery({ page: 1, q: productTerm }, transientReadOptions);
   const create = trpc.commerce.createPurchaseOrder.useMutation();
+  const openOrder = useSeenRecords<PurchaseOrderListItem>(orders.data?.items ?? []).get(expanded ?? "");
   const utils = trpc.useUtils();
   const refresh = () => {
-    void orders.refetch();
-    void suppliers.refetch();
+    void utils.commerce.purchaseOrders.invalidate();
+    void utils.commerce.suppliers.invalidate();
+    void utils.commerce.restock.invalidate();
     void utils.commerce.products.invalidate();
   };
-  const purchasable = (products.data?.items ?? []).filter(p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT"));
+  const purchasable = (products.data?.items ?? []).filter(isPurchasable);
   const supplierList = suppliers.data?.items ?? [];
+  const seenProducts = useSeenRecords<{ id: string; sku: string; name: string; costCents?: number }>(purchasable);
+  const seenSuppliers = useSeenRecords<{ id: string; name: string }>(supplierList);
+  const hasSuppliers = supplierList.length > 0 || seenSuppliers.size > 0;
   const emptyLine: LineDraft = { productId: "", quantity: "1", cost: "" };
   const form = useCommerceForm(
     { supplier: "", expected: "", notes: "", lines: JSON.stringify([emptyLine]) },
@@ -329,6 +450,23 @@ export function PurchasesPage() {
     }
   );
   const lines: LineDraft[] = JSON.parse(form.values.lines);
+  const draft = purchaseDraftTotal(lines);
+  const startPurchase = (context: { supplier?: string; line?: LineDraft } = {}) => {
+    setSupplierSearch("");
+    setProductSearch("");
+    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify([context.line ?? emptyLine]) });
+  };
+  const buySuggestion = (item: Restock["items"][number]) => {
+    if (!hasSuppliers) {
+      setView("suppliers");
+      setNotice("Cadastre um fornecedor para registrar a primeira compra.");
+      return;
+    }
+    const known = seenProducts.get(item.productId);
+    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
+    startPurchase({ line: { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) } });
+  };
+  const chosenSupplier = seenSuppliers.get(form.values.supplier);
   const setLines = (next: LineDraft[]) => form.edit("lines", JSON.stringify(next));
   const update = (index: number, patch: Partial<LineDraft>) => {
     const next = [...lines];
@@ -341,7 +479,7 @@ export function PurchasesPage() {
   useEffect(() => {
     if (!createRequested || !suppliers.isSuccess) return;
     setCreateRequested(false);
-    if (supplierList.length) form.start();
+    if (hasSuppliers) startPurchase();
     else {
       setView("suppliers");
       setNotice("Cadastre um fornecedor para registrar a primeira compra.");
@@ -352,7 +490,7 @@ export function PurchasesPage() {
       title="Compras"
       description="Fornecedores e ordens de compra. O estoque e o custo médio mudam somente quando o recebimento é registrado."
       action={
-        <Button onClick={() => form.start()} disabled={!supplierList.length}>
+        <Button className="min-h-11" onClick={() => startPurchase()} disabled={!hasSuppliers}>
           <Plus className="mr-2 h-4 w-4" />
           Nova compra
         </Button>
@@ -364,13 +502,37 @@ export function PurchasesPage() {
         </p>
       ) : null}
       {premiumSkin ? <SegmentedTabs tabs={purchaseViews} value={view} onChange={setView} label="Áreas de Compras" ids={viewIds} /> : null}
-      <div className="min-w-0" {...panelProps("restock")}><RestockSection /></div>
+      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} /></div>
       <div className="min-w-0" {...panelProps("suppliers")}>
-        <ReadState query={suppliers}>
-          <SuppliersSection suppliers={supplierList} onSaved={refresh} />
-        </ReadState>
+        <SuppliersSection
+          currency={currency}
+          onSaved={refresh}
+          onBuy={supplier => { seenSuppliers.set(supplier.id, supplier); startPurchase({ supplier: supplier.id }); }}
+        />
       </div>
       <div className={premiumSkin ? "min-w-0 space-y-4" : "contents"} {...panelProps("orders")}>
+      {premiumSkin ? (
+        <div role="group" aria-label="Compras a receber" className="grid grid-cols-2 gap-3">
+          {([
+            ["OPEN", "A receber", waiting, <Truck key="i" aria-hidden="true" className="size-5" />],
+            ["PARTIALLY_RECEIVED", "Recebidas em parte", partial, <PackageOpen key="i" aria-hidden="true" className="size-5" />],
+          ] as const).map(([key, label, query, icon]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={status === key}
+              onClick={() => { setStatus(status === key ? "" : key); setPage(1); }}
+              className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] aria-pressed:border-[var(--accent-primary)] aria-pressed:bg-[var(--accent-soft)]"
+            >
+              <span className="shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]">{icon}</span>
+              <span className="min-w-0">
+                <strong className="block text-xl leading-tight tabular-nums">{query.data ? query.data.total : query.isError ? "—" : "…"}</strong>
+                <span className="block text-xs leading-tight text-[var(--text-secondary)]">{label}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>
@@ -394,8 +556,8 @@ export function PurchasesPage() {
       <ReadState query={orders}>
         {orders.data?.items.length === 0 ? (
           <AppEmptyState
-            title="Nenhuma compra registrada"
-            description="Registre uma ordem de compra e confirme o recebimento quando a mercadoria chegar."
+            title={status ? "Nenhuma compra nesta situação" : "Nenhuma compra registrada"}
+            description={status ? "Escolha outra situação para ver as demais compras." : "Registre uma ordem de compra e confirme o recebimento quando a mercadoria chegar."}
           />
         ) : (
           <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
@@ -424,42 +586,48 @@ export function PurchasesPage() {
                 ) : null}
                 <Button
                   variant="outline"
-                  aria-expanded={expanded === order.id}
+                  className="min-h-11"
+                  aria-expanded={premiumSkin ? undefined : expanded === order.id}
+                  aria-haspopup={premiumSkin ? "dialog" : undefined}
                   onClick={() => setExpanded(expanded === order.id ? null : order.id)}
                 >
-                  {expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
+                  {premiumSkin ? "Abrir compra" : expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
                 </Button>
-                {expanded === order.id ? <PurchaseDetail id={order.id} onChanged={refresh} /> : null}
+                {!premiumSkin && expanded === order.id ? <PurchaseDetail id={order.id} onChanged={refresh} /> : null}
               </li>
             ))}
           </ul>
         )}
-        {orders.data && orders.data.pages > 1 ? (
-          <nav aria-label="Páginas de compras" className="mt-3 flex items-center gap-2">
-            <Button variant="outline" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-              Anterior
-            </Button>
-            <span className={muted}>
-              Página {orders.data.page} de {orders.data.pages}
-            </span>
-            <Button variant="outline" disabled={page >= orders.data.pages} onClick={() => setPage(p => p + 1)}>
-              Próxima
-            </Button>
-          </nav>
-        ) : null}
+        <Pager label="Páginas de compras" page={page} pages={orders.data?.pages ?? 1} onPage={setPage} />
       </ReadState>
       </div>
+      {premiumSkin ? (
+        <DetailModal
+          open={expanded !== null}
+          onOpenChange={next => { if (!next) setExpanded(null); }}
+          title={openOrder?.supplier.name ?? "Compra"}
+          description="Itens, recebimentos e ações da compra"
+          icon={<PackageCheck />}
+          size="lg"
+        >
+          {expanded ? <PurchaseDetail id={expanded} onChanged={refresh} /> : null}
+        </DetailModal>
+      ) : null}
       <Editor form={form} title="Nova compra" submitLabel="Registrar compra">
-        <label className="grid gap-2 text-sm">
-          Fornecedor
-          <AppSelect
-            ariaLabel="Fornecedor da compra"
-            placeholder="Selecione o fornecedor"
-            value={form.values.supplier}
-            onValueChange={v => form.edit("supplier", v)}
-            options={supplierList.map(s => ({ value: s.id, label: s.name }))}
-          />
-        </label>
+        <SearchPicker
+          label="Fornecedor"
+          searchLabel="Buscar fornecedor"
+          placeholder="Selecione o fornecedor"
+          search={supplierSearch}
+          onSearch={setSupplierSearch}
+          value={form.values.supplier}
+          onChange={v => form.edit("supplier", v)}
+          options={withChosen(supplierList.map(s => ({ value: s.id, label: s.name })), [chosenSupplier && { value: chosenSupplier.id, label: chosenSupplier.name }])}
+          loading={suppliers.isFetching}
+          failed={suppliers.isError}
+          emptyText="Nenhum fornecedor encontrado."
+          more={suppliers.data && suppliers.data.pages > 1 ? "Há mais fornecedores. Refine a busca." : null}
+        />
         <Field
           label="Buscar produto por nome, SKU ou código"
           type="search"
@@ -481,10 +649,10 @@ export function PurchasesPage() {
                   placeholder="Selecione o produto"
                   value={line.productId}
                   onValueChange={v => {
-                    const product = purchasable.find(p => p.id === v);
-                    update(index, { productId: v, cost: product ? centsToInput(product.costCents) : line.cost });
+                    const product = seenProducts.get(v);
+                    update(index, { productId: v, cost: product?.costCents !== undefined ? centsToInput(product.costCents) : line.cost });
                   }}
-                  options={purchasable.map(p => ({ value: p.id, label: `${p.sku} · ${p.name}` }))}
+                  options={withChosen(purchasable.map(productOption), [line.productId ? seenProducts.get(line.productId) : undefined].map(p => p && productOption(p)))}
                 />
               </label>
               <label className="grid min-w-0 gap-1 text-xs font-medium">
@@ -523,6 +691,10 @@ export function PurchasesPage() {
             </Button>
           ) : null}
         </fieldset>
+        <p role="status" className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 rounded-xl bg-[var(--surface-elevated)] p-3 text-sm">
+          <span>Total da compra{draft.incomplete ? <span className="block text-xs text-[var(--text-muted)]">{draft.incomplete} {draft.incomplete === 1 ? "item ainda incompleto" : "itens ainda incompletos"}</span> : null}</span>
+          <strong className="text-lg tabular-nums">{currency ? money(draft.cents, currency) : "…"}</strong>
+        </p>
         <Field
           label="Previsão de entrega (opcional)"
           type="date"
