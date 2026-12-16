@@ -71,6 +71,7 @@ export const timelineRouter = router({
           limit: z.number().int().min(1).max(200).optional(),
           action: timelineEventTypeSchema.optional(),
           cursor: z.string().min(1).optional(),
+          personId: z.string().uuid().optional(),
         })
         .strict()
         .optional()

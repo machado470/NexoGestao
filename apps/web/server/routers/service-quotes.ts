@@ -9,6 +9,7 @@ import {
   quoteRevise,
   quoteShare,
   quotePage,
+  quoteStage,
   quoteRecord,
   quoteDetail,
   quoteToken,
@@ -98,9 +99,11 @@ export const serviceQuotesRouter = router({
         ).origin;
     }),
   list: protectedProcedure
-    .input(z.object({ page }).strict())
+    .input(z.object({ page, stage: quoteStage.optional() }).strict())
     .query(async ({ ctx, input }) =>
-      quotePage.parse(await read(ctx, `?page=${input.page}`))
+      quotePage.parse(
+        await read(ctx, `?page=${input.page}${input.stage ? `&stage=${input.stage}` : ""}`)
+      )
     ),
   detail: protectedProcedure
     .input(z.object({ id: uuid, page }).strict())
