@@ -137,6 +137,15 @@ const brief = (items: any[]) =>
   }));
 const equal = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+/** Etapas sem sobreposição: todo orçamento pertence a exatamente uma. */
+const quoteStages = {
+  DRAFT: { status: "DRAFT", orderConversion: { is: null } },
+  SHARED: { status: "SHARED", orderConversion: { is: null } },
+  ACCEPTED: { status: "ACCEPTED", orderConversion: { is: null } },
+  REJECTED: { status: "REJECTED", orderConversion: { is: null } },
+  CONVERTED: { orderConversion: { isNot: null } },
+} as const;
+type QuoteStage = keyof typeof quoteStages;
 @Injectable()
 export class ServiceQuotesService {
   private secret: string;
@@ -269,11 +278,15 @@ export class ServiceQuotesService {
       actorUserId: actor.id,
     });
   }
-  async list(orgId: string, page = 1) {
+  /** `stage` é a etapa da negociação: o estado oficial, separando o aprovado que já virou O.S. (CONVERTED). */
+  async list(orgId: string, page = 1, stage?: string) {
     if (!Number.isInteger(page) || page < 1 || page > 10000)
       throw new BadRequestException("Página inválida");
-    const where = { orgId };
-    const [items, total] = await this.db.$transaction([
+    if (stage !== undefined && !Object.prototype.hasOwnProperty.call(quoteStages, stage))
+      throw new BadRequestException("Etapa inválida");
+    const where = { orgId, ...(stage ? quoteStages[stage as QuoteStage] : {}) };
+    const stageTotal = (key: QuoteStage) => this.db.serviceQuote.count({ where: { orgId, ...quoteStages[key] } });
+    const [items, total, DRAFT, SHARED, ACCEPTED, REJECTED, CONVERTED] = await this.db.$transaction([
       this.db.serviceQuote.findMany({
         where,
         include: {orderConversion:{select:conversionFields}},
@@ -282,8 +295,14 @@ export class ServiceQuotesService {
         take: 10,
       }),
       this.db.serviceQuote.count({ where }),
+      stageTotal("DRAFT"),
+      stageTotal("SHARED"),
+      stageTotal("ACCEPTED"),
+      stageTotal("REJECTED"),
+      stageTotal("CONVERTED"),
     ]);
     return {
+      stages: { DRAFT, SHARED, ACCEPTED, REJECTED, CONVERTED },
       items: items.map(publicQuote),
       total,
       page,
@@ -693,8 +712,9 @@ export class ServiceQuotesController {
   @Get() @Roles("ADMIN", "MANAGER", "STAFF", "VIEWER") list(
     @Org() org: string,
     @Query("page") page?: string,
+    @Query("stage") stage?: string,
   ) {
-    return this.service.list(org, page ? Number(page) : 1);
+    return this.service.list(org, page ? Number(page) : 1, stage || undefined);
   }
   @Get(":id") @Roles("ADMIN", "MANAGER", "STAFF", "VIEWER") detail(
     @Org() org: string,

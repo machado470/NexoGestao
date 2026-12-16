@@ -19,10 +19,10 @@ describe("Premium sales presentation", () => {
     expect(sales).toContain("onCloseAutoFocus={event => restoreFocus");
     expect(sales).toContain("<SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />");
   });
-  it("scopes counts to the filtered page and preserves reservation flow", () => {
-    expect(sales).toContain("Página filtrada atual");
-    expect(sales).toContain("orders.isSuccess && !orders.isFetching && !orders.isError");
-    expect(sales).toContain('ordersReady ? metric.value : "—"');
+  it("counts the whole portfolio from the official list and preserves reservation flow", () => {
+    for (const status of ["OPEN", "FULFILLED", "CANCELED"]) expect(sales).toContain(`useQuery({ page: 1, status: "${status}" }, totalOptions)`);
+    expect(sales).toContain('metric.query.isError ? "Indisponível"');
+    expect(sales).not.toContain("pageOrders.filter");
     expect(sales).toContain("create.mutateAsync({ ...payload, entryKey })");
     expect(sales).toContain("expectedCurrency: requiredCurrency(currency)");
     expect(sales).toContain("<SalesOrderDetail id={order.id} onChanged={refresh} />");

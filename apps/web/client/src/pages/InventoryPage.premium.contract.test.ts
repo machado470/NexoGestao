@@ -6,12 +6,23 @@ const inventory = commerce.slice(commerce.indexOf("export function InventoryPage
 const purchases = readFileSync(new URL("./PurchasesPage.tsx", import.meta.url), "utf8");
 
 describe("Premium inventory presentation", () => {
-  it("keeps filtered totals distinct from counts on the loaded page", () => {
+  it("keeps the filtered total distinct from the official whole-catalog radar", () => {
     expect(inventory).toContain("products.data?.total");
     expect(inventory).toContain("Total do resultado filtrado");
-    expect(inventory).toContain("Nesta página");
+    expect(inventory).toContain("Catálogo inteiro");
+    expect(inventory).toContain("commerce.restock.useQuery");
+    expect(inventory).toContain("radarTotals(radar.data?.items)");
     expect(inventory).toContain('products.isSuccess && !products.isFetching && !products.isError');
-    expect(inventory).toContain('typeof metric.value === "number" ? metric.value : "—"');
+    expect(inventory).toContain('typeof metric.value === "number" ? String(metric.value) : "—"');
+  });
+  it("keeps the product window mounted while the list refetches in the background", () => {
+    expect(inventory).toContain("const detailProduct = catalogItems.find(item => item.id === detailId);");
+  });
+  it("shows the balance before and after a movement, from the freshest read, and leaves the decision to the API", () => {
+    expect(inventory).toContain("stockPreview({ onHand: movementProduct.onHand, reserved: movementProduct.reservedQuantity");
+    expect(inventory).toContain("products.data?.items.find(p => p.id === selectedProduct.id) ?? selectedProduct");
+    expect(inventory).toContain("<OrderPicker");
+    expect(inventory).not.toContain("Identificador da O.S.");
   });
   it("gives the catalog full width in Premium while keeping the legacy grid", () => {
     expect(inventory).toContain('premiumSkin ? "grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]"');

@@ -41,6 +41,7 @@ import { DashboardHistoryCharts } from "@/components/DashboardHistoryCharts";
 import { DashboardOverview } from "@/components/DashboardOverview";
 type DashboardRecord = Record<string, unknown>;
 type DashboardAlerts = {
+  operationalQueueTotals?: Partial<Record<string, number>>;
   overdueOrders?: { count?: number; items?: DashboardRecord[] };
   overdueCharges?: {
     count?: number;
@@ -179,7 +180,7 @@ export default function ExecutiveDashboard() {
     : readNullableNumber(asRecord(alerts.todayServices), "count");
   const agendaValue = todayServicesCount === null
     ? alertsQuery.isLoading ? "…" : "Indisponível"
-    : todayServicesCount >= 10 ? "10+" : String(todayServicesCount);
+    : String(todayServicesCount);
   const overdueCharges = alerts.overdueCharges?.count ?? 0;
   const missingCharges = alerts.doneOrdersWithoutCharge?.count ?? 0;
   const failedMessages = readNumber(
@@ -364,7 +365,8 @@ export default function ExecutiveDashboard() {
   const alertGroups = buildAlertGroups(
     (alerts.operationalQueue ?? []) as { type?: unknown; id?: string; title?: string; context?: string }[],
     role,
-    showSales && !salesSnapshot.isError ? salesSnapshot.data?.stock.belowMinimum ?? null : null
+    showSales && !salesSnapshot.isError ? salesSnapshot.data?.stock.belowMinimum ?? null : null,
+    alerts.operationalQueueTotals
   );
   const receiptsNotice = !kpisQuery.isLoading && !kpisQuery.isError && allowedRoute("/finances") ? financialAuthorityNotice(metrics.financialAuthority) : "";
   // Legacy layout charts. The Dashboard Original shows receipts in "Desempenho" and in the overview tab.
@@ -571,6 +573,7 @@ export default function ExecutiveDashboard() {
       {hasOperationalData ? (
         <DashboardPendingChart
           items={alerts.operationalQueue}
+          totals={alerts.operationalQueueTotals}
           role={role}
           loading={alertsQuery.isLoading}
           error={alertsQuery.isError}
