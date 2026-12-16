@@ -12,11 +12,13 @@ As imagens desta pasta são os componentes reais com o CSS real, renderizados no
 |---|---|
 | PRs #1411 a #1418 | Integradas. `main` em `9f6e530` |
 | Código em homologação | API e Web em `3d3258d` (#1417), com `SUCCESS`. Contém todo o código do Lote 2 |
-| `9f6e530` | Só documentação. Deploy à espera da CI na última conferência |
+| CI e deploy de `9f6e530` | CI completa verde. API e Web com `SUCCESS`; nenhum erro 5xx desde as 22:00 UTC |
 | Readiness | `ready`: PostgreSQL, Prisma, filas no Redis e pub/sub respondendo |
 | Erros HTTP 5xx | Só em `/api/notifications/stream`: 29 respostas 503 em um minuto, às 15:31 UTC |
 
 **Defeito encontrado:** cada página monta o próprio layout, e o layout abria uma conexão de notificações nova. Em navegação rápida, a API recusava por limite (429) e o BFF devolvia 503. É anterior ao Lote 2. Corrigido nesta PR.
+
+**Teste instável resolvido:** `whatsapp-public-webhook-tenant-postgres` voltou a falhar às 22:35:01 UTC, em uma das duas execuções do mesmo commit. A contagem ganhou um evento por empresa, criado por tarefa agendada a cada 5 minutos. O teste agora para essas tarefas, como outros do repositório já fazem.
 
 **Risco menor:** na subida de cada deploy, a API passa do limite de 500 linhas de log por segundo e perde algumas dezenas de linhas.
 

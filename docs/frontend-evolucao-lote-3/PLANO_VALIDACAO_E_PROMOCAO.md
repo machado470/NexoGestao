@@ -15,7 +15,7 @@ Produção estava em `e84109a` (07/12/2026), consultada só para leitura em 16/1
 
 ## 1. Validação em homologação
 
-Depois do merge, a homologação publica sozinha quando a CI passa. Conferir `SUCCESS` na API e na Web, no mesmo commit, e `/health/readiness` pronto.
+Depois do merge, a homologação publica sozinha quando a CI passa. Conferir `SUCCESS` na API e na Web, no mesmo commit, e `/v1/health/readiness` pronto.
 
 Usar uma empresa de teste com dados representativos: 30 clientes, 3 fornecedores, 40 produtos, 8 serviços (2 com foto), cobranças em todas as situações e uma com pagamento parcial, 5 pedidos abertos e 3 compras.
 
@@ -52,7 +52,7 @@ Repetir os fluxos principais em iPhone/Safari, Android e desktop, nos temas clar
 ## 3. Promoção (só com aprovação)
 
 1. Aplicar as migrações uma vez, com o comando do runbook.
-2. Publicar a **API** no commit aprovado e esperar `/health/readiness`.
+2. Publicar a **API** no commit aprovado e esperar `/v1/health/readiness`.
 3. Publicar a **Web** no mesmo commit logo em seguida. As PRs #1411 e #1412 pedem Web antes ou junto da API; o Lote 3 pede API antes ou junto. Como as duas regras só se conciliam com publicação próxima, a janela precisa aceitar alguns minutos de telas com erro.
 4. Teste sem efeito: entrar, abrir Dashboard, Clientes, Agenda, O.S., Financeiro, Estoque e Busca.
 
