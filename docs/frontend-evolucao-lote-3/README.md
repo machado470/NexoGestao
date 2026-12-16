@@ -75,7 +75,7 @@ Dashboard V5, Clientes, Agenda e Financeiro V9 não foram reconstruídos. O tema
 | Aprovação de orçamento e aceite de serviço (públicas) | Pendente | Conferir em celular real |
 | Laboratório da Luma, catálogo comercial e diagnóstico (administração) | Fora do escopo | — |
 
-Do Plano Mestre, foram lidos por inteiro os §§1 a 8, §10.2, §13, §14 e §16, que tratam de produto e front-end. Os registros de execução de §10.5, §11, §12 e §15 foram consultados só onde tocam estas páginas.
+Leitura do Plano Mestre: §1, Fase 03, §13, §16 e as fases de produto, com consulta parcial ao §10.2 e ao §14. Os registros de execução de §10.5, §11, §12 e §15 foram consultados só onde tocam estas páginas. O documento **não** foi lido integralmente.
 
 ## Testes
 
