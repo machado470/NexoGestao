@@ -1095,6 +1095,7 @@ export default function ServiceOrdersPage() {
   const mainAction = premiumSkin ? "col-span-full" : undefined;
   const completingOrder = enrichedOrders.find(item => item.id === completingId) ?? null;
   const completionProgress = completingId ? benchProgress : null;
+  const completionChecklistReady = benchChecklistQuery.isSuccess && !benchChecklistQuery.isFetching && !benchChecklistQuery.isError;
   const detailMatches = Boolean(detailId && selectedOrder?.id === detailId && selectedOrderId === detailId);
 
   const orderDetail = (
@@ -1931,20 +1932,20 @@ export default function ServiceOrdersPage() {
       <ConfirmDialog
         open={Boolean(completingId)}
         title="Concluir a O.S.?"
-        description={benchChecklistQuery.isLoading ? "Conferindo o checklist..." : [
+        description={benchChecklistQuery.isLoading || benchChecklistQuery.isFetching ? "Conferindo o checklist..." : [
           completingOrder ? `${completingOrder.title}, de ${completingOrder.customerName}.` : "",
           completionProgress && completionProgress.done < completionProgress.total
             ? `O checklist tem ${completionProgress.total - completionProgress.done} ${completionProgress.total - completionProgress.done === 1 ? "tarefa pendente" : "tarefas pendentes"}, que não ${completionProgress.total - completionProgress.done === 1 ? "poderá" : "poderão"} mais ser ${completionProgress.total - completionProgress.done === 1 ? "marcada" : "marcadas"}.`
             : "",
-          benchChecklistQuery.isError ? "Não foi possível consultar o checklist: confira as tarefas antes, porque elas não poderão mais ser marcadas." : "",
+          benchChecklistQuery.isError ? "Não foi possível consultar o checklist. Volte e tente novamente antes de concluir a O.S." : "",
           "A execução será encerrada, e a cobrança pode ser criada automaticamente.",
         ].filter(Boolean).join(" ")}
         actionLabel="Concluir O.S."
         cancelLabel="Voltar"
         isLoading={completeExecutionMutation.isPending}
-        confirmDisabled={benchChecklistQuery.isLoading}
+        confirmDisabled={!completionChecklistReady}
         onCancel={() => setCompletingId(null)}
-        onConfirm={() => { const id = completingId; setCompletingId(null); if (id) void handleComplete(id); }}
+        onConfirm={() => { if (!completionChecklistReady) return; const id = completingId; setCompletingId(null); if (id) void handleComplete(id); }}
       />
       {settlement.dialogs}
     </AppPageShell>
