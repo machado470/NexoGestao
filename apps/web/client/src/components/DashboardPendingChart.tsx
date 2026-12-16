@@ -16,14 +16,23 @@ const categories = [
   { type: "OTHER", label: "Outras pendências", path: "/timeline", color: "var(--text-muted)" },
 ] as const;
 
+export type PendingTotals = Readonly<Partial<Record<string, number>>>;
+
 export function summarizeDashboardPending(
   items: readonly { type?: unknown }[],
   role: Role | null,
+  /** Totais reais da API. A fila traz no máximo 2 itens por tipo e 6 no total: nunca serve de contagem. */
+  totals?: PendingTotals | null,
 ) {
   const counts = new Map<string, number>();
   for (const item of items) {
     const type = categories.find(category => category.type === item.type)?.type ?? "OTHER";
     counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  for (const category of categories) {
+    const total = totals?.[category.type];
+    if (typeof total !== "number") continue;
+    if (total > 0) counts.set(category.type, Math.max(total, counts.get(category.type) ?? 0));
   }
 
   return categories
@@ -46,18 +55,20 @@ export function describePendingGroup(type: string, count: number) {
 
 export function DashboardPendingChart({
   items,
+  totals,
   role,
   loading,
   error,
   onRetry,
 }: {
   items?: readonly { type?: unknown }[];
+  totals?: PendingTotals | null;
   role: Role | null;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
 }) {
-  const data = summarizeDashboardPending(items ?? [], role);
+  const data = summarizeDashboardPending(items ?? [], role, totals);
   const total = data.reduce((sum, item) => sum + item.count, 0);
 
 
