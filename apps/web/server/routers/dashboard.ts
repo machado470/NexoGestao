@@ -265,6 +265,17 @@ const dashboardAlertsSchema = z
         })
         .strict()
     ),
+    // Totais reais por tipo (a fila é amostra). Opcional: API anterior não envia; sem Financeiro, OVERDUE_CHARGE não vem.
+    operationalQueueTotals: z
+      .object({
+        OVERDUE_SERVICE_ORDER: nonnegativeInteger,
+        OVERDUE_CHARGE: nonnegativeInteger.optional(),
+        FAILED_MESSAGE: nonnegativeInteger,
+        CUSTOMER_AWAITING_RESPONSE: nonnegativeInteger,
+        UNCONFIRMED_APPOINTMENT: nonnegativeInteger,
+      })
+      .strict()
+      .optional(),
     overdueOrders: z
       .object({
         count: nonnegativeInteger,

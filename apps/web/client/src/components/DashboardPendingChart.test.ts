@@ -15,6 +15,13 @@ describe("dashboard pending breakdown", () => {
     expect(summarizeDashboardPending([], "ADMIN")).toEqual([]);
   });
 
+  it("usa o total real da API, inclusive de tipo que não coube na fila", () => {
+    const totals = { OVERDUE_CHARGE: 40, OVERDUE_SERVICE_ORDER: 17, FAILED_MESSAGE: 1, CUSTOMER_AWAITING_RESPONSE: 0, UNCONFIRMED_APPOINTMENT: 8 };
+    expect(summarizeDashboardPending(items, "ADMIN", totals).map(({ type, count }) => [type, count]))
+      .toEqual([["OVERDUE_CHARGE", 40], ["OVERDUE_SERVICE_ORDER", 17], ["UNCONFIRMED_APPOINTMENT", 8], ["FAILED_MESSAGE", 1]]);
+    expect(summarizeDashboardPending(items, "STAFF", totals).map(({ type }) => type)).not.toContain("OVERDUE_CHARGE");
+  });
+
   it("excludes inaccessible financial items from the graph and totals", () => {
     expect(summarizeDashboardPending(items, "STAFF").map(({ type }) => type))
       .toEqual(["OVERDUE_SERVICE_ORDER", "FAILED_MESSAGE"]);
