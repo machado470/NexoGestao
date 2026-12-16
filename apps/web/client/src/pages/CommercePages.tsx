@@ -16,8 +16,6 @@ import {
   Package, Boxes, Layers3, ListChecks, ShoppingCart, Truck, XCircle, Clock,
 } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
-import { SalesJourney } from "@/components/sales/SalesJourney";
-import { salesJourney } from "@/lib/sales-journey";
 import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceComparison } from "./FinanceComparison";
 import { trpc } from "@/lib/trpc";
@@ -56,6 +54,8 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
+import { SalesJourney } from "@/components/sales/SalesJourney";
+import { salesJourney } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
