@@ -80,6 +80,11 @@ describe("comparação explícita de períodos", () => {
     expect(answer.status).toBe("answered");
     expect(answer.text).toMatch(/Agenda de hoje:[\s\S]*Agenda de amanhã:/);
     expect(trace.verification).toBe("ok");
+    // Uma fonte por período: os números de amanhã não ficam sob o período de hoje.
+    expect(answer.sources).toHaveLength(2);
+    expect(new Set(answer.sources.map((src) => src.period)).size).toBe(2);
+    const ids = answer.sources.map((src) => src.facts.map((f) => f.id));
+    expect(ids[0].some((id) => ids[1].includes(id))).toBe(false);
   });
 
   it("a comparação vira contexto válido (ida e volta), para a pergunta seguinte não perder a referência", () => {

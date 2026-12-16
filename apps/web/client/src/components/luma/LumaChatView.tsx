@@ -38,7 +38,7 @@ function Sources({ sources, canOpenRoute }: { sources: LumaSource[]; canOpenRout
       <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Fontes</p>
       <ul className="mt-1 space-y-1.5">
         {sources.map((source) => (
-          <li key={source.tool} className="text-xs text-[var(--text-secondary)]">
+          <li key={`${source.tool}|${source.period}`} className="text-xs text-[var(--text-secondary)]">
             <span className="font-medium text-[var(--text-primary)]">
               {canOpenRoute(source.route) ? (
                 <Link href={source.route} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">

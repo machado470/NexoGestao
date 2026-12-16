@@ -195,14 +195,16 @@ function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
   ]).finally(() => timer && clearTimeout(timer));
 }
 
+/** Uma fonte por consulta E período: na comparação, os números de amanhã não ficam sob "hoje" (P2 do Codex na #1408). */
 function sourcesFor(facts: LumaFact[]): LumaAnswerSource[] {
-  const byTool = new Map<LumaToolName, LumaAnswerSource>();
+  const byKey = new Map<string, LumaAnswerSource>();
   for (const fact of facts) {
-    const existing = byTool.get(fact.source.tool) ?? { ...fact.source, facts: [] };
+    const key = `${fact.source.tool as LumaToolName}|${fact.source.period}`;
+    const existing = byKey.get(key) ?? { ...fact.source, facts: [] };
     existing.facts.push({ id: fact.id, label: fact.label, value: formatFactValue(fact) });
-    byTool.set(fact.source.tool, existing);
+    byKey.set(key, existing);
   }
-  return [...byTool.values()];
+  return [...byKey.values()];
 }
 
 /** Espera máxima pelo encerramento da pergunta no livro de uso, dentro do prazo total. */
