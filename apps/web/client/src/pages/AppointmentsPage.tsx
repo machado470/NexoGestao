@@ -772,7 +772,6 @@ export default function AppointmentsPage() {
       <MobileDetailState visible={mobile.isOpen && !selected} loading={appointmentsQuery.isLoading} failed={appointmentsQuery.isError} onRetry={() => void appointmentsQuery.refetch()} />
       <div data-testid="appointments-operational-page" className="contents">
         <div className={`${mobile.listClass} space-y-3`}>
-        {premiumSkin ? <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} /> : null}
         {premiumSkin ? (
           <section aria-label="Agenda" className="nexo-dash-hero relative isolate overflow-hidden rounded-xl border border-[var(--border-subtle)] p-3 sm:px-4">
             <svg aria-hidden="true" viewBox="0 0 200 120" preserveAspectRatio="none" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[45%]" fill="none">
@@ -824,6 +823,7 @@ export default function AppointmentsPage() {
         />
         </div>
         </>}
+        {premiumSkin ? <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} /> : null}
         </div>
         <div className={cn("grid min-w-0", premiumSkin ? "gap-3" : "gap-4")}>
           {premiumSkin ? (

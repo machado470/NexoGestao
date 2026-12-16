@@ -386,7 +386,6 @@ export default function CalendarPage() {
 
   return (
     <AppPageShell data-agenda={premiumSkin ? "premium" : undefined} className={premiumSkin ? "nexo-dash min-w-0 gap-3" : undefined}>
-      {premiumSkin && <AgendaViewSwitch current="/calendar" day={initialDay} />}
       <div className={premiumSkin ? "nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4" : undefined}>
       <AppOperationalHeader
         title="Calendário"
@@ -445,6 +444,7 @@ export default function CalendarPage() {
         </div>
       </AppOperationalHeader>
       </div>
+      {premiumSkin && <AgendaViewSwitch current="/calendar" day={initialDay} />}
 
       {partialSources.length > 0 && !appointmentsQuery.isError ? (
         <div
