@@ -1,0 +1,32 @@
+name: Promotion rehearsal
+# Ensaio descartável da promoção (PostgreSQL 18, dados sintéticos). Não publica nem acessa ambiente remoto.
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Commit publicado em produção
+        required: true
+        default: e84109a9
+  pull_request:
+    paths:
+      - prisma/migrations/**
+      - scripts/rehearse-promotion*
+      - .github/workflows/promotion-rehearsal.yml
+      - docs/frontend-evolucao-lote-6/ENSAIO*
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rehearse promotion and rollback on disposable PostgreSQL 18
+        env:
+          BASE_REF: ${{ inputs.base_ref || 'e84109a9' }}
+          REPORT_FILE: ${{ runner.temp }}/rehearsal.md
+        run: |
+          bash scripts/rehearse-promotion.sh
+          cat "$REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"

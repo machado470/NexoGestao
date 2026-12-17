@@ -27,6 +27,11 @@ import {
 export type ExecutionRunScope = { orgId: string }
 
 
+/** Intervalo mínimo entre dois eventos iguais de bloqueio na Timeline. */
+export const BLOCKED_EVENT_WINDOW_MS = 60 * 60_000
+/** A partir deste tamanho, janelas vencidas saem da memória. */
+const BLOCKED_EVENT_KEYS_SWEEP = 5_000
+
 /** Lote L: motivo interno do envio pulado pela porta comercial do WhatsApp (I-2). */
 const COMMERCIAL_MODULE_SKIP = 'commercial_module_not_included'
 
@@ -42,6 +47,7 @@ export class ExecutionRunner {
   private nextCycleAt = 0
   private readonly blockedRecentCooldownMap = new Map<string, number>()
   private readonly blockedLogSuppression = new Map<string, { until: number; blockedCountDuringWindow: number }>()
+  private readonly blockedEventWindow = new Map<string, { until: number; repeated: number }>()
   private readonly blockedReasonCounters = new Map<string, number>()
   private readonly manualModeBlockedSummary = new Map<string, { count: number; nextLogAt: number }>()
   private readonly priorityOrder: Record<ExecutionPriority, number> = {
@@ -123,6 +129,30 @@ export class ExecutionRunner {
       suppressed: false as const,
       previousSuppressedCount,
     }
+  }
+
+  /**
+   * A mesma ação parada pelo mesmo motivo é reavaliada a cada ciclo (10 s). Gravar um evento por
+   * ciclo enchia a Timeline: em produção eram ~43 mil linhas por dia com 5 cobranças e quase sem
+   * uso. O primeiro bloqueio é gravado na hora; depois, um por janela, com a quantidade repetida.
+   *
+   * `throttled` fica de fora: `countRecentFailures` lê essas linhas para manter o limite de
+   * tentativas. A janela vive na memória, então um reinício grava um evento a mais por ação.
+   */
+  private claimBlockedEvent(candidate: ExecutionActionCandidate, reasonCode: string, status: string, mode: string) {
+    if (status === 'throttled') return { record: true as const, repeated: 0 }
+    const now = Date.now()
+    const key = `${this.buildCooldownKey(candidate)}:${reasonCode}:${status}:${mode}`
+    const current = this.blockedEventWindow.get(key)
+    if (current && now < current.until) {
+      current.repeated += 1
+      return { record: false as const, repeated: current.repeated }
+    }
+    if (this.blockedEventWindow.size >= BLOCKED_EVENT_KEYS_SWEEP) {
+      for (const [other, value] of this.blockedEventWindow) if (now >= value.until) this.blockedEventWindow.delete(other)
+    }
+    this.blockedEventWindow.set(key, { until: now + BLOCKED_EVENT_WINDOW_MS, repeated: 0 })
+    return { record: true as const, repeated: current?.repeated ?? 0, release: () => this.blockedEventWindow.delete(key) }
   }
 
   private mapExpectedReasonFromError(error: unknown): string | null {
@@ -1356,25 +1386,35 @@ export class ExecutionRunner {
   ) {
     this.incrementBlockedReason(reasonCode)
     this.maybeLogManualModeBlockedSummary(candidate.orgId, reasonCode)
-    await this.events.recordEvent(candidate.orgId, {
-      eventType,
-      entityType: candidate.entityType,
-      entityId: candidate.entityId,
-      actionId: candidate.actionId,
-      decisionId: candidate.decisionId,
-      executionKey,
-      mode,
-      status,
-      intent: candidate.intent,
-      priority: candidate.priority,
-      correlationId: correlationId ?? randomUUID(),
-      reasonCode,
-      result: { outcome: status },
-      reasonDetail: explanation?.ruleReason,
-      cooldownUntil: explanation?.cooldownUntil,
-      timestamp: new Date().toISOString(),
-      explanation,
-    })
+    const claim = this.claimBlockedEvent(candidate, reasonCode, status, mode)
+    if (claim.record) {
+      try {
+        await this.events.recordEvent(candidate.orgId, {
+          eventType,
+          entityType: candidate.entityType,
+          entityId: candidate.entityId,
+          actionId: candidate.actionId,
+          decisionId: candidate.decisionId,
+          executionKey,
+          mode,
+          status,
+          intent: candidate.intent,
+          priority: candidate.priority,
+          correlationId: correlationId ?? randomUUID(),
+          reasonCode,
+          result: { outcome: status },
+          reasonDetail: explanation?.ruleReason,
+          cooldownUntil: explanation?.cooldownUntil,
+          timestamp: new Date().toISOString(),
+          explanation,
+          ...(claim.repeated > 0 ? { metadata: { repeatedSinceLastEvent: claim.repeated } } : {}),
+        })
+      } catch (error) {
+        // Sem a gravação, a janela não vale: o próximo ciclo tenta de novo.
+        claim.release?.()
+        throw error
+      }
+    }
 
     const suppressionWindowMs = this.config.getBlockedRecentCooldownMs()
     const suppression = this.shouldSuppressBlockedLog({

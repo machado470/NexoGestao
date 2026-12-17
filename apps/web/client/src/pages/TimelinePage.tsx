@@ -77,7 +77,7 @@ const ENTITY_LABELS: Record<string, string> = {
 };
 
 const METADATA_LABELS: Record<string, string> = {
-  amountCents: "Valor (centavos)",
+  amountCents: "Valor",
   currency: "Moeda",
   previousState: "Estado anterior",
   nextState: "Novo estado",
@@ -107,6 +107,18 @@ export function safeMetadataEntries(event: OfficialTimelineEvent) {
       typeof value === "number" ||
       typeof value === "boolean"
   );
+}
+
+/** Valores chegam em centavos. O símbolo só aparece quando o evento informa a moeda; sem ela, vai só o número. */
+export function metadataValueLabel(key: string, value: unknown, currency: unknown) {
+  if (/Cents$/.test(key) && typeof value === "number" && Number.isFinite(value)) {
+    const amount = value / 100;
+    if (typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency)) {
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(amount);
+    }
+    return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return presentationLabel(value);
 }
 
 export function hasOfficialCta(event: OfficialTimelineEvent) {
@@ -475,7 +487,7 @@ export default function TimelinePage() {
                                 {METADATA_LABELS[key] ?? key}
                               </dt>
                               <dd className="break-words text-[var(--text-primary)]">
-                                {presentationLabel(value)}
+                                {metadataValueLabel(key, value, event.metadata?.currency)}
                               </dd>
                             </div>
                           ))}

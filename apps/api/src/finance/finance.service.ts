@@ -631,7 +631,7 @@ export class FinanceService {
             customerId: created.customerId,
             serviceOrderId: created.serviceOrderId,
             chargeId: created.id,
-            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, dueDate: created.dueDate.toISOString(), origin: 'operational' },
+            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, currency: created.currency, dueDate: created.dueDate.toISOString(), origin: 'operational' },
           }, tx)
           await this.outbox.enqueue(tx, {
             orgId: input.orgId,
@@ -1131,6 +1131,7 @@ export class FinanceService {
             chargeId: charge.id,
             paymentId: payment.id,
             amountCents: input.amountCents,
+            currency: charge.currency,
             method: input.method,
             paidAt: paidAt.toISOString(),
             notes,
@@ -1324,6 +1325,7 @@ export class FinanceService {
         chargeId: created.id,
         customerId: created.customerId,
         amountCents: created.amountCents,
+        currency: created.currency,
       }
 
       await this.safeTimelineLog({

@@ -1,5 +1,7 @@
 # Produção: diferenças, plano e GO/NO-GO (16/12/2026)
 
+> Substituído pelos documentos do [Lote 6](../frontend-evolucao-lote-6/README.md). Duas correções: publicar a API em produção **já aplica** as migrações, e os dois backups existentes são automáticos do Railway, não manuais.
+
 **Recomendação: NO-GO.** O código pode seguir para revisão e homologação. A promoção depende dos itens marcados como bloqueio. Nada aqui foi executado em produção; a consulta foi só de leitura.
 
 ## Bloqueios

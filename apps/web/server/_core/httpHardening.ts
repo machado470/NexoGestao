@@ -20,6 +20,8 @@ export function loggablePath(url: string | undefined): string {
  */
 export const securityHeaders: RequestHandler = (_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
+  // Só este endereço e por 30 dias: ampliar (subdomínios, prazo) fica para quando houver domínio próprio.
+  res.setHeader("Strict-Transport-Security", "max-age=2592000");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
