@@ -2073,11 +2073,21 @@ Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, O
 - **Pendente:** aprovação visual, QA autenticado do §16.7 e as decisões listadas no documento do lote.
 - **Próximo:** Lote 5 (§16.13).
 
-### 16.13. Registro de execução — Lote 5 (16/12/2026; em revisão na PR #1421)
+### 16.13. Registro de execução — Lote 5 (16/12/2026; integrado na PR #1421, `939c2c3`)
 
 Auditoria por página, achados e correções em [docs/frontend-evolucao-lote-5](../frontend-evolucao-lote-5/README.md). Diferenças, checklist, volta e recomendação em [PRODUCAO_GO_NO_GO.md](../frontend-evolucao-lote-5/PRODUCAO_GO_NO_GO.md).
 
 - **Auditado:** 52 telas em celular, tablet e computador, claro e escuro, e 24 janelas, com dados fictícios. A validação autenticada continua pendente.
-- **Corrigido:** códigos de senha e convite fora dos logs; pagamento manual digitado em reais; selo de situação fiel; botão Fechar das janelas; formulários que perdiam o digitado; recuperação após publicação; cabeçalhos de proteção, compressão e cache do site; cabeçalho e margem únicos.
+- **Corrigido:** códigos de senha e convite fora dos logs; pagamento manual digitado em reais (a API já recusava valor diferente da cobrança); selo de situação fiel; botão Fechar das janelas; formulários que perdiam o digitado; recuperação após publicação; cabeçalhos de proteção, compressão e cache do site; cabeçalho e margem únicos.
 - **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags, permissões e banco.
 - **Produção:** recomendação **NO-GO** até haver restauração provada, ensaio das 6 migrações em cópia real, QA por papel, e-mail, alertas e aprovação de um commit.
+
+### 16.14. Registro de execução — Lote 6 (17/12/2026; em revisão na PR #1422)
+
+Preparação operacional para produção: [relatório](../frontend-evolucao-lote-6/README.md), [promoção e matriz GO/NO-GO](../frontend-evolucao-lote-6/PROMOCAO.md) e [operação](../frontend-evolucao-lote-6/OPERACAO.md).
+
+- **Achado:** o executor gravava na Timeline cada tentativa bloqueada. O banco de produção cresce cerca de 90 MB por dia e enche por volta de meados de janeiro de 2027. Corrigido em código; só vale em produção após a promoção.
+- **Segurança:** nenhum código encontrado nos logs retidos (7 dias) e nenhum código antigo ainda válido. Entram HSTS e limite menor de requisição.
+- **Financeiro:** o erro de reais e centavos não gerava pagamento errado, porque a API exige o valor exato. A consulta nos dados reais aguarda autorização.
+- **Ensaio:** ida, migrações e volta em PostgreSQL 18 com dados sintéticos, repetível pelo workflow `Promotion rehearsal`.
+- **Produção:** **NO-GO** até backup com restauração provada, ensaio com cópia real, QA com login, consulta financeira, e-mail, alertas, RPO/RTO e commit aprovado.

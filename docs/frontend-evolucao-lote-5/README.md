@@ -23,8 +23,8 @@ Gravidade: P0 parada ou perda de dados; P1 segurança ou erro de valor; P2 defei
 
 | # | Grav. | Achado | Situação |
 |---|---|---|---|
-| 1 | P1 | O servidor do site registrava o endereço completo, com o código de nova senha, convite e confirmação de e-mail. Na homologação havia 632 registros desse tipo em 7 dias; o conteúdo não foi aberto. A versão em produção tem o mesmo comportamento | Corrigido no site e no log de requisições da API |
-| 2 | P1 | Pagamento manual pedia o valor **em centavos**: digitar 150 registrava R$ 1,50 | Corrigido: digita-se em reais. O serviço continua recebendo centavos |
+| 1 | P1 | O servidor do site registrava o endereço completo, com o código de nova senha, convite e confirmação de e-mail. *Corrigido no Lote 6:* os 632 registros da homologação eram páginas servidas em geral, e nenhum tinha código. A versão em produção tem o mesmo comportamento | Corrigido no site e no log de requisições da API |
+| 2 | P2 | Pagamento manual pedia o valor **em centavos**. *Corrigido no Lote 6:* a API recusava o valor diferente da cobrança; não chegava a registrar R$ 1,50 | Corrigido: digita-se em reais. O serviço continua recebendo centavos |
 | 3 | P2 | O selo de situação trocava textos livres por "Aguardando ação" em Calendário, Governança e outras | Corrigido |
 | 4 | P2 | O botão Fechar ficava atrás do cabeçalho nas janelas de formulário | Corrigido, com 44 px |
 | 5 | P2 | "Falha mais antiga" do WhatsApp dizia sempre "Sem falhas" | Corrigido: mostra a data, ou "Não informada" |
