@@ -1,4 +1,5 @@
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
+import { chargeBalance, upcomingAppointment } from "@/lib/customer-facts";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
@@ -392,7 +393,7 @@ function buildCustomerProfiles(input: {
     if (!current) continue;
     current.charges.push(item);
     const status = String(item.status ?? "").toUpperCase();
-    const cents = Number(item.amountCents ?? item.amount ?? 0);
+    const cents = chargeBalance(item);
     if (status === "OVERDUE") {
       current.overdue += 1;
       current.pendingCents += cents;
@@ -428,9 +429,8 @@ function buildCustomerProfiles(input: {
       serviceOrders.find(isServiceOrderOpen);
     const lastService = serviceOrders.find(isServiceOrderCompleted);
     const hasOpenServiceOrder = Boolean(activeServiceOrder);
-    // Keep the API order: this is a factual related appointment, not a
-    // browser-inferred "next appointment" or operational recommendation.
-    const nextAppointment = appointments.find(item => Boolean(item.startsAt));
+    // Fato da agenda, não recomendação: o primeiro compromisso futuro ainda válido.
+    const nextAppointment = upcomingAppointment(appointments);
     const pendingChargeId =
       String(charges.find(isChargePending)?.id ?? "").trim() || null;
 
@@ -755,9 +755,13 @@ export default function CustomersPage() {
     workspace.serviceOrders ?? selectedProfile?.serviceOrders ?? [];
   const workspaceAppointments =
     workspace.appointments ?? selectedProfile?.appointments ?? [];
+  // O detalhe não traz os pagamentos; o saldo vem da carteira já carregada.
+  const knownBalances = new Map(
+    charges.flatMap(charge => typeof charge.balanceCents === "number" ? [[String(charge.id), charge.balanceCents] as const] : [])
+  );
   const workspacePendingCents = workspaceCharges.reduce((total, charge) => {
     if (!isChargePending(charge)) return total;
-    return total + Number(charge.amountCents ?? charge.amount ?? 0);
+    return total + chargeBalance(charge, knownBalances);
   }, 0);
   const workspaceTotalSpentCents = workspace.totalSpentCents;
   const workspaceOverdueCharges = workspaceCharges.filter(
@@ -774,11 +778,7 @@ export default function CustomersPage() {
         ).getTime() -
         new Date(String(a.paidAt ?? a.updatedAt ?? a.createdAt ?? 0)).getTime()
     )[0];
-  // Preserve the order returned by the workspace contract. The UI does not
-  // infer recency, frequency or the next operational action from dates.
-  const workspaceNextAppointment = workspaceAppointments.find(item =>
-    Boolean(item.startsAt ?? item.scheduledAt)
-  );
+  const workspaceNextAppointment = upcomingAppointment(workspaceAppointments);
   const workspaceOpenServiceOrder = workspaceServiceOrders
     .filter(isServiceOrderOpen)
     .sort(
@@ -1333,7 +1333,7 @@ export default function CustomersPage() {
         lastPayment: isChargesUnavailable ? "Indisponível" : workspaceLastPayment ? formatDateTime(workspaceLastPayment.paidAt ?? workspaceLastPayment.updatedAt) : "Sem pagamento registrado",
         charges: isChargesUnavailable ? [] : workspacePendingCharges.slice(0, 5).map((charge, index) => ({
           id: String(charge.id ?? `charge-${index}`),
-          amount: formatCurrency(Number(charge.amountCents ?? charge.amount ?? 0)),
+          amount: formatCurrency(chargeBalance(charge, knownBalances)),
           status: presentationStatusLabel(charge.status, "Aguardando ação"),
           due: formatDateTime(charge.dueDate, "Não informado"),
         })),

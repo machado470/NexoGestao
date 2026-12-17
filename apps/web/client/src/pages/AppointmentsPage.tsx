@@ -26,6 +26,7 @@ import { AgendaTeamCapacity } from "@/components/appointments/AgendaTeamCapacity
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { agendaTimelineDay, agendaTimelineTime, agendaTimelineAccent } from "@/components/appointments/agenda-timeline";
 import { useLocation, useSearch } from "wouter";
+import { AgendaViewSwitch } from "@/components/AgendaViewSwitch";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { useAuth } from "@/contexts/AuthContext";
@@ -147,8 +148,10 @@ export default function AppointmentsPage() {
   useEffect(() => { if (premiumSkin && routeAppointmentId) setPremiumDetailOpen(true); }, [premiumSkin, routeAppointmentId]);
 
   const [queryText, setQueryText] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [agendaView, setAgendaView] = useState<AgendaView>("day");
+  // O dia acompanha a troca entre Calendário e Lista (?date=AAAA-MM-DD).
+  const routeDay = params.get("date");
+  const [dateFilter, setDateFilter] = useState(() => premiumSkin && routeDay && /^\d{4}-\d{2}-\d{2}$/.test(routeDay) && organizationDayRange(routeDay) ? routeDay : "");
+  const [agendaView, setAgendaView] = useState<AgendaView>(() => { const view = params.get("view"); return dateFilter && (view === "week" || view === "month") ? view : "day"; });
   const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
   const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
   // Alertas e Pessoas chegam com o filtro na URL (?status=pending-confirmation, ?personId=).
@@ -820,6 +823,7 @@ export default function AppointmentsPage() {
         />
         </div>
         </>}
+        {premiumSkin ? <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} /> : null}
         </div>
         <div className={cn("grid min-w-0", premiumSkin ? "gap-3" : "gap-4")}>
           {premiumSkin ? (

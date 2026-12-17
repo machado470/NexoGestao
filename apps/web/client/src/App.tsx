@@ -58,7 +58,7 @@ const QuotesPage = lazy(() => import("./pages/QuotesPage"));
 const QuoteApprovalPage = lazy(() => import("./pages/QuoteApprovalPage"));
 const ServiceCatalogPage = lazy(() => import("./pages/ServiceCatalogPage"));
 const InventoryPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.InventoryPage })));
-const FiscalPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FiscalPage })));
+const FiscalPage = lazy(() => import("./pages/FiscalPage").then(m => ({ default: m.FiscalPage })));
 const CommercialInsightsPage = lazy(() => import("./pages/CommercialInsightsPage").then(m => ({ default: m.CommercialInsightsPage })));
 const PickingPage = lazy(() => import("./pages/PickingPage").then(m => ({ default: m.PickingPage })));
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));

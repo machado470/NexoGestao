@@ -219,7 +219,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       trpcUtils.dashboard.notificationCenter.unreadCount.invalidate(),
       trpcUtils.dashboard.notifications.invalidate(),
     ]);
-  });
+  }, `${user?.id ?? ""}:${user?.organizationId ?? ""}`);
 
   const isMobile = useIsMobile();
   const viewportSidebarMode = useViewportSidebarMode();

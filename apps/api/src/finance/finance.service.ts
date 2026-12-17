@@ -422,9 +422,17 @@ export class FinanceService {
       where.serviceOrderId = query.serviceOrderId
     }
 
+    if (query?.customerId) {
+      where.customerId = query.customerId
+    }
+
     if (query?.q) {
       const q = String(query.q)
       where.OR = [
+        // Parte do identificador da cobrança ou da O.S., como a busca da tela sempre aceitou.
+        { id: { contains: q, mode: 'insensitive' } },
+        { serviceOrderId: { contains: q, mode: 'insensitive' } },
+        { serviceOrder: { title: { contains: q, mode: 'insensitive' } } },
         { notes: { contains: q, mode: 'insensitive' } },
         {
           customer: {

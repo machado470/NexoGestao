@@ -3,6 +3,7 @@ import { transientReadOptions } from "@/lib/read-query-retry";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useMobileDetailNavigation } from "@/hooks/useMobileDetailNavigation";
 import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBack";
 import { parseAvailabilityInterval } from "@/lib/availability-input";
@@ -224,6 +225,7 @@ export default function PeoplePage() {
   const utils = trpc.useUtils();
   const mobile = useMobileDetailNavigation();
   const [createOpen, setCreateOpen] = useState(false);
+  useCreateFromRoute("people:manage", setCreateOpen);
   const [editPersonId, setEditPersonId] = useState<string | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [scheduleOnly, setScheduleOnly] = useState(false);

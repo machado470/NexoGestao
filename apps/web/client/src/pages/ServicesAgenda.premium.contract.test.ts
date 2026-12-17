@@ -50,7 +50,7 @@ describe("Premium service workspace", () => {
   });
   it("labels catalog metrics by scope and keeps official prices and permissions", () => {
     expect(catalog).toContain("Total filtrado");
-    expect(catalog).toContain("Nesta página");
+    expect(catalog).toContain("Catálogo inteiro");
     expect(catalog).toContain('list.isSuccess && !list.isFetching && !list.isError');
     expect(catalog).toContain('can(role, "catalog:manage")');
     expect(catalog).toContain("formatRecordedMoney");

@@ -2042,12 +2042,23 @@ Execução autorizada pelo William em 15/12/2026. Matriz de rotas, imagens, defe
 - **Pendente de decisão:** D1 a D6 do registro, com prioridade para D1 (contagens cortadas nos alertas do Dashboard).
 - Não houve alteração de API, BFF, banco, planos, Stripe, enforcement, Railway ou produção. Implementado não significa aprovado visualmente: falta o QA autenticado na homologação (§16.7).
 
-### 16.10. Registro de execução — Lote 2 (16/12/2026; em revisão)
+### 16.10. Registro de execução — Lote 2 (16/12/2026; integrado nas PRs #1411 a #1418, `9f6e530`)
 
 Matriz de rotas, PRs, imagens, testes, decisões e ponto de retomada em `docs/frontend-evolucao-lote-2/README.md`.
 
 - **Dados:** D1 (totais reais dos alertas), D2 (etapas em Orçamentos) e D3 (Timeline por pessoa) nas PRs #1411 e #1412, com mudança de API.
 - **Páginas:** O.S. como bancada de execução (#1413), Equipe como central de pessoas (#1414), Estoque com radar de reposição e vitrine (#1415), PDV como estação de vendas (#1416), pedido de venda como jornada (#1417).
 - **D4** tem proposta escrita (uma entrada, duas visualizações) e aguarda decisão.
-- **Não iniciado:** catálogo de serviços, frente H e frente I. O Lote 3 não começou.
-- Implementado não significa integrado nem aprovado: falta a revisão do William e o QA autenticado na homologação (§16.7).
+- **Ficou para o Lote 3 (§16.11):** catálogo de serviços, frente H e frente I.
+- Integrado em 16/12/2026. Falta o QA autenticado na homologação (§16.7).
+
+### 16.11. Registro de execução — Lote 3 (16/12/2026; em revisão na PR #1419)
+
+Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/frontend-evolucao-lote-3/README.md`. Validação e promoção futura em `docs/frontend-evolucao-lote-3/PLANO_VALIDACAO_E_PROMOCAO.md`.
+
+- **Financeiro:** carteira filtrada no servidor (com mudança de API), Saúde com leitura dos números e mês anterior, Conciliação em quatro áreas.
+- **Comercial:** Compras como central de abastecimento, Expedição com conferência protegida, Catálogo de serviços em vitrine, Fiscal como estação de preparo. A emissão continua indisponível.
+- **Atendimento:** Agenda e Calendário com alternador, sem mudar o Menu (D4 segue pendente); Clientes com próximo agendamento e saldo corretos.
+- **Transversal:** busca por tipo com cobranças, serviços, produtos e páginas; Criar com Serviço, Pessoa e Despesa; uma só conexão de notificações por sessão.
+- Sem migração, e sem mudança em Luma, Stripe, planos, enforcement, Railway ou produção.
+- Implementado não significa integrado nem aprovado: faltam a revisão do William e o QA autenticado na homologação (§16.7).

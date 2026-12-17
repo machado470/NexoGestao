@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "wouter";
 import { organizationToday, parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
@@ -13,6 +13,10 @@ import { Input } from "@/components/ui/input";
 import { AppPageShell, AppSelect } from "@/components/app-system";
 import { AppPageHeader } from "@/components/internal-page-system";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { MonthNavigator } from "@/components/MonthNavigator";
+import { ledgerAreaOf, type LedgerArea } from "@/lib/ledger-areas";
+import { cn } from "@/lib/utils";
 import { FinanceComparison } from "./FinanceComparison";
 import { Landmark } from "lucide-react";
 import { FormModal } from "@/components/app-modal-system";
@@ -53,6 +57,13 @@ import { reconciliationClean } from "./financeReviewChecks";
  * ADR 0005 fase 2 — razão único de recebimentos: vendas brutas, recebido, reembolsos, taxas e líquido por origem;
  * conciliação paralela (documentos × razão) que libera ou bloqueia a troca dos KPIs; liquidação manual de Pix/cartão.
  */
+const ledgerAreas: readonly { key: LedgerArea; label: string }[] = [
+  { key: "summary", label: "Resumo" },
+  { key: "recon", label: "Conferência" },
+  { key: "entries", label: "Movimentações" },
+  { key: "closing", label: "Fechamento" },
+];
+
 export function FinancialLedgerPage() {
   const { role } = useAuth();
   const premiumSkin = isPremiumSkinEnabled();
@@ -62,18 +73,54 @@ export function FinancialLedgerPage() {
   const month = selectedMonth || organizationToday(timezone).slice(0, 7);
   const summary = trpc.ledger.summary.useQuery({ month }, { retry: false });
   const money = (cents: number | null | undefined, currency?: string) => formatRecordedMoney(cents, currency, "—");
+  const monitor = trpc.ledger.monitor.useQuery(undefined, { retry: false, enabled: premiumSkin });
+  const [view, setView] = useState<LedgerArea>(() => ledgerAreaOf(typeof window === "undefined" ? "" : window.location.hash) ?? "summary");
+  const viewIds = useSegmentedTabsIds("ledger");
+  const pendingAnchor = useRef(typeof window === "undefined" ? "" : window.location.hash);
+  const [anchorTurn, setAnchorTurn] = useState(0);
+  const openAnchor = (hash: string) => {
+    const target = ledgerAreaOf(hash);
+    if (!target) return false;
+    pendingAnchor.current = hash;
+    setView(target);
+    setAnchorTurn(turn => turn + 1);
+    return true;
+  };
+  // A seção só existe na tela depois que a área dela aparece: a rolagem espera a troca.
+  useEffect(() => {
+    if (!premiumSkin || !ledgerAreaOf(pendingAnchor.current)) return;
+    document.getElementById(pendingAnchor.current.slice(1))?.scrollIntoView({ block: "start" });
+    pendingAnchor.current = "";
+  }, [premiumSkin, anchorTurn]);
+  const followAnchor = (event: MouseEvent<HTMLDivElement>) => {
+    if (!premiumSkin || !(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href^="#"]');
+    if (link && openAnchor(link.getAttribute("href") ?? "")) event.preventDefault();
+  };
+  // As áreas continuam montadas: filtros e página das movimentações não se perdem ao trocar de área.
+  const area = (key: LedgerArea, first = false) =>
+    premiumSkin
+      ? { className: cn("grid min-w-0 gap-4", view !== key && "hidden"), ...(key === "closing" && !first ? { role: "group", "aria-label": "Arquivos e relatórios do fechamento" } : { role: "tabpanel", id: viewIds.panelId(key), "aria-labelledby": viewIds.tabId(key) }) }
+      : { className: "contents" };
   return (
-    <AppPageShell className={"operational-mobile-page mobile-module-page min-w-0 gap-4" + (premiumSkin ? " nexo-dash" : "")}>
+    <AppPageShell onClick={followAnchor} className={"operational-mobile-page mobile-module-page min-w-0 gap-4" + (premiumSkin ? " nexo-dash" : "")}>
       {premiumSkin ? <section aria-label="Razão e conciliação" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Landmark className="size-5" /></span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight">Razão e conciliação</h1><p className={muted}>Conferência, liquidações e histórico oficial.</p></div></div></section> : <AppPageHeader title="Razão e conciliação" description="Recebimentos de cobranças e do PDV em um único razão, com conciliação e liquidação manual." />}
       <FinanceAreaNavigation current="/financial-ledger" />
-      <nav aria-label="Seções do razão" className="grid grid-cols-2 gap-1 text-center text-xs sm:grid-cols-4 sm:text-sm">{[["#ledger-summary","Resumo"],["#ledger-recon","Conciliação"],["#ledger-settlements","Movimentações"],["#finance-review","Pré-fechamento"]].map(([href,label]) => <a key={href} href={href} className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] px-1 hover:bg-[var(--accent-soft)]">{label}</a>)}</nav>
-      <label className="grid max-w-xs gap-1 text-sm font-medium">
+      {premiumSkin ? <SegmentedTabs tabs={ledgerAreas} value={view} onChange={setView} label="Áreas da conciliação" ids={viewIds} className="grid grid-cols-2 sm:flex" /> : <nav aria-label="Seções do razão" className="grid grid-cols-2 gap-1 text-center text-xs sm:grid-cols-4 sm:text-sm">{[["#ledger-summary","Resumo"],["#ledger-recon","Conciliação"],["#ledger-settlements","Movimentações"],["#finance-review","Pré-fechamento"]].map(([href,label]) => <a key={href} href={href} className="flex min-h-11 min-w-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] px-1 hover:bg-[var(--accent-soft)]">{label}</a>)}</nav>}
+      {premiumSkin ? <div className="max-w-sm"><MonthNavigator label="Mês em conferência" month={month} currentMonth={organizationToday(timezone).slice(0, 7)} onChange={setMonth} /></div> : <label className="grid max-w-xs gap-1 text-sm font-medium">
         Mês
         <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
-      </label>
+      </label>}
       {!timezone && <p role="note" className={muted}>Fuso da empresa ainda não confirmado; o mês padrão usa a data do dispositivo. A confirmação de novas liquidações exige o fuso oficial.</p>}
-      <FinanceReviewSection month={month} />
-      {isAdmin ? <MonthlyResultSection month={month} money={money} /> : null}
+      {premiumSkin && monitor.data && monitor.data.state !== "OK" && view !== "recon" ? (
+        <div role="alert" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)] p-3 text-sm">
+          <span className="min-w-0 font-medium text-[var(--danger)]">{monitorStateLabel[monitor.data.state]}</span>
+          <Button variant="outline" className="min-h-11" onClick={() => openAnchor("#ledger-monitor")}>Ver conferência</Button>
+        </div>
+      ) : null}
+      <div {...area("closing", true)}><FinanceReviewSection month={month} /></div>
+      <div {...area("summary")}>
+        {isAdmin ? <MonthlyResultSection month={month} money={money} /> : null}
       <section aria-labelledby="ledger-summary" className={`${panel} space-y-3`}>
         <h2 id="ledger-summary" className="text-lg font-semibold">Resumo do mês</h2>
         {summary.isLoading ? <p role="status">Carregando…</p> : null}
@@ -110,13 +157,18 @@ export function FinancialLedgerPage() {
           </details>
         ) : null}
       </section>
-      <LedgerAlertsSection isAdmin={isAdmin} />
-      <MonitorSection isAdmin={isAdmin} />
-      <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
-      <SettlementsSection key={month} month={month} money={money} />
-      <LedgerExportsSection month={month} />
-      <LedgerRetroactiveSection month={month} />
-      <ReportScheduleSection isAdmin={isAdmin} />
+      </div>
+      <div {...area("recon")}>
+        <LedgerAlertsSection isAdmin={isAdmin} />
+        <MonitorSection isAdmin={isAdmin} />
+        <ReconciliationSection month={month} isAdmin={isAdmin} money={money} />
+      </div>
+      <div {...area("entries")}><SettlementsSection key={month} month={month} money={money} /></div>
+      <div {...area("closing")}>
+        <LedgerExportsSection month={month} />
+        <LedgerRetroactiveSection month={month} />
+        <ReportScheduleSection isAdmin={isAdmin} />
+      </div>
     </AppPageShell>
   );
 }

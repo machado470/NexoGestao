@@ -2,6 +2,7 @@ import { transientReadOptions } from "@/lib/read-query-retry";
 import { Wallet, CircleCheck, Clock, TriangleAlert, RefreshCw } from "lucide-react";
 import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { chargeStatusFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
@@ -50,6 +51,7 @@ import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
 
 type Charge = Record<string, any> & { id: string | number };
+type ChargeStatusFilter = "PENDING" | "PAID" | "OVERDUE" | "CANCELED";
 /** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
 const methodOptions = SETTLEMENT_METHOD_OPTIONS;
 
@@ -183,10 +185,26 @@ export default function FinancesPage() {
     document.getElementById("finance-search")?.focus({ preventScroll: true });
   };
 
+  // Busca, situação e cliente são filtrados no servidor: valem para a carteira inteira, não só para a página aberta.
+  const term = useDebouncedValue(search).trim();
+  const filters = {
+    ...(status !== "all" ? { status: status as ChargeStatusFilter } : {}),
+    ...(term ? { q: term } : {}),
+    ...(customerId ? { customerId } : {}),
+  };
+  const filtered = Object.keys(filters).length > 0;
   const chargesQuery = trpc.finance.charges.list.useQuery(
-    { page: portfolioPage, limit: 500 },
+    { page: portfolioPage, limit: 500, ...filters },
     { ...transientReadOptions, enabled: chargesAvailable }
   );
+  // O fluxo de caixa precisa da carteira completa. Sem filtro, é a mesma consulta já em memória.
+  const portfolioQuery = trpc.finance.charges.list.useQuery(
+    { page: 1, limit: 500 },
+    { ...transientReadOptions, enabled: chargesAvailable }
+  );
+  const portfolio = normalizeArrayPayload<Charge>(portfolioQuery.data);
+  const portfolioPagination = portfolioQuery.data?.pagination;
+  useEffect(() => { setPortfolioPage(1); setDetailId(null); }, [status, term, customerId]);
   const statsQuery = trpc.finance.charges.stats.useQuery({}, { ...transientReadOptions });
   const originQuery = trpc.finance.charges.receivedByOrigin.useQuery(undefined, { retry: false });
   const queueQuery = trpc.finance.operationalQueue.useQuery(
@@ -207,20 +225,22 @@ export default function FinancesPage() {
   const metricCount = (metric: any) => statsQuery.isSuccess && !statsQuery.isFetching && !statsQuery.isError && typeof metric?.count === "number" ? `${metric.count} ${metric.count === 1 ? "item" : "itens"}` : "Sem contagem";
 
   const visibleCharges = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
+    // Enquanto a resposta do servidor não chega, a digitação filtra o que já está na tela.
+    const typing = search.trim();
+    const local = typing === term ? "" : typing.toLocaleLowerCase("pt-BR");
     return charges.filter(charge => {
       if (customerId && String(charge.customerId) !== customerId) return false;
       if (status !== "all" && String(charge.status) !== status) return false;
-      if (!term) return true;
+      if (!local) return true;
       return [charge.id, charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
-        .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(term));
+        .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(local));
     });
-  }, [charges, search, status, customerId]);
+  }, [charges, search, term, status, customerId]);
 
-  const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError && !chargesQuery.isFetching ? charges.find(charge => String(charge.id) === detailId) : undefined;
+  const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError ? charges.find(charge => String(charge.id) === detailId) : undefined;
   const refresh = async () => {
     const results = await Promise.allSettled([
-      ...(chargesAvailable ? [chargesQuery.refetch()] : []),
+      ...(chargesAvailable ? [chargesQuery.refetch(), ...(filtered || portfolioPage > 1 ? [portfolioQuery.refetch()] : [])] : []),
       ...(focusedChargeIdAvailable ? [focusedQuery.refetch()] : []),
       statsQuery.refetch(),
       originQuery.refetch(),
@@ -447,7 +467,7 @@ export default function FinancesPage() {
 
       </AppSectionBlock>
 
-      <TreasuryCashFlowSection receivables={chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError && !chargesQuery.isFetching && portfolioPage === 1 && pagination?.total === charges.length && pagination.pages <= 1 ? charges : undefined} />
+      <TreasuryCashFlowSection receivables={chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && !portfolioQuery.isFetching && portfolioPagination?.total === portfolio.length && portfolioPagination.pages <= 1 ? portfolio : undefined} />
       <TreasurySection timezone={timezone} />
 
       <AppSectionBlock
@@ -499,7 +519,7 @@ export default function FinancesPage() {
             {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
           </div>
         ) : null}
-        {pagination && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">Busca, filtros e agenda consideram a página carregada; use a paginação para consultar o restante da carteira.</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} registros</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
+        {pagination && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">{filtered ? "Busca e filtros consideram a carteira inteira." : "Busque por cliente, O.S. ou código da cobrança."}{pagination.pages > 1 ? " A agenda mostra a página aberta." : ""}</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} {filtered ? "encontradas" : "registros"}</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"

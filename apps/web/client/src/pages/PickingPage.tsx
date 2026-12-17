@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, ScanLine, Minus, PackageOpen, Plus, TriangleAlert } from "lucide-react";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
@@ -6,6 +6,8 @@ import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppEmptyState } from "@/components/app-system";
@@ -22,8 +24,16 @@ export function pickedUnits(lines: readonly { id: string; pending: number }[], p
   return lines.reduce((total, line) => total + Math.min(picked[line.id] ?? 0, line.pending), 0);
 }
 
+/** Busca na fila por cliente, produto, SKU ou código de barras: ler um item mostra os pedidos que o levam. */
+export function matchesQueue(order: Pick<QueueOrder, "customer" | "lines">, search: string) {
+  const term = search.trim().toLocaleLowerCase("pt-BR");
+  if (!term) return true;
+  return [order.customer?.name, ...order.lines.filter(line => line.pending > 0).flatMap(line => [line.name, line.sku, line.barcode])]
+    .some(value => value?.toLocaleLowerCase("pt-BR").includes(term));
+}
+
 /** Separação de um pedido: leitura de código de barras/SKU, quantidades parciais e registro do envio. */
-function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: string) => void }) {
+function PickOrder({ order, onDone, onDraft }: { order: QueueOrder; onDone: (message: string) => void; onDraft: (id: string, draft: boolean) => void }) {
   const ship = trpc.commerce.shipSalesOrder.useMutation();
   const lines = order.lines.filter(l => l.pending > 0);
   const [picked, setPicked] = useState<Record<string, number>>({});
@@ -37,6 +47,12 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const draft = done > 0 || Boolean(carrier.trim() || tracking.trim());
+  useEffect(() => {
+    onDraft(order.id, draft);
+    return () => onDraft(order.id, false);
+  }, [order.id, draft, onDraft]);
   const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const set = (id: string, value: number) => {
     const line = lines.find(l => l.id === id)!;
@@ -56,6 +72,7 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
   };
   const selected = lines.filter(l => (picked[l.id] ?? 0) > 0).map(l => ({ orderLineId: l.id, quantity: Math.min(picked[l.id], l.pending) }));
   const submit = async () => {
+    setConfirming(false);
     setError("");
     const payload = {
       lines: selected,
@@ -144,17 +161,27 @@ function PickOrder({ order, onDone }: { order: QueueOrder; onDone: (message: str
       </div>
       {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!selected.length || ship.isPending} onClick={() => void submit()}>
-          {ship.isPending ? "Registrando…" : `Registrar envio (${selected.reduce((n, l) => n + l.quantity, 0)} un.)`}
+        <Button disabled={!selected.length || ship.isPending} className={premiumSkin ? "min-h-11" : undefined} onClick={() => premiumSkin ? setConfirming(true) : void submit()}>
+          {ship.isPending ? "Registrando…" : `Registrar envio (${done} un.)`}
         </Button>
         <Button
           variant="outline"
+          className={premiumSkin ? "min-h-11" : undefined}
           disabled={ship.isPending}
           onClick={() => setPicked(Object.fromEntries(lines.map(l => [l.id, l.pending])))}
         >
           Separar tudo
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirming}
+        title={done < total ? "Registrar envio parcial?" : "Registrar o envio do pedido?"}
+        description={`${done} de ${total} unidades para ${order.customer?.name ?? "venda sem cliente identificado"}.${done < total ? ` As ${total - done} restantes continuam reservadas.` : ""} O estoque é baixado agora e o envio não pode ser desfeito por aqui.`}
+        actionLabel="Registrar envio"
+        cancelLabel="Voltar à conferência"
+        onConfirm={submit}
+        onCancel={() => setConfirming(false)}
+      />
       <p className="text-xs text-[var(--text-muted)]">
         O envio baixa somente as unidades reservadas para estes itens. O restante continua reservado para o pedido.
       </p>
@@ -183,12 +210,28 @@ export function PickingPage() {
   const pendingUnits = orders.reduce((n, order) => n + order.lines.reduce((sum, line) => sum + line.pending, 0), 0);
   const partial = orders.filter(order => order.partiallyShipped).length;
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const shown = premiumSkin ? orders.filter(order => opened.includes(order.id) || matchesQueue(order, search)) : orders;
+  // Conferência em andamento só existe nesta tela: sair pede confirmação.
+  const [drafts, setDrafts] = useState<readonly string[]>([]);
+  const reportDraft = useCallback((id: string, draft: boolean) => {
+    setDrafts(previous => previous.includes(id) === draft ? previous : draft ? [...previous, id] : previous.filter(value => value !== id));
+  }, []);
+  const guard = useFormDiscardGuard({
+    open: premiumSkin && opened.length > 0,
+    dirty: drafts.length > 0,
+    blocked: false,
+    guardNavigation: true,
+    onDiscard: () => { setActive(null); setOpened([]); setDrafts([]); },
+  });
   return (
     <Workspace
       title="Separação e envio"
-      description="Pedidos com unidades a enviar, dos mais antigos para os mais novos. Envios parciais mantêm o restante reservado."
+      station={<PackageOpen className="size-5" />}
+      description="Pedidos a enviar, do mais antigo ao mais novo. O que não sai agora continua reservado."
     >
-      {notice ? <p role="status" className={muted}>{notice}</p> : null}
+      {guard.confirmation}
+      {notice ? <p role="status" className={premiumSkin ? "flex items-center gap-2 rounded-xl border border-[var(--success)] px-3 py-2 text-sm font-medium text-[var(--success)]" : muted}>{premiumSkin ? <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> : null}{notice}</p> : null}
       <ReadState query={queue}>
         {queue.data?.length === 0 ? (
           <AppEmptyState title="Nada a separar" description="Todos os pedidos abertos já foram enviados ou não há pedidos abertos." />
@@ -202,8 +245,14 @@ export function PickingPage() {
             </dl>
           ) : null}
           {premiumSkin && orders.length >= QUEUE_LIMIT ? <p className={`${muted} mb-3`}>Mostrando os {QUEUE_LIMIT} pedidos mais antigos; os totais acima são desta lista.</p> : null}
+          {premiumSkin && orders.length > 1 ? (
+            <div className="mb-3">
+              <Field label="Buscar na fila" type="search" maxLength={120} autoComplete="off" placeholder="Cliente, produto, SKU ou código de barras" value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+          ) : null}
+          {premiumSkin && !shown.length ? <p role="status" className={muted}>Nenhum pedido da fila corresponde à busca.</p> : null}
           <ol className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
-            {queue.data?.map(order => {
+            {shown.map(order => {
               const pending = order.lines.reduce((n, l) => n + l.pending, 0);
               return (
                 <li key={order.id} className={cn(panel, "space-y-2", premiumSkin && active === order.id && "border-[var(--accent-primary)]")}>
@@ -233,6 +282,7 @@ export function PickingPage() {
                     <div hidden={active !== order.id}>
                     <PickOrder
                       order={order}
+                      onDraft={reportDraft}
                       onDone={message => {
                         setNotice(message);
                         closeOrder(order.id);

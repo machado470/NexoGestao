@@ -99,9 +99,8 @@ describe("CustomersPage operational client center", () => {
   it("does not reconstruct a customer pipeline from auxiliary data", () => {
     expect(source).not.toContain("<NexoOperationalPipeline");
     expect(source).not.toContain("customerOperationalFlowStages");
-    expect(source).toContain(
-      "Preserve the order returned by the workspace contract"
-    );
+    // O próximo agendamento é um fato da agenda (futuro e ainda válido), não uma recomendação.
+    expect(source).toContain("upcomingAppointment(workspaceAppointments)");
     expect(source).not.toContain("Date.now()");
   });
 

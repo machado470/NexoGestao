@@ -15,6 +15,7 @@ import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { ChevronLeft, ChevronRight, Plus, RefreshCcw } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
+import { AgendaViewSwitch, agendaPeriodOf } from "@/components/AgendaViewSwitch";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { DetailModal } from "@/components/nexo-ui";
 import { cn } from "@/lib/utils";
@@ -125,6 +126,8 @@ export default function CalendarPage() {
   const canReadTeamSummary = Boolean(role && can(role, "people:manage")) && teamAvailable;
   const calendarRef = useRef<FullCalendar>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // Dia em que o calendário está agora: acompanha a troca para a Lista mesmo depois de navegar.
+  const [shownDay, setShownDay] = useState(initialDay);
   const [periodTitle, setPeriodTitle] = useState("Período atual");
   const [viewMode, setViewMode] = useOperationalMemoryState<ViewMode>(
     "nexo.calendar.view.v2",
@@ -255,6 +258,7 @@ export default function CalendarPage() {
     if (visibleRange.from !== next.from || visibleRange.to !== next.to) { setVisibleRange(next); setCalendarPage(1); }
     setPeriodTitle(arg.view.title);
     setViewMode(arg.view.type as ViewMode);
+    setShownDay(arg.view.calendar.formatIso(arg.view.calendar.getDate(), true));
   };
   const refetchAll = () => {
     void Promise.all([
@@ -385,7 +389,6 @@ export default function CalendarPage() {
 
   return (
     <AppPageShell data-agenda={premiumSkin ? "premium" : undefined} className={premiumSkin ? "nexo-dash min-w-0 gap-3" : undefined}>
-      {premiumSkin && <div className="flex min-w-0 items-center justify-between gap-2"><Button variant="ghost" onClick={() => navigate("/appointments")}><ChevronLeft className="size-4" />Agenda</Button><span className="text-xs text-[var(--text-muted)]">Visão temporal</span></div>}
       <div className={premiumSkin ? "nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4" : undefined}>
       <AppOperationalHeader
         title="Calendário"
@@ -444,6 +447,7 @@ export default function CalendarPage() {
         </div>
       </AppOperationalHeader>
       </div>
+      {premiumSkin && <AgendaViewSwitch current="/calendar" day={shownDay} period={agendaPeriodOf(viewMode)} />}
 
       {partialSources.length > 0 && !appointmentsQuery.isError ? (
         <div

@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
+import { SchedulerRegistry } from '@nestjs/schedule'
 import { Test } from '@nestjs/testing'
 import { createHmac, randomUUID } from 'crypto'
 import request from 'supertest'
@@ -78,6 +79,8 @@ describeRealIntegration('Phase 2.2 WhatsApp public webhook tenant isolation (Pos
     app = module.createNestApplication({ rawBody: true })
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
     await app.init()
+    // As tarefas a cada 5 minutos registram eventos nas mesmas empresas e mudavam a contagem no meio do teste.
+    for (const job of app.get(SchedulerRegistry).getCronJobs().values()) await job.stop()
     prisma = app.get(PrismaService)
     await prisma.organization.createMany({ data: [
       { id: ids.orgA, name: 'Webhook Org A', slug: `webhook-a-${ids.orgA}` },
