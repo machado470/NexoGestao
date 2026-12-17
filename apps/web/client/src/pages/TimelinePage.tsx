@@ -109,15 +109,14 @@ export function safeMetadataEntries(event: OfficialTimelineEvent) {
   );
 }
 
-/** Valores chegam em centavos; na tela aparecem como dinheiro, na moeda do próprio evento. */
+/** Valores chegam em centavos. O símbolo só aparece quando o evento informa a moeda; sem ela, vai só o número. */
 export function metadataValueLabel(key: string, value: unknown, currency: unknown) {
   if (/Cents$/.test(key) && typeof value === "number" && Number.isFinite(value)) {
-    try {
-      return new Intl.NumberFormat("pt-BR", { style: "currency", currency: typeof currency === "string" && currency ? currency : "BRL" }).format(value / 100);
-    } catch {
-      // Moeda fora do padrão ISO: mostra o número sem inventar o símbolo.
-      return (value / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+    const amount = value / 100;
+    if (typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency)) {
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(amount);
     }
+    return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   return presentationLabel(value);
 }

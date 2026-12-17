@@ -91,7 +91,7 @@ A gravidade correta é P2: pagamento bloqueado com mensagem confusa, não valor 
 
 ## Outras correções
 
-- Timeline mostra `R$ 150,00` em vez de `15000` em "Valor (centavos)".
+- Timeline mostra `R$ 150,00` em vez de `15000` em "Valor (centavos)". Eventos novos de cobrança e pagamento guardam a moeda; nos antigos, aparece só o número.
 
 ## Testes
 

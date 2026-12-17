@@ -88,9 +88,10 @@ describe("Timeline authoritative contract", () => {
 
 describe("valores na Timeline", () => {
   const clean = (value: string) => value.replace(/\s/g, " ");
-  it("centavos viram dinheiro, na moeda do evento", () => {
-    expect(clean(metadataValueLabel("amountCents", 15000, undefined))).toBe("R$ 150,00");
-    expect(clean(metadataValueLabel("amountCents", 15000, "USD"))).toContain("150,00");
+  it("centavos viram dinheiro; sem moeda no evento, sem símbolo inventado", () => {
+    expect(clean(metadataValueLabel("amountCents", 15000, "BRL"))).toBe("R$ 150,00");
+    expect(metadataValueLabel("amountCents", 15000, undefined)).toBe("150,00");
+    expect(clean(metadataValueLabel("amountCents", 15000, "USD"))).toMatch(/US\$ ?150,00/);
     expect(metadataValueLabel("amountCents", 15000, "???")).toBe("150,00");
   });
 });
