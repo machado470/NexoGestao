@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Cabeçalho Premium das páginas de controle: função da página, estado curto e uma ação. */
-export function PageHero({ title, description, icon, action, children }: { title: string; description: string; icon: ReactNode; action?: ReactNode; children?: ReactNode }) {
+export function ModuleBanner({ title, description, icon, action, children }: { title: string; description: string; icon: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
     <section aria-label={title} className="nexo-dash-hero min-w-0 rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-3">

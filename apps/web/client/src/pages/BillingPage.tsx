@@ -36,7 +36,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
-import { PageHero } from "@/components/nexo-ui";
+import { ModuleBanner } from "@/components/nexo-ui";
 import { ModuleShelf } from "@/components/billing/ModuleShelf";
 
 type SubscriptionStatus =
@@ -201,7 +201,7 @@ export default function BillingPage() {
   return (
     <AppPageShell className={cn("gap-4 p-3 md:p-5", premiumSkin && "nexo-dash min-w-0")}>
       {premiumSkin ? (
-        <PageHero
+        <ModuleBanner
           title="Assinatura e planos"
           description="Nexo Modular: seu plano, os módulos e quanto da operação já cabe nele."
           icon={<Boxes />}
@@ -209,7 +209,7 @@ export default function BillingPage() {
         >
           {currentPlan ? <AppStatusBadge label={currentPlan.displayName} /> : null}
           {status ? <AppStatusBadge label={STATUS_PRESENTATION[status].label} tone={STATUS_PRESENTATION[status].tone} /> : null}
-        </PageHero>
+        </ModuleBanner>
       ) : <AppOperationalHeader
         title="Assinatura e planos"
         description="Plano e assinatura da organização para utilizar o NexoGestão."

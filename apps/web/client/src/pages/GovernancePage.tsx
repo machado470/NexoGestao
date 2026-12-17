@@ -31,7 +31,7 @@ import { setBootPhase } from "@/lib/bootPhase";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
-import { PageHero, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { ModuleBanner, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { AccessGuide } from "@/components/governance/AccessGuide";
 
 type GovernanceArea = "radar" | "access" | "history";
@@ -135,7 +135,7 @@ export default function GovernancePage() {
   return (
     <AppPageShell className={cn("operational-mobile-page mobile-module-page evidence-mobile-page gap-4", premiumSkin && "nexo-dash")}>
       {premiumSkin ? (
-        <PageHero
+        <ModuleBanner
           title="Governança"
           description="Riscos da operação, quem pode o quê e o histórico das avaliações."
           icon={<ShieldCheck />}

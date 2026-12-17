@@ -21,7 +21,7 @@ import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import type { AppRouter } from "../../../server/routers";
-import { PageHero } from "@/components/nexo-ui";
+import { ModuleBanner } from "@/components/nexo-ui";
 import { CockpitBoard } from "@/components/cockpit/CockpitBoard";
 import { cockpitAttention } from "@/lib/cockpit-attention";
 import { OutboxHealthSection } from "./OutboxHealthSection";
@@ -70,14 +70,14 @@ export default function OperationalCockpitPage() {
   return (
     <AppPageShell className={cn("gap-4", premiumSkin && "nexo-dash min-w-0")}>
       {premiumSkin ? (
-        <PageHero
+        <ModuleBanner
           title="Cockpit operacional"
           description="Torre de controle: o que falhou, o que atrasou e onde investigar."
           icon={<Gauge />}
           action={<Button variant="outline" className="min-h-11" disabled={tenantSummary.isFetching} onClick={() => void refresh()}><RefreshCw className="size-4" />Atualizar</Button>}
         >
           <Button variant="ghost" className="min-h-11" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}>{autoRefresh ? "Atualizando a cada 30 segundos" : "Atualizar sozinho a cada 30 segundos"}</Button>
-        </PageHero>
+        </ModuleBanner>
       ) : <AppOperationalHeader
         density="compact"
         title="Cockpit Operacional"

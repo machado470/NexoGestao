@@ -38,7 +38,7 @@ import { AuditChanges, AuditRecordActions } from "@/components/AuditEvidence";
 import { auditChanges, groupAuditByDay } from "@/lib/audit-evidence";
 import { organizationToday, shiftDay } from "@/lib/local-date-time";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
-import { PageHero } from "@/components/nexo-ui";
+import { ModuleBanner } from "@/components/nexo-ui";
 
 export const AUDIT_PAGE_SIZE = 25;
 
@@ -256,7 +256,7 @@ export default function AuditPage() {
   return (
     <AppPageShell className={`operational-mobile-page mobile-module-page evidence-mobile-page gap-4${premiumSkin ? " nexo-dash" : ""}`} data-testid="audit-admin-page">
       {premiumSkin ? (
-        <PageHero
+        <ModuleBanner
           title="Auditoria"
           description="Quem mudou o quê, quando e qual era o valor antes."
           icon={<ScrollText />}
