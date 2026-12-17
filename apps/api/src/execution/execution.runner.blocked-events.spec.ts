@@ -8,6 +8,7 @@ function build() {
   const recordEvent = jest.fn(async (..._args: any[]) => undefined)
   const config = { getBlockedRecentCooldownMs: () => 60_000 }
   const runner = new ExecutionRunner({} as any, {} as any, config as any, {} as any, { recordEvent } as any, {} as any, {} as any, {} as any) as any
+  runner.logger = { error: jest.fn(), warn: jest.fn(), log: jest.fn(), debug: jest.fn() }
   const block = (entityId = 'charge-1', reason = 'feature_not_in_plan', status = 'blocked', policy = { maxRetries: 3, throttleWindowMs: 30 * 60_000 }) =>
     runner.recordBlocked(
       { orgId: 'org-a', actionId: 'action-a', decisionId: 'decision-a', entityType: 'charge', entityId, priority: 'high', intent: 'i' },
@@ -76,7 +77,7 @@ describe('ExecutionRunner: bloqueios repetidos na Timeline', () => {
       getPolicyConfig: async () => ({ maxRetries: 3, throttleWindowMs: 30 * 60_000 }),
     })
     runner.validateCandidateContext = async () => ({ valid: false, reason: 'service_order_not_found_for_org' })
-    runner.logger = { error: jest.fn(), warn: jest.fn(), log: jest.fn(), debug: jest.fn() }
+    runner.countOperationalStatus = jest.fn()
     const candidate = { orgId: 'org-a', actionId: 'a', decisionId: 'd', entityType: 'serviceOrder', entityId: 's', priority: 'high', intent: 'i' }
     for (let cycle = 0; cycle < 8640; cycle += 1) {
       await expect(runner.processCandidate(candidate)).resolves.toBe('failed')

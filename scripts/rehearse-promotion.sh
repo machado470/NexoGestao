@@ -155,6 +155,8 @@ sql ensaio -v admin="$admin" <<'SQL' >/dev/null
 INSERT INTO "User"(id,email,password,"sessionVersion",role,active,"emailVerifiedAt","orgId","createdAt","updatedAt")
 SELECT gen_random_uuid(), lower(r)||'-'||email, password, "sessionVersion", r::"UserRole", active, now(), "orgId", now(), now()
 FROM "User", unnest(ARRAY['MANAGER','STAFF','VIEWER']) r WHERE email = :'admin';
+INSERT INTO "Person"(id,name,email,role,"orgId","userId","createdAt","updatedAt")
+SELECT gen_random_uuid(), 'Pessoa '||role, email, role::text, "orgId", id, now(), now() FROM "User" WHERE email LIKE '%-'||:'admin';
 SQL
 accounts="{\"ADMIN\":\"$admin\",\"MANAGER\":\"manager-$admin\",\"STAFF\":\"staff-$admin\",\"VIEWER\":\"viewer-$admin\"}"
 start_web base
