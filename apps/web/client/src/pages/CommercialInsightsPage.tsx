@@ -12,6 +12,11 @@ import { AppFiltersBar } from "@/components/internal-page-system";
 import type { CommercialInsights } from "@shared/commerce";
 import { ReadState, Workspace, money, muted, panel } from "./CommercePages";
 import { StockAgingSection } from "./StockAgingSection";
+import { ChartNoAxesColumn } from "lucide-react";
+import { MonthNavigator } from "@/components/MonthNavigator";
+import { SalesReading } from "@/components/insights/SalesReading";
+import { organizationToday } from "@/lib/local-date-time";
+import { shiftMonth } from "@/lib/month-nav";
 
 const count = new Intl.NumberFormat("pt-BR");
 const linkClass =
@@ -153,23 +158,27 @@ export function CommercialInsightsPage() {
   const [month, setMonth] = useState("");
   const insights = trpc.commerce.insights.useQuery({ month: month || undefined }, transientReadOptions);
   const data = insights.data;
+  const shownMonth = month || data?.month || "";
+  const previousMonth = shownMonth ? shiftMonth(shownMonth, -1) : "";
+  const previous = trpc.commerce.insights.useQuery({ month: previousMonth }, { ...transientReadOptions, enabled: premiumSkin && Boolean(previousMonth) });
   return (
     <Workspace
       title="Indicadores comerciais"
-      description="Vendas registradas, expedidas, recebidas e devolvidas no mês, cada uma pela sua própria data, com estoque e curva ABC."
+      station={<ChartNoAxesColumn className="size-5" />}
+      description="O caminho da venda no mês: registrada, expedida, recebida e devolvida, cada uma pela própria data."
     >
-      <p
+      {premiumSkin ? null : <p
         role="note"
         className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-4 py-3 text-sm"
       >
         <strong>Prévia para aprovação visual.</strong> Esta página não altera o Dashboard executivo. Os números
         são reais da sua empresa; métricas sem origem disponível aparecem como indisponíveis.
-      </p>
+      </p>}
       <AppFiltersBar>
-        <label className="grid min-w-0 gap-2 text-sm font-medium">
+        {premiumSkin ? <MonthNavigator label="Mês em análise" month={shownMonth} currentMonth={organizationToday(timezone).slice(0, 7)} onChange={setMonth} /> : <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Mês (vazio = mês atual)</span>
           <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
-        </label>
+        </label>}
         {premiumSkin ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" disabled={insights.isFetching} onClick={() => void insights.refetch()}>{insights.isFetching ? "Atualizando…" : "Atualizar indicadores"}</Button>
@@ -180,6 +189,7 @@ export function CommercialInsightsPage() {
       <ReadState query={insights}>
         {data ? (
           <>
+            {premiumSkin ? <SalesReading data={data} previous={previous.data} previousFailed={previous.isError} /> : null}
             <section aria-labelledby="flow-title" className={`${panel} space-y-4`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="flow-title" className="text-lg font-semibold">

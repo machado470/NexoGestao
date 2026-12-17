@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Building2, Loader2, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Building2, Loader2, Mail, UserRound } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput, PasswordChecklist } from "@/components/PasswordInput";
 import { AuthMarketingShell } from "@/components/AuthMarketingShell";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
@@ -20,7 +21,7 @@ function normalizeErrorMessage(error: unknown): string {
   const normalized = message.toLowerCase();
 
   if (normalized.includes("email já cadastrado")) {
-    return "Esse email já está em uso.";
+    return "Este e-mail já está em uso. Entre na sua conta ou recupere a senha.";
   }
 
   if (normalized.includes("senha precisa ter ao menos 8")) {
@@ -54,6 +55,10 @@ export default function Register() {
     return normalizeErrorMessage(error);
   }, [localError, error]);
 
+  // O botão fica abaixo dos campos: com o teclado aberto, o aviso poderia nascer fora da tela.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (errorText) errorRef.current?.scrollIntoView({ block: "nearest" }); }, [errorText]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
@@ -64,6 +69,11 @@ export default function Register() {
 
     if (!orgName || !adminName || !email || !formData.password) {
       setLocalError("Preencha todos os campos obrigatórios.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLocalError("Informe um e-mail válido, como voce@empresa.com.");
       return;
     }
 
@@ -106,20 +116,20 @@ export default function Register() {
   return (
     <AuthMarketingShell
       badge="Criar conta"
-      title="Criar acesso inicial"
-      description="Configure a empresa e o administrador principal para começar."
+      title="Crie a conta da sua empresa"
+      description="Você será o administrador. Depois, convide sua equipe."
       asideTitle="Comece com uma base operacional organizada desde o primeiro acesso"
       asideDescription="Crie sua empresa, defina o administrador inicial e entre direto no fluxo da plataforma."
       asideItems={[
-        "Criação do tenant e do administrador no mesmo fluxo.",
+        "Empresa e administrador criados de uma vez.",
         "Validação de e-mail antes do primeiro login.",
-        "Navegação consistente com landing e páginas públicas.",
+        "Equipe convidada depois, cada pessoa com o seu papel.",
       ]}
       bottomPanelTitle="O que acontece ao criar sua conta"
       bottomPanelSteps={[
         {
           label: "Empresa",
-          value: "Tenant inicial",
+          value: "Seu espaço",
           description: "Base pronta para operar.",
         },
         {
@@ -128,21 +138,22 @@ export default function Register() {
           description: "Usuário inicial criado.",
         },
         {
-          label: "Sessão",
-          value: "Validação",
-          description: "Confirmação de e-mail.",
+          label: "E-mail",
+          value: "Confirmação",
+          description: "Abra o link recebido.",
         },
       ]}
       backTo="/"
       backLabel="Voltar para a página inicial"
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} noValidate className="space-y-5">
         <div className="space-y-2">
           <Label htmlFor="orgName">Nome da empresa</Label>
           <div className="relative">
             <Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="orgName"
+              autoComplete="organization"
               placeholder="Ex.: Nexo Serviços"
               value={formData.orgName}
               onChange={e =>
@@ -159,6 +170,7 @@ export default function Register() {
             <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="adminName"
+              autoComplete="name"
               placeholder="Seu nome completo"
               value={formData.adminName}
               onChange={e =>
@@ -170,12 +182,15 @@ export default function Register() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">E-mail</Label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
             <Input
               id="email"
               type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="voce@empresa.com"
               value={formData.email}
               onChange={e =>
@@ -189,46 +204,30 @@ export default function Register() {
 
         <div className="space-y-2">
           <Label htmlFor="password">Senha</Label>
-          <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
-            <Input
-              id="password"
-              type="password"
+          <PasswordInput id="password"
               placeholder="No mínimo 8 caracteres"
               value={formData.password}
               onChange={e =>
                 setFormData(s => ({ ...s, password: e.target.value }))
               }
-              autoComplete="new-password"
-              className="pl-9"
-            />
-          </div>
+              autoComplete="new-password" />
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="confirmPassword">Confirmar senha</Label>
-          <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
-            <Input
-              id="confirmPassword"
-              type="password"
+          <PasswordInput id="confirmPassword"
               placeholder="Repita sua senha"
               value={formData.confirmPassword}
               onChange={e =>
                 setFormData(s => ({ ...s, confirmPassword: e.target.value }))
               }
-              autoComplete="new-password"
-              className="pl-9"
-            />
-          </div>
-          <p className="text-xs text-slate-500 dark:text-zinc-400">
-            Recomendamos uma senha forte com letras maiúsculas, minúsculas,
-            números e símbolo.
-          </p>
+              autoComplete="new-password" />
+          <PasswordChecklist password={formData.password} confirmation={formData.confirmPassword} />
+          <p className="text-xs text-slate-500 dark:text-zinc-400">Misturar letras, números e símbolos deixa a senha mais forte.</p>
         </div>
 
         {errorText ? (
-          <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+          <div ref={errorRef} role="alert" tabIndex={-1} className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
             {errorText}
           </div>
         ) : null}

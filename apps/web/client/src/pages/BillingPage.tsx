@@ -2,7 +2,7 @@ import { PersonalizedPlan } from "@/components/marketing/PersonalizedPlan";
 import { AccountNavigation } from "@/components/AccountNavigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMemo, useState } from "react";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { Boxes, ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmModal } from "@/components/app-modal-system";
@@ -36,6 +36,8 @@ import {
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
+import { ModuleBanner } from "@/components/nexo-ui";
+import { ModuleShelf } from "@/components/billing/ModuleShelf";
 
 type SubscriptionStatus =
   | "ACTIVE"
@@ -197,9 +199,19 @@ export default function BillingPage() {
   };
 
   return (
-    <AppPageShell className="gap-4 p-3 md:p-5">
-      <AppOperationalHeader
-        title={premiumSkin ? "Nexo Modular · Assinatura e planos" : "Assinatura e planos"}
+    <AppPageShell className={cn("gap-4 p-3 md:p-5", premiumSkin && "nexo-dash min-w-0")}>
+      {premiumSkin ? (
+        <ModuleBanner
+          title="Assinatura e planos"
+          description="Nexo Modular: seu plano, os módulos e quanto da operação já cabe nele."
+          icon={<Boxes />}
+          action={<Button type="button" variant="outline" className="min-h-11" onClick={refresh} disabled={availabilityQuery.isFetching || statusQuery.isFetching || plansQuery.isFetching || limitsQuery.isFetching}><RefreshCw className="size-4" aria-hidden="true" />Atualizar</Button>}
+        >
+          {currentPlan ? <AppStatusBadge label={currentPlan.displayName} /> : null}
+          {status ? <AppStatusBadge label={STATUS_PRESENTATION[status].label} tone={STATUS_PRESENTATION[status].tone} /> : null}
+        </ModuleBanner>
+      ) : <AppOperationalHeader
+        title="Assinatura e planos"
         description="Plano e assinatura da organização para utilizar o NexoGestão."
         secondaryActions={
           <Button
@@ -225,7 +237,7 @@ export default function BillingPage() {
             ) : null}
           </>
         }
-      />
+      />}
 
       <AccountNavigation current="/billing" />
       {showModuleRights ? (
@@ -280,7 +292,7 @@ export default function BillingPage() {
             description="O serviço informou que esta organização não possui assinatura. Isso não foi convertido em uma assinatura ativa."
           />
         ) : (
-          <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "md:gap-4")}>
+          <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "grid-cols-2 md:gap-4")}>
             <AppSectionCard className="min-w-0 p-4">
               <p className="text-xs text-[var(--text-muted)]">Plano</p>
               <p className={cn("mt-1 font-semibold text-[var(--text-primary)]", premiumSkin ? "break-words md:text-xl" : "truncate")}>
@@ -339,7 +351,7 @@ export default function BillingPage() {
                   <p className="break-words text-xs text-[var(--text-secondary)]">Catálogo: {moduleRights.catalogVersion} · Política: {moduleRights.policy.key}</p>
                   <p className="text-sm text-[var(--text-secondary)]">Esta consulta não altera direitos, permissões nem regras de aplicação.</p>
                 </AppSectionCard>
-                {moduleRights.modules.length ? (
+                {premiumSkin && moduleRights.modules.length ? <ModuleShelf modules={moduleRights.modules} highlight={requestedModule} /> : moduleRights.modules.length ? (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {moduleRights.modules.map(module => (
                       <AppSectionCard key={module.id} className="min-w-0 space-y-2 p-4">
@@ -384,7 +396,7 @@ export default function BillingPage() {
                     {remaining !== null && limit !== null && used !== null ? (
                       <>
                         {limit > 0 ? (
-                          <meter
+                          premiumSkin ? <progress aria-label={`Uso do limite de ${USAGE_LABELS[key]}`} max={limit} value={Math.min(used, limit)} data-near={used / limit >= 0.8 || undefined} className="nexo-progress mt-2 data-[near]:accent-[var(--warning)]" /> : <meter
                             aria-label={`Uso do limite de ${USAGE_LABELS[key]}`}
                             min={0}
                             max={limit}
@@ -393,7 +405,7 @@ export default function BillingPage() {
                           />
                         ) : null}
                         <span className="mt-1 block text-sm font-normal text-[var(--text-secondary)]">
-                          {used > limit ? "Limite ultrapassado" : remaining === 0 ? "Limite atingido" : `${remaining.toLocaleString("pt-BR")} restantes`}
+                          {used > limit ? "Limite ultrapassado" : remaining === 0 ? "Limite atingido" : premiumSkin && used / limit >= 0.8 ? `Perto do limite · ${remaining.toLocaleString("pt-BR")} ${remaining === 1 ? "restante" : "restantes"}` : `${remaining.toLocaleString("pt-BR")} ${remaining === 1 ? "restante" : "restantes"}`}
                         </span>
                       </>
                     ) : null}

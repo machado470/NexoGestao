@@ -115,9 +115,9 @@ export function canAll(role: Role, permissions: Permission[]): boolean {
 export function getRoleLabel(role: Role): string {
   const labels: Record<Role, string> = {
     ADMIN: 'Administrador',
-    MANAGER: 'Gerente',
-    STAFF: 'Equipe',
-    VIEWER: 'Visualizador',
+    MANAGER: 'Gestor',
+    STAFF: 'Operador',
+    VIEWER: 'Leitura',
     CONTRACTOR: 'Prestador terceirizado',
   }
 

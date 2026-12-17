@@ -50,3 +50,6 @@ export function searchDestinations(term: string, role: Role | null, entitlements
     .map(action => ({ key: `create-${action.key}`, label: `Criar: ${action.label}`, route: action.route, kind: "create" as const }));
   return [...pages, ...create].slice(0, limit);
 }
+
+/** Nome da tela como aparece no menu; rotas sem tela própria não têm nome. */
+export const pageLabel = (route: string): string | null => PAGES.find(page => page.route === route)?.label ?? null;

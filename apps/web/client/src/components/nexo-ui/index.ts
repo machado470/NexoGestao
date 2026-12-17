@@ -6,6 +6,7 @@ export { TrendCapsule, trendTone, formatTrend, type TrendPolarity, type TrendTon
 export { MetricCard, metricToneColor, type MetricTone, type MetricTrend } from "./MetricCard";
 export { DetailModal, DetailRow } from "./DetailModal";
 export { PeriodSelector } from "./PeriodSelector";
+export { ModuleBanner } from "./ModuleBanner";
 export { UserAvatar, avatarInitial } from "./UserAvatar";
 export { ProfileMenu } from "./ProfileMenu";
 export { AlertRow, type AlertSeverity } from "./AlertRow";

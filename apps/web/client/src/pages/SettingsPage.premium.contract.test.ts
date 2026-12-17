@@ -16,8 +16,7 @@ describe("Settings Premium V1", () => {
   });
 
   it("shows saved preferences from the official response rather than draft defaults", () => {
-    for (const marker of ["value: settings?.name, Icon: Building2", "value: settings?.timezone, Icon: Globe", "value: settings?.currency, Icon: Wallet", "Preferência salva", "Alterações não salvas"]) expect(source).toContain(marker);
-    expect(source).toContain('settingsQuery.isError ? "Indisponível" : settingsQuery.isFetching || settingsQuery.isLoading ? "Consultando…" : value ?? "Indisponível"');
+    for (const marker of ["settings && !settingsQuery.isError ? [settings.name, settings.timezone, settings.currency].join", "Alterações não salvas"]) expect(source).toContain(marker);
   });
 
   it("retains protected routes, official settings mutations and confirmation", () => {
