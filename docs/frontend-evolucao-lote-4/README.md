@@ -1,6 +1,6 @@
 # Evolução do front-end — Lote 4: gestão, controle, planos e entrada (16/12/2026)
 
-Base: `main` em `92e00ba6` (Lote 3 integrado pela PR #1419). Entrega em uma única PR, sem merge sem aprovação do William.
+Base: `main` em `92e00ba6` (Lote 3 integrado pela PR #1419). Entrega em uma única PR, a #1420, sem merge sem aprovação do William.
 
 Nada mudou em produção, Railway, Stripe, assinaturas, preços, catálogo comercial, enforcement, flags ou Luma. Não há mudança de API, BFF ou banco, nem migração. Nenhuma cobrança, mensagem ou operação real foi feita.
 

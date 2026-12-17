@@ -2063,7 +2063,7 @@ Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/fron
 - Sem migração, e sem mudança em Luma, Stripe, planos, enforcement, Railway ou produção.
 - Implementado não significa integrado nem aprovado: faltam a revisão do William e o QA autenticado na homologação (§16.7).
 
-### 16.12. Registro de execução — Lote 4 (16/12/2026; em revisão)
+### 16.12. Registro de execução — Lote 4 (16/12/2026; em revisão na PR #1420)
 
 Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, Onboarding e telas de entrada, em uma única PR. Detalhes, imagens e checklist: [docs/frontend-evolucao-lote-4](../frontend-evolucao-lote-4/README.md).
 
