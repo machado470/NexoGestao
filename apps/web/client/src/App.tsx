@@ -37,15 +37,15 @@ import { extractPathname, isPublicOrAuthPath } from "./lib/routeAccess";
 import { pushAuditEvent, setAuditField } from "./lib/renderAudit";
 
 import Landing from "./pages/Landing";
-import About from "./pages/About";
-import ProductPage from "./pages/ProductPage";
-import FunctionalitiesPage from "./pages/FunctionalitiesPage";
-import PricingPage from "./pages/PricingPage";
-import ContactPage from "./pages/ContactPage";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfService from "./pages/TermsOfService";
 import RegisterPage from "./pages/Register";
 
+const About = lazy(() => import("./pages/About"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
+const FunctionalitiesPage = lazy(() => import("./pages/FunctionalitiesPage"));
+const PricingPage = lazy(() => import("./pages/PricingPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const Login = lazy(() => import("./pages/Login"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const AppointmentsPage = lazy(() => import("./pages/AppointmentsPage"));
@@ -535,9 +535,10 @@ function financeAreaPage(Page: LazyExoticComponent<ComponentType>, _path: string
   );
 }
 
-function publicPage(Page: ComponentType) {
+function publicPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function PublicPageRoute() {
-    return <MarketingRoute component={Page} />;
+    return <MarketingRoute component={Content} />;
   };
 }
 
@@ -549,13 +550,9 @@ function authPage(Page: LazyExoticComponent<ComponentType>) {
 }
 
 function onboardingPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function OnboardingPageRoute() {
-    return (
-      <ProtectedRoute
-        onboardingOnly
-        component={() => <LazyPage component={Page} />}
-      />
-    );
+    return <ProtectedRoute onboardingOnly component={Content} />;
   };
 }
 
@@ -568,6 +565,17 @@ function directAuthPage(Page: ComponentType) {
 // Keep route/component identity stable across auth-context updates so pending
 // submissions and errors do not remount forms and erase their local state.
 const LoginRoute = authPage(Login);
+const OnboardingRoute = onboardingPage(Onboarding);
+const AboutRoute = publicPage(About);
+const ProductRoute = publicPage(ProductPage);
+const PricingRoute = publicPage(PricingPage);
+const FunctionalitiesRoute = publicPage(FunctionalitiesPage);
+const ContactRoute = publicPage(ContactPage);
+const PrivacyPolicyRoute = publicPage(PrivacyPolicy);
+const TermsOfServiceRoute = publicPage(TermsOfService);
+function NotFoundRoute() {
+  return <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>;
+}
 const RegisterRoute = directAuthPage(RegisterPage);
 const ForgotPasswordRoute = authPage(ForgotPasswordPage);
 const ResetPasswordRoute = authPage(ResetPasswordPage);
@@ -787,7 +795,7 @@ function Router() {
 
       <Route path="/auth/confirm-email" component={ConfirmEmailRoute} />
 
-      <Route path="/onboarding">{onboardingPage(Onboarding)()}</Route>
+      <Route path="/onboarding" component={OnboardingRoute} />
 
       <Route
         path="/dashboard"
@@ -905,21 +913,21 @@ function Router() {
         )}
       />
 
-      <Route path="/about" component={publicPage(About)} />
-      <Route path="/sobre" component={publicPage(About)} />
-      <Route path="/produto" component={publicPage(ProductPage)} />
-      <Route path="/precos" component={publicPage(PricingPage)} />
+      <Route path="/about" component={AboutRoute} />
+      <Route path="/sobre" component={AboutRoute} />
+      <Route path="/produto" component={ProductRoute} />
+      <Route path="/precos" component={PricingRoute} />
       <Route
         path="/funcionalidades"
-        component={publicPage(FunctionalitiesPage)}
+        component={FunctionalitiesRoute}
       />
-      <Route path="/contato" component={publicPage(ContactPage)} />
-      <Route path="/privacy" component={publicPage(PrivacyPolicy)} />
-      <Route path="/privacidade" component={publicPage(PrivacyPolicy)} />
-      <Route path="/terms" component={publicPage(TermsOfService)} />
-      <Route path="/termos" component={publicPage(TermsOfService)} />
-      <Route path="/404" component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
-      <Route component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
+      <Route path="/contato" component={ContactRoute} />
+      <Route path="/privacy" component={PrivacyPolicyRoute} />
+      <Route path="/privacidade" component={PrivacyPolicyRoute} />
+      <Route path="/terms" component={TermsOfServiceRoute} />
+      <Route path="/termos" component={TermsOfServiceRoute} />
+      <Route path="/404" component={NotFoundRoute} />
+      <Route component={NotFoundRoute} />
     </Switch>
   );
 }

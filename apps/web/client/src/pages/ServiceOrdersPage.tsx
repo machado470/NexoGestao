@@ -1390,7 +1390,7 @@ export default function ServiceOrdersPage() {
                       </ul>
                     ) : (
                       <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                        Nenhum registro de execução retornado.
+                        Nenhum registro de execução.
                       </p>
                     )}
                   </AppInfoCard>
@@ -1437,7 +1437,7 @@ export default function ServiceOrdersPage() {
                   ) : serviceOrderTimelineEvents.length === 0 ? (
                     <AppPageEmptyState
                       title="Sem eventos na Timeline"
-                      description="Nenhum evento oficial foi retornado para esta O.S."
+                      description="Nenhum acontecimento registrado para esta O.S."
                     />
                   ) : (
                     <EntityTimelineCard

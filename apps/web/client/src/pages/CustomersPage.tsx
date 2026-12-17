@@ -1310,7 +1310,7 @@ export default function CustomersPage() {
         openCount: String(workspaceOpenServiceOrders.length),
         total: String(workspaceServiceOrders.length),
         lastService: workspaceLastCompletedServiceOrder ? formatDateTime(workspaceLastCompletedServiceOrder.updatedAt ?? workspaceLastCompletedServiceOrder.createdAt) : "Sem serviço concluído",
-        lastServiceTitle: workspaceLastCompletedServiceOrder ? String(workspaceLastCompletedServiceOrder.title ?? "O.S. concluída") : "Nenhuma O.S. concluída retornada",
+        lastServiceTitle: workspaceLastCompletedServiceOrder ? String(workspaceLastCompletedServiceOrder.title ?? "O.S. concluída") : "Nenhuma O.S. concluída",
         nextAppointment: isAppointmentsUnavailable ? "Agenda indisponível" : formatDateTime(workspaceNextAppointment?.startsAt ?? workspaceNextAppointment?.scheduledAt, "Sem agenda futura"),
         openOrders: workspaceOpenServiceOrders.slice(0, 5).map((order, index) => ({
           id: String(order.id ?? `order-${index}`),
@@ -1908,7 +1908,7 @@ export default function CustomersPage() {
                               />
                             ) : profile.pendingCents === 0 ? (
                               <AppStatusBadge
-                                label="Sem pendência retornada"
+                                label="Sem pendência"
                                 tone="neutral"
                               />
                             ) : (
@@ -2067,7 +2067,7 @@ export default function CustomersPage() {
                             workspaceLastCompletedServiceOrder.title ??
                               "O.S. concluída"
                           )
-                        : "Nenhuma O.S. concluída retornada"
+                        : "Nenhuma O.S. concluída"
                     }
                     ctaLabel="Ver O.S."
                     onClick={() =>
@@ -2362,7 +2362,7 @@ export default function CustomersPage() {
                 ) : customerOfficialTimelineEvents.length === 0 ? (
                   <AppPageEmptyState
                     title="Timeline sem eventos"
-                    description="Nenhuma evidência histórica foi retornada para este cliente."
+                    description="Nenhum acontecimento registrado para este cliente."
                   />
                 ) : (
                   <NexoEvidenceTimeline

@@ -17,7 +17,7 @@ import {
   Rows3,
   Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert,
 } from "lucide-react";
-import { DetailModal, MetricCard } from "@/components/nexo-ui";
+import { DetailModal, MetricCard, ModuleBanner } from "@/components/nexo-ui";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { ProductShowcaseCard } from "@/components/inventory/ProductShowcaseCard";
 import { OrderPicker } from "@/components/inventory/OrderPicker";
@@ -161,7 +161,7 @@ export function Workspace({
 
   return (
     <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", hero && "nexo-dash")}>
-      {hero ? <section aria-label={title} className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]">{stationed ? station : financePremium ? <ArrowUpFromLine className="size-5" /> : salesPremium ? <ShoppingCart className="size-5" /> : <Package className="size-5" />}</span><div className="min-w-0"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p></div></div>{action && <div className="mt-3">{action}</div>}</section> : <AppPageHeader title={title} description={description} actions={action} />}
+      {hero ? <ModuleBanner title={title} description={description} icon={stationed ? station : financePremium ? <ArrowUpFromLine /> : salesPremium ? <ShoppingCart /> : <Package />} action={action} /> : <AppPageHeader title={title} description={description} actions={action} />}
       {hideCommerceNav && location === "/financial-health" && <FinanceAreaNavigation current="/financial-health" />}
       {!hideCommerceNav && <nav
         aria-label="Estoque, pedidos, separação, compras, indicadores e fiscal"
@@ -1394,7 +1394,7 @@ export function FinancialHealthPage() {
               ].map(group => (
                 <div key={group.title} className="space-y-2">
                   <h3 className="text-sm font-semibold">{group.title}</h3>
-                  {premiumSkin ? <p className={muted}>{group.title === "Carteira atual" ? "Saldo em aberto na consulta, independente do mês." : `Registros do mês ${report.data?.month ?? "consultado"}.`}</p> : null}
+                  {premiumSkin ? <p className={muted}>{group.title === "Carteira atual" ? "Saldo em aberto na consulta, independente do mês." : `Registros de ${report.data?.month ? monthLabel(report.data.month) : "mês consultado"}.`}</p> : null}
                   {premiumSkin && group.title === "Movimentação do mês" && <FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Reembolsado", cents: r.refundedCents, tone: "danger"}, {label: "Despesas registradas", cents: r.expensesCents, tone: "accent"}]} />}
                   <dl className={cn("grid gap-2 min-[420px]:grid-cols-2", premiumSkin ? "md:gap-3" : "xl:grid-cols-4")}>
                     {(premiumSkin && group.title === "Movimentação do mês" ? group.metrics.filter(metric => metric.label === "Resultado dos registros") : group.metrics).map(({ label, value }) => (

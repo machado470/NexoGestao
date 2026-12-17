@@ -5,7 +5,7 @@ import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, UserRound } from "lucide-react";
 
 import {
   AppAlert,
@@ -136,17 +136,18 @@ export default function ProfilePage() {
   };
 
   return (
-    <AppPageShell className={premiumSkin ? "operational-mobile-page mobile-module-page account-page nexo-dash gap-4 p-3 md:p-5" : "operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5"}>
-      <MobileModuleHeader
+    <AppPageShell className={premiumSkin ? "operational-mobile-page mobile-module-page account-page nexo-dash gap-4" : "operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5"}>
+      {premiumSkin ? null : <MobileModuleHeader
         title="Meu perfil"
         description="Sua conta e seu vínculo com a organização."
         context={organizationName ?? "Dados da conta"}
         onRefresh={refresh}
-      />
-      <div className="hidden md:block">
+      />}
+      <div className={premiumSkin ? undefined : "hidden md:block"}>
         <AppOperationalHeader
-          title={name ?? "Perfil"}
-          description="Sua identidade e o contexto individual oficialmente disponíveis na operação."
+          title={premiumSkin ? "Meu perfil" : name ?? "Perfil"}
+          icon={<UserRound />}
+          description="Sua conta e seu vínculo com a empresa."
           secondaryActions={
             <Button
               type="button"
@@ -159,7 +160,7 @@ export default function ProfilePage() {
             </Button>
           }
           contextChips={
-            profile ? (
+            profile && !premiumSkin ? (
               <>
                 {roleLabel ? <AppStatusBadge label={roleLabel} /> : null}
                 {accountStatus === undefined ||
@@ -176,7 +177,7 @@ export default function ProfilePage() {
       </div>
 
       {premiumSkin && profile ? (
-        <section aria-label="Cartão de identidade" className="nexo-dash-hero relative min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-5">
+        <section aria-label="Cartão de identidade" className="relative min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-5">
           <div className="flex min-w-0 items-center gap-4">
             <UserAvatar name={name} size={64} />
             <div className="min-w-0 flex-1">
@@ -216,13 +217,13 @@ export default function ProfilePage() {
         ) : meQuery.isError ? (
           <AppPageErrorState
             title="Identidade indisponível"
-            description="Não foi possível consultar a fonte oficial da conta. Nenhum dado foi presumido."
+            description="Não foi possível consultar sua conta. Tente novamente."
             actionLabel="Tentar novamente"
             onAction={() => void meQuery.refetch()}
           />
         ) : !profile ? (
           <AppPageErrorState
-            title="Identidade não retornada"
+            title="Dados da conta indisponíveis"
             description="A consulta terminou sem dados utilizáveis para a pessoa autenticada."
             actionLabel="Consultar novamente"
             onAction={() => void meQuery.refetch()}
@@ -280,7 +281,7 @@ export default function ProfilePage() {
         ) : operationalQuery.isLoading ? (
           <AppPageLoadingState
             title="Carregando contexto operacional"
-            description="Consultando o resumo oficial de People."
+            description="Consultando sua atividade na equipe."
           />
         ) : operationalQuery.isError ? (
           <AppPageErrorState
@@ -293,13 +294,13 @@ export default function ProfilePage() {
           <AppAlert>
             <AppAlertTitle>Vínculo individual não informado</AppAlertTitle>
             <AppAlertDescription>
-              A sessão não retornou um personId para localizar o contexto
-              operacional.
+              Seu acesso ainda não está ligado a um cadastro da equipe. Peça ao
+              administrador para fazer essa ligação.
             </AppAlertDescription>
           </AppAlert>
         ) : !operationalProfile ? (
           <AppAlert>
-            <AppAlertTitle>Contexto individual não retornado</AppAlertTitle>
+            <AppAlertTitle>Atividade individual indisponível</AppAlertTitle>
             <AppAlertDescription>
               O resumo oficial não contém dados para a pessoa vinculada à
               sessão.
@@ -309,7 +310,7 @@ export default function ProfilePage() {
           <div className="space-y-4">
             <div
               className="flex flex-wrap gap-2"
-              aria-label="Estados operacionais oficiais"
+              aria-label="Situação operacional"
             >
               {[
                 ["Situação", operationalProfile.status],
@@ -387,7 +388,7 @@ export default function ProfilePage() {
               <AppAlert>
                 <AppAlertTitle>Recomendação não fornecida</AppAlertTitle>
                 <AppAlertDescription>
-                  A fonte oficial não retornou recomendação para esta pessoa.
+                  Nenhuma recomendação no momento.
                 </AppAlertDescription>
               </AppAlert>
             )}
@@ -399,7 +400,7 @@ export default function ProfilePage() {
         <ResponsiveDetails title="Capacidade profissional">
           <AppSectionBlock
             title="Capacidade profissional"
-            subtitle="Capacidades, uso e observações entregues diretamente pelo contrato operacional."
+            subtitle="Capacidade, uso e observações da sua rotina."
           >
             <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
               {[

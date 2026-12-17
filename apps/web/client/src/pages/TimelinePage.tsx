@@ -1,5 +1,6 @@
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
@@ -10,6 +11,7 @@ import {
   CalendarClock,
   ExternalLink,
   Fingerprint,
+  History,
   RefreshCw,
   Search,
   UserRound,
@@ -131,6 +133,7 @@ function eventMatchesSearch(event: OfficialTimelineEvent, search: string) {
 }
 
 export default function TimelinePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const { isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
@@ -225,11 +228,12 @@ export default function TimelinePage() {
 
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page">
-      <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste recorte` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />
-      <div className="hidden md:block">
+      {premiumSkin ? null : <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste recorte` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />}
+      <div className={premiumSkin ? undefined : "hidden md:block"}>
       <AppOperationalHeader
         title="Timeline"
-        description="Trilha cronológica de fatos e evidências oficiais para auditoria e rastreabilidade da operação."
+        icon={<History />}
+        description="O que aconteceu na operação, em ordem, com quem fez e quando."
         secondaryActions={
           <Button
             variant="outline"
@@ -249,8 +253,8 @@ export default function TimelinePage() {
               <AppContextChip tone="accent">
                 {events.length}{" "}
                 {events.length === 1
-                  ? "evento retornado"
-                  : "eventos retornados"}
+                  ? "evento carregado"
+                  : "eventos carregados"}
               </AppContextChip>
               {hasActiveFilters ? (
                 <AppContextChip>
@@ -347,7 +351,7 @@ export default function TimelinePage() {
       <AppSectionBlock
         className="mobile-flat-section"
         title="Trilha de auditoria"
-        subtitle={`A ordem relativa é exatamente a recebida da fonte oficial. Os filtros se aplicam a até ${PAGE_SIZE} eventos retornados.`}
+        subtitle={`Do mais recente ao mais antigo. Os filtros valem para os ${PAGE_SIZE} eventos carregados.`}
       >
         {invalidScope ? (
           <AppPageEmptyState
@@ -357,12 +361,12 @@ export default function TimelinePage() {
         ) : query.isLoading || (query.isFetching && query.isError) ? (
           <AppPageLoadingState
             title="Carregando eventos"
-            description="Consultando a trilha oficial sem interromper o restante da página."
+            description="Consultando os acontecimentos da empresa."
           />
         ) : query.isError ? (
           <AppPageErrorState
             title="Não foi possível carregar a Timeline"
-            description="A fonte oficial de eventos está indisponível. Nenhum estado alternativo foi presumido."
+            description="Não foi possível consultar os eventos. Tente novamente."
             onAction={() => query.refetch()}
           />
         ) : filteredEvents.length === 0 ? (
@@ -370,8 +374,8 @@ export default function TimelinePage() {
             title="Nenhum evento correspondente"
             description={
               hasActiveFilters
-                ? "Não existem eventos correspondentes aos filtros aplicados no recorte retornado."
-                : "Ainda não existem eventos na trilha retornada pela fonte oficial."
+                ? "Nenhum evento corresponde aos filtros. Limpe um deles para ver mais."
+                : "Os acontecimentos aparecem aqui assim que a operação começar a ser usada."
             }
           />
         ) : (

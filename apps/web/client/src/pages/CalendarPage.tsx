@@ -13,7 +13,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import { ChevronLeft, ChevronRight, Plus, RefreshCcw } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCcw } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { AgendaViewSwitch, agendaPeriodOf } from "@/components/AgendaViewSwitch";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
@@ -104,7 +104,7 @@ function serviceOrderLink(item: Appointment) {
 }
 
 function officialLabel(value?: string | null) {
-  if (!value) return "Indisponível na fonte oficial";
+  if (!value) return "Indisponível no momento";
   return presentationLabel(value);
 }
 
@@ -273,7 +273,7 @@ export default function CalendarPage() {
     customersQuery.isError ? "clientes" : null,
     peopleQuery.isError ? "responsáveis" : null,
     officialCapacityQuery.isError
-      ? "capacidade e disponibilidade oficiais"
+      ? "capacidade e disponibilidade da equipe"
       : null,
   ].filter(Boolean) as string[];
 
@@ -299,8 +299,8 @@ export default function CalendarPage() {
                           selected.serviceOrderId ||
                           selected.serviceOrder?.id ||
                           selected.serviceOrders?.some(order => order.id)
-                            ? "Vínculo retornado"
-                            : "Sem vínculo retornado",
+                            ? "Vinculada"
+                            : "Sem O.S. vinculada",
                         ],
                       ].map(([label, value]) => (
                         <div key={label} className="py-2">
@@ -389,10 +389,10 @@ export default function CalendarPage() {
 
   return (
     <AppPageShell data-agenda={premiumSkin ? "premium" : undefined} className={premiumSkin ? "nexo-dash min-w-0 gap-3" : undefined}>
-      <div className={premiumSkin ? "nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4" : undefined}>
       <AppOperationalHeader
         title="Calendário"
-        description="Exploração temporal dos agendamentos persistidos, sem decisões operacionais locais."
+        icon={<CalendarDays />}
+        description="Seus agendamentos por dia, semana ou mês."
         primaryAction={
           <Button
             disabled={!canCreateAppointment}
@@ -409,7 +409,7 @@ export default function CalendarPage() {
         contextChips={
           <>
             <AppStatusBadge
-              label={`${factualCounts.total} evento(s) exibido(s)`}
+              label={`${factualCounts.total} ${factualCounts.total === 1 ? "agendamento" : "agendamentos"} nesta visão`}
             />
           </>
         }
@@ -446,7 +446,6 @@ export default function CalendarPage() {
           </span>
         </div>
       </AppOperationalHeader>
-      </div>
       {premiumSkin && <AgendaViewSwitch current="/calendar" day={shownDay} period={agendaPeriodOf(viewMode)} />}
 
       {partialSources.length > 0 && !appointmentsQuery.isError ? (
@@ -620,14 +619,14 @@ export default function CalendarPage() {
             {!premiumSkin && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (
               <AppSectionBlock
                 title="Detalhe do evento selecionado"
-                subtitle="Fatos persistidos e navegação para ações legítimas."
+                subtitle="Dados do agendamento e ações disponíveis."
                 className="min-w-0"
               >
                 {eventDetail}
               </AppSectionBlock>
             ) : null}
             <AppSectionBlock
-              title="Disponibilidade e capacidade oficiais"
+              title="Disponibilidade e capacidade"
               subtitle="Dados do resumo operacional da equipe."
               compact
             >
@@ -642,7 +641,7 @@ export default function CalendarPage() {
                   administradores.
                 </p>
               ) : officialCapacityQuery.isLoading ? (
-                <AppPageLoadingState description="Carregando capacidade e disponibilidade oficiais..." />
+                <AppPageLoadingState description="Carregando capacidade e disponibilidade..." />
               ) : officialCapacityQuery.isError || officialScope.length === 0 ? (
                 <div
                   role="status"
@@ -682,7 +681,7 @@ export default function CalendarPage() {
                           <dt className="text-[var(--text-muted)]">Uso oficial</dt>
                           <dd className="font-medium text-[var(--text-primary)]">
                             {person.appointmentCapacityUsagePct == null
-                              ? "Indisponível na fonte oficial"
+                              ? "Indisponível no momento"
                               : `${person.appointmentCapacityUsagePct}%`}
                           </dd>
                         </div>
@@ -693,7 +692,7 @@ export default function CalendarPage() {
                           <dd className="font-medium text-[var(--text-primary)]">
                             {person.todayAppointmentsCount == null ||
                             person.dailyAppointmentCapacity == null
-                              ? "Indisponível na fonte oficial"
+                              ? "Indisponível no momento"
                               : `${person.todayAppointmentsCount} / ${person.dailyAppointmentCapacity}`}
                           </dd>
                         </div>
@@ -716,7 +715,7 @@ export default function CalendarPage() {
 
         <AppSectionBlock
           title="Indicadores factuais"
-          subtitle="Contagens dos status persistidos no recorte apresentado."
+          subtitle="Agendamentos desta visão, por situação."
         >
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[

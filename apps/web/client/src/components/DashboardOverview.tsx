@@ -1,3 +1,4 @@
+import { monthLabel } from "@/lib/month-nav";
 import { useState } from "react";
 import { ChevronDown, BarChart3, CircleDollarSign, Package, ShoppingCart, UsersRound } from "lucide-react";
 import { Link } from "wouter";
@@ -88,7 +89,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
           </div>
           <div>
             <h3 className="text-sm font-semibold">Evolução das vendas</h3>
-            <p className="text-xs text-[var(--text-secondary)]">Pedidos registrados e expedidos por dia · {data.month}</p>
+            <p className="text-xs text-[var(--text-secondary)]">Pedidos registrados e expedidos por dia · {monthLabel(data.month)}</p>
             {data.daily.some(day => (day.registeredOrders ?? 0) > 0 || (day.shippedOrders ?? 0) > 0) ?
               <GroupedBars
                 label="Pedidos registrados e expedidos por dia"

@@ -321,7 +321,7 @@ export default function GovernancePage() {
         <ResponsiveDetails title="Avaliação automática" controls>
         <AppSectionBlock
           title="Avaliação automática oficial"
-          subtitle="Nota e fatores já calculados pelo backend; não determina o estado operacional exibido acima."
+          subtitle={premiumSkin ? "Nota e fatores calculados pelo sistema. Não define a situação mostrada acima." : "Nota e fatores já calculados pelo backend; não determina o estado operacional exibido acima."}
         >
           {scoreLoading ? (
             <AppPageLoadingState title="Carregando avaliação oficial" />

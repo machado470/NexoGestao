@@ -153,7 +153,7 @@ export default function SettingsPage() {
   });
 
   return (
-    <AppPageShell data-settings={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5", premiumSkin && "nexo-dash min-w-0")}>
+    <AppPageShell data-settings={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page account-page gap-4", premiumSkin ? "nexo-dash min-w-0" : "p-3 md:p-5")}>
       {discardGuard.confirmation}
       <BaseModal
         open={reviewOpen}
@@ -258,18 +258,18 @@ export default function SettingsPage() {
                 {settingsQuery.isLoading ? (
                   <AppPageLoadingState
                     title="Carregando configurações"
-                    description="Consultando os valores persistidos da organização."
+                    description="Consultando os dados da empresa."
                   />
                 ) : settingsQuery.isError && !settings ? (
                   <AppPageErrorState
                     title="Configurações indisponíveis"
-                    description="A fonte oficial não respondeu. Nenhum valor padrão foi presumido."
+                    description="Não foi possível consultar as configurações. Tente novamente."
                     actionLabel="Tentar novamente"
                     onAction={() => void settingsQuery.refetch()}
                   />
                 ) : !settings ? (
                   <AppPageErrorState
-                    title="Configurações não retornadas"
+                    title="Configurações indisponíveis"
                     description="A consulta terminou sem dados utilizáveis da organização."
                     actionLabel="Consultar novamente"
                     onAction={() => void settingsQuery.refetch()}
@@ -389,7 +389,7 @@ export default function SettingsPage() {
                     ) : null}
                     {updateMutation.isSuccess && !hasChanges ? (
                       <p role="status" className="text-sm text-[var(--success)]">
-                        Configurações salvas e confirmadas pela fonte oficial.
+                        Configurações salvas.
                       </p>
                     ) : null}
 

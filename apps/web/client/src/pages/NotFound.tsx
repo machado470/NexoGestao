@@ -1,5 +1,6 @@
 import { ArrowLeft, Compass, Home } from "lucide-react";
 import { useLocation } from "wouter";
+import { isPremiumSkinEnabled, useDocumentPremiumSkin } from "@/theme/premium/flag";
 import { Button } from "@/components/ui/button";
 import { PublicCard } from "@/components/ui/context-cards";
 import { CardContent } from "@/components/ui/card";
@@ -7,6 +8,8 @@ import { CardContent } from "@/components/ui/card";
 /** Endereço inexistente. "/" leva ao Dashboard quem está conectado e à página inicial quem não está. */
 export default function NotFound() {
   const [, setLocation] = useLocation();
+  // Mesma identidade e o mesmo contraste do aplicativo.
+  useDocumentPremiumSkin(isPremiumSkinEnabled());
 
   return (
     <main className="flex min-h-dvh w-full items-center justify-center bg-background p-4 text-foreground">

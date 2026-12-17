@@ -16,7 +16,7 @@ import { ChartNoAxesColumn } from "lucide-react";
 import { MonthNavigator } from "@/components/MonthNavigator";
 import { SalesReading } from "@/components/insights/SalesReading";
 import { organizationToday } from "@/lib/local-date-time";
-import { shiftMonth } from "@/lib/month-nav";
+import { monthLabel, shiftMonth } from "@/lib/month-nav";
 
 const count = new Intl.NumberFormat("pt-BR");
 const linkClass =
@@ -193,7 +193,7 @@ export function CommercialInsightsPage() {
             <section aria-labelledby="flow-title" className={`${panel} space-y-4`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="flow-title" className="text-lg font-semibold">
-                  Ciclo de vendas · {data.month}
+                  Ciclo de vendas · {monthLabel(data.month)}
                 </h2>
                 <p className={muted}>
                   Consultado às {formatOrganizationDate(data.generatedAt, timezone, "—", { timeStyle: "short" })} ·{" "}

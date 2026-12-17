@@ -1,7 +1,8 @@
 import { isValidElement } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import {
-  operationalSeverityLabel,
+  isOperationalSeverity,
+  statusBadgeText,
   operationalSeverityTone,
 } from "@/lib/operational-semantics";
 import {
@@ -18,6 +19,8 @@ import {
   X,
   TriangleAlert,
 } from "lucide-react";
+import { ModuleBanner } from "@/components/nexo-ui/ModuleBanner";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,9 +59,12 @@ export function AppPageHeader({
   secondaryActions,
   actions,
   cta,
+  icon,
 }: {
   title: string;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   ctaLabel?: string;
   onCta?: () => void;
   secondaryActions?: ReactNode;
@@ -69,6 +75,9 @@ export function AppPageHeader({
     actions ??
     cta ??
     (ctaLabel ? <Button onClick={onCta}>{ctaLabel}</Button> : null);
+
+  if (icon && isPremiumSkinEnabled())
+    return <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || resolvedActions ? <>{secondaryActions}{resolvedActions}</> : undefined} />;
 
   return (
     <BasePageHeader>
@@ -97,9 +106,12 @@ export function AppOperationalHeader({
   children,
   className,
   density = "default",
+  icon,
 }: {
   title: ReactNode;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
   contextChips?: ReactNode;
@@ -108,6 +120,13 @@ export function AppOperationalHeader({
   density?: "default" | "compact";
 }) {
   const isCompact = density === "compact";
+
+  if (icon && isPremiumSkinEnabled())
+    return (
+      <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || primaryAction ? <>{secondaryActions}{primaryAction}</> : undefined} footer={children}>
+        {contextChips}
+      </ModuleBanner>
+    );
 
   return (
     <section
@@ -197,9 +216,9 @@ export function AppContextChip({
         tone === "danger" &&
           "border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]",
         tone === "success" &&
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-600",
+          "border-emerald-500/30 bg-emerald-500/10 text-[var(--success)]",
         tone === "warning" &&
-          "border-amber-500/30 bg-amber-500/10 text-amber-700",
+          "border-amber-500/30 bg-amber-500/10 text-[var(--warning)]",
         className
       )}
     >
@@ -1030,19 +1049,10 @@ export function AppRecentActivity({ items }: { items: string[] }) {
 }
 
 export function AppStatusBadge({ label }: { label: string }) {
-  const normalizedLabel =
-    typeof label === "string" && label.trim().length > 0
-      ? operationalSeverityLabel(label)
-      : operationalSeverityLabel("pending");
-  const safeLabel =
-    normalizedLabel.trim().length > 0
-      ? normalizedLabel
-      : operationalSeverityLabel("pending");
-
   return (
     <BaseAppStatusBadge
-      label={safeLabel}
-      tone={operationalSeverityTone(label)}
+      label={statusBadgeText(label)}
+      tone={isOperationalSeverity(label) ? operationalSeverityTone(label) : "neutral"}
       className="min-h-6 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
     />
   );

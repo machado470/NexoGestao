@@ -2,6 +2,7 @@ import {
   installNavigationGuard,
   useGuardedBrowserLocation,
 } from "@/lib/navigation-guard";
+import { installStaleBuildRecovery } from "@/lib/stale-build";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Router as BrowserRouter } from "wouter";
@@ -23,6 +24,7 @@ import {
 import { getQueryClient, getTrpcClient, TRPCProvider } from "@/lib/trpc";
 
 installNavigationGuard();
+installStaleBuildRecovery();
 
 function nowIso() {
   return new Date().toISOString();
@@ -107,13 +109,18 @@ function renderBootstrapError(errorLike: unknown, phase: string) {
   setAuditField("phase", phase);
   console.error("[BOOT] fatal", { phase, message: error.message, stack: error.stack });
 
+  // Texto montado por nós: a mensagem do erro pode conter dados e não vai para o HTML.
   document.body.innerHTML = `
-    <div style="padding:20px;font-family:Inter,system-ui,sans-serif;background:#fff7ed;min-height:100vh;">
-      <h1 style="margin:0 0 12px;color:#9a3412;">Erro crítico no bootstrap React</h1>
-      <p style="margin:0 0 8px;"><strong>Fase:</strong> ${phase}</p>
-      <pre style="white-space:pre-wrap;background:#111827;color:#f9fafb;padding:12px;border-radius:8px;">${error.stack ?? error.message}</pre>
+    <div role="alert" style="padding:24px;font-family:Inter,system-ui,sans-serif;background:#111316;color:#f4f4f5;min-height:100vh;">
+      <h1 style="margin:0 0 12px;font-size:22px;">O NexoGestão não abriu</h1>
+      <p style="margin:0 0 8px;">Recarregue a página. Se continuar, avise o suporte e informe o horário.</p>
     </div>
   `;
+  if (import.meta.env.DEV) {
+    const detail = document.createElement("pre");
+    detail.textContent = `${phase}\n${error.stack ?? error.message}`;
+    document.body.firstElementChild?.appendChild(detail);
+  }
 }
 
 // Query and fragment can contain private access links or authentication codes.

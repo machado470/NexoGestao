@@ -199,7 +199,7 @@ export default function BillingPage() {
   };
 
   return (
-    <AppPageShell className={cn("gap-4 p-3 md:p-5", premiumSkin && "nexo-dash min-w-0")}>
+    <AppPageShell className={cn("gap-4", premiumSkin ? "nexo-dash min-w-0" : "p-3 md:p-5")}>
       {premiumSkin ? (
         <ModuleBanner
           title="Assinatura e planos"
@@ -277,13 +277,13 @@ export default function BillingPage() {
         ) : statusQuery.isError ? (
           <AppPageErrorState
             title="Assinatura indisponível"
-            description="A fonte oficial de assinatura não pôde ser consultada. Nenhum plano ou status foi presumido."
+            description="Não foi possível consultar sua assinatura. Tente novamente."
             onAction={() => void statusQuery.refetch()}
           />
         ) : !status ? (
           <AppPageErrorState
             title="Status não reconhecido"
-            description="O serviço retornou um estado fora do contrato conhecido. Ele não foi convertido em assinatura ativa."
+            description="A situação da assinatura não foi reconhecida e não está sendo tratada como ativa."
             onAction={() => void statusQuery.refetch()}
           />
         ) : status === "NO_SUBSCRIPTION" ? (
@@ -361,7 +361,7 @@ export default function BillingPage() {
                       </AppSectionCard>
                     ))}
                   </div>
-                ) : <AppPageEmptyState title="Nenhum módulo retornado" description="A fonte consultada não retornou módulos para apresentação." />}
+                ) : <AppPageEmptyState title="Nenhum módulo para mostrar" description="Não há módulos ligados à sua assinatura." />}
               </div>
             )}
           </AppSectionBlock>
@@ -416,8 +416,8 @@ export default function BillingPage() {
           </dl>
         ) : (
           <AppPageEmptyState
-            title="Uso não retornado"
-            description="O contrato de quotas não retornou métricas para apresentação."
+            title="Uso indisponível"
+            description="Ainda não há medição de uso para esta empresa."
           />
         )}
       </AppSectionBlock>

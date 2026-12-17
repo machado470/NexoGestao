@@ -215,7 +215,7 @@ export function MarketingLayout({ children, variant = "default" }: MarketingLayo
 
           <div className="mt-6 flex flex-col items-center justify-between gap-3 text-sm text-slate-500 dark:text-zinc-400 sm:flex-row">
             <p>© {year} NexoGestão. Todos os direitos reservados.</p>
-            <Link href="/contato" className="transition hover:text-slate-900 dark:hover:text-zinc-100">
+            <Link href="/contato" className="inline-flex min-h-8 items-center transition hover:text-slate-900 dark:hover:text-zinc-100">
               Fale com a gente
             </Link>
           </div>

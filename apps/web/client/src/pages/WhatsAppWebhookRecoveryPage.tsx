@@ -98,10 +98,10 @@ export function DlqSummaryCards({ statsPayload }: { statsPayload: unknown }) {
   const avgAttempts = getStatNumber(attempts, ["avg", "average", "averageAttempts"]);
 
   return (
-    <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Resumo da DLQ">
+    <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Resumo das falhas">
       <AppStatCard
         icon={<ShieldAlert className="h-5 w-5" />}
-        label="Falhas na DLQ"
+        label="Falhas pendentes"
         value={failedCount}
         helper={failedCount > 0 ? "Priorize estes eventos antes do próximo pico." : "Nenhuma falha aguardando ação."}
       />
@@ -109,19 +109,19 @@ export function DlqSummaryCards({ statsPayload }: { statsPayload: unknown }) {
         icon={<Clock3 className="h-5 w-5" />}
         label="Falha mais antiga"
         value={formatOldestFailedAge(oldestFailed as string | number | null)}
-        helper="Idade operacional do item parado há mais tempo."
+        helper="Tempo desde a primeira falha ainda pendente."
       />
       <AppStatCard
         icon={<AlertTriangle className="h-5 w-5" />}
         label="Por provedor"
         value={byProvider.length ? byProvider.map(item => `${item.label}: ${item.value}`).join(" · ") : "—"}
-        helper="Distribuição das falhas por origem do webhook."
+        helper="De onde vieram as falhas."
       />
       <AppStatCard
         icon={<RotateCcw className="h-5 w-5" />}
         label="Tentativas"
         value={maxAttempts || avgAttempts ? `máx. ${maxAttempts || "—"} · méd. ${avgAttempts || "—"}` : "—"}
-        helper={byOrg.length ? `Org: ${byOrg.map(item => `${item.label}: ${item.value}`).join(" · ")}` : "Resumo de retries do backend."}
+        helper={byOrg.length ? `Org: ${byOrg.map(item => `${item.label}: ${item.value}`).join(" · ")}` : "Novas tentativas somadas."}
       />
     </section>
   );
@@ -129,7 +129,7 @@ export function DlqSummaryCards({ statsPayload }: { statsPayload: unknown }) {
 
 function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="flex min-w-[150px] flex-1 flex-col gap-1 text-xs font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
+    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium text-[var(--text-primary)]">
       {label}
       {children}
     </label>
@@ -151,9 +151,9 @@ export function WebhookFilterToolbar({
   const update = (patch: Partial<WebhookFilters>) => onChange({ ...filters, ...patch });
 
   return (
-    <AppFiltersBar className="gap-3">
-      <div className="flex flex-1 flex-wrap gap-3">
-        <FilterField label="Status">
+    <AppFiltersBar className="flex-col items-stretch gap-3">
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <FilterField label="Situação">
           <AppSelect
             value={filters.status}
             onValueChange={value =>
@@ -171,13 +171,13 @@ export function WebhookFilterToolbar({
             ]}
           />
         </FilterField>
-        <FilterField label="Provider">
+        <FilterField label="Provedor">
           <AppInput value={filters.provider} onChange={event => update({ provider: event.target.value })} placeholder="whatsapp-cloud" />
         </FilterField>
-        <FilterField label="Trace ID">
+        <FilterField label="Código de rastreio">
           <AppInput value={filters.traceId} onChange={event => update({ traceId: event.target.value })} placeholder="trace_..." />
         </FilterField>
-        <FilterField label="Provider message ID">
+        <FilterField label="Código no provedor">
           <AppInput value={filters.providerMessageId} onChange={event => update({ providerMessageId: event.target.value })} placeholder="wamid..." />
         </FilterField>
         <FilterField label="Criado de">
@@ -186,10 +186,10 @@ export function WebhookFilterToolbar({
         <FilterField label="Criado até">
           <AppInput type="datetime-local" value={filters.createdAtTo} onChange={event => update({ createdAtTo: event.target.value })} />
         </FilterField>
-        <FilterField label="Busca local">
+        <FilterField label="Buscar nesta página">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <AppInput className="pl-9" value={filters.search} onChange={event => update({ search: event.target.value })} placeholder="erro, id, trace..." />
+            <AppInput className="pl-9" value={filters.search} onChange={event => update({ search: event.target.value })} placeholder="Erro ou código" />
           </div>
         </FilterField>
       </div>
@@ -224,14 +224,14 @@ function EventTable({
             <tr>
               <th className="w-10"><span className="sr-only">Selecionar</span></th>
               <th>Status</th>
-              <th>Provider</th>
-              <th>Trace ID</th>
-              <th>Provider msg</th>
-              <th>Retries</th>
+              <th>Provedor</th>
+              <th>Rastreio</th>
+              <th>Código no provedor</th>
+              <th>Tentativas</th>
               <th>Criado</th>
               <th>Processado</th>
               <th>Erro</th>
-              <th>Replay</th>
+              <th>Ação</th>
             </tr>
           </thead>
           <tbody>
@@ -276,7 +276,7 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
     return (
       <AppSectionCard className="lg:sticky lg:top-4">
         <p className="text-sm font-semibold text-[var(--text-primary)]">Inspeção segura</p>
-        <p className="mt-2 text-sm text-[var(--text-muted)]">Selecione um evento para ver metadados normalizados, ciclo de status e elegibilidade de replay sem expor payload bruto.</p>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">Selecione um evento para ver a situação, o erro e se ele pode ser reprocessado. O conteúdo da mensagem não é exibido.</p>
       </AppSectionCard>
     );
   }
@@ -286,7 +286,7 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-[var(--text-primary)]">Evento {event.id}</p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">Detalhe operacional fornecido pelo BFF/backend.</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">Situação e erro registrados para este evento.</p>
         </div>
         <AppToneStatusBadge label={statusLabel(detail?.status)} tone={statusTone(detail?.status)} />
       </div>
@@ -294,10 +294,10 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
       {isLoading ? <p className="text-sm text-[var(--text-muted)]">Carregando detalhe...</p> : null}
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div><dt className="text-[var(--text-muted)]">Provider</dt><dd className="font-medium text-[var(--text-primary)]">{detail?.provider ?? "—"}</dd></div>
-        <div><dt className="text-[var(--text-muted)]">Retries</dt><dd className="font-medium text-[var(--text-primary)]">{detail?.retryAttempts ?? 0}</dd></div>
-        <div className="col-span-2"><dt className="text-[var(--text-muted)]">Trace ID</dt><dd className="break-all font-mono text-xs text-[var(--text-primary)]">{detail?.traceId ?? "—"}</dd></div>
-        <div className="col-span-2"><dt className="text-[var(--text-muted)]">Provider message ID</dt><dd className="break-all font-mono text-xs text-[var(--text-primary)]">{detail?.providerMessageId ?? "—"}</dd></div>
+        <div><dt className="text-[var(--text-muted)]">Provedor</dt><dd className="font-medium text-[var(--text-primary)]">{detail?.provider ?? "—"}</dd></div>
+        <div><dt className="text-[var(--text-muted)]">Tentativas</dt><dd className="font-medium text-[var(--text-primary)]">{detail?.retryAttempts ?? 0}</dd></div>
+        <div className="col-span-2"><dt className="text-[var(--text-muted)]">Código de rastreio</dt><dd className="break-all font-mono text-xs text-[var(--text-primary)]">{detail?.traceId ?? "—"}</dd></div>
+        <div className="col-span-2"><dt className="text-[var(--text-muted)]">Código no provedor</dt><dd className="break-all font-mono text-xs text-[var(--text-primary)]">{detail?.providerMessageId ?? "—"}</dd></div>
         <div><dt className="text-[var(--text-muted)]">Criado</dt><dd>{formatWebhookDate(detail?.createdAt)}</dd></div>
         <div><dt className="text-[var(--text-muted)]">Processado</dt><dd>{formatWebhookDate(detail?.processedAt)}</dd></div>
       </dl>
@@ -314,7 +314,7 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
       </div>
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">Metadados normalizados</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">Dados técnicos</p>
         {metadataEntries.length ? (
           <dl className="mt-2 space-y-2 text-sm">
             {metadataEntries.map(([key, value]) => (
@@ -324,7 +324,7 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
               </div>
             ))}
           </dl>
-        ) : <p className="mt-2 text-sm text-[var(--text-muted)]">Nenhum metadado normalizado disponível.</p>}
+        ) : <p className="mt-2 text-sm text-[var(--text-muted)]">Nenhum dado técnico disponível.</p>}
       </div>
 
       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
@@ -334,17 +334,17 @@ function DetailPanel({ event, detailPayload, isLoading, onReplay }: { event: Web
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] p-3">
         <div>
-          <p className="text-sm font-medium text-[var(--text-primary)]">Replay seguro</p>
-          <p className="text-xs text-[var(--text-muted)]">{canReplayEvent(detail) ? (forceReplayRequiresConfirmation(detail) ? "Exige confirmação explícita." : "Elegível para replay padrão.") : "Backend marcou como indisponível."}</p>
+          <p className="text-sm font-medium text-[var(--text-primary)]">Reprocessar com segurança</p>
+          <p className="text-xs text-[var(--text-muted)]">{canReplayEvent(detail) ? (forceReplayRequiresConfirmation(detail) ? "Exige confirmação explícita." : "Pode ser reprocessado.") : "Não pode ser reprocessado."}</p>
         </div>
         <Button type="button" size="sm" disabled={!canReplayEvent(detail)} onClick={() => detail && onReplay(detail)}>
-          {detail?.status === "FAILED" ? "Reprocessar" : "Forçar replay"}
+          {detail?.status === "FAILED" ? "Reprocessar" : "Forçar reprocessamento"}
         </Button>
       </div>
 
       <details className="rounded-xl border border-dashed border-[var(--border-subtle)] p-3 text-sm text-[var(--text-muted)]">
-        <summary className="cursor-pointer font-medium text-[var(--text-primary)]">Diagnóstico seguro (sem payload bruto)</summary>
-        <p className="mt-2">Esta tela mostra apenas metadados normalizados retornados pelo BFF. Payload bruto completo permanece protegido no backend.</p>
+        <summary className="cursor-pointer font-medium text-[var(--text-primary)]">Por que não vejo a mensagem?</summary>
+        <p className="mt-2">Para proteger os clientes, esta tela mostra só dados técnicos. O conteúdo completo fica guardado no servidor.</p>
       </details>
     </AppSectionCard>
   );
@@ -385,7 +385,7 @@ export default function WhatsAppWebhookRecoveryPage() {
 
   const requestSingleReplay = (event: WebhookEvent) => {
     if (!canReplayEvent(event)) {
-      toast.error("Evento não elegível para replay pelo backend.");
+      toast.error("Este evento não pode ser reprocessado.");
       return;
     }
     const force = getReplayMode(event) === "force";
@@ -395,7 +395,7 @@ export default function WhatsAppWebhookRecoveryPage() {
   const requestSelectedReplay = () => {
     const replayable = selectedEvents.filter(canReplayEvent);
     if (!replayable.length) {
-      toast.message("Selecione eventos falhos elegíveis para replay.");
+      toast.message("Selecione eventos com falha que possam ser reprocessados.");
       return;
     }
     const force = replayable.some(forceReplayRequiresConfirmation);
@@ -407,16 +407,16 @@ export default function WhatsAppWebhookRecoveryPage() {
     try {
       if (replayDialog.kind === "single") {
         await replaySingle.mutateAsync({ id: replayDialog.event.id, force: replayDialog.force || undefined });
-        toast.success(replayDialog.force ? "Force replay solicitado." : "Replay solicitado com segurança.");
+        toast.success(replayDialog.force ? "Reprocessamento forçado solicitado." : "Reprocessamento solicitado.");
       } else {
         await replaySelected.mutateAsync({ ids: replayDialog.events.map(event => event.id), force: replayDialog.force || undefined });
-        toast.success(`${replayDialog.events.length} eventos enviados para replay.`);
+        toast.success(`${replayDialog.events.length} eventos enviados para reprocessamento.`);
         setSelectedIds(new Set());
       }
       setReplayDialog(null);
       await refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Falha ao solicitar replay.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível solicitar o reprocessamento.");
     }
   };
 
@@ -436,24 +436,25 @@ export default function WhatsAppWebhookRecoveryPage() {
   return (
     <AppPageShell className="space-y-4">
       <AppOperationalHeader
-        title="Recuperação de webhooks WhatsApp"
-        description="Monitore a DLQ, investigue eventos normalizados e reexecute mensagens com confirmação para ações sensíveis."
-        primaryAction={<Button type="button" onClick={() => void refresh()}>Atualizar</Button>}
+        title="Recuperação de mensagens do WhatsApp"
+        icon={<RotateCcw />}
+        description="Veja os eventos recebidos que falharam, descubra o motivo e reprocesse com confirmação."
+        primaryAction={<Button type="button" variant="outline" onClick={() => void refresh()}>Atualizar</Button>}
         secondaryActions={<Button type="button" variant="ghost" disabled={!selectedEvents.length} onClick={requestSelectedReplay}>Reprocessar selecionados ({failedSelectedCount || selectedEvents.length})</Button>}
-        contextChips={<><AppToneStatusBadge label="Fonte: backend/BFF" tone="info" /><AppToneStatusBadge label="Payload bruto oculto" tone="neutral" /></>}
+        contextChips={<><AppToneStatusBadge label="Conteúdo das mensagens oculto" tone="neutral" /></>}
       />
 
-      {dlqStatsQuery.isLoading ? <AppPageLoadingState title="Carregando DLQ" description="Buscando estatísticas de falhas no backend." /> : null}
-      {dlqStatsQuery.isError ? <AppPageErrorState title="DLQ indisponível" description={dlqStatsQuery.error.message} onAction={() => void dlqStatsQuery.refetch()} /> : <DlqSummaryCards statsPayload={dlqStatsQuery.data} />}
+      {dlqStatsQuery.isLoading ? <AppPageLoadingState title="Carregando falhas" description="Buscando o resumo das falhas." /> : null}
+      {dlqStatsQuery.isError ? <AppPageErrorState title="Resumo de falhas indisponível" description={dlqStatsQuery.error.message} onAction={() => void dlqStatsQuery.refetch()} /> : <DlqSummaryCards statsPayload={dlqStatsQuery.data} />}
 
       <WebhookFilterToolbar filters={filters} onChange={setFilters} onApply={applyFilters} onReset={resetFilters} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <AppSectionBlock title="Eventos de webhook" subtitle="Falhas aparecem primeiro por padrão. Selecione uma linha para inspecionar sem abrir o payload bruto.">
-          {eventsQuery.isLoading ? <AppPageLoadingState title="Carregando eventos" description="Consultando eventos normalizados no BFF." /> : null}
+        <AppSectionBlock title="Eventos de webhook" subtitle="As falhas aparecem primeiro. Toque em uma linha para ver os detalhes.">
+          {eventsQuery.isLoading ? <AppPageLoadingState title="Carregando eventos" description="Consultando os eventos recebidos." /> : null}
           {eventsQuery.isError ? <AppPageErrorState title="Não foi possível listar eventos" description={eventsQuery.error.message} onAction={() => void eventsQuery.refetch()} /> : null}
           {!eventsQuery.isLoading && !eventsQuery.isError && events.length === 0 ? (
-            <AppPageEmptyState title="Nenhum evento encontrado" description="Ajuste filtros ou mantenha o padrão FAILED para monitorar a DLQ operacional." />
+            <AppPageEmptyState title="Nenhum evento encontrado" description="Nenhum evento corresponde aos filtros. O filtro inicial mostra só as falhas." />
           ) : null}
           {events.length ? <EventTable events={events} selectedIds={selectedIds} selectedId={selectedEvent?.id ?? null} onToggle={id => setSelectedIds(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; })} onSelect={setSelectedEvent} onReplay={requestSingleReplay} /> : null}
           {nextCursor ? <div className="mt-3 flex justify-end"><Button type="button" variant="ghost" onClick={() => setCursor(nextCursor)}>Carregar próxima página</Button></div> : null}
@@ -469,28 +470,28 @@ export default function WhatsAppWebhookRecoveryPage() {
         }}
         title={
           replayDialog?.force
-            ? "Confirmar force replay"
-            : "Confirmar replay"
+            ? "Confirmar reprocessamento forçado"
+            : "Confirmar reprocessamento"
         }
         description={
           replayDialog?.kind === "selected"
             ? `${replayDialog.events.length} evento(s) serão reenfileirados. ${
                 replayDialog.force
-                  ? "Há eventos fora de FAILED; confirme explicitamente para evitar duplicidade."
-                  : "Somente eventos elegíveis serão enviados."
+                  ? "Há eventos que não falharam. Reprocessar pode duplicar efeitos."
+                  : "Só entram os eventos que podem ser reprocessados."
               }`
             : replayDialog
               ? `Evento ${replayDialog.event.id} será reenfileirado. ${
                   replayDialog.force
                     ? "Esta ação pode duplicar efeitos e exige confirmação."
-                    : "O backend preserva a segurança do replay."
+                    : "O sistema evita processar o mesmo evento duas vezes."
                 }`
               : ""
         }
         confirmLabel={
           replayDialog?.force
-            ? "Confirmar force replay"
-            : "Confirmar replay"
+            ? "Confirmar reprocessamento forçado"
+            : "Confirmar reprocessamento"
         }
         isPending={
           replaySingle.isPending || replaySelected.isPending

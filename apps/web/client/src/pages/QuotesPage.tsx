@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { transientReadOptions } from "@/lib/read-query-retry";
@@ -900,6 +900,7 @@ export default function QuotesPage() {
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
       <AppPageHeader
         title="Orçamentos"
+        icon={<ClipboardList />}
         description="Combine escopo, valores e condições antes do serviço."
         actions={
           manage && (

@@ -122,3 +122,15 @@
     overflow-y: visible;
   }
 }
+
+/* Mesma margem em todas as páginas: antes, parte delas usava 24 px e parte 16 px. */
+@media (max-width: 767px) {
+  .app-root[data-skin="premium"] .nexo-page-shell {
+    padding: 0.25rem 0.25rem 1rem;
+  }
+}
+@media (min-width: 768px) {
+  .app-root[data-skin="premium"] .nexo-page-shell {
+    padding-top: 0.75rem;
+  }
+}

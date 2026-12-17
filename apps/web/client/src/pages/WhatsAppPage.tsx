@@ -26,6 +26,7 @@ import {
   EllipsisVertical,
   FileText,
   Info,
+  MessageCircle,
   MessageCircleMore,
   Paperclip,
   Search,
@@ -834,7 +835,7 @@ function InboxQueueColumn({
         {isLoading ? (
           <AppPageLoadingState
             title="Carregando inbox"
-            description="Buscando a ordem oficial das conversas."
+            description="Buscando as conversas da empresa."
           />
         ) : rows.length === 0 ? (
           hasError ? (
@@ -2417,7 +2418,7 @@ export default function WhatsAppPage() {
       item => item.action === "MARK_RESOLVED" && !item.disabled
     );
     if (!selectedConversationRecordId || !action?.logicalKey) {
-      toast.message("A resolução não está disponível no contrato oficial.");
+      toast.message("Ainda não é possível marcar a conversa como resolvida por aqui.");
       return;
     }
     try {
@@ -2687,7 +2688,8 @@ export default function WhatsAppPage() {
       <AppPageShell className="min-w-0 gap-3 overflow-x-hidden">
         <AppOperationalHeader
           title="WhatsApp"
-          description={isPremiumSkinEnabled() ? "Comunicação operacional e ações assistidas existentes. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
+          icon={<MessageCircle />}
+          description={isPremiumSkinEnabled() ? "Conversas com clientes e ações de cada atendimento. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
           density="compact"
           contextChips={
             <>

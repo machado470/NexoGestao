@@ -12,7 +12,7 @@ describe("CalendarPage official temporal-exploration contract", () => {
       "Filtrar por texto",
       "Grade do calendário",
       "Detalhe do evento selecionado",
-      "Disponibilidade e capacidade oficiais",
+      "Disponibilidade e capacidade",
       "Indicadores factuais",
       "Evidências e navegação contextual",
     ];
