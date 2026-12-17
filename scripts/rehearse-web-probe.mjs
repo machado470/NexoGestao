@@ -41,7 +41,7 @@ if (mode === 'consultas') {
   console.log(JSON.stringify(output))
 } else if (mode === 'gravar') {
   const cookie = await login(args[0])
-  const customer = await must('customers.create', cookie, { name: `Cliente Web ${Date.now()}`, phone: '11900000001' })
+  const customer = await must('customers.create', cookie, { name: `Cliente Web ${Date.now()}`, phone: `119${String(Date.now()).slice(-8)}` })
   const customerId = customer.id ?? customer.customer?.id ?? customer.data?.id
   const charge = await must('finance.charges.create', cookie, { customerId, amountCents: 15000, dueDate: new Date(Date.now() + 864e5).toISOString() })
   const chargeId = charge.id ?? charge.charge?.id ?? charge.data?.id
