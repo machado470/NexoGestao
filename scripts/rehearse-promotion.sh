@@ -256,7 +256,8 @@ row 'VACUUM FULL' "$(grep -m1 -oE '(Time|Tempo): .*' "$work/reclaim.log"); banco
 row 'Disco do PostgreSQL (dados e WAL)' "${disk_before} MB antes, pico de $(sort -n "$work/disk.txt" | tail -1) MB, $(data_size) MB depois"
 row 'API durante a limpeza' "$(awk '$1!="200"{bad++} $2>m{m=$2} END{printf "%d consultas, %d falhas, pior resposta %.0f ms", NR, bad, m*1000}' "$work/availability-clean.txt")"
 awk '$1!="200"{exit 1}' "$work/availability-clean.txt"
-left="$(clean --older-than-hours 2 | awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}')"
+clean --older-than-hours 2 > "$work/clean-after.txt"
+left="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/clean-after.txt")"
 [ "$left" = 0 ] || { echo "Ainda restam $left linhas repetidas" >&2; exit 1; }
 
 # 7. Volta: o pré-deploy da versão antiga roda de novo e ela precisa atender sobre o banco migrado.
