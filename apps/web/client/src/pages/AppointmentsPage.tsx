@@ -740,7 +740,7 @@ export default function AppointmentsPage() {
                   ) : timeline.length === 0 ? (
                     <AppPageEmptyState
                       title="Sem evidências"
-                      description="Nenhuma evidência oficial foi retornada para este cliente."
+                      description="Nenhum acontecimento registrado para este cliente."
                     />
                   ) : (
                     <ul className="mt-3 grid min-w-0 gap-2">

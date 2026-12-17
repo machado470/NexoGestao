@@ -1,3 +1,4 @@
+import { isPremiumSkinEnabled, useDocumentPremiumSkin } from "@/theme/premium/flag";
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,8 @@ import {
 import type { z } from "zod";
 
 export default function ServiceAcceptancePage() {
+  // Página aberta pelo cliente da empresa: mesma identidade e o mesmo contraste do aplicativo.
+  useDocumentPremiumSkin(isPremiumSkinEnabled());
   const [token, setToken] = useState(() => window.location.hash.slice(1));
   const tokenRef = useRef(token);
   tokenRef.current = token;

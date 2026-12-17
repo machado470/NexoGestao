@@ -76,8 +76,8 @@ describe("ProfilePage golden-standard contract", () => {
     expect(source).toContain("meQuery.isError");
     expect(source).toContain("operationalQuery.isLoading");
     expect(source).toContain("operationalQuery.isError");
-    expect(source).toContain("Identidade não retornada");
-    expect(source).toContain("Contexto individual não retornado");
+    expect(source).toContain("Dados da conta indisponíveis");
+    expect(source).toContain("Atividade individual indisponível");
     expect(source).toContain("Nenhuma condição saudável foi presumida");
   });
 

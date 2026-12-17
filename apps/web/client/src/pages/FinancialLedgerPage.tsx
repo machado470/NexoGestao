@@ -152,7 +152,7 @@ export function FinancialLedgerPage() {
         </div>
         {summary.data ? (
           <details className="text-sm">
-            <summary className="cursor-pointer font-medium">Como cada valor é calculado</summary>
+            <summary className="-my-2 cursor-pointer py-2 font-medium">Como cada valor é calculado</summary>
             <ul className="mt-2 list-disc space-y-1 pl-5">{Object.values(summary.data.definitions).map(d => <li key={d}>{d}</li>)}</ul>
           </details>
         ) : null}

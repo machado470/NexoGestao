@@ -7,6 +7,7 @@ import { createContext } from "./context";
 import { registerNotificationStreamRoute } from "./notificationStream";
 import { upstreamErrorDetails } from "./nexoClient";
 import { clientIpObservationMiddleware } from "./clientIp";
+import { securityHeaders } from "./httpHardening";
 import { internalAuthSigner, stripClientInternalHeaders } from "./internalAuth";
 
 /** Procedures whose responses (data or errors) must never be stored by any cache. */
@@ -37,6 +38,8 @@ export function retryAfterHeaderFor(errors: readonly unknown[]): Record<string, 
  */
 export function createBffApp(): Express {
   const app = express();
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
   // C7.2d: validate the signing configuration at boot (invalid values fail loudly, never silently).
   internalAuthSigner();
 

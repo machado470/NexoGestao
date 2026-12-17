@@ -49,7 +49,7 @@ function normalizeErrorMessage(error: unknown): string {
     normalized.includes("service_unavailable") ||
     normalized.includes("timeout ao chamar nexo api")
   ) {
-    return "API indisponível no momento. Verifique se o backend local está ativo e acessível antes de tentar novamente.";
+    return "O NexoGestão está fora do ar no momento. Aguarde um pouco e tente de novo.";
   }
 
   if (normalized.includes("conta não ativada")) {
@@ -352,12 +352,12 @@ function LoginForm() {
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link href={getSafeRedirectParam()?.match(/^\/billing\?plan=(STARTER|PRO|BUSINESS)$/) ? `/register?${new URLSearchParams({redirect:getSafeRedirectParam()!})}` : "/register"} className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
+          <Link href={getSafeRedirectParam()?.match(/^\/billing\?plan=(STARTER|PRO|BUSINESS)$/) ? `/register?${new URLSearchParams({redirect:getSafeRedirectParam()!})}` : "/register"} className="inline-flex min-h-11 items-center text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
             Criar conta
           </Link>
           <Link
             href="/forgot-password"
-            className="text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100"
+            className="inline-flex min-h-11 items-center text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100"
           >
             Esqueci minha senha
           </Link>

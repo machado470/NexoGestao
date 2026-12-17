@@ -403,7 +403,7 @@ function CustomerPicker({ value, onChange }: { value: PosCustomer | null; onChan
   }
   return (
     <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-      <summary className="cursor-pointer text-sm font-medium">Cliente (opcional)</summary>
+      <summary className="-my-2 cursor-pointer py-2 text-sm font-medium">Cliente (opcional)</summary>
       <form className="mt-2 flex min-w-0 flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); setSearch(q.trim()); }}>
         <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
           Nome ou telefone

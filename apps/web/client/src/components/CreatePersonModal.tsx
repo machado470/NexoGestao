@@ -159,7 +159,7 @@ export default function CreatePersonModal({
           />
         </AppField>
 
-        <AppField label="Email" htmlFor="person-email">
+        <AppField label="E-mail" htmlFor="person-email">
           <AppInput
             id="person-email"
             type="email"

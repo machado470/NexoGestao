@@ -44,7 +44,7 @@ describe("submitSettlementPayment", () => {
     for (const amountInput of ["", "0", "12,50", "-5", "1e3", "abc"]) {
       const pay = vi.fn();
       const outcome = await submitSettlementPayment({ charge, amountInput, method: "PIX", flow: createManualPaymentFlow(), pay, refresh: vi.fn(), onConfirmed: vi.fn() });
-      expect(outcome).toEqual({ status: "invalid", message: "Informe um valor inteiro maior que zero, em centavos." });
+      expect(outcome).toEqual({ status: "invalid", message: "Informe um valor maior que zero, como 150,00." });
       expect(pay).not.toHaveBeenCalled();
     }
   });

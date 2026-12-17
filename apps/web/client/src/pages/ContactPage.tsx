@@ -132,7 +132,7 @@ export default function ContactPage() {
                 />
               </label>
               <label className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-                WhatsApp <span className="font-normal text-slate-400 dark:text-zinc-500">(opcional)</span>
+                WhatsApp <span className="font-normal text-slate-500 dark:text-zinc-400">(opcional)</span>
                 <input type="tel" name="phone" autoComplete="tel" className={inputClass} placeholder="(11) 99999-9999" />
               </label>
               <label className="text-sm font-medium text-slate-700 dark:text-zinc-200 md:col-span-2">

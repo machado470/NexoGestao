@@ -108,12 +108,12 @@ export function AuthMarketingShell({
               </AuthCard>
 
               <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-zinc-400">
-                <Link href="/" className="hover:text-slate-800 dark:hover:text-zinc-100">Início</Link>
-                <Link href="/produto" className="hover:text-slate-800 dark:hover:text-zinc-100">Produto</Link>
-                <Link href="/precos" className="hover:text-slate-800 dark:hover:text-zinc-100">Preços</Link>
-                <Link href="/contato" className="hover:text-slate-800 dark:hover:text-zinc-100">Contato</Link>
-                <Link href="/privacidade" className="hover:text-slate-800 dark:hover:text-zinc-100">Privacidade</Link>
-                <Link href="/termos" className="hover:text-slate-800 dark:hover:text-zinc-100">Termos</Link>
+                <Link href="/" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Início</Link>
+                <Link href="/produto" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Produto</Link>
+                <Link href="/precos" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Preços</Link>
+                <Link href="/contato" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Contato</Link>
+                <Link href="/privacidade" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Privacidade</Link>
+                <Link href="/termos" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Termos</Link>
               </div>
             </div>
           </section>

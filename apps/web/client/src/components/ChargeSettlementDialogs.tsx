@@ -28,6 +28,7 @@ import {
 } from "@/components/app-system";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { createManualPaymentFlow, parseManualPaymentCents } from "@/lib/manual-payment-flow";
+import { parseMoneyInputToCents } from "@/lib/money-input";
 import { formatRecordedMoney } from "@/lib/organization-locale";
 import { trpc } from "@/lib/trpc";
 
@@ -39,6 +40,11 @@ export type SettlementCharge = {
   updatedAt?: unknown;
   customer?: { name?: unknown } | null;
 };
+
+/** 12345 → "123,45", o formato que o campo aceita de volta sem perda. */
+export function centsToMoneyInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
 
 type PaymentMethod = "PIX" | "CASH" | "CARD" | "TRANSFER" | "OTHER";
 
@@ -121,7 +127,7 @@ export async function submitSettlementPayment(input: {
   onConfirmed: (result: { idempotent: boolean }) => void;
 }): Promise<{ status: "invalid" | "failed" | "busy"; message?: string } | { status: "confirmed"; refreshed: boolean }> {
   const exactAmount = parseManualPaymentCents(input.amountInput);
-  if (exactAmount === null) return { status: "invalid", message: "Informe um valor inteiro maior que zero, em centavos." };
+  if (exactAmount === null) return { status: "invalid", message: "Informe um valor maior que zero, como 150,00." };
   const outcome = await input.flow.run(
     { chargeId: String(input.charge.id), amountCents: exactAmount, method: input.method },
     { send: payload => input.pay(payload), onConfirmed: input.onConfirmed, refresh: input.refresh }
@@ -171,7 +177,7 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
   const [paymentFlow] = useState(() => createManualPaymentFlow());
   const [paying, setPaying] = useState<SettlementCharge | null>(null);
   const [canceling, setCanceling] = useState<SettlementCharge | null>(null);
-  const [amountCents, setAmountCents] = useState("");
+  const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("PIX");
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -180,11 +186,11 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
   const [cancellationError, setCancellationError] = useState<string | null>(null);
 
   const initialAmount = (charge: SettlementCharge | null) =>
-    typeof charge?.balanceCents === "number" ? String(charge.balanceCents) : "";
+    typeof charge?.balanceCents === "number" ? centsToMoneyInput(charge.balanceCents) : "";
 
   const paymentDiscard = useFormDiscardGuard({
     open: Boolean(paying),
-    dirty: Boolean(paying) && (amountCents !== initialAmount(paying) || method !== "PIX"),
+    dirty: Boolean(paying) && (amount !== initialAmount(paying) || method !== "PIX"),
     blocked: paymentSubmitting || paymentFlow.pending,
     guardNavigation: true,
     onDiscard: () => setPaying(null),
@@ -204,7 +210,7 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
       return;
     }
     setPaymentError(null);
-    setAmountCents(initialAmount(charge));
+    setAmount(initialAmount(charge));
     setMethod("PIX");
     setPaying(charge);
   };
@@ -226,7 +232,8 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
     try {
       const outcome = await submitSettlementPayment({
         charge: paying,
-        amountInput: amountCents,
+        // O campo é em reais; o contrato do pagamento continua em centavos exatos.
+        amountInput: String(parseMoneyInputToCents(amount) ?? ""),
         method,
         flow: paymentFlow,
         pay: payload => pay.mutateAsync(payload),
@@ -282,7 +289,7 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
           if (!open && !paymentFlow.pending) paymentDiscard.requestClose();
         }}
         title="Registrar pagamento manual"
-        description={`Cobrança de ${customerName(paying)}. Saldo oficial: ${money(paying?.balanceCents, paying?.currency)}`}
+        description={`Cobrança de ${customerName(paying)}. Saldo: ${money(paying?.balanceCents, paying?.currency)}`}
         closeBlocked={paymentSubmitting}
         initialFocusRef={paymentInputRef}
         footer={
@@ -310,17 +317,17 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
           ) : null}
           <AppFieldGroup>
             <AppField
-              label="Valor exato em centavos"
+              label="Valor pago"
               htmlFor="settlement-payment-amount"
-              hint="O serviço atual exige a quitação integral. Pagamento parcial ainda não é suportado; o valor é validado pela API."
+              hint="Informe o saldo inteiro da cobrança, como 150,00. Pagamento em partes ainda não é aceito."
             >
               <AppInput
                 ref={paymentInputRef}
                 id="settlement-payment-amount"
-                inputMode="numeric"
-                value={amountCents}
+                inputMode="decimal"
+                value={amount}
                 disabled={paymentSubmitting}
-                onChange={event => setAmountCents(event.target.value)}
+                onChange={event => setAmount(event.target.value)}
                 aria-invalid={Boolean(paymentError)}
                 aria-describedby={paymentError ? "settlement-payment-error" : undefined}
               />

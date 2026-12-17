@@ -10,7 +10,7 @@ export function AdvancedProductFields({ children }: { children: ReactNode }) {
       className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3"
       onInvalidCapture={event => { event.currentTarget.open = true; }}
     >
-      <summary className="cursor-pointer text-sm font-medium">Avançado</summary>
+      <summary className="-my-2 cursor-pointer py-2 text-sm font-medium">Avançado</summary>
       <div className="mt-3 grid min-w-0 gap-3">{children}</div>
     </details>
   );
@@ -169,7 +169,7 @@ export function ContentSection({
   );
   return (
     <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-      <summary className="cursor-pointer text-sm font-medium">Conteúdo comercial</summary>
+      <summary className="-my-2 cursor-pointer py-2 text-sm font-medium">Conteúdo comercial</summary>
       <div className="mt-3 grid min-w-0 gap-3">
         <p className={muted}>Somente texto simples: marcação HTML e scripts são recusados.</p>
         {field("shortDescription", "Descrição curta")}
@@ -197,7 +197,7 @@ export function TechnicalSheetSection({ json, onChange, variationNote }: { json:
   };
   return (
     <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-      <summary className="cursor-pointer text-sm font-medium">Ficha técnica ({rows.length})</summary>
+      <summary className="-my-2 cursor-pointer py-2 text-sm font-medium">Ficha técnica ({rows.length})</summary>
       <div className="mt-3 grid min-w-0 gap-3">
         <p className={muted}>
           Características do produto, na ordem exibida. {variationNote ?? "Atributos que geram variações (como cor ou tamanho) ficam nas variações, não aqui."}

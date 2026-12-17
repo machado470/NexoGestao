@@ -5,6 +5,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 
+import { loggablePath } from "./httpHardening";
 import { loadClientHtml, assertHtmlShell, logHtmlDelivery } from "./htmlShell";
 export async function setupVite(app: Express, server: Server) {
   const configuredPlugins = Array.isArray(viteConfig.plugins)
@@ -36,7 +37,7 @@ export async function setupVite(app: Express, server: Server) {
     const transformed = await vite.transformIndexHtml(url, html);
     const finalSource = `${source} + vite.transformIndexHtml`;
     assertHtmlShell(transformed, finalSource, "vite");
-    logHtmlDelivery(url, transformed, finalSource, host);
+    logHtmlDelivery(loggablePath(url), transformed, finalSource, host);
     return {
       html: transformed,
       source: finalSource,
@@ -46,7 +47,7 @@ export async function setupVite(app: Express, server: Server) {
 
   app.use((req, res, next) => {
     const startedAt = Date.now();
-    const url = req.originalUrl || req.url || "";
+    const url = loggablePath(req.originalUrl || req.url);
     const isTrackedAsset =
       url === "/" ||
       url.includes("index.html") ||
@@ -92,7 +93,7 @@ export async function setupVite(app: Express, server: Server) {
       res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).send(html);
       console.log("[HTML_DELIVERY] sent", {
         host: req.headers.host ?? "(unknown)",
-        path: req.originalUrl,
+        path: loggablePath(req.originalUrl),
         status: 200,
         contentType: "text/html; charset=utf-8",
         contentLength,
@@ -112,7 +113,7 @@ export async function setupVite(app: Express, server: Server) {
       res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).send(html);
       console.log("[HTML_DELIVERY] sent", {
         host: req.headers.host ?? "(unknown)",
-        path: req.originalUrl,
+        path: loggablePath(req.originalUrl),
         status: 200,
         contentType: "text/html; charset=utf-8",
         contentLength,

@@ -77,7 +77,7 @@ export function MetricCard({
         ) : trend ? (
           <TrendCapsule changePct={trend.changePct} polarity={trend.polarity} basis={trend.basis} size="sm" />
         ) : note ? (
-          <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", noteTone === "danger" ? "bg-[color-mix(in_srgb,var(--danger)_16%,transparent)] text-[var(--danger)]" : "bg-[var(--surface-elevated)] text-[var(--text-secondary)]")}>{note}</span>
+          <span className={cn("min-w-0 rounded-full px-2 py-0.5 text-[11px] font-medium", noteTone === "danger" ? "bg-[color-mix(in_srgb,var(--danger)_16%,transparent)] text-[var(--danger)]" : "bg-[var(--surface-elevated)] text-[var(--text-secondary)]")}>{note}</span>
         ) : <span />}
         {isDrawableSeries(series) ? (
           <span className="-mb-1 block h-9 w-[55%] max-w-[9rem] shrink-0" title={seriesLabel}>

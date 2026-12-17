@@ -534,7 +534,7 @@ export default function FinancesPage() {
         ) : visibleCharges.length === 0 ? (
           <AppEmptyState
             title="Nenhuma cobrança encontrada"
-            description="A carteira oficial não contém itens para os filtros selecionados."
+            description="Nenhuma cobrança corresponde aos filtros."
           />
         ) : (
           <>
@@ -620,7 +620,7 @@ export default function FinancesPage() {
                         </span>
                       ))
                     ) : (
-                      <span>Não informado pelo contrato</span>
+                      <span>Não informado</span>
                     )}
                   </td>
                   <td>

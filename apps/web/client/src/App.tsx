@@ -37,15 +37,15 @@ import { extractPathname, isPublicOrAuthPath } from "./lib/routeAccess";
 import { pushAuditEvent, setAuditField } from "./lib/renderAudit";
 
 import Landing from "./pages/Landing";
-import About from "./pages/About";
-import ProductPage from "./pages/ProductPage";
-import FunctionalitiesPage from "./pages/FunctionalitiesPage";
-import PricingPage from "./pages/PricingPage";
-import ContactPage from "./pages/ContactPage";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfService from "./pages/TermsOfService";
 import RegisterPage from "./pages/Register";
 
+const About = lazy(() => import("./pages/About"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
+const FunctionalitiesPage = lazy(() => import("./pages/FunctionalitiesPage"));
+const PricingPage = lazy(() => import("./pages/PricingPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const Login = lazy(() => import("./pages/Login"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const AppointmentsPage = lazy(() => import("./pages/AppointmentsPage"));
@@ -151,14 +151,12 @@ function RenderAuditMarker({ label }: { label: string }) {
 
 function FullScreenLoader() {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong flex w-full max-w-md items-center gap-3 p-6">
-        <Loader className="h-5 w-5 animate-spin text-orange-500" />
-        <p className="text-sm text-[var(--text-secondary)] dark:text-[var(--text-secondary)]">
-          Carregando ambiente...
-        </p>
+    <AppStartupFrame>
+      <div role="status" className="mx-auto flex w-fit items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-5 py-4">
+        <Loader aria-hidden="true" className="h-5 w-5 animate-spin text-orange-500" />
+        <p className="text-sm text-[var(--text-primary)]">Carregando...</p>
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -185,12 +183,12 @@ function FullScreenMessage({
   onAction?: () => void;
 }) {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong w-full max-w-md p-6">
-        <h1 className="text-xl font-semibold text-zinc-950 dark:text-white">
+    <AppStartupFrame>
+      <div className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6">
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">
           {title}
         </h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)] dark:text-[var(--text-muted)]">
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">
           {description}
         </p>
 
@@ -198,13 +196,13 @@ function FullScreenMessage({
           <button
             type="button"
             onClick={onAction}
-            className="mt-4 inline-flex rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-orange-600"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-orange-400"
           >
             {actionLabel}
           </button>
         ) : null}
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -442,9 +440,9 @@ function ConnectedAuthRoute({ component: Component }: { component: ComponentType
     }
   }, [authState, isAuthenticated, location, navigate, redirectParam, redirectTo]);
 
-  if (authState === "validating") return <Component />;
-
-  if (isAuthenticated) {
+  // A mesma árvore antes e depois de verificar a sessão: trocar o elemento de fora remontava o
+  // formulário e apagava o que a pessoa já tinha digitado.
+  if (authState !== "validating" && isAuthenticated) {
     return (
       <RedirectingScreen message="Sua sessão já está ativa. Redirecionando para a área interna." />
     );
@@ -535,9 +533,10 @@ function financeAreaPage(Page: LazyExoticComponent<ComponentType>, _path: string
   );
 }
 
-function publicPage(Page: ComponentType) {
+function publicPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function PublicPageRoute() {
-    return <MarketingRoute component={Page} />;
+    return <MarketingRoute component={Content} />;
   };
 }
 
@@ -549,13 +548,9 @@ function authPage(Page: LazyExoticComponent<ComponentType>) {
 }
 
 function onboardingPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function OnboardingPageRoute() {
-    return (
-      <ProtectedRoute
-        onboardingOnly
-        component={() => <LazyPage component={Page} />}
-      />
-    );
+    return <ProtectedRoute onboardingOnly component={Content} />;
   };
 }
 
@@ -568,6 +563,17 @@ function directAuthPage(Page: ComponentType) {
 // Keep route/component identity stable across auth-context updates so pending
 // submissions and errors do not remount forms and erase their local state.
 const LoginRoute = authPage(Login);
+const OnboardingRoute = onboardingPage(Onboarding);
+const AboutRoute = publicPage(About);
+const ProductRoute = publicPage(ProductPage);
+const PricingRoute = publicPage(PricingPage);
+const FunctionalitiesRoute = publicPage(FunctionalitiesPage);
+const ContactRoute = publicPage(ContactPage);
+const PrivacyPolicyRoute = publicPage(PrivacyPolicy);
+const TermsOfServiceRoute = publicPage(TermsOfService);
+function NotFoundRoute() {
+  return <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>;
+}
 const RegisterRoute = directAuthPage(RegisterPage);
 const ForgotPasswordRoute = authPage(ForgotPasswordPage);
 const ResetPasswordRoute = authPage(ResetPasswordPage);
@@ -787,7 +793,7 @@ function Router() {
 
       <Route path="/auth/confirm-email" component={ConfirmEmailRoute} />
 
-      <Route path="/onboarding">{onboardingPage(Onboarding)()}</Route>
+      <Route path="/onboarding" component={OnboardingRoute} />
 
       <Route
         path="/dashboard"
@@ -905,21 +911,21 @@ function Router() {
         )}
       />
 
-      <Route path="/about" component={publicPage(About)} />
-      <Route path="/sobre" component={publicPage(About)} />
-      <Route path="/produto" component={publicPage(ProductPage)} />
-      <Route path="/precos" component={publicPage(PricingPage)} />
+      <Route path="/about" component={AboutRoute} />
+      <Route path="/sobre" component={AboutRoute} />
+      <Route path="/produto" component={ProductRoute} />
+      <Route path="/precos" component={PricingRoute} />
       <Route
         path="/funcionalidades"
-        component={publicPage(FunctionalitiesPage)}
+        component={FunctionalitiesRoute}
       />
-      <Route path="/contato" component={publicPage(ContactPage)} />
-      <Route path="/privacy" component={publicPage(PrivacyPolicy)} />
-      <Route path="/privacidade" component={publicPage(PrivacyPolicy)} />
-      <Route path="/terms" component={publicPage(TermsOfService)} />
-      <Route path="/termos" component={publicPage(TermsOfService)} />
-      <Route path="/404" component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
-      <Route component={() => <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>} />
+      <Route path="/contato" component={ContactRoute} />
+      <Route path="/privacy" component={PrivacyPolicyRoute} />
+      <Route path="/privacidade" component={PrivacyPolicyRoute} />
+      <Route path="/terms" component={TermsOfServiceRoute} />
+      <Route path="/termos" component={TermsOfServiceRoute} />
+      <Route path="/404" component={NotFoundRoute} />
+      <Route component={NotFoundRoute} />
     </Switch>
   );
 }
@@ -1087,8 +1093,8 @@ function RootRoute() {
     <>
       <RenderAuditMarker label="ROOT BRANCH: unknown_state_fallback" />
       <FullScreenMessage
-        title="Fallback RootRoute"
-        description="Estado inesperado de roteamento detectado. Atualize a página para continuar."
+        title="Não foi possível abrir a página"
+        description="Recarregue para continuar."
         actionLabel="Recarregar aplicação"
         onAction={() => {
           if (typeof window === "undefined") return;

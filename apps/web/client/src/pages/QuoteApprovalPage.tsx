@@ -1,3 +1,4 @@
+import { isPremiumSkinEnabled, useDocumentPremiumSkin } from "@/theme/premium/flag";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { trpc } from "@/lib/trpc";
 import { quoteAnswer, type PublicQuote } from "@shared/service-quotes";
@@ -5,6 +6,8 @@ import { QuoteSummary } from "@/components/QuoteSummary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 export default function QuoteApprovalPage() {
+  // Página aberta pelo cliente da empresa: mesma identidade e o mesmo contraste do aplicativo.
+  useDocumentPremiumSkin(isPremiumSkinEnabled());
   const [token, setToken] = useState(() => window.location.hash.slice(1)),
     tokenRef = useRef(token);
   tokenRef.current = token;

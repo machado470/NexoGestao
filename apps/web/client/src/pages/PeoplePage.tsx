@@ -8,7 +8,7 @@ import { useMobileDetailNavigation } from "@/hooks/useMobileDetailNavigation";
 import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBack";
 import { parseAvailabilityInterval } from "@/lib/availability-input";
 import { useMemo, useReducer, useRef, useState } from "react";
-import { CalendarClock, ChevronRight, Trash2, UserRound, Wrench } from "lucide-react";
+import { CalendarClock, ChevronRight, Trash2, UserRound, Users, Wrench } from "lucide-react";
 import { useLocation } from "wouter";
 import CreatePersonModal from "@/components/CreatePersonModal";
 import EditPersonModal from "@/components/EditPersonModal";
@@ -454,7 +454,7 @@ export default function PeoplePage() {
                 ) : exceptions.length === 0 ? (
                   <AppPageEmptyState
                     title="Nenhum registro"
-                    description="Nenhuma indisponibilidade foi retornada."
+                    description="Nenhuma ausência registrada."
                   />
                 ) : (
                   exceptions.map(exception => (
@@ -500,6 +500,7 @@ export default function PeoplePage() {
       <div className={`${mobile.listClass} space-y-3`}>
       <AppOperationalHeader
         title="Equipe"
+        icon={<Users />}
         description="Consulte funções na equipe, disponibilidade e capacidade para atribuir atendimentos."
         density="compact"
         primaryAction={
@@ -515,7 +516,7 @@ export default function PeoplePage() {
         contextChips={
           <>
             <AppStatusBadge
-              label={premiumSkin && !teamSummaryReady ? "Quantidade não confirmada" : `${people.length} pessoa(s)`}
+              label={premiumSkin && !teamSummaryReady ? "Quantidade não confirmada" : `${people.length} ${people.length === 1 ? "pessoa" : "pessoas"}`}
               tone="neutral"
             />
             {premiumSkin && summaryQuery.isFetching ? (
@@ -650,7 +651,7 @@ export default function PeoplePage() {
           ) : filteredPeople.length === 0 ? (
             <AppPageEmptyState
               title="Nenhum resultado"
-              description="Nenhuma pessoa corresponde aos filtros factuais e oficiais selecionados."
+              description="Nenhuma pessoa corresponde aos filtros selecionados."
             />
           ) : premiumSkin ? (
             <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
