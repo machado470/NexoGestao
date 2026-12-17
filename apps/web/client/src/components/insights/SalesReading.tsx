@@ -25,6 +25,7 @@ export function SalesReading({ data, previous, previousFailed }: { data: Commerc
                   {result.changePct === null ? null : <TrendCapsule changePct={result.changePct} basis={result.running ? `mesmos ${result.days} dias` : "mês anterior"} size="sm" />}
                   <span className="min-w-0 break-words text-xs text-[var(--text-secondary)]">
                     {result.running ? `Hoje ainda em aberto. Nos primeiros ${result.days} dias de ${monthLabel(previous!.month)}` : `Em ${monthLabel(previous!.month)}`}: {money(result.before, data.currency)}
+                    {result.shortened ? `. A comparação usa os primeiros ${result.days} dias dos dois meses.` : ""}
                   </span>
                 </div>
               ) : (

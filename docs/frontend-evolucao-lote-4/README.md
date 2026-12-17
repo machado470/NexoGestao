@@ -63,8 +63,8 @@ As guardas de rota e de papel não mudaram. A empresa continua vindo da sessão;
 
 | Tipo | Resultado |
 |---|---|
-| Automatizado local | Suíte do Web com executor reduzido: 1.122 aprovados e **nenhuma falha nova** em relação à `main`. As 38 falhas e os 17 arquivos não executados existem também na `main`, por pacotes ausentes neste ambiente |
-| Testes novos | `lib/lote4.test.ts`, 16 casos: evidência de auditoria, matriz de acessos, atenção do Cockpit, comparação de vendas, busca de configurações e senha |
+| Automatizado local | Suíte do Web com executor reduzido: 1.123 aprovados e **nenhuma falha nova** em relação à `main`. As 38 falhas e os 17 arquivos não executados existem também na `main`, por pacotes ausentes neste ambiente |
+| Testes novos | `lib/lote4.test.ts`, 17 casos: evidência de auditoria, matriz de acessos, atenção do Cockpit, comparação de vendas, busca de configurações e senha |
 | Testes alterados | Dois contratos de Configurações foram atualizados, porque citavam os cartões duplicados que saíram |
 | TypeScript local | Comparado com a `main`, sem erro novo atribuível ao lote |
 | GitHub Actions | Testes, lint, typecheck, build e integração na PR. Vale o resultado do último commit |

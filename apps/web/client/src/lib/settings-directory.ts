@@ -34,7 +34,9 @@ export function filterSettings(groups: readonly SettingsGroup[], term: string): 
 
 /** Fusos oferecidos na busca do campo; o texto livre continua valendo e a validação é a mesma. */
 export function timezoneSuggestions(): string[] {
-  const list = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  // A lib do TypeScript do projeto é anterior a supportedValuesOf; navegadores antigos também não têm.
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] };
+  const list = intl.supportedValuesOf?.("timeZone") ?? [];
   const brazil = ["America/Sao_Paulo", "America/Manaus", "America/Cuiaba", "America/Fortaleza", "America/Belem", "America/Recife", "America/Bahia", "America/Campo_Grande", "America/Porto_Velho", "America/Boa_Vista", "America/Rio_Branco", "America/Noronha"];
   return [...brazil, ...list.filter(zone => !brazil.includes(zone))];
 }
