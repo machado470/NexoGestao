@@ -174,7 +174,7 @@ export default function SettingsPage() {
         <section aria-label="Configurações da empresa" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Settings2 className="size-5" /></span>
-            <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua organização."}</p></div>
+            <div className="min-w-0 flex-1 basis-44"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua organização."}</p></div>
             {!teamSection && <Button type="button" variant="outline" className="min-h-11" disabled={settingsQuery.isFetching || updateMutation.isPending} onClick={() => void settingsQuery.refetch()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>}
           </div>
           {!teamSection && hasChanges && <p role="status" className="mt-3 text-sm text-[var(--warning)]">Alterações não salvas</p>}

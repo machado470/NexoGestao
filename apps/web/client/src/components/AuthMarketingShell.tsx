@@ -36,7 +36,7 @@ export function AuthMarketingShell({
   const [, navigate] = useLocation();
 
   return (
-    <div className="nexo-auth landing-root auth-marketing-shell min-h-screen text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark]">
+    <div className="nexo-auth landing-root auth-marketing-shell min-h-screen text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] dark:[--field-bg:#27272a]">
       <main className="container py-4 sm:py-8 lg:py-10">
         <div className="grid lg:min-h-[calc(100svh-5rem)] overflow-hidden rounded-[2rem] border border-[var(--border-subtle)] dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/80 shadow-[0_25px_60px_rgba(15,23,42,0.08)] backdrop-blur-sm lg:grid-cols-[1.05fr_0.95fr]">
           <section className="relative hidden border-r border-[var(--border-subtle)] dark:border-zinc-700 bg-white/70 dark:bg-zinc-900/70 lg:block">
@@ -68,7 +68,7 @@ export function AuthMarketingShell({
                 </div>
               </div>
 
-              <PublicCard className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_14px_30px_rgba(15,23,42,0.06)]">
+              <PublicCard className="mt-8 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_14px_30px_rgba(15,23,42,0.06)]">
                 <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{bottomPanelTitle}</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   {bottomPanelSteps.map((step) => (

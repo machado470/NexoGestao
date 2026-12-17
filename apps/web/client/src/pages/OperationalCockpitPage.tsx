@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { Gauge, RefreshCw } from "lucide-react";
 import type { inferRouterOutputs } from "@trpc/server";
 
 import {
@@ -21,6 +21,7 @@ import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import type { AppRouter } from "../../../server/routers";
+import { PageHero } from "@/components/nexo-ui";
 import { CockpitBoard } from "@/components/cockpit/CockpitBoard";
 import { cockpitAttention } from "@/lib/cockpit-attention";
 import { OutboxHealthSection } from "./OutboxHealthSection";
@@ -67,8 +68,17 @@ export default function OperationalCockpitPage() {
   };
 
   return (
-    <AppPageShell className="gap-4">
-      <AppOperationalHeader
+    <AppPageShell className={cn("gap-4", premiumSkin && "nexo-dash min-w-0")}>
+      {premiumSkin ? (
+        <PageHero
+          title="Cockpit operacional"
+          description="Torre de controle: o que falhou, o que atrasou e onde investigar."
+          icon={<Gauge />}
+          action={<Button variant="outline" className="min-h-11" disabled={tenantSummary.isFetching} onClick={() => void refresh()}><RefreshCw className="size-4" />Atualizar</Button>}
+        >
+          <Button variant="ghost" className="min-h-11" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}>{autoRefresh ? "Atualizando a cada 30 segundos" : "Atualizar sozinho a cada 30 segundos"}</Button>
+        </PageHero>
+      ) : <AppOperationalHeader
         density="compact"
         title="Cockpit Operacional"
         description="Visão operacional da organização"
@@ -92,7 +102,7 @@ export default function OperationalCockpitPage() {
             {autoRefresh ? "Atualização automática ligada" : "Atualização automática desligada"}
           </Button>
         }
-      />
+      />}
 
       {tenantSummary.isLoading ? (
         <AppPageLoadingState description="Carregando dados operacionais..." />

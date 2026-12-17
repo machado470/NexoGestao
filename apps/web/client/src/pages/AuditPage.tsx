@@ -38,6 +38,7 @@ import { AuditChanges, AuditRecordActions } from "@/components/AuditEvidence";
 import { auditChanges, groupAuditByDay } from "@/lib/audit-evidence";
 import { organizationToday, shiftDay } from "@/lib/local-date-time";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { PageHero } from "@/components/nexo-ui";
 
 export const AUDIT_PAGE_SIZE = 25;
 
@@ -253,7 +254,15 @@ export default function AuditPage() {
   function retry() { void listQuery.refetch(); void summaryQuery.refetch(); }
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page gap-4" data-testid="audit-admin-page">
+    <AppPageShell className={`operational-mobile-page mobile-module-page evidence-mobile-page gap-4${premiumSkin ? " nexo-dash" : ""}`} data-testid="audit-admin-page">
+      {premiumSkin ? (
+        <PageHero
+          title="Auditoria"
+          description="Quem mudou o quê, quando e qual era o valor antes."
+          icon={<ScrollText />}
+          action={<Button type="button" variant="outline" className="min-h-11" disabled={listQuery.isFetching || summaryQuery.isFetching} onClick={retry}><RefreshCw className="size-4" />Atualizar</Button>}
+        />
+      ) : <>
       <MobileModuleHeader title="Auditoria" description="Registros administrativos e suas evidências." context={listQuery.isSuccess ? `${events.length} ${events.length === 1 ? "registro" : "registros"} nesta página${hasFilters ? " · Filtros aplicados" : ""}` : undefined} onRefresh={retry} />
       <div className="hidden md:block">
       <AppOperationalHeader
@@ -266,11 +275,11 @@ export default function AuditPage() {
         </>}
       />
       </div>
+      </>}
 
       {premiumSkin ? (
         <section aria-label="Investigar a auditoria" className="min-w-0 space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><ScrollText className="size-5" /></span>
             <div className="min-w-0">
               <p className="text-xl font-bold leading-tight tabular-nums">{summaryFailed ? "Indisponível" : summaryQuery.isLoading ? "…" : summary.total.toLocaleString("pt-BR")}</p>
               <p className="text-xs text-[var(--text-secondary)]">{filters.from || filters.to ? "registros no período" : "registros em todo o histórico"}</p>

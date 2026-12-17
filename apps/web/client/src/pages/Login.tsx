@@ -257,17 +257,6 @@ function LoginForm() {
       <form onSubmit={submit} noValidate className="space-y-5">
         <GoogleOAuthButton />
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-slate-200 dark:border-zinc-700" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
-              ou continue com e-mail
-            </span>
-          </div>
-        </div>
-
         {postRegisterBanner ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             {postRegisterBanner}

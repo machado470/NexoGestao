@@ -9,7 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { can, type Permission } from "@/lib/rbac";
 import { presentationLabel } from "@/lib/presentation-labels";
 import { useLocation, useSearch } from "wouter";
-import { ArrowRight, Clock3, FileCheck2, RefreshCw } from "lucide-react";
+import { ArrowRight, Clock3, FileCheck2, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +31,7 @@ import { setBootPhase } from "@/lib/bootPhase";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
-import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { PageHero, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { AccessGuide } from "@/components/governance/AccessGuide";
 
 type GovernanceArea = "radar" | "access" | "history";
@@ -133,7 +133,15 @@ export default function GovernancePage() {
   const staleEvaluation = signalsQuery.data?.signals.some(signal => signal.reason === "GOVERNANCE_RUN_STALE") ?? false;
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page gap-4">
+    <AppPageShell className={cn("operational-mobile-page mobile-module-page evidence-mobile-page gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? (
+        <PageHero
+          title="Governança"
+          description="Riscos da operação, quem pode o quê e o histórico das avaliações."
+          icon={<ShieldCheck />}
+          action={<Button variant="outline" className="min-h-11" onClick={refresh} disabled={queries.some(query => query.isFetching)} aria-label="Atualizar fontes oficiais de governança"><RefreshCw className="size-4" aria-hidden="true" />Atualizar</Button>}
+        />
+      ) : <>
       <MobileModuleHeader title="Governança" description="Situação, alertas e próximas ações." context={stateLoading ? "Consultando a operação…" : stateQuery.isError ? "Leitura indisponível" : undefined} onRefresh={refresh} />
       <div className="hidden md:block">
       <AppOperationalHeader
@@ -168,6 +176,7 @@ export default function GovernancePage() {
         }
       />
       </div>
+      </>}
 
       {unavailable > 0 ? (
         <AppAlert role="status">
@@ -366,7 +375,7 @@ export default function GovernancePage() {
 
       <AppSectionBlock
         title="Sinais e evidências"
-        subtitle="Sinais na ordem fornecida pelo backend, sem reclassificação, pontuação ou ordenação no navegador."
+        subtitle={premiumSkin ? "Na ordem e com a gravidade que a avaliação oficial definiu." : "Sinais na ordem fornecida pelo backend, sem reclassificação, pontuação ou ordenação no navegador."}
       >
         {signalsLoading ? (
           <AppPageLoadingState title="Carregando sinais oficiais" />

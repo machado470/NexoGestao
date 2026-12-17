@@ -2052,7 +2052,7 @@ Matriz de rotas, PRs, imagens, testes, decisões e ponto de retomada em `docs/fr
 - **Ficou para o Lote 3 (§16.11):** catálogo de serviços, frente H e frente I.
 - Integrado em 16/12/2026. Falta o QA autenticado na homologação (§16.7).
 
-### 16.11. Registro de execução — Lote 3 (16/12/2026; em revisão na PR #1419)
+### 16.11. Registro de execução — Lote 3 (16/12/2026; integrado na PR #1419, `92e00ba6`)
 
 Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/frontend-evolucao-lote-3/README.md`. Validação e promoção futura em `docs/frontend-evolucao-lote-3/PLANO_VALIDACAO_E_PROMOCAO.md`.
 
@@ -2062,3 +2062,13 @@ Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/fron
 - **Transversal:** busca por tipo com cobranças, serviços, produtos e páginas; Criar com Serviço, Pessoa e Despesa; uma só conexão de notificações por sessão.
 - Sem migração, e sem mudança em Luma, Stripe, planos, enforcement, Railway ou produção.
 - Implementado não significa integrado nem aprovado: faltam a revisão do William e o QA autenticado na homologação (§16.7).
+
+### 16.12. Registro de execução — Lote 4 (16/12/2026; em revisão)
+
+Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, Onboarding e telas de entrada, em uma única PR. Detalhes, imagens e checklist: [docs/frontend-evolucao-lote-4](../frontend-evolucao-lote-4/README.md).
+
+- **Base conferida:** CI pós-merge do Lote 3 verde; API e Web da homologação em `92e00ba`, readiness `ready`.
+- **Entregue em código:** comparação de vendas por períodos equivalentes; guia de papéis e acessos; antes e depois na Auditoria; Cockpit por falhas e atrasos; índice de Configurações com busca; módulos, uso e limites em Planos; onboarding por etapa; entrada com a mesma identidade.
+- **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags e regras de permissão. Sem mudança de API, banco ou infraestrutura.
+- **Pendente:** aprovação visual, QA autenticado do §16.7 e as decisões listadas no documento do lote.
+- **Próximo:** Lote 5 (auditoria, estabilização, segurança, restauração de backup, ensaio de migrações e preparo da promoção). Proposto, não iniciado; depende de autorização.

@@ -387,7 +387,7 @@ function OnboardingJourney() {
             <p className="mt-2 text-sm text-[var(--text-secondary)]">Esta demonstração é opcional. Você pode pular e cadastrar seus dados depois no painel.</p>
           </div>
 
-          <div className="min-w-0 rounded-2xl lg:min-w-[220px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+          <div className={premiumSkin ? "hidden" : "min-w-0 rounded-2xl lg:min-w-[220px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4"}>
             <div className="flex items-center justify-between text-sm">
               <span className="font-medium text-[var(--text-secondary)]">Progresso</span>
               <span className="font-semibold text-[var(--text-primary)]">{percent}%</span>

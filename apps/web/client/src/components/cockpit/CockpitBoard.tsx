@@ -35,7 +35,7 @@ export function CockpitBoard({ attention, consulted, missing, volumes }: {
         ) : (
           <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">As fontes consultadas não trouxeram falha nem atraso. Isso não confirma o funcionamento dos provedores externos.</p>
         )}
-        {missing.length ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Sem resposta agora: {missing.join(", ")}.</p> : null}
+        {missing.length ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Sem informação nesta leitura: {missing.join(", ")}.</p> : null}
       </section>
       <section aria-labelledby="cockpit-volumes" className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 sm:p-5">
         <h2 id="cockpit-volumes" className="text-lg font-semibold">Registros da empresa</h2>
