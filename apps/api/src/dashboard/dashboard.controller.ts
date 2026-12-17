@@ -70,8 +70,11 @@ export class DashboardController {
    */
   @Get('alerts')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  async getAlerts(@Org() orgId: string, @User() user: SessionUser) {
-    const alerts = await this.dashboard.getAlerts(orgId)
+  async getAlerts(@Org() orgId: string, @User() user: SessionUser, @Query('totals') totals?: string) {
+    // `operationalQueueTotals` só vai para quem pede: a Web publicada antes dele recusa campo
+    // desconhecido, e na promoção ela conversa por alguns minutos com esta API.
+    const { operationalQueueTotals, ...rest } = await this.dashboard.getAlerts(orgId)
+    const alerts = totals === '1' ? { ...rest, operationalQueueTotals } : rest
     return canReadFinance(user?.role) ? alerts : redactFinancialAlerts(alerts)
   }
 

@@ -75,6 +75,7 @@ start_web() { # <imagem>
   echo "Web $1 não ficou pronta" >&2; return 1
 }
 web_probe() { docker exec "$web" node /probe.mjs "$@"; }
+pages() { sleep 60; web_probe consultas "$accounts"; } # espera a janela do limite de requisições por pessoa
 # Compara as respostas das páginas: nada que abria pode falhar, e ninguém pode passar a ver mais.
 compare_pages() { # <referência> <atual>
   python3 -I - "$1" "$2" <<'PY'
@@ -85,6 +86,7 @@ opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value
 failing = [f"{key}: {value}" for key, value in new.items() if value >= 500 and old.get(key, 0) < 500]
 for title, items in (("parou de abrir", broken), ("acesso novo", opened), ("erro 5xx", failing)):
     for item in items: print(f"{title}: {item}", file=sys.stderr)
+print("sem 200 para ADMIN:", ", ".join(f"{key.split()[1]}={value}" for key, value in new.items() if key.startswith("ADMIN ") and value != 200), file=sys.stderr)
 roles = {}
 for key, value in new.items(): roles.setdefault(key.split()[0], []).append(value == 200)
 print(", ".join(f"{role} {sum(values)}/{len(values)}" for role, values in roles.items()))
@@ -160,8 +162,8 @@ SELECT gen_random_uuid(), 'Pessoa '||role, email, role::text, "orgId", id, now()
 SQL
 accounts="{\"ADMIN\":\"$admin\",\"MANAGER\":\"manager-$admin\",\"STAFF\":\"staff-$admin\",\"VIEWER\":\"viewer-$admin\"}"
 start_web base
-web_probe consultas "$accounts" > "$work/pages-base.json"
-row 'Consultas das páginas, Web e API de partida' "$(compare_pages "$work/pages-base.json" "$work/pages-base.json")"
+pages > "$work/pages-base.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-base.json")"; row 'Consultas das páginas, Web e API de partida' "$seen"
 
 # A limpeza precisa se recusar enquanto o executor antigo grava.
 clean() { docker run --rm --network "$net" -v "$PWD/scripts/db:/db:ro" -e DATABASE_URL="$(url ensaio)" postgres:18 bash /db/timeline-cleanup.sh "$@"; }
@@ -208,13 +210,13 @@ row 'Eventos de bloqueio em 60 s, candidata' "$new_growth"
 [ "$new_growth" -le 5 ] || { echo 'O executor continua enchendo a Timeline' >&2; exit 1; }
 
 # Entre publicar a API e publicar a Web, a Web antiga conversa com a API nova.
-web_probe consultas "$accounts" > "$work/pages-mixed.json"
-row 'Consultas das páginas, Web de partida com API candidata' "$(compare_pages "$work/pages-base.json" "$work/pages-mixed.json")"
+pages > "$work/pages-mixed.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-mixed.json")"; row 'Consultas das páginas, Web de partida com API candidata' "$seen"
 web_probe gravar "$admin" >/dev/null
 row 'Gravação pela Web de partida com API candidata' 'cliente, cobrança e pagamento'
 start_web candidate
-web_probe consultas "$accounts" > "$work/pages-candidate.json"
-row 'Consultas das páginas, Web e API candidatas' "$(compare_pages "$work/pages-base.json" "$work/pages-candidate.json")"
+pages > "$work/pages-candidate.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-candidate.json")"; row 'Consultas das páginas, Web e API candidatas' "$seen"
 web_probe gravar "$admin" >/dev/null
 
 # 6. Limpeza com a candidata atendendo. Os eventos reais gravados pela versão de partida entram no teste:
@@ -264,7 +266,7 @@ probe conferir "$(cat "$work/state.json")" >/dev/null
 probe conferir "$(cat "$work/state2.json")" >/dev/null
 probe escrever volta > /dev/null
 start_web base
-web_probe consultas "$accounts" > "$work/pages-back.json"
-row 'Consultas das páginas depois da volta' "$(compare_pages "$work/pages-base.json" "$work/pages-back.json")"
+pages > "$work/pages-back.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-back.json")"; row 'Consultas das páginas depois da volta' "$seen"
 row 'Volta para a versão de partida' "pronta em ${rollback_ms} ms; lê e grava sobre o banco migrado"
 echo 'Ensaio de promoção concluído; nenhum ambiente remoto foi acessado.'

@@ -461,7 +461,7 @@ export const dashboardRouter = router({
   }),
 
   alerts: protectedProcedure.query(async ({ ctx }) => {
-    const raw = await nexoFetch<unknown>(ctx, `/dashboard/alerts`, {
+    const raw = await nexoFetch<unknown>(ctx, `/dashboard/alerts?totals=1`, {
       method: "GET",
     });
     return dashboardAlertsSchema.parse(unwrapNexoApiResponse(raw));
