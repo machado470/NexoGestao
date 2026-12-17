@@ -29,6 +29,15 @@ export type ExecutionRunScope = { orgId: string }
 
 /** Intervalo mínimo entre dois eventos iguais de bloqueio na Timeline. */
 export const BLOCKED_EVENT_WINDOW_MS = 60 * 60_000
+/**
+ * Intervalo entre eventos que contam para o limite de tentativas. Com `maxRetries` + 1 intervalos
+ * por janela e folga para o atraso do ciclo, a contagem nunca cai abaixo do limite por falta de
+ * registro. Janela curta demais resulta em zero: grava sempre, como antes.
+ */
+export function countedEventSpacingMs(policy: { maxRetries: number; throttleWindowMs: number }) {
+  return Math.max(0, Math.floor(policy.throttleWindowMs / (policy.maxRetries + 1)) - COUNTED_EVENT_SLACK_MS)
+}
+const COUNTED_EVENT_SLACK_MS = 30_000
 /** A partir deste tamanho, janelas vencidas saem da memória. */
 const BLOCKED_EVENT_KEYS_SWEEP = 5_000
 
@@ -47,7 +56,7 @@ export class ExecutionRunner {
   private nextCycleAt = 0
   private readonly blockedRecentCooldownMap = new Map<string, number>()
   private readonly blockedLogSuppression = new Map<string, { until: number; blockedCountDuringWindow: number }>()
-  private readonly blockedEventWindow = new Map<string, { until: number; repeated: number }>()
+  private readonly blockedEventWindow = new Map<string, { until: number; repeated: number; recorded: number }>()
   private readonly blockedReasonCounters = new Map<string, number>()
   private readonly manualModeBlockedSummary = new Map<string, { count: number; nextLogAt: number }>()
   private readonly priorityOrder: Record<ExecutionPriority, number> = {
@@ -136,13 +145,23 @@ export class ExecutionRunner {
    * ciclo enchia a Timeline: em produção eram ~43 mil linhas por dia com 5 cobranças e quase sem
    * uso. O primeiro bloqueio é gravado na hora; depois, um por janela, com a quantidade repetida.
    *
-   * `throttled` fica de fora: `countRecentFailures` lê essas linhas para manter o limite de
-   * tentativas. A janela vive na memória, então um reinício grava um evento a mais por ação.
+   * `throttled` e `failed` seguem outro ritmo: `countRecentFailures` conta essas linhas para manter
+   * o limite de tentativas, então sempre precisa haver pelo menos `maxRetries` dentro de
+   * `throttleWindowMs` (ver `countedEventSpacingMs`). A janela vive na memória, então um reinício
+   * grava de novo os primeiros eventos de cada ação.
    */
-  private claimBlockedEvent(candidate: ExecutionActionCandidate, reasonCode: string, status: string, mode: string) {
-    if (status === 'throttled') return { record: true as const, repeated: 0 }
+  private claimBlockedEvent(
+    candidate: ExecutionActionCandidate,
+    reasonCode: string,
+    status: string,
+    mode: string,
+    policy: { maxRetries: number; throttleWindowMs: number },
+    executionKey: string,
+  ) {
     const now = Date.now()
-    const key = `${this.buildCooldownKey(candidate)}:${reasonCode}:${status}:${mode}`
+    const counted = status === 'throttled' || status === 'failed'
+    // O limite de tentativas é contado por executionKey: cada uma precisa das próprias linhas.
+    const key = `${this.buildCooldownKey(candidate)}:${reasonCode}:${status}:${mode}${counted ? `:${executionKey}` : ''}`
     const current = this.blockedEventWindow.get(key)
     if (current && now < current.until) {
       current.repeated += 1
@@ -151,7 +170,11 @@ export class ExecutionRunner {
     if (this.blockedEventWindow.size >= BLOCKED_EVENT_KEYS_SWEEP) {
       for (const [other, value] of this.blockedEventWindow) if (now >= value.until) this.blockedEventWindow.delete(other)
     }
-    this.blockedEventWindow.set(key, { until: now + BLOCKED_EVENT_WINDOW_MS, repeated: 0 })
+    // Parou e voltou: conta do começo, para gravar de novo a sequência inicial.
+    const continues = current !== undefined && now - current.until < COUNTED_EVENT_SLACK_MS
+    const recorded = (continues ? current.recorded : 0) + 1
+    const spacing = !counted ? BLOCKED_EVENT_WINDOW_MS : recorded < policy.maxRetries ? 0 : countedEventSpacingMs(policy)
+    this.blockedEventWindow.set(key, { until: now + spacing, repeated: 0, recorded })
     return { record: true as const, repeated: current?.repeated ?? 0, release: () => this.blockedEventWindow.delete(key) }
   }
 
@@ -934,7 +957,7 @@ export class ExecutionRunner {
         cooldownUntil?: string
       },
       eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
-    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId)
+    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId, policy)
     const mode = await this.config.getExecutionMode({ orgId: candidate.orgId })
     const policy = await this.config.getPolicyConfig({ orgId: candidate.orgId })
 
@@ -961,6 +984,11 @@ export class ExecutionRunner {
         entityId: candidate.entityId,
         customerId: contextValidation.customerId ?? null,
       }
+      const claim = this.claimBlockedEvent(candidate, `invalid_execution_context:${contextValidation.reason}`, 'failed', mode, policy, executionKey)
+      if (!claim.record) {
+        this.countOperationalStatus('failed')
+        return 'failed'
+      }
       this.logger.error(JSON.stringify(detail))
       await this.events.recordEvent(candidate.orgId, {
         eventType: 'EXECUTION_FAILED',
@@ -985,6 +1013,9 @@ export class ExecutionRunner {
           ruleReason: contextValidation.reason,
           trigger: candidate.metadata ?? {},
         },
+      }).catch((error: unknown) => {
+        claim.release()
+        throw error
       })
       this.countOperationalStatus('failed')
       return 'failed'
@@ -1383,10 +1414,11 @@ export class ExecutionRunner {
     },
     eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
     correlationId?: string,
+    policy: { maxRetries: number; throttleWindowMs: number } = { maxRetries: 0, throttleWindowMs: 0 },
   ) {
     this.incrementBlockedReason(reasonCode)
     this.maybeLogManualModeBlockedSummary(candidate.orgId, reasonCode)
-    const claim = this.claimBlockedEvent(candidate, reasonCode, status, mode)
+    const claim = this.claimBlockedEvent(candidate, reasonCode, status, mode, policy, executionKey)
     if (claim.record) {
       try {
         await this.events.recordEvent(candidate.orgId, {
@@ -1411,7 +1443,7 @@ export class ExecutionRunner {
         })
       } catch (error) {
         // Sem a gravação, a janela não vale: o próximo ciclo tenta de novo.
-        claim.release?.()
+        claim.release()
         throw error
       }
     }

@@ -1,4 +1,4 @@
-import { BLOCKED_EVENT_WINDOW_MS, ExecutionRunner } from './execution.runner'
+import { BLOCKED_EVENT_WINDOW_MS, ExecutionRunner, countedEventSpacingMs } from './execution.runner'
 
 /**
  * Lote 6 — o executor reavalia a cada 10 s as ações paradas. Antes, cada ciclo gravava um evento
@@ -8,10 +8,10 @@ function build() {
   const recordEvent = jest.fn(async (..._args: any[]) => undefined)
   const config = { getBlockedRecentCooldownMs: () => 60_000 }
   const runner = new ExecutionRunner({} as any, {} as any, config as any, {} as any, { recordEvent } as any, {} as any, {} as any, {} as any) as any
-  const block = (entityId = 'charge-1', reason = 'feature_not_in_plan', status = 'blocked') =>
+  const block = (entityId = 'charge-1', reason = 'feature_not_in_plan', status = 'blocked', policy = { maxRetries: 3, throttleWindowMs: 30 * 60_000 }) =>
     runner.recordBlocked(
       { orgId: 'org-a', actionId: 'action-a', decisionId: 'decision-a', entityType: 'charge', entityId, priority: 'high', intent: 'i' },
-      'exec-1', 'automatic', reason, status, { ruleId: 'decision-a' })
+      'exec-1', 'automatic', reason, status, { ruleId: 'decision-a' }, 'EXECUTION_BLOCKED', 'corr-1', policy)
   return { runner, recordEvent, block }
 }
 
@@ -42,11 +42,48 @@ describe('ExecutionRunner: bloqueios repetidos na Timeline', () => {
     expect(recordEvent).toHaveBeenCalledTimes(4)
   })
 
-  it('`throttled` continua gravado sempre: o limite de tentativas depende dessas linhas', async () => {
+  it.each([
+    [{ maxRetries: 3, throttleWindowMs: 30 * 60_000 }],
+    [{ maxRetries: 1, throttleWindowMs: 10 * 60_000 }],
+    [{ maxRetries: 20, throttleWindowMs: 30 * 60_000 }],
+    [{ maxRetries: 5, throttleWindowMs: 24 * 60 * 60_000 }],
+  ])('`throttled` grava menos sem nunca afrouxar o limite de tentativas (%j)', async (policy) => {
     const { recordEvent, block } = build()
-    await block('charge-1', 'retry_limit_reached', 'throttled')
-    await block('charge-1', 'retry_limit_reached', 'throttled')
-    expect(recordEvent).toHaveBeenCalledTimes(2)
+    const start = Date.now()
+    const written: number[] = []
+    const cycles = Math.ceil((policy.throttleWindowMs * 3) / 10_000)
+    for (let cycle = 0; cycle < cycles; cycle += 1) {
+      const before = recordEvent.mock.calls.length
+      await block('charge-1', 'retry_limit_reached', 'throttled', policy)
+      if (recordEvent.mock.calls.length > before) written.push(Date.now())
+      // A mesma conta que `countRecentFailures` faz, com o banco deste teste.
+      if (Date.now() - start >= policy.throttleWindowMs) {
+        expect(written.filter(at => at >= Date.now() - policy.throttleWindowMs).length).toBeGreaterThanOrEqual(policy.maxRetries)
+      }
+      jest.advanceTimersByTime(10_000)
+    }
+    expect(written.length).toBeLessThan(cycles / 4)
+  })
+
+  it('janela curta demais para espaçar grava sempre', () => {
+    expect(countedEventSpacingMs({ maxRetries: 3, throttleWindowMs: 60_000 })).toBe(0)
+  })
+
+  it('contexto inválido também não grava a cada ciclo', async () => {
+    const { runner, recordEvent } = build()
+    Object.assign(runner.config, {
+      getExecutionMode: async () => 'automatic',
+      getPolicyConfig: async () => ({ maxRetries: 3, throttleWindowMs: 30 * 60_000 }),
+    })
+    runner.validateCandidateContext = async () => ({ valid: false, reason: 'service_order_not_found_for_org' })
+    runner.logger = { error: jest.fn(), warn: jest.fn(), log: jest.fn(), debug: jest.fn() }
+    const candidate = { orgId: 'org-a', actionId: 'a', decisionId: 'd', entityType: 'serviceOrder', entityId: 's', priority: 'high', intent: 'i' }
+    for (let cycle = 0; cycle < 8640; cycle += 1) {
+      await expect(runner.processCandidate(candidate)).resolves.toBe('failed')
+      jest.advanceTimersByTime(10_000)
+    }
+    expect(recordEvent.mock.calls.length).toBeGreaterThan(48 * 3)
+    expect(recordEvent.mock.calls.length).toBeLessThan(250)
   })
 
   it('se a gravação falha, o próximo ciclo tenta de novo', async () => {
