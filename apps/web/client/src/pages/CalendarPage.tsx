@@ -647,7 +647,7 @@ export default function CalendarPage() {
                   role="status"
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-4 text-sm text-[var(--text-secondary)]"
                 >
-                  Capacidade e disponibilidade indisponíveis na fonte oficial para
+                  Capacidade e disponibilidade indisponíveis no momento para
                   este recorte.
                 </div>
               ) : (
@@ -663,7 +663,7 @@ export default function CalendarPage() {
                       <dl className="mt-2 grid gap-x-3 gap-y-2 text-sm sm:grid-cols-2">
                         <div>
                           <dt className="text-[var(--text-muted)]">
-                            Disponibilidade oficial
+                            Disponibilidade
                           </dt>
                           <dd className="font-medium text-[var(--text-primary)]">
                             {officialLabel(person.availabilityStatus)}
@@ -671,14 +671,14 @@ export default function CalendarPage() {
                         </div>
                         <div>
                           <dt className="text-[var(--text-muted)]">
-                            Capacidade oficial
+                            Capacidade
                           </dt>
                           <dd className="font-medium text-[var(--text-primary)]">
                             {officialLabel(person.capacityStatus)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[var(--text-muted)]">Uso oficial</dt>
+                          <dt className="text-[var(--text-muted)]">Uso</dt>
                           <dd className="font-medium text-[var(--text-primary)]">
                             {person.appointmentCapacityUsagePct == null
                               ? "Indisponível no momento"
@@ -759,7 +759,7 @@ export default function CalendarPage() {
                 variant="outline"
                 onClick={() => navigate("/timeline")}
               >
-                Abrir Timeline oficial
+                Abrir Timeline
               </Button>
             </div>
           </div>

@@ -41,7 +41,7 @@ Dashboard V5, Financeiro V9, Clientes e Agenda não foram reconstruídos. O tema
 - **Nomes dos papéis unificados:** Administrador, Gestor, Operador, Leitura e Prestador terceirizado.
 - **Cockpit não repete o Dashboard:** mostra falha, atraso e volume de registros, sem faturamento, nota de saúde ou prioridade inventada.
 - **Aviso de 80%** é só visual. Não bloqueia nem altera limite.
-- **Google oculto sem configuração:** o botão só aparece quando o provedor está configurado. Hoje a homologação informa `googleAuth: missing`, então ele não aparece.
+- **Google oculto sem configuração:** o botão só aparece quando o provedor está configurado. A homologação mostra o botão (conferido no Lote 5); o login completo com Google não foi testado.
 - **Onboarding:** se o WhatsApp da empresa estiver ativo, a cobrança criada pode avisar o cliente. A tela agora diz isso.
 
 ## Rotas e permissões

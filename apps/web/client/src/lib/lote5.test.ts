@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { centsToMoneyInput } from "@/components/ChargeSettlementDialogs";
+import { parseMoneyInputToCents } from "./money-input";
 import { isOperationalSeverity, statusBadgeText } from "./operational-semantics";
 import { shouldReloadStaleBuild } from "./stale-build";
 
@@ -45,5 +47,28 @@ describe("rotas e telas de erro", () => {
     expect(source.indexOf("import.meta.env.DEV ?")).toBeGreaterThan(0);
     expect(source.indexOf("import.meta.env.DEV ?")).toBeLessThan(source.indexOf("{stack}</pre>"));
     expect(read("../main.tsx")).not.toContain("${error.stack ?? error.message}</pre>");
+  });
+});
+
+describe("pagamento manual", () => {
+  it("o saldo aparece em reais e volta aos mesmos centavos", () => {
+    for (const cents of [1, 99, 12_345, 1_000_000]) expect(parseMoneyInputToCents(centsToMoneyInput(cents))).toBe(cents);
+    expect(centsToMoneyInput(12_345)).toBe("123,45");
+    expect(parseMoneyInputToCents("0,00")).toBeNull();
+  });
+});
+
+describe("janelas", () => {
+  it("o botão Fechar fica acima do cabeçalho fixo, com alvo de 44 px", () => {
+    const dialog = read("../components/ui/dialog.tsx");
+    expect(dialog).toContain("z-10 grid size-11");
+    expect(dialog).toContain('<span className="sr-only">Fechar</span>');
+  });
+});
+
+describe("telas de entrada", () => {
+  it("o formulário não é remontado quando a verificação da sessão termina", () => {
+    const app = read("../App.tsx");
+    expect(app).not.toContain('if (authState === "validating") return <Component />;');
   });
 });

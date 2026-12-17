@@ -1,3 +1,4 @@
+import { presentationLabel } from "@/lib/presentation-labels";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { chargeBalance, upcomingAppointment } from "@/lib/customer-facts";
 import { transientReadOptions } from "@/lib/read-query-retry";
@@ -1300,7 +1301,7 @@ export default function CustomersPage() {
         actionLabel: detailSummary?.recommendedActionLabel ?? "Ação recomendada indisponível",
         reason: detailSummary?.interventionReason ?? detailSummary?.riskSignal ?? "Justificativa operacional indisponível",
         signal: detailSummary?.riskSignal ?? "Sinal operacional indisponível",
-        risk: detailSummary ? `${detailSummary.riskState} · score ${detailSummary.riskScore}` : "indisponível",
+        risk: detailSummary ? `${presentationLabel(detailSummary.riskState)} · nota ${detailSummary.riskScore}` : "indisponível",
         evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo operacional oficial não está disponível para este cliente.",
         canRun: Boolean(detailSummary?.recommendedActionLabel),
         onRun: runDetailAction,
@@ -2018,7 +2019,7 @@ export default function CustomersPage() {
                   <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Análise operacional</summary>
                   <div className="space-y-2 pt-2 text-sm text-[var(--text-secondary)]">
                     <p>{selectedInterventionReason}</p>
-                    <p>Risco: {selectedOperationalSummary ? `${selectedOperationalSummary.riskState} · score ${selectedOperationalSummary.riskScore}` : "Indisponível"}</p>
+                    <p>Risco: {selectedOperationalSummary ? `${presentationLabel(selectedOperationalSummary.riskState)} · nota ${selectedOperationalSummary.riskScore}` : "Indisponível"}</p>
                     <p>Avaliação: {formatMobileDate(selectedOperationalSummary?.evaluatedAt, "Indisponível")}</p>
                   </div>
                 </details>
@@ -2268,7 +2269,7 @@ export default function CustomersPage() {
                         <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
                           Risco:{" "}
                           {selectedOperationalSummary
-                            ? `${selectedOperationalSummary.riskState} · score ${selectedOperationalSummary.riskScore}`
+                            ? `${presentationLabel(selectedOperationalSummary.riskState)} · nota ${selectedOperationalSummary.riskScore}`
                             : "indisponível"}
                         </p>
                       </div>

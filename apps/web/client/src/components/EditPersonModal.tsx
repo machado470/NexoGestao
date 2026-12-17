@@ -366,13 +366,13 @@ export default function EditPersonModal({
             />
           </AppField>
 
-          <AppField label="Email" htmlFor="edit-person-email">
+          <AppField label="E-mail" htmlFor="edit-person-email">
             <AppInput
               id="edit-person-email"
               type="email"
               value={formData.email}
               onChange={event => handleChange("email", event.target.value)}
-              placeholder="Email"
+              placeholder="pessoa@empresa.com"
             />
           </AppField>
 

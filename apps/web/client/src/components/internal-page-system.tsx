@@ -922,88 +922,6 @@ export function AppDataTable({
   );
 }
 
-export function AppListBlock({
-  items,
-  className,
-  maxItems = 8,
-  minItems = 5,
-  compact = false,
-  showPlaceholders = false,
-}: {
-  items: Array<{
-    title: string;
-    subtitle?: string;
-    right?: ReactNode;
-    action?: ReactNode;
-  }>;
-  className?: string;
-  maxItems?: number;
-  minItems?: number;
-  compact?: boolean;
-  showPlaceholders?: boolean;
-}) {
-  const normalizedItems = items.slice(0, maxItems).map((item, index) => ({
-    ...item,
-    subtitle: item.subtitle ?? "Ação operacional disponível para execução.",
-    action: item.action ?? (
-      <Button size="sm" variant="outline">
-        Executar
-      </Button>
-    ),
-    __key: `${item.title}-${index}`,
-  }));
-  while (showPlaceholders && normalizedItems.length < minItems) {
-    const idx = normalizedItems.length + 1;
-    normalizedItems.push({
-      title: `Ação complementar ${idx}`,
-      subtitle:
-        "Preencha este espaço com uma ação direta do fluxo operacional.",
-      action: (
-        <Button size="sm" variant="outline">
-          Configurar
-        </Button>
-      ),
-      __key: `placeholder-${idx}`,
-    });
-  }
-
-  return (
-    <div
-      className={cn(
-        compact ? "min-h-0 space-y-2" : "min-h-[220px] space-y-2.5",
-        className
-      )}
-    >
-      {normalizedItems.map(item => (
-        <div
-          key={item.__key}
-          className={cn(
-            "rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)]/70",
-            compact ? "px-3 py-2.5" : "px-3.5 py-3"
-          )}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium leading-5 text-[var(--text-primary)]">
-                {item.title}
-              </p>
-              {item.subtitle ? (
-                <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]">
-                  {item.subtitle}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-2 self-center">
-              {item.right ? <div className="shrink-0">{item.right}</div> : null}
-              <div className="shrink-0">{item.action}</div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function AppAlertList({
   alerts,
 }: {
@@ -1240,7 +1158,6 @@ export const AppAttentionBlock = AppSectionBlock;
 export const AppNextBestActionBlock = AppSectionBlock;
 export const AppOperationalToolbar = AppFiltersBar;
 export const AppActionBar = AppFiltersBar;
-export const AppActionRail = AppListBlock;
 export const AppContextWorkspace = AppSectionBlock;
 export const AppOperationalEmptyState = AppPageEmptyState;
 export const AppOperationalLoadingState = AppPageLoadingState;

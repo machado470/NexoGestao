@@ -622,7 +622,7 @@ export default function CreateServiceOrderModal({
 
           {hasAmount ? (
             <p className="text-xs text-[var(--modal-section-muted)]">
-              Se o vencimento ficar vazio, o backend pode definir um padrão
+              Se o vencimento ficar vazio, o sistema pode definir um padrão
               automático.
             </p>
           ) : null}

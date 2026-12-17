@@ -2063,7 +2063,7 @@ Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/fron
 - Sem migração, e sem mudança em Luma, Stripe, planos, enforcement, Railway ou produção.
 - Implementado não significa integrado nem aprovado: faltam a revisão do William e o QA autenticado na homologação (§16.7).
 
-### 16.12. Registro de execução — Lote 4 (16/12/2026; em revisão na PR #1420)
+### 16.12. Registro de execução — Lote 4 (16/12/2026; integrado na PR #1420, `cb1e300`)
 
 Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, Onboarding e telas de entrada, em uma única PR. Detalhes, imagens e checklist: [docs/frontend-evolucao-lote-4](../frontend-evolucao-lote-4/README.md).
 
@@ -2071,4 +2071,13 @@ Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, O
 - **Entregue em código:** comparação de vendas por períodos equivalentes; guia de papéis e acessos; antes e depois na Auditoria; Cockpit por falhas e atrasos; índice de Configurações com busca; módulos, uso e limites em Planos; onboarding por etapa; entrada com a mesma identidade.
 - **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags e regras de permissão. Sem mudança de API, banco ou infraestrutura.
 - **Pendente:** aprovação visual, QA autenticado do §16.7 e as decisões listadas no documento do lote.
-- **Próximo:** Lote 5 (auditoria, estabilização, segurança, restauração de backup, ensaio de migrações e preparo da promoção). Proposto, não iniciado; depende de autorização.
+- **Próximo:** Lote 5 (§16.13).
+
+### 16.13. Registro de execução — Lote 5 (16/12/2026; em revisão, PR única)
+
+Auditoria por página, achados e correções em [docs/frontend-evolucao-lote-5](../frontend-evolucao-lote-5/README.md). Diferenças, checklist, volta e recomendação em [PRODUCAO_GO_NO_GO.md](../frontend-evolucao-lote-5/PRODUCAO_GO_NO_GO.md).
+
+- **Auditado:** 52 telas em celular, tablet e computador, claro e escuro, e 24 janelas, com dados fictícios. A validação autenticada continua pendente.
+- **Corrigido:** códigos de senha e convite fora dos logs; pagamento manual digitado em reais; selo de situação fiel; botão Fechar das janelas; formulários que perdiam o digitado; recuperação após publicação; cabeçalhos de proteção, compressão e cache do site; cabeçalho e margem únicos.
+- **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags, permissões e banco.
+- **Produção:** recomendação **NO-GO** até haver restauração provada, ensaio das 6 migrações em cópia real, QA por papel, e-mail, alertas e aprovação de um commit.

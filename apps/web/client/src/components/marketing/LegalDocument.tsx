@@ -66,7 +66,7 @@ export function LegalDocument({
         <p className="mt-4 max-w-3xl text-base text-slate-600 dark:text-zinc-300 md:text-lg">{description}</p>
         <p className="mt-3 text-xs text-slate-500 dark:text-zinc-400">Última atualização: {updatedAt}.</p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-4"><Link href={related.href} className="text-sm text-orange-300 underline-offset-4 hover:underline">{related.label} →</Link><button type="button" onClick={()=>window.print()} className="webv2-legal-print rounded-lg border border-zinc-700 px-4 py-2 text-sm">Imprimir documento</button></div>
+        <div className="mt-6 flex flex-wrap items-center gap-4"><Link href={related.href} className="inline-flex min-h-8 items-center text-sm text-orange-300 underline-offset-4 hover:underline">{related.label} →</Link><button type="button" onClick={()=>window.print()} className="webv2-legal-print rounded-lg border border-zinc-700 px-4 py-2 text-sm">Imprimir documento</button></div>
         <div className="mt-10 grid gap-8 lg:grid-cols-[15rem_1fr] webv2-legal-grid">
           <nav aria-label="Índice do documento" className="webv2-legal-nav lg:sticky lg:top-28 lg:self-start">
             <p className="text-xs font-semibold tracking-[0.12em] text-slate-500 dark:text-zinc-400">NESTA PÁGINA</p>

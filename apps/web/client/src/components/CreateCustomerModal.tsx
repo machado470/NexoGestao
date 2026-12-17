@@ -240,7 +240,7 @@ export default function CreateCustomerModal({
     <ModalFlowShell
       open={open}
       onOpenChange={nextOpen => (nextOpen ? onOpenChange(nextOpen) : close())}
-      title="Novo Cliente"
+      title="Novo cliente"
       returnFocusRef={returnFocusRef}
       returnFocusFallback={returnFocusFallback}
       description={`${name.trim() || "Cliente em cadastro"} · ${phone.trim() || "Sem telefone"}`}
@@ -388,10 +388,10 @@ export default function CreateCustomerModal({
                   <div className="space-y-2">
                     <Label htmlFor="customer-phone">Telefone / WhatsApp *</Label>
                     <Input id="customer-phone" type="tel" inputMode="tel" className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Ex: +5547999999999" />
-                    <p className="text-xs text-[var(--modal-section-muted)]">Pode mandar com +55 ou só números. O backend normaliza.</p>
+                    <p className="text-xs text-[var(--modal-section-muted)]">Com DDD. Pode digitar só os números.</p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="customer-email">Email</Label>
+                    <Label htmlFor="customer-email">E-mail</Label>
                     <Input id="customer-email" className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" value={email} onChange={e => setEmail(e.target.value)} placeholder="cliente@demo.com" type="email" />
                   </div>
                 </AccordionContent>

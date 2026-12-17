@@ -90,7 +90,7 @@ function getStatNumber(stats: Record<string, unknown>, keys: string[]) {
 export function DlqSummaryCards({ statsPayload }: { statsPayload: unknown }) {
   const stats = asRecord(statsPayload);
   const failedCount = getStatNumber(stats, ["failedCount", "failed", "totalFailed", "count"]);
-  const oldestFailed = stats.oldestFailedAt ?? stats.oldestFailedAgeSeconds ?? stats.oldestFailedAge ?? null;
+  const oldestFailed = stats.oldestFailedAt ?? asRecord(stats.oldestFailedEvent).createdAt ?? stats.oldestFailedAgeSeconds ?? stats.oldestFailedAge ?? null;
   const byProvider = toArrayMetric(stats.failedByProvider ?? stats.byProvider);
   const byOrg = toArrayMetric(stats.failedByOrg ?? stats.byOrg ?? stats.failedByOrganization);
   const attempts = asRecord(stats.retryAttempts ?? stats.retryAttemptsSummary ?? stats.attempts);
@@ -108,7 +108,7 @@ export function DlqSummaryCards({ statsPayload }: { statsPayload: unknown }) {
       <AppStatCard
         icon={<Clock3 className="h-5 w-5" />}
         label="Falha mais antiga"
-        value={formatOldestFailedAge(oldestFailed as string | number | null)}
+        value={oldestFailed === null && failedCount > 0 ? "Não informada" : formatOldestFailedAge(oldestFailed as string | number | null)}
         helper="Tempo desde a primeira falha ainda pendente."
       />
       <AppStatCard

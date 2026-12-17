@@ -151,14 +151,12 @@ function RenderAuditMarker({ label }: { label: string }) {
 
 function FullScreenLoader() {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong flex w-full max-w-md items-center gap-3 p-6">
-        <Loader className="h-5 w-5 animate-spin text-orange-500" />
-        <p className="text-sm text-[var(--text-secondary)] dark:text-[var(--text-secondary)]">
-          Carregando ambiente...
-        </p>
+    <AppStartupFrame>
+      <div role="status" className="mx-auto flex w-fit items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-5 py-4">
+        <Loader aria-hidden="true" className="h-5 w-5 animate-spin text-orange-500" />
+        <p className="text-sm text-[var(--text-primary)]">Carregando...</p>
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -185,12 +183,12 @@ function FullScreenMessage({
   onAction?: () => void;
 }) {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong w-full max-w-md p-6">
-        <h1 className="text-xl font-semibold text-zinc-950 dark:text-white">
+    <AppStartupFrame>
+      <div className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6">
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">
           {title}
         </h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)] dark:text-[var(--text-muted)]">
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">
           {description}
         </p>
 
@@ -198,13 +196,13 @@ function FullScreenMessage({
           <button
             type="button"
             onClick={onAction}
-            className="mt-4 inline-flex rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-orange-600"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-orange-400"
           >
             {actionLabel}
           </button>
         ) : null}
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -442,9 +440,9 @@ function ConnectedAuthRoute({ component: Component }: { component: ComponentType
     }
   }, [authState, isAuthenticated, location, navigate, redirectParam, redirectTo]);
 
-  if (authState === "validating") return <Component />;
-
-  if (isAuthenticated) {
+  // A mesma árvore antes e depois de verificar a sessão: trocar o elemento de fora remontava o
+  // formulário e apagava o que a pessoa já tinha digitado.
+  if (authState !== "validating" && isAuthenticated) {
     return (
       <RedirectingScreen message="Sua sessão já está ativa. Redirecionando para a área interna." />
     );
@@ -1095,8 +1093,8 @@ function RootRoute() {
     <>
       <RenderAuditMarker label="ROOT BRANCH: unknown_state_fallback" />
       <FullScreenMessage
-        title="Fallback RootRoute"
-        description="Estado inesperado de roteamento detectado. Atualize a página para continuar."
+        title="Não foi possível abrir a página"
+        description="Recarregue para continuar."
         actionLabel="Recarregar aplicação"
         onAction={() => {
           if (typeof window === "undefined") return;
