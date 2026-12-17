@@ -1,5 +1,7 @@
 # Promoção para produção
 
+> Sequência e matriz atualizadas no [roteiro do Lote 7](../frontend-evolucao-lote-7/ROTEIRO.md).
+
 Nada aqui foi executado em produção.
 
 ## Commit candidato
