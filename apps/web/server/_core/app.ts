@@ -47,8 +47,9 @@ export function createBffApp(): Express {
   app.use(clientIpObservationMiddleware());
   // C7.2d: client-supplied x-nexo-* headers never enter the BFF (outgoing calls drop them too).
   app.use(stripClientInternalHeaders);
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // O maior corpo legítimo é a foto do catálogo: 5 MB, cerca de 6,7 MB em base64.
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ limit: "100kb", extended: true }));
 
   registerOAuthRoutes(app);
   registerConsentRoutes(app);

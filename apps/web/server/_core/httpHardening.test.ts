@@ -56,6 +56,7 @@ describe("arquivos do site", () => {
     expect(response.headers.get("cache-control")).toContain("immutable");
     expect(response.headers.get("vary")).toContain("Accept-Encoding");
     expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("strict-transport-security")).toBe("max-age=2592000");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(Number(response.headers.get("content-length"))).toBeLessThan(script.length);
