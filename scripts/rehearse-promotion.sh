@@ -223,7 +223,7 @@ web_probe gravar "$admin" >/dev/null
 # recuam no tempo, como se a publicação tivesse ocorrido horas antes.
 sql ensaio -c "UPDATE \"TimelineEvent\" SET \"createdAt\"=\"createdAt\"-interval '4 hours' WHERE action='EXECUTION_EVENT' AND metadata->>'timestamp' LIKE '____-__-__T%'" >/dev/null
 real_before=$(sql ensaio -c "select count(*) from \"TimelineEvent\" where action='EXECUTION_EVENT' and metadata->>'timestamp' like '____-__-__T%'")
-sql ensaio -c 'VACUUM ANALYZE "TimelineEvent"; CHECKPOINT' >/dev/null
+sql ensaio -c 'VACUUM ANALYZE "TimelineEvent"' -c CHECKPOINT >/dev/null
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup" bash scripts/db/backup-and-prove.sh --rehearse-cleanup > "$work/prove.log" || { tail -20 "$work/prove.log" >&2; exit 1; }
 grep -E '^\| (Backup|Restauração|Integridade|Limpeza|Banco)' "$work/prove.log" | sed 's/^| /| Prova de backup: /' | tee -a "$report"
 backup_sha="$(cut -d' ' -f1 "$work"/backup/*.sha256)"
