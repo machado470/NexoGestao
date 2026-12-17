@@ -79,7 +79,19 @@ Também foram auditadas 24 janelas de criação, edição e confirmação, a 390
 
 ## Testes
 
-Suíte local: 165 arquivos, 1133 testes passaram e 37 falharam. São as mesmas 37 da `main`, por pacotes que não existem neste ambiente. A validação completa é a CI do GitHub, registrada na PR.
+Suíte local: 165 arquivos, 1133 testes passaram e 37 falharam. São as mesmas 37 da `main`, por pacotes que não existem neste ambiente. A validação completa é a CI do GitHub.
+
+CI da PR #1421 no commit `ba53e7f`, com todos os gates verdes: Web com 2273 testes; API com 2537, mais 312 que a própria suíte pula; isolamento entre empresas com 346, mais 33 pulados. A primeira rodada falhou por um teste novo com expectativa errada, também apontado pelo Codex. Corrigido; a segunda revisão não trouxe apontamento.
+
+## Tamanho do site
+
+| Arquivo | `main` | Esta PR |
+|---|---|---|
+| Código inicial (`index.js`) | 354 kB (85 kB com gzip) | 283 kB (70 kB com gzip) |
+| Bibliotecas (`vendor-misc`) | 535 kB (174 kB) | igual |
+| Estilos | 393 kB (60 kB) | 394 kB (61 kB) |
+
+Antes, o servidor do site não comprimia os arquivos por conta própria. Os tempos de carregamento reais não foram medidos. Reduzir `vendor-misc` fica como dívida.
 
 Novos: `lib/lote5.test.ts` e `server/_core/httpHardening.test.ts`.
 
