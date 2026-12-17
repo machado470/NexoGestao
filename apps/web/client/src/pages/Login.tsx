@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Loader2, LockKeyhole, Mail } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/PasswordInput";
 import { trpc } from "@/lib/trpc";
 import { GoogleOAuthButton } from "@/components/GoogleOAuthButton";
 import { AuthMarketingShell } from "@/components/AuthMarketingShell";
@@ -227,28 +228,28 @@ function LoginForm() {
   return (
     <AuthMarketingShell
       badge="Entrar"
-      title="Acessar plataforma"
-      description="Use suas credenciais para entrar no ambiente da sua empresa."
+      title="Entre na sua conta"
+      description="Continue a operação da sua empresa de onde parou."
       asideTitle="Entre no ambiente onde a operação deixa de viver no improviso"
       asideDescription="Clientes, agenda, ordens, financeiro e visão operacional em um fluxo claro e consistente."
       asideItems={[
-        "Sessão protegida por autenticação da plataforma.",
-        "Acesso rápido ao dashboard ou onboarding.",
-        "Fluxo estável mesmo quando não há sessão ativa.",
+        "Cada pessoa entra com o próprio acesso e papel.",
+        "Você volta para a página que tentou abrir.",
+        "Sessão expirada? Entre de novo sem perder os registros.",
       ]}
-      bottomPanelTitle="Fluxo recomendado"
+      bottomPanelTitle="Como funciona"
       bottomPanelSteps={[
         {
           label: "01",
           value: "Entrar",
-          description: "Acesse com email e senha.",
+          description: "E-mail e senha.",
         },
         {
           label: "02",
-          value: "Validar sessão",
-          description: "Carregamos seu contexto.",
+          value: "Conferir",
+          description: "Empresa e permissões.",
         },
-        { label: "03", value: "Operar", description: "Siga para dashboard." },
+        { label: "03", value: "Operar", description: "Seu painel abre." },
       ]}
       backTo="/"
       backLabel="Voltar para a página inicial"
@@ -274,7 +275,7 @@ function LoginForm() {
         ) : null}
 
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">E-mail</Label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <Input
@@ -298,25 +299,14 @@ function LoginForm() {
 
         <div className="space-y-2">
           <Label htmlFor="password">Senha</Label>
-          <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              ref={passwordInputRef}
+          <PasswordInput ref={passwordInputRef}
               id="password"
-              type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               aria-invalid={invalidField === "password" || undefined}
               aria-describedby={invalidField === "password" ? "login-error" : undefined}
               autoComplete="current-password"
-              placeholder="Sua senha"
-              className="pl-9"
-            />
-          </div>
-          <p className="text-xs text-slate-500 dark:text-zinc-400">
-            Use o acesso corporativo da sua empresa para manter o histórico
-            operacional centralizado.
-          </p>
+              placeholder="Sua senha" />
         </div>
 
         {errorText ? (

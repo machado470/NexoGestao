@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { can, type Permission } from "@/lib/rbac";
 import { presentationLabel } from "@/lib/presentation-labels";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { ArrowRight, Clock3, FileCheck2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,15 @@ import { setBootPhase } from "@/lib/bootPhase";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
+import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { AccessGuide } from "@/components/governance/AccessGuide";
 
+type GovernanceArea = "radar" | "access" | "history";
+const governanceAreas: readonly { key: GovernanceArea; label: string }[] = [
+  { key: "radar", label: "Radar" },
+  { key: "access", label: "Acessos" },
+  { key: "history", label: "Histórico" },
+];
 const STATE_LABELS = {
   NORMAL: "Operação normal",
   WARNING: "Operação em atenção",
@@ -62,6 +70,12 @@ export default function GovernancePage() {
   setBootPhase("PAGE:Governança");
   useRenderWatchdog("GovernancePage");
   const [, navigate] = useLocation();
+  const requestedArea = new URLSearchParams(useSearch()).get("area");
+  const [area, setArea] = useState<GovernanceArea>(requestedArea === "access" || requestedArea === "history" ? requestedArea : "radar");
+  const areaIds = useSegmentedTabsIds("governance");
+  const areaProps = (key: GovernanceArea) => premiumSkin
+    ? { role: "tabpanel", id: areaIds.panelId(key), "aria-labelledby": areaIds.tabId(key), className: cn("grid min-w-0 gap-4", area !== key && "hidden") }
+    : { className: "contents" };
   const [showAllSignals, setShowAllSignals] = useState(false);
   const { role, isAuthenticated } = useAuth();
 
@@ -108,6 +122,14 @@ export default function GovernancePage() {
   const nextAction = nextActionQuery.data;
   const destination = nextAction?.routeHint.split("?")[0];
   const canOpenNextAction = Boolean(role && destination && (destination === "/whatsapp" || (routePermissions[destination] && can(role, routePermissions[destination]))));
+  const severities = (signalsQuery.data?.signals ?? []).reduce<{ code: string; label: string; count: number }[]>((list, signal) => {
+    const known = list.find(item => item.code === signal.severity);
+    if (known) known.count += 1;
+    else list.push({ code: signal.severity, label: presentationLabel(signal.severity), count: 1 });
+    return list;
+  }, []);
+  const [chosenSeverity, setSeverity] = useState("");
+  const severity = severities.some(item => item.code === chosenSeverity) ? chosenSeverity : "";
   const staleEvaluation = signalsQuery.data?.signals.some(signal => signal.reason === "GOVERNANCE_RUN_STALE") ?? false;
 
   return (
@@ -162,6 +184,8 @@ export default function GovernancePage() {
         </AppAlert>
       ) : null}
 
+      {premiumSkin ? <SegmentedTabs tabs={governanceAreas} value={area} onChange={setArea} label="Áreas da governança" ids={areaIds} /> : null}
+      <div {...areaProps("radar")}>
       <AppSectionBlock
         className={cn("governance-state", premiumSkin && "md:space-y-4")}
         title="Situação atual"
@@ -359,13 +383,21 @@ export default function GovernancePage() {
             description="A fonte respondeu sem sinais operacionais ativos."
           />
         ) : (
+          <>
+          {premiumSkin && severities.length > 1 ? (
+            <div role="group" aria-label="Filtrar por gravidade" className="mb-3 flex flex-wrap gap-2">
+              {[{ code: "", label: "Todos", count: signalsQuery.data?.signals.length ?? 0 }, ...severities].map(item => (
+                <button key={item.code || "all"} type="button" aria-pressed={severity === item.code} onClick={() => setSeverity(item.code)} className="min-h-11 rounded-xl border border-[var(--border-subtle)] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] aria-pressed:border-[var(--accent-primary)] aria-pressed:bg-[var(--accent-soft)]">{item.label} <span className="tabular-nums text-[var(--text-secondary)]">{item.count}</span></button>
+              ))}
+            </div>
+          ) : null}
           <ol
             className={cn("divide-y divide-[var(--border-subtle)]", premiumSkin && "md:space-y-3 md:divide-y-0")}
             id="governance-signals"
             aria-label="Sinais operacionais oficiais"
           >
             {signalsQuery.data?.signals.map((signal, index) => (
-              <li key={signal.id} className={cn("min-w-0 py-4 first:pt-0 last:pb-0", index > 2 && !showAllSignals && "hidden md:block", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 md:first:pt-4 md:last:pb-4")}>
+              <li key={signal.id} className={cn("min-w-0 py-4 first:pt-0 last:pb-0", severity && signal.severity !== severity ? "hidden" : !severity && index > 2 && !showAllSignals && "hidden md:block", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 md:first:pt-4 md:last:pb-4")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <AppStatusBadge label={presentationLabel(signal.severity)} />
                   <span className="text-xs text-[var(--text-muted)]">
@@ -401,10 +433,14 @@ export default function GovernancePage() {
               </li>
             ))}
           </ol>
+          </>
         )}
-        {(signalsQuery.data?.signals.length ?? 0) > 3 ? <button type="button" className="mt-3 min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] md:hidden" aria-expanded={showAllSignals} aria-controls="governance-signals" onClick={() => setShowAllSignals(value => !value)}>{showAllSignals ? "Mostrar menos sinais" : "Ver todos os sinais"}</button> : null}
+        {!severity && (signalsQuery.data?.signals.length ?? 0) > 3 ? <button type="button" className="mt-3 min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] md:hidden" aria-expanded={showAllSignals} aria-controls="governance-signals" onClick={() => setShowAllSignals(value => !value)}>{showAllSignals ? "Mostrar menos sinais" : "Ver todos os sinais"}</button> : null}
       </AppSectionBlock>
 
+      </div>
+      {premiumSkin ? <div {...areaProps("access")}>{area === "access" ? <AccessGuide viewerRole={role} /> : null}</div> : null}
+      <div {...areaProps("history")}>
       <ResponsiveDetails title="Histórico de avaliações" controls>
       <AppSectionBlock
         title="Histórico de execuções"
@@ -475,6 +511,7 @@ export default function GovernancePage() {
           dados são omitidos; a interface não os reconstrói.
         </AppAlertDescription>
       </AppAlert>
+      </div>
     </AppPageShell>
   );
 }

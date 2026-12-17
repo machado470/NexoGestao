@@ -36,6 +36,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
+import { ModuleShelf } from "@/components/billing/ModuleShelf";
 
 type SubscriptionStatus =
   | "ACTIVE"
@@ -339,7 +340,7 @@ export default function BillingPage() {
                   <p className="break-words text-xs text-[var(--text-secondary)]">Catálogo: {moduleRights.catalogVersion} · Política: {moduleRights.policy.key}</p>
                   <p className="text-sm text-[var(--text-secondary)]">Esta consulta não altera direitos, permissões nem regras de aplicação.</p>
                 </AppSectionCard>
-                {moduleRights.modules.length ? (
+                {premiumSkin && moduleRights.modules.length ? <ModuleShelf modules={moduleRights.modules} highlight={requestedModule} /> : moduleRights.modules.length ? (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {moduleRights.modules.map(module => (
                       <AppSectionCard key={module.id} className="min-w-0 space-y-2 p-4">
@@ -384,7 +385,7 @@ export default function BillingPage() {
                     {remaining !== null && limit !== null && used !== null ? (
                       <>
                         {limit > 0 ? (
-                          <meter
+                          premiumSkin ? <progress aria-label={`Uso do limite de ${USAGE_LABELS[key]}`} max={limit} value={Math.min(used, limit)} data-near={used / limit >= 0.8 || undefined} className="nexo-progress mt-2 data-[near]:accent-[var(--warning)]" /> : <meter
                             aria-label={`Uso do limite de ${USAGE_LABELS[key]}`}
                             min={0}
                             max={limit}
@@ -393,7 +394,7 @@ export default function BillingPage() {
                           />
                         ) : null}
                         <span className="mt-1 block text-sm font-normal text-[var(--text-secondary)]">
-                          {used > limit ? "Limite ultrapassado" : remaining === 0 ? "Limite atingido" : `${remaining.toLocaleString("pt-BR")} restantes`}
+                          {used > limit ? "Limite ultrapassado" : remaining === 0 ? "Limite atingido" : premiumSkin && used / limit >= 0.8 ? `Perto do limite · ${remaining.toLocaleString("pt-BR")} restantes` : `${remaining.toLocaleString("pt-BR")} restantes`}
                         </span>
                       </>
                     ) : null}

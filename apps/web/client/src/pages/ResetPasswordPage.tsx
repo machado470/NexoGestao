@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { Loader2, LockKeyhole } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput, PasswordChecklist } from "@/components/PasswordInput";
 import { AuthMarketingShell } from "@/components/AuthMarketingShell";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
@@ -66,7 +67,7 @@ export default function ResetPasswordPage() {
     setLocalError(null);
 
     if (!token)
-      return setLocalError("Token de redefinição ausente ou inválido.");
+      return setLocalError("Este link está incompleto ou expirou. Solicite um novo em Esqueci minha senha.");
     if (!password) return setLocalError("Informe a nova senha.");
     if (password.length < 8)
       return setLocalError("A senha precisa ter ao menos 8 caracteres.");
@@ -84,13 +85,13 @@ export default function ResetPasswordPage() {
   return (
     <AuthMarketingShell
       badge="Nova senha"
-      title="Redefinir senha"
+      title="Crie uma nova senha"
       description="Defina sua nova senha para voltar ao acesso normal."
       asideTitle="Segurança e continuidade no mesmo fluxo"
-      asideDescription="Redefina sua senha com feedback claro e visual consistente com landing e autenticação."
+      asideDescription="Escolha uma senha nova e volte direto para a sua operação."
       asideItems={[
-        "Token validado antes de salvar a nova senha.",
-        "Mensagens objetivas para erro e sucesso.",
+        "O link é conferido antes de salvar a nova senha.",
+        "Nada muda na conta se o link não for válido.",
         "Retorno rápido para login após concluir.",
       ]}
       bottomPanelTitle="Fluxo de redefinição"
@@ -98,7 +99,7 @@ export default function ResetPasswordPage() {
         {
           label: "01",
           value: "Abrir link",
-          description: "Token de segurança.",
+          description: "Recebido por e-mail.",
         },
         {
           label: "02",
@@ -112,7 +113,7 @@ export default function ResetPasswordPage() {
     >
       {done ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
+          <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             Senha redefinida com sucesso.
           </div>
           <Button
@@ -126,36 +127,23 @@ export default function ResetPasswordPage() {
         <form onSubmit={submit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="password">Nova senha</Label>
-            <div className="relative">
-              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
-              <Input
-                id="password"
-                type="password"
+            <PasswordInput id="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 autoComplete="new-password"
-                placeholder="Mínimo de 8 caracteres"
-                className="pl-9"
-              />
-            </div>
+                placeholder="Mínimo de 8 caracteres" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmPassword">Confirmar nova senha</Label>
-            <div className="relative">
-              <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
-              <Input
-                id="confirmPassword"
-                type="password"
+            <PasswordInput id="confirmPassword"
                 value={confirmPassword}
                 onChange={e => setConfirmPassword(e.target.value)}
                 autoComplete="new-password"
-                placeholder="Repita a nova senha"
-                className="pl-9"
-              />
-            </div>
+                placeholder="Repita a nova senha" />
           </div>
+          <PasswordChecklist password={password} confirmation={confirmPassword} />
           {errorText ? (
-            <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+            <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               {errorText}
             </div>
           ) : null}

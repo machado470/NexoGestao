@@ -7,8 +7,8 @@ import { ConnectionsMap } from "@/components/ConnectionsMap";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { FormEvent, useEffect, useReducer, useState } from "react";
-import { Building2, RefreshCw, Settings2, Users, History, Network, Globe, Wallet, ChevronRight } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useReducer, useState } from "react";
+import { Building2, RefreshCw, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -38,6 +38,8 @@ import {
   settingsDraftReducer,
 } from "@/lib/settings-draft";
 import { isValidSettingsTimezone } from "@/lib/settings-validation";
+import { timezoneSuggestions } from "@/lib/settings-directory";
+import { AppearanceSettings, SettingsDirectory } from "@/components/settings/SettingsDirectory";
 
 type Currency = "BRL" | "USD" | "EUR";
 
@@ -99,6 +101,7 @@ export default function SettingsPage() {
     },
   });
 
+  const timezones = useMemo(timezoneSuggestions, []);
   const hasChanges = hasSettingsChanges(draft);
   const timezoneValid = isValidSettingsTimezone(timezone);
   const hasRequiredValues = name.trim() !== "" && timezoneValid;
@@ -224,43 +227,22 @@ export default function SettingsPage() {
 
       <AccountNavigation current="/settings" />
 
-      {premiumSkin && !teamSection && (
-        <section aria-label="Preferências salvas da organização" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className={cn("grid min-w-0 gap-4", premiumSkin ? "lg:grid-cols-[19rem_minmax(0,1fr)]" : "lg:grid-cols-[14rem_minmax(0,1fr)]")}>
+        {premiumSkin ? <SettingsDirectory current={teamSection ? "access" : "company"} saved={settings && !settingsQuery.isError ? [settings.name, settings.timezone, settings.currency].join(" · ") : null} /> : <nav aria-label="Configurações da empresa" className="flex flex-wrap gap-1 lg:flex-col">
           {[
-            { label: "Organização", value: settings?.name, Icon: Building2 },
-            { label: "Fuso horário", value: settings?.timezone, Icon: Globe },
-            { label: "Moeda operacional", value: settings?.currency, Icon: Wallet },
-          ].map(({ label, value, Icon }) => (
-            <article key={label} className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3.5">
-              <div className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Icon className="size-4" /></span><p className="min-w-0 text-xs text-[var(--text-secondary)]">{label}</p></div>
-              <strong className="mt-2 block break-words text-base font-semibold [overflow-wrap:anywhere]">{settingsQuery.isError ? "Indisponível" : settingsQuery.isFetching || settingsQuery.isLoading ? "Consultando…" : value ?? "Indisponível"}</strong>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">Preferência salva</p>
-            </article>
-          ))}
-        </section>
-      )}
-
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Configurações da empresa" className={premiumSkin ? "grid min-w-0 grid-cols-1 content-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-2 sm:grid-cols-2 lg:flex lg:flex-col lg:self-start" : "flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3"}>
-          {[
-            { href: "/settings", label: "Dados e preferências", active: !teamSection, Icon: Settings2 },
-            { href: "/settings/access", label: "Equipe e acessos", active: teamSection, Icon: Users },
-            { href: "/audit?action=ORGANIZATION_SETTINGS_UPDATED", label: "Histórico de alterações", active: false, Icon: History },
-          ].map(({ href, label, active, Icon }) => (
+            { href: "/settings", label: "Dados e preferências", active: !teamSection },
+            { href: "/settings/access", label: "Equipe e acessos", active: teamSection },
+            { href: "/audit?action=ORGANIZATION_SETTINGS_UPDATED", label: "Histórico de alterações", active: false },
+          ].map(({ href, label, active }) => (
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn(
               "inline-flex min-h-11 items-center rounded-md border-l-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
               active ? "border-primary bg-primary/10 text-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              premiumSkin && "min-w-0 gap-2 rounded-lg border-l-0 py-2",
-              premiumSkin && active && "bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]",
             )}>
-              {premiumSkin && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-              {premiumSkin ? <span className="min-w-0 flex-1 break-words">{label}</span> : label}
-              {premiumSkin && <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
+              {label}
             </Link>
           ))}
-          {showConnections ? <button type="button" className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { const target = document.getElementById("nexo-connections"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "start" }); }}><Network aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 flex-1 break-words">Conexões e integrações</span><ChevronRight aria-hidden="true" className="size-4 shrink-0" /></button> : null}
-        </nav>
-        <div className="min-w-0">
+        </nav>}
+        <div id="settings-company" tabIndex={-1} className={cn("min-w-0 outline-none", premiumSkin && "scroll-mt-24 space-y-4")}>
           {teamSection ? <OrganizationAccessSection /> : (
             <>
               <AppSectionBlock
@@ -342,6 +324,8 @@ export default function SettingsPage() {
                             updateMutation.reset();
                           }}
                           placeholder="America/Sao_Paulo"
+                          list="settings-timezone-options"
+                          autoComplete="off"
                           aria-invalid={!timezoneValid}
                           aria-describedby={
                             !timezoneValid ? "settings-timezone-error" : undefined
@@ -349,6 +333,9 @@ export default function SettingsPage() {
                           disabled={updateMutation.isPending}
                           required
                         />
+                        <datalist id="settings-timezone-options">
+                          {timezones.map(zone => <option key={zone} value={zone} />)}
+                        </datalist>
                         {!timezoneValid ? (
                           <p
                             id="settings-timezone-error"
@@ -438,6 +425,7 @@ export default function SettingsPage() {
                   </AppForm>
                 )}
               </AppSectionBlock>
+              {premiumSkin ? <AppearanceSettings /> : null}
               <p className="text-sm text-[var(--text-muted)] md:hidden" role="status">
                 {hasChanges
                   ? "Suas alterações ainda não foram salvas."

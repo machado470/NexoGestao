@@ -21,6 +21,8 @@ import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import type { AppRouter } from "../../../server/routers";
+import { CockpitBoard } from "@/components/cockpit/CockpitBoard";
+import { cockpitAttention } from "@/lib/cockpit-attention";
 import { OutboxHealthSection } from "./OutboxHealthSection";
 
 export type TenantFactStatus =
@@ -53,7 +55,16 @@ export default function OperationalCockpitPage() {
     refetchInterval: autoRefresh ? 30_000 : false,
   });
 
-  const refresh = () => tenantSummary.refetch();
+  // Mesma leitura da seção da fila, sem filtros: alimenta só o resumo do topo.
+  const outbox = trpc.operations.tenantOutbox.useQuery({ page: 1 }, {
+    enabled: premiumSkin,
+    refetchInterval: autoRefresh ? 30_000 : false,
+  });
+
+  const refresh = () => {
+    if (premiumSkin) void outbox.refetch();
+    return tenantSummary.refetch();
+  };
 
   return (
     <AppPageShell className="gap-4">
@@ -78,7 +89,7 @@ export default function OperationalCockpitPage() {
             aria-pressed={autoRefresh}
             onClick={() => setAutoRefresh(value => !value)}
           >
-            {autoRefresh ? "Auto-refresh ligado" : "Auto-refresh desligado"}
+            {autoRefresh ? "Atualização automática ligada" : "Atualização automática desligada"}
           </Button>
         }
       />
@@ -97,6 +108,32 @@ export default function OperationalCockpitPage() {
 
       {!tenantSummary.error && tenantSummary.data ? (
         <>
+          {premiumSkin ? (
+            <CockpitBoard
+              consulted={formatTimestamp(tenantSummary.data.generatedAt)}
+              attention={cockpitAttention(
+                {
+                  failedMessages: tenantSummary.data.facts[1].facts.failedMessages,
+                  failedDeliveries: tenantSummary.data.facts[2].facts.failedDeliveries,
+                  subscriptionStatus: tenantSummary.data.facts[3].facts.subscriptionStatus,
+                },
+                outbox.data ? { failed: outbox.data.totals.FAILED, stalled: outbox.data.stalled, delayed: outbox.data.delayed } : null
+              )}
+              missing={[
+                ...(outbox.isError ? ["fila de eventos"] : []),
+                ...(tenantSummary.data.facts[1].facts.failedMessages === null ? ["falhas do WhatsApp"] : []),
+                ...(tenantSummary.data.facts[2].facts.failedDeliveries === null ? ["entregas de webhooks"] : []),
+              ]}
+              volumes={[
+                { key: "customers", label: "Clientes", value: formatNullable(tenantSummary.data.facts[0].facts.customersVolume), route: "/customers" },
+                { key: "appointments", label: "Agendamentos", value: formatNullable(tenantSummary.data.facts[0].facts.appointmentsVolume), route: "/appointments" },
+                { key: "orders", label: "Ordens de serviço", value: formatNullable(tenantSummary.data.facts[0].facts.serviceOrdersVolume), route: "/service-orders" },
+                { key: "charges", label: "Cobranças", value: formatNullable(tenantSummary.data.facts[0].facts.chargesVolume), route: "/finances" },
+                { key: "payments", label: "Pagamentos", value: formatNullable(tenantSummary.data.facts[0].facts.paymentsVolume), route: "/financial-ledger" },
+              ]}
+            />
+          ) : null}
+
           <AppAlert role="status">
             <AppAlertTitle>Dados da organização</AppAlertTitle>
             <AppAlertDescription>
@@ -106,7 +143,7 @@ export default function OperationalCockpitPage() {
           </AppAlert>
 
           <div className={cn("grid grid-cols-1 gap-4", premiumSkin ? "2xl:grid-cols-2 2xl:items-start" : "xl:grid-cols-2")}>
-            <ResourcesSection fact={tenantSummary.data.facts[0]} />
+            {premiumSkin ? null : <ResourcesSection fact={tenantSummary.data.facts[0]} />}
             <WhatsAppSection fact={tenantSummary.data.facts[1]} />
             <WebhooksSection fact={tenantSummary.data.facts[2]} />
             <BillingSection fact={tenantSummary.data.facts[3]} />
@@ -115,7 +152,7 @@ export default function OperationalCockpitPage() {
         </>
       ) : null}
 
-      <OutboxHealthSection />
+      <div id="cockpit-outbox" className="min-w-0 scroll-mt-20"><OutboxHealthSection /></div>
     </AppPageShell>
   );
 }
