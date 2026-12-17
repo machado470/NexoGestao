@@ -33,18 +33,21 @@ describe("arquivos do site", () => {
   app.use(hashedAssets(dist));
   app.use(express.static(dist));
   const server = createServer(app);
+  const outside = `${dist}-privado.txt`;
   let base = "";
 
   beforeAll(async () => {
     fs.mkdirSync(path.join(dist, "assets"));
     fs.writeFileSync(path.join(dist, "assets", "app-abc.js"), script);
     fs.writeFileSync(path.join(dist, "segredo.js"), "fora de assets");
+    fs.writeFileSync(outside, "conteúdo privado");
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   afterAll(async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));
     fs.rmSync(dist, { recursive: true, force: true });
+    fs.rmSync(outside, { force: true });
   });
 
   it("saem comprimidos, com cache longo e com cabeçalhos de segurança", async () => {
@@ -63,9 +66,14 @@ describe("arquivos do site", () => {
     expect(response.headers.get("content-encoding")).toBeNull();
     expect(await response.text()).toBe(script);
   });
-  it("não alcançam nada fora de /assets", async () => {
+  it("o cache longo não alcança arquivos fora de /assets", async () => {
     const response = await fetch(`${base}/assets/..%2fsegredo.js`, { headers: { "accept-encoding": "gzip" } });
     expect(response.headers.get("cache-control") ?? "").not.toContain("immutable");
-    expect(response.status).toBe(404);
+    expect(response.headers.get("content-encoding")).toBeNull();
+  });
+  it("nada fora da pasta publicada é servido", async () => {
+    const response = await fetch(`${base}/assets/..%2f..%2f${path.basename(outside)}`);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(await response.text()).not.toContain("conteúdo privado");
   });
 });

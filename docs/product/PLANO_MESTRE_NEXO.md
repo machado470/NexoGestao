@@ -2073,7 +2073,7 @@ Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, O
 - **Pendente:** aprovação visual, QA autenticado do §16.7 e as decisões listadas no documento do lote.
 - **Próximo:** Lote 5 (§16.13).
 
-### 16.13. Registro de execução — Lote 5 (16/12/2026; em revisão, PR única)
+### 16.13. Registro de execução — Lote 5 (16/12/2026; em revisão na PR #1421)
 
 Auditoria por página, achados e correções em [docs/frontend-evolucao-lote-5](../frontend-evolucao-lote-5/README.md). Diferenças, checklist, volta e recomendação em [PRODUCAO_GO_NO_GO.md](../frontend-evolucao-lote-5/PRODUCAO_GO_NO_GO.md).
 
