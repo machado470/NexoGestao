@@ -3,17 +3,24 @@
 # A origem só é lida: uma transação somente leitura, com o mesmo retrato para o backup e a conferência.
 #
 #   read -rs SOURCE_DATABASE_URL; export SOURCE_DATABASE_URL     (não cola a senha no histórico)
-#   OUT_DIR=/disco/cifrado/nexo bash scripts/db/backup-and-prove.sh [--rehearse-cleanup]
+#   OUT_DIR=/disco/cifrado/nexo bash scripts/db/backup-and-prove.sh [--rehearse-migrations] [--rehearse-cleanup]
 #
 # No banco restaurado também roda a auditoria de pagamentos e o relatório da limpeza. Com
+# --rehearse-migrations, aplica ali as migrações pendentes deste repositório e confere os dados; com
 # --rehearse-cleanup, executa a limpeza e a recuperação de espaço ALI, nunca na origem.
 # Ficam em OUT_DIR: o backup (contém dados reais: guarde cifrado e apague no prazo), o hash e os relatórios.
 set -euo pipefail
 umask 077
 : "${SOURCE_DATABASE_URL:?informe SOURCE_DATABASE_URL no ambiente}"
 : "${OUT_DIR:?informe OUT_DIR, em disco cifrado}"
-rehearse=false
-[ "${1:-}" != --rehearse-cleanup ] || rehearse=true
+rehearse=false migrations=false
+for option in "$@"; do
+  case "$option" in
+    --rehearse-cleanup) rehearse=true ;;
+    --rehearse-migrations) migrations=true ;;
+    *) echo "opção desconhecida: $option" >&2; exit 2 ;;
+  esac
+done
 image="${POSTGRES_IMAGE:-postgres:18}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$here/.." && pwd)"
@@ -58,7 +65,7 @@ docker rm -f "$client" >/dev/null
 
 # Banco descartável, sem rede nenhuma: nada ali alcança a origem nem a internet.
 docker run -d --name "$proof" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=prova \
-  -v "$here:/scripts:ro" "$image" >/dev/null
+  -v "$here:/scripts:ro" -v "$repo/prisma/migrations:/migrations:ro" "$image" >/dev/null
 for _ in $(seq 60); do docker exec "$proof" pg_isready -h 127.0.0.1 -U postgres -d prova >/dev/null 2>&1 && break; sleep 1; done
 t=$(ms)
 docker exec -i "$proof" pg_restore -U postgres -d prova --no-owner --no-acl --exit-on-error < "$base.dump"
@@ -71,6 +78,24 @@ row 'Migrações no backup' "$(q -Atqc 'select count(*) from "_prisma_migrations
 q -f /scripts/audits/manual-payments-consistency.sql > "$base.financeiro.txt"
 cleanup_sh() { docker exec -e DATABASE_URL='postgresql://postgres@127.0.0.1:5432/prova' "$proof" bash /scripts/db/timeline-cleanup.sh "$@"; }
 cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
+
+if $migrations; then
+  # As mesmas migrações que a publicação da API aplicará, na mesma ordem, cada uma em uma transação.
+  q -qc 'DROP TABLE IF EXISTS rehearsal_columns'
+  q -qc "CREATE TABLE rehearsal_columns AS SELECT table_name::text, column_name::text FROM information_schema.columns WHERE table_schema = 'public'"
+  q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.antes-migracao.txt"
+  q -Atqc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL' | LC_ALL=C sort > "$base.aplicadas.txt"
+  applied=0; started=$(ms)
+  while IFS= read -r name; do
+    t=$(ms)
+    q -q -1 -c "SET lock_timeout = '10s'" -f "/migrations/$name/migration.sql" < /dev/null
+    applied=$((applied + 1)); row "Migração $name" "$(( $(ms)-t )) ms"
+  done < <(cd "$repo/prisma/migrations" && ls -d [0-9]*/ | tr -d / | LC_ALL=C sort | LC_ALL=C comm -23 - "$base.aplicadas.txt")
+  q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.depois-migracao.txt"
+  cmp "$base.antes-migracao.txt" "$base.depois-migracao.txt" || { echo 'As migrações ALTERARAM dados existentes na cópia' >&2; exit 1; }
+  q -qc 'DROP TABLE rehearsal_columns'
+  row 'Migrações na cópia' "$applied aplicadas em $(( $(ms)-started )) ms; dados anteriores iguais"
+fi
 
 if $rehearse; then
   # Só na cópia: afasta os últimos minutos, para o bloqueio de "executor antigo no ar" não disparar aqui.

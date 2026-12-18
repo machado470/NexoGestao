@@ -180,10 +180,16 @@ before=$(count_blocked); sleep 40; contained=$(( $(count_blocked)-before ))
 [ "$contained" = 0 ] || { echo "A contenção não parou o crescimento: $contained" >&2; exit 1; }
 probe conferir "$(cat "$work/state.json")" >/dev/null
 row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos em 40 s; aplicação funcionando'
+# O mesmo backup que o William roda na produção, antes da publicação: prova, migrações e limpeza na cópia.
+SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup-partida" bash scripts/db/backup-and-prove.sh --rehearse-migrations --rehearse-cleanup > "$work/prove-partida.log" 2>&1 || { tail -20 "$work/prove-partida.log" >&2; exit 1; }
+grep -E '^\| (Integridade|Migra|Limpeza|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
+grep -q '^| Migrações na cópia | 6 aplicadas' "$work/prove-partida.log"
 start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
-fingerprint_migrations() { fingerprint ensaio | grep -vE '^(TimelineEvent|TenantRateLimitBucket|IdempotencyRecord|UsageMetric|OperationalOutboxEvent)\|'; }
+# Com o aplicativo no ar, rotinas próprias mudam estas tabelas (Person recebe o estado operacional a cada
+# 10 min). A comparação delas foi feita acima, na cópia do backup, sem aplicativo nenhum.
+fingerprint_migrations() { fingerprint ensaio | grep -vE '^(Person|Notification|NotificationRecipient|GovernanceRun|TimelineEvent|TenantRateLimitBucket|IdempotencyRecord|UsageMetric|OperationalOutboxEvent)\|'; }
 fingerprint_migrations > "$work/pre-migration.txt"
 ( while [ ! -f "$work/stop" ]; do
     docker exec "$api" curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://localhost:3000/v1/health/readiness; sleep 0.2
