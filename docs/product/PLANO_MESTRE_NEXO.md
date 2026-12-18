@@ -2092,7 +2092,7 @@ Preparação operacional para produção: [relatório](../frontend-evolucao-lote
 - **Ensaio:** ida, migrações e volta em PostgreSQL 18 com dados sintéticos, repetível pelo workflow `Promotion rehearsal`.
 - **Produção:** **NO-GO** até backup com restauração provada, ensaio com cópia real, QA com login, consulta financeira, e-mail, alertas, RPO/RTO e commit aprovado.
 
-### 16.15. Registro de execução — Lote 7 (17/12/2026; em revisão na PR #1423)
+### 16.15. Registro de execução — Lote 7 (17/12/2026; integrado em 18/12/2026 na PR #1423, `e7123de`)
 
 Estabilização final: [relatório e autorizações](../frontend-evolucao-lote-7/README.md) e [roteiro definitivo](../frontend-evolucao-lote-7/ROTEIRO.md).
 

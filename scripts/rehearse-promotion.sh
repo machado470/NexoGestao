@@ -180,6 +180,10 @@ before=$(count_blocked); sleep 40; contained=$(( $(count_blocked)-before ))
 [ "$contained" = 0 ] || { echo "A contenção não parou o crescimento: $contained" >&2; exit 1; }
 probe conferir "$(cat "$work/state.json")" >/dev/null
 row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos em 40 s; aplicação funcionando'
+# O mesmo backup que o William roda na produção, antes da publicação: prova, migrações e limpeza na cópia.
+SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup-partida" bash scripts/db/backup-and-prove.sh --rehearse-migrations --rehearse-cleanup > "$work/prove-partida.log" 2>&1 || { tail -20 "$work/prove-partida.log" >&2; exit 1; }
+grep -E '^\| (Integridade|Migra|Limpeza|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
+grep -q '^| Migrações na cópia | 6 aplicadas' "$work/prove-partida.log"
 start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
