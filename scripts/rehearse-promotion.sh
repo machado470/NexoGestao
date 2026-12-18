@@ -187,7 +187,9 @@ grep -q '^| Migrações na cópia | 6 aplicadas' "$work/prove-partida.log"
 start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
-fingerprint_migrations() { fingerprint ensaio | grep -vE '^(TimelineEvent|TenantRateLimitBucket|IdempotencyRecord|UsageMetric|OperationalOutboxEvent)\|'; }
+# Com o aplicativo no ar, rotinas próprias mudam estas tabelas (Person recebe o estado operacional a cada
+# 10 min). A comparação delas foi feita acima, na cópia do backup, sem aplicativo nenhum.
+fingerprint_migrations() { fingerprint ensaio | grep -vE '^(Person|Notification|NotificationRecipient|GovernanceRun|TimelineEvent|TenantRateLimitBucket|IdempotencyRecord|UsageMetric|OperationalOutboxEvent)\|'; }
 fingerprint_migrations > "$work/pre-migration.txt"
 ( while [ ! -f "$work/stop" ]; do
     docker exec "$api" curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://localhost:3000/v1/health/readiness; sleep 0.2
