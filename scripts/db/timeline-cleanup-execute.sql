@@ -1,0 +1,112 @@
+-- Chamado por timeline-cleanup.sh --execute, que confere backup, banco e autorização antes.
+SET lock_timeout = '2s';
+SET idle_in_transaction_session_timeout = '60s';
+SELECT set_config('cleanup.hours', :'hours', false), set_config('cleanup.reason', :'reason', false),
+       set_config('cleanup.max_rows', :'max_rows', false), set_config('cleanup.max_minutes', :'max_minutes', false),
+       set_config('cleanup.pause_ms', :'pause_ms', false), set_config('cleanup.confirm', :'confirm', false),
+       set_config('cleanup.expected', :'expected', false) \g /dev/null
+\echo 'Autorização:' :who '| backup' :sha 'de' :backup_at
+DO $$
+DECLARE
+  cutoff timestamp := date_trunc('hour', (now() AT TIME ZONE 'UTC') - make_interval(hours => current_setting('cleanup.hours')::int));
+  reason text := current_setting('cleanup.reason');
+  expected bigint := current_setting('cleanup.expected')::bigint;
+  max_rows bigint := current_setting('cleanup.max_rows')::bigint;
+  deadline timestamptz := clock_timestamp() + make_interval(mins => current_setting('cleanup.max_minutes')::int);
+  pause double precision := current_setting('cleanup.pause_ms')::double precision / 1000;
+  hour_start timestamp; hour_next timestamp;
+  protected_before bigint; protected_after bigint;
+  first_before bigint; first_after bigint;
+  deleted bigint; total bigint := 0; batches int := 0; busiest bigint; stop_reason text := 'terminou';
+BEGIN
+  IF current_database() <> current_setting('cleanup.confirm') THEN
+    RAISE EXCEPTION 'RECUSADO: o banco conectado é "%", não "%"', current_database(), current_setting('cleanup.confirm');
+  END IF;
+  IF NOT pg_try_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0)) THEN
+    RAISE EXCEPTION 'RECUSADO: outra limpeza está em andamento';
+  END IF;
+
+  -- Com o executor antigo no ar, limpar é enxugar gelo: as linhas voltam a 43 mil por dia.
+  SELECT coalesce(max(n), 0) INTO busiest FROM (
+    SELECT count(*) AS n FROM "TimelineEvent"
+    WHERE action = 'EXECUTION_EVENT' AND metadata->>'status' = 'blocked'
+      AND "createdAt" >= (now() AT TIME ZONE 'UTC') - interval '10 minutes'
+    GROUP BY "orgId", metadata->>'actionId', metadata->>'entityId', metadata->>'reasonCode') g;
+  IF busiest > 3 THEN
+    RAISE EXCEPTION 'RECUSADO: o banco ainda recebe bloqueios repetidos (% em 10 min). Publique a correção ou pare o executor antes', busiest;
+  END IF;
+
+  -- Referência: tudo o que NÃO pode mudar. É conferido de novo no fim.
+  SELECT count(*) INTO protected_before FROM "TimelineEvent" e
+  WHERE e."createdAt" < cutoff AND NOT (
+    e.action = 'EXECUTION_EVENT' AND coalesce(e.metadata->>'eventType' = 'EXECUTION_BLOCKED', false)
+    AND coalesce(e.metadata->>'status' = 'blocked', false) AND coalesce(e.metadata->>'reasonCode' = reason, false)
+    AND e."personId" IS NULL AND e."serviceOrderId" IS NULL AND e."appointmentId" IS NULL AND e."chargeId" IS NULL);
+  SELECT count(*), count(*) - count(DISTINCT (hora, "orgId", "customerId", description, conteudo)) INTO first_before, deleted FROM (
+    SELECT date_trunc('hour', e."createdAt") AS hora, e."orgId", e."customerId", e.description,
+           md5((e.metadata - 'correlationId' - 'timestamp')::text) AS conteudo
+    FROM "TimelineEvent" e
+    WHERE e.action = 'EXECUTION_EVENT' AND e.metadata->>'eventType' = 'EXECUTION_BLOCKED' AND e.metadata->>'status' = 'blocked'
+      AND e.metadata->>'reasonCode' = reason AND e."personId" IS NULL AND e."serviceOrderId" IS NULL
+      AND e."appointmentId" IS NULL AND e."chargeId" IS NULL AND e."createdAt" < cutoff) x;
+  first_before := first_before - deleted;
+  -- O corte anda com o relógio, então o total pode crescer um pouco entre o relatório e a execução.
+  IF deleted > expected * 1.05 + 5000 OR deleted < expected * 0.95 - 5000 THEN
+    RAISE EXCEPTION 'RECUSADO: agora seriam % linhas e o relatório mostrou %. Rode o relatório de novo', deleted, expected;
+  END IF;
+  RAISE NOTICE 'Início: % linhas repetidas, % bloqueios ficam, % outras linhas protegidas', deleted, first_before, protected_before;
+  COMMIT;
+
+  SELECT date_trunc('hour', min("createdAt")) INTO hour_start FROM "TimelineEvent"
+  WHERE action = 'EXECUTION_EVENT' AND "createdAt" < cutoff;
+  WHILE hour_start IS NOT NULL AND hour_start < cutoff LOOP
+    IF clock_timestamp() > deadline THEN stop_reason := 'parou no limite de tempo'; EXIT; END IF;
+    WITH alvo AS (
+      SELECT e.id,
+      -- criterio:inicio
+      row_number() OVER (
+        PARTITION BY date_trunc('hour', e."createdAt"), e."orgId", e."customerId", e.description,
+                     md5((e.metadata - 'correlationId' - 'timestamp')::text)
+        ORDER BY e."createdAt", e.id
+      ) AS posicao
+      FROM "TimelineEvent" e
+      WHERE e.action = 'EXECUTION_EVENT'
+        AND e.metadata->>'eventType' = 'EXECUTION_BLOCKED'
+        AND e.metadata->>'status' = 'blocked'
+        AND e.metadata->>'reasonCode' = reason
+        AND e."personId" IS NULL AND e."serviceOrderId" IS NULL
+        AND e."appointmentId" IS NULL AND e."chargeId" IS NULL
+      -- criterio:fim
+        AND e."createdAt" >= hour_start AND e."createdAt" < hour_start + interval '1 hour'
+    )
+    DELETE FROM "TimelineEvent" t USING alvo WHERE t.id = alvo.id AND alvo.posicao > 1;
+    GET DIAGNOSTICS deleted = ROW_COUNT;
+    IF total + deleted > max_rows THEN
+      ROLLBACK; stop_reason := 'parou no limite de linhas'; EXIT;
+    END IF;
+    COMMIT;
+    total := total + deleted; batches := batches + 1;
+    IF batches % 100 = 0 THEN RAISE NOTICE '% lotes, % linhas apagadas, até %', batches, total, hour_start; END IF;
+    SELECT date_trunc('hour', min("createdAt")) INTO hour_next FROM "TimelineEvent"
+    WHERE action = 'EXECUTION_EVENT' AND "createdAt" >= hour_start + interval '1 hour' AND "createdAt" < cutoff;
+    hour_start := hour_next;
+    IF deleted > 0 THEN PERFORM pg_sleep(pause); END IF;
+  END LOOP;
+
+  SELECT count(*) INTO protected_after FROM "TimelineEvent" e
+  WHERE e."createdAt" < cutoff AND NOT (
+    e.action = 'EXECUTION_EVENT' AND coalesce(e.metadata->>'eventType' = 'EXECUTION_BLOCKED', false)
+    AND coalesce(e.metadata->>'status' = 'blocked', false) AND coalesce(e.metadata->>'reasonCode' = reason, false)
+    AND e."personId" IS NULL AND e."serviceOrderId" IS NULL AND e."appointmentId" IS NULL AND e."chargeId" IS NULL);
+  SELECT count(DISTINCT (hora, "orgId", "customerId", description, conteudo)) INTO first_after FROM (
+    SELECT date_trunc('hour', e."createdAt") AS hora, e."orgId", e."customerId", e.description,
+           md5((e.metadata - 'correlationId' - 'timestamp')::text) AS conteudo
+    FROM "TimelineEvent" e
+    WHERE e.action = 'EXECUTION_EVENT' AND e.metadata->>'eventType' = 'EXECUTION_BLOCKED' AND e.metadata->>'status' = 'blocked'
+      AND e.metadata->>'reasonCode' = reason AND e."personId" IS NULL AND e."serviceOrderId" IS NULL
+      AND e."appointmentId" IS NULL AND e."chargeId" IS NULL AND e."createdAt" < cutoff) x;
+  IF protected_after <> protected_before OR first_after <> first_before THEN
+    RAISE EXCEPTION 'CONFERÊNCIA FALHOU: protegidas % -> %, histórico % -> %. Pare e avalie restaurar o backup', protected_before, protected_after, first_before, first_after;
+  END IF;
+  RAISE NOTICE 'RESULTADO: %; % linhas apagadas em % lotes; % outras linhas e % bloqueios de histórico intactos', stop_reason, total, batches, protected_after, first_after;
+END $$;

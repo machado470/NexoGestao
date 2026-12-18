@@ -10,15 +10,17 @@ on:
   pull_request:
     paths:
       - prisma/migrations/**
-      - scripts/rehearse-promotion*
+      - scripts/rehearse-*
+      - scripts/db/**
+      - apps/api/src/execution/**
       - .github/workflows/promotion-rehearsal.yml
-      - docs/frontend-evolucao-lote-6/ENSAIO*
+      - docs/frontend-evolucao-lote-7/**
 permissions:
   contents: read
 jobs:
   rehearsal:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:

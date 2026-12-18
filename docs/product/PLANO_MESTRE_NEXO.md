@@ -2082,7 +2082,7 @@ Auditoria por página, achados e correções em [docs/frontend-evolucao-lote-5](
 - **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags, permissões e banco.
 - **Produção:** recomendação **NO-GO** até haver restauração provada, ensaio das 6 migrações em cópia real, QA por papel, e-mail, alertas e aprovação de um commit.
 
-### 16.14. Registro de execução — Lote 6 (17/12/2026; em revisão na PR #1422)
+### 16.14. Registro de execução — Lote 6 (17/12/2026; integrado na PR #1422, `aa18f22`)
 
 Preparação operacional para produção: [relatório](../frontend-evolucao-lote-6/README.md), [promoção e matriz GO/NO-GO](../frontend-evolucao-lote-6/PROMOCAO.md) e [operação](../frontend-evolucao-lote-6/OPERACAO.md).
 
@@ -2091,3 +2091,13 @@ Preparação operacional para produção: [relatório](../frontend-evolucao-lote
 - **Financeiro:** o erro de reais e centavos não gerava pagamento errado, porque a API exige o valor exato. A consulta nos dados reais aguarda autorização.
 - **Ensaio:** ida, migrações e volta em PostgreSQL 18 com dados sintéticos, repetível pelo workflow `Promotion rehearsal`.
 - **Produção:** **NO-GO** até backup com restauração provada, ensaio com cópia real, QA com login, consulta financeira, e-mail, alertas, RPO/RTO e commit aprovado.
+
+### 16.15. Registro de execução — Lote 7 (17/12/2026; em revisão na PR #1423)
+
+Estabilização final: [relatório e autorizações](../frontend-evolucao-lote-7/README.md) e [roteiro definitivo](../frontend-evolucao-lote-7/ROTEIRO.md).
+
+- **Crescimento do banco:** parou na homologação depois do Lote 6. O Lote 7 fecha os dois caminhos que ainda gravavam a cada ciclo.
+- **Limpeza:** script com relatório, travas e lotes. No ensaio sintético, 997 mil linhas em 56 s e banco de 1.738 para 23 MB. Não executada em dados reais.
+- **Backup:** um comando copia, restaura sem rede e prova que o conteúdo é igual. Não executado em dados reais.
+- **Publicação:** Web de produção com API nova ensaiada; um erro na fila do Dashboard corrigido. Nenhum papel ganhou acesso.
+- **Produção:** **NO-GO** até as autorizações B1 a B8. Meta de 21 a 23/12/2026; contenção pronta se atrasar.

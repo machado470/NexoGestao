@@ -13,7 +13,7 @@
 ## Pré-deploy, deploy, migration e smoke
 
 0. No Railway: confirmar que o commit já está homologado (deploy `SUCCESS` na homologação) e que o proprietário aprovou esta versão. Não religar o deploy automático de produção.
-0.1. No Railway, publicar a API **já executa** `prisma migrate deploy` (`preDeployCommand`). O backup precisa estar pronto antes; o passo 4 abaixo vale para o Compose. Sequência e volta: `docs/frontend-evolucao-lote-6/PROMOCAO.md`.
+0.1. No Railway, publicar a API **já executa** `prisma migrate deploy` (`preDeployCommand`). O backup precisa estar pronto antes; o passo 4 abaixo vale para o Compose. Sequência e volta: `docs/frontend-evolucao-lote-7/ROTEIRO.md`.
 1. Designar aprovadores e janela (`DECISION_REQUIRED`), confirmar rollback e preservar backup anterior.
 2. Validar fora do Git as variáveis exigidas. Renderizar e revisar `docker compose config`.
 3. Executar o fluxo Compose aprovado (`NOT_PROVED` na produção real).

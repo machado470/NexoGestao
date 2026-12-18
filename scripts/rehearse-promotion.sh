@@ -16,13 +16,13 @@ candidate_sha="$(git rev-parse HEAD)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/nexo-rehearsal-XXXXXX")"
 id="$(basename "$work" | tr '[:upper:]' '[:lower:]')"
 report="${REPORT_FILE:-$work/report.md}"
-net="$id" pg="$id-pg" redis="$id-redis" api="$id-api"
+net="$id" pg="$id-pg" redis="$id-redis" api="$id-api" web="$id-web"
 url() { echo "postgresql://nexo:disposable@$pg:5432/$1?schema=public"; }
 
 cleanup() {
   rc=$?
-  if [ "$rc" -ne 0 ]; then docker logs --tail 60 "$api" 2>&1 || true; fi
-  docker rm -f "$api" "$pg" "$redis" >/dev/null 2>&1 || true
+  if [ "$rc" -ne 0 ]; then docker logs --tail 60 "$api" 2>&1 || true; docker logs --tail 20 "$web" 2>&1 || true; fi
+  docker rm -fv "$web" "$api" "$pg" "$redis" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
   git worktree remove --force "$work/base" >/dev/null 2>&1 || true
   [ "$report" = "$work/report.md" ] || rm -rf "$work"
@@ -40,6 +40,8 @@ row 'Versão candidata' "\`${candidate_sha:0:8}\`"
 git worktree add --detach "$work/base" "$base_sha" >/dev/null
 docker build -q -f "$work/base/apps/api/Dockerfile.railway" -t "$id:base" "$work/base" >/dev/null
 docker build -q -f apps/api/Dockerfile.railway -t "$id:candidate" . >/dev/null
+docker build -q -f "$work/base/apps/web/Dockerfile.railway" -t "$id:web-base" "$work/base" >/dev/null
+docker build -q -f apps/web/Dockerfile.railway -t "$id:web-candidate" . >/dev/null
 
 docker network create "$net" >/dev/null
 docker run -d --name "$pg" --network "$net" -e POSTGRES_USER=nexo -e POSTGRES_PASSWORD=disposable -e POSTGRES_DB=origem postgres:18 >/dev/null
@@ -51,13 +53,13 @@ row 'PostgreSQL' "$(sql origem -c 'show server_version')"
 migrate() { # <imagem> <banco>
   docker run --rm --network "$net" -e DATABASE_URL="$(url "$2")" "$id:$1" pnpm prisma:migrate:deploy
 }
-start_api() { # <imagem> <banco>
+start_api() { # <imagem> <banco> [opções do docker run]
   docker rm -f "$api" >/dev/null 2>&1 || true
   docker run -d --name "$api" --network "$net" -v "$PWD/scripts/rehearse-promotion-probe.mjs:/probe.mjs:ro" \
     -e DATABASE_URL="$(url "$2")" -e REDIS_URL="redis://$redis:6379" -e PORT=3000 \
     -e JWT_SECRET=disposable-rehearsal-secret-with-32-characters -e STRIPE_ENABLED=false \
     -e FRONTEND_URL=https://app.nexo.test -e APP_URL=https://app.nexo.test -e CORS_ORIGINS=https://app.nexo.test \
-    -e WHATSAPP_PROVIDER=disabled "$id:$1" >/dev/null
+    -e WHATSAPP_PROVIDER=disabled "${@:3}" "$id:$1" >/dev/null
   for _ in $(seq 90); do
     docker exec "$api" curl -fsS http://localhost:3000/v1/health/readiness >/dev/null 2>&1 && return 0
     sleep 2
@@ -65,6 +67,32 @@ start_api() { # <imagem> <banco>
   echo "API $1 não ficou pronta" >&2; return 1
 }
 probe() { docker exec "$api" node /probe.mjs "$@"; }
+start_web() { # <imagem>
+  docker rm -f "$web" >/dev/null 2>&1 || true
+  docker run -d --name "$web" --network "$net" -v "$PWD/scripts/rehearse-web-probe.mjs:/probe.mjs:ro" \
+    -e PORT=3010 -e NEXO_API_URL="http://$api:3000" "$id:web-$1" >/dev/null
+  for _ in $(seq 60); do docker exec "$web" curl -fsS -o /dev/null http://localhost:3010/ 2>/dev/null && return 0; sleep 1; done
+  echo "Web $1 não ficou pronta" >&2; return 1
+}
+web_probe() { docker exec "$web" node /probe.mjs "$@"; }
+pages() { sleep 60; web_probe consultas "$accounts"; } # espera a janela do limite de requisições por pessoa
+# Compara as respostas das páginas: nada que abria pode falhar, e ninguém pode passar a ver mais.
+compare_pages() { # <referência> <atual>
+  python3 -I - "$1" "$2" <<'PY'
+import json, sys
+old, new = (json.load(open(path)) for path in sys.argv[1:3])
+broken = [f"{key}: {value} -> {new.get(key)}" for key, value in old.items() if value == 200 and new.get(key) != 200]
+opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value == 200 and old.get(key) in (401, 403)]
+failing = [f"{key}: {value}" for key, value in new.items() if value >= 500 and old.get(key, 0) < 500]
+for title, items in (("parou de abrir", broken), ("acesso novo", opened), ("erro 5xx", failing)):
+    for item in items: print(f"{title}: {item}", file=sys.stderr)
+print("sem 200 para ADMIN:", ", ".join(f"{key.split()[1]}={value}" for key, value in new.items() if key.startswith("ADMIN ") and value != 200), file=sys.stderr)
+roles = {}
+for key, value in new.items(): roles.setdefault(key.split()[0], []).append(value == 200)
+print(", ".join(f"{role} {sum(values)}/{len(values)}" for role, values in roles.items()))
+sys.exit(bool(broken or opened or failing))
+PY
+}
 
 # 1. Banco como o de produção: migrações da versão de partida e dados sintéticos.
 migrate base origem > "$work/migrate-base.log"
@@ -84,8 +112,8 @@ SELECT md5('pend'||g)::uuid, md5('org'||(g%6+1))::uuid, md5('cli'||g)::uuid, 150
 INSERT INTO "TimelineEvent"(id,action,description,"customerId",metadata,"createdAt","orgId")
 SELECT gen_random_uuid(), 'EXECUTION_EVENT', 'EXECUTION_BLOCKED | action-send-whatsapp-payment-link => blocked', md5('cli'||(g%5+1))::uuid,
   jsonb_build_object('eventType','EXECUTION_BLOCKED','status','blocked','reasonCode','feature_not_in_plan','executionKey','k'||(g%5),'correlationId',gen_random_uuid(),
-    'explanation',repeat('x',600)),
-  now()-((:rows-g)||' seconds')::interval, md5('org'||((g%5+1)%6+1))::uuid FROM generate_series(1,:rows) g;
+    'timestamp',g,'explanation',repeat('x',600)),
+  now()-interval '3 hours'-((:rows-g)*2||' seconds')::interval, md5('org'||((g%5+1)%6+1))::uuid FROM generate_series(1,:rows) g;
 ANALYZE;
 SQL
 row 'Linhas em TimelineEvent' "$(sql origem -c 'select count(*) from "TimelineEvent"')"
@@ -113,6 +141,7 @@ t=$(now); docker exec "$pg" pg_restore -U nexo -d ensaio --exit-on-error -j 2 /t
 fingerprint ensaio > "$work/restored.txt"
 diff -u "$work/before.txt" "$work/restored.txt" >/dev/null || { echo 'Restauração com conteúdo diferente' >&2; exit 1; }
 row 'Restauração' "${restore_ms} ms, conteúdo igual em $(wc -l < "$work/before.txt") tabelas"
+sql postgres -c 'DROP DATABASE origem' >/dev/null
 
 # 3. Versão de partida no ar sobre o banco restaurado.
 start_api base ensaio
@@ -121,6 +150,37 @@ row 'Fluxo na versão de partida' 'cadastro, cliente, cobrança, pagamento e iso
 count_blocked() { sql ensaio -c "select count(*) from \"TimelineEvent\" where action='EXECUTION_EVENT'"; }
 before=$(count_blocked); sleep 60; base_growth=$(( $(count_blocked)-before ))
 row 'Eventos de bloqueio em 60 s, versão de partida' "$base_growth"
+
+# Páginas como a produção as serve hoje, com quatro papéis da mesma empresa.
+admin="$(sed -E 's/.*"email":"([^"]+)".*/\1/' "$work/state.json")"
+sql ensaio -v admin="$admin" <<'SQL' >/dev/null
+INSERT INTO "User"(id,email,password,"sessionVersion",role,active,"emailVerifiedAt","orgId","createdAt","updatedAt")
+SELECT gen_random_uuid(), lower(r)||'-'||email, password, "sessionVersion", r::"UserRole", active, now(), "orgId", now(), now()
+FROM "User", unnest(ARRAY['MANAGER','STAFF','VIEWER']) r WHERE email = :'admin';
+INSERT INTO "Person"(id,name,email,role,"orgId","userId","createdAt","updatedAt")
+SELECT gen_random_uuid(), 'Pessoa '||role, email, role::text, "orgId", id, now(), now() FROM "User" WHERE email LIKE '%-'||:'admin';
+SQL
+accounts="{\"ADMIN\":\"$admin\",\"MANAGER\":\"manager-$admin\",\"STAFF\":\"staff-$admin\",\"VIEWER\":\"viewer-$admin\"}"
+start_web base
+pages > "$work/pages-base.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-base.json")"; row 'Consultas das páginas, Web e API de partida' "$seen"
+
+# A limpeza precisa se recusar enquanto o executor antigo grava.
+clean() { docker run --rm --network "$net" -v "$PWD/scripts/db:/db:ro" -e DATABASE_URL="$(url ensaio)" postgres:18 bash /db/timeline-cleanup.sh "$@"; }
+fake_sha="$(printf '0%.0s' $(seq 64))"
+if clean --execute --confirm-database ensaio --expected 1 --backup-sha256 "$fake_sha" --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/refused.log" 2>&1; then
+  echo 'A limpeza rodou com o executor antigo no ar' >&2; exit 1
+fi
+grep -q 'ainda recebe bloqueios repetidos' "$work/refused.log"
+row 'Limpeza com a versão de partida gravando' 'recusada, como esperado'
+
+# Contenção de emergência: a própria versão de partida, com o executor parado por variável.
+start_api base ensaio -e DISABLE_EXECUTION_RUNNER=1
+before=$(count_blocked); sleep 40; contained=$(( $(count_blocked)-before ))
+[ "$contained" = 0 ] || { echo "A contenção não parou o crescimento: $contained" >&2; exit 1; }
+probe conferir "$(cat "$work/state.json")" >/dev/null
+row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos em 40 s; aplicação funcionando'
+start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
 fingerprint_migrations() { fingerprint ensaio | grep -vE '^(TimelineEvent|TenantRateLimitBucket|IdempotencyRecord|UsageMetric|OperationalOutboxEvent)\|'; }
@@ -149,11 +209,65 @@ before=$(count_blocked); sleep 60; new_growth=$(( $(count_blocked)-before ))
 row 'Eventos de bloqueio em 60 s, candidata' "$new_growth"
 [ "$new_growth" -le 5 ] || { echo 'O executor continua enchendo a Timeline' >&2; exit 1; }
 
-# 6. Volta: o pré-deploy da versão antiga roda de novo e ela precisa atender sobre o banco migrado.
+# Entre publicar a API e publicar a Web, a Web antiga conversa com a API nova.
+pages > "$work/pages-mixed.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-mixed.json")"; row 'Consultas das páginas, Web de partida com API candidata' "$seen"
+web_probe gravar "$admin" >/dev/null
+row 'Gravação pela Web de partida com API candidata' 'cliente, cobrança e pagamento'
+start_web candidate
+pages > "$work/pages-candidate.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-candidate.json")"; row 'Consultas das páginas, Web e API candidatas' "$seen"
+web_probe gravar "$admin" >/dev/null
+
+# 6. Limpeza com a candidata atendendo. Os eventos reais gravados pela versão de partida entram no teste:
+# recuam no tempo, como se a publicação tivesse ocorrido horas antes.
+sql ensaio -c "UPDATE \"TimelineEvent\" SET \"createdAt\"=\"createdAt\"-interval '4 hours' WHERE action='EXECUTION_EVENT' AND metadata->>'timestamp' LIKE '____-__-__T%'" >/dev/null
+real_before=$(sql ensaio -c "select count(*) from \"TimelineEvent\" where action='EXECUTION_EVENT' and metadata->>'timestamp' like '____-__-__T%'")
+sql ensaio -c 'VACUUM ANALYZE "TimelineEvent"' -c CHECKPOINT >/dev/null
+SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup" bash scripts/db/backup-and-prove.sh --rehearse-cleanup > "$work/prove.log" || { tail -20 "$work/prove.log" >&2; exit 1; }
+grep -E '^\| (Backup|Restauração|Integridade|Limpeza|Banco)' "$work/prove.log" | sed 's/^| /| Prova de backup: /' | tee -a "$report"
+backup_sha="$(cut -d' ' -f1 "$work"/backup/*.sha256)"
+clean --older-than-hours 2 > "$work/clean-report.txt"
+expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/clean-report.txt")"
+everything_else() { sql ensaio -c "select count(*), sum(hashtextextended(t::text,0)::numeric) from \"TimelineEvent\" t where action<>'EXECUTION_EVENT' or metadata->>'reasonCode' is distinct from 'feature_not_in_plan'"; }
+data_size() { docker exec "$pg" sh -c 'du -sm "${PGDATA%/*}" | cut -f1'; }
+else_before="$(everything_else)"; disk_before=$(data_size)
+rm -f "$work/stop"
+( while [ ! -f "$work/stop" ]; do data_size; sleep 1; done > "$work/disk.txt" ) & disk_watcher=$!
+( while [ ! -f "$work/stop" ]; do
+    docker exec "$api" curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://localhost:3000/v1/health/readiness; sleep 0.2
+  done > "$work/availability-clean.txt" ) & watcher=$!
+t=$(now); clean --execute --older-than-hours 2 --confirm-database ensaio --expected "$expected" --backup-sha256 "$backup_sha" \
+  --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/clean.log" 2>&1 || { tail -20 "$work/clean.log" >&2; exit 1; }
+clean_ms=$(( $(now)-t ))
+size_deleted="$(sql ensaio -c "select pg_size_pretty(pg_database_size(current_database()))")"
+t=$(now); sql ensaio -c 'VACUUM (ANALYZE) "TimelineEvent"' >/dev/null; vacuum_ms=$(( $(now)-t ))
+size_vacuum="$(sql ensaio -c "select pg_size_pretty(pg_database_size(current_database()))")"
+clean --reclaim --confirm-database ensaio --authorized-by ensaio > "$work/reclaim.log" 2>&1 || { tail -20 "$work/reclaim.log" >&2; exit 1; }
+probe conferir "$(cat "$work/state.json")" >/dev/null
+sql ensaio -c CHECKPOINT >/dev/null
+touch "$work/stop"; wait "$watcher" "$disk_watcher"
+[ "$else_before" = "$(everything_else)" ] || { echo 'A limpeza alterou registros fora do critério' >&2; exit 1; }
+row 'Limpeza' "$expected linhas em ${clean_ms} ms; todo o resto da Timeline igual"
+row 'Eventos reais da versão de partida' "$real_before antes, $(sql ensaio -c "select count(*) from \"TimelineEvent\" where action='EXECUTION_EVENT' and metadata->>'timestamp' like '____-__-__T%'") depois"
+row 'Banco depois de apagar' "$size_deleted"
+row 'Banco depois do VACUUM comum' "$size_vacuum (${vacuum_ms} ms)"
+row 'VACUUM FULL' "$(grep -m1 -oE '(Time|Tempo): .*' "$work/reclaim.log"); banco em $(sql ensaio -c "select pg_size_pretty(pg_database_size(current_database()))")"
+row 'Disco do PostgreSQL (dados e WAL)' "${disk_before} MB antes, pico de $(sort -n "$work/disk.txt" | tail -1) MB, $(data_size) MB depois"
+row 'API durante a limpeza' "$(awk '$1!="200"{bad++} $2>m{m=$2} END{printf "%d consultas, %d falhas, pior resposta %.0f ms", NR, bad, m*1000}' "$work/availability-clean.txt")"
+awk '$1!="200"{exit 1}' "$work/availability-clean.txt"
+clean --older-than-hours 2 > "$work/clean-after.txt"
+left="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/clean-after.txt")"
+[ "$left" = 0 ] || { echo "Ainda restam $left linhas repetidas" >&2; exit 1; }
+
+# 7. Volta: o pré-deploy da versão antiga roda de novo e ela precisa atender sobre o banco migrado.
 migrate base ensaio > "$work/migrate-rollback.log"
 t=$(now); start_api base ensaio; rollback_ms=$(( $(now)-t ))
 probe conferir "$(cat "$work/state.json")" >/dev/null
 probe conferir "$(cat "$work/state2.json")" >/dev/null
 probe escrever volta > /dev/null
+start_web base
+pages > "$work/pages-back.json"
+seen="$(compare_pages "$work/pages-base.json" "$work/pages-back.json")"; row 'Consultas das páginas depois da volta' "$seen"
 row 'Volta para a versão de partida' "pronta em ${rollback_ms} ms; lê e grava sobre o banco migrado"
 echo 'Ensaio de promoção concluído; nenhum ambiente remoto foi acessado.'

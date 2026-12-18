@@ -117,7 +117,9 @@ describe('DashboardController read authorization', () => {
       todayServices: { count: 0, items: [] }, customersWithPending: { count: 1, items: [] }, doneOrdersWithoutCharge: { count: 1, totalAmountCents: 300, items: [] },
     })
     const metrics = (await request(app.getHttpServer()).get('/dashboard/metrics').set('x-test-role', role as string).expect(200)).body
-    const alerts = (await request(app.getHttpServer()).get('/dashboard/alerts').set('x-test-role', role as string).expect(200)).body
+    const alerts = (await request(app.getHttpServer()).get('/dashboard/alerts?totals=1').set('x-test-role', role as string).expect(200)).body
+    // A Web anterior não pede e recusa campo desconhecido.
+    expect((await request(app.getHttpServer()).get('/dashboard/alerts').set('x-test-role', role as string).expect(200)).body).not.toHaveProperty('operationalQueueTotals')
     if (finance) {
       expect(metrics).toMatchObject({ weeklyRevenueInCents: 5000, financialAuthority: { source: 'LEDGER' } })
       expect(alerts.overdueCharges.totalAmountCents).toBe(700)
