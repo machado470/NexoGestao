@@ -149,7 +149,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
           {pending ? (
             <li className="flex" role="status">
               <p className="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-sm text-[var(--text-secondary)]">
-                {workspace ? <LumaLogo animated className="size-8 shrink-0 luma-brand" /> : <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+                {!workspace ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : null}
                 Luma está consultando os dados…
               </p>
             </li>
@@ -258,5 +258,5 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
       </div>
     </div>
   );
-  return workspace ? <LumaWorkspace canClear={Boolean(messages.length || draft)} pending={pending} onClear={onClear}>{content}</LumaWorkspace> : content;
+  return workspace ? <LumaWorkspace canClear={Boolean(messages.length || draft)} hasMessages={messages.length > 0} pending={pending} onClear={onClear}>{content}</LumaWorkspace> : content;
 }
