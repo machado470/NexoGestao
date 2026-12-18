@@ -425,11 +425,22 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         if (decision === "deny") return { step, status: "modulo_nao_contratado" };
         if (decision === "unknown") return { step, status: "indisponivel" };
         if (step.capability.needsTimeZone && !timeZone) return { step, status: "indisponivel" };
-        const outcome = await withDeadline(runTool(step.capability.tool, memo.reader, agendaArgs(step), deps.now(), { timeZone: timeZone ?? undefined, focus: focusOf(step) }), deadline).catch(
+        // FI-1 cobre o ciclo da cobrança. A consulta agregada de saldos exige também Financeiro.
+        const withheld: Array<{ indicator: LumaIndicatorId; reason: "plan" | "unknown" }> = [];
+        const focus = focusOf(step).filter((indicator) => {
+          if (!isBalance(indicator)) return true;
+          const permission = view.decide("financeiro");
+          if (permission === "allow") return true;
+          withheld.push({ indicator, reason: permission === "deny" ? "plan" : "unknown" });
+          return false;
+        });
+        if (!focus.length && withheld.length) {
+          return { step, status: withheld.some((item) => item.reason === "plan") ? "modulo_nao_contratado" : "indisponivel" };
+        }
+        const outcome = await withDeadline(runTool(step.capability.tool, memo.reader, agendaArgs(step), deps.now(), { timeZone: timeZone ?? undefined, focus }), deadline).catch(
           () => ({ tool: step.capability.id, status: "indisponivel" as const }),
         );
         if (outcome.status !== "ok") return { step, status: outcome.status };
-        const withheld: Array<{ indicator: LumaIndicatorId; reason: "plan" | "unknown" }> = [];
         const facts: LumaFact[] = [];
         for (const fact of outcome.facts) {
           const spec = step.capability.indicators.find((i) => i.id === fact.indicator);
@@ -452,7 +463,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     const allErrors = [...memo.errorCodes(), ...controlErrors];
     const infraErrors = allErrors.filter((code) => !PERSONAL_ERROR_CODES.has(code));
     if (attempted.length && attempted.every((r) => r.status === "indisponivel") && (infraErrors.length || !allErrors.length)) infraFailure = true;
-    commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: results.flatMap((r) => (r.status === "modulo_nao_contratado" ? [r.step.capability.module] : r.status === "ok" && r.withheld.some((w) => w.reason === "plan") ? [r.step.capability.id] : [])) };
+    const enforced = view.mode === "enforce" && typeof entitlements === "object" && entitlements?.enforcement.active;
+    commercial = { mode: view.mode, wouldBlock: [...view.wouldBlock], blocked: enforced ? [...view.wouldBlock] : [] };
     failures = results.flatMap((r) => (r.status === "ok" ? [] : [{ tool: r.step.capability.id, reason: r.status }]));
 
     // Identificadores na ordem da resposta: primeiro os fatos em foco (citados), depois os demais.

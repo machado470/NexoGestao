@@ -75,7 +75,7 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
     dashboardKpis: () => dashboard.kpis(),
     openBalances: async () => {
       const cents = z.number().int().nonnegative().safe();
-      const raw = await nexoFetch<unknown>(ctx, "/finance/charges/open-balances", { method: "GET" });
+      const raw = await nexoFetch<unknown>(ctx, "/finance/open-balances", { method: "GET" });
       return z.object({
         currency: z.string(), mixed: z.boolean(), pending: cents,
         overdueCharges: z.object({ count: cents, totalAmountCents: cents }),

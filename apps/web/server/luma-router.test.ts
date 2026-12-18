@@ -120,7 +120,7 @@ function mockApi(
       return new Response(JSON.stringify({ timezone: org.timezone, currency: "BRL" }), { status: 200 });
     }
     if (url.pathname.endsWith("/dashboard/metrics")) return new Response(JSON.stringify(org.kpis), { status: 200 });
-    if (url.pathname.endsWith("/finance/charges/open-balances")) return new Response(JSON.stringify(org.balances), { status: 200 });
+    if (url.pathname.endsWith("/finance/open-balances")) return new Response(JSON.stringify(org.balances), { status: 200 });
     if (url.pathname.endsWith("/appointments")) {
       return new Response(JSON.stringify({ data: [], meta: { page: 1, limit: 1, total: org.appointments, pages: 1 } }), { status: 200 });
     }

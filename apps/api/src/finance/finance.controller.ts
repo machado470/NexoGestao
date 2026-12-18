@@ -115,7 +115,7 @@ export class FinanceController {
     return { ok: true, data }
   }
 
-  @Get('charges/open-balances')
+  @Get('open-balances')
   @Roles('ADMIN', 'MANAGER')
   async openBalances(@Org() orgId: string) {
     return { ok: true, data: await this.finance.openBalances(orgId) }

@@ -388,6 +388,23 @@ describe("Luma L1 — período, saldo e leituras", () => {
     expect(answer.sources.map((source) => source.period)).toEqual(["semana atual, desde domingo no fuso da empresa", "saldo atual"]);
   });
 
+  it("enforce só com gestão de serviços permite o fluxo e bloqueia o agregado antes da leitura", async () => {
+    const reader = countingReader();
+    const d = deps({ reader, entitlements: async () => ({
+      enforcement: { active: true, mode: "enforce" },
+      modules: [{ id: "gestao_servicos", allowed: true }, { id: "financeiro", allowed: false }],
+    }) });
+    const denied = await askLumaNative("inadimplência", d);
+    expect(d.events[0].commercial?.blocked).toEqual(["financeiro"]);
+    expect(denied.answer.sources).toEqual([]);
+    expect(reader.calls).toEqual([]);
+    const mixed = await askLumaNative("recebimentos", d);
+    expect(reader.calls).toEqual(["kpis"]);
+    expect(mixed.answer.sources).toHaveLength(1);
+    expect(mixed.answer.text).toContain("líquido de estornos");
+    expect(mixed.answer.text).not.toContain("Valor a receber");
+  });
+
   it("saldo atual não lê painel nem herda semana", async () => {
     const reader = countingReader();
     const { answer } = await askLumaNative("Quanto tenho a receber?", deps({ reader }));
