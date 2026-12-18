@@ -1,0 +1,555 @@
+{
+  "standard": {
+    "startedAt": "2026-12-18T22:11:58.090Z",
+    "config": {
+      "STAGES": [
+        10,
+        50,
+        100,
+        500,
+        1000
+      ],
+      "STAGE_MS": 60000,
+      "THINK_MS": 20000,
+      "PROBE_USERS": 60
+    },
+    "stages": [
+      {
+        "stage": "baseline",
+        "lumaUsers": 0,
+        "seconds": 52,
+        "luma": {
+          "requests": 0,
+          "rps": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "http": {},
+          "status": {},
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 384,
+          "p50": 27,
+          "p95": 62,
+          "p99": 105,
+          "http": {
+            "200": 384
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_10",
+        "lumaUsers": 10,
+        "seconds": 78,
+        "luma": {
+          "requests": 33,
+          "rps": 0.42,
+          "p50": 64,
+          "p95": 175,
+          "p99": 231,
+          "http": {
+            "200": 33
+          },
+          "status": {
+            "answered": 25,
+            "no_data": 8
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 513,
+          "p50": 24,
+          "p95": 44,
+          "p99": 83,
+          "http": {
+            "200": 513
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_50",
+        "lumaUsers": 50,
+        "seconds": 86,
+        "luma": {
+          "requests": 174,
+          "rps": 2.03,
+          "p50": 66,
+          "p95": 174,
+          "p99": 280,
+          "http": {
+            "200": 174
+          },
+          "status": {
+            "answered": 136,
+            "no_data": 38
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 513,
+          "p50": 24,
+          "p95": 56,
+          "p99": 103,
+          "http": {
+            "200": 513
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_100",
+        "lumaUsers": 100,
+        "seconds": 87,
+        "luma": {
+          "requests": 340,
+          "rps": 3.92,
+          "p50": 64,
+          "p95": 134,
+          "p99": 176,
+          "http": {
+            "200": 340
+          },
+          "status": {
+            "answered": 264,
+            "no_data": 76
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 513,
+          "p50": 24,
+          "p95": 54,
+          "p99": 90,
+          "http": {
+            "200": 513
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_500",
+        "lumaUsers": 500,
+        "seconds": 89,
+        "luma": {
+          "requests": 1682,
+          "rps": 18.99,
+          "p50": 82,
+          "p95": 580,
+          "p99": 762,
+          "http": {
+            "200": 1682
+          },
+          "status": {
+            "answered": 1147,
+            "no_data": 294,
+            "unavailable": 241
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 511,
+          "p50": 26,
+          "p95": 187,
+          "p99": 267,
+          "http": {
+            "200": 511
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_1000",
+        "lumaUsers": 1000,
+        "seconds": 89,
+        "luma": {
+          "requests": 3384,
+          "rps": 37.9,
+          "p50": 168,
+          "p95": 530,
+          "p99": 1334,
+          "http": {
+            "200": 3384
+          },
+          "status": {
+            "no_data": 498,
+            "answered": 2007,
+            "unavailable": 879
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 505,
+          "p50": 49,
+          "p95": 360,
+          "p99": 646,
+          "http": {
+            "200": 505
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "recovery",
+        "lumaUsers": 0,
+        "seconds": 52,
+        "luma": {
+          "requests": 0,
+          "rps": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "http": {},
+          "status": {},
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 385,
+          "p50": 26,
+          "p95": 64,
+          "p99": 167,
+          "http": {
+            "200": 385
+          },
+          "errorRate": 0
+        }
+      }
+    ],
+    "stopped": null,
+    "finishedAt": "2026-12-18T22:20:50.573Z"
+  },
+  "probes": [
+    {
+      "label": "normal",
+      "attempts": 1,
+      "elapsedMs": 465,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 340
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 122
+      }
+    },
+    {
+      "label": "luma-redis_fora",
+      "attempts": 1,
+      "elapsedMs": 1302,
+      "luma": {
+        "http": 200,
+        "status": "unavailable",
+        "ms": 672
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 629
+      }
+    },
+    {
+      "label": "luma-redis_recuperado",
+      "attempts": 1,
+      "elapsedMs": 178,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 147
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 30
+      }
+    },
+    {
+      "label": "luma-db_fora",
+      "attempts": 1,
+      "elapsedMs": 7079,
+      "luma": {
+        "http": 401,
+        "status": null,
+        "ms": 3569
+      },
+      "main": {
+        "http": 401,
+        "status": null,
+        "ms": 3508
+      }
+    },
+    {
+      "label": "luma-db_recuperado",
+      "attempts": 1,
+      "elapsedMs": 331,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 256
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 73
+      }
+    },
+    {
+      "label": "api_fora",
+      "attempts": 1,
+      "elapsedMs": 143,
+      "luma": {
+        "http": 401,
+        "status": null,
+        "ms": 96
+      },
+      "main": {
+        "http": 401,
+        "status": null,
+        "ms": 44
+      }
+    },
+    {
+      "label": "api_recuperada",
+      "attempts": 3,
+      "elapsedMs": 6588,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 234
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 115
+      }
+    },
+    {
+      "label": "web_reiniciado",
+      "attempts": 2,
+      "elapsedMs": 3564,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 316
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 155
+      }
+    },
+    {
+      "label": "api_reiniciada",
+      "attempts": 3,
+      "elapsedMs": 7092,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 420
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 432
+      }
+    }
+  ],
+  "accelerated": {
+    "startedAt": "2026-12-18T22:07:30.865Z",
+    "config": {
+      "STAGES": [
+        10,
+        50,
+        100,
+        500,
+        1000
+      ],
+      "STAGE_MS": 10000,
+      "THINK_MS": 5000,
+      "PROBE_USERS": 60
+    },
+    "stages": [
+      {
+        "stage": "baseline",
+        "lumaUsers": 0,
+        "seconds": 52,
+        "luma": {
+          "requests": 0,
+          "rps": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "http": {},
+          "status": {},
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 384,
+          "p50": 34,
+          "p95": 148,
+          "p99": 319,
+          "http": {
+            "200": 384
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_10",
+        "lumaUsers": 10,
+        "seconds": 17,
+        "luma": {
+          "requests": 19,
+          "rps": 1.12,
+          "p50": 72,
+          "p95": 320,
+          "p99": 320,
+          "http": {
+            "200": 19
+          },
+          "status": {
+            "answered": 14,
+            "no_data": 5
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 86,
+          "p50": 24,
+          "p95": 155,
+          "p99": 312,
+          "http": {
+            "200": 86
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_50",
+        "lumaUsers": 50,
+        "seconds": 17,
+        "luma": {
+          "requests": 100,
+          "rps": 5.88,
+          "p50": 143,
+          "p95": 468,
+          "p99": 651,
+          "http": {
+            "200": 100
+          },
+          "status": {
+            "answered": 82,
+            "no_data": 18
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 86,
+          "p50": 53,
+          "p95": 187,
+          "p99": 236,
+          "http": {
+            "200": 86
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_100",
+        "lumaUsers": 100,
+        "seconds": 17,
+        "luma": {
+          "requests": 194,
+          "rps": 11.32,
+          "p50": 437,
+          "p95": 1110,
+          "p99": 1219,
+          "http": {
+            "200": 194
+          },
+          "status": {
+            "no_data": 35,
+            "answered": 159
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 85,
+          "p50": 183,
+          "p95": 405,
+          "p99": 476,
+          "http": {
+            "200": 85
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "luma_500",
+        "lumaUsers": 500,
+        "seconds": 18,
+        "luma": {
+          "requests": 901,
+          "rps": 50.37,
+          "p50": 519,
+          "p95": 2256,
+          "p99": 3533,
+          "http": {
+            "200": 901
+          },
+          "status": {
+            "answered": 125,
+            "no_data": 21,
+            "unavailable": 755
+          },
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 75,
+          "p50": 706,
+          "p95": 2280,
+          "p99": 3047,
+          "http": {
+            "200": 75
+          },
+          "errorRate": 0
+        }
+      },
+      {
+        "stage": "recovery",
+        "lumaUsers": 0,
+        "seconds": 52,
+        "luma": {
+          "requests": 0,
+          "rps": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "http": {},
+          "status": {},
+          "errorRate": 0
+        },
+        "main": {
+          "requests": 384,
+          "p50": 53,
+          "p95": 237,
+          "p99": 425,
+          "http": {
+            "200": 384
+          },
+          "errorRate": 0
+        }
+      }
+    ],
+    "stopped": {
+      "at": "luma_500",
+      "reasons": [
+        "main_p95 2280ms > 3x base 148ms"
+      ]
+    },
+    "finishedAt": "2026-12-18T22:10:24.116Z"
+  }
+}
