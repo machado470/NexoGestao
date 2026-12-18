@@ -469,7 +469,7 @@ export function MainLayout({ children }: MainLayoutProps) {
     if (!viewport) return;
     const update = () => {
       // Safari iOS mantém o layout viewport maior que a área visível ao abrir o teclado.
-      // Zoom não é teclado: não ocultar a navegação durante acessibilidade/pinch zoom.
+      // Zoom não é teclado: não ajustar a altura durante acessibilidade/pinch zoom.
       const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 120;
       const next = { height: Math.round(viewport.height), keyboard };
       setLumaViewport(previous => previous?.height === next.height && previous.keyboard === next.keyboard ? previous : next);
@@ -936,7 +936,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           </div>
         </div>
 
-        {isMobile ? <MobileAppNavigation
+        {isMobile && !isLumaRoute ? <MobileAppNavigation
           sections={visibleSections} location={location} entitlements={entitlements}
           financeAllowed={Boolean(role && canAny(role,["finance:read"]))}
           onNavigate={handleNavigate} menuOpen={mobileMenuOpen} onMenuChange={setMobileMenuOpen}

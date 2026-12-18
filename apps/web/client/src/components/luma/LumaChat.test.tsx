@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Router } from "wouter";
 import { LumaLogo } from "./LumaLogo";
+import { LumaWorkspace } from "./LumaWorkspace";
+import { readFileSync } from "node:fs";
 import { AssistantEntryPanel } from "../AssistantEntryPanel";
 import { LumaChatView, type LumaChatViewProps } from "./LumaChatView";
 import {
@@ -191,6 +193,36 @@ describe("Luma — experiência dedicada Premium", () => {
     expect(html).toContain('href="/finances"');
     expect(view({ workspace: {}, messages, canOpenRoute: () => false })).not.toContain('href="/finances"');
     expect(view({ workspace: {}, messages, pending: true })).toContain("Luma está consultando os dados");
+  });
+
+  it("preserva o mesmo símbolo orbital fora da área rolável em boas-vindas, consulta e resposta", () => {
+    const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    for (const [props, state] of [
+      [{ workspace: {} }, "welcome"],
+      [{ workspace: {}, messages: messages.slice(0, 1), pending: true }, "pending"],
+      [{ workspace: {}, messages }, "conversation"],
+    ] as const) {
+      const html = view(props);
+      expect(html).toContain(`data-luma-state="${state}"`);
+      expect(html.match(/luma-logo-animated/g)).toHaveLength(1);
+      expect(html.indexOf("data-luma-orbital-anchor")).toBeLessThan(html.indexOf("data-luma-chat"));
+      expect(html).toContain('href="/executive-dashboard"');
+      expect(html).toContain('aria-label="Voltar ao NexoGestão"');
+      expect(html.indexOf("luma-composer")).toBeGreaterThan(html.indexOf(state === "welcome" ? "luma-empty-scroll" : "luma-thread"));
+      if (state !== "welcome") expect(html).not.toContain('aria-label="Sugestões de perguntas"');
+    }
+    const unavailable = ssr(<LumaWorkspace><p>Chat em preparação</p></LumaWorkspace>);
+    expect(unavailable).toContain("data-luma-orbital-anchor");
+    expect(unavailable).toContain('aria-label="Voltar ao NexoGestão"');
+  });
+
+  it("oculta a barra móvel apenas na rota Premium da Luma, sem reservar a altura antiga", () => {
+    const layout = readFileSync(new URL("../MainLayout.tsx", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+    expect(layout).toContain('const isLumaRoute = premiumSkin && isRouteActive(location, "/luma")');
+    expect(layout).toContain("{isMobile && !isLumaRoute ? <MobileAppNavigation");
+    expect(css).toContain("padding-bottom: max(.5rem, env(safe-area-inset-bottom, 0px))");
+    expect(css).not.toContain("padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px))");
   });
 
   it("preserva a marca estática fora da página e anima somente quando solicitado", () => {
