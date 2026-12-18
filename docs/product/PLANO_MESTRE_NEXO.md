@@ -2101,3 +2101,12 @@ Estabilização final: [relatório e autorizações](../frontend-evolucao-lote-7
 - **Backup:** um comando copia, restaura sem rede e prova que o conteúdo é igual. Não executado em dados reais.
 - **Publicação:** Web de produção com API nova ensaiada; um erro na fila do Dashboard corrigido. Nenhum papel ganhou acesso.
 - **Produção:** **NO-GO** até as autorizações B1 a B8. Meta de 21 a 23/12/2026; contenção pronta se atrasar.
+
+### 16.16. Registro de decisão — Menu em grade e Luma Orbital (18/12/2026)
+
+Referência visual aprovada pelo William na conversa de 18/12/2026: menu Premium com todos os módulos em uma única grade de três colunas (sem lista expansível, sem seção duplicada de favoritos, sem Criar dentro do menu); a preferência de ordem existente por empresa/usuário é reaproveitada. A busca, troca de tema, barra V9 e regras de acesso/comerciais permanecem. O Criar universal continua onde já existe no cabeçalho.
+
+- **Luma.** Página dedicada Premium de chat, com assinatura branca e ponto laranja, símbolo original formado por estrela e órbita vetorial, rotação de 18 s, pulsação/brilho de 5 s e respeito a movimento reduzido. O Dashboard conserva o card compacto com a marca atualizada; a página própria ocupa o espaço útil com rolagem independente, compositor e fontes oficiais.
+- **Modo:** seletor de Consultora; Engenharia é explicitamente indisponível/restrita e aguarda a integração de leitura técnica autorizada. WhatsApp, Analista e Executa continuam planejados e bloqueados (§15). Não adicionar encaminhamento de perguntas de um modo indisponível para o motor da Consultora. Nenhuma chamada paga, serviço, flag, mudança de API/BFF/banco, alteração comercial ou publicação em produção.
+- **Fidelidade:** tema escuro aprovado (#131517, #1C1F22, #222529, #FF921F); demais temas existentes mantêm seus tokens. No celular, Luma tem cabeçalho próprio; demais páginas preservam o cabeçalho global. Teclado e safe area devem ser verificados no Safari/iPhone real.
+- **Aceitação:** testar estado vazio, chat habilitado/desligado/erro, envio e nova tentativa, fontes e permissões, nova conversa, limite de uso, rolagem, teclado, redução de movimento, grade/ordem/busca e alternância de tema. A aprovação visual não representa autorização de merge, deploy ou mudança operacional.

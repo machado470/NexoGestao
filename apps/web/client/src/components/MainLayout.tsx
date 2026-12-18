@@ -461,6 +461,27 @@ export function MainLayout({ children }: MainLayoutProps) {
   );
 
   const isWhatsAppRoute = isRouteActive(location, "/whatsapp");
+  const isLumaRoute = premiumSkin && isRouteActive(location, "/luma");
+  const [lumaViewport, setLumaViewport] = useState<{ height: number; keyboard: boolean } | null>(null);
+  useEffect(() => {
+    if (!isLumaRoute || !isMobile) { setLumaViewport(null); return; }
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      // Safari iOS mantém o layout viewport maior que a área visível ao abrir o teclado.
+      // Zoom não é teclado: não ocultar a navegação durante acessibilidade/pinch zoom.
+      const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 120;
+      const next = { height: Math.round(viewport.height), keyboard };
+      setLumaViewport(previous => previous?.height === next.height && previous.keyboard === next.keyboard ? previous : next);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    window.addEventListener("resize", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [isLumaRoute, isMobile]);
   // Mobile keeps being decided by useIsMobile so its behaviour is unchanged;
   // desktop widths pick between overlay (768-1279px) and push (>=1280px).
   const sidebarMode: SidebarMode = isMobile
@@ -534,9 +555,12 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <AppShell>
       <div
-        className={`nexo-app-shell nexo-app app-root ${theme === "dark" ? "dark" : ""} min-h-screen text-[var(--text-primary)]`}
+        className={`nexo-app-shell nexo-app app-root ${theme === "dark" ? "dark" : ""} ${isLumaRoute ? "min-h-0" : "min-h-screen"} text-[var(--text-primary)]`}
         data-theme={theme}
         data-skin={premiumSkinAttribute(premiumSkin)}
+        data-luma-layout={isLumaRoute ? "true" : undefined}
+        data-luma-keyboard={isLumaRoute && isMobile && lumaViewport?.keyboard ? "true" : undefined}
+        style={isLumaRoute && isMobile && lumaViewport?.keyboard ? { height: lumaViewport.height } : undefined}
       >
         <a
           href={`#${MAIN_CONTENT_ID}`}
@@ -563,7 +587,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           />
         ) : null}
 
-        <div className="flex min-h-screen w-full">
+        <div className={cn("flex w-full", isLumaRoute ? "luma-layout-row min-h-0" : "min-h-screen")}>
           {!isMobile ? <aside
             aria-label="Menu lateral"
             className={`nexo-sidebar z-40 flex shrink-0 flex-col overflow-hidden shadow-lg transition-[width,transform] duration-200 ease-out ${
@@ -724,7 +748,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                 : undefined
             }
           >
-            <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-dashboard-mobile={dashboardMobile || undefined}>
+            {!(isLumaRoute && isMobile) ? <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-dashboard-mobile={dashboardMobile || undefined}>
               {/* Dashboard Original: the greeting lives in the page (MobileHome), below this single header row. */}
               <div className="nexo-topbar-grid">
                 <div className="nexo-topbar-content-grid">
@@ -741,7 +765,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                   <div className="flex items-center justify-end gap-1.5 md:gap-2">
                     {/* O Dashboard V5 já tem as próprias ações rápidas: o cabeçalho aprovado dele não muda. */}
                     {canCreate && !isRouteActive(location, "/executive-dashboard") ? (
-                      <button type="button" className="nexo-topbar-control max-[359px]:hidden" aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
+                      <button type="button" className="nexo-topbar-control" aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
                     ) : null}
                     <DropdownMenu open={notificationMenuOpen} onOpenChange={setNotificationMenuOpen}>
                       <DropdownMenuTrigger asChild>
@@ -888,15 +912,17 @@ export function MainLayout({ children }: MainLayoutProps) {
                   </div>
                 </div>
               </div>
-            </header>
+            </header> : null}
 
             <main
               id={MAIN_CONTENT_ID}
               tabIndex={-1}
               data-scrollbar="nexo"
-              style={isMobile ? { paddingBottom: "calc(88px + env(safe-area-inset-bottom, 0px))" } : undefined}
+              data-luma-content={isLumaRoute ? "true" : undefined}
+              style={isMobile && !isLumaRoute ? { paddingBottom: "calc(88px + env(safe-area-inset-bottom, 0px))" } : undefined}
               className={cn(
-                "nexo-app-content nexo-section-reveal focus:outline-none mt-0 min-h-0 flex-1 overflow-auto px-3 pb-4 md:mt-0 md:px-4 md:pb-5",
+                "nexo-app-content nexo-section-reveal focus:outline-none mt-0 min-h-0 flex-1 md:mt-0",
+                isLumaRoute ? "flex flex-col overflow-hidden" : "overflow-auto px-3 pb-4 md:px-4 md:pb-5",
                 isWhatsAppRoute
                   ? "mt-0 overflow-hidden px-3 pb-0 pt-0 md:mt-0 md:px-4 md:pb-0"
                   : undefined
@@ -916,7 +942,6 @@ export function MainLayout({ children }: MainLayoutProps) {
           onNavigate={handleNavigate} menuOpen={mobileMenuOpen} onMenuChange={setMobileMenuOpen}
           searchOpen={mobileSearchOpen} onSearchChange={setMobileSearchOpen}
           theme={theme} onThemeToggle={() => toggleTheme?.()}
-          onCreate={canCreate ? () => { setMobileMenuOpen(false); setCreateOpen(true); } : undefined}
         /> : null}
         {canCreate ? <CreateMenu open={createOpen} onOpenChange={setCreateOpen} actions={createActions} navigate={handleNavigate} /> : null}
       </div>

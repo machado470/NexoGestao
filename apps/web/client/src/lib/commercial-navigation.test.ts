@@ -160,7 +160,7 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
     expect(layout).toMatch(/trpc\.billing\.entitlements\.useQuery\(undefined, \{[\s\S]*?retry: false/);
     expect(layout).toContain("isNavigationItemVisible(");
     expect(layout).toContain("navigationCommercialAttributes(item.commercial)");
-    // Barra inferior, menu legado, menu premium e blocos de favoritos.
-    expect(source("components/MobileAppNavigation.tsx").match(/navigationCommercialAttributes\(item\.commercial\)/g)).toHaveLength(4);
+    // Barra inferior, menu legado e grade única Premium (preferências não duplicam entradas).
+    expect(source("components/MobileAppNavigation.tsx").match(/navigationCommercialAttributes\(item\.commercial\)/g)).toHaveLength(3);
   });
 });

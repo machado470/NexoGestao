@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { Bot, CalendarDays, ChartNoAxesCombined, MessageSquare, Package, Wallet, Wrench } from "lucide-react";
+import { CalendarDays, ChartNoAxesCombined, MessageSquare, Package, Wallet, Wrench } from "lucide-react";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
 import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import type { Role } from "@/lib/rbac";
+import { LumaLogo } from "@/components/luma/LumaLogo";
 
 const consultationTopics = [
   { title: "Acompanhar vendas", detail: "Indicadores comerciais e evolução das vendas.", route: "/commercial-insights", Icon: ChartNoAxesCombined },
@@ -38,9 +39,9 @@ export function AssistantEntryPanel({ role, actions, chat }: { role: Role; actio
         <path d="M40 100 C110 92 160 62 200 40" stroke="var(--accent-primary)" strokeOpacity="0.25" strokeWidth="1.2" />
       </svg>
       <div className="flex min-w-0 items-center gap-3">
-        <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--accent-primary)_20%,transparent)] text-[var(--nx-brand-text,var(--accent-primary))] ring-1 ring-[color-mix(in_srgb,var(--accent-primary)_35%,transparent)]"><Bot className="size-7 stroke-[1.6]" /></span>
+        <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--accent-primary)_20%,transparent)] text-[var(--nx-brand-text,var(--accent-primary))] ring-1 ring-[color-mix(in_srgb,var(--accent-primary)_35%,transparent)]"><LumaLogo className="size-8" /></span>
         <div className="min-w-0">
-          <h3 id="luma-entry-title" className="text-xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">Luma</h3>
+          <h3 id="luma-entry-title" className="text-xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">Luma<span className="text-[var(--nx-brand-text,var(--accent-primary))]">.</span></h3>
           <p className="text-sm text-[var(--text-secondary)]">Assistente Nexo</p>
         </div>
       </div>

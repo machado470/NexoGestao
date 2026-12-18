@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MOBILE_TAB_LABELS, mobileTabIds, toggleFavoriteId, visibleFavorites } from "./mobile-tabs";
+import { MOBILE_TAB_LABELS, mobileTabIds, moveMenuItem, orderedMenuItems, toggleFavoriteId, visibleFavorites } from "./mobile-tabs";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -23,8 +23,9 @@ describe("barra inferior V9 (§16.3)", () => {
       expect(app).toContain(`const ${route} = lazyProtectedPage(`);
     }
   });
-  it("a central da Luma monta o mesmo card do Dashboard, sem consulta ou texto próprio", () => {
+  it("a central da Luma usa a apresentação dedicada no Premium e mantém o card no legado", () => {
     const page = read("../pages/LumaPage.tsx");
+    expect(page).toContain("<LumaAssistant role={role} workspace={{ name: user?.name }} />");
     expect(page).toContain("<LumaAssistant role={role} />");
     expect(page).not.toMatch(/trpc\.|fetch\(|localStorage/);
   });
@@ -46,5 +47,27 @@ describe("favoritos do menu", () => {
   });
   it("fica guardado por empresa e usuário, não no estado do layout (remontado a cada rota)", () => {
     expect(read("../components/MobileAppNavigation.tsx")).toContain('useOperationalMemoryState<string[]>("nexo.menu.favorites.v1", [])');
+  });
+});
+
+describe("menu premium em grade única", () => {
+  const items = [{ id: "customers" }, { id: "finances" }, { id: "people" }];
+  it("usa os antigos favoritos primeiro sem duplicar nem esconder módulos", () => {
+    expect(orderedMenuItems(["finances", "inaccessible", "finances"], items)).toEqual([items[1], items[0], items[2]]);
+    expect(orderedMenuItems(null, [...items, items[0]])).toEqual(items);
+  });
+  it("reordena áreas visíveis e preserva a preferência de áreas não disponíveis", () => {
+    expect(moveMenuItem(["finances", "hidden"], items, "people", -1)).toEqual(["finances", "people", "customers", "hidden"]);
+    expect(moveMenuItem(["hidden"], items, "customers", -1)).toEqual(["customers", "finances", "people", "hidden"]);
+    expect(moveMenuItem(["hidden"], items, "absent", 1)).toEqual(["customers", "finances", "people", "hidden"]);
+  });
+  it("remove as seções expansíveis e o Criar duplicado no menu Premium", () => {
+    const nav = read("../components/MobileAppNavigation.tsx");
+    expect(nav).toContain('data-menu-grid="premium"');
+    expect(nav).toContain("grid-cols-3");
+    expect(nav).toContain("filteredItems.map(renderTile)");
+    expect(nav).not.toContain("collapsedGroups");
+    expect(nav).not.toContain("onCreate");
+    expect(nav).not.toContain("Gerenciar meu plano");
   });
 });
