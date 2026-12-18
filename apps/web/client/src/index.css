@@ -4425,7 +4425,16 @@ html {
   .luma-empty-scroll { scrollbar-gutter: auto; }
   .luma-empty-content { padding: .5rem 0 1rem; }
   .luma-welcome { padding: 1rem 0 1.25rem; }
-  .luma-hero-logo { width: 145px; height: 145px; margin-bottom: .375rem; }
+  .luma-orbital-anchor { min-width: 0; padding-block: .125rem; }
+  .luma-hero-logo { width: clamp(76px, 15vh, 132px); height: clamp(76px, 15vh, 132px); }
+  .luma-workspace[data-luma-state="conversation"] .luma-hero-logo,
+  .luma-workspace[data-luma-state="pending"] .luma-hero-logo { width: 56px; height: 56px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .luma-hero-logo { transition: width .25s ease, height .25s ease; }
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-orbit { animation-duration: 8s; }
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-star,
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-glow { animation-duration: 2s; }
+  }
   .luma-suggestion { background: var(--luma-suggestion); border-color: var(--luma-border); }
   .luma-suggestion-featured { background: var(--luma-featured); border-color: var(--luma-featured-border); }
   .luma-composer { background: var(--luma-composer); border-color: var(--luma-border); }
@@ -4436,15 +4445,19 @@ html {
   .luma-privacy-note > div { justify-content: center; }
   @media (max-width: 767px) {
     .app-root .nexo-app-content[data-luma-content="true"] {
-      padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: max(.5rem, env(safe-area-inset-bottom, 0px));
       scroll-padding-bottom: 0;
     }
-    .app-root[data-luma-keyboard="true"] .mobile-app-nav { display: none; }
+    .app-root[data-luma-layout="true"] .luma-workspace { padding-top: max(1rem, env(safe-area-inset-top, 0px)); }
     .app-root[data-luma-keyboard="true"] .nexo-app-content[data-luma-content="true"] { padding-bottom: 0; }
     .app-root[data-luma-keyboard="true"] .luma-workspace { padding-top: .375rem; }
     .app-root[data-luma-keyboard="true"] .luma-workspace-header { min-height: 2.75rem; padding-bottom: .25rem; }
     .app-root[data-luma-keyboard="true"] .luma-welcome { padding: .25rem 0; }
-    .app-root[data-luma-keyboard="true"] .luma-hero-logo { width: 72px; height: 72px; }
+    .app-root[data-luma-keyboard="true"] .luma-workspace .luma-hero-logo { width: 36px; height: 36px; }
     .app-root[data-luma-keyboard="true"] .luma-privacy-note { padding-block: .25rem; }
+  }
+  @media (max-height: 480px) {
+    .luma-workspace .luma-hero-logo { width: 36px; height: 36px; }
+    .luma-welcome { padding-block: .25rem; }
   }
 }
