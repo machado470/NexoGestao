@@ -1,6 +1,6 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowUp, Eraser, LoaderCircle, RotateCcw } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarDays, ClipboardList, Eraser, LoaderCircle, Package, RotateCcw, Wallet } from "lucide-react";
 import {
   LUMA_QUESTION_MAX_LENGTH,
   LUMA_STATUS_LABEL,
@@ -8,6 +8,9 @@ import {
   type LumaChatMessage,
   type LumaSource,
 } from "./luma-chat-state";
+import { LumaLogo } from "./LumaLogo";
+import { LumaModeSelector } from "./LumaModeSelector";
+import { LumaWelcome, LumaWorkspace } from "./LumaWorkspace";
 
 export type LumaChatViewProps = {
   messages: LumaChatMessage[];
@@ -20,6 +23,8 @@ export type LumaChatViewProps = {
   onClear: () => void;
   /** Mesma regra de rota e de módulo contratado do painel: fonte sem acesso aparece sem link. */
   canOpenRoute: (route: string) => boolean;
+  /** Presente somente na página dedicada; o Dashboard conserva a apresentação compacta. */
+  workspace?: { name?: string | null };
 };
 
 const statusTone: Record<string, string> = {
@@ -82,7 +87,7 @@ export function sourceTitle(tool: LumaSource["tool"]): string {
  * Luma L1-B — conversa no card do Dashboard V5. Componente só de apresentação: recebe as mensagens e
  * devolve as ações. A conversa fica em memória; a Luma só consulta dados e não executa ações.
  */
-export function LumaChatView({ messages, pending, draft, suggestions, onDraftChange, onAsk, onRetry, onClear, canOpenRoute }: LumaChatViewProps) {
+export function LumaChatView({ messages, pending, draft, suggestions, onDraftChange, onAsk, onRetry, onClear, canOpenRoute, workspace }: LumaChatViewProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const question = normalizeQuestion(draft);
   const remaining = LUMA_QUESTION_MAX_LENGTH - draft.length;
@@ -97,15 +102,15 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
     if (question && !pending) onAsk(question);
   };
 
-  return (
-    <div className="mt-2 min-w-0" data-luma-chat="">
+  const content = (
+    <div className={workspace ? "luma-chat-full flex min-h-0 min-w-0 flex-1 flex-col" : "mt-2 min-w-0"} data-luma-chat="">
       {messages.length ? (
         <ol
           ref={listRef}
           aria-label="Conversa com a Luma"
           aria-live="polite"
           aria-busy={pending}
-          className="max-h-80 min-w-0 space-y-2 overflow-y-auto overscroll-contain pr-1 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_16px)]"
+          className={workspace ? "luma-thread min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-3" : "max-h-80 min-w-0 space-y-2 overflow-y-auto overscroll-contain pr-1 pt-4 [mask-image:linear-gradient(to_bottom,transparent,black_16px)]"}
         >
           {messages.map((message) =>
             message.from === "user" ? (
@@ -119,7 +124,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
               <li key={message.id} className="flex">
                 <div className="max-w-[92%] min-w-0 rounded-2xl rounded-bl-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2">
                   <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">
-                    Luma
+                    {workspace ? <LumaLogo className="size-5 shrink-0" /> : null}Luma{workspace ? "." : ""}
                     {LUMA_STATUS_LABEL[message.status] ? (
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone[message.status] ?? ""}`}>{LUMA_STATUS_LABEL[message.status]}</span>
                     ) : null}
@@ -144,12 +149,28 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
           {pending ? (
             <li className="flex" role="status">
               <p className="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-sm text-[var(--text-secondary)]">
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                {workspace ? <LumaLogo animated className="size-8 shrink-0 luma-brand" /> : <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                 Luma está consultando os dados…
               </p>
             </li>
           ) : null}
         </ol>
+      ) : workspace ? (
+        <div className="luma-empty-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="luma-empty-content flex min-h-full min-w-0 flex-col justify-center gap-4">
+            <LumaWelcome name={workspace.name} />
+            {suggestions.length ? <ul aria-label="Sugestões de perguntas" className="grid min-w-0 gap-2">
+              {suggestions.map((suggestion, index) => {
+                const Icon = /recebi/i.test(suggestion) ? Wallet : /estoque/i.test(suggestion) ? Package : /agenda/i.test(suggestion) ? CalendarDays : ClipboardList;
+                return <li key={suggestion}><button type="button" disabled={pending} onClick={() => onDraftChange(suggestion)} className={`luma-suggestion flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left text-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${index === 0 ? "luma-suggestion-featured" : ""}`}>
+                  <Icon aria-hidden="true" className="luma-brand size-5 shrink-0" />
+                  <span className="min-w-0 flex-1 break-words">{suggestion}</span>
+                  <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-[var(--text-secondary)]" />
+                </button></li>;
+              })}
+            </ul> : null}
+          </div>
+        </div>
       ) : suggestions.length ? (
         <ul aria-label="Sugestões de perguntas" className="-mx-4 flex min-w-0 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
           {suggestions.map((suggestion) => (
@@ -167,7 +188,35 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
         </ul>
       ) : null}
 
-      <form onSubmit={submit} className="mt-3 flex min-w-0 items-center gap-2" aria-label="Pergunta para a Luma">
+      {workspace ? (
+        <form onSubmit={submit} className="luma-composer shrink-0 rounded-2xl border p-3" aria-label="Pergunta para a Luma">
+          <label htmlFor="luma-question" className="sr-only">Pergunte à Luma</label>
+          <textarea
+            id="luma-question"
+            rows={1}
+            value={draft}
+            onChange={event => onDraftChange(event.target.value)}
+            maxLength={LUMA_QUESTION_MAX_LENGTH}
+            placeholder="Pergunte à Luma..."
+            autoComplete="off"
+            enterKeyHint="send"
+            aria-describedby="luma-question-hint"
+            onKeyDown={event => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                if (question && !pending) onAsk(question);
+              }
+            }}
+            className="luma-question min-h-11 w-full min-w-0 resize-none bg-transparent text-base focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+          />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <LumaModeSelector disabled={pending} />
+            <button type="submit" disabled={!question || pending} aria-label="Enviar pergunta" className="luma-send grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+              {pending ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" /> : <ArrowUp aria-hidden="true" className="size-5" />}
+            </button>
+          </div>
+        </form>
+      ) : <form onSubmit={submit} className="mt-3 flex min-w-0 items-center gap-2" aria-label="Pergunta para a Luma">
         <label htmlFor="luma-question" className="sr-only">Pergunte à Luma</label>
         <input
           id="luma-question"
@@ -189,12 +238,12 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
         >
           {pending ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" /> : <ArrowUp aria-hidden="true" className="size-5" />}
         </button>
-      </form>
-      <div className="mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
+      </form>}
+      <div className={workspace ? "luma-privacy-note shrink-0 py-2 text-center text-[11px] text-[var(--text-muted)]" : "mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]"}>
         <p id="luma-question-hint">A Luma só consulta dados e mostra a fonte de cada número. A conversa não fica salva.</p>
         <div className="flex items-center gap-3">
           {remaining <= 100 ? <span aria-live="polite">{remaining} caracteres restantes</span> : null}
-          {messages.length ? (
+          {messages.length && !workspace ? (
             <button
               type="button"
               onClick={onClear}
@@ -209,4 +258,5 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
       </div>
     </div>
   );
+  return workspace ? <LumaWorkspace canClear={Boolean(messages.length || draft)} pending={pending} onClear={onClear}>{content}</LumaWorkspace> : content;
 }

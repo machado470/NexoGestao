@@ -28,8 +28,10 @@ describe("approved dashboard overview integration", () => {
   it("keeps the mobile menu derived from visible routes and real plan entitlements", () => {
     expect(mobile).toContain("sections.flatMap(section => section.items)");
     expect(mobile).toContain("entitlements?.plan.name");
-    expect(mobile).toContain("aria-pressed={favorites.includes(item.id)}");
-    expect(mobile).toContain("aria-expanded={expanded}");
+    expect(mobile).toContain("orderedMenuItems(savedOrder, menuItems)");
+    expect(mobile).toContain("aria-pressed={editingOrder}");
+    expect(mobile).toContain('data-menu-grid="premium"');
+    expect(mobile).not.toContain("collapsedGroups");
     expect(mobile).not.toContain("6 de 8 módulos");
   });
 });

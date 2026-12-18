@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Router } from "wouter";
+import { LumaLogo } from "./LumaLogo";
 import { AssistantEntryPanel } from "../AssistantEntryPanel";
 import { LumaChatView, type LumaChatViewProps } from "./LumaChatView";
 import {
@@ -164,5 +165,36 @@ describe("Luma L1-B — card do Dashboard V5", () => {
     expect(html).toContain("conversa");
     expect(html).not.toContain("Chat em preparação");
     expect(html).toContain("A Luma só consulta dados da sua empresa");
+  });
+});
+
+describe("Luma — experiência dedicada Premium", () => {
+  it("usa a marca aprovada, o nome do usuário e o compositor com seletor", () => {
+    const html = view({ workspace: { name: "William Machado" } });
+    expect(html).toContain("data-luma-workspace");
+    expect(html).toContain("Luma<span");
+    expect(html).toContain("Olá, William.");
+    expect(html).toContain("luma-logo-animated");
+    expect(html).toContain('aria-label="Modo da Luma: Consultora"');
+    expect(html).toContain("<textarea");
+    expect(html).toMatch(/maxlength="500"/i);
+    expect(html).toContain("A conversa não fica salva.");
+    expect(html).not.toContain("max-h-80");
+  });
+
+  it("mantém as fontes oficiais, estado de consulta e nova conversa na tela inteira", () => {
+    const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    const html = view({ workspace: {}, messages });
+    expect(html).toContain("luma-thread");
+    expect(html).toContain("Fontes");
+    expect(html).toContain('aria-label="Nova conversa"');
+    expect(html).toContain('href="/finances"');
+    expect(view({ workspace: {}, messages, canOpenRoute: () => false })).not.toContain('href="/finances"');
+    expect(view({ workspace: {}, messages, pending: true })).toContain("Luma está consultando os dados");
+  });
+
+  it("preserva a marca estática fora da página e anima somente quando solicitado", () => {
+    expect(ssr(<LumaLogo />)).not.toContain("luma-logo-animated");
+    expect(ssr(<LumaLogo animated />)).toContain("luma-logo-animated");
   });
 });

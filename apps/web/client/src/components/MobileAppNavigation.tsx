@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { ChevronDown, ChevronRight, House, Menu, Plus, Search, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, House, Menu, Moon, Search, SlidersHorizontal, Sun } from "lucide-react";
+import { LumaLogo } from "@/components/luma/LumaLogo";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import {
   Dialog,
@@ -10,7 +11,7 @@ import {
 import { isFinanceAreaRoute } from "@/lib/finance-navigation";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
-import { MOBILE_TAB_LABELS, mobileTabIds, toggleFavoriteId, visibleFavorites } from "@/lib/mobile-tabs";
+import { MOBILE_TAB_LABELS, mobileTabIds, moveMenuItem, orderedMenuItems } from "@/lib/mobile-tabs";
 import {
   navigationCommercialAttributes,
   type NavigationCommercialInfo,
@@ -37,7 +38,6 @@ export function MobileAppNavigation({
   theme,
   onThemeToggle,
   entitlements,
-  onCreate,
 }: {
   sections: Section[];
   location: string;
@@ -50,14 +50,15 @@ export function MobileAppNavigation({
   theme: string;
   onThemeToggle: () => void;
   entitlements?: TenantEntitlements | null;
-  /** Abre o Criar universal; ausente quando o perfil não pode criar nada. */
-  onCreate?: () => void;
 }) {
   const premiumSkin = isPremiumSkinEnabled();
   const [menuQuery, setMenuQuery] = useState("");
-  // Por empresa e usuário, neste navegador: o layout é remontado a cada rota e perdia os favoritos.
-  const [savedFavorites, setSavedFavorites] = useOperationalMemoryState<string[]>("nexo.menu.favorites.v1", []);
-  const [collapsedGroups, setCollapsedGroups] = useOperationalMemoryState<string[]>("nexo.menu.collapsed.v1", []);
+  // Reaproveita a preferência por empresa/usuário: os antigos favoritos aparecem primeiro, sem duplicar cartões.
+  const [savedOrder, setSavedOrder] = useOperationalMemoryState<string[]>("nexo.menu.favorites.v1", []);
+  const [editingOrder, setEditingOrder] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) { setMenuQuery(""); setEditingOrder(false); }
+  }, [menuOpen]);
   const [searchViewport, setSearchViewport] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     if (!searchOpen) return;
@@ -90,27 +91,34 @@ export function MobileAppNavigation({
   const menuItems = sections.flatMap(section => section.items);
   const query = menuQuery.trim().toLocaleLowerCase("pt-BR");
   const matches = (item: Item) => item.label.toLocaleLowerCase("pt-BR").includes(query);
-  const savedItems = visibleFavorites(savedFavorites, menuItems);
-  const favorites = savedItems.map(item => item.id);
-  const toggleFavorite = (id: string) => setSavedFavorites(previous => toggleFavoriteId(previous, id));
-  const isCollapsed = (id: string) => Array.isArray(collapsedGroups) && collapsedGroups.includes(id);
-  const billingItem = menuItems.find(item => item.id === "billing");
-  const renderFavorite = (item: Item) => (
-    <button key={item.id} type="button" {...navigationCommercialAttributes(item.commercial)} aria-current={active(item) ? "page" : undefined} onClick={() => onNavigate(item.route)} className="flex min-h-20 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-1.5 py-2 text-center text-xs font-medium leading-tight aria-[current=page]:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
-      <item.icon className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
-      <span className="w-full min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
-    </button>
-  );
-  const renderMenuItem = (item: Item) => (
-    <div key={item.id} className={`flex items-center gap-1 rounded-lg border ${active(item) ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-transparent"}`}>
-      <button type="button" {...navigationCommercialAttributes(item.commercial)} aria-current={active(item) ? "page" : undefined} onClick={() => onNavigate(item.route)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--accent-soft)]">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><item.icon className="size-4" /></span>
-        <span className="min-w-0 flex-1 break-words">{item.label}{active(item) ? <span className="block text-xs text-[var(--text-secondary)]">Página atual</span> : null}</span>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" />
-      </button>
-      {item.id !== "dashboard" ? <button type="button" aria-label={`${favorites.includes(item.id) ? "Remover dos" : "Adicionar aos"} favoritos: ${item.label}`} aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} className="grid size-11 shrink-0 place-items-center text-[var(--nx-brand-text,var(--accent-primary))]"><Star className="size-4" fill={favorites.includes(item.id) ? "currentColor" : "none"} /></button> : null}
-    </div>
-  );
+  const orderedItems = orderedMenuItems(savedOrder, menuItems);
+  const filteredItems = orderedItems.filter(matches);
+  const renderTile = (item: Item, index: number) => {
+    const Icon = item.id === "luma" ? LumaLogo : item.icon;
+    return (
+      <div key={item.id} className="flex min-w-0 flex-col">
+        <button
+          type="button"
+          {...navigationCommercialAttributes(item.commercial)}
+          aria-current={active(item) ? "page" : undefined}
+          onClick={() => onNavigate(item.route)}
+          className="nexo-menu-tile flex min-h-[84px] w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-1.5 py-3 text-center text-xs font-medium leading-tight aria-[current=page]:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+        >
+          <Icon className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
+          <span className="w-full min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+          {item.id === "billing" && entitlements?.plan.name ? (
+            <span className="w-full min-w-0 text-[11px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">{entitlements.plan.name}</span>
+          ) : null}
+        </button>
+        {editingOrder && !query ? (
+          <div className="mt-1 grid grid-cols-2 gap-1">
+            <button type="button" aria-label={`Mover ${item.label} para antes`} disabled={index === 0} onClick={() => setSavedOrder(previous => moveMenuItem(previous, menuItems, item.id, -1))} className="grid min-h-11 min-w-0 place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><ArrowLeft aria-hidden="true" className="size-4" /></button>
+            <button type="button" aria-label={`Mover ${item.label} para depois`} disabled={index === orderedItems.length - 1} onClick={() => setSavedOrder(previous => moveMenuItem(previous, menuItems, item.id, 1))} className="grid min-h-11 min-w-0 place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><ArrowRight aria-hidden="true" className="size-4" /></button>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
   return (
     <>
       <nav
@@ -118,7 +126,7 @@ export function MobileAppNavigation({
         className="mobile-app-nav"
       >
         {tabs.map(item => {
-          const Icon = item.id === "dashboard" ? House : item.icon;
+          const Icon = item.id === "dashboard" ? House : item.id === "luma" ? LumaLogo : item.icon;
           const label = MOBILE_TAB_LABELS[item.id] ?? item.label;
           return (
             <button
@@ -150,19 +158,15 @@ export function MobileAppNavigation({
             <DialogTitle>{premiumSkin ? "Menu" : "Mais opções"}</DialogTitle>
           </DialogHeader>
           {premiumSkin ? <>
-            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3"><Search aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" /><input aria-label="Encontrar módulo" placeholder="Encontrar módulo ou função..." value={menuQuery} onChange={event => setMenuQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
-            <nav aria-label="Todas as áreas" className="space-y-3">
-              {!query && onCreate ? <button type="button" aria-haspopup="dialog" onClick={onCreate} className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><Plus aria-hidden="true" className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />Criar</button> : null}
-              {!query ? <section aria-labelledby="menu-favorites"><h2 id="menu-favorites" className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Favoritos</h2>{savedItems.length > 0 ? <div className="grid grid-cols-3 gap-2">{savedItems.map(renderFavorite)}</div> : <p className="px-2 pb-1 text-xs text-[var(--text-secondary)]">Toque na estrela de uma área para deixá-la aqui.</p>}</section> : null}
-              {sections.map(section => {
-                const items = section.items.filter(matches);
-                if (!items.length) return null;
-                const expanded = Boolean(query) || !isCollapsed(section.id);
-                return <section key={section.id} className="border-b border-[var(--border-subtle)] pb-2"><button type="button" aria-expanded={expanded} onClick={() => setCollapsedGroups(previous => toggleFavoriteId(previous, section.id))} className="flex min-h-11 w-full items-center justify-between px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{section.label}<ChevronDown aria-hidden="true" className={`size-4 ${expanded ? "" : "-rotate-90"}`} /></button>{expanded ? items.map(item => renderMenuItem(item)) : null}</section>;
-              })}
-              {query && !menuItems.some(matches) ? <p className="py-4 text-center text-sm text-[var(--text-secondary)]">Nenhuma área encontrada.</p> : null}
+            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3"><Search aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" /><input aria-label="Encontrar módulo" placeholder="Encontrar módulo ou função..." value={menuQuery} onChange={event => setMenuQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm" /></label>
+            {!query ? <button type="button" aria-pressed={editingOrder} onClick={() => setEditingOrder(value => !value)} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg px-1 text-xs font-medium text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+              {editingOrder ? <Check aria-hidden="true" className="size-4 text-[var(--nx-brand-text,var(--accent-primary))]" /> : <SlidersHorizontal aria-hidden="true" className="size-4" />}
+              {editingOrder ? "Concluir organização" : "Organizar menu"}
+            </button> : null}
+            <nav aria-label="Todas as áreas" className="grid grid-cols-3 items-stretch gap-2" data-menu-grid="premium">
+              {filteredItems.map(renderTile)}
             </nav>
-            {!query && billingItem ? <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3"><p className="text-sm font-semibold">{entitlements?.plan.name ?? "Módulos e assinatura"}</p>{entitlements ? <p className="mt-1 text-xs text-[var(--text-secondary)]">{entitlements.modules.filter(module => module.granted).length} de {entitlements.modules.length} módulos concedidos</p> : null}<button type="button" {...navigationCommercialAttributes(billingItem.commercial)} onClick={() => onNavigate(billingItem.route)} className="mt-2 min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))]">Gerenciar meu plano →</button></div> : null}
+            {query && !filteredItems.length ? <p className="py-4 text-center text-sm text-[var(--text-secondary)]">Nenhuma área encontrada.</p> : null}
           </> : <nav aria-label="Todas as áreas" className="space-y-4">
             {sections.map(section => (
               <section key={section.id}>
@@ -188,9 +192,10 @@ export function MobileAppNavigation({
           </nav>}
           <button
             type="button"
-            className="min-h-11 text-left text-sm"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-left text-sm text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             onClick={onThemeToggle}
           >
+            {theme === "dark" ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
             {theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
           </button>
         </DialogContent>

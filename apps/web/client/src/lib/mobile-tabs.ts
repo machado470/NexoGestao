@@ -33,3 +33,25 @@ export function toggleFavoriteId(saved: unknown, id: string): string[] {
   const list = Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string") : [];
   return list.includes(id) ? list.filter(value => value !== id) : [...list, id];
 }
+
+/** Uma única grade: a antiga ordem dos favoritos vira prioridade; o restante segue a ordem oficial. */
+export function orderedMenuItems<T extends { id: string }>(saved: unknown, items: readonly T[]): T[] {
+  const unique = [...new Map(items.map(item => [item.id, item])).values()];
+  const prioritized = visibleFavorites(saved, unique);
+  const ids = new Set(prioritized.map(item => item.id));
+  return [...prioritized, ...unique.filter(item => !ids.has(item.id))];
+}
+
+/** Reorganiza somente as áreas visíveis e mantém as preferências das áreas hoje sem acesso. */
+export function moveMenuItem<T extends { id: string }>(saved: unknown, items: readonly T[], id: string, direction: -1 | 1): string[] {
+  const ordered = orderedMenuItems(saved, items).map(item => item.id);
+  const index = ordered.indexOf(id);
+  const target = index + direction;
+  const hidden = Array.isArray(saved)
+    ? [...new Set(saved.filter((value): value is string => typeof value === "string" && !ordered.includes(value)))]
+    : [];
+  if (index >= 0 && target >= 0 && target < ordered.length) {
+    [ordered[index], ordered[target]] = [ordered[target]!, ordered[index]!];
+  }
+  return [...ordered, ...hidden];
+}
