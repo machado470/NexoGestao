@@ -19,7 +19,7 @@ function countingReader(overrides: Partial<LumaReader> = {}): Counting {
   return {
     calls,
     dashboardKpis: () => (calls.push("kpis"), base.dashboardKpis()),
-    dashboardAlerts: () => (calls.push("alerts"), base.dashboardAlerts()),
+    openBalances: () => (calls.push("balances"), base.openBalances()),
     appointmentsTotal: (q) => (calls.push(`appointments:${q.from}|${q.to}|${q.status ?? ""}`), base.appointmentsTotal(q)),
     restock: () => (calls.push("restock"), base.restock()),
     organizationTimeZone: () => (calls.push("tz"), (base.organizationTimeZone as () => Promise<string>)()),
@@ -52,7 +52,7 @@ describe("motor nativo: fluxo", () => {
     expect(answer.text).toContain("6 ordens de serviço atrasadas [f1]");
     expect(answer.text).toContain("Valor a receber: R$ 42.100,00 [f2]");
     expect(answer.sources.flatMap((s) => s.facts.map((f) => f.id))).toEqual(["f1", "f2"]);
-    // O painel foi lido UMA vez para ordens e recebimentos.
+    // Só ordens precisa do painel. O saldo vem do Financeiro.
     expect(reader.calls.filter((c) => c === "kpis")).toHaveLength(1);
     expect(trace.readsUsed).toBeLessThanOrEqual(trace.readsReserved);
     expect(d.events[0]).toMatchObject({ engine: "native", outcome: "answered", plan: "answer", verification: "ok" });
@@ -153,7 +153,7 @@ describe("motor nativo: fluxo", () => {
   });
 
   it("dado indisponível nunca vira zero", async () => {
-    const reader = countingReader({ dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), pendingPaymentsInCents: null }) });
+    const reader = countingReader({ openBalances: async () => ({ ...(await LUMA_EVAL_DEMO_READER.openBalances()), pending: null }) });
     const { answer } = await askLumaNative("quanto tenho a receber", deps({ reader }));
     expect(answer.text).toContain("Valor a receber: não disponível.");
     expect(answer.text).not.toMatch(/R\$ 0,00/);
@@ -361,5 +361,51 @@ describe("motor nativo: direitos comerciais (estágios simulados, sem alterar am
     let read = 0;
     await askLumaNative("quantos clientes temos", deps({ entitlements: async () => (read += 1, allowAll) }));
     expect(read).toBe(1); // resumo do painel também traz ordens (gestão de serviços)
+  });
+});
+
+describe("Luma L1 — período, saldo e leituras", () => {
+  it.each([undefined, null, NaN, Infinity, 1.25])("não apresenta o bruto quando o líquido é %s", async (net) => {
+    const reader = countingReader({
+      dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), netWeeklyRevenueInCents: net }),
+    });
+    const { answer } = await askLumaNative("Quanto recebi esta semana?", deps({ reader }));
+    expect(answer.sources).toEqual([]);
+    expect(answer.text).not.toContain("R$");
+    expect(reader.calls).toEqual(["kpis"]);
+  });
+
+  it.each([[0, "R$ 0,00"], [-300, "R$ -3,00"], [450, "R$ 4,50"]] as const)("preserva o líquido em centavos (%s)", async (net, value) => {
+    const reader = countingReader({
+      dashboardKpis: async () => ({ ...(await LUMA_EVAL_DEMO_READER.dashboardKpis()), netWeeklyRevenueInCents: net }),
+    });
+    const { answer } = await askLumaNative("Quanto recebi?", deps({ reader }));
+    expect(answer.sources[0].facts[0]).toMatchObject({ value });
+  });
+
+  it("distingue o caixa semanal do saldo em uma pergunta composta", async () => {
+    const { answer } = await askLumaNative("Quanto já recebi nessa semana e quanto falta receber?", deps());
+    expect(answer.sources.map((source) => source.period)).toEqual(["semana atual, desde domingo no fuso da empresa", "saldo atual"]);
+  });
+
+  it("saldo atual não lê painel nem herda semana", async () => {
+    const reader = countingReader();
+    const { answer } = await askLumaNative("Quanto tenho a receber?", deps({ reader }));
+    expect(reader.calls).toEqual(["balances"]);
+    expect(answer.sources[0].period).toBe("saldo atual");
+    expect(answer.text).not.toContain("semana");
+  });
+
+  it.each(["agenda depois de amanhã", "agenda daqui a três dias", "agenda no final de semana", "inadimplência nesta semana", "quanto recebi agora", "quanto recebi no mês passado"])("não substitui o período de %s", async (question) => {
+    const reader = countingReader();
+    const { answer } = await askLumaNative(question, deps({ reader }));
+    expect(answer.sources).toEqual([]);
+    expect(reader.calls).toEqual([]);
+  });
+
+  it("consulta apenas a situação solicitada da agenda", async () => {
+    const reader = countingReader();
+    await askLumaNative("Quantos agendamentos confirmados hoje?", deps({ reader }));
+    expect(reader.calls).toEqual(["tz", expect.stringMatching(/\|CONFIRMED$/)]);
   });
 });

@@ -37,8 +37,8 @@ export const LUMA_EVAL_DEMO_READER: LumaReader = {
       financialAuthority: { currency: "BRL", otherCurrencies: [] },
     };
   },
-  async dashboardAlerts() {
-    return { overdueCharges: { count: 11, totalAmountCents: 987_650 } };
+  async openBalances() {
+    return { currency: "BRL", mixed: false, pending: 4_210_000, overdueCharges: { count: 11, totalAmountCents: 987_650 } };
   },
   async appointmentsTotal({ from, to, status }) {
     const week = from.slice(0, 10) !== to.slice(0, 10);

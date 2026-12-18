@@ -73,7 +73,14 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   const settings = settingsRouter.createCaller(ctx);
   return {
     dashboardKpis: () => dashboard.kpis(),
-    dashboardAlerts: () => dashboard.alerts(),
+    openBalances: async () => {
+      const cents = z.number().int().nonnegative().safe();
+      const raw = await nexoFetch<unknown>(ctx, "/finance/charges/open-balances", { method: "GET" });
+      return z.object({
+        currency: z.string(), mixed: z.boolean(), pending: cents,
+        overdueCharges: z.object({ count: cents, totalAmountCents: cents }),
+      }).parse(unwrapNexoApiResponse(raw));
+    },
     appointmentsTotal: async (query) => (await appointments.page({ ...query, page: 1, limit: 1 })).meta.total,
     restock: () => commerce.restock({ windowDays: 30, reviewDays: 7 }),
     organizationTimeZone: async () => (await settings.displayPreferences()).timezone,
@@ -84,7 +91,7 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
  * Direitos comerciais da organização: mesma rota e mesma regra de coerência da navegação modular
  * (`billing.entitlements`, MOD-06a e Lote L): só `mode = enforce` com `active` restringe; sem `mode`
  * (API anterior), vale `inactive`. Lido com a sessão da pergunta (`nexoFetch(ctx)`), como as demais
- * leituras da Luma. Papel sem leitura dos direitos (403) segue só o RBAC.
+ * leituras da Luma. Direitos ilegíveis, inclusive 403, bloqueiam os módulos fora do Core.
  */
 const lumaEntitlementsSchema = z.object({
   enforcement: z

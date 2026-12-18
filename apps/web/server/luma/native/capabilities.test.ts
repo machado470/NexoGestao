@@ -16,7 +16,7 @@ describe("catálogo de capacidades", () => {
     expect(LUMA_CAPABILITIES.map((c) => c.id).sort()).toEqual(LUMA_TOOLS.map((t) => t.name).sort());
     const reader = {
       dashboardKpis: async () => ({ totalCustomers: 1, openServiceOrders: 1, overdueServiceOrders: 1, inProgressOrders: 1, completedOrders: 1, weeklyRevenueInCents: 1, netWeeklyRevenueInCents: 1, pendingPaymentsInCents: 1, paymentsReceivedCount: 1, financialAuthority: { currency: "BRL", otherCurrencies: [] } }),
-      dashboardAlerts: async () => ({ overdueCharges: { count: 1, totalAmountCents: 1 } }),
+      openBalances: async () => ({ currency: "BRL", mixed: false, pending: 4_210_000, overdueCharges: { count: 1, totalAmountCents: 1 } }),
       appointmentsTotal: async () => 1,
       restock: async () => ({ items: [] }),
     };

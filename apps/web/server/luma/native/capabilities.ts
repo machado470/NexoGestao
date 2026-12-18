@@ -118,7 +118,7 @@ export const LUMA_CAPABILITIES: readonly LumaCapability[] = [
     summary: "recebimentos da semana, valor a receber e cobranças vencidas",
     title: "Recebimentos",
     screenRoute: "/finances",
-    apiRoutes: ["GET /dashboard/metrics", "GET /dashboard/alerts"],
+    apiRoutes: ["GET /dashboard/metrics", "GET /finance/charges/open-balances"],
     roles: tool("recebimentos").roles,
     // Mesma classificação comercial das rotas de cobranças e pagamentos (`/finance/charges`,
     // `/finance/payments` → gestão de serviços em COMMERCIAL_AREA_RULES).
@@ -130,7 +130,7 @@ export const LUMA_CAPABILITIES: readonly LumaCapability[] = [
       { id: "cobrancas_vencidas_qtd", label: "Cobranças vencidas", unit: "count", module: "gestao_servicos" },
       { id: "cobrancas_vencidas_valor", label: "Valor das cobranças vencidas", unit: "cents", module: "gestao_servicos" },
     ],
-    // A fonte só entrega a semana atual: nenhum outro período é respondido com estes números.
+    // Fluxo semanal. O plano trata os saldos atuais separadamente.
     periods: { supported: ["semana_atual"], default: "semana_atual", sameAsCurrent: ["semana_atual", "atual"] },
     currency: "BRL",
     maxReads: 2,

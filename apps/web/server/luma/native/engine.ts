@@ -13,7 +13,7 @@
  */
 import type { LumaAnswer, LumaAnswerSource, LumaAnswerStatus } from "../answer";
 import { factsAsText, formatFactValue, type LumaFact, type LumaToolName } from "../facts";
-import { runTool, type LumaReader, type LumaRole, type LumaToolArgs, type LumaToolFailure } from "../tools";
+import { isBalance, runTool, type LumaReader, type LumaRole, type LumaToolArgs, type LumaToolFailure } from "../tools";
 import { focusOf, nativeLumaBrain, type LumaBrain, type LumaStepResult } from "./brain";
 import { capabilitiesForRole } from "./capabilities";
 import { commercialView, type LumaCommercialView, type LumaEntitlements } from "./commercial";
@@ -161,7 +161,7 @@ export function memoizedReader(
     errorCodes: () => [...errors],
     reader: {
       dashboardKpis: () => once("kpis", () => reader.dashboardKpis()),
-      dashboardAlerts: () => once("alerts", () => reader.dashboardAlerts()),
+      openBalances: () => once("balances", () => reader.openBalances()),
       appointmentsTotal: (query) => once(`appointments:${JSON.stringify(query)}`, () => reader.appointmentsTotal(query)),
       restock: () => once("restock", () => reader.restock()),
       organizationTimeZone: reader.organizationTimeZone ? () => once("tz", () => (reader.organizationTimeZone as () => Promise<string>)()) : undefined,
@@ -425,7 +425,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         if (decision === "deny") return { step, status: "modulo_nao_contratado" };
         if (decision === "unknown") return { step, status: "indisponivel" };
         if (step.capability.needsTimeZone && !timeZone) return { step, status: "indisponivel" };
-        const outcome = await withDeadline(runTool(step.capability.tool, memo.reader, agendaArgs(step), deps.now(), { timeZone: timeZone ?? undefined }), deadline).catch(
+        const outcome = await withDeadline(runTool(step.capability.tool, memo.reader, agendaArgs(step), deps.now(), { timeZone: timeZone ?? undefined, focus: focusOf(step) }), deadline).catch(
           () => ({ tool: step.capability.id, status: "indisponivel" as const }),
         );
         if (outcome.status !== "ok") return { step, status: outcome.status };
@@ -438,7 +438,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
             if (fact.indicator) withheld.push({ indicator: fact.indicator, reason: moduleDecision === "deny" ? "plan" : "unknown" });
             continue;
           }
-          facts.push({ ...fact, id: "", periodKind: step.period });
+          facts.push({ ...fact, id: "", periodKind: fact.indicator && isBalance(fact.indicator) ? "atual" : step.period });
         }
         return { step, status: "ok", facts, notes: outcome.notes, withheld };
       }),

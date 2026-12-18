@@ -56,9 +56,16 @@ const EXPRESSIONS: ReadonlyArray<{ words: string[]; kind: LumaPeriodKind }> = [
   { words: ["agora"], kind: "atual" },
   { words: ["atualmente"], kind: "atual" },
   { words: ["no", "momento"], kind: "atual" },
+  { words: ["depois", "de", "amanha"], kind: "data" },
+  { words: ["antes", "de", "ontem"], kind: "data" },
+  { words: ["fim", "da", "semana"], kind: "intervalo" },
+  { words: ["final", "de", "semana"], kind: "intervalo" },
+  { words: ["semana"], kind: "semana_atual" },
+  { words: ["mes"], kind: "mes_atual" },
+  { words: ["ano"], kind: "ano" },
   { words: ["amanha"], kind: "amanha" },
   { words: ["ontem"], kind: "ontem" },
-  { words: ["anteontem"], kind: "ontem" },
+  { words: ["anteontem"], kind: "data" },
 ];
 
 /** Dias da semana e fim de semana: datas específicas, sem fonte na L1-C (P2 do Codex na #1405). */
@@ -90,6 +97,9 @@ export function findTemporal(tokens: readonly string[]): TemporalMatch[] {
       if (expr.words.every((w, k) => tokens[i + k] === w)) candidates.push({ kind: expr.kind, start: i, end: i + expr.words.length, priority });
     });
     const t = tokens[i];
+    if ((/^\d+$/.test(t) || NUMBER_WORDS[t]) && RANGE_UNITS.includes(tokens[i + 1])) {
+      candidates.push({ kind: "intervalo", start: i, end: i + 2, priority: 0 });
+    }
     const range = rangeAt(tokens, i);
     if (range) candidates.push(range);
     if (WEEKDAYS.includes(t)) candidates.push({ kind: "data", start: i, end: tokens[i + 1] === "feira" ? i + 2 : i + 1, priority: 0 });

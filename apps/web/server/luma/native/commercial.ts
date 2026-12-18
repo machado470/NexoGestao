@@ -32,12 +32,8 @@ export function commercialView(entitlements: LumaEntitlements | "error" | "not_n
   if (entitlements === "not_needed") {
     return { mode: "not_needed", wouldBlock, decide: (m) => (m === "core" ? "allow" : "unknown") };
   }
-  if (entitlements === "error") {
+  if (entitlements === "error" || entitlements === null) {
     return { mode: "unknown", wouldBlock, decide: (m) => (m === "core" ? "allow" : "unknown") };
-  }
-  // Papel sem leitura dos direitos (a API devolve null): segue só o RBAC, como a navegação modular.
-  if (entitlements === null) {
-    return { mode: "inactive", wouldBlock, decide: () => "allow" };
   }
   const enforce = entitlements.enforcement.mode === "enforce" && entitlements.enforcement.active;
   return {
