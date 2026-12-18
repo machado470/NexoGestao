@@ -81,6 +81,7 @@ cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
 
 if $migrations; then
   # As mesmas migrações que a publicação da API aplicará, na mesma ordem, cada uma em uma transação.
+  q -qc 'DROP TABLE IF EXISTS rehearsal_columns'
   q -qc "CREATE TABLE rehearsal_columns AS SELECT table_name::text, column_name::text FROM information_schema.columns WHERE table_schema = 'public'"
   q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.antes-migracao.txt"
   q -Atqc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL' | LC_ALL=C sort > "$base.aplicadas.txt"
