@@ -2160,8 +2160,23 @@ O p95 do painel recuperou para 64 ms (limite de 93 ms). Redis pausado resultou e
 | Prioridade | Achado e decisão |
 | --- | --- |
 | P0 | Nenhum confirmado nas verificações executadas. |
-| P1 | Nenhum financeiro aberto nos casos cobertos. O critério de resiliência para PostgreSQL ainda falha no BFF compartilhado. Tratar indisponibilidade de `/me` sem invalidar sessão nem aceitar token sem validação. Bloqueia liberação ampla. |
+| P1 | Nenhum financeiro aberto nos casos cobertos. O 401 indevido durante falhas de infraestrutura foi corrigido e revalidado na §16.19. |
 | P2 | Saturação em rajadas. Medir novamente no runner isolado e testar a rota agregada com alta cardinalidade antes de revisar limites. Preservar as proteções. |
 | P3 | Automatizar no relatório de carga a separação de recusas funcionais e disponibilidade HTTP e registrar o percentil por intenção. |
 
-O [CI inicial](https://github.com/machado470/NexoGestao/actions/runs/50399035796) detectou a classificação de rota e a ausência no inventário. Após o ajuste, 74 testes de inventário e direitos passaram localmente, incluindo o snapshot. Conferir o CI da ponta na PR. **GO para revisão. NO-GO para produção ou ampliação de escala** até fechar o P1 de resiliência e revalidar.
+O [CI inicial](https://github.com/machado470/NexoGestao/actions/runs/50399035796) detectou a classificação de rota e a ausência no inventário. Após o ajuste, 74 testes de inventário e direitos passaram localmente, incluindo o snapshot. A decisão após a revalidação consta na §16.19.
+
+### 16.19. Luma — P1 de resiliência do BFF (19/12/2026)
+
+Na [PR #1427](https://github.com/machado470/NexoGestao/pull/1427), o commit `32604e25` preserva o resultado de `/me` durante a requisição. A consulta `session.me` reutiliza essa validação sem expor o token. O BFF não concede acesso nem apaga o cookie quando a validação fica indisponível. A guarda de sessão interrompe a consulta antes do motor e do consumo de cota. Apenas `luma.ask` traduz essa falha para a resposta segura `unavailable`, sem fontes. A recusa real por sessão inválida continua em 401 nas operações protegidas. As recusas 403 e 429 também são preservadas.
+
+**Verificação** — TypeScript web aprovado e 1.049 testes em 88 arquivos de `apps/web/server` passaram. Os casos HTTP incluem falhas 500, 502, 503 e 504, recuperação com o mesmo cookie, isolamento e ausência de leituras de negócio durante a falha.
+
+| Sonda local | Luma | Painel | Tempo até a sonda voltar a responder |
+| --- | --- | --- | --- |
+| PostgreSQL 15 parado | 200 unavailable | 503 | 3,28 s |
+| API parada | 200 unavailable | 503 | 3,32 s |
+
+[Resultados da sonda](../audits/2026/2026-12-19-luma-resiliencia.json) com `tools/luma-scale/probe.mjs`, caminho de tokens ajustado para a execução local, API e BFF locais, PostgreSQL e Redis descartáveis. Os tempos incluem a espera entre tentativas. Na rodada com Redis pausado, a Luma também respondeu `unavailable` e o painel manteve HTTP 200. A rodada de carga da §16.18 é anterior a esta correção.
+
+**Decisão** — P1 encerrado nos cenários reproduzidos. GO para revisão. NO-GO para ampliação de escala enquanto persistir a saturação P2. Nenhuma mudança em produção, frontend, níveis da Luma ou serviços externos.
