@@ -35,6 +35,7 @@ export class AppointmentsController {
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   list(@Org() orgId: string, @Query() query: any) {
+    if (query?.summary === 'counts') return this.appointments.countsByStatus(orgId, query.from, query.to)
     return this.appointments.list(orgId, query)
   }
 
