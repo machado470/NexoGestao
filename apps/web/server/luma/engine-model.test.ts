@@ -20,7 +20,7 @@ function reader(overrides: Partial<{ revenue: number | null; restricted: boolean
       paymentsReceivedCount: restricted ? null : 9,
       ...(restricted ? { financialDataRestricted: true as const } : { financialAuthority: { currency: "BRL", otherCurrencies: [] } }),
     })),
-    dashboardAlerts: vi.fn(async () => ({ overdueCharges: { count: 2, totalAmountCents: 30_000 } })),
+    openBalances: vi.fn(async () => ({ currency: "BRL", mixed: false, pending: 4_210_000, overdueCharges: { count: 2, totalAmountCents: 30_000 } })),
     appointmentsTotal: vi.fn(async ({ status }) => (status === "CONFIRMED" ? 4 : status === "SCHEDULED" ? 2 : 7)),
     restock: vi.fn(async () => ({ items: [{ status: "RUPTURE" as const }, { status: "BELOW_MINIMUM" as const }, { status: "OK" as const }] })),
   };
@@ -102,7 +102,7 @@ describe("Luma L1-A — fluxo da pergunta", () => {
       {
         tool: "recebimentos",
         route: "/finances",
-        period: "semana atual",
+        period: "semana atual, desde domingo no fuso da empresa",
         facts: [
           { id: "f1", label: "Recebido na semana (líquido de estornos)", value: "R$ 1.234,56" },
           { id: "f2", label: "Pagamentos recebidos na semana", value: "9" },
@@ -132,7 +132,7 @@ describe("Luma L1-A — fluxo da pergunta", () => {
       expect(model.calls[0].tools.map((t: any) => t.name)).not.toContain("recebimentos");
       expect(answer.status).not.toBe("answered");
       expect(JSON.stringify(answer)).not.toContain("1.234,56");
-      expect(r.dashboardAlerts).not.toHaveBeenCalled();
+      expect(r.openBalances).not.toHaveBeenCalled();
     }
   });
 

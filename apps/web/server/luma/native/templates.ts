@@ -65,7 +65,7 @@ export function headingFor(capability: LumaCapability, period: LumaPeriodKind): 
     };
     return `${when[period] ?? "Agenda"}:`;
   }
-  if (capability.id === "recebimentos") return "Recebimentos, semana atual:";
+  if (capability.id === "recebimentos") return "Financeiro:";
   return `${capability.title}, agora:`;
 }
 
@@ -153,7 +153,10 @@ export function nonDataText(plan: LumaPlan, ambiguous: Array<{ phrase: string; c
 }
 
 export function unsupportedNotes(plan: LumaPlan): string[] {
-  return plan.unsupported.map(({ capability, requested }) => {
+  return plan.unsupported.map(({ capability, requested, balance }) => {
+    if (balance) {
+      return "Só tenho o saldo atual a receber e em atraso. Quer consultar esses saldos agora?";
+    }
     const supported = capability.periods.supported.map((p) => PERIOD_WORDS[p]);
     return `Para ${capability.title.toLowerCase()}, ainda não tenho ${PERIOD_WORDS[requested]}: a fonte só tem ${list(supported)}.`;
   });

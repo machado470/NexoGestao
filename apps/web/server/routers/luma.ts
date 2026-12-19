@@ -9,7 +9,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -20,7 +20,7 @@ import { readLumaNativeConfig } from "../luma/native/config";
 import { LUMA_BLOCK_REASONS } from "../luma/answer";
 import { nativeLumaBrain } from "../luma/native/brain";
 import { LUMA_LEXICON_VERSION } from "../luma/native/lexicon";
-import { askLumaNative, lumaGuardian, lumaInFlight, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
+import { LUMA_MESSAGES, askLumaNative, lumaGuardian, lumaInFlight, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
 import type { LumaNativeUsage } from "../luma/native/usage";
 import { normalizeLumaRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
@@ -73,7 +73,14 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   const settings = settingsRouter.createCaller(ctx);
   return {
     dashboardKpis: () => dashboard.kpis(),
-    dashboardAlerts: () => dashboard.alerts(),
+    openBalances: async () => {
+      const cents = z.number().int().nonnegative().safe();
+      const raw = await nexoFetch<unknown>(ctx, "/finance/open-balances", { method: "GET" });
+      return z.object({
+        currency: z.string(), mixed: z.boolean(), pending: cents,
+        overdueCharges: z.object({ count: cents, totalAmountCents: cents }),
+      }).parse(unwrapNexoApiResponse(raw));
+    },
     appointmentsTotal: async (query) => (await appointments.page({ ...query, page: 1, limit: 1 })).meta.total,
     restock: () => commerce.restock({ windowDays: 30, reviewDays: 7 }),
     organizationTimeZone: async () => (await settings.displayPreferences()).timezone,
@@ -84,7 +91,7 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
  * Direitos comerciais da organização: mesma rota e mesma regra de coerência da navegação modular
  * (`billing.entitlements`, MOD-06a e Lote L): só `mode = enforce` com `active` restringe; sem `mode`
  * (API anterior), vale `inactive`. Lido com a sessão da pergunta (`nexoFetch(ctx)`), como as demais
- * leituras da Luma. Papel sem leitura dos direitos (403) segue só o RBAC.
+ * leituras da Luma. Direitos ilegíveis, inclusive 403, bloqueiam os módulos fora do Core.
  */
 const lumaEntitlementsSchema = z.object({
   enforcement: z
@@ -250,7 +257,9 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
     })),
 
-    ask: protectedProcedure
+    ask: protectedWithSessionFallback(() =>
+      lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
+    )
       .input(lumaAskInput)
       .output(lumaAskOutput)
       .mutation(async ({ ctx, input }) => {

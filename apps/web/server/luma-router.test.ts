@@ -27,6 +27,7 @@ const kpis = (customers: number, revenue: number | null) => ({
   openServiceOrders: 4,
   overdueServiceOrders: 1,
   weeklyRevenueInCents: revenue,
+  netWeeklyRevenueInCents: revenue,
   paymentsReceivedCount: revenue === null ? null : 3,
   comparison: { revenueReceivedPct: null, completedServiceOrdersPct: null, overdueChargesPct: null, failedMessagesPct: null },
   pendingPaymentsInCents: revenue === null ? null : 0,
@@ -44,20 +45,15 @@ const kpis = (customers: number, revenue: number | null) => ({
   ...(revenue === null ? { financialDataRestricted: true } : { financialAuthority: { source: "LEDGER", currency: "BRL", reconciled: true, otherCurrencies: [] } }),
 });
 
-const alerts = (overdue: number) => ({
-  operationalQueue: [],
-  overdueOrders: { count: 0, items: [] },
-  overdueCharges: { count: overdue, totalAmountCents: overdue * 1000, items: [] },
-  todayServices: { count: 0, items: [] },
-  customersWithPending: { count: 0, items: [] },
-  doneOrdersWithoutCharge: { count: 0, totalAmountCents: 0, items: [] },
+const balances = (overdue: number) => ({
+  currency: "BRL", mixed: false, pending: 0,
+  overdueCharges: { count: overdue, totalAmountCents: overdue * 1000 },
 });
 
-/** API simulada: cada token só enxerga a própria empresa (como a API real, que escopa pela sessão). */
-const API: Record<string, { kpis: unknown; alerts: unknown; appointments: number; timezone: string }> = {
-  "token-a": { kpis: kpis(111, 777_700), alerts: alerts(5), appointments: 6, timezone: "America/Sao_Paulo" },
-  "token-b": { kpis: kpis(222, 333_300), alerts: alerts(9), appointments: 2, timezone: "America/Manaus" },
-  "token-staff": { kpis: kpis(111, null), alerts: alerts(5), appointments: 6, timezone: "America/Sao_Paulo" },
+const API: Record<string, { kpis: unknown; balances: unknown; appointments: number; timezone: string }> = {
+  "token-a": { kpis: kpis(111, 777_700), balances: balances(5), appointments: 6, timezone: "America/Sao_Paulo" },
+  "token-b": { kpis: kpis(222, 333_300), balances: balances(9), appointments: 2, timezone: "America/Manaus" },
+  "token-staff": { kpis: kpis(111, null), balances: balances(5), appointments: 6, timezone: "America/Sao_Paulo" },
 };
 
 const entitlementsBody = (mode: "inactive" | "shadow" | "enforce", allowed: Record<string, boolean>) => ({
@@ -76,7 +72,7 @@ function mockApi(
     beginDenied?: "user_daily_limit" | "busy_user";
     readsDenied?: boolean;
     envelope?: boolean;
-    entitlements?: ReturnType<typeof entitlementsBody> | "error";
+    entitlements?: ReturnType<typeof entitlementsBody> | "error" | "forbidden";
     /** L1-D1: contexto devolvido pelo begin (com conversa). */
     context?: string | null;
     /** §15.9: begin marca testador; respostas do Laboratório. */
@@ -116,6 +112,7 @@ function mockApi(
       return ok({});
     }
     if (url.pathname.endsWith("/commercial/entitlements")) {
+      if (options.entitlements === "forbidden") return new Response("{}", { status: 403 });
       if (options.entitlements === "error") return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
       return new Response(JSON.stringify(options.entitlements ?? entitlementsBody("inactive", { gestao_servicos: true, estoque_produtos: true })), { status: 200 });
     }
@@ -123,7 +120,7 @@ function mockApi(
       return new Response(JSON.stringify({ timezone: org.timezone, currency: "BRL" }), { status: 200 });
     }
     if (url.pathname.endsWith("/dashboard/metrics")) return new Response(JSON.stringify(org.kpis), { status: 200 });
-    if (url.pathname.endsWith("/dashboard/alerts")) return new Response(JSON.stringify(org.alerts), { status: 200 });
+    if (url.pathname.endsWith("/finance/open-balances")) return new Response(JSON.stringify(org.balances), { status: 200 });
     if (url.pathname.endsWith("/appointments")) {
       return new Response(JSON.stringify({ data: [], meta: { page: 1, limit: 1, total: org.appointments, pages: 1 } }), { status: 200 });
     }
@@ -296,6 +293,13 @@ describe("luma.ask (BFF, motor nativo)", () => {
       expect(answer.text).toContain("1 ordem de serviço atrasada");
       expect(events[0].commercial).toMatchObject({ mode, wouldBlock: ["gestao_servicos"] });
     }
+  });
+
+  it("403 nos direitos não autoriza leituras financeiras", async () => {
+    const seen = mockApi({ entitlements: "forbidden" });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Recebimentos" });
+    expect(answer.sources).toEqual([]);
+    expect(seen.some((call) => /dashboard|finance/.test(call.path))).toBe(false);
   });
 
   it("direitos ilegíveis: falha fechada para módulos; o Core continua respondendo", async () => {

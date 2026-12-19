@@ -219,6 +219,38 @@ export class FinanceService {
   // =========================
   // OVERVIEW
   // =========================
+  // Mesma regra de balanceCents de listCharges. Estorno afeta o caixa, sem reabrir dívida.
+  async openBalances(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId }, select: { currency: true, timezone: true },
+    })
+    if (!org) throw new NotFoundException('Organização não encontrada')
+    const currency = org.currency.trim().toUpperCase()
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Moeda inválida')
+    const { start } = zonedDayBounds(new Date(Date.now()), org.timezone)
+    const [row] = await this.prisma.$queryRaw<Array<{
+      pending: bigint; overdue: bigint; count: bigint; mixed: boolean
+    }>>`
+      WITH balances AS (
+        SELECT c.currency, c."dueDate" < ${start} AS late,
+          GREATEST(c."amountCents" - COALESCE(SUM(p."amountCents"), 0), 0) AS balance
+        FROM "Charge" c LEFT JOIN "Payment" p
+          ON p."chargeId" = c.id AND p."orgId" = c."orgId"
+        WHERE c."orgId" = ${orgId} AND c.status IN ('PENDING', 'OVERDUE')
+        GROUP BY c.id
+      )
+      SELECT COALESCE(SUM(balance) FILTER (WHERE currency = ${currency}), 0)::bigint AS pending,
+        COALESCE(SUM(balance) FILTER (WHERE currency = ${currency} AND late), 0)::bigint AS overdue,
+        COUNT(*) FILTER (WHERE currency = ${currency} AND late AND balance > 0) AS count,
+        COALESCE(BOOL_OR(currency <> ${currency} AND balance > 0), false) AS mixed
+      FROM balances
+    `
+    return {
+      currency, mixed: row.mixed, pending: Number(row.pending),
+      overdueCharges: { count: Number(row.count), totalAmountCents: Number(row.overdue) },
+    }
+  }
+
   async overview(orgId: string) {
     // §30 (R2): document amounts are only added within the organization's currency (no conversion exists); receipts in
     // other currencies are reported separately in `otherCurrencies`.

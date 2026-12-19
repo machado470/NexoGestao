@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContext, fetchNexoMe } from "./_core/context";
+import { adminProcedure, financeReaderProcedure, router } from "./_core/trpc";
 import { appRouter } from "./routers";
 
 function makeReq(token = "token-1") {
@@ -52,6 +53,36 @@ describe("BFF validated session", () => {
     const ctx = await createContext({ req: makeReq(), res: makeRes() } as any);
 
     expect(ctx.user).toBeNull();
+  });
+
+  it("falha de conexão e cooldown não autorizam, não duplicam /me nem afetam outra sessão", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(Object.assign(new Error("fetch failed"), { code: "ECONNREFUSED" }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: "other", organizationId: "org-b" } })));
+    const read = vi.fn(() => "private");
+    const guarded = router({ admin: adminProcedure.query(read), finance: financeReaderProcedure.query(read) });
+    for (let i = 0; i < 2; i++) {
+      const ctx = await createContext({ req: makeReq("offline"), res: makeRes() } as any);
+      expect(ctx.user).toBeNull();
+      const caller = guarded.createCaller(ctx);
+      await expect(caller.admin()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      await expect(caller.finance()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      await expect(appRouter.createCaller(ctx).luma.ask({ question: "Agenda" })).resolves.toMatchObject({
+        status: "unavailable", sources: [],
+      });
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const other = await createContext({ req: makeReq("online"), res: makeRes() } as any);
+    expect(other.user).toMatchObject({ id: "other", organizationId: "org-b", validated: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("payload inválido em /me não concede acesso nem vira sessão expirada", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("not JSON"));
+    const ctx = await createContext({ req: makeReq("malformed"), res: makeRes() } as any);
+    expect(ctx.user).toBeNull();
+    await expect(appRouter.createCaller(ctx).session.me()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   });
 
   it("protectedProcedure bloqueia token presente sem sessão validada", async () => {

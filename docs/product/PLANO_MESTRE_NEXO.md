@@ -2114,3 +2114,69 @@ Referência visual aprovada pelo William na conversa de 18/12/2026: menu Premium
 ### 16.17. Refinamento — Luma imersiva e órbita persistente (18/12/2026)
 
 Decisão de William após a PR #1425: na rota Premium /luma, remover a navegação inferior móvel (Início, Luma, Atividade, Financeiro/O.S. e Menu) e a reserva de espaço correspondente, respeitando a área segura do aparelho e o teclado. Nome Luma. à esquerda, Nova conversa e seta de retorno ao Dashboard à direita; retorno restaura a navegação usual. O símbolo orbital existente permanece montado numa região não rolável, acima das mensagens, tanto nas boas-vindas como na consulta e resposta; compacta durante a conversa e pulsa mais rápido durante a consulta, respeitando movimento reduzido. Apenas as sugestões/boas-vindas cedem lugar ao histórico; o campo de pergunta e seletor ficam no rodapé. Card Dashboard, tema, modos disponíveis, fontes, permissões, limites e motor permanecem inalterados. Nenhuma alteração na API, banco, Railway ou produção. Validar em Safari/iPhone real.
+
+### 16.18. Luma — integridade financeira e períodos (18/12/2026)
+
+[PR #1427](https://github.com/machado470/NexoGestao/pull/1427) sobre `main` em `b07a3845` (#1426), branch `fix/luma-l1-l2-finance`. Escopo de Consultoria L1 e Engenharia L2. Frontend aprovado e modos preservados, L3–L5 desativados. Sem migração, IA paga, publicação, mudança no Railway ou produção.
+
+**Decisões e evidências**
+
+- `3d6fa876` corrige o P1 do líquido. Só `netWeeklyRevenueInCents` inteiro seguro pode ser citado como líquido de estornos. Zero e negativos são válidos. Ausência, nulo ou valor inválido não autorizam usar o bruto. O painel mede o fluxo desde domingo no fuso da empresa. A Agenda desta semana cobre de hoje até domingo. Depois de amanhã, intervalos sem fonte e saldos semanais não recebem números de outro período.
+- `cfc754d9` e `0f553d86` implementam `GET /finance/open-balances` para ADMIN e MANAGER, com organização da sessão, sob a regra comercial do Financeiro. A Luma exige gestão de serviços e, para o saldo agregado, também Financeiro em enforcement. O inventário bloqueou a primeira versão da rota. O ajuste mantém as 11 rotas aprovadas pela FI-1. A consulta agrega cobranças PENDING e OVERDUE, desconta pagamentos da mesma empresa por cobrança e limita cada saldo a zero no mínimo. O estorno afeta o caixa sem reabrir automaticamente a dívida. Uma cobrança só entra no atraso se venceu antes do início do dia local. O BFF só mostra valores em BRL e informa moedas excluídas.
+- O saldo dispensa os itens de alertas, nomes e contatos. Um pedido só de saldo ou só de fluxo faz uma leitura de negócio em vez de duas. Uma situação específica da Agenda faz uma em vez de três. Direitos e fuso são leituras separadas quando necessários. O cache continua limitado à pergunta. Direitos ilegíveis, inclusive HTTP 403, bloqueiam dados fora do Core. Testes cobrem isolamento entre sessões, papéis, modo sombra, enforcement e contexto sem texto ou valores.
+- Publicar a API antes do BFF em eventual implantação autorizada. A rota nova precisa estar disponível para consultas de saldo. Reverter o BFF primeiro em caso de rollback.
+
+**Testes locais com dados sintéticos**
+
+| Execução | Evidência |
+| --- | --- |
+| Vitest em `apps/web`, filtro `server/luma` | 248/248 em 15 arquivos |
+| `scripts/luma-native-eval.ts` | Correspondência exata em 69/69 de desenvolvimento e 75/75 de teste, zero erros de segurança na bateria |
+| Jest da API, Luma e direitos comerciais | 123/123 em 11 suítes, inclusive Redis 7 real |
+| Jest financeiro, painel e exposição por papel | 98/98 em 13 suítes com PostgreSQL 15 descartável e migrações aplicadas. Inclui `src/finance/*.postgres.spec.ts`, `financial-exposure`, `dashboard.service`, `finance-timezone`, `payment-refunds` e `gaps-financial` |
+| Regressões de banco | Parcial de 4.000 sobre 10.000 centavos deixa 6.000 vencidos. Outra moeda e outra empresa não alteram o total. Em São Paulo, a contagem muda de uma para quatro cobranças na virada do dia |
+
+**Carga e resiliência**
+
+O build de `tools/luma-scale/run.sh` parou em `SELF_SIGNED_CERT_IN_CHAIN` ao instalar pnpm. Executamos `seed.mjs`, `load.mjs` e a sonda do repositório com API e BFF locais e PostgreSQL/Redis descartáveis. Ambiente com 2 vCPU e 8 GiB, 1.000 usuários sintéticos e 60 usuários de sonda. Não equivale ao runner de 4 vCPU da §4 de [luma-escala.md](../operations/luma-escala.md) nem comprova capacidade em produção.
+
+O ensaio acelerado exploratório (10 s por etapa, pausa nominal de 5 s, com outras validações concorrentes) parou em 500 usuários. O p95 do painel passou de 148 para 2.280 ms. Das 901 chamadas da Luma, 755 foram recusadas por proteção, 390 por concorrência e 365 por atraso no processamento. O p95 voltou a 237 ms. A medição abaixo usa o perfil padrão isolado e os limites de interrupção do roteiro.
+
+| Usuários | Perguntas | p95 Luma (ms) | Indisponíveis | p95 painel (ms) |
+| --- | --- | --- | --- | --- |
+| Base | — | — | — | 62 |
+| 10 | 33 | 175 | 0 | 44 |
+| 50 | 174 | 174 | 0 | 56 |
+| 100 | 340 | 134 | 0 | 54 |
+| 500 | 1.682 | 580 | 241 | 187 |
+| 1.000 | 3.384 | 530 | 879 | 360 |
+
+Perfil padrão de 60 s por etapa e pausa nominal de 20 s, sem interrupção ou erro HTTP. O limite de concorrência do processo protegeu o painel recusando 14,3% das perguntas em 500 usuários e 26,0% em 1.000. HTTP 200 inclui respostas indisponíveis. Medição em `3d6fa876`, antes do ajuste FI-1. O gerador consulta o fluxo semanal, sem exercitar a nova rota de saldo.
+
+O p95 do painel recuperou para 64 ms (limite de 93 ms). Redis pausado resultou em `unavailable` e HTTP 200. PostgreSQL pausado ou API parada resultaram em 401 no painel e na Luma, conforme o achado anterior da §5 do roteiro. Após a volta, a Luma respondeu em 178 ms, 331 ms e 6,6 s, respectivamente. Reinícios do BFF e API recuperaram em 3,6 s e 7,1 s. Zero vagas globais ocupadas ao fim. [Resultados agregados e sondas](../audits/2026/2026-12-18-luma-carga.json).
+
+**Achados restantes e decisão**
+
+| Prioridade | Achado e decisão |
+| --- | --- |
+| P0 | Nenhum confirmado nas verificações executadas. |
+| P1 | Nenhum financeiro aberto nos casos cobertos. O 401 indevido durante falhas de infraestrutura foi corrigido e revalidado na §16.19. |
+| P2 | Saturação em rajadas. Medir novamente no runner isolado e testar a rota agregada com alta cardinalidade antes de revisar limites. Preservar as proteções. |
+| P3 | Automatizar no relatório de carga a separação de recusas funcionais e disponibilidade HTTP e registrar o percentil por intenção. |
+
+O [CI inicial](https://github.com/machado470/NexoGestao/actions/runs/50399035796) detectou a classificação de rota e a ausência no inventário. Após o ajuste, 74 testes de inventário e direitos passaram localmente, incluindo o snapshot. A decisão após a revalidação consta na §16.19.
+
+### 16.19. Luma — P1 de resiliência do BFF (19/12/2026)
+
+Na [PR #1427](https://github.com/machado470/NexoGestao/pull/1427), o commit `32604e25` preserva o resultado de `/me` durante a requisição. A consulta `session.me` reutiliza essa validação sem expor o token. O BFF não concede acesso nem apaga o cookie quando a validação fica indisponível. A guarda de sessão interrompe a consulta antes do motor e do consumo de cota. Apenas `luma.ask` traduz essa falha para a resposta segura `unavailable`, sem fontes. A recusa real por sessão inválida continua em 401 nas operações protegidas. As recusas 403 e 429 também são preservadas.
+
+**Verificação** — TypeScript web aprovado e 1.049 testes em 88 arquivos de `apps/web/server` passaram. Os casos HTTP incluem falhas 500, 502, 503 e 504, recuperação com o mesmo cookie, isolamento e ausência de leituras de negócio durante a falha.
+
+| Sonda local | Luma | Painel | Tempo até a sonda voltar a responder |
+| --- | --- | --- | --- |
+| PostgreSQL 15 parado | 200 unavailable | 503 | 3,28 s |
+| API parada | 200 unavailable | 503 | 3,32 s |
+
+[Resultados da sonda](../audits/2026/2026-12-19-luma-resiliencia.json) com `tools/luma-scale/probe.mjs`, caminho de tokens ajustado para a execução local, API e BFF locais, PostgreSQL e Redis descartáveis. Os tempos incluem a espera entre tentativas. Na rodada com Redis pausado, a Luma também respondeu `unavailable` e o painel manteve HTTP 200. A rodada de carga da §16.18 é anterior a esta correção.
+
+**Decisão** — P1 encerrado nos cenários reproduzidos. GO para revisão. NO-GO para ampliação de escala enquanto persistir a saturação P2. Nenhuma mudança em produção, frontend, níveis da Luma ou serviços externos.

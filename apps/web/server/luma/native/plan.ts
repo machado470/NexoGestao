@@ -8,8 +8,8 @@
  * - no máximo `LUMA_MAX_CAPABILITIES_PER_QUESTION` capacidades;
  * - fora do escopo, saudação, ajuda e perguntas vagas não leem dados.
  */
+import { isBalance, type LumaRole } from "../tools";
 import type { LumaGuideOperation, LumaGuideTopicId } from "./guide";
-import type { LumaRole } from "../tools";
 import { LUMA_CAPABILITY_BY_ID, capabilitiesForRole, type LumaCapability } from "./capabilities";
 import type { LumaInterpretation } from "./interpret";
 import type { OutOfScopeReason } from "./lexicon";
@@ -48,7 +48,7 @@ export type LumaPlan = {
   kind: LumaPlanKind;
   steps: LumaPlanStep[];
   refused: LumaCapabilityId[];
-  unsupported: Array<{ capability: LumaCapability; requested: LumaPeriodKind }>;
+  unsupported: Array<{ capability: LumaCapability; requested: LumaPeriodKind; balance?: boolean }>;
   outOfScope: OutOfScopeReason | null;
   missingIndicator: boolean;
   /** Capacidades pedidas além do teto (avisadas na resposta). */
@@ -132,9 +132,23 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
       conflicts += 1;
       continue;
     }
-    const period = resolvePeriod(capability, req.period);
+    // A semana mede fluxo. Saldos são fotografias e não têm histórico semanal.
+    const weekly = ["recebido_semana", "pagamentos_semana"] as const;
+    const onlyBalances = req.id === "recebimentos" && req.indicators.length > 0 && req.indicators.every(isBalance);
+    const weeklyRequest = req.id === "recebimentos" && req.period === "semana_atual";
+    if (weeklyRequest && (onlyBalances || weekly.every((id) => req.excludedIndicators.includes(id)))) {
+      base.unsupported.push({ capability, requested: "semana_atual", balance: true });
+      continue;
+    }
+    if (req.id === "recebimentos" && req.period === "atual" && req.indicators.some((id) => !isBalance(id))) {
+      base.unsupported.push({ capability, requested: "atual" });
+      continue;
+    }
+    const period = onlyBalances && (!req.period || req.period === "atual")
+      ? { ok: true as const, period: "atual" as const }
+      : resolvePeriod(capability, req.period);
     if (!period.ok) {
-      base.unsupported.push({ capability, requested: req.period as LumaPeriodKind });
+      base.unsupported.push({ capability, requested: req.period as LumaPeriodKind, balance: onlyBalances });
       continue;
     }
     // O período que sobrou (o padrão) foi excluído na própria pergunta: pede esclarecimento.
@@ -146,7 +160,9 @@ export function planQuestion(interpretation: LumaInterpretation, role: LumaRole 
     const next: LumaPlanStep = {
       capability,
       period: period.period,
-      indicators: req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i)),
+      indicators: weeklyRequest && !req.indicators.length
+        ? weekly.filter((id) => !req.excludedIndicators.includes(id))
+        : req.indicators.filter((i) => capability.indicators.some((spec) => spec.id === i)),
       excludedIndicators: req.excludedIndicators,
       revenueTerm: req.revenueTerm,
     };

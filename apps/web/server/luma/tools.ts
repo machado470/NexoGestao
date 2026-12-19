@@ -31,8 +31,9 @@ export type LumaReader = {
     /** Moeda dos valores (a da organização) e valores em outras moedas fora dos totais. */
     financialAuthority?: { currency: string; otherCurrencies: readonly unknown[] };
   }>;
-  dashboardAlerts(): Promise<{
-    /** Nulo quando a API redige dados financeiros para o papel (§34). */
+  openBalances(): Promise<{
+    currency: string; mixed: boolean; pending: number | null;
+    /** Só agregados da moeda da organização, sem os itens das cobranças. */
     overdueCharges: { count: number; totalAmountCents: number } | null;
   }>;
   appointmentsTotal(query: { from: string; to: string; status?: "SCHEDULED" | "CONFIRMED" }): Promise<number>;
@@ -47,8 +48,12 @@ export const LUMA_AGENDA_PERIODS: readonly LumaAgendaPeriod[] = ["hoje", "amanha
 
 export type LumaToolArgs = { periodo?: LumaAgendaPeriod };
 
-/** Contexto da execução: o fuso da organização (L1-C). Sem ele, vale o fuso padrão (Brasília). */
-export type LumaToolContext = { timeZone?: string };
+/** Saldos são atuais, mesmo em respostas que também citam o fluxo da semana. */
+export function isBalance(id: LumaIndicatorId) {
+  return id === "a_receber" || id.startsWith("cobrancas_");
+}
+
+export type LumaToolContext = { focus?: readonly LumaIndicatorId[]; timeZone?: string };
 
 type RawFact = { indicator: LumaIndicatorId; label: string; value: number | null | undefined; unit: LumaFactUnit };
 
@@ -147,20 +152,23 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
     roles: FINANCE_ROLES,
     route: "/finances",
     parameters: NO_PARAMETERS,
-    async run(reader) {
-      const [k, alerts] = await Promise.all([reader.dashboardKpis(), reader.dashboardAlerts()]);
-      if (k.financialDataRestricted) return { period: "semana atual", facts: [] };
+    async run(reader, _args, _now, context) {
+      const focus = context?.focus;
+      const k = !focus || focus.some((id) => !isBalance(id)) ? await reader.dashboardKpis() : undefined;
+      if (k?.financialDataRestricted) return { period: "semana atual, desde domingo no fuso da empresa", facts: [] };
+      const balances = !focus || focus.some(isBalance) ? await reader.openBalances() : undefined;
+      const raw = (k ? k.financialAuthority?.currency : balances?.currency) ?? "";
+      const current = balances?.currency === raw ? balances : undefined;
       const counts: RawFact[] = [
-        { indicator: "pagamentos_semana", label: "Pagamentos recebidos na semana", value: k.paymentsReceivedCount, unit: "count" },
-        { indicator: "cobrancas_vencidas_qtd", label: "Cobranças vencidas", value: alerts.overdueCharges?.count, unit: "count" },
+        { indicator: "pagamentos_semana", label: "Pagamentos recebidos na semana", value: k?.paymentsReceivedCount, unit: "count" },
+        { indicator: "cobrancas_vencidas_qtd", label: "Cobranças vencidas", value: current?.overdueCharges?.count, unit: "count" },
       ];
       // P2 do Codex na #1396: os valores vêm na moeda da organização. No L1 a Luma só mostra
       // valores em reais; outra moeda (ou moeda não informada) fica de fora, com aviso.
-      const raw = k.financialAuthority?.currency ?? "";
       const currency = /^[A-Z]{3}$/.test(raw) ? raw : undefined;
       if (currency !== LUMA_FACT_CURRENCY) {
         return {
-          period: "semana atual",
+          period: "semana atual, desde domingo no fuso da empresa",
           facts: counts,
           notes: [
             currency
@@ -170,15 +178,15 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
         };
       }
       return {
-        period: "semana atual",
+        period: "semana atual, desde domingo no fuso da empresa",
         facts: [
-          { indicator: "recebido_semana", label: "Recebido na semana (líquido de estornos)", value: k.netWeeklyRevenueInCents ?? k.weeklyRevenueInCents, unit: "cents" },
+          { indicator: "recebido_semana", label: "Recebido na semana (líquido de estornos)", value: Number.isSafeInteger(k?.netWeeklyRevenueInCents) ? k?.netWeeklyRevenueInCents : null, unit: "cents" },
           counts[0],
-          { indicator: "a_receber", label: "Valor a receber", value: k.pendingPaymentsInCents, unit: "cents" },
+          { indicator: "a_receber", label: "Valor a receber", value: current?.pending, unit: "cents" },
           counts[1],
-          { indicator: "cobrancas_vencidas_valor", label: "Valor das cobranças vencidas", value: alerts.overdueCharges?.totalAmountCents, unit: "cents" },
+          { indicator: "cobrancas_vencidas_valor", label: "Valor das cobranças vencidas", value: current?.overdueCharges?.totalAmountCents, unit: "cents" },
         ],
-        notes: k.financialAuthority?.otherCurrencies.length
+        notes: current?.mixed || k?.financialAuthority?.otherCurrencies.length
           ? ["Há valores em outras moedas que não entram nestes totais em reais."]
           : undefined,
       };
@@ -219,10 +227,11 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
       const { first, last } = agendaDays(period, zonedCivilDate(now, timeZone));
       // Início do primeiro dia e fim do último no fuso da organização (com horário de verão, se houver).
       const range = zonedDayRange(first, last, timeZone);
+      const wants = (id: LumaIndicatorId) => !context?.focus || context.focus.includes(id);
       const [total, confirmed, scheduled] = await Promise.all([
-        reader.appointmentsTotal(range),
-        reader.appointmentsTotal({ ...range, status: "CONFIRMED" }),
-        reader.appointmentsTotal({ ...range, status: "SCHEDULED" }),
+        wants("agenda_total") ? reader.appointmentsTotal(range) : undefined,
+        wants("agenda_confirmados") ? reader.appointmentsTotal({ ...range, status: "CONFIRMED" }) : undefined,
+        wants("agenda_nao_confirmados") ? reader.appointmentsTotal({ ...range, status: "SCHEDULED" }) : undefined,
       ]);
       return {
         period: agendaPeriodLabel(period, first, last, timeZone),
@@ -297,14 +306,17 @@ export type LumaToolOutcome =
 export async function runTool(tool: LumaToolDefinition, reader: LumaReader, args: LumaToolArgs, now: Date, context?: LumaToolContext): Promise<LumaToolOutcome> {
   try {
     const { period, facts, notes } = await tool.run(reader, args, now, context);
-    const source: LumaSource = { tool: tool.name, route: tool.route, period };
+    const source = (indicator: LumaIndicatorId): LumaSource => ({
+      tool: tool.name, route: tool.route,
+      period: isBalance(indicator) ? "saldo atual" : period,
+    });
     return {
       tool: tool.name,
       status: "ok",
       // Valor nulo = dado restrito ou indisponível para este papel: o fato não existe para a Luma.
       facts: facts
         .filter((f): f is RawFact & { value: number } => typeof f.value === "number" && Number.isFinite(f.value))
-        .map((f) => ({ indicator: f.indicator, label: f.label, value: f.value, unit: f.unit, ...(f.unit === "cents" ? { currency: LUMA_FACT_CURRENCY } : {}), source })),
+        .map((f) => ({ indicator: f.indicator, label: f.label, value: f.value, unit: f.unit, ...(f.unit === "cents" ? { currency: LUMA_FACT_CURRENCY } : {}), source: source(f.indicator) })),
       notes: (notes ?? []).filter((note) => !/\d/.test(note)),
     };
   } catch (error) {

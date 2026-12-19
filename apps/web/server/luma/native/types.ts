@@ -42,4 +42,4 @@ export type LumaPeriodKind =
   | "intervalo";
 
 /** Módulos comerciais do catálogo (MOD-02a) que as cinco capacidades usam. */
-export type LumaCommercialModule = "core" | "gestao_servicos" | "estoque_produtos";
+export type LumaCommercialModule = "core" | "financeiro" | "gestao_servicos" | "estoque_produtos";
