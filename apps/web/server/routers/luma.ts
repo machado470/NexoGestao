@@ -9,7 +9,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -20,7 +20,7 @@ import { readLumaNativeConfig } from "../luma/native/config";
 import { LUMA_BLOCK_REASONS } from "../luma/answer";
 import { nativeLumaBrain } from "../luma/native/brain";
 import { LUMA_LEXICON_VERSION } from "../luma/native/lexicon";
-import { askLumaNative, lumaGuardian, lumaInFlight, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
+import { LUMA_MESSAGES, askLumaNative, lumaGuardian, lumaInFlight, type LumaNativeConfig, type LumaNativeLogEvent } from "../luma/native/engine";
 import type { LumaNativeUsage } from "../luma/native/usage";
 import { normalizeLumaRole, type LumaReader } from "../luma/tools";
 import { dashboardRouter } from "./dashboard";
@@ -257,7 +257,9 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
     })),
 
-    ask: protectedProcedure
+    ask: protectedWithSessionFallback(() =>
+      lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
+    )
       .input(lumaAskInput)
       .output(lumaAskOutput)
       .mutation(async ({ ctx, input }) => {

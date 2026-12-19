@@ -8,9 +8,8 @@ import { serviceAcceptanceRouter } from './routers/service-acceptance';
 import { getSessionCookieOptions } from "./_core/cookies";
 import { withoutSessionTokens } from "./_core/sessionTokens";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
-import { fetchNexoMe, NexoBootstrapError } from "./_core/context";
-import { TRPCError } from "@trpc/server";
+import { checkSessionAvailability, publicProcedure, router } from "./_core/trpc";
+import { resolveSession } from "./_core/context";
 import { nexoProxyRouter } from "./routers/nexo-proxy";
 import { financeRouter } from "./routers/finance";
 import { peopleRouter } from "./routers/people";
@@ -87,23 +86,10 @@ export const appRouter = router({
 
   session: router({
     me: publicProcedure.query(async ({ ctx }) => {
-      try {
-        // The session context carries the JWT for server-side forwarding only.
-        return withoutSessionTokens(await fetchNexoMe(ctx.req));
-      } catch (error) {
-        if (
-          error instanceof NexoBootstrapError &&
-          error.kind === "unavailable"
-        ) {
-          throw new TRPCError({
-            code: "SERVICE_UNAVAILABLE",
-            message: "SESSION_UPSTREAM_UNAVAILABLE",
-            cause: error,
-          });
-        }
-
-        throw error;
-      }
+      // Chamadas HTTP já validaram /me neste contexto. Chamadores diretos podem não ter feito isso.
+      const session = ctx.sessionCheck ? ctx : await resolveSession(ctx.req);
+      checkSessionAvailability(session.sessionCheck);
+      return withoutSessionTokens(session.user);
     }),
 
     logout: publicProcedure.mutation(async ({ ctx }) => {
