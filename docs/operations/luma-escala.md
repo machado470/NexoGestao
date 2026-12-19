@@ -86,3 +86,69 @@ Três execuções com o mesmo roteiro. A tabela usa a 3ª (`3d75b94`), a que tem
 - Nenhuma vaga global ficou presa depois da concessão (`gi` = 0).
 - **Achado (fora da Luma):** com PostgreSQL ou API fora, o BFF trata a sessão como inválida (401) em todo o app, porque a validação `/me` falha. Isso é anterior à Luma e não foi corrigido neste lote.
 - Os 429 da sonda logo depois de algumas voltas vinham do limite padrão de 10 requisições/min por usuário, porque a sonda repetia o mesmo usuário. A sonda foi corrigida.
+
+## P2 — comparação local reproduzível
+
+Para o Compose do §1, use `LOAD_SEED=1427 bash tools/luma-scale/run.sh`.
+Para comparar o motor antigo e o novo em uma mesma máquina, use os instrumentos
+desta revisão nas duas cópias, mantendo o código de aplicação de cada revisão.
+A semente fixa as pausas de cada usuário. Os IDs das conversas continuam aleatórios.
+O teste é de ciclo fechado. Um atendimento mais lento pode reduzir o número de
+perguntas concluídas. Não comparar apenas a porcentagem de recusas.
+
+### Perfil local de 19/12
+
+1. Em máquina isolada, use Node 24, um processo por aplicação e apenas dados
+   sintéticos. Use o bloco de variáveis descartáveis de `run.sh` (inclusive a
+   chave efêmera), com `NODE_ENV=development`. Substitua os hosts do banco e
+   do Redis por `127.0.0.1`, portas 55439 e 56379. Use `API_PORT=3000`,
+   `WEB_PORT=3010`, `NEXO_API_URL=http://127.0.0.1:3000` e
+   `WEB_URL=http://127.0.0.1:3010`. Nunca use um .env compartilhado.
+2. Para cada rodada crie contêineres vazios, `p2db` (postgres:15, opção
+   `-c shared_preload_libraries=pg_stat_statements`) e `p2redis` (redis:7 com
+   `--requirepass`), expondo portas apenas no loopback. Aplique as migrations.
+   Gere uma vez `node tools/luma-scale/seed.mjs 1000 10 "$work"` em diretório
+   privado e importe o mesmo seed.sql via psql nas duas rodadas dentro das 4 h
+   dos tokens. Execute `CREATE EXTENSION pg_stat_statements` e `ANALYZE`.
+3. Compile a API com `tsc -p tsconfig.build.json` em apps/api e o BFF em apps/web
+   com `esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist --define:process.env.NODE_ENV='"production"'`.
+   Com `dir` absoluto e vazio por rodada, `tools` apontando para tools/luma-scale
+   e as variáveis acima exportadas, execute a partir da raiz.
+
+```bash
+export TOKENS="$work/tokens.json" OUT="$dir/result.json" LOAD_SEED=1427
+(cd apps/api && METRICS="$dir/api.metrics" exec node -r "$tools/sample.cjs" dist/main.js) >"$dir/api.log" 2>&1 & api=$!
+(cd apps/web && METRICS="$dir/web.metrics" exec node -r "$tools/sample.cjs" dist/index.js) >"$dir/web.log" 2>&1 & web=$!
+sleep 6
+docker exec p2db psql -U nexo_scale -c 'SELECT pg_stat_statements_reset()'
+bash "$tools/sample-db.sh" >"$dir/db.metrics" & sampler=$!
+node "$tools/load.mjs"
+kill "$sampler"
+node "$tools/report.mjs" "$dir" >"$dir/summary.json"
+docker exec p2db psql -U nexo_scale -c 'SELECT calls,total_exec_time,left(query,130) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 12'
+```
+
+Confira `stopped` antes de prosseguir. Ao final das duas medições, na segunda
+pilha descartável, rode o cenário complementar uma vez, antes de derrubar as
+dependências. Use `docker exec -i p2db psql -U nexo_scale < "$tools/balances.sql"`
+e `node "$tools/balances.mjs"`. Siga a ordem de falhas e sondas de `run.sh`,
+usando o arquivo temporário de tokens em `probe.mjs`. Encerre os processos e
+remova os contêineres e volumes descartáveis locais, chaves, SQL e logs.
+Publique somente os agregados sanitizados.
+
+### Interpretação
+
+- O tempo por intenção inclui a rede local. O tempo por capacidade mede a
+  pergunta no motor, inclusive espera. Uma pergunta pode acionar mais de uma
+  capacidade. As leituras lógicas incluem direitos e fuso, excluem o livro e
+  autenticação. Não correspondem ao número de comandos SQL.
+- `initial5s` usa a hora do evento menos a latência do motor, posterior ao
+  acesso ao BFF. O roteiro mantém a rajada de entrada em 5 s e 60 s de emissão
+  com pausas de 10–30 s. RPS divide pelos segundos reais incluindo drenagem.
+- CPU por processo em porcentagem de um núcleo e RSS em MiB, a cada segundo.
+  O atraso é o maior P99 das janelas de 1 s, com resolução de 10 ms. Amostras
+  de banco e Redis a cada ~4,3 s podem perder picos. O PostgreSQL inclui a
+  conexão da sonda. A recuperação é uma janela de 45 s após drenagem.
+- HTTP 200 inclui recusas e ausência de dados. Conte as recusas por admissão
+  separadamente de limites do livro, falhas de etapas, direitos e `no_data`.
+  O verificador confere fatos citados. Não é uma auditoria humana da resposta.

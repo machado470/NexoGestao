@@ -108,6 +108,23 @@ export class DashboardService {
     return snapshot.value
   }
 
+  /** Mesmo recorte de fetchMetrics, sem razão, cobranças, governança ou dados pessoais. */
+  async operationalCounts(orgId: string) {
+    const [counts] = await this.prisma.$queryRaw<Array<{
+      totalCustomers: number; openServiceOrders: number; overdueServiceOrders: number
+      inProgressOrders: number; completedOrders: number
+    }>>`
+      SELECT (SELECT count(*)::int FROM "Customer" WHERE "orgId" = ${orgId} AND active) AS "totalCustomers",
+        count(*) FILTER (WHERE status IN ('OPEN','ASSIGNED'))::int AS "openServiceOrders",
+        count(*) FILTER (WHERE status IN ('OPEN','ASSIGNED','IN_PROGRESS')
+          AND "dueDate" < ${new Date()})::int AS "overdueServiceOrders",
+        count(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS "inProgressOrders",
+        count(*) FILTER (WHERE status = 'DONE')::int AS "completedOrders"
+      FROM "ServiceOrder" WHERE "orgId" = ${orgId}
+    `
+    return counts
+  }
+
   async getMetrics(orgId: string) {
     return this.cachedFinancialRead(orgId, `dashboard:metrics:${orgId}`, () => this.fetchMetrics(orgId), CACHE_TTL_METRICS)
   }

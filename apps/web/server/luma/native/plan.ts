@@ -24,8 +24,8 @@ export const LUMA_MAX_CAPABILITIES_PER_QUESTION = 3;
 export const LUMA_PLAN_READ_BUDGET = 8;
 
 /** Leituras que um conjunto de passos reserva: dados + direitos comerciais + fuso horário. */
-export function readsFor(steps: readonly LumaPlanStep[]): number {
-  const data = steps.reduce((n, s) => n + s.capability.maxReads, 0);
+export function readsFor(steps: readonly LumaPlanStep[], groupedAgenda = false): number {
+  const data = steps.reduce((n, s) => n + (groupedAgenda && s.capability.id === "agenda" ? 1 : s.capability.maxReads), 0);
   const needsEntitlements = steps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
   const needsTimeZone = steps.some((s) => s.capability.needsTimeZone);
   return data + (needsEntitlements ? 1 : 0) + (needsTimeZone ? 1 : 0);

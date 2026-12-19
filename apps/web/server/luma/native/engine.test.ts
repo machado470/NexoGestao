@@ -426,3 +426,22 @@ describe("Luma L1 — período, saldo e leituras", () => {
     expect(reader.calls).toEqual(["tz", expect.stringMatching(/\|CONFIRMED$/)]);
   });
 });
+
+describe("admissão e prazos sob carga", () => {
+  it("devolve a concessão tardia sem ler ou gravar contexto", async () => {
+    const returned: unknown[][] = [];
+    let grant!: (value: { ok: true; questionId: string }) => void;
+    const usage: LumaNativeUsage = {
+      begin: () => new Promise(resolve => { grant = resolve; }),
+      reads: async () => { throw new Error("leitura inesperada"); },
+      finish: async (...args) => { returned.push(args); },
+    };
+    const config = { enabled: true, timeoutMs: 50, maxInFlightPerProcess: 1 };
+    const result = await askLumaNative("estoque", deps({ config, usage }));
+    expect(result.answer.status).toBe("unavailable");
+    grant({ ok: true, questionId: "late" });
+    await Promise.resolve();
+    expect(returned).toEqual([["late"]]);
+    expect(lumaInFlight()).toBe(0);
+  });
+});

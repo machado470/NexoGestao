@@ -2180,3 +2180,91 @@ Na [PR #1427](https://github.com/machado470/NexoGestao/pull/1427), o commit `326
 [Resultados da sonda](../audits/2026/2026-12-19-luma-resiliencia.json) com `tools/luma-scale/probe.mjs`, caminho de tokens ajustado para a execução local, API e BFF locais, PostgreSQL e Redis descartáveis. Os tempos incluem a espera entre tentativas. Na rodada com Redis pausado, a Luma também respondeu `unavailable` e o painel manteve HTTP 200. A rodada de carga da §16.18 é anterior a esta correção.
 
 **Decisão** — P1 encerrado nos cenários reproduzidos. GO para revisão. NO-GO para ampliação de escala enquanto persistir a saturação P2. Nenhuma mudança em produção, frontend, níveis da Luma ou serviços externos.
+
+### 16.20. Luma L1/L2 — P2 de carga e resiliência (19/12/2026)
+
+Base confirmada em `3ceb65df` (#1427). [Roteiro e reprodução](../operations/luma-escala.md)
+e [amostras agregadas por etapa, intenção e capacidade](../audits/2026/2026-12-19-luma-p2.json).
+As referências anteriores de 0%, 14,3% e 26% de indisponibilidade e P95 do painel
+de 62/360/64 ms (base/mil/recuperação) são de outra execução. A comparação abaixo
+usa a mesma máquina de 2 vCPU e 8 GiB, Node 24, PostgreSQL 15 e Redis 7 locais,
+106 empresas sintéticas, um BFF e uma API, dados reinicializados e semente 1427.
+Só o gerador e a instrumentação foram atualizados na medição da main.
+
+| Usuários | Perguntas antes → depois | Recusas locais antes → depois | P95 Luma (ms) | P95 painel (ms) | Respondidas / sem dados / limite depois |
+|---|---:|---:|---:|---:|---:|
+| Base | — | — | — | 37 → 48 | — |
+| 10 | 32 → 32 | 0 → 0 | 83 → 108 | 32 → 36 | 25 / 7 / 0 |
+| 50 | 169 → 169 | 0 → 0 | 93 → 70 | 33 → 30 | 132 / 37 / 0 |
+| 100 | 342 → 342 | 0 → 0 | 62 → 69 | 27 → 29 | 272 / 70 / 0 |
+| 500 | 1.707 → 1.707 | 121 → 48 | 391 → 308 | 122 → 98 | 1.310 / 349 / 0 |
+| 1.000 | 3.409 → 3.412 | 675 → 640 | 448 → 376 | 164 → 155 | 2.212 / 559 / 1 |
+| Recuperação | — | — | — | 28 → 28 | — |
+
+- Em 500, 7,09% → 2,81% (−60,33% relativos). Em mil, 19,80% → 18,76%
+  (−5,27%). As recusas ocorreram por `process_inflight`. Houve ainda um
+  `busy_organization` na base com 500 e um no final com mil. Contando ambos
+  os tipos de proteção, 122 → 48 e 675 → 641. Sem erro HTTP, timeout,
+  falha de etapa, bloqueio comercial ou abertura do disjuntor no perfil.
+  Citações verificadas em 959 e 1.578 perguntas finais de 500 e mil.
+  O perfil sintético não comprova correção semântica de toda resposta.
+- O pico de entrada explica 47/48 e 622/640 recusas nos primeiros 5 s do motor.
+  Em mil, API passou de 62,02% para 46,13% de um núcleo em média, BFF de
+  16,94% para 18,34%. Picos finais de RSS de 502/646 MiB e pior P99 de
+  event loop de 76/57 ms respectivamente. Nove conexões PostgreSQL observadas,
+  Redis até 6.526 KiB e 16 vagas globais ocupadas nas amostras de mil.
+  Sem evidência de saturação do pool ou Redis. Série curta não exclui
+  vazamento de memória em uso prolongado.
+- A fila experimental de até 128 esperas por 2 s, junto da agregação de
+  Agenda, produziu 144/1.692 e 623/3.378 recusas e P95 de 1.337 e 2.231 ms.
+  Foi descartada. Preservados os limites de 16 por processo, 32 globais,
+  4 por empresa e 1 por usuário. Sem elevar tetos ou adicionar controle
+  adaptativo sem evidência. P95 do painel em mil ficou em 3,23× a base,
+  sem ultrapassar a condição conjunta de interrupção. Após drenagem,
+  voltou a 28 ms na janela de recuperação (teto 72 ms).
+- Agenda agrega por status em uma leitura, sem buscar linhas com dados pessoais.
+  Com direitos e fuso caiu de cinco para três. Clientes e OS usam uma consulta
+  parametrizada agregada no lugar do cálculo financeiro e de governança.
+  Perguntas combinadas com recebimentos reutilizam o painel oficial. A memória
+  de leitura vive só na pergunta. Não há novo cache de sessão, empresa ou papel.
+  Na rodada final, as maiores somas de tempo SQL incluíram validação de usuário
+  (22.589 chamadas, 458 ms), catálogo comercial (2.857, 317 ms) e pessoa
+  (22.736, 311 ms). Esses totais incluem as sondas. Mantidas as validações.
+- Redis conserva operações atômicas por grupo de chaves, cotas, concessão
+  de 30 s e remoção de expiradas. O BFF agora devolve a concessão que chegou
+  depois do prazo sem salvar contexto. Sinais de JWT, cookie, Bearer, e-mail
+  sintético e perguntas amostradas não apareceram nos logs inspecionados.
+- Saldos com 10.001 cobranças, 10.000 parciais, 1.000 estornos e BRL/USD.
+  Cinco ondas de seis usuários validaram 30 saldos e 30 painéis. Em centavos,
+  saldo 60.000.000, vencido 30.000.000 (5.000 títulos), bruto semanal
+  39.996.000, estornos 333.000 e líquido 39.663.000. Pagamento de 14 dias
+  atrás excluído da semana. Zero divergência, outra empresa zerada e 403
+  para STAFF/VIEWER em saldos. P50/95/99 do endpoint 168/298/302 ms.
+  EXPLAIN ANALYZE com corte diário no servidor, 17,08 ms, 346 blocos em
+  memória, junção e agregação hash em um lote. Varredura sequencial coerente
+  com uma empresa concentrando todas as linhas. Sem índice ou migração novos.
+- Sondas com Redis, PostgreSQL e API fora retornaram Luma 200 indisponível e
+  painel 200/503/503. Recuperação em 3.205/3.427/3.355 ms respectivamente,
+  sem falso 401. O perfil de 60 s e as sondas de falha são etapas distintas.
+- Reinícios do BFF e da API recuperaram em 3.606 e 3.500 ms. Zero vagas
+  globais após expiração. Avaliação nativa 69/69 e 75/75, 1.051 testes do
+  servidor web, tipagem web e compilação da API passaram. Na API passaram
+  180 testes focados com Redis real e 98 de finanças com PostgreSQL descartável.
+
+**Decisão e riscos**
+
+- P0 e P1 — nenhum novo confirmado nos cenários exercitados. Preservar
+  os testes financeiros, de autorização, isolamento, contexto e indisponibilidade da #1427.
+- P2 — persistem recusas na entrada de mil usuários. O maior patamar dentro
+  das metas foi 500 neste perfil de um minuto, com 19,22 perguntas/s incluindo
+  drenagem. Até 100 sem recusa. Sem prova de capacidade contínua ou em produção.
+  Próximo ensaio deve medir custo por rota e validação de sessão sob rajadas,
+  repetir amostras e executar carga prolongada com múltiplas réplicas locais.
+- P3 — automatizar amostragem contínua e medir dispersão entre rodadas. Houve
+  aumento do P95 da Luma em 10 e 100 usuários com amostra pequena. A variação
+  de base impede atribuir causalidade a diferenças pequenas.
+- GO para revisão do P2 parcial. NO-GO para ampliar escala ou liberar produção
+  com base neste teste. Sem mudança de frontend, planos ou níveis ativos.
+  Em implantação futura, atualizar a API antes do BFF. Para rollback, reverter
+  o BFF primeiro e a API depois. A versão antiga da API não oferece o contrato
+  agregado de Agenda. Nenhuma mudança de esquema ou chaves Redis.

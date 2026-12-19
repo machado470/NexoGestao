@@ -73,6 +73,14 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   const settings = settingsRouter.createCaller(ctx);
   return {
     dashboardKpis: () => dashboard.kpis(),
+    operationalCounts: async () => {
+      const raw = await nexoFetch<unknown>(ctx, "/dashboard/metrics?view=operations", { method: "GET" });
+      const count = z.number().int().nonnegative().safe();
+      return z.object({
+        totalCustomers: count, openServiceOrders: count, overdueServiceOrders: count,
+        inProgressOrders: count, completedOrders: count,
+      }).parse(unwrapNexoApiResponse(raw));
+    },
     openBalances: async () => {
       const cents = z.number().int().nonnegative().safe();
       const raw = await nexoFetch<unknown>(ctx, "/finance/open-balances", { method: "GET" });
@@ -80,6 +88,13 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
         currency: z.string(), mixed: z.boolean(), pending: cents,
         overdueCharges: z.object({ count: cents, totalAmountCents: cents }),
       }).parse(unwrapNexoApiResponse(raw));
+    },
+    appointmentCounts: async ({ from, to }) => {
+      const query = new URLSearchParams({ from, to, summary: "counts" });
+      const raw = await nexoFetch<unknown>(ctx, `/appointments?${query}`, { method: "GET" });
+      const count = z.number().int().nonnegative().safe();
+      return z.object({ total: count, confirmed: count, scheduled: count }).strict()
+        .refine((v) => v.confirmed + v.scheduled <= v.total).parse(unwrapNexoApiResponse(raw));
     },
     appointmentsTotal: async (query) => (await appointments.page({ ...query, page: 1, limit: 1 })).meta.total,
     restock: () => commerce.restock({ windowDays: 30, reviewDays: 7 }),

@@ -15,6 +15,14 @@ const out = process.env.OUT ?? "/work/load-result.json";
 
 const QUESTIONS = ["como está a agenda de hoje?", "quanto recebi esta semana?", "quantas ordens de serviço atrasadas?", "me dá um resumo", "como está o estoque?", "quantos clientes eu tenho?", "e amanhã?", "isso está errado", "de onde veio esse número?"];
 
+const intents = ["agenda", "recebimentos", "ordens", "resumo", "estoque", "clientes", "contexto", "contestacao", "explicacao"];
+// Uma sequência por usuário mantém as pausas reproduzíveis independentemente da ordem de conclusão.
+function randomFor(index) {
+  if (!process.env.LOAD_SEED) return Math.random;
+  let state = (Number(process.env.LOAD_SEED) + Math.imul(index, 2654435761)) >>> 0;
+  return () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+}
+
 const pct = (arr, p) => {
   if (!arr.length) return null;
   const s = [...arr].sort((a, b) => a - b);
@@ -32,18 +40,23 @@ async function call(path, token, body) {
       signal: AbortSignal.timeout(30_000),
     });
     const text = await res.text();
-    let status = null;
+    let status = null, reason = null, cited = false;
     try {
-      status = JSON.parse(text)?.result?.data?.json?.status ?? null;
+      const answer = JSON.parse(text)?.result?.data?.json;
+      if (["answered","facts_only","no_data","limit","disabled","unavailable"].includes(answer?.status)) status = answer.status;
+      if (answer?.reason) reason = ["disabled", "user_daily_limit", "organization_daily_limit", "reads_limit",
+        "busy_user", "busy_organization", "busy_global", "process_inflight", "resource_protection",
+        "breaker_open", "usage_unavailable"].includes(answer.reason) ? answer.reason : "unknown";
+      cited = Boolean(answer?.sources?.length);
     } catch {}
-    return { ms: performance.now() - started, http: res.status, status };
+    return { ms: performance.now() - started, http: res.status, status, reason, cited };
   } catch (e) {
-    return { ms: performance.now() - started, http: 0, status: null, error: String(e?.name ?? e) };
+    return { ms: performance.now() - started, http: 0, status: null, error: e?.name === "TimeoutError" ? "timeout" : "network" };
   }
 }
 
 function bucket() {
-  return { luma: [], lumaHttp: {}, lumaStatus: {}, probe: [], probeHttp: {} };
+  return { reasons: {}, cited: 0, byIntent: {}, luma: [], lumaHttp: {}, lumaStatus: {}, probe: [], probeHttp: {} };
 }
 const inc = (o, k) => (o[k] = (o[k] ?? 0) + 1);
 
@@ -64,15 +77,22 @@ async function probeLoop(stop, b) {
 async function lumaLoop(stop, b, users) {
   await Promise.all(
     tokens.luma.slice(0, users).map(async ({ token }, i) => {
+      const random = randomFor(i);
       const conversationId = randomUUID();
-      await sleep(Math.random() * Math.min(THINK_MS, 5_000));
+      await sleep(random() * Math.min(THINK_MS, 5_000));
       let k = i;
       while (!stop.done) {
+        const intent = intents[k % QUESTIONS.length];
         const r = await call("/api/trpc/luma.ask", token, { question: QUESTIONS[k++ % QUESTIONS.length], conversationId });
         b.luma.push(r.ms);
+        const group = b.byIntent[intent] ??= { times: [], statuses: {} };
+        group.times.push(r.ms);
+        inc(group.statuses, r.status ?? "error");
+        if (r.reason || r.error) inc(b.reasons, r.reason ?? r.error);
+        if (r.cited) b.cited++;
         inc(b.lumaHttp, r.http);
         inc(b.lumaStatus, r.status ?? `http_${r.http}`);
-        await sleep(THINK_MS * (0.5 + Math.random()));
+        await sleep(THINK_MS * (0.5 + random()));
       }
     }),
   );
@@ -83,10 +103,14 @@ function summarize(name, users, b, ms) {
   const luma5xx = Object.entries(b.lumaHttp).filter(([k]) => k === "0" || k.startsWith("5")).reduce((n, [, v]) => n + v, 0);
   return {
     stage: name,
+    reasons: b.reasons,
+    cited: b.cited,
+    byIntent: Object.fromEntries(Object.entries(b.byIntent).map(([id, {times, statuses}]) =>
+      [id, { count: times.length, statuses, p50: pct(times, 50), p95: pct(times, 95), p99: pct(times, 99) }])),
     lumaUsers: users,
     seconds: Math.round(ms / 1000),
     luma: { requests: b.luma.length, rps: +(b.luma.length / (ms / 1000)).toFixed(2), p50: pct(b.luma, 50), p95: pct(b.luma, 95), p99: pct(b.luma, 99), http: b.lumaHttp, status: b.lumaStatus, errorRate: b.luma.length ? +(luma5xx / b.luma.length).toFixed(4) : 0 },
-    main: { requests: b.probe.length, p50: pct(b.probe, 50), p95: pct(b.probe, 95), p99: pct(b.probe, 99), http: b.probeHttp, errorRate: b.probe.length ? +(probeErr / b.probe.length).toFixed(4) : 0 },
+    main: { rps: +(b.probe.length / (ms / 1000)).toFixed(2), requests: b.probe.length, p50: pct(b.probe, 50), p95: pct(b.probe, 95), p99: pct(b.probe, 99), http: b.probeHttp, errorRate: b.probe.length ? +(probeErr / b.probe.length).toFixed(4) : 0 },
   };
 }
 
@@ -98,11 +122,13 @@ async function stage(name, users, ms) {
   await Promise.all([probeLoop(stop, b), users ? lumaLoop(stop, b, users) : Promise.resolve()]);
   clearTimeout(timer);
   const s = summarize(name, users, b, Date.now() - started);
+  s.started = started;
+  s.ended = Date.now();
   console.log(`STAGE ${JSON.stringify(s)}`);
   return s;
 }
 
-const results = { startedAt: new Date().toISOString(), config: { STAGES, STAGE_MS, THINK_MS, PROBE_USERS }, stages: [], stopped: null };
+const results = { startedAt: new Date().toISOString(), config: { seed: Number(process.env.LOAD_SEED) || undefined, STAGES, STAGE_MS, THINK_MS, PROBE_USERS }, stages: [], stopped: null };
 const base = await stage("baseline", 0, 45_000);
 results.stages.push(base);
 for (const users of STAGES) {

@@ -167,6 +167,26 @@ export class AppointmentsService {
     })
   }
 
+  /** Mesmas fronteiras inclusivas da lista, sem carregar nomes, telefones ou notas. */
+  async countsByStatus(orgId: string, from: unknown, to: unknown) {
+    const start = typeof from === 'string' && parseISODate('from', from)
+    const end = typeof to === 'string' && parseISODate('to', to)
+    // Sete dias civis podem atravessar uma transição de horário de verão.
+    if (!orgId || !start || !end || end < start || end.getTime() - start.getTime() > 8 * 86400000) {
+      throw new BadRequestException('Intervalo da agenda inválido')
+    }
+    const rows = await this.prisma.appointment.groupBy({
+      by: ['status'],
+      where: { orgId, startsAt: { gte: start, lte: end } },
+      _count: { _all: true },
+    })
+    return {
+      total: rows.reduce((sum, row) => sum + row._count._all, 0),
+      confirmed: rows.find(row => row.status === 'CONFIRMED')?._count._all ?? 0,
+      scheduled: rows.find(row => row.status === 'SCHEDULED')?._count._all ?? 0,
+    }
+  }
+
   async list(
     orgId: string,
     filters: {
