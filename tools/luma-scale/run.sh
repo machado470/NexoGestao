@@ -55,7 +55,7 @@ JWT_SECRET=disposable-scale-jwt-secret-at-least-32-characters node tools/luma-sc
 "${compose[@]}" exec -T postgres psql -q -U nexo_scale -d nexo_scale -v ON_ERROR_STOP=1 < "$work/seed.sql"
 cp tools/luma-scale/load.mjs tools/luma-scale/probe.mjs "$work/"
 net="$(docker network ls --format '{{.Name}}' | grep "^${COMPOSE_PROJECT_NAME}_" | head -1)"
-runner=(docker run --rm --network "$net" -v "$work:/work" -e STAGES -e STAGE_MS -e THINK_MS node:22-alpine)
+runner=(docker run --rm --network "$net" -v "$work:/work" -e STAGES -e STAGE_MS -e THINK_MS -e LOAD_SEED node:22-alpine)
 
 # Amostras de recursos a cada 5 s: CPU/memória dos contêineres, memória e chaves do Redis, conexões do PostgreSQL.
 sample() {
