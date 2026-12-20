@@ -87,8 +87,7 @@ export function ProductImageField({
         </div>
       ) : enabled.data === false ? (
         <p className={muted}>O envio de arquivos está indisponível neste ambiente.</p>
-      ) : null}
-      {enabled.data ? (
+      ) : enabled.data ? (
         <>
           <label className="grid min-w-0 gap-1 text-sm">
             Escolher foto
