@@ -176,7 +176,7 @@ export class LumaFairGate {
 
   snapshot() {
     return { limit: this.limit, max: this.max, active: this.active, waiting: this.waitingCount,
-      holdMs: Math.round(this.holdEwmaMs), peakLimit: this.peakLimit, peakOrgActive: this.peakOrgActive };
+      holdEwmaMs: Math.round(this.holdEwmaMs), peakLimit: this.peakLimit, peakOrgActive: this.peakOrgActive };
   }
 
   /** Só para testes. */
@@ -223,6 +223,11 @@ export function lumaFairGate(maxInFlightPerProcess: number): LumaFairGate {
   }, 1000).unref();
   shared = gate;
   return gate;
+}
+
+/** Só para testes e diagnóstico: estado da instância do processo (null se nunca criada). */
+export function lumaGateSnapshot() {
+  return shared?.snapshot() ?? null;
 }
 
 /** Cancela espera da etapa B se a instância existir (limpeza de conversa e saída). */

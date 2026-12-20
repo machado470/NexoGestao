@@ -4,6 +4,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createLumaRouter, lumaClearConversation, lumaEntitlementsFor, lumaLabDepsFor, lumaNativeUsageFor, lumaReaderFor } from "./routers/luma";
 import { INTERNAL_AUTH_HEADER, resetInternalAuthSignerForTests } from "./_core/internalAuth";
 import { readLumaNativeConfig } from "./luma/native/config";
+import { EventEmitter } from "node:events";
+import { lumaGateSnapshot } from "./luma/native/fair-gate";
 
 /**
  * Luma no BFF (motor nativo desde a L1-C): rota autenticada, entrada só com a pergunta, interruptor
@@ -489,6 +491,47 @@ describe("luma (BFF) — §15.9, cota de teste e Laboratório", () => {
     vi.restoreAllMocks();
     mockApi({ labForbidden: true });
     await expect(enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).lab.list({ limit: 10 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("luma (BFF) — P2.4, etapa B da admissão experimental", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  const streamCtx = (user: Record<string, unknown>, destroyed = false) => ({
+    req: { headers: {}, cookies: {} },
+    res: Object.assign(new EventEmitter(), { cookie: vi.fn(), clearCookie: vi.fn(), destroyed, writableEnded: false }),
+    user,
+  }) as any;
+  const usagePaths = (seen: Array<{ path: string }>) => seen.filter((s) => s.path.includes("/luma/usage/")).map((s) => s.path.replace(/^.*\/luma/, "/luma"));
+
+  it("opção desligada (padrão): igual à main, sem etapa B e sem marcar a pergunta como enfileirada", async () => {
+    vi.stubEnv("LUMA_INGRESS_ENABLED", "");
+    const seen = mockApi();
+    const answer = await enabledRouter().createCaller(streamCtx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo", conversationId: "11111111-2222-4333-8444-555555555555" });
+    expect(answer.status).not.toBe("unavailable");
+    expect(lumaGateSnapshot()).toBeNull();
+    expect(usagePaths(seen)).toEqual(["/luma/usage/native/begin", "/luma/usage/native/reads", "/luma/usage/native/finish"]);
+    expect(JSON.parse(seen.find((s) => s.path.endsWith("/native/begin"))!.body)).not.toHaveProperty("ingress");
+  });
+
+  it("opção ligada: admite pela etapa B e devolve a vaga só depois do finish", async () => {
+    vi.stubEnv("LUMA_INGRESS_ENABLED", "true");
+    const seen = mockApi();
+    const answer = await enabledRouter().createCaller(streamCtx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo" });
+    expect(answer.status).not.toBe("unavailable");
+    expect(usagePaths(seen)).toEqual(["/luma/usage/native/begin", "/luma/usage/native/reads", "/luma/usage/native/finish"]);
+    expect(lumaGateSnapshot()).toMatchObject({ active: 0, waiting: 0, peakOrgActive: 1 });
+  });
+
+  it("recusa na etapa B não consome nada: nenhuma chamada à API antes do begin", async () => {
+    vi.stubEnv("LUMA_INGRESS_ENABLED", "true");
+    const seen = mockApi();
+    const answer = await enabledRouter().createCaller(streamCtx(session("token-a", "org-a", "ADMIN"), true)).ask({ question: "Resumo" });
+    expect(answer).toMatchObject({ status: "unavailable", reason: "resource_protection" });
+    expect(seen).toEqual([]);
+    expect(lumaGateSnapshot()).toMatchObject({ active: 0, waiting: 0 });
   });
 });
 
