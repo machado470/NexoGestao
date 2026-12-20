@@ -2268,3 +2268,70 @@ Só o gerador e a instrumentação foram atualizados na medição da main.
   Em implantação futura, atualizar a API antes do BFF. Para rollback, reverter
   o BFF primeiro e a API depois. A versão antiga da API não oferece o contrato
   agregado de Agenda. Nenhuma mudança de esquema ou chaves Redis.
+
+### 16.21. Luma L1/L2 — P2.1, dois BFFs e carga sustentada (20/12/2026)
+
+[Resultados das quatro execuções](../audits/2026/2026-12-20-luma-p21.json)
+e [procedimento local](../operations/luma-escala.md). Mesma PR #1428.
+Referência `9f417524`, candidato `01a7ac7d`. Dois processos web com
+alternância de turno, uma API, PostgreSQL 15 e Redis 7 em 2 vCPU e 8 GiB.
+Cada processo admite até 16 perguntas, Redis até 32 no total. Comparar
+as versões nesta topologia. A §16.20 usa um único BFF e distingue recusas
+locais. Aqui a taxa inclui também todas as recusas por concorrência do livro.
+
+**Mudanças.** Em POST isolado de luma.ask, a vista mínima de /me devolve
+identidade, empresa e papel já revalidados no banco pelo JwtAuthGuard.
+Evita buscar novamente perfil, pessoa e organização. Requisições simultâneas
+do perfil completo e da vista mínima não compartilham respostas. Não há
+cache de autorização após o término. No Redis a admissão por empresa lê o
+contexto no mesmo script da reserva e o encerramento sem gravação remove
+apenas o vínculo da própria pergunta. Uma ida ao Redis a menos na admissão
+com conversa e outra a menos no encerramento sem gravação. Mantidos prazo,
+validade, cotas, checagem global, RBAC e direitos comerciais.
+
+| Etapa | Recusas antes → depois | P95 Luma ms | P95 painel ms | Experimento 2 × 8, recusas / P95 painel ms |
+|---|---:|---:|---:|---:|
+| Base | — | — | 45 → 64 | — / 47 |
+| 10 | 0 → 0 | 110 → 133 | 29 → 37 | 0 / 30 |
+| 50 | 0 → 0 | 82 → 99 | 33 → 50 | 0 / 36 |
+| 100 | 0 → 0 | 72 → 78 | 26 → 33 | 0 / 32 |
+| 500 | 171/1.699 → 188/1.700 | 892 → 977 | 292 → 361 | 195/1.708 / 166 |
+| 1.000 | 681/3.401 → 626/3.399 | 750 → 653 | 255 → 247 | 818/3.408 / 268 |
+| Recuperação | — | — | 34 → 28 | — / 30 |
+
+- Mil passou de 20,02% a 18,42% (queda relativa de 8,02%). As 626
+  recusas incluem 549 locais, 76 globais e uma da empresa. Em 500, a taxa
+  piorou de 10,06% para 11,06% (+9,88% relativos). Os tempos de base também
+  variaram. Uma rodada por configuração não permite atribuir a diferença
+  exclusivamente ao código. O ensaio de oito vagas por processo melhorou
+  latências em 500 e elevou recusas a 24% em mil. Configuração descartada.
+- P95 de /me completo na rodada antiga, 104 ms com tráfego misto. Na nova,
+  65 ms na vista mínima e 25 ms no perfil das sondas. O P95 da validação
+  persistida em mil foi de 24,37 a 27,88 ms. Não há evidência de ganho
+  nessa validação em si. Mantida a consulta em cada requisição.
+- Ensaio adicional de cinco minutos, entrada direta de mil após base do
+  painel. A primeira tentativa interrompida pela reinicialização do ambiente
+  foi descartada. A repetição integral teve 942/15.305 recusas (6,15%),
+  861 por atraso do event loop e 81 por processo. No primeiro minuto
+  935/3.396 (27,53%), nos três seguintes zero e no último 7/2.985.
+  O pior P99 de um segundo chegou a 395 ms em um BFF. P95 do painel
+  46 → 180 → 26 ms. A média longa não atende à meta de entrada em rajada.
+- Nenhum critério de parada acionado, nenhuma falha HTTP na carga nem vaga
+  presa. Nos dois BFFs a sessão revogada recebeu 401 e indisponibilidade
+  de Redis, banco ou API resultou em HTTP 200 com Luma indisponível, seguida
+  de recuperação. Uma continuação entre réplicas usou a Agenda. Outra empresa
+  recebeu pedido de esclarecimento sem fontes nem turnos anteriores. A sonda
+  inicial esperava no_data. Conferido o contrato de clarify, que retorna
+  answered sem fontes, e repetido com outro usuário. Sem indício de vazamento.
+  Passaram 199 testes web focados e 140 da API com Redis real, além de 30
+  saldos e 30 painéis da massa financeira da §16.20 (P95 dos saldos 188 ms).
+
+**Decisão.** GO para revisão técnica. NO-GO para promover a configuração
+distribuída ou ampliar escala. Até 100 usuários sem recusa na rampa de
+dois BFFs. Sem comprovação para 500 ou mil nessa topologia. Nenhum P0 ou
+P1 novo confirmado. P2 aberto para a piora em 500, pressão do event loop
+e contenção global na entrada. P3 para repetir amostras e medir hosts
+separados, distinguindo a disputa por CPU da latência de rede. Próximo
+experimento local deve separar gerador e aplicação e repetir a referência
+antes de recomendar capacidade. Rollback pelo BFF seguido pela API. Sem
+mudança de formato das chaves, dados, esquema, frontend ou níveis ativos.
