@@ -7,19 +7,19 @@
 
 :root[data-skin="premium"],
 .app-root[data-skin="premium"] {
-  --nx-bg: #f7f7f8;
+  --nx-bg: #f1f2f4;
   --nx-surface: #ffffff;
-  --nx-raised: #f1f1f3;
-  --nx-line: #e4e4e7;
-  --nx-line-strong: #7a7a82;
-  --nx-text: #18181b;
-  --nx-text-2: #52525b;
-  --nx-muted: #6b6b74;
-  --nx-brand: #ff6a01;
-  --nx-brand-hover: #e85f00;
-  --nx-on-brand: #0a0a0a;
-  --nx-brand-text: #b4460f;
-  --nx-brand-soft: #fff1e6;
+  --nx-raised: #f5f6f8;
+  --nx-line: #d9dce2;
+  --nx-line-strong: #737984;
+  --nx-text: #24262d;
+  --nx-text-2: #505660;
+  --nx-muted: #646975;
+  --nx-brand: #ff8a12;
+  --nx-brand-hover: #f07809;
+  --nx-on-brand: #21150b;
+  --nx-brand-text: #a84b08;
+  --nx-brand-soft: #fff0e1;
   --nx-chart-1: #c2410c;
   --nx-ok: #166534;
   --nx-ok-soft: #e6f4ea;
@@ -30,7 +30,7 @@
   --nx-bad: #b91c1c;
   --nx-bad-soft: #fdecec;
   --nx-on-bad: #ffffff;
-  --nx-focus: #b4460f;
+  --nx-focus: #a84b08;
   --nx-scrim: rgba(24, 24, 27, 0.45);
   --nx-shadow: 0 1px 2px rgba(24, 24, 27, 0.06), 0 8px 24px -12px rgba(24, 24, 27, 0.12);
 
@@ -154,30 +154,30 @@
 
 :root[data-skin="premium"][data-theme="dark"],
 .app-root[data-skin="premium"][data-theme="dark"] {
-  --nx-bg: #08080a;
-  --nx-surface: #111113;
-  --nx-raised: #18181b;
-  --nx-line: #26262a;
-  --nx-line-strong: #71717a;
-  --nx-text: #f4f4f5;
-  --nx-text-2: #a1a1aa;
-  --nx-muted: #8b8b93;
-  --nx-brand: #ff6a01;
-  --nx-brand-hover: #ff7d1f;
-  --nx-on-brand: #0a0a0a;
-  --nx-brand-text: #ff8a3d;
-  --nx-brand-soft: #2a1506;
-  --nx-chart-1: #ff6a01;
-  --nx-ok: #4ade80;
+  --nx-bg: #111316;
+  --nx-surface: #191c21;
+  --nx-raised: #22252b;
+  --nx-line: #363940;
+  --nx-line-strong: #787e88;
+  --nx-text: #f4f5f7;
+  --nx-text-2: #b8bcc5;
+  --nx-muted: #a4a8b1;
+  --nx-brand: #ff8a12;
+  --nx-brand-hover: #ff9d36;
+  --nx-on-brand: #21150b;
+  --nx-brand-text: #ff8a12;
+  --nx-brand-soft: #3b2c20;
+  --nx-chart-1: #ff8a12;
+  --nx-ok: #4cda90;
   --nx-ok-soft: #0f2417;
-  --nx-info: #7cb4ff;
+  --nx-info: #63b5ff;
   --nx-info-soft: #0f1d33;
-  --nx-warn: #fbbf24;
+  --nx-warn: #f8bc50;
   --nx-warn-soft: #2a1f06;
-  --nx-bad: #fb8a8a;
+  --nx-bad: #ff7777;
   --nx-bad-soft: #2d1212;
   --nx-on-bad: #0a0a0a;
-  --nx-focus: #ff8a3d;
+  --nx-focus: #ff8a12;
   --nx-scrim: rgba(0, 0, 0, 0.66);
   --nx-shadow: none;
   color-scheme: dark;

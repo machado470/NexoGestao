@@ -112,7 +112,7 @@ export default function CreatePersonModal({
           Nova pessoa
         </span>
       }
-      description="Cadastre colaboradores mantendo a experiência operacional unificada."
+      description="A pessoa poderá receber O.S. e agendamentos. Este cadastro não cria login: para dar acesso ao sistema, envie um convite em Equipe e acessos."
       footer={
         <>
           <Button
@@ -159,7 +159,7 @@ export default function CreatePersonModal({
           />
         </AppField>
 
-        <AppField label="Email" htmlFor="person-email">
+        <AppField label="E-mail" htmlFor="person-email">
           <AppInput
             id="person-email"
             type="email"

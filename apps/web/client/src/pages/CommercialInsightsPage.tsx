@@ -5,10 +5,18 @@ import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { AppFiltersBar } from "@/components/internal-page-system";
 import type { CommercialInsights } from "@shared/commerce";
 import { ReadState, Workspace, money, muted, panel } from "./CommercePages";
 import { StockAgingSection } from "./StockAgingSection";
+import { ChartNoAxesColumn } from "lucide-react";
+import { MonthNavigator } from "@/components/MonthNavigator";
+import { SalesReading } from "@/components/insights/SalesReading";
+import { organizationToday } from "@/lib/local-date-time";
+import { monthLabel, shiftMonth } from "@/lib/month-nav";
 
 const count = new Intl.NumberFormat("pt-BR");
 const linkClass =
@@ -26,9 +34,9 @@ export function FlowTile({
   definition: string;
 }) {
   return (
-    <article className="flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--border-subtle)] p-4">
+    <article className={cn("flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--border-subtle)] p-4", isPremiumSkinEnabled() && "md:gap-2 md:bg-[var(--surface-elevated)] md:p-5")}>
       <h3 className={muted}>{title}</h3>
-      <p className="truncate text-2xl font-semibold tabular-nums" title={value}>
+      <p className={cn("text-2xl font-semibold tabular-nums", isPremiumSkinEnabled() ? "break-words [overflow-wrap:anywhere]" : "truncate")} title={value}>
         {value}
       </p>
       <p className="text-sm">{detail}</p>
@@ -64,7 +72,7 @@ function DailyChart({ data }: { data: CommercialInsights }) {
         <div className="relative">
           <span className="absolute right-0 top-0 text-[10px] text-[var(--text-muted)]">{money(max, data.currency)}</span>
           <div
-            className="flex h-40 items-end gap-px border-b border-[var(--border-subtle)] pt-4"
+            className={cn("flex h-40 items-end gap-px border-b border-[var(--border-subtle)] pt-4", isPremiumSkinEnabled() && "md:h-64 md:gap-1")}
             role="list"
             aria-label="Valores diários registrados e expedidos"
           >
@@ -145,42 +153,54 @@ function DailyChart({ data }: { data: CommercialInsights }) {
  * Não substitui nem altera o Dashboard executivo; todos os números vêm de GET /commerce/insights.
  */
 export function CommercialInsightsPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const [month, setMonth] = useState("");
   const insights = trpc.commerce.insights.useQuery({ month: month || undefined }, transientReadOptions);
   const data = insights.data;
+  const shownMonth = month || data?.month || "";
+  const previousMonth = shownMonth ? shiftMonth(shownMonth, -1) : "";
+  const previous = trpc.commerce.insights.useQuery({ month: previousMonth }, { ...transientReadOptions, enabled: premiumSkin && Boolean(previousMonth) });
   return (
     <Workspace
       title="Indicadores comerciais"
-      description="Vendas registradas, expedidas, recebidas e devolvidas no mês, cada uma pela sua própria data, com estoque e curva ABC."
+      station={<ChartNoAxesColumn className="size-5" />}
+      description="O caminho da venda no mês: registrada, expedida, recebida e devolvida, cada uma pela própria data."
     >
-      <p
+      {premiumSkin ? null : <p
         role="note"
         className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-4 py-3 text-sm"
       >
         <strong>Prévia para aprovação visual.</strong> Esta página não altera o Dashboard executivo. Os números
         são reais da sua empresa; métricas sem origem disponível aparecem como indisponíveis.
-      </p>
+      </p>}
       <AppFiltersBar>
-        <label className="grid min-w-0 gap-2 text-sm font-medium">
+        {premiumSkin ? <MonthNavigator label="Mês em análise" month={shownMonth} currentMonth={organizationToday(timezone).slice(0, 7)} onChange={setMonth} /> : <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Mês (vazio = mês atual)</span>
           <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
-        </label>
+        </label>}
+        {premiumSkin ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" disabled={insights.isFetching} onClick={() => void insights.refetch()}>{insights.isFetching ? "Atualizando…" : "Atualizar indicadores"}</Button>
+            {month ? <Button type="button" variant="ghost" onClick={() => setMonth("")}>Voltar ao mês atual</Button> : null}
+          </div>
+        ) : null}
       </AppFiltersBar>
       <ReadState query={insights}>
         {data ? (
           <>
+            {premiumSkin ? <SalesReading data={data} previous={previous.data} previousFailed={previous.isError} /> : null}
             <section aria-labelledby="flow-title" className={`${panel} space-y-4`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="flow-title" className="text-lg font-semibold">
-                  Ciclo de vendas · {data.month}
+                  Ciclo de vendas · {monthLabel(data.month)}
                 </h2>
                 <p className={muted}>
                   Consultado às {formatOrganizationDate(data.generatedAt, timezone, "—", { timeStyle: "short" })} ·{" "}
                   {data.timezone}
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "md:gap-4")}>
                 <FlowTile
                   title="Registradas"
                   value={money(data.registered.totalCents, data.currency)}
@@ -206,9 +226,11 @@ export function CommercialInsightsPage() {
                   definition={data.definitions.returned}
                 />
               </div>
-              <DailyChart data={data} />
+              <div className={cn("min-w-0", premiumSkin && "md:rounded-xl md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4")}>
+                <DailyChart data={data} />
+              </div>
             </section>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className={cn("grid gap-4", premiumSkin ? "xl:grid-cols-2 xl:items-start" : "lg:grid-cols-2")}>
               <section aria-labelledby="stock-title" className={`${panel} space-y-3`}>
                 <h2 id="stock-title" className="text-lg font-semibold">
                   Estoque agora
@@ -257,14 +279,14 @@ export function CommercialInsightsPage() {
                   Classes: A {data.abc.classes.A} · B {data.abc.classes.B} · C {data.abc.classes.C}.
                 </p>
                 {data.abc.top.length ? (
-                  <ol className="space-y-1 text-sm">
+                  <ol className={cn("space-y-1 text-sm", premiumSkin && "md:space-y-2")}>
                     {data.abc.top.map(row => (
-                      <li key={row.productId} className="flex min-w-0 justify-between gap-2">
-                        <span className="min-w-0 truncate" title={row.name}>
+                      <li key={row.productId} className={cn("flex min-w-0 justify-between gap-2", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:p-3")}>
+                        <span className={cn("min-w-0", premiumSkin ? "break-words" : "truncate")} title={row.name}>
                           <strong className="mr-1">{row.abcClass}</strong>
                           {row.name}
                         </span>
-                        <span className="tabular-nums">{row.sharePct}%</span>
+                        <span className="shrink-0 tabular-nums">{row.sharePct}%</span>
                       </li>
                     ))}
                   </ol>

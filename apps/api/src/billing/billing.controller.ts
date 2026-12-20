@@ -20,11 +20,16 @@ import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Public } from '../auth/decorators/public.decorator'
 import { CreateCheckoutSessionDto } from './dto/create-checkout-session.dto'
+import { toPublicCommercialCatalog } from '../common/commercial/commercial-catalog'
+import { CommercialCatalogService } from '../common/commercial/commercial-catalog.service'
 
 
 @Controller('billing')
 export class BillingController {
-  constructor(private readonly billingService: BillingService) {}
+  constructor(
+    private readonly billingService: BillingService,
+    private readonly catalogService: CommercialCatalogService,
+  ) {}
 
   /*
   ========================================
@@ -107,6 +112,24 @@ export class BillingController {
   @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
   async getPlans() {
     return this.billingService.getPlanCatalog()
+  }
+
+  /**
+   * Catálogo oficial: versão vigente do banco (Nexo Core, módulos, adicionais) e
+   * os planos tradicionais de `getPlanCatalog`. Público, sem contexto de tenant.
+   * Site público, configurador e área interna leem esta mesma fonte.
+   */
+  @Public()
+  @Get('catalog')
+  @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
+  async getModularCatalog() {
+    const [current, plans] = await Promise.all([this.catalogService.getCurrent(), this.billingService.getPlanCatalog()])
+    return {
+      ...toPublicCommercialCatalog(current.catalog, current.status),
+      source: current.source,
+      effectiveFrom: current.effectiveFrom,
+      plans,
+    }
   }
 
   /*

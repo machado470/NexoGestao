@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_EXPANDED_WIDTH,
+  PREMIUM_SIDEBAR_EXPANDED_WIDTH,
   resolveInitialSidebarCollapsed,
   resolveSidebarLayout,
   resolveSidebarMode,
@@ -76,6 +77,24 @@ describe("resolveSidebarLayout", () => {
       collapseOnNavigate: false,
       collapseOnEscape: false,
     });
+  });
+
+  it("uses the compact Premium width without changing responsive modes", () => {
+    expect(resolveSidebarLayout("push", false, true)).toMatchObject({
+      sidebarWidth: PREMIUM_SIDEBAR_EXPANDED_WIDTH,
+      contentOffset: PREMIUM_SIDEBAR_EXPANDED_WIDTH,
+      showBackdrop: false,
+    });
+    expect(resolveSidebarLayout("overlay", false, true)).toMatchObject({
+      sidebarWidth: PREMIUM_SIDEBAR_EXPANDED_WIDTH,
+      contentOffset: SIDEBAR_COLLAPSED_WIDTH,
+      showBackdrop: true,
+    });
+    for (const mode of ["mobile", "push", "overlay"] as const) {
+      expect(resolveSidebarLayout(mode, true, true)).toEqual(resolveSidebarLayout(mode, true));
+    }
+    expect(PREMIUM_SIDEBAR_EXPANDED_WIDTH).toBe(252);
+    expect(SIDEBAR_EXPANDED_WIDTH).toBe(292);
   });
 
   it("never lets the expanded sidebar cover content in push mode", () => {

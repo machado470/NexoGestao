@@ -1031,4 +1031,113 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
     expect((await request(app.getHttpServer()).get('/finance/ledger/monitor').set(mainAuth).expect(200)).body)
       .toEqual(expect.objectContaining({ state: 'OK', kpiSource: 'LEGACY', reconciliation: { status: 'MATCHED', issues: [] } }))
   })
+
+  it('Lote C: recebimento e cancelamento pela OS (PR 4b), com a cobrança achada pelo filtro serviceOrderId', async () => {
+    const mainAuth = authFor(primaryOrgId, primaryUserId, primaryPersonId)
+    const staffUserId = randomUUID()
+    const staffPersonId = randomUUID()
+    await prisma.user.create({ data: { id: staffUserId, orgId: primaryOrgId, email: `os-settlement-staff-${staffUserId}@test.invalid`, role: 'STAFF', active: true } })
+    await prisma.person.create({ data: { id: staffPersonId, orgId: primaryOrgId, userId: staffUserId, name: 'Operador STAFF', role: 'TECH' } })
+    const staffAuth = { Authorization: `Bearer ${jwt.sign({ sessionVersion: 0, sub: staffUserId, role: 'STAFF', orgId: primaryOrgId, personId: staffPersonId })}` }
+    // Operador ADMIN próprio, como no cenário anterior: o limite de pagamentos é por usuário.
+    const settlementUserId = randomUUID()
+    const settlementPersonId = randomUUID()
+    await prisma.user.create({ data: { id: settlementUserId, orgId: primaryOrgId, email: `os-settlement-admin-${settlementUserId}@test.invalid`, role: 'ADMIN', active: true } })
+    await prisma.person.create({ data: { id: settlementPersonId, orgId: primaryOrgId, userId: settlementUserId, name: 'Operador de recebimento', role: 'TECH' } })
+    const settlementAuth = authFor(primaryOrgId, settlementUserId, settlementPersonId)
+
+    const customer = await request(app.getHttpServer())
+      .post('/customers')
+      .set(mainAuth)
+      .send({ name: 'Cliente da jornada da OS', phone: '+55 (11) 90000-0412', email: `os-settlement.${primaryOrgId}@test.invalid` })
+      .expect(201)
+    const customerId = customer.body.id as string
+
+    // Duas OS concluídas, cada uma com a sua cobrança (geração manual e idempotente).
+    const doneOrderWithCharge = async (title: string) => {
+      const order = await request(app.getHttpServer())
+        .post('/service-orders')
+        .set(mainAuth)
+        .send({ customerId, title, description: 'Jornada da OS', assignedToPersonId: primaryPersonId, amountCents: 8000 })
+        .expect(201)
+      const orderId = order.body.id as string
+      const execution = await request(app.getHttpServer())
+        .post('/executions/start')
+        .set(mainAuth)
+        .send({ serviceOrderId: orderId, notes: 'Início' })
+        .expect(201)
+      await request(app.getHttpServer())
+        .post(`/executions/${execution.body.id}/complete`)
+        .set(mainAuth)
+        .send({ notes: 'Concluída' })
+        .expect(201)
+      await request(app.getHttpServer()).post(`/service-orders/${orderId}/generate-charge`).set(mainAuth).expect(200)
+      const charges = await prisma.charge.findMany({ where: { orgId: primaryOrgId, serviceOrderId: orderId } })
+      expect(charges).toHaveLength(1)
+      expect(charges[0].status).toBe('PENDING')
+      return { orderId, chargeId: charges[0].id }
+    }
+    const paidJourney = await doneOrderWithCharge('OS da jornada de recebimento')
+    const canceledJourney = await doneOrderWithCharge('OS da jornada de cancelamento')
+
+    // Uma cobrança avulsa mais nova: a primeira página global com limite 1 não traz a da OS,
+    // mas o filtro serviceOrderId (consulta dedicada da tela de OS) sempre traz.
+    await request(app.getHttpServer())
+      .post('/finance/charges')
+      .set(mainAuth)
+      .send({ customerId, amountCents: 1000, dueDate: new Date(Date.now() + 86_400_000).toISOString(), idempotencyKey: randomUUID() })
+      .expect(201)
+    const chargeIds = (body: any): string[] => (body?.data?.items ?? []).map((item: any) => item.id)
+    const firstGlobalPage = await request(app.getHttpServer()).get('/finance/charges?page=1&limit=1').set(mainAuth).expect(200)
+    expect(chargeIds(firstGlobalPage.body)).toHaveLength(1)
+    expect(chargeIds(firstGlobalPage.body)).not.toContain(paidJourney.chargeId)
+    const byOrder = await request(app.getHttpServer())
+      .get(`/finance/charges?page=1&limit=20&serviceOrderId=${paidJourney.orderId}`)
+      .set(mainAuth)
+      .expect(200)
+    expect(chargeIds(byOrder.body)).toEqual([paidJourney.chargeId])
+
+    // STAFF não recebe nem cancela (finance:update é só de ADMIN e MANAGER).
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${paidJourney.chargeId}/pay`)
+      .set(staffAuth)
+      .set('Idempotency-Key', `os-settlement-staff-${paidJourney.chargeId}`)
+      .send({ method: 'PIX', amountCents: 8000 })
+      .expect(403)
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${canceledJourney.chargeId}/cancel`)
+      .set(staffAuth)
+      .send({ cancellationReason: 'Tentativa sem permissão' })
+      .expect(403)
+
+    // Recebimento manual (sem gateway): a cobrança da OS fica paga.
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${paidJourney.chargeId}/pay`)
+      .set(settlementAuth)
+      .set('Idempotency-Key', `os-settlement-pay-${paidJourney.chargeId}`)
+      .send({ method: 'PIX', amountCents: 8000 })
+      .expect(201)
+    expect((await prisma.charge.findUnique({ where: { id: paidJourney.chargeId } }))?.status).toBe('PAID')
+
+    // Cancelamento com versão desatualizada é recusado; com a versão atual, cancela.
+    const beforeCancel = await prisma.charge.findUniqueOrThrow({ where: { id: canceledJourney.chargeId } })
+    const stale = await request(app.getHttpServer())
+      .post(`/finance/charges/${canceledJourney.chargeId}/cancel`)
+      .set(settlementAuth)
+      .send({ cancellationReason: 'Cliente desistiu', expectedUpdatedAt: new Date(beforeCancel.updatedAt.getTime() - 60_000).toISOString() })
+    expect(stale.status).toBe(409)
+    expect((await prisma.charge.findUnique({ where: { id: canceledJourney.chargeId } }))?.status).toBe('PENDING')
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${canceledJourney.chargeId}/cancel`)
+      .set(settlementAuth)
+      .send({ cancellationReason: 'Cliente desistiu', expectedUpdatedAt: beforeCancel.updatedAt.toISOString() })
+      .expect((response) => expect([200, 201]).toContain(response.status))
+    expect((await prisma.charge.findUnique({ where: { id: canceledJourney.chargeId } }))?.status).toBe('CANCELED')
+    // Cobrança paga não pode ser cancelada.
+    await request(app.getHttpServer())
+      .post(`/finance/charges/${paidJourney.chargeId}/cancel`)
+      .set(settlementAuth)
+      .send({ cancellationReason: 'Não deve cancelar' })
+      .expect(400)
+  })
 })

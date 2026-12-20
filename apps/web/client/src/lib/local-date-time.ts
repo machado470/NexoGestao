@@ -67,3 +67,15 @@ export function organizationDayRange(day: string, timeZone?: string) {
       .toISO()!,
   };
 }
+
+/** Civil date for a presentation/query filter, not an operational decision. */
+export function organizationToday(timeZone?: string, instant: Date = new Date()): string {
+  return toLocalDateTimeInput(instant, timeZone).slice(0, 10);
+}
+
+/** Soma dias a um dia civil (AAAA-MM-DD), sem passar pelo fuso do aparelho. Texto inválido volta vazio. */
+export function shiftDay(day: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}

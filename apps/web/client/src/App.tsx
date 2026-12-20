@@ -19,10 +19,12 @@ import { ConsentBanner } from "@/components/ConsentBanner";
 import { AppBootstrapGuard, type AppBootstrapState } from "./components/AppBootstrapGuard";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { AppLayout } from "./components/AppLayout";
+import { CommercialRouteGate } from "./lib/commercial-route-gate";
 import { OrganizationLocaleProvider } from "./contexts/OrganizationLocaleContext";
 import { AppStartupFrame } from "./components/AppStartupFrame";
 import { PublicLayout } from "./components/PublicLayout";
 import { AuthLayout } from "./components/AuthLayout";
+import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthServiceGate } from "./components/AuthServiceGate";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import {
@@ -35,15 +37,15 @@ import { extractPathname, isPublicOrAuthPath } from "./lib/routeAccess";
 import { pushAuditEvent, setAuditField } from "./lib/renderAudit";
 
 import Landing from "./pages/Landing";
-import About from "./pages/About";
-import ProductPage from "./pages/ProductPage";
-import FunctionalitiesPage from "./pages/FunctionalitiesPage";
-import PricingPage from "./pages/PricingPage";
-import ContactPage from "./pages/ContactPage";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfService from "./pages/TermsOfService";
 import RegisterPage from "./pages/Register";
 
+const About = lazy(() => import("./pages/About"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
+const FunctionalitiesPage = lazy(() => import("./pages/FunctionalitiesPage"));
+const PricingPage = lazy(() => import("./pages/PricingPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const Login = lazy(() => import("./pages/Login"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const AppointmentsPage = lazy(() => import("./pages/AppointmentsPage"));
@@ -56,7 +58,7 @@ const QuotesPage = lazy(() => import("./pages/QuotesPage"));
 const QuoteApprovalPage = lazy(() => import("./pages/QuoteApprovalPage"));
 const ServiceCatalogPage = lazy(() => import("./pages/ServiceCatalogPage"));
 const InventoryPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.InventoryPage })));
-const FiscalPage = lazy(() => import("./pages/CommercePages").then(m => ({ default: m.FiscalPage })));
+const FiscalPage = lazy(() => import("./pages/FiscalPage").then(m => ({ default: m.FiscalPage })));
 const CommercialInsightsPage = lazy(() => import("./pages/CommercialInsightsPage").then(m => ({ default: m.CommercialInsightsPage })));
 const PickingPage = lazy(() => import("./pages/PickingPage").then(m => ({ default: m.PickingPage })));
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage").then(m => ({ default: m.PurchasesPage })));
@@ -72,6 +74,10 @@ const WhatsAppWebhookRecoveryPage = lazy(() => import("./pages/WhatsAppWebhookRe
 const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const IpDiagnosticPage = lazy(() => import("./pages/IpDiagnosticPage"));
+const LumaPage = lazy(() => import("./pages/LumaPage"));
+const ActivityPage = lazy(() => import("./pages/ActivityPage"));
+const LumaLabPage = lazy(() => import("./pages/LumaLabPage"));
+const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogAdminPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
 const AuditPage = lazy(() => import("./pages/AuditPage"));
@@ -145,14 +151,12 @@ function RenderAuditMarker({ label }: { label: string }) {
 
 function FullScreenLoader() {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong flex w-full max-w-md items-center gap-3 p-6">
-        <Loader className="h-5 w-5 animate-spin text-orange-500" />
-        <p className="text-sm text-[var(--text-secondary)] dark:text-[var(--text-secondary)]">
-          Carregando ambiente...
-        </p>
+    <AppStartupFrame>
+      <div role="status" className="mx-auto flex w-fit items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-5 py-4">
+        <Loader aria-hidden="true" className="h-5 w-5 animate-spin text-orange-500" />
+        <p className="text-sm text-[var(--text-primary)]">Carregando...</p>
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -179,12 +183,12 @@ function FullScreenMessage({
   onAction?: () => void;
 }) {
   return (
-    <div className="nexo-app-shell flex min-h-screen items-center justify-center px-6">
-      <div className="nexo-app-panel-strong w-full max-w-md p-6">
-        <h1 className="text-xl font-semibold text-zinc-950 dark:text-white">
+    <AppStartupFrame>
+      <div className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6">
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">
           {title}
         </h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)] dark:text-[var(--text-muted)]">
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">
           {description}
         </p>
 
@@ -192,13 +196,13 @@ function FullScreenMessage({
           <button
             type="button"
             onClick={onAction}
-            className="mt-4 inline-flex rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-orange-600"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-orange-400"
           >
             {actionLabel}
           </button>
         ) : null}
       </div>
-    </div>
+    </AppStartupFrame>
   );
 }
 
@@ -411,9 +415,11 @@ function ProtectedRoute({
 
 function AuthRoute({ component: Component }: { component: ComponentType }) {
   return (
-    <AuthServiceGate>
-      <ConnectedAuthRoute component={Component} />
-    </AuthServiceGate>
+    <ThemeProvider defaultTheme="dark" switchable={false}>
+      <AuthServiceGate>
+        <ConnectedAuthRoute component={Component} />
+      </AuthServiceGate>
+    </ThemeProvider>
   );
 }
 
@@ -434,9 +440,9 @@ function ConnectedAuthRoute({ component: Component }: { component: ComponentType
     }
   }, [authState, isAuthenticated, location, navigate, redirectParam, redirectTo]);
 
-  if (authState === "validating") return <Component />;
-
-  if (isAuthenticated) {
+  // A mesma árvore antes e depois de verificar a sessão: trocar o elemento de fora remontava o
+  // formulário e apagava o que a pessoa já tinha digitado.
+  if (authState !== "validating" && isAuthenticated) {
     return (
       <RedirectingScreen message="Sua sessão já está ativa. Redirecionando para a área interna." />
     );
@@ -457,9 +463,11 @@ function MarketingRoute({
   const [location] = useLocation();
   bootLog("[ROUTER] marketing_route_render", { route: location, component: Component.name || "anonymous" });
   return (
-    <PublicLayout>
-      <Component />
-    </PublicLayout>
+    <ThemeProvider defaultTheme="dark" switchable={false}>
+      <PublicLayout>
+        <Component />
+      </PublicLayout>
+    </ThemeProvider>
   );
 }
 
@@ -467,9 +475,13 @@ function withMainLayout(Page: ComponentType) {
   return function LayoutWrappedPage() {
     bootLog("[boot] render app");
 
+    // Lote L (I-3): URL direta de tela de módulo (`commercialRouteAccess`), dentro do layout (mesmos direitos
+    // do menu e das seções) e depois do RBAC do `ProtectedRoute`. Desligado, devolve a tela sem mudança.
     return (
       <AppLayout>
-        <Page />
+        <CommercialRouteGate>
+          <Page />
+        </CommercialRouteGate>
       </AppLayout>
     );
   };
@@ -514,9 +526,17 @@ function lazyProtectedPage(
   );
 }
 
-function publicPage(Page: ComponentType) {
+function financeAreaPage(Page: LazyExoticComponent<ComponentType>, _path: string, permission: Permission) {
+  return protectedPage(
+    () => <LazyPage component={Page} fallback={<FullScreenLoader />} />,
+    { permissions: [permission], requireCompletedOnboarding: true }
+  );
+}
+
+function publicPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function PublicPageRoute() {
-    return <MarketingRoute component={Page} />;
+    return <MarketingRoute component={Content} />;
   };
 }
 
@@ -528,13 +548,9 @@ function authPage(Page: LazyExoticComponent<ComponentType>) {
 }
 
 function onboardingPage(Page: LazyExoticComponent<ComponentType>) {
+  const Content = () => <LazyPage component={Page} />;
   return function OnboardingPageRoute() {
-    return (
-      <ProtectedRoute
-        onboardingOnly
-        component={() => <LazyPage component={Page} />}
-      />
-    );
+    return <ProtectedRoute onboardingOnly component={Content} />;
   };
 }
 
@@ -547,6 +563,17 @@ function directAuthPage(Page: ComponentType) {
 // Keep route/component identity stable across auth-context updates so pending
 // submissions and errors do not remount forms and erase their local state.
 const LoginRoute = authPage(Login);
+const OnboardingRoute = onboardingPage(Onboarding);
+const AboutRoute = publicPage(About);
+const ProductRoute = publicPage(ProductPage);
+const PricingRoute = publicPage(PricingPage);
+const FunctionalitiesRoute = publicPage(FunctionalitiesPage);
+const ContactRoute = publicPage(ContactPage);
+const PrivacyPolicyRoute = publicPage(PrivacyPolicy);
+const TermsOfServiceRoute = publicPage(TermsOfService);
+function NotFoundRoute() {
+  return <ThemeProvider followSystem><LazyPage component={NotFound} /></ThemeProvider>;
+}
 const RegisterRoute = directAuthPage(RegisterPage);
 const ForgotPasswordRoute = authPage(ForgotPasswordPage);
 const ResetPasswordRoute = authPage(ResetPasswordPage);
@@ -586,15 +613,12 @@ const InventoryRoute = lazyProtectedPage(InventoryPage, { permissions: ["invento
 const CommercialInsightsRoute = lazyProtectedPage(CommercialInsightsPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PickingRoute = lazyProtectedPage(PickingPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const PurchasesRoute = lazyProtectedPage(PurchasesPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
-const FinancialLedgerRoute = lazyProtectedPage(FinancialLedgerPage, { permissions: ["finance:read"], requireCompletedOnboarding: true });
+const FinancialLedgerRoute = financeAreaPage(FinancialLedgerPage, "/financial-ledger", "finance:read");
 const PosRoute = lazyProtectedPage(PosPage, { permissions: ["pos:operate"], requireCompletedOnboarding: true });
 const SalesOrdersRoute = lazyProtectedPage(SalesOrdersPage, { permissions: ["inventory:manage"], requireCompletedOnboarding: true });
 const FiscalRoute = lazyProtectedPage(FiscalPage, { permissions: ["fiscal:manage"], requireCompletedOnboarding: true });
-const FinancialHealthRoute = lazyProtectedPage(FinancialHealthPage, { permissions: ["financial-health:read"], requireCompletedOnboarding: true });
-const FinancesRoute = lazyProtectedPage(FinancesPage, {
-  permissions: ["finance:read"],
-  requireCompletedOnboarding: true,
-});
+const FinancialHealthRoute = financeAreaPage(FinancialHealthPage, "/financial-health", "financial-health:read");
+const FinancesRoute = financeAreaPage(FinancesPage, "/finances", "finance:read");
 
 const PeopleRoute = lazyProtectedPage(PeoplePage, {
   permissions: ["people:manage"],
@@ -610,6 +634,15 @@ const ExecutiveDashboardRoute = lazyProtectedPage(ExecutiveDashboard, {
   requireCompletedOnboarding: true,
 });
 
+// Barra V9 (§16.3): sem permissão extra na rota; cada leitura e cada link seguem o papel do usuário.
+const LumaRoute = lazyProtectedPage(LumaPage, {
+  requireCompletedOnboarding: true,
+});
+
+const ActivityRoute = lazyProtectedPage(ActivityPage, {
+  requireCompletedOnboarding: true,
+});
+
 const WhatsAppRoute = lazyProtectedPage(WhatsAppPage, {
   requireCompletedOnboarding: true,
 });
@@ -620,6 +653,16 @@ const WhatsAppWebhookRecoveryRoute = lazyProtectedPage(WhatsAppWebhookRecoveryPa
 
 // C7.2e: the ADMIN role only filters the screen; the API (PlatformAdminGuard) decides access.
 const IpDiagnosticRoute = lazyProtectedPage(IpDiagnosticPage, {
+  requiredRoles: ["ADMIN"],
+});
+
+// §15.9 Laboratório Luma: a tela filtra por papel; a API decide (modo de teste + ADMIN ou testador).
+const LumaLabRoute = lazyProtectedPage(LumaLabPage, {
+  requiredRoles: ["ADMIN", "MANAGER", "STAFF", "VIEWER"],
+});
+
+// MOD-07b: same rule. The ADMIN role only filters the screen; the API (PlatformAdminGuard) decides access.
+const CommercialCatalogAdminRoute = lazyProtectedPage(CommercialCatalogAdminPage, {
   requiredRoles: ["ADMIN"],
 });
 
@@ -687,6 +730,8 @@ function Router() {
     if (typeof document === "undefined") return;
     const appPrefixes = [
       "/executive-dashboard",
+      "/luma",
+      "/activity",
       "/customers",
       "/appointments",
       "/service-orders",
@@ -748,7 +793,7 @@ function Router() {
 
       <Route path="/auth/confirm-email" component={ConfirmEmailRoute} />
 
-      <Route path="/onboarding">{onboardingPage(Onboarding)()}</Route>
+      <Route path="/onboarding" component={OnboardingRoute} />
 
       <Route
         path="/dashboard"
@@ -796,6 +841,8 @@ function Router() {
           />
         )}
       />
+      <Route path="/luma" component={LumaRoute} />
+      <Route path="/activity" component={ActivityRoute} />
       <Route path="/whatsapp/webhooks" component={WhatsAppWebhookRecoveryRoute} />
       <Route path="/whatsapp" component={WhatsAppRoute} />
       <Route
@@ -838,6 +885,8 @@ function Router() {
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/access" component={SettingsRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
+      <Route path="/admin/luma-laboratorio" component={LumaLabRoute} />
+      <Route path="/admin/commercial-catalog" component={CommercialCatalogAdminRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/timeline" component={TimelineRoute} />
       <Route path="/audit" component={AuditRoute} />
@@ -862,21 +911,21 @@ function Router() {
         )}
       />
 
-      <Route path="/about" component={publicPage(About)} />
-      <Route path="/sobre" component={publicPage(About)} />
-      <Route path="/produto" component={publicPage(ProductPage)} />
-      <Route path="/precos" component={publicPage(PricingPage)} />
+      <Route path="/about" component={AboutRoute} />
+      <Route path="/sobre" component={AboutRoute} />
+      <Route path="/produto" component={ProductRoute} />
+      <Route path="/precos" component={PricingRoute} />
       <Route
         path="/funcionalidades"
-        component={publicPage(FunctionalitiesPage)}
+        component={FunctionalitiesRoute}
       />
-      <Route path="/contato" component={publicPage(ContactPage)} />
-      <Route path="/privacy" component={publicPage(PrivacyPolicy)} />
-      <Route path="/privacidade" component={publicPage(PrivacyPolicy)} />
-      <Route path="/terms" component={publicPage(TermsOfService)} />
-      <Route path="/termos" component={publicPage(TermsOfService)} />
-      <Route path="/404" component={() => <LazyPage component={NotFound} />} />
-      <Route component={() => <LazyPage component={NotFound} />} />
+      <Route path="/contato" component={ContactRoute} />
+      <Route path="/privacy" component={PrivacyPolicyRoute} />
+      <Route path="/privacidade" component={PrivacyPolicyRoute} />
+      <Route path="/terms" component={TermsOfServiceRoute} />
+      <Route path="/termos" component={TermsOfServiceRoute} />
+      <Route path="/404" component={NotFoundRoute} />
+      <Route component={NotFoundRoute} />
     </Switch>
   );
 }
@@ -1044,8 +1093,8 @@ function RootRoute() {
     <>
       <RenderAuditMarker label="ROOT BRANCH: unknown_state_fallback" />
       <FullScreenMessage
-        title="Fallback RootRoute"
-        description="Estado inesperado de roteamento detectado. Atualize a página para continuar."
+        title="Não foi possível abrir a página"
+        description="Recarregue para continuar."
         actionLabel="Recarregar aplicação"
         onAction={() => {
           if (typeof window === "undefined") return;

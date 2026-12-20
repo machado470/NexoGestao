@@ -2,6 +2,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { AppSelect } from "@/components/app-system";
+import { Button } from "@/components/ui/button";
 import type { Restock } from "@shared/commerce";
 import { ReadState, muted, panel } from "./CommercePages";
 
@@ -21,7 +22,7 @@ const statusTone: Record<Restock["items"][number]["status"], string> = {
 };
 
 /** ECOM-18 — sugestão de reposição explicável. Somente leitura: nenhuma compra é criada automaticamente. */
-export function RestockSection() {
+export function RestockSection({ onBuy }: { onBuy?: (item: Restock["items"][number]) => void }) {
   const [windowDays, setWindowDays] = useState(30);
   const restock = trpc.commerce.restock.useQuery({ windowDays, reviewDays: 7 }, transientReadOptions);
   const data = restock.data;
@@ -85,6 +86,7 @@ export function RestockSection() {
                         ))}
                       </ul>
                     </details>
+                    {onBuy ? <Button variant="outline" className="min-h-11" onClick={() => onBuy(item)}>Montar compra</Button> : null}
                   </li>
                 ))}
               </ul>

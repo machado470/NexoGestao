@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Faz um backup do PostgreSQL, restaura em um banco descartável SEM REDE e prova que o conteúdo é igual.
+# A origem só é lida: uma transação somente leitura, com o mesmo retrato para o backup e a conferência.
+#
+#   read -rs SOURCE_DATABASE_URL; export SOURCE_DATABASE_URL     (não cola a senha no histórico)
+#   OUT_DIR=/disco/cifrado/nexo bash scripts/db/backup-and-prove.sh [--rehearse-migrations] [--rehearse-cleanup]
+#
+# No banco restaurado também roda a auditoria de pagamentos e o relatório da limpeza. Com
+# --rehearse-migrations, aplica ali as migrações pendentes deste repositório e confere os dados; com
+# --rehearse-cleanup, executa a limpeza e a recuperação de espaço ALI, nunca na origem.
+# Ficam em OUT_DIR: o backup (contém dados reais: guarde cifrado e apague no prazo), o hash e os relatórios.
+set -euo pipefail
+umask 077
+: "${SOURCE_DATABASE_URL:?informe SOURCE_DATABASE_URL no ambiente}"
+: "${OUT_DIR:?informe OUT_DIR, em disco cifrado}"
+rehearse=false migrations=false
+for option in "$@"; do
+  case "$option" in
+    --rehearse-cleanup) rehearse=true ;;
+    --rehearse-migrations) migrations=true ;;
+    *) echo "opção desconhecida: $option" >&2; exit 2 ;;
+  esac
+done
+image="${POSTGRES_IMAGE:-postgres:18}"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+repo="$(cd "$here/.." && pwd)"
+# Um backup dentro do repositório pode acabar em um commit.
+mkdir -p "$OUT_DIR"; OUT_DIR="$(cd "$OUT_DIR" && pwd -P)"
+case "$OUT_DIR/" in "$repo"/*) echo 'OUT_DIR não pode ficar dentro do repositório' >&2; exit 2 ;; esac
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"; taken_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+base="$OUT_DIR/nexo-$stamp"
+tag="nexo-prova-$(printf '%s' "$stamp" | tr '[:upper:]' '[:lower:]')-$$"
+client="$tag-cliente" proof="$tag-banco"
+cleanup() { rc=$?; docker rm -fv "$client" "$proof" >/dev/null 2>&1 || true; [ "$rc" = 0 ] || rm -f "$base".*; exit "$rc"; }
+trap cleanup EXIT
+ms() { date +%s%3N; }
+row() { printf '| %s | %s |\n' "$1" "$2" | tee -a "$base.relatorio.md"; }
+
+# O psql e o pg_dump não aceitam os parâmetros próprios do Prisma.
+PGURL="$(printf '%s' "$SOURCE_DATABASE_URL" | sed -E 's/([?&])(schema|connection_limit|pool_timeout|pgbouncer)=[^&]*/\1/g; s/[?&]+$//; s/\?&+/?/; s/&&+/\&/g')"
+export PGURL
+docker run -d --name "$client" --network "${SOURCE_NETWORK:-host}" -e PGURL -e PGOPTIONS='-c default_transaction_read_only=on' \
+  -v "$here:/scripts:ro" "$image" sleep infinity >/dev/null
+printf '| Verificação | Resultado |\n|---|---|\n' > "$base.relatorio.md"
+row 'Backup em' "$taken_at"
+
+# A sessão que exporta o retrato fica aberta até a conferência terminar.
+coproc SNAP { docker exec -i "$client" sh -c 'exec psql -XAtq -v ON_ERROR_STOP=1 -d "$PGURL"'; }
+# Cópias dos descritores: o bash fecha os originais quando o psql termina.
+exec 7>&"${SNAP[1]}" 8<&"${SNAP[0]}"; snap_in=7 snap_out=8
+echo "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot(); SELECT current_setting('server_version_num');" >&"$snap_in"
+read -r -t 60 snapshot <&"$snap_out"; read -r -t 60 version <&"$snap_out"
+[[ "$snapshot" =~ ^[0-9A-F-]+$ ]] || { echo 'Não foi possível abrir o retrato da origem' >&2; exit 1; }
+row 'PostgreSQL de origem' "$version"
+t=$(ms)
+docker exec "$client" sh -c 'exec pg_dump -d "$PGURL" --snapshot="$1" -Fc --no-owner --no-acl' sh "$snapshot" > "$base.dump"
+row 'Backup' "$(( $(ms)-t )) ms, $(du -h "$base.dump" | cut -f1)"
+echo '\i /scripts/db/table-fingerprint.sql' >&"$snap_in"; echo "SELECT 'FIM'; ROLLBACK; \q" >&"$snap_in"
+while IFS= read -r line <&"$snap_out"; do [ "$line" != FIM ] || break; printf '%s\n' "$line"; done > "$base.origem.txt"
+[ -s "$base.origem.txt" ] || { echo 'Conferência da origem vazia' >&2; exit 1; }
+hash="$(sha256sum "$base.dump" | cut -d' ' -f1)"
+printf '%s  %s\n' "$hash" "$(basename "$base.dump")" > "$base.dump.sha256"
+row 'SHA-256' "\`$hash\`"
+docker rm -f "$client" >/dev/null
+
+# Banco descartável, sem rede nenhuma: nada ali alcança a origem nem a internet.
+docker run -d --name "$proof" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=prova \
+  -v "$here:/scripts:ro" -v "$repo/prisma/migrations:/migrations:ro" "$image" >/dev/null
+for _ in $(seq 60); do docker exec "$proof" pg_isready -h 127.0.0.1 -U postgres -d prova >/dev/null 2>&1 && break; sleep 1; done
+t=$(ms)
+docker exec -i "$proof" pg_restore -U postgres -d prova --no-owner --no-acl --exit-on-error < "$base.dump"
+row 'Restauração' "$(( $(ms)-t )) ms"
+q() { docker exec -e PGOPTIONS="${OPTS:-}" "$proof" psql -X -v ON_ERROR_STOP=1 -U postgres -d prova "$@"; }
+q -Atq -f /scripts/db/table-fingerprint.sql > "$base.restaurado.txt"
+cmp "$base.origem.txt" "$base.restaurado.txt" || { echo 'O conteúdo restaurado é DIFERENTE da origem' >&2; exit 1; }
+row 'Integridade' "conteúdo igual em $(wc -l < "$base.origem.txt") tabelas"
+row 'Migrações no backup' "$(q -Atqc 'select count(*) from "_prisma_migrations" where finished_at is not null')"
+q -f /scripts/audits/manual-payments-consistency.sql > "$base.financeiro.txt"
+cleanup_sh() { docker exec -e DATABASE_URL='postgresql://postgres@127.0.0.1:5432/prova' "$proof" bash /scripts/db/timeline-cleanup.sh "$@"; }
+cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
+
+if $migrations; then
+  # As mesmas migrações que a publicação da API aplicará, na mesma ordem, cada uma em uma transação.
+  q -qc 'DROP TABLE IF EXISTS rehearsal_columns'
+  q -qc "CREATE TABLE rehearsal_columns AS SELECT table_name::text, column_name::text FROM information_schema.columns WHERE table_schema = 'public'"
+  q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.antes-migracao.txt"
+  q -Atqc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL' | LC_ALL=C sort > "$base.aplicadas.txt"
+  applied=0; started=$(ms)
+  while IFS= read -r name; do
+    t=$(ms)
+    q -q -1 -c "SET lock_timeout = '10s'" -f "/migrations/$name/migration.sql" < /dev/null
+    applied=$((applied + 1)); row "Migração $name" "$(( $(ms)-t )) ms"
+  done < <(cd "$repo/prisma/migrations" && ls -d [0-9]*/ | tr -d / | LC_ALL=C sort | LC_ALL=C comm -23 - "$base.aplicadas.txt")
+  q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.depois-migracao.txt"
+  cmp "$base.antes-migracao.txt" "$base.depois-migracao.txt" || { echo 'As migrações ALTERARAM dados existentes na cópia' >&2; exit 1; }
+  q -qc 'DROP TABLE rehearsal_columns'
+  row 'Migrações na cópia' "$applied aplicadas em $(( $(ms)-started )) ms; dados anteriores iguais"
+fi
+
+if $rehearse; then
+  # Só na cópia: afasta os últimos minutos, para o bloqueio de "executor antigo no ar" não disparar aqui.
+  q -qc "UPDATE \"TimelineEvent\" SET \"createdAt\" = \"createdAt\" - interval '20 minutes' WHERE action = 'EXECUTION_EVENT' AND \"createdAt\" > now() AT TIME ZONE 'UTC' - interval '20 minutes'"
+  cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
+  # A linha seguinte ao cabeçalho de "Resultado da limpeza"; segunda coluna = a_apagar.
+  expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$base.limpeza.txt")"
+  size() { q -Atqc 'select pg_size_pretty(pg_database_size(current_database()))'; }
+  row 'Banco antes da limpeza' "$(size)"
+  if [ "${expected:-0}" -gt 0 ]; then
+    t=$(ms)
+    cleanup_sh --execute --older-than-hours 2 --confirm-database prova --expected "$expected" \
+      --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+    row 'Limpeza na cópia' "$expected linhas em $(( $(ms)-t )) ms"
+    cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1
+  fi
+  row 'Banco depois da limpeza' "$(size)"
+fi
+echo "Pronto. Backup restaurado e conferido. Relatórios em $base.*"
+echo "Para a limpeza real: --backup-sha256 $hash --backup-at $taken_at"

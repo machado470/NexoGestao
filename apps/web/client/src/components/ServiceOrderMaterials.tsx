@@ -2,9 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { AppSelect } from "@/components/app-system";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { trpc } from "@/lib/trpc";
 
-export function ServiceOrderMaterials({ serviceOrderId, status }: {
+/**
+ * Lote F: materiais da OS são do módulo Estoque. Sem Estoque, a seção não aparece (nem consulta a
+ * API) e a OS continua: criar, executar, concluir e cobrar não dependem de materiais.
+ */
+export function ServiceOrderMaterials(props: { serviceOrderId: string; status: string }) {
+  const stockAvailable = useModuleAvailable("estoque_produtos");
+  if (!stockAvailable) return null;
+  return <ServiceOrderMaterialsSection {...props} />;
+}
+
+function ServiceOrderMaterialsSection({ serviceOrderId, status }: {
   serviceOrderId: string;
   status: string;
 }) {

@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
+import { hashedAssets, loggablePath } from "./httpHardening";
 import { MIN_HTML_LENGTH_BYTES, HTML_FALLBACK, assertHtmlShell, logHtmlDelivery } from "./htmlShell";
 export function serveStatic(app: Express) {
   const distPath =
@@ -14,7 +15,7 @@ export function serveStatic(app: Express) {
   }
 
   app.use((req, res, next) => {
-    const url = req.originalUrl || req.url || "";
+    const url = loggablePath(req.originalUrl || req.url);
     const isTrackedAsset =
       url === "/" ||
       url.includes("index.html") ||
@@ -24,7 +25,6 @@ export function serveStatic(app: Express) {
       next();
       return;
     }
-    console.log("[STATIC_REQ] start", { method: req.method, url });
     res.on("finish", () => {
       const payload = {
         method: req.method,
@@ -38,14 +38,18 @@ export function serveStatic(app: Express) {
         console.error("[STATIC_REQ] finish", payload);
       } else if (res.statusCode >= 400) {
         console.warn("[STATIC_REQ] finish", payload);
-      } else {
-        console.log("[STATIC_REQ] finish", payload);
       }
     });
     next();
   });
 
+  app.use(hashedAssets(distPath));
   app.use(express.static(distPath));
+
+  // Arquivo de uma versão anterior: 404 em vez do HTML do site, que o navegador tentaria ler como script.
+  app.use("/assets", (_req, res) => {
+    res.status(404).set("Cache-Control", "no-store").type("text/plain").send("Arquivo não encontrado.");
+  });
 
   // fall through to index.html if the file doesn't exist
   app.get("*", async (req, res, next) => {
@@ -62,8 +66,8 @@ export function serveStatic(app: Express) {
           ? `${shellPath} (fallback)`
           : shellPath;
       assertHtmlShell(html, source, "static");
-      logHtmlDelivery(req.originalUrl, html, source, req.headers.host);
-      res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).send(html);
+      logHtmlDelivery(loggablePath(req.originalUrl), html, source, req.headers.host);
+      res.status(200).set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }).send(html);
     } catch (error) {
       next(error);
     }

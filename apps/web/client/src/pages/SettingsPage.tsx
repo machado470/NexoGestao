@@ -3,10 +3,12 @@ import { cn } from "@/lib/utils";
 import { BaseModal } from "@/components/app-modal-system";
 import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-locale";
 import { AccountNavigation } from "@/components/AccountNavigation";
+import { ConnectionsMap } from "@/components/ConnectionsMap";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { FormEvent, useEffect, useReducer, useState } from "react";
-import { Building2, RefreshCw } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useReducer, useState } from "react";
+import { Building2, RefreshCw, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -36,6 +38,8 @@ import {
   settingsDraftReducer,
 } from "@/lib/settings-draft";
 import { isValidSettingsTimezone } from "@/lib/settings-validation";
+import { timezoneSuggestions } from "@/lib/settings-directory";
+import { AppearanceSettings, SettingsDirectory } from "@/components/settings/SettingsDirectory";
 
 type Currency = "BRL" | "USD" | "EUR";
 
@@ -59,7 +63,9 @@ const currencyOptions = [
 export default function SettingsPage() {
   const [location] = useLocation();
   const teamSection = location === "/settings/access";
-  const { isAuthenticated } = useAuth();
+  const premiumSkin = isPremiumSkinEnabled();
+  const { isAuthenticated, role } = useAuth();
+  const showConnections = isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection;
   const utils = trpc.useUtils();
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     enabled: isAuthenticated && !teamSection,
@@ -95,6 +101,7 @@ export default function SettingsPage() {
     },
   });
 
+  const timezones = useMemo(timezoneSuggestions, []);
   const hasChanges = hasSettingsChanges(draft);
   const timezoneValid = isValidSettingsTimezone(timezone);
   const hasRequiredValues = name.trim() !== "" && timezoneValid;
@@ -146,7 +153,7 @@ export default function SettingsPage() {
   });
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5">
+    <AppPageShell data-settings={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page account-page gap-4", premiumSkin ? "nexo-dash min-w-0" : "p-3 md:p-5")}>
       {discardGuard.confirmation}
       <BaseModal
         open={reviewOpen}
@@ -163,6 +170,16 @@ export default function SettingsPage() {
       >
         {preferenceChanges.map(change => <p key={change} className="mb-3 text-sm">{change}</p>)}
       </BaseModal>
+      {premiumSkin ? (
+        <section aria-label="Configurações da empresa" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Settings2 className="size-5" /></span>
+            <div className="min-w-0 flex-1 basis-44"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua organização."}</p></div>
+            {!teamSection && <Button type="button" variant="outline" className="min-h-11" disabled={settingsQuery.isFetching || updateMutation.isPending} onClick={() => void settingsQuery.refetch()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>}
+          </div>
+          {!teamSection && hasChanges && <p role="status" className="mt-3 text-sm text-[var(--warning)]">Alterações não salvas</p>}
+        </section>
+      ) : <>
       <MobileModuleHeader
         title="Configurações da empresa"
         description={teamSection ? "Equipe e acessos." : "Dados e preferências."}
@@ -206,11 +223,12 @@ export default function SettingsPage() {
           }
         />
       </div>
+      </>}
 
       <AccountNavigation current="/settings" />
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Configurações da empresa" className="flex flex-wrap content-start gap-1 border-b pb-3 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
+      <div className={cn("grid min-w-0 gap-4", premiumSkin ? "lg:grid-cols-[19rem_minmax(0,1fr)]" : "lg:grid-cols-[14rem_minmax(0,1fr)]")}>
+        {premiumSkin ? <SettingsDirectory current={teamSection ? "access" : "company"} saved={settings && !settingsQuery.isError ? [settings.name, settings.timezone, settings.currency].join(" · ") : null} /> : <nav aria-label="Configurações da empresa" className="flex flex-wrap gap-1 lg:flex-col">
           {[
             { href: "/settings", label: "Dados e preferências", active: !teamSection },
             { href: "/settings/access", label: "Equipe e acessos", active: teamSection },
@@ -223,8 +241,8 @@ export default function SettingsPage() {
               {label}
             </Link>
           ))}
-        </nav>
-        <div className="min-w-0">
+        </nav>}
+        <div id="settings-company" tabIndex={-1} className={cn("min-w-0 outline-none", premiumSkin && "scroll-mt-24 space-y-4")}>
           {teamSection ? <OrganizationAccessSection /> : (
             <>
               <AppSectionBlock
@@ -240,18 +258,18 @@ export default function SettingsPage() {
                 {settingsQuery.isLoading ? (
                   <AppPageLoadingState
                     title="Carregando configurações"
-                    description="Consultando os valores persistidos da organização."
+                    description="Consultando os dados da empresa."
                   />
                 ) : settingsQuery.isError && !settings ? (
                   <AppPageErrorState
                     title="Configurações indisponíveis"
-                    description="A fonte oficial não respondeu. Nenhum valor padrão foi presumido."
+                    description="Não foi possível consultar as configurações. Tente novamente."
                     actionLabel="Tentar novamente"
                     onAction={() => void settingsQuery.refetch()}
                   />
                 ) : !settings ? (
                   <AppPageErrorState
-                    title="Configurações não retornadas"
+                    title="Configurações indisponíveis"
                     description="A consulta terminou sem dados utilizáveis da organização."
                     actionLabel="Consultar novamente"
                     onAction={() => void settingsQuery.refetch()}
@@ -306,6 +324,8 @@ export default function SettingsPage() {
                             updateMutation.reset();
                           }}
                           placeholder="America/Sao_Paulo"
+                          list="settings-timezone-options"
+                          autoComplete="off"
                           aria-invalid={!timezoneValid}
                           aria-describedby={
                             !timezoneValid ? "settings-timezone-error" : undefined
@@ -313,6 +333,9 @@ export default function SettingsPage() {
                           disabled={updateMutation.isPending}
                           required
                         />
+                        <datalist id="settings-timezone-options">
+                          {timezones.map(zone => <option key={zone} value={zone} />)}
+                        </datalist>
                         {!timezoneValid ? (
                           <p
                             id="settings-timezone-error"
@@ -366,7 +389,7 @@ export default function SettingsPage() {
                     ) : null}
                     {updateMutation.isSuccess && !hasChanges ? (
                       <p role="status" className="text-sm text-[var(--success)]">
-                        Configurações salvas e confirmadas pela fonte oficial.
+                        Configurações salvas.
                       </p>
                     ) : null}
 
@@ -386,6 +409,7 @@ export default function SettingsPage() {
                         </Button>
                         <Button
                           type="submit"
+                          className={premiumSkin ? "nexo-brand-action min-h-11 rounded-xl" : undefined}
                           disabled={
                             !hasChanges ||
                             !hasRequiredValues ||
@@ -401,6 +425,7 @@ export default function SettingsPage() {
                   </AppForm>
                 )}
               </AppSectionBlock>
+              {premiumSkin ? <AppearanceSettings /> : null}
               <p className="text-sm text-[var(--text-muted)] md:hidden" role="status">
                 {hasChanges
                   ? "Suas alterações ainda não foram salvas."
@@ -410,6 +435,7 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      {showConnections ? <ConnectionsMap /> : null}
     </AppPageShell>
   );
 }

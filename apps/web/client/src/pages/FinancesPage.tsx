@@ -1,20 +1,24 @@
-import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { transientReadOptions } from "@/lib/read-query-retry";
+import { Wallet, CircleCheck, Clock, TriangleAlert, RefreshCw } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { chargeStatusFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, formatRecordedMoney, formatRecordedTotal, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import {
-  createManualPaymentFlow,
-  parseManualPaymentCents,
-} from "@/lib/manual-payment-flow";
+  SETTLEMENT_METHOD_OPTIONS,
+  useChargeSettlement,
+} from "@/components/ChargeSettlementDialogs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { toast } from "sonner";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { Button } from "@/components/ui/button";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { CreateChargeModal } from "@/components/CreateChargeModal";
-import { FormModal } from "@/components/app-modal-system";
 import {
   AppDataTable,
   AppFiltersBar,
@@ -28,9 +32,6 @@ import {
   AppAlertDescription,
   AppEmptyState,
   AppField,
-  AppFieldGroup,
-  AppForm,
-  AppFormActions,
   AppInfoCard,
   AppInput,
   AppSelect,
@@ -43,18 +44,16 @@ import {
 } from "@/lib/query-helpers";
 import type { OperationalSeverity } from "@/lib/operations/operational-intelligence";
 import { trpc } from "@/lib/trpc";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
+import { ReceivablesAgenda } from "./ReceivablesAgenda";
+import { TreasurySection } from "./TreasurySection";
+import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
 
-type Charge = Record<string, any>;
-type PaymentMethod = "PIX" | "CASH" | "CARD" | "TRANSFER" | "OTHER";
-
-const methodOptions = [
-  { value: "PIX", label: "PIX" },
-  { value: "CARD", label: "Cartão" },
-  { value: "TRANSFER", label: "Transferência" },
-  { value: "CASH", label: "Dinheiro" },
-  { value: "OTHER", label: "Outro" },
-];
+type Charge = Record<string, any> & { id: string | number };
+type ChargeStatusFilter = "PENDING" | "PAID" | "OVERDUE" | "CANCELED";
+/** Rótulos dos métodos: os mesmos do diálogo de recebimento compartilhado com a tela de OS. */
+const methodOptions = SETTLEMENT_METHOD_OPTIONS;
 
 function money(value: unknown, currency?: unknown) {
   return formatRecordedMoney(value, currency, "Moeda ou valor indisponível");
@@ -138,6 +137,12 @@ function actionLabel(value: unknown) {
 
 export default function FinancesPage() {
   const { timezone, currency } = useOrganizationLocale();
+  const premiumSkin = isPremiumSkinEnabled();
+  // Keep the established mobile presentation through intermediate desktop widths.
+  const cardListClass = premiumSkin
+    ? "grid min-w-0 gap-3 lg:grid-cols-2 2xl:hidden"
+    : "space-y-3 md:hidden";
+  const tableListClass = premiumSkin ? "hidden min-w-0 2xl:block" : "hidden md:block";
   const date = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback, { dateStyle: "short" });
 
   const [, navigate] = useLocation();
@@ -147,80 +152,98 @@ export default function FinancesPage() {
   const customerId = routeParams.get("customerId");
   const paymentRequested = routeParams.get("action") === "pay";
   const openedPaymentLink = useRef<string | null>(null);
+  // Lote F: a carteira de cobranças (consultar, receber, cancelar e criar) é da Gestão de serviços
+  // desde a FI-1. Sem o módulo, o Financeiro continua com o resumo, a origem dos recebimentos e a
+  // fila operacional; a carteira dá lugar a um aviso.
+  const chargesAvailable = useModuleAvailable("gestao_servicos");
+  const focusedChargeIdAvailable = chargesAvailable ? focusedChargeId : null;
   const focusedQuery = trpc.finance.charges.getById.useQuery(
     { id: focusedChargeId ?? "" },
-    { enabled: Boolean(focusedChargeId), ...transientReadOptions }
+    { enabled: Boolean(focusedChargeIdAvailable), ...transientReadOptions }
   );
   const focusedCharge = normalizeObjectPayload<Charge>(focusedQuery.data);
-  const paymentInputRef = useRef<HTMLInputElement>(null);
-  const cancellationInputRef = useRef<HTMLInputElement>(null);
   const [openCreate, setOpenCreate] = useState(false);
   useCreateFromRoute("finance:update", setOpenCreate);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [status, setStatus] = useState("all");
+  // Indicadores e alertas chegam com o filtro na URL (?status=overdue, ?view=paid).
+  const routeStatus = chargeStatusFromRoute(routeParams);
+  const [status, setStatus] = useState<string>(routeStatus ?? "all");
+  useEffect(() => { if (routeStatus) setStatus(routeStatus); }, [routeStatus, routeSearch]);
+  const [portfolioPage, setPortfolioPage] = useState(1);
+  const [portfolioView, setPortfolioView] = useState<"list" | "agenda">("list");
   const [search, setSearch] = useState("");
-  const [paying, setPaying] = useState<Charge | null>(null);
-  const [canceling, setCanceling] = useState<Charge | null>(null);
-  const [amountCents, setAmountCents] = useState("");
-  const [method, setMethod] = useState<PaymentMethod>("PIX");
-  const [paymentFlow] = useState(() => createManualPaymentFlow());
-  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
-  const cancellationSubmitting = useRef(false);
-  const [cancellationReason, setCancellationReason] = useState("");
-  const [cancellationError, setCancellationError] = useState<string | null>(
-    null
-  );
+  const [metricIndex, setMetricIndex] = useState<number | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const metricOrigin = useRef<HTMLElement | null>(null);
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("finance-search")?.focus({ preventScroll: true });
+  };
 
+  // Busca, situação e cliente são filtrados no servidor: valem para a carteira inteira, não só para a página aberta.
+  const term = useDebouncedValue(search).trim();
+  const filters = {
+    ...(status !== "all" ? { status: status as ChargeStatusFilter } : {}),
+    ...(term ? { q: term } : {}),
+    ...(customerId ? { customerId } : {}),
+  };
+  const filtered = Object.keys(filters).length > 0;
   const chargesQuery = trpc.finance.charges.list.useQuery(
-    { page: 1, limit: 500 },
-    { ...transientReadOptions }
+    { page: portfolioPage, limit: 500, ...filters },
+    { ...transientReadOptions, enabled: chargesAvailable }
   );
+  // O fluxo de caixa precisa da carteira completa. Sem filtro, é a mesma consulta já em memória.
+  const portfolioQuery = trpc.finance.charges.list.useQuery(
+    { page: 1, limit: 500 },
+    { ...transientReadOptions, enabled: chargesAvailable }
+  );
+  const portfolio = normalizeArrayPayload<Charge>(portfolioQuery.data);
+  const portfolioPagination = portfolioQuery.data?.pagination;
+  useEffect(() => { setPortfolioPage(1); setDetailId(null); }, [status, term, customerId]);
   const statsQuery = trpc.finance.charges.stats.useQuery({}, { ...transientReadOptions });
+  const originQuery = trpc.finance.charges.receivedByOrigin.useQuery(undefined, { retry: false });
   const queueQuery = trpc.finance.operationalQueue.useQuery(
     { limit: 50 },
     { ...transientReadOptions }
   );
-  const pay = trpc.finance.charges.pay.useMutation();
-  const cancel = trpc.finance.charges.cancel.useMutation();
-  const paymentDiscard = useFormDiscardGuard({
-    open: Boolean(paying),
-    dirty: Boolean(paying) && (
-      amountCents !== (typeof paying?.balanceCents === "number" ? String(paying.balanceCents) : "") ||
-      method !== "PIX"
-    ),
-    blocked: paymentSubmitting || paymentFlow.pending,
-    guardNavigation: true,
-    onDiscard: () => setPaying(null),
-  });
-  const cancellationDiscard = useFormDiscardGuard({
-    open: Boolean(canceling),
-    dirty: cancellationReason.length > 0,
-    blocked: cancel.isPending || cancellationSubmitting.current,
-    guardNavigation: true,
-    onDiscard: () => setCanceling(null),
-  });
-
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
+  const pagination = chargesQuery.data?.pagination;
   const queue = normalizeArrayPayload<Charge>(queueQuery.data);
   const stats = statsQuery.data as any;
+  const financeMetrics = [
+    { label: "Recebido", metric: stats?.paid, tone: "green", icon: <CircleCheck /> },
+    { label: "A receber", metric: stats?.pending, tone: "orange", icon: <Clock /> },
+    { label: "Vencido", metric: stats?.overdue, tone: "red", icon: <TriangleAlert /> },
+  ] as const;
+  const chosenMetric = metricIndex === null ? undefined : financeMetrics[metricIndex];
+  const metricValue = (metric: any) => statsQuery.isError ? "Indisponível" : !statsQuery.isSuccess || statsQuery.isFetching ? "…" : formatRecordedTotal(metric?.amountCents, stats?.currencies, currency);
+  const metricCount = (metric: any) => statsQuery.isSuccess && !statsQuery.isFetching && !statsQuery.isError && typeof metric?.count === "number" ? `${metric.count} ${metric.count === 1 ? "item" : "itens"}` : "Sem contagem";
 
   const visibleCharges = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
+    // Enquanto a resposta do servidor não chega, a digitação filtra o que já está na tela.
+    const typing = search.trim();
+    const local = typing === term ? "" : typing.toLocaleLowerCase("pt-BR");
     return charges.filter(charge => {
       if (customerId && String(charge.customerId) !== customerId) return false;
       if (status !== "all" && String(charge.status) !== status) return false;
-      if (!term) return true;
-      return [charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
-        .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(term));
+      if (!local) return true;
+      return [charge.id, charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
+        .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(local));
     });
-  }, [charges, search, status, customerId]);
+  }, [charges, search, term, status, customerId]);
 
+  const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError ? charges.find(charge => String(charge.id) === detailId) : undefined;
   const refresh = async () => {
     const results = await Promise.allSettled([
-      chargesQuery.refetch(),
-      ...(focusedChargeId ? [focusedQuery.refetch()] : []),
+      ...(chargesAvailable ? [chargesQuery.refetch(), ...(filtered || portfolioPage > 1 ? [portfolioQuery.refetch()] : [])] : []),
+      ...(focusedChargeIdAvailable ? [focusedQuery.refetch()] : []),
       statsQuery.refetch(),
+      originQuery.refetch(),
       queueQuery.refetch(),
     ]);
     return results.every(
@@ -228,18 +251,12 @@ export default function FinancesPage() {
     );
   };
 
-  const openPayment = (charge: Charge) => {
-    if (paymentFlow.pending) return;
-    setPaymentError(null);
-    setAmountCents(
-      typeof charge.balanceCents === "number" ? String(charge.balanceCents) : ""
-    );
-    setMethod("PIX");
-    setPaying(charge);
-  };
+  // Recebimento e cancelamento: o mesmo hook e os mesmos diálogos da tela de OS (Lote E).
+  const settlement = useChargeSettlement({ refresh });
+  const openPayment = settlement.openPayment;
 
   useEffect(() => {
-    if (!focusedChargeId || !paymentRequested) {
+    if (!focusedChargeIdAvailable || !paymentRequested) {
       openedPaymentLink.current = null;
       return;
     }
@@ -252,13 +269,8 @@ export default function FinancesPage() {
     )
       return;
     openedPaymentLink.current = focusedChargeId;
-    if (["PENDING", "OVERDUE"].includes(String(focusedCharge.status))) {
-      openPayment(focusedCharge);
-    } else {
-      toast.message(
-        "Esta cobrança não está disponível para registrar pagamento."
-      );
-    }
+    // Fora de PENDING/OVERDUE o hook avisa que a cobrança não aceita pagamento.
+    openPayment(focusedCharge);
   }, [
     focusedChargeId,
     paymentRequested,
@@ -267,88 +279,10 @@ export default function FinancesPage() {
     focusedQuery.isError,
   ]);
 
-  const submitPayment = async () => {
-    if (!paying || paymentFlow.pending) return;
-    const exactAmount = parseManualPaymentCents(amountCents);
-    if (exactAmount === null) {
-      setPaymentError("Informe um valor inteiro maior que zero, em centavos.");
-      return;
-    }
-    setPaymentError(null);
-    setPaymentSubmitting(true);
-    try {
-      const outcome = await paymentFlow.run(
-        { chargeId: String(paying.id), amountCents: exactAmount, method },
-        {
-          send: payload => pay.mutateAsync(payload),
-          onConfirmed: result => {
-            setPaying(null);
-            toast.success(
-              result.idempotent
-                ? "Este pagamento já estava registrado."
-                : "Pagamento confirmado pelo serviço financeiro."
-            );
-          },
-          refresh,
-        }
-      );
-      if (outcome.status === "failed") {
-        const error = outcome.error as {
-          message?: string;
-          data?: { code?: string };
-        } | null;
-        const rejected = [
-          "BAD_REQUEST",
-          "CONFLICT",
-          "FORBIDDEN",
-          "UNAUTHORIZED",
-          "NOT_FOUND",
-          "TOO_MANY_REQUESTS",
-        ].includes(error?.data?.code ?? "");
-        setPaymentError(
-          rejected && error?.message
-            ? error.message
-            : "Não foi possível confirmar o resultado do pagamento. Mantenha os dados e tente novamente."
-        );
-      } else if (outcome.status === "confirmed" && !outcome.refreshed) {
-        toast.warning(
-          "Pagamento confirmado. Não foi possível atualizar todos os dados da tela; use Atualizar para consultar novamente."
-        );
-      }
-    } finally {
-      setPaymentSubmitting(false);
-    }
-  };
-
-  const submitCancellation = async () => {
-    if (!canceling || cancellationSubmitting.current) return;
-    const reason = cancellationReason.trim();
-    if (reason.length < 3) {
-      setCancellationError("Informe um motivo com pelo menos 3 caracteres.");
-      return;
-    }
-    setCancellationError(null);
-    cancellationSubmitting.current = true;
-    try {
-      await cancel.mutateAsync({
-        chargeId: String(canceling.id),
-        cancellationReason: reason,
-        expectedUpdatedAt: canceling.updatedAt,
-      });
-      setCanceling(null);
-      toast.success("Cobrança cancelada pelo serviço financeiro.");
-      if (!(await refresh()))
-        toast.warning(
-          "Cobrança cancelada. Use Atualizar para consultar os dados mais recentes."
-        );
-    } catch (error: any) {
-      setCancellationError(
-        error?.message ?? "Não foi possível cancelar a cobrança."
-      );
-    } finally {
-      cancellationSubmitting.current = false;
-    }
-  };
+  const newChargeAction = (className?: string) =>
+    chargesAvailable ? (
+      <Button className={className} data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>
+    ) : undefined;
 
   const renderQueueAction = (item: Charge) => {
     const summary = item.financialOperationalSummary ?? {};
@@ -365,7 +299,7 @@ export default function FinancesPage() {
                         >
                           {actionLabel(summary.recommendedAction)}
                         </Button>
-                      ) : summary.recommendedActionTarget === "CHARGE" ? (
+                      ) : summary.recommendedActionTarget === "CHARGE" && chargesAvailable ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -390,53 +324,32 @@ export default function FinancesPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              setCancellationError(null);
-                              setCancellationReason("");
-                              setCanceling(charge);
-                            }}
+                            onClick={() => settlement.openCancellation(charge)}
                           >
                             Cancelar
                           </Button>
                         </>
                       ) : (
-                        <span>Sem ação disponível</span>
+                        premiumSkin ? null : <span>Sem ação disponível</span>
                       )}
                     </div>
   );
 
-  if ((chargesQuery.isLoading || (chargesQuery.isFetching && charges.length === 0)) && !focusedChargeId)
-    return (
-      <AppPageShell>
-        <AppPageLoadingState title="Carregando carteira oficial" />
-      </AppPageShell>
-    );
-  if (chargesQuery.isError && !chargesQuery.isFetching && charges.length === 0 && !focusedChargeId) {
-    return (
-      <AppPageShell>
-        <AppPageErrorState
-          description="A carteira financeira está indisponível. Sua sessão continua válida."
-          actionLabel="Tentar novamente"
-          onAction={() => void refresh()}
-        />
-      </AppPageShell>
-    );
-  }
-
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4" data-testid="finances-authoritative-page">
+    <AppPageShell data-finance={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")} data-testid="finances-authoritative-page">
+      {premiumSkin ? <section aria-label="Financeiro" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Wallet className="size-5" /></span><div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Financeiro</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Cobranças, recebimentos e pendências.</p></div><Button variant="outline" className="min-h-11" aria-label="Atualizar financeiro" onClick={() => void refresh()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>{newChargeAction("nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto")}</div>
+      </section> : <>
       <MobileModuleHeader title="Financeiro" description="Cobranças, recebimentos e pendências."
-        context={chargesQuery.isSuccess ? `${charges.length} ${charges.length === 1 ? "cobrança carregada" : "cobranças carregadas"}` : undefined}
-        primaryAction={<Button className="min-h-11" data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>}
+        context={chargesAvailable && chargesQuery.isSuccess ? `${charges.length} ${charges.length === 1 ? "cobrança carregada" : "cobranças carregadas"}` : undefined}
+        primaryAction={newChargeAction("min-h-11")}
         onRefresh={() => void refresh()}
       />
       <div className="hidden md:block">
       <AppOperationalHeader
-        title="Financeiro operacional"
+        title={premiumSkin ? "Financeiro" : "Financeiro operacional"}
         description="Acompanhe cobranças, recebimentos e pendências."
-        primaryAction={
-          <Button data-create-focus="charge" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova cobrança</Button>
-        }
+        primaryAction={newChargeAction()}
         secondaryActions={
           <Button variant="outline" onClick={() => void refresh()}>
             Atualizar
@@ -444,16 +357,21 @@ export default function FinancesPage() {
         }
         contextChips={
           <>
-            <AppStatusBadge
-              label={`${charges.length} cobrança(s) no recorte`}
-            />
+            {chargesAvailable ? (
+              <AppStatusBadge
+                label={`${charges.length} cobrança(s) no recorte`}
+              />
+            ) : null}
             <AppStatusBadge label={`Avaliação: ${date(stats?.evaluatedAt)}`} />
           </>
         }
       />
       </div>
+      </>}
 
-      {focusedChargeId ? (
+      <FinanceAreaNavigation current="/finances" />
+
+      {focusedChargeIdAvailable ? (
         <AppSectionBlock
           title="Cobrança selecionada"
           subtitle="Registro oficial indicado pelo link de origem."
@@ -507,6 +425,7 @@ export default function FinancesPage() {
         title="Resumo financeiro"
         compact
       >
+        <ReceivedByOriginSection data={originQuery.data} loading={originQuery.isLoading} error={originQuery.isError} fetching={originQuery.isFetching} />
         {statsQuery.isLoading ? (
           <AppPageLoadingState title="Carregando indicadores" />
         ) : statsQuery.isError ? (
@@ -521,16 +440,20 @@ export default function FinancesPage() {
               </Button>
             </AppAlertDescription>
           </AppAlert>
+        ) : premiumSkin ? (
+          <section aria-label="Indicadores financeiros" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3">
+            {financeMetrics.map((item, index) => <MetricCard key={item.label} label={item.label} value={metricValue(item.metric)} note={metricCount(item.metric)} tone={item.tone} icon={item.icon} wide={index === 0} className={index === 0 ? "md:col-span-1" : undefined} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
+          </section>
         ) : (
-          <div className="finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
+          <div className={cn("finance-summary-grid grid grid-cols-1 gap-2 min-[480px]:grid-cols-3", premiumSkin && "md:gap-4")}>
             {[
               ["Recebido", stats?.paid],
               ["A receber", stats?.pending],
               ["Vencido", stats?.overdue],
             ].map(([title, metric]) => (
-              <AppInfoCard key={String(title)} className="min-w-0">
+              <AppInfoCard key={String(title)} className={cn("min-w-0", premiumSkin && "md:p-4 md:space-y-2")}>
                 <p className="text-sm text-muted-foreground">{String(title)}</p>
-                <strong className="block break-words text-base font-semibold tabular-nums sm:text-lg">{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
+                <strong className={cn("block break-words text-base font-semibold tabular-nums sm:text-lg", premiumSkin && "md:text-xl xl:text-2xl")}>{formatRecordedTotal((metric as any)?.amountCents, stats?.currencies, currency)}</strong>
                 <p>
                   {typeof (metric as any)?.count === "number"
                     ? `${(metric as any).count} ${(metric as any).count === 1 ? "item" : "itens"}`
@@ -541,21 +464,37 @@ export default function FinancesPage() {
           </div>
         )}
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
-              <ReceivedByOriginSection money={cents => new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100)} />
+
       </AppSectionBlock>
+
+      <TreasuryCashFlowSection receivables={chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && !portfolioQuery.isFetching && portfolioPagination?.total === portfolio.length && portfolioPagination.pages <= 1 ? portfolio : undefined} />
+      <TreasurySection timezone={timezone} />
 
       <AppSectionBlock
         title="Carteira de cobranças"
         className="mobile-flat-section"
         subtitle="Encontre uma cobrança e consulte seus pagamentos."
       >
+        {!chargesAvailable ? (
+          <div data-testid="finances-charges-module-unavailable">
+            <AppEmptyState
+              title="Carteira de cobranças no módulo Gestão de serviços"
+              description="Cobranças nascem da OS e são recebidas por ela. O resumo e a fila do Financeiro continuam disponíveis."
+              action={<Button variant="outline" onClick={() => navigate("/billing")}>Ver planos</Button>}
+            />
+          </div>
+        ) : (<>
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Visualização da carteira">
+          <Button variant={portfolioView === "list" ? "default" : "outline"} aria-pressed={portfolioView === "list"} onClick={() => setPortfolioView("list")}>Carteira</Button>
+          <Button variant={portfolioView === "agenda" ? "default" : "outline"} aria-pressed={portfolioView === "agenda"} onClick={() => setPortfolioView("agenda")}>Agenda de recebíveis</Button>
+        </div>
         <AppFiltersBar className="module-filters mb-3 grid gap-2 sm:grid-cols-2">
           <AppField label="Buscar cliente ou O.S." htmlFor="finance-search">
             <AppInput
               id="finance-search"
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Nome, título ou ID da O.S."
+              placeholder="Cliente, cobrança ou O.S."
             />
           </AppField>
           <AppField label="Status da cobrança" htmlFor="finance-status">
@@ -574,39 +513,47 @@ export default function FinancesPage() {
             />
           </AppField>
         </AppFiltersBar>
+        {premiumSkin && !chargesQuery.isError && !chargesQuery.isLoading ? (
+          <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-[var(--text-secondary)]">{visibleCharges.length} de {charges.length} cobranças carregadas</p>
+            {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
+          </div>
+        ) : null}
+        {pagination && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">{filtered ? "Busca e filtros consideram a carteira inteira." : "Busque por cliente, O.S. ou código da cobrança."}{pagination.pages > 1 ? " A agenda mostra a página aberta." : ""}</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} {filtered ? "encontradas" : "registros"}</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
         {chargesQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
-            description="A cobrança selecionada permanece disponível independentemente da carteira."
+            description="Sua sessão continua válida. A cobrança selecionada pode ser consultada independentemente da carteira."
             actionLabel="Tentar novamente"
             onAction={() => void chargesQuery.refetch()}
           />
         ) : chargesQuery.isLoading ? (
           <AppPageLoadingState title="Carregando carteira oficial" />
+        ) : portfolioView === "agenda" ? (
+          <ReceivablesAgenda charges={visibleCharges} timezone={timezone} onOpen={id => navigate(`/finances?chargeId=${encodeURIComponent(id)}`)} />
         ) : visibleCharges.length === 0 ? (
           <AppEmptyState
             title="Nenhuma cobrança encontrada"
-            description="A carteira oficial não contém itens para os filtros selecionados."
+            description="Nenhuma cobrança corresponde aos filtros."
           />
         ) : (
           <>
-          <div className="space-y-3 md:hidden" aria-label="Cobranças no celular">
+          <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
-              <h3 className="break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3>
-              <AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} />
+              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} /></div>
               <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>
-              <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">Saldo da cobrança</dt><dd className="mt-1 break-words text-2xl font-semibold tabular-nums">{money(charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>Valor original</dt><dd className="break-words">{money(charge.amountCents, charge.currency)}</dd></div></dl>
-              <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
+              <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">{premiumSkin && charge.status === "PAID" ? "Valor original" : "Saldo da cobrança"}</dt><dd className="mt-1 break-words text-xl font-semibold tabular-nums">{money(premiumSkin && charge.status === "PAID" ? charge.amountCents : charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>{premiumSkin && charge.status === "PAID" ? "Saldo da cobrança" : "Valor original"}</dt><dd className="break-words">{money(premiumSkin && charge.status === "PAID" ? charge.balanceCents : charge.amountCents, charge.currency)}</dd></div></dl>
+              {premiumSkin ? <Button variant="outline" className="min-h-11 w-full" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Pagamentos e detalhes</Button> : <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
                 <div className="space-y-2 text-sm"><p>Pago: {money(charge.paidAmountCents, charge.currency)}</p>
                 {Number(charge.refundedAmountCents ?? 0) > 0 ? <p>Estornado: {money(charge.refundedAmountCents, charge.currency)} · Recebido líquido: {money(charge.netReceivedAmountCents, charge.currency)}</p> : null}
                 <p>{typeof charge.daysOverdue === "number" ? `${charge.daysOverdue} dia(s) de atraso` : "Atraso não calculado"}</p>
                 {Array.isArray(charge.payments) && charge.payments.length ? charge.payments.map((payment: any, index: number) => <p key={index}>{money(payment.amountCents, charge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</p>) : <p>Pagamentos não informados neste recorte.</p>}
                 </div>
-              </details>
+              </details>}
               {renderChargeActions(charge)}
             </article>)}
           </div>
-          <div className="hidden md:block">
+          <div className={tableListClass}>
           <AppDataTable label="Carteira de cobranças" className="min-w-[980px]">
             <thead>
               <tr>
@@ -673,10 +620,11 @@ export default function FinancesPage() {
                         </span>
                       ))
                     ) : (
-                      <span>Não informado pelo contrato</span>
+                      <span>Não informado</span>
                     )}
                   </td>
                   <td>
+                    {premiumSkin && <Button variant="outline" size="sm" className="mb-2" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Ver detalhes</Button>}
                     {renderChargeActions(charge)}
                   </td>
                 </tr>
@@ -686,6 +634,7 @@ export default function FinancesPage() {
           </div>
           </>
         )}
+        </>)}
       </AppSectionBlock>
 
       <ResponsiveDetails title="Pendências prioritárias" controls>
@@ -714,7 +663,7 @@ export default function FinancesPage() {
           />
         ) : (
           <>
-          <div className="space-y-3 md:hidden" aria-label="Fila financeira no celular">
+          <div className={cardListClass} aria-label={premiumSkin ? "Fila financeira em cartões" : "Fila financeira no celular"}>
             {queue.map(item => {
               const summary = item.financialOperationalSummary ?? {};
               return <article key={String(item.id)} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3" aria-label={`Pendência de ${factualLabel(item.customer?.name, "cliente não informado")}`}>
@@ -726,7 +675,7 @@ export default function FinancesPage() {
               </article>;
             })}
           </div>
-          <div className="hidden md:block">
+          <div className={tableListClass}>
           <AppDataTable label="Pendências financeiras" className="min-w-[900px]">
             <thead>
               <tr>
@@ -790,148 +739,17 @@ export default function FinancesPage() {
 
       </ResponsiveDetails>
 
-      {paymentDiscard.confirmation}
-      {cancellationDiscard.confirmation}
-      <FormModal
-        open={Boolean(paying)}
-        onOpenChange={open => {
-          if (!open && !paymentFlow.pending) paymentDiscard.requestClose();
-        }}
-        title="Registrar pagamento manual"
-        description={`Cobrança de ${factualLabel(paying?.customer?.name, "cliente não informado")}. Saldo oficial: ${money(paying?.balanceCents, paying?.currency)}`}
-        closeBlocked={paymentSubmitting}
-        initialFocusRef={paymentInputRef}
-        footer={
-          <AppFormActions>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={paymentSubmitting}
-              onClick={paymentDiscard.requestClose}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              form="manual-payment-form"
-              disabled={paymentSubmitting}
-            >
-              {paymentSubmitting ? "Confirmando…" : "Confirmar pagamento"}
-            </Button>
-          </AppFormActions>
-        }
-      >
-        <AppForm
-          id="manual-payment-form"
-          onSubmit={event => {
-            event.preventDefault();
-            void submitPayment();
-          }}
-        >
-          {paymentError ? (
-            <AppAlert>
-              <AppAlertDescription id="payment-error">
-                {paymentError}
-              </AppAlertDescription>
-            </AppAlert>
-          ) : null}
-          <AppFieldGroup>
-            <AppField
-              label="Valor exato em centavos"
-              htmlFor="payment-amount"
-              hint="O valor é validado novamente pelo serviço financeiro."
-            >
-              <AppInput
-                ref={paymentInputRef}
-                id="payment-amount"
-                inputMode="numeric"
-                value={amountCents}
-                disabled={paymentSubmitting}
-                onChange={event => setAmountCents(event.target.value)}
-                aria-invalid={Boolean(paymentError)}
-                aria-describedby={paymentError ? "payment-error" : undefined}
-              />
-            </AppField>
-            <AppField label="Método" htmlFor="payment-method">
-              <AppSelect
-                id="payment-method"
-                ariaLabel="Método do pagamento"
-                value={method}
-                onValueChange={value => {
-                  if (!paymentFlow.pending) setMethod(value as PaymentMethod);
-                }}
-                options={methodOptions}
-              />
-            </AppField>
-          </AppFieldGroup>
-        </AppForm>
-      </FormModal>
+      {premiumSkin && <>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador financeiro"} description="Resumo oficial da organização" icon={chosenMetric?.icon}>
+          {chosenMetric && <div className="space-y-3"><strong className="block break-words text-3xl font-bold tabular-nums">{metricValue(chosenMetric.metric)}</strong><p>{metricCount(chosenMetric.metric)}</p><p className="text-sm text-[var(--text-muted)]">Resumo oficial da organização, independente dos filtros da carteira. Avaliação: {date(stats?.evaluatedAt)}.</p>{Array.isArray(stats?.currencies) && stats.currencies.length > 1 && <p className="text-sm">Há moedas diferentes. Não é possível somá-las em um único valor.</p>}{statsQuery.isError && <Button variant="outline" onClick={() => void statsQuery.refetch()}>Tentar novamente</Button>}</div>}
+        </DetailModal>
+        <DetailModal open={Boolean(detailId && chargesAvailable)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title="Detalhes da cobrança" description="Valores registrados, vencimento e pagamentos" icon={<Wallet />} size="lg">
+          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(detailCharge.status)} tone={statusTone(detailCharge.status)} /><p className="break-words text-sm text-[var(--text-muted)]">O.S.: {serviceOrderLabel(detailCharge)} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo oficial</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Atraso oficial</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste recorte.</p>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações oficiais da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        </DetailModal>
+      </>}
+      {settlement.dialogs}
 
-      <FormModal
-        open={Boolean(canceling)}
-        onOpenChange={open => {
-          if (!open && !cancellationSubmitting.current) cancellationDiscard.requestClose();
-        }}
-        title="Cancelar cobrança"
-        description="Confirme a alteração de estado informando o motivo auditável."
-        closeBlocked={cancel.isPending}
-        initialFocusRef={cancellationInputRef}
-        footer={
-          <AppFormActions>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={cancel.isPending}
-              onClick={cancellationDiscard.requestClose}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              form="cancel-charge-form"
-              disabled={cancel.isPending}
-            >
-              {cancel.isPending ? "Cancelando…" : "Cancelar cobrança"}
-            </Button>
-          </AppFormActions>
-        }
-      >
-        <AppForm
-          id="cancel-charge-form"
-          onSubmit={event => {
-            event.preventDefault();
-            void submitCancellation();
-          }}
-        >
-          {cancellationError ? (
-            <AppAlert>
-              <AppAlertDescription id="cancellation-error">
-                {cancellationError}
-              </AppAlertDescription>
-            </AppAlert>
-          ) : null}
-          <AppField
-            label="Motivo do cancelamento"
-            htmlFor="cancellation-reason"
-            hint="O motivo será registrado na operação."
-          >
-            <AppInput
-              ref={cancellationInputRef}
-              id="cancellation-reason"
-              value={cancellationReason}
-              disabled={cancel.isPending}
-              maxLength={1000}
-              onChange={event => setCancellationReason(event.target.value)}
-              aria-invalid={Boolean(cancellationError)}
-              aria-describedby={
-                cancellationError ? "cancellation-error" : undefined
-              }
-            />
-          </AppField>
-        </AppForm>
-      </FormModal>
-
-      <CreateChargeModal
+      {chargesAvailable ? <CreateChargeModal
           returnFocusRef={createTriggerRef}
           returnFocusFallback='[data-create-focus="charge"]'
         initialCustomerId={customerId}
@@ -941,7 +759,7 @@ export default function FinancesPage() {
           setOpenCreate(false);
           void refresh();
         }}
-      />
+      /> : null}
     </AppPageShell>
   );
 }

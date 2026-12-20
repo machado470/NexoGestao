@@ -1,7 +1,8 @@
 import { isValidElement } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import {
-  operationalSeverityLabel,
+  isOperationalSeverity,
+  statusBadgeText,
   operationalSeverityTone,
 } from "@/lib/operational-semantics";
 import {
@@ -18,6 +19,8 @@ import {
   X,
   TriangleAlert,
 } from "lucide-react";
+import { ModuleBanner } from "@/components/nexo-ui/ModuleBanner";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +47,9 @@ import {
   AppTrendIndicator,
 } from "@/components/app";
 import { normalizePriorityLabel } from "@/lib/operations";
+import { commercialDenialFromError } from "@/lib/commercial-route-access";
+import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
+import { CommercialUpgradeNotice } from "@/components/CommercialUpgradeNotice";
 
 export function AppPageHeader({
   title,
@@ -53,9 +59,12 @@ export function AppPageHeader({
   secondaryActions,
   actions,
   cta,
+  icon,
 }: {
   title: string;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   ctaLabel?: string;
   onCta?: () => void;
   secondaryActions?: ReactNode;
@@ -66,6 +75,9 @@ export function AppPageHeader({
     actions ??
     cta ??
     (ctaLabel ? <Button onClick={onCta}>{ctaLabel}</Button> : null);
+
+  if (icon && isPremiumSkinEnabled())
+    return <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || resolvedActions ? <>{secondaryActions}{resolvedActions}</> : undefined} />;
 
   return (
     <BasePageHeader>
@@ -94,9 +106,12 @@ export function AppOperationalHeader({
   children,
   className,
   density = "default",
+  icon,
 }: {
   title: ReactNode;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
   contextChips?: ReactNode;
@@ -106,10 +121,17 @@ export function AppOperationalHeader({
 }) {
   const isCompact = density === "compact";
 
+  if (icon && isPremiumSkinEnabled())
+    return (
+      <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || primaryAction ? <>{secondaryActions}{primaryAction}</> : undefined} footer={children}>
+        {contextChips}
+      </ModuleBanner>
+    );
+
   return (
     <section
       className={cn(
-        "rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6",
+        "nexo-operational-header rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6",
         isCompact ? "py-4" : "py-5",
         className
       )}
@@ -133,7 +155,7 @@ export function AppOperationalHeader({
             </p>
           ) : null}
         </div>
-        <div className="flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">
+        <div className="nexo-operational-header-actions flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">
           {secondaryActions}
           {primaryAction}
         </div>
@@ -194,9 +216,9 @@ export function AppContextChip({
         tone === "danger" &&
           "border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]",
         tone === "success" &&
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-600",
+          "border-emerald-500/30 bg-emerald-500/10 text-[var(--success)]",
         tone === "warning" &&
-          "border-amber-500/30 bg-amber-500/10 text-amber-700",
+          "border-amber-500/30 bg-amber-500/10 text-[var(--warning)]",
         className
       )}
     >
@@ -833,7 +855,7 @@ export function AppSectionBlock({
         className
       )}
     >
-      <div className="mb-4 flex min-w-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)]/60 pb-3.5">
+      <div className="nexo-section-heading mb-4 flex min-w-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)]/60 pb-3.5">
         <div className="min-w-0 flex-1">
           <h3
             className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]"
@@ -842,7 +864,7 @@ export function AppSectionBlock({
             {title}
           </h3>
           {subtitle ? (
-            <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--text-muted)]">
+            <p className="nexo-section-heading-description mt-1 line-clamp-2 text-xs leading-5 text-[var(--text-muted)]">
               {subtitle}
             </p>
           ) : null}
@@ -900,88 +922,6 @@ export function AppDataTable({
   );
 }
 
-export function AppListBlock({
-  items,
-  className,
-  maxItems = 8,
-  minItems = 5,
-  compact = false,
-  showPlaceholders = false,
-}: {
-  items: Array<{
-    title: string;
-    subtitle?: string;
-    right?: ReactNode;
-    action?: ReactNode;
-  }>;
-  className?: string;
-  maxItems?: number;
-  minItems?: number;
-  compact?: boolean;
-  showPlaceholders?: boolean;
-}) {
-  const normalizedItems = items.slice(0, maxItems).map((item, index) => ({
-    ...item,
-    subtitle: item.subtitle ?? "Ação operacional disponível para execução.",
-    action: item.action ?? (
-      <Button size="sm" variant="outline">
-        Executar
-      </Button>
-    ),
-    __key: `${item.title}-${index}`,
-  }));
-  while (showPlaceholders && normalizedItems.length < minItems) {
-    const idx = normalizedItems.length + 1;
-    normalizedItems.push({
-      title: `Ação complementar ${idx}`,
-      subtitle:
-        "Preencha este espaço com uma ação direta do fluxo operacional.",
-      action: (
-        <Button size="sm" variant="outline">
-          Configurar
-        </Button>
-      ),
-      __key: `placeholder-${idx}`,
-    });
-  }
-
-  return (
-    <div
-      className={cn(
-        compact ? "min-h-0 space-y-2" : "min-h-[220px] space-y-2.5",
-        className
-      )}
-    >
-      {normalizedItems.map(item => (
-        <div
-          key={item.__key}
-          className={cn(
-            "rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)]/70",
-            compact ? "px-3 py-2.5" : "px-3.5 py-3"
-          )}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium leading-5 text-[var(--text-primary)]">
-                {item.title}
-              </p>
-              {item.subtitle ? (
-                <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]">
-                  {item.subtitle}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-2 self-center">
-              {item.right ? <div className="shrink-0">{item.right}</div> : null}
-              <div className="shrink-0">{item.action}</div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function AppAlertList({
   alerts,
 }: {
@@ -1027,19 +967,10 @@ export function AppRecentActivity({ items }: { items: string[] }) {
 }
 
 export function AppStatusBadge({ label }: { label: string }) {
-  const normalizedLabel =
-    typeof label === "string" && label.trim().length > 0
-      ? operationalSeverityLabel(label)
-      : operationalSeverityLabel("pending");
-  const safeLabel =
-    normalizedLabel.trim().length > 0
-      ? normalizedLabel
-      : operationalSeverityLabel("pending");
-
   return (
     <BaseAppStatusBadge
-      label={safeLabel}
-      tone={operationalSeverityTone(label)}
+      label={statusBadgeText(label)}
+      tone={isOperationalSeverity(label) ? operationalSeverityTone(label) : "neutral"}
       className="min-h-6 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
     />
   );
@@ -1186,12 +1117,21 @@ export function AppPageErrorState({
   description,
   actionLabel = "Tentar novamente",
   onAction,
+  error,
 }: {
   title?: string;
   description: string;
   actionLabel?: string;
   onAction: () => void;
+  /** Lote L (I-3): erro da consulta; a recusa comercial vira a contratação (tentar de novo não resolve). */
+  error?: unknown;
 }) {
+  const denial = commercialDenialFromError(error);
+  const entitlements = useCommercialEntitlements();
+  if (denial) {
+    const moduleName = entitlements?.modules.find((module) => module.id === denial.module)?.name ?? null;
+    return <CommercialUpgradeNotice moduleId={denial.module} moduleName={moduleName} variant="section" />;
+  }
   return (
     <AppSectionCard className="flex min-w-0 flex-wrap items-start gap-3 border-[var(--danger)]/30 p-4 sm:p-5">
       <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/10">
@@ -1218,7 +1158,6 @@ export const AppAttentionBlock = AppSectionBlock;
 export const AppNextBestActionBlock = AppSectionBlock;
 export const AppOperationalToolbar = AppFiltersBar;
 export const AppActionBar = AppFiltersBar;
-export const AppActionRail = AppListBlock;
 export const AppContextWorkspace = AppSectionBlock;
 export const AppOperationalEmptyState = AppPageEmptyState;
 export const AppOperationalLoadingState = AppPageLoadingState;

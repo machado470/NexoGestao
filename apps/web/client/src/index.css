@@ -4038,3 +4038,426 @@ html {
   --series-today: #e8772e;
   --series-yesterday: #6f9be8;
 }
+
+/* Páginas públicas e de autenticação no modo escuro (mesma paleta zinc do login). */
+@layer base {
+  .dark body[data-visual-context="landing"],
+  .dark body {
+    background: #08080a;
+    color: #f4f4f5;
+  }
+
+  .dark .nexo-public,
+  .dark .nexo-auth {
+    color-scheme: dark;
+    --bg-page: #08080a;
+    --bg-app: #08080a;
+    --background: #08080a;
+    --foreground: #f4f4f5;
+    --surface-base: #111113;
+    --surface-elevated: #18181b;
+    --bg-surface: #18181b;
+    --bg-card: #18181b;
+    --card-bg: #18181b;
+    --card: #18181b;
+    --card-foreground: #f4f4f5;
+    --popover: #18181b;
+    --popover-foreground: #f4f4f5;
+    --border: #3f3f46;
+    --border-subtle: #27272a;
+    --border-soft: rgba(161, 161, 170, 0.22);
+    --input: #18181b;
+    --text-primary: #f4f4f5;
+    --text-secondary: #d4d4d8;
+    --text-muted: #a1a1aa;
+    --nexo-app-bg: #08080a;
+    --nexo-card-surface: #18181b;
+    --nexo-card-muted: #111113;
+  }
+}
+
+@layer components {
+  .dark .nexo-public .app-card,
+  .dark .nexo-auth .app-card,
+  .dark .public-card,
+  .dark .auth-card {
+    border-color: #27272a;
+    background: #18181b;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .dark .nexo-public
+    :where(input:not([type="checkbox"]):not([type="radio"]), textarea),
+  .dark .nexo-auth
+    :where(input:not([type="checkbox"]):not([type="radio"]), textarea),
+  .dark .nexo-public [data-slot="select-trigger"],
+  .dark .nexo-auth [data-slot="select-trigger"],
+  .dark .nexo-public [data-slot="select-content"],
+  .dark .nexo-auth [data-slot="select-content"] {
+    background: #18181b;
+    border-color: #3f3f46;
+    color: #f4f4f5;
+  }
+
+  .dark .nexo-public .nexo-modal-content,
+  .dark .nexo-auth .nexo-modal-content,
+  .dark .nexo-public .nexo-modal-header,
+  .dark .nexo-auth .nexo-modal-header,
+  .dark .nexo-public .nexo-modal-footer,
+  .dark .nexo-auth .nexo-modal-footer,
+  .dark .nexo-public .nexo-modal-body,
+  .dark .nexo-auth .nexo-modal-body {
+    border-color: #27272a;
+    background: #18181b;
+    color: #d4d4d8;
+  }
+}
+
+/* Dashboard Original (V4): on phones the dashboard header is a single row —
+   menu, full-width search, notifications and profile. The greeting is part of
+   the page content (MobileHome), as in the approved references, so it scrolls
+   away instead of growing the sticky header. Other routes keep the shared geometry. */
+@layer components {
+  @media (max-width: 767px) {
+    .app-root .nexo-topbar[data-dashboard-mobile="true"] {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      min-height: 0;
+      padding: 0.625rem 0.75rem;
+    }
+    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-topbar-grid {
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+    }
+    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-topbar-content-grid {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.25rem;
+    }
+    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-dashboard-search {
+      width: auto;
+      min-width: 0;
+      height: 44px;
+      justify-content: flex-start;
+      gap: 0.5rem;
+      overflow: hidden;
+      border-radius: 9999px;
+      padding-inline: 0.875rem;
+      background: var(--surface-elevated);
+      color: var(--text-secondary);
+    }
+    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-dashboard-icon-control {
+      width: 44px;
+      min-width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      padding: 0;
+      border-color: transparent;
+      background: transparent;
+    }
+    .app-root .nexo-page-shell[data-dashboard="original"],
+    .app-root .nexo-page-shell[data-customers="premium"],
+    .app-root .nexo-page-shell[data-agenda="premium"],
+    .app-root .nexo-page-shell[data-orders="premium"],
+    .app-root .nexo-page-shell[data-catalog="premium"],
+    .app-root .nexo-page-shell[data-sales="premium"],
+    .app-root .nexo-page-shell[data-finance="premium"],
+    .app-root .nexo-page-shell[data-settings="premium"] {
+      padding: 0.25rem 0.25rem 1rem;
+    }
+  }
+
+  /* Dashboard Original surfaces. Colours come from the theme tokens; the purple
+     indicator has no shared token, so it is defined here for both themes. */
+  .nexo-dash {
+    --dash-purple: #7c3aed;
+  }
+  .app-root[data-theme="dark"] .nexo-dash,
+  .app-root.dark .nexo-dash {
+    --dash-purple: #b990ef;
+  }
+  .nexo-dash .nexo-dash-hero {
+    background-image:
+      radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--accent-primary) 34%, transparent) 0%, transparent 55%),
+      linear-gradient(115deg, var(--surface-primary) 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-primary)) 100%);
+  }
+  .nexo-dash .nexo-dash-monogram {
+    background-image: linear-gradient(160deg, #ffb347 0%, var(--accent-primary) 55%, #e65c00 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-left: 0.1em;
+  }
+  /* V5 premium kit: brand gradient (featured action, active period, modal CTA). */
+  .nexo-brand-gradient,
+  .nexo-brand-action {
+    background-image: linear-gradient(135deg, #ffa53a 0%, var(--accent-primary) 48%, #ea5a0c 100%);
+  }
+  .nexo-brand-action {
+    color: var(--nx-on-brand, #fff);
+  }
+  /* Banner das páginas: a ação principal tem sempre a mesma forma e ocupa a linha no celular. */
+  .nexo-dash-hero [data-slot="button"]:is([data-variant="primary"], [data-variant="default"]):not(:disabled) {
+    background-image: linear-gradient(135deg, #ffa53a 0%, var(--accent-primary) 48%, #ea5a0c 100%);
+    color: var(--nx-on-brand, #fff);
+  }
+  .nexo-hero-actions [data-slot="button"] {
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+  }
+  @media (max-width: 639px) {
+    .nexo-hero-actions:has([data-variant="primary"], [data-variant="default"]) {
+      width: 100%;
+    }
+    .nexo-hero-actions [data-slot="button"]:is([data-variant="primary"], [data-variant="default"]) {
+      flex: 1 1 100%;
+    }
+  }
+  /* Detail windows: blurred dark backdrop (the window keeps the shared fade/zoom motion). */
+  [data-slot="dialog-overlay"]:has(+ .nexo-detail-modal) {
+    background: color-mix(in srgb, #05070a 62%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  /* Barra de progresso: sem estilo próprio, cada navegador pinta a sua cor e ignora o tema. */
+  .nexo-progress {
+    appearance: none;
+    display: block;
+    height: 0.5rem;
+    width: 100%;
+    overflow: hidden;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--border-subtle);
+  }
+  .nexo-progress::-webkit-progress-bar {
+    background: var(--border-subtle);
+  }
+  .nexo-progress::-webkit-progress-value {
+    border-radius: 9999px;
+    background: var(--accent-primary);
+  }
+  .nexo-progress::-moz-progress-bar {
+    border-radius: 9999px;
+    background: var(--accent-primary);
+  }
+  .nexo-dash .nexo-dash-luma {
+    background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 30%, transparent) 0%, transparent 60%);
+  }
+  @media (min-width: 768px) {
+    .app-root .nexo-page-shell[data-dashboard="original"],
+    .app-root .nexo-page-shell[data-customers="premium"],
+    .app-root .nexo-page-shell[data-agenda="premium"],
+    .app-root .nexo-page-shell[data-orders="premium"],
+    .app-root .nexo-page-shell[data-catalog="premium"],
+    .app-root .nexo-page-shell[data-sales="premium"],
+    .app-root .nexo-page-shell[data-finance="premium"],
+    .app-root .nexo-page-shell[data-settings="premium"] {
+      padding-top: 0.75rem;
+    }
+  }
+}
+
+/* Agenda V2-05: layout depends on usable workspace width (sidebar may be open).
+   Scope every rule to the premium Agenda, not shared dashboard or legacy cards. */
+.app-root .nexo-page-shell[data-agenda="premium"] {
+  container: agenda-page / inline-size;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-root .nexo-page-shell[data-agenda="premium"] :is(.agenda-controls,.agenda-main,.agenda-team) {
+  min-width: 0;
+  display: grid;
+  gap: .75rem;
+  align-content: start;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] :is(.agenda-calendar,.agenda-team-card,.agenda-filter-panel,.agenda-timeline-panel) {
+  min-width: 0;
+  padding: .75rem;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [data-responsive-details] > div {
+  min-width: 0;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel :is(input,select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-card {
+  padding: .625rem .75rem;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-main {
+  container: agenda-content / inline-size;
+}
+.app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-actions > button {
+  min-height: 2.75rem;
+}
+@container agenda-page (min-width: 620px) {
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container agenda-page (min-width: 850px) {
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace {
+    grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
+    grid-template-rows: max-content;
+  }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team { grid-template-rows: max-content 1fr; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-controls { grid-column: 1; grid-row: 1; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-main { grid-column: 2; grid-row: 1; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-main { grid-row: 1 / span 2; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-team { grid-column: 1; grid-row: 2; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-month-grid { display: grid; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-week-grid,
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-calendar-mobile-nav { display: none; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-calendar-desktop-nav { display: grid; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-month-grid button { min-height: 2rem; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [role="group"] > div { flex-direction: column; align-items: stretch; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [role="group"] > div > div:not([data-responsive-details]),
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-filter-panel [data-responsive-details] > div { flex-basis: auto; max-width: none; }
+}
+@container agenda-page (min-width: 1170px) {
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team {
+    grid-template-columns: minmax(15rem, 16.5rem) minmax(0, 1fr) minmax(14.5rem, 16.5rem);
+    grid-template-rows: max-content;
+  }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-main { grid-row: 1; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-workspace-with-team .agenda-team { grid-column: 3; grid-row: 1; }
+}
+/* Columns only when the central timeline itself has room, not based on viewport. */
+@container agenda-content (min-width: 480px) {
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: start;
+  }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-time { flex-direction: column; align-items: flex-start; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-inline-status { margin-left: 0; }
+  .app-root .nexo-page-shell[data-agenda="premium"] .agenda-appointment-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+
+/* Luma — identidade orbital e experiência dedicada (decisão visual de 18/12/2026).
+   Somente a rota Premium /luma altera o shell; os outros módulos e temas conservam seus tokens. */
+@layer components {
+  .luma-logo { display: block; flex-shrink: 0; overflow: visible; }
+  .luma-logo-animated .luma-logo-orbit {
+    transform-origin: 60px 60px;
+    animation: luma-orbit-turn 18s linear infinite;
+  }
+  .luma-logo-animated .luma-logo-star {
+    transform-origin: 60px 60px;
+    animation: luma-star-breathe 5s ease-in-out infinite;
+  }
+  .luma-logo-animated .luma-logo-glow { animation: luma-glow-breathe 5s ease-in-out infinite; }
+  @keyframes luma-orbit-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes luma-star-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.055); } }
+  @keyframes luma-glow-breathe { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .luma-logo-animated .luma-logo-orbit,
+    .luma-logo-animated .luma-logo-star,
+    .luma-logo-animated .luma-logo-glow { animation: none; }
+  }
+
+  .app-root[data-luma-layout="true"] {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app-root[data-luma-layout="true"] .luma-layout-row {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app-root .nexo-app-content[data-luma-content="true"] {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+    background: var(--surface-base);
+  }
+  .app-root.dark .nexo-app-content[data-luma-content="true"],
+  .app-root[data-theme="dark"] .nexo-app-content[data-luma-content="true"] { background: #131517; }
+  .app-root .nexo-page-shell[data-luma-page="workspace"] {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .luma-workspace {
+    --luma-bg: var(--surface-base);
+    --luma-suggestion: var(--surface-elevated);
+    --luma-composer: var(--surface-primary);
+    --luma-border: var(--border-subtle);
+    --luma-brand: var(--nx-brand-text, var(--accent-primary));
+    --luma-featured: var(--accent-soft);
+    --luma-featured-border: var(--accent-primary);
+    --luma-send-bg: var(--accent-primary);
+    --luma-send-fg: var(--accent-foreground);
+    background: var(--luma-bg);
+    color: var(--text-primary);
+    width: 100%;
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: 1rem 1.125rem 0;
+    overflow: hidden;
+  }
+  .app-root.dark .luma-workspace,
+  .app-root[data-theme="dark"] .luma-workspace {
+    --luma-bg: #131517;
+    --luma-suggestion: #1C1F22;
+    --luma-composer: #222529;
+    --luma-border: #303338;
+    --luma-brand: #FF921F;
+    --luma-featured: #24201B;
+    --luma-featured-border: #64472D;
+    --luma-send-bg: #FF921F;
+    --luma-send-fg: #171717;
+  }
+  .luma-brand, .luma-hero-logo { color: var(--luma-brand); }
+  .luma-workspace-header { min-height: 3rem; padding-bottom: .5rem; }
+  .luma-empty-scroll { scrollbar-gutter: auto; }
+  .luma-empty-content { padding: .5rem 0 1rem; }
+  .luma-welcome { padding: 1rem 0 1.25rem; }
+  .luma-orbital-anchor { min-width: 0; padding-block: .125rem; }
+  .luma-hero-logo { width: clamp(76px, 15vh, 132px); height: clamp(76px, 15vh, 132px); }
+  .luma-workspace[data-luma-state="conversation"] .luma-hero-logo,
+  .luma-workspace[data-luma-state="pending"] .luma-hero-logo { width: 56px; height: 56px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .luma-hero-logo { transition: width .25s ease, height .25s ease; }
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-orbit { animation-duration: 8s; }
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-star,
+    .luma-workspace[data-luma-state="pending"] .luma-hero-logo .luma-logo-glow { animation-duration: 2s; }
+  }
+  .luma-suggestion { background: var(--luma-suggestion); border-color: var(--luma-border); }
+  .luma-suggestion-featured { background: var(--luma-featured); border-color: var(--luma-featured-border); }
+  .luma-composer { background: var(--luma-composer); border-color: var(--luma-border); }
+  .luma-question { color: var(--text-primary); max-height: 7rem; field-sizing: content; }
+  .luma-question::placeholder { color: var(--text-secondary); }
+  .luma-mode-trigger { color: var(--luma-brand); background: var(--luma-featured); }
+  .luma-send { color: var(--luma-send-fg); background: var(--luma-send-bg); }
+  .luma-privacy-note > div { justify-content: center; }
+  @media (max-width: 767px) {
+    .app-root .nexo-app-content[data-luma-content="true"] {
+      padding-bottom: max(.5rem, env(safe-area-inset-bottom, 0px));
+      scroll-padding-bottom: 0;
+    }
+    .app-root[data-luma-layout="true"] .luma-workspace { padding-top: max(1rem, env(safe-area-inset-top, 0px)); }
+    .app-root[data-luma-keyboard="true"] .nexo-app-content[data-luma-content="true"] { padding-bottom: 0; }
+    .app-root[data-luma-keyboard="true"] .luma-workspace { padding-top: .375rem; }
+    .app-root[data-luma-keyboard="true"] .luma-workspace-header { min-height: 2.75rem; padding-bottom: .25rem; }
+    .app-root[data-luma-keyboard="true"] .luma-welcome { padding: .25rem 0; }
+    .app-root[data-luma-keyboard="true"] .luma-workspace .luma-hero-logo { width: 36px; height: 36px; }
+    .app-root[data-luma-keyboard="true"] .luma-privacy-note { padding-block: .25rem; }
+  }
+  @media (max-height: 480px) {
+    .luma-workspace .luma-hero-logo { width: 36px; height: 36px; }
+    .luma-welcome { padding-block: .25rem; }
+  }
+}

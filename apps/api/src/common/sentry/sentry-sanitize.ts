@@ -14,13 +14,22 @@ const REDACTED = '[removido]'
 /** URL parameters that carry free text typed by users (customer names in searches). */
 const URL_FREE_TEXT = /^(search|q|query|name|term)$/i
 
+/** A query vem do cliente: um "%" solto não pode derrubar quem só queria registrar a requisição. */
+function decodeKey(key: string): string {
+  try {
+    return decodeURIComponent(key)
+  } catch {
+    return key
+  }
+}
+
 /** "/x?token=abc&page=2" → "/x?token=[removido]&page=2": parameter names stay (useful for debugging), sensitive values go. */
 export function sanitizeUrl(url: unknown): unknown {
   if (typeof url !== 'string' || !url.includes('?')) return url
   const [path, query] = url.split('?', 2)
   const params = query.split('&').map((pair) => {
     const [key] = pair.split('=', 1)
-    return SENSITIVE_KEY.test(decodeURIComponent(key)) || URL_FREE_TEXT.test(decodeURIComponent(key)) || /^[0-9a-f-]{32,}$/i.test(pair.slice(key.length + 1)) ? `${key}=${REDACTED}` : pair
+    return SENSITIVE_KEY.test(decodeKey(key)) || URL_FREE_TEXT.test(decodeKey(key)) || /^[0-9a-f-]{32,}$/i.test(pair.slice(key.length + 1)) ? `${key}=${REDACTED}` : pair
   })
   return `${path}?${params.join('&')}`
 }

@@ -51,8 +51,17 @@ function readTokenFromCtx(ctx: TrpcContext): string | null {
     : null;
 }
 
+export function checkSessionAvailability(state: TrpcContext["sessionCheck"]) {
+  if (state === "forbidden") throw new TRPCError({ code: "FORBIDDEN" });
+  if (state === "limited") throw new TRPCError({ code: "TOO_MANY_REQUESTS" });
+  if (state === "unavailable") {
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "SESSION_UPSTREAM_UNAVAILABLE" });
+  }
+}
+
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
+  checkSessionAvailability(ctx.sessionCheck);
   const token = readTokenFromCtx(ctx);
 
   if (!token || ctx.user?.validated !== true) {
@@ -69,44 +78,35 @@ const requireUser = t.middleware(async (opts) => {
 
 export const protectedProcedure = t.procedure.use(requireUser);
 
-export const adminProcedure = t.procedure.use(
-  t.middleware(async (opts) => {
-    const { ctx, next } = opts;
-    const token = readTokenFromCtx(ctx);
+/** Só traduz falhas temporárias de /me. A guarda interrompe a execução antes do resolver. */
+export function protectedWithSessionFallback<T>(fallback: () => T) {
+  return t.procedure
+    .use(async ({ ctx, next }) => {
+      const result = await next();
+      if (ctx.sessionCheck === "unavailable" && !result.ok && result.error.code === "SERVICE_UNAVAILABLE") {
+        return { marker: result.marker, ok: true as const, data: fallback() };
+      }
+      return result;
+    })
+    .use(requireUser);
+}
 
-    if (!token || ctx.user?.validated !== true) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
-    }
-
-    if (!isAdminRole(ctx.user?.role)) {
-      throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
-    }
-
-    return next({
-      ctx: {
-        ...ctx,
-        user: ctx.user,
-      },
-    });
-  })
-);
+export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (!isAdminRole(ctx.user.role)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+  }
+  return next();
+});
 
 /** Procedure limited to the given roles (role from the validated session; ADMIN always allowed). */
 export const rolesProcedure = (roles: readonly string[]) =>
-  t.procedure.use(
-    t.middleware(async (opts) => {
-      const { ctx, next } = opts;
-      const token = readTokenFromCtx(ctx);
-      if (!token || ctx.user?.validated !== true) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
-      }
-      const role = normalizeRole(ctx.user?.role);
-      if (!role || (role !== "ADMIN" && !roles.includes(role))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Sem permissão para esta operação." });
-      }
-      return next({ ctx: { ...ctx, user: ctx.user } });
-    })
-  );
+  protectedProcedure.use(({ ctx, next }) => {
+    const role = normalizeRole(ctx.user.role);
+    if (!role || (role !== "ADMIN" && !roles.includes(role))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Sem permissão para esta operação." });
+    }
+    return next();
+  });
 
 /**
  * §37 — financial routes (/finance, /expenses, /launches) are only for finance readers, the same rule as the API

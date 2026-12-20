@@ -1,4 +1,6 @@
+import { presentationLabel } from "@/lib/presentation-labels";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
+import { chargeBalance, upcomingAppointment } from "@/lib/customer-facts";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
@@ -9,6 +11,11 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   ArrowLeft,
+  ChevronRight,
+  Users,
+  UserCheck,
+  UserMinus,
+  ShieldAlert as PortfolioRiskIcon,
   CalendarClock,
   CreditCard,
   MessageCircle,
@@ -18,11 +25,25 @@ import {
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { can } from "@/lib/rbac";
+import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import CreateCustomerModal from "@/components/CreateCustomerModal";
 import EditCustomerModal from "@/components/EditCustomerModal";
 import { CreateAppointmentModal } from "@/components/CreateAppointmentModal";
+import { CreateChargeModal } from "@/components/CreateChargeModal";
+import {
+  CustomerDetailWindow,
+  CustomersPremiumHero,
+  CustomerWallet,
+  PortfolioIndicators,
+  RiskCustomersWindow,
+  type CustomerDetail,
+  type CustomerOperations,
+  type CustomerRow,
+  type PortfolioIndicator,
+} from "@/components/customers/CustomersPremium";
 import CreateServiceOrderModal from "@/components/CreateServiceOrderModal";
 import {
   normalizeArrayPayload,
@@ -56,6 +77,7 @@ import {
   AppSectionBlock,
 } from "@/components/internal-page-system";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 
 function sanitizeCustomerTimelineText(
   value: unknown,
@@ -255,6 +277,11 @@ function isServiceOrderOpen(order: ServiceOrder) {
   );
 }
 
+function isServiceOrderCompleted(order: ServiceOrder) {
+  const status = String(order.status ?? "").toUpperCase();
+  return status === "DONE" || status === "COMPLETED";
+}
+
 function isServiceOrderOverdue(order: ServiceOrder) {
   return order.operationalDecision?.isOverdue === true;
 }
@@ -367,7 +394,7 @@ function buildCustomerProfiles(input: {
     if (!current) continue;
     current.charges.push(item);
     const status = String(item.status ?? "").toUpperCase();
-    const cents = Number(item.amountCents ?? item.amount ?? 0);
+    const cents = chargeBalance(item);
     if (status === "OVERDUE") {
       current.overdue += 1;
       current.pendingCents += cents;
@@ -401,13 +428,10 @@ function buildCustomerProfiles(input: {
     const activeServiceOrder =
       serviceOrders.find(isServiceOrderOverdue) ??
       serviceOrders.find(isServiceOrderOpen);
-    const lastService = serviceOrders.find(
-      order => String(order.status ?? "").toUpperCase() === "COMPLETED"
-    );
+    const lastService = serviceOrders.find(isServiceOrderCompleted);
     const hasOpenServiceOrder = Boolean(activeServiceOrder);
-    // Keep the API order: this is a factual related appointment, not a
-    // browser-inferred "next appointment" or operational recommendation.
-    const nextAppointment = appointments.find(item => Boolean(item.startsAt));
+    // Fato da agenda, não recomendação: o primeiro compromisso futuro ainda válido.
+    const nextAppointment = upcomingAppointment(appointments);
     const pendingChargeId =
       String(charges.find(isChargePending)?.id ?? "").trim() || null;
 
@@ -433,6 +457,8 @@ export default function CustomersPage() {
   const [, navigate] = useLocation();
   const routeSearch = useSearch();
   const isMobile = useIsMobile();
+  const premiumSkin = isPremiumSkinEnabled();
+  const desktopWorkspaceAnchorRef = useRef<HTMLDivElement | null>(null);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(() => Boolean(new URLSearchParams(routeSearch).get("customerId")));
   const pageAnchorRef = useRef<HTMLDivElement | null>(null);
   const openMobileCustomer = (id: string) => {
@@ -440,14 +466,23 @@ export default function CustomersPage() {
     setMobileDetailsOpen(true);
     pageAnchorRef.current?.scrollIntoView({ block: "start" });
   };
+  const openDesktopCustomer = (id: string) => {
+    setActiveCustomerId(id);
+    desktopWorkspaceAnchorRef.current?.focus({ preventScroll: true });
+    desktopWorkspaceAnchorRef.current?.scrollIntoView({ block: "start" });
+  };
   const { isAuthenticated, role } = useAuth();
   const canCreateCustomer = Boolean(role && can(role, "customers:create"));
   const canEditCustomer = Boolean(role && can(role, "customers:update"));
+  // Lote G: clientes são Core; agendamentos, OS e cobranças do cliente são da Gestão de serviços.
+  // Sem o módulo, o cadastro e a ficha do cliente continuam e essas seções ficam indisponíveis.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
   const canCreateAppointment = Boolean(
     role && can(role, "appointments:create")
-  );
-  const canCreateOrder = Boolean(role && can(role, "orders:create"));
+  ) && servicesAvailable;
+  const canCreateOrder = Boolean(role && can(role, "orders:create")) && servicesAvailable;
   const canReadFinance = Boolean(role && can(role, "finance:read"));
+  const canReadCharges = canReadFinance && servicesAvailable;
   const [searchTerm, setSearchTerm] = useOperationalMemoryState(
     "nexo.customers.search.v2",
     ""
@@ -501,17 +536,30 @@ export default function CustomersPage() {
       enabled: isAuthenticated && Boolean(customersQuery.data),
       ...transientReadOptions,
     });
+  // Clientes Premium V1: official portfolio counts for the whole organization (same list contract,
+  // one row each — only meta.total is read) and the official at-risk list for the risk card.
+  const portfolioTotalQuery = trpc.customers.page.useQuery({ page: 1, limit: 1 }, { enabled: isAuthenticated && premiumSkin, ...transientReadOptions });
+  const portfolioActiveQuery = trpc.customers.page.useQuery({ page: 1, limit: 1, active: "active" }, { enabled: isAuthenticated && premiumSkin, ...transientReadOptions });
+  const portfolioInactiveQuery = trpc.customers.page.useQuery({ page: 1, limit: 1, active: "inactive" }, { enabled: isAuthenticated && premiumSkin, ...transientReadOptions });
+  const [premiumDetailOpen, setPremiumDetailOpen] = useState(false);
+  const [riskWindowOpen, setRiskWindowOpen] = useState(false);
+  const [detailFromPortfolio, setDetailFromPortfolio] = useState(false);
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const portfolioSummaryQuery = trpc.customers.operationalSummary.useQuery(undefined, {
+    enabled: isAuthenticated && premiumSkin && (riskWindowOpen || detailFromPortfolio),
+    ...transientReadOptions,
+  });
   const appointmentsQuery = trpc.appointments.page.useQuery(
     { page: 1, limit: 200 },
-    { enabled: isAuthenticated, ...transientReadOptions }
+    { enabled: isAuthenticated && servicesAvailable, ...transientReadOptions }
   );
   const serviceOrdersQuery = trpc.serviceOrders.page.useQuery(
     { page: 1, limit: 100 },
-    { enabled: isAuthenticated, ...transientReadOptions }
+    { enabled: isAuthenticated && servicesAvailable, ...transientReadOptions }
   );
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { enabled: isAuthenticated && canReadFinance, ...transientReadOptions }
+    { enabled: isAuthenticated && canReadCharges, ...transientReadOptions }
   );
   const peopleQuery = trpc.people.assignees.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -642,9 +690,9 @@ export default function CustomersPage() {
   const hasIncompleteOperationalData =
     customers.length > 0 &&
     (unavailableAuxiliaryData.length > 0 || pendingAuxiliaryData.length > 0);
-  const isChargesUnavailable = !canReadFinance || Boolean(chargesQuery.error) || (chargesQuery.data?.pagination.total ?? 0) > charges.length;
-  const isServiceOrdersUnavailable = Boolean(serviceOrdersQuery.error) || (serviceOrdersQuery.data?.meta.total ?? 0) > serviceOrders.length;
-  const isAppointmentsUnavailable = Boolean(appointmentsQuery.error) || (appointmentsQuery.data?.meta.total ?? 0) > appointments.length;
+  const isChargesUnavailable = !canReadCharges || Boolean(chargesQuery.error) || (chargesQuery.data?.pagination.total ?? 0) > charges.length;
+  const isServiceOrdersUnavailable = !servicesAvailable || Boolean(serviceOrdersQuery.error) || (serviceOrdersQuery.data?.meta.total ?? 0) > serviceOrders.length;
+  const isAppointmentsUnavailable = !servicesAvailable || Boolean(appointmentsQuery.error) || (appointmentsQuery.data?.meta.total ?? 0) > appointments.length;
   const paginatedProfiles = filteredProfiles;
 
   const selectedProfile = filteredProfiles.find(
@@ -708,9 +756,13 @@ export default function CustomersPage() {
     workspace.serviceOrders ?? selectedProfile?.serviceOrders ?? [];
   const workspaceAppointments =
     workspace.appointments ?? selectedProfile?.appointments ?? [];
+  // O detalhe não traz os pagamentos; o saldo vem da carteira já carregada.
+  const knownBalances = new Map(
+    charges.flatMap(charge => typeof charge.balanceCents === "number" ? [[String(charge.id), charge.balanceCents] as const] : [])
+  );
   const workspacePendingCents = workspaceCharges.reduce((total, charge) => {
     if (!isChargePending(charge)) return total;
-    return total + Number(charge.amountCents ?? charge.amount ?? 0);
+    return total + chargeBalance(charge, knownBalances);
   }, 0);
   const workspaceTotalSpentCents = workspace.totalSpentCents;
   const workspaceOverdueCharges = workspaceCharges.filter(
@@ -727,11 +779,7 @@ export default function CustomersPage() {
         ).getTime() -
         new Date(String(a.paidAt ?? a.updatedAt ?? a.createdAt ?? 0)).getTime()
     )[0];
-  // Preserve the order returned by the workspace contract. The UI does not
-  // infer recency, frequency or the next operational action from dates.
-  const workspaceNextAppointment = workspaceAppointments.find(item =>
-    Boolean(item.startsAt ?? item.scheduledAt)
-  );
+  const workspaceNextAppointment = upcomingAppointment(workspaceAppointments);
   const workspaceOpenServiceOrder = workspaceServiceOrders
     .filter(isServiceOrderOpen)
     .sort(
@@ -740,7 +788,7 @@ export default function CustomersPage() {
         new Date(String(a.updatedAt ?? a.createdAt ?? 0)).getTime()
     )[0];
   const workspaceLastCompletedServiceOrder = workspaceServiceOrders
-    .filter(order => String(order.status ?? "").toUpperCase() === "COMPLETED")
+    .filter(isServiceOrderCompleted)
     .sort(
       (a, b) =>
         new Date(String(b.updatedAt ?? b.createdAt ?? 0)).getTime() -
@@ -932,6 +980,7 @@ export default function CustomersPage() {
     if (queryCustomerId) {
       setActiveCustomerId(queryCustomerId);
       setMobileDetailsOpen(true);
+      if (premiumSkin) setPremiumDetailOpen(true);
     }
   }, [routeSearch, setActiveCustomerId]);
 
@@ -956,6 +1005,16 @@ export default function CustomersPage() {
       tone="warning"
     />
   );
+
+  // Registration counts describe the loaded page, not the entire portfolio.
+  const registrationCountsReady = customersQuery.isSuccess && !customersQuery.isFetching && !customersQuery.error;
+  const portfolioRiskReady = registrationCountsReady && customersOperationalSummaryQuery.isSuccess && !customersOperationalSummaryQuery.isFetching && !customersOperationalSummaryQuery.error && customersOperationalSummary !== null;
+  const portfolioMetrics = [
+    { label: "Clientes encontrados", value: registrationCountsReady ? String(customersQuery.data?.meta.total ?? 0) : "—", context: "Total do resultado filtrado", Icon: Users },
+    { label: "Ativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === true).length) : "—", context: "Nesta página", Icon: UserCheck },
+    { label: "Inativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === false).length) : "—", context: "Nesta página", Icon: UserMinus },
+    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo operacional oficial da página", Icon: PortfolioRiskIcon },
+  ];
 
   const renderAuthoritativeCustomerStatus = (
     profile: (typeof operationalProfiles)[number],
@@ -1060,6 +1119,327 @@ export default function CustomersPage() {
     />
   );
 
+  const canChargeCustomer = Boolean(role && can(role, "finance:update")) && servicesAvailable;
+  // Forms opened for a customer that is not on the current page (e.g. from the risk list) still get it preselected.
+  const modalCustomers = customers.map(customer => ({ id: String(customer.id ?? ""), name: String(customer.name ?? "Cliente") }));
+  if (activeCustomerId && !modalCustomers.some(customer => customer.id === activeCustomerId) && workspace.customer?.name) {
+    modalCustomers.push({ id: activeCustomerId, name: String(workspace.customer.name) });
+  }
+  // Portfolio indicators use their own customers.page keys and the org-wide summary.
+  const refreshPortfolioReads = () =>
+    Promise.all([
+      trpcUtils.customers.page.invalidate(),
+      trpcUtils.customers.operationalSummary.invalidate(),
+      trpcUtils.customers.operationalSummaryPage.invalidate(),
+    ]);
+  const sharedModals = (
+    <>
+      <CreateCustomerModal
+        open={createOpen && canCreateCustomer}
+        onOpenChange={setCreateOpen}
+        returnFocusRef={createTriggerRef}
+        returnFocusFallback='[data-create-focus="customer"]'
+        onCreated={async created => {
+          setCreateOpen(false);
+          await customersQuery.refetch();
+          await refreshPortfolioReads();
+          if (servicesAvailable) {
+            await appointmentsQuery.refetch();
+            await serviceOrdersQuery.refetch();
+          }
+          if (canReadCharges) await chargesQuery.refetch();
+          if (created?.id) {
+            setActiveCustomerId(created.id);
+            setMobileDetailsOpen(true);
+            if (premiumSkin) setPremiumDetailOpen(true);
+            await refreshCustomerWorkspace(String(created.id));
+          }
+        }}
+      />
+
+      <EditCustomerModal
+        open={Boolean(editingCustomerId) && canEditCustomer}
+        customerId={editingCustomerId}
+        onClose={() => {
+          setEditingCustomerId(null);
+          setPendingEditCustomerId(null);
+        }}
+        onSaved={async saved => {
+          setEditingCustomerId(null);
+          setPendingEditCustomerId(null);
+          await customersQuery.refetch();
+          // An edit can change the active status: refresh the portfolio counts and risk summaries too.
+          await refreshPortfolioReads();
+          if (saved?.id) setActiveCustomerId(String(saved.id));
+        }}
+      />
+      <CreateAppointmentModal
+        isOpen={createAppointmentOpen && canCreateAppointment}
+        onClose={() => setCreateAppointmentOpen(false)}
+        onSuccess={async () => {
+          setCreateAppointmentOpen(false);
+          if (!activeCustomerId) return;
+          await propagateCustomerOperationalChange(
+            activeCustomerId,
+            "CUSTOMER_APPOINTMENT_CREATED",
+            {
+              includeTimeline: true,
+            }
+          );
+          toast.success("Agendamento criado.");
+        }}
+        customers={modalCustomers}
+        initialCustomerId={activeCustomerId}
+      />
+      <CreateServiceOrderModal
+        isOpen={createServiceOrderOpen && canCreateOrder}
+        onClose={() => setCreateServiceOrderOpen(false)}
+        onSuccess={async () => {
+          setCreateServiceOrderOpen(false);
+          if (!activeCustomerId) return;
+          await propagateCustomerOperationalChange(
+            activeCustomerId,
+            "CUSTOMER_SERVICE_ORDER_CREATED",
+            {
+              includeTimeline: true,
+            }
+          );
+          toast.success("O.S. criada.");
+        }}
+        customers={modalCustomers}
+        people={people}
+        initialCustomerId={activeCustomerId}
+      />
+      <CreateChargeModal
+        isOpen={chargeOpen && canChargeCustomer}
+        onClose={() => setChargeOpen(false)}
+        initialCustomerId={activeCustomerId}
+        onSuccess={async () => {
+          setChargeOpen(false);
+          if (!activeCustomerId) return;
+          await propagateCustomerOperationalChange(activeCustomerId, "CUSTOMER_CHARGE_CONTEXT_UPDATED", { includeTimeline: true });
+        }}
+      />
+    </>
+  );
+
+  // ─── Clientes Premium V1 ──────────────────────────────────────────────────────────────
+  // Relationship center in the Dashboard V5 language. Same data, filters, pagination, official
+  // decision and modules' forms as the legacy layout; only the presentation changes.
+  if (premiumSkin) {
+    const hasFilters = Boolean(searchTerm) || activeFilter !== "all" || priorityFilter !== "all" || riskFilter !== "all";
+    const clearFilters = () => { setSearchTerm(""); setActiveFilter("all"); setPriorityFilter("all"); setRiskFilter("all"); setCurrentPage(1); };
+    const totalOf = (query: { isSuccess: boolean; isFetching: boolean; error: unknown; data?: { meta: { total: number } } }) =>
+      query.isSuccess && !query.error && query.data ? query.data.meta.total.toLocaleString("pt-BR") : query.error ? "Indisponível" : "…";
+    const portfolioRiskValue = customersOperationalSummary
+      ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers)
+      : customersOperationalSummaryQuery.error ? "Indisponível" : "…";
+    const indicators: PortfolioIndicator[] = [
+      { key: "registered", label: "Clientes cadastrados", value: totalOf(portfolioTotalQuery), note: "toda a carteira" },
+      { key: "active", label: "Clientes ativos", value: totalOf(portfolioActiveQuery), note: "toda a carteira" },
+      { key: "inactive", label: "Clientes inativos", value: totalOf(portfolioInactiveQuery), note: "toda a carteira" },
+      { key: "risk", label: "Clientes em risco", value: portfolioRiskValue, note: "risco ou crítico" },
+    ];
+    const statusBadges = (profile: (typeof operationalProfiles)[number]) => (
+      <>
+        {renderAuthoritativeCustomerStatus(profile, true)}
+        <AppStatusBadge {...getCustomerActiveStatus(profile.customer.active)} />
+        {renderAuthoritativeCustomerPriority(profile)}
+      </>
+    );
+    const rows: CustomerRow[] = paginatedProfiles.map(profile => ({
+      id: profile.customerId,
+      name: String(profile.customer.name ?? "Sem nome"),
+      contact: profile.contact,
+      statusBadges: statusBadges(profile),
+      signal: profile.operationalSummary?.riskSignal ?? "Sinal operacional indisponível",
+      nextAction: getAuthoritativeCustomerActionLabel(profile),
+      nextAppointment: profile.nextAppointment ? formatDateTime(profile.nextAppointment.startsAt) : isAppointmentsUnavailable ? "Agenda indisponível" : "Sem agenda futura",
+      lastService: profile.lastService ? formatDateTime(profile.lastService.updatedAt ?? profile.lastService.createdAt) : isServiceOrdersUnavailable ? "O.S. indisponíveis" : "Sem serviço concluído",
+      finance: isChargesUnavailable ? "Consulte o financeiro" : formatCurrency(profile.pendingCents),
+    }));
+    const resultTotal = customersQuery.data?.meta.total ?? 0;
+    const resultLabel = registrationCountsReady
+      ? `${resultTotal.toLocaleString("pt-BR")} ${resultTotal === 1 ? "cliente" : "clientes"} ${hasFilters ? "no resultado filtrado" : "na carteira"}`
+      : "";
+    const portfolioItems = portfolioSummaryQuery.data?.customers ?? [];
+    const portfolioItem = portfolioItems.find(item => item.customerId === activeCustomerId) ?? null;
+    const detailSummary = selectedOperationalSummary ?? portfolioItem;
+    const workspaceCustomer = workspace.customer ?? {};
+    const detailCustomer: Customer = selectedCustomer ?? (Object.keys(workspaceCustomer).length ? workspaceCustomer : { id: activeCustomerId, name: portfolioItem?.customerName ?? "Cliente", active: portfolioItem?.active });
+    const detailName = String(detailCustomer.name ?? portfolioItem?.customerName ?? "Cliente");
+    const pendingChargeId = String(workspaceCharges.find(isChargePending)?.id ?? "") || null;
+    const runDetailAction = () => {
+      if (selectedProfile) return runSelectedRecommendedAction();
+      if (!detailSummary || !activeCustomerId) return;
+      // Customer opened from the portfolio risk list (not on this page): same official action, same handler.
+      runAuthoritativeCustomerAction({ customer: detailCustomer, customerId: activeCustomerId, pendingChargeId, operationalSummary: detailSummary } as unknown as (typeof operationalProfiles)[number]);
+    };
+    const detail: CustomerDetail | null = activeCustomerId ? {
+      id: activeCustomerId,
+      name: detailName,
+      contact: getCustomerContact(detailCustomer),
+      statusBadges: (
+        <>
+          {detailSummary ? <AppOperationalStatusBadge status={detailSummary.operationalStatus} /> : <AppStatusBadge label="Estado indisponível" tone="warning" />}
+          <AppStatusBadge {...getCustomerActiveStatus(detailCustomer.active)} />
+          {detailSummary ? <AppPriorityBadge priority={detailSummary.priority} /> : null}
+        </>
+      ),
+      loading: workspaceQuery.isLoading && !workspaceQuery.data,
+      error: Boolean(workspaceQuery.error),
+      onRetry: () => void workspaceQuery.refetch(),
+      refreshing: isRefreshingWorkspace,
+      decision: {
+        available: Boolean(detailSummary),
+        badges: detailSummary ? (
+          <>
+            <AppOperationalStatusBadge status={detailSummary.operationalStatus} />
+            <AppPriorityBadge priority={detailSummary.priority} />
+          </>
+        ) : <AppStatusBadge label="Decisão operacional indisponível" tone="warning" />,
+        actionLabel: detailSummary?.recommendedActionLabel ?? "Ação recomendada indisponível",
+        reason: detailSummary?.interventionReason ?? detailSummary?.riskSignal ?? "Justificativa operacional indisponível",
+        signal: detailSummary?.riskSignal ?? "Sinal operacional indisponível",
+        risk: detailSummary ? `${presentationLabel(detailSummary.riskState)} · nota ${detailSummary.riskScore}` : "indisponível",
+        evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo operacional oficial não está disponível para este cliente.",
+        canRun: Boolean(detailSummary?.recommendedActionLabel),
+        onRun: runDetailAction,
+      },
+      services: {
+        unavailable: isServiceOrdersUnavailable,
+        openCount: String(workspaceOpenServiceOrders.length),
+        total: String(workspaceServiceOrders.length),
+        lastService: workspaceLastCompletedServiceOrder ? formatDateTime(workspaceLastCompletedServiceOrder.updatedAt ?? workspaceLastCompletedServiceOrder.createdAt) : "Sem serviço concluído",
+        lastServiceTitle: workspaceLastCompletedServiceOrder ? String(workspaceLastCompletedServiceOrder.title ?? "O.S. concluída") : "Nenhuma O.S. concluída",
+        nextAppointment: isAppointmentsUnavailable ? "Agenda indisponível" : formatDateTime(workspaceNextAppointment?.startsAt ?? workspaceNextAppointment?.scheduledAt, "Sem agenda futura"),
+        openOrders: workspaceOpenServiceOrders.slice(0, 5).map((order, index) => ({
+          id: String(order.id ?? `order-${index}`),
+          title: String(order.title ?? "Ordem de serviço"),
+          status: presentationStatusLabel(order.status, "Em andamento"),
+          responsible: getServiceOrderResponsibleName(order, people),
+          delay: formatServiceOrderDelay(order),
+        })),
+        appointments: workspaceAppointments.slice(0, 5).map((item, index) => ({
+          id: String(item.id ?? `appointment-${index}`),
+          when: formatDateTime(item.startsAt ?? item.scheduledAt),
+          status: presentationStatusLabel(item.status, "Agendado"),
+        })),
+      },
+      finance: {
+        unavailable: isChargesUnavailable,
+        totalSpent: isChargesUnavailable || workspaceTotalSpentCents === undefined ? "Financeiro indisponível" : formatCurrency(workspaceTotalSpentCents),
+        pending: isChargesUnavailable ? "Financeiro indisponível" : formatCurrency(workspacePendingCents),
+        overdue: isChargesUnavailable ? "Indisponível" : String(workspaceOverdueCharges.length),
+        lastPayment: isChargesUnavailable ? "Indisponível" : workspaceLastPayment ? formatDateTime(workspaceLastPayment.paidAt ?? workspaceLastPayment.updatedAt) : "Sem pagamento registrado",
+        charges: isChargesUnavailable ? [] : workspacePendingCharges.slice(0, 5).map((charge, index) => ({
+          id: String(charge.id ?? `charge-${index}`),
+          amount: formatCurrency(chargeBalance(charge, knownBalances)),
+          status: presentationStatusLabel(charge.status, "Aguardando ação"),
+          due: formatDateTime(charge.dueDate, "Não informado"),
+        })),
+      },
+      history: {
+        loading: timelineQuery.isLoading,
+        error: Boolean(timelineQuery.error),
+        onRetry: () => void timelineQuery.refetch(),
+        events: customerOfficialTimelineEvents,
+      },
+    } : null;
+    const ops: CustomerOperations = {
+      canEdit: canEditCustomer,
+      onEdit: () => { if (!activeCustomerId) return; setPendingEditCustomerId(activeCustomerId); setEditingCustomerId(activeCustomerId); },
+      canSchedule: canCreateAppointment,
+      onSchedule: () => setCreateAppointmentOpen(true),
+      canCreateOrder: canCreateOrder,
+      onCreateOrder: () => setCreateServiceOrderOpen(true),
+      canCharge: canChargeCustomer,
+      onCharge: () => setChargeOpen(true),
+      canWhatsApp: canVisitMobileRoute(role ?? null, "/whatsapp"),
+      onWhatsApp: () => openCustomerWhatsApp(detailCustomer, pendingChargeId),
+      canReadFinance,
+      onOpenModule: path => { setPremiumDetailOpen(false); navigate(path); },
+    };
+    const openPremiumCustomer = (id: string, fromPortfolio = false) => {
+      setActiveCustomerId(id);
+      setDetailFromPortfolio(fromPortfolio);
+      setPremiumDetailOpen(true);
+    };
+    const riskCustomers = portfolioItems
+      .filter(item => item.operationalStatus === "RISCO" || item.operationalStatus === "CRÍTICO")
+      .map(item => ({
+        id: item.customerId,
+        name: item.customerName,
+        badges: <><AppOperationalStatusBadge status={item.operationalStatus} /><AppPriorityBadge priority={item.priority} /></>,
+        signal: item.riskSignal,
+        action: item.recommendedActionLabel ?? item.riskSignal,
+      }));
+    const walletAnchorId = "customers-wallet";
+
+    return (
+      <AppPageShell className="customers-page nexo-dash min-w-0 gap-3 sm:gap-4" data-customers="premium">
+        <CustomersPremiumHero
+          total={portfolioTotalQuery.isSuccess ? totalOf(portfolioTotalQuery) : null}
+          canCreate={canCreateCustomer}
+          onCreate={trigger => { createTriggerRef.current = trigger; setCreateOpen(true); }}
+        />
+        <PortfolioIndicators
+          indicators={indicators}
+          onOpen={key => {
+            if (key === "risk") return setRiskWindowOpen(true);
+            setSearchTerm(""); setPriorityFilter("all"); setRiskFilter("all");
+            setActiveFilter(key === "active" ? "active" : key === "inactive" ? "inactive" : "all");
+            setCurrentPage(1);
+            document.getElementById(walletAnchorId)?.scrollIntoView({ block: "start", behavior: "smooth" });
+          }}
+        />
+        <div id={walletAnchorId} className="scroll-mt-20">
+          <CustomerWallet
+            rows={rows}
+            search={searchTerm}
+            onSearch={setSearchTerm}
+            activeFilter={activeFilter}
+            onActiveFilter={value => setActiveFilter(value)}
+            priorityFilter={priorityFilter}
+            onPriorityFilter={value => setPriorityFilter(value as OfficialPriorityFilter)}
+            riskFilter={riskFilter}
+            onRiskFilter={value => setRiskFilter(value as OfficialRiskFilter)}
+            onClear={clearFilters}
+            hasFilters={hasFilters}
+            resultLabel={resultLabel}
+            loading={isLoading}
+            error={hasBlockingError ? customersQuery.error?.message ?? "Falha ao carregar clientes." : null}
+            onRetry={() => void customersQuery.refetch()}
+            emptyAll={customers.length === 0 && !hasFilters}
+            canCreate={canCreateCustomer}
+            onOpen={id => openPremiumCustomer(id)}
+            currentPage={currentPage}
+            totalItems={resultTotal}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            notices={unavailableAuxiliaryData.length > 0 ? (
+              <p role="status" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                Leitura operacional parcial: {unavailableAuxiliaryData.map(source => source.label).join(", ")} não puderam ser consultados. Estado operacional e risco seguem o resumo oficial.{" "}
+                <button type="button" className="font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline" onClick={() => void Promise.all(unavailableAuxiliaryData.map(source => source.query.refetch()))}>Tentar novamente</button>
+              </p>
+            ) : null}
+          />
+        </div>
+        <CustomerDetailWindow detail={detail} open={premiumDetailOpen && Boolean(detail)} onClose={() => { setPremiumDetailOpen(false); setDetailFromPortfolio(false); }} ops={ops} />
+        <RiskCustomersWindow
+          open={riskWindowOpen}
+          onClose={() => setRiskWindowOpen(false)}
+          loading={portfolioSummaryQuery.isLoading}
+          error={Boolean(portfolioSummaryQuery.error)}
+          onRetry={() => void portfolioSummaryQuery.refetch()}
+          customers={riskCustomers}
+          onOpenCustomer={id => { setRiskWindowOpen(false); openPremiumCustomer(id, true); }}
+        />
+        {sharedModals}
+      </AppPageShell>
+    );
+  }
+
   return (
     <AppPageShell className="customers-page mobile-module-page min-w-0 gap-3">
       <div ref={pageAnchorRef} className="md:hidden">
@@ -1074,7 +1454,7 @@ export default function CustomersPage() {
       </div>
       <div className="hidden md:block">
       <AppOperationalHeader
-        title="Centro Operacional do Cliente"
+        title={premiumSkin ? "Clientes" : "Centro Operacional do Cliente"}
         description="Consulte a carteira, o risco operacional e a próxima ação de cada cliente."
         density="compact"
         primaryAction={
@@ -1115,6 +1495,21 @@ export default function CustomersPage() {
         }
       />
       </div>
+
+      {premiumSkin ? (
+        <section aria-label="Indicadores da carteira" className="hidden min-w-0 grid-cols-2 gap-3 md:grid xl:grid-cols-4">
+          {portfolioMetrics.map(({ label, value, context, Icon }) => (
+            <article key={label} className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--text-secondary)]">{label}</p>
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--nx-brand-text)]"><Icon className="size-4" /></span>
+              </div>
+              <p className="mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums text-[var(--text-primary)]">{value}</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">{context}</p>
+            </article>
+          ))}
+        </section>
+      ) : null}
 
       {unavailableAuxiliaryData.length > 0 ? (
         <AppAlert
@@ -1245,6 +1640,9 @@ export default function CustomersPage() {
             </div>
           </ResponsiveDetails>
         </div>
+        {premiumSkin && (searchTerm || activeFilter !== "all" || priorityFilter !== "all" || riskFilter !== "all") ? (
+          <Button variant="ghost" size="sm" className="min-h-9 shrink-0" onClick={() => { setSearchTerm(""); setActiveFilter("all"); setPriorityFilter("all"); setRiskFilter("all"); setCurrentPage(1); }}>Limpar filtros</Button>
+        ) : null}
       </AppFiltersBar>
 
       <div
@@ -1256,13 +1654,16 @@ export default function CustomersPage() {
         <AppSectionBlock
           title="Carteira operacional"
           subtitle={
-            selectedProfile && !isMobile
+            premiumSkin && !isMobile
+              ? "Encontre um cliente e abra seu contexto operacional sem perder filtros e paginação."
+              : selectedProfile && !isMobile
               ? "Outros clientes da carteira: apoio para trocar contexto sem perder filtros e paginação."
               : "Lista priorizada por contexto, pendência e próxima ação possível."
           }
           className={cn(
             "min-w-0 2xl:col-span-12 mobile-flat-section",
-            mobileDetailsOpen ? "hidden md:block" : "order-1 md:order-2"
+            mobileDetailsOpen ? "hidden md:block" : "order-1 md:order-2",
+            premiumSkin && "md:order-1"
           )}
           compact
         >
@@ -1407,9 +1808,17 @@ export default function CustomersPage() {
                           >
                         <td>
                           <div className="min-w-0 break-words space-y-1">
-                            <p className="break-words font-semibold text-[var(--text-primary)]">
-                              {String(profile.customer.name ?? "Sem nome")}
-                            </p>
+                            {premiumSkin ? (
+                              <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-md text-left font-semibold text-[var(--text-primary)] hover:text-[var(--nx-brand-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus)]" onClick={() => openDesktopCustomer(profile.customerId)}>
+                                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--nx-brand-text)]">{String(profile.customer.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR") || "?"}</span>
+                                <span className="min-w-0 flex-1 break-words">{String(profile.customer.name ?? "Sem nome")}</span>
+                                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                              </button>
+                            ) : (
+                              <p className="break-words font-semibold text-[var(--text-primary)]">
+                                {String(profile.customer.name ?? "Sem nome")}
+                              </p>
+                            )}
                             <p className="max-w-[280px] truncate text-xs text-[var(--text-secondary)]">
                               {profile.contact}
                             </p>
@@ -1500,7 +1909,7 @@ export default function CustomersPage() {
                               />
                             ) : profile.pendingCents === 0 ? (
                               <AppStatusBadge
-                                label="Sem pendência retornada"
+                                label="Sem pendência"
                                 tone="neutral"
                               />
                             ) : (
@@ -1546,10 +1955,12 @@ export default function CustomersPage() {
           className={cn(
             "min-w-0 md:order-1",
             mobileDetailsOpen ? "order-1" : "hidden md:block",
-            selectedProfile ? "2xl:col-span-12" : "2xl:col-span-4",
+            selectedProfile || premiumSkin ? "2xl:col-span-12" : "2xl:col-span-4",
+            premiumSkin && "md:order-2",
             "mobile-flat-section customer-workspace [&>div:first-child]:hidden md:[&>div:first-child]:flex"
           )}
         >
+          {premiumSkin ? <div ref={desktopWorkspaceAnchorRef} tabIndex={-1} role="group" aria-label="Detalhes operacionais do cliente" className="hidden scroll-mt-24 md:block" /> : null}
           {!activeCustomerId || !selectedCustomer || !selectedProfile ? (
             <AppPageEmptyState
               title="Selecione um cliente"
@@ -1608,13 +2019,13 @@ export default function CustomersPage() {
                   <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Análise operacional</summary>
                   <div className="space-y-2 pt-2 text-sm text-[var(--text-secondary)]">
                     <p>{selectedInterventionReason}</p>
-                    <p>Risco: {selectedOperationalSummary ? `${selectedOperationalSummary.riskState} · score ${selectedOperationalSummary.riskScore}` : "Indisponível"}</p>
+                    <p>Risco: {selectedOperationalSummary ? `${presentationLabel(selectedOperationalSummary.riskState)} · nota ${selectedOperationalSummary.riskScore}` : "Indisponível"}</p>
                     <p>Avaliação: {formatMobileDate(selectedOperationalSummary?.evaluatedAt, "Indisponível")}</p>
                   </div>
                 </details>
               </div>
               <div className="hidden md:block">
-              <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
+              <article className={cn("rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3", premiumSkin && "space-y-2 md:p-5")}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="nexo-overline">Resumo executivo</p>
@@ -1657,7 +2068,7 @@ export default function CustomersPage() {
                             workspaceLastCompletedServiceOrder.title ??
                               "O.S. concluída"
                           )
-                        : "Nenhuma O.S. concluída retornada"
+                        : "Nenhuma O.S. concluída"
                     }
                     ctaLabel="Ver O.S."
                     onClick={() =>
@@ -1858,7 +2269,7 @@ export default function CustomersPage() {
                         <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
                           Risco:{" "}
                           {selectedOperationalSummary
-                            ? `${selectedOperationalSummary.riskState} · score ${selectedOperationalSummary.riskScore}`
+                            ? `${presentationLabel(selectedOperationalSummary.riskState)} · nota ${selectedOperationalSummary.riskScore}`
                             : "indisponível"}
                         </p>
                       </div>
@@ -1952,7 +2363,7 @@ export default function CustomersPage() {
                 ) : customerOfficialTimelineEvents.length === 0 ? (
                   <AppPageEmptyState
                     title="Timeline sem eventos"
-                    description="Nenhuma evidência histórica foi retornada para este cliente."
+                    description="Nenhum acontecimento registrado para este cliente."
                   />
                 ) : (
                   <NexoEvidenceTimeline
@@ -1972,82 +2383,7 @@ export default function CustomersPage() {
         </AppContextWorkspace>) : null}
       </div>
 
-      <CreateCustomerModal
-        open={createOpen && canCreateCustomer}
-        onOpenChange={setCreateOpen}
-        returnFocusRef={createTriggerRef}
-        returnFocusFallback='[data-create-focus="customer"]'
-        onCreated={async created => {
-          setCreateOpen(false);
-          await customersQuery.refetch();
-          await appointmentsQuery.refetch();
-          await serviceOrdersQuery.refetch();
-          if (canReadFinance) await chargesQuery.refetch();
-          if (created?.id) {
-            setActiveCustomerId(created.id);
-            setMobileDetailsOpen(true);
-            await refreshCustomerWorkspace(String(created.id));
-          }
-        }}
-      />
-
-      <EditCustomerModal
-        open={Boolean(editingCustomerId) && canEditCustomer}
-        customerId={editingCustomerId}
-        onClose={() => {
-          setEditingCustomerId(null);
-          setPendingEditCustomerId(null);
-        }}
-        onSaved={async saved => {
-          setEditingCustomerId(null);
-          setPendingEditCustomerId(null);
-          await customersQuery.refetch();
-          if (saved?.id) setActiveCustomerId(String(saved.id));
-        }}
-      />
-      <CreateAppointmentModal
-        isOpen={createAppointmentOpen && canCreateAppointment}
-        onClose={() => setCreateAppointmentOpen(false)}
-        onSuccess={async () => {
-          setCreateAppointmentOpen(false);
-          if (!activeCustomerId) return;
-          await propagateCustomerOperationalChange(
-            activeCustomerId,
-            "CUSTOMER_APPOINTMENT_CREATED",
-            {
-              includeTimeline: true,
-            }
-          );
-          toast.success("Agendamento criado.");
-        }}
-        customers={customers.map(customer => ({
-          id: String(customer.id ?? ""),
-          name: String(customer.name ?? "Cliente"),
-        }))}
-        initialCustomerId={activeCustomerId}
-      />
-      <CreateServiceOrderModal
-        isOpen={createServiceOrderOpen && canCreateOrder}
-        onClose={() => setCreateServiceOrderOpen(false)}
-        onSuccess={async () => {
-          setCreateServiceOrderOpen(false);
-          if (!activeCustomerId) return;
-          await propagateCustomerOperationalChange(
-            activeCustomerId,
-            "CUSTOMER_SERVICE_ORDER_CREATED",
-            {
-              includeTimeline: true,
-            }
-          );
-          toast.success("O.S. criada.");
-        }}
-        customers={customers.map(customer => ({
-          id: String(customer.id ?? ""),
-          name: String(customer.name ?? "Cliente"),
-        }))}
-        people={people}
-        initialCustomerId={activeCustomerId}
-      />
+      {sharedModals}
     </AppPageShell>
   );
 }

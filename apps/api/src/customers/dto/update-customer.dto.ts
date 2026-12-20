@@ -22,6 +22,16 @@ export class UpdateCustomerDto {
   notes?: string | null
 
   @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  cpfCnpj?: string | null
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  address?: string | null
+
+  @IsOptional()
   @IsBoolean()
   active?: boolean
 

@@ -1,8 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Optional } from '@nestjs/common'
+import { ClsService } from 'nestjs-cls'
+import { assertPlatformCrossTenantRead } from '../../prisma/tenant-scope'
 import { PlanName, Prisma, SubscriptionStatus } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
 import { TenantOperationsService } from '../tenant-ops/tenant-ops.service'
 import { CommercialDecision, subscriptionAccess } from './subscription-access'
+import { listDefaultPlanDefinitions } from './default-plan-definitions'
 export type { CommercialDecision } from './subscription-access'
 
 export type CommercialMeterKey =
@@ -31,82 +34,78 @@ export function isCommercialBlocked(
 
 @Injectable()
 export class CommercialPolicyService {
-  private readonly defaultPolicies: Record<PlanName, PlanPolicy> = {
-    FREE: {
-      displayName: 'Free',
-      limits: {
-        automation_executions: 200,
-        message_sends: 300,
-        finance_critical_actions: 100,
-        configurable_automations: 3,
+  /** Fallback derivado da definição oficial dos planos (sem segunda cópia de limites ou nomes). */
+  private readonly defaultPolicies = Object.fromEntries(
+    listDefaultPlanDefinitions().map((definition) => [
+      definition.name,
+      {
+        displayName: definition.displayName,
+        limits: definition.limitsJson as unknown as Record<CommercialMeterKey, number>,
+        features: definition.featuresJson as unknown as Record<CommercialFeatureKey, boolean>,
       },
-      features: {
-        advanced_automation: false,
-        premium_integrations: false,
-        high_limits: false,
-        priority_support: false,
-      },
-    },
-    STARTER: {
-      displayName: 'Basic',
-      limits: {
-        automation_executions: 2_500,
-        message_sends: 2_000,
-        finance_critical_actions: 800,
-        configurable_automations: 20,
-      },
-      features: {
-        advanced_automation: false,
-        premium_integrations: false,
-        high_limits: false,
-        priority_support: false,
-      },
-    },
-    PRO: {
-      displayName: 'Pro',
-      limits: {
-        automation_executions: 15_000,
-        message_sends: 8_000,
-        finance_critical_actions: 4_000,
-        configurable_automations: 100,
-      },
-      features: {
-        advanced_automation: true,
-        premium_integrations: true,
-        high_limits: true,
-        priority_support: false,
-      },
-    },
-    BUSINESS: {
-      displayName: 'Enterprise',
-      limits: {
-        automation_executions: 100_000,
-        message_sends: 50_000,
-        finance_critical_actions: 20_000,
-        configurable_automations: 1_000,
-      },
-      features: {
-        advanced_automation: true,
-        premium_integrations: true,
-        high_limits: true,
-        priority_support: true,
-      },
-    },
-  }
+    ]),
+  ) as Record<PlanName, PlanPolicy>
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantOps: TenantOperationsService,
+    @Optional() private readonly cls?: ClsService,
   ) {}
 
-  async getContext(orgId: string, database: Prisma.TransactionClient = this.prisma) {
+  /**
+   * `readOnly` (MOD-03a): sem assinatura, usa em memória o mesmo FREE que seria criado,
+   * sem gravar nada. O comportamento padrão (criar a assinatura FREE) não muda.
+   */
+  async getContext(orgId: string, database: Prisma.TransactionClient = this.prisma, options: { readOnly?: boolean } = {}) {
     const subscription =
       (await database.subscription.findUnique({
         where: { orgId },
         include: { plan: true },
       })) ??
-      (await this.ensureDefaultSubscription(orgId, database))
+      (options.readOnly
+        ? await this.virtualDefaultSubscription(orgId, database)
+        : await this.ensureDefaultSubscription(orgId, database))
 
+    const overrides = await database.tenantFeatureOverride.findMany({
+      where: { orgId },
+    })
+
+    return this.buildContext(subscription, overrides)
+  }
+
+  /**
+   * Contextos de várias organizações com número fixo de consultas (assinaturas, overrides e,
+   * se faltar assinatura, o plano FREE uma vez). Sempre somente leitura: organização sem
+   * assinatura recebe o FREE em memória, como `getContext(..., { readOnly: true })`.
+   */
+  async getContextsReadOnly(orgIds: readonly string[], database: Prisma.TransactionClient = this.prisma) {
+    const contexts = new Map<string, ReturnType<CommercialPolicyService['buildContext']>>()
+    if (!orgIds.length) return contexts
+    const ids = [...new Set(orgIds)]
+    const [subscriptions, overrides] = await Promise.all([
+      database.subscription.findMany({ where: { orgId: { in: ids } }, include: { plan: true } }),
+      database.tenantFeatureOverride.findMany({ where: { orgId: { in: ids } } }),
+    ])
+    const subscriptionByOrg = new Map(subscriptions.map((subscription) => [subscription.orgId, subscription]))
+    const overridesByOrg = new Map<string, typeof overrides>()
+    for (const override of overrides) {
+      const list = overridesByOrg.get(override.orgId) ?? []
+      list.push(override)
+      overridesByOrg.set(override.orgId, list)
+    }
+    const missing = ids.filter((orgId) => !subscriptionByOrg.has(orgId))
+    const freePlan = missing.length ? await this.findFreePlan(database) : null
+    for (const orgId of ids) {
+      const subscription = subscriptionByOrg.get(orgId) ?? this.virtualSubscription(orgId, freePlan!)
+      contexts.set(orgId, this.buildContext(subscription, overridesByOrg.get(orgId) ?? []))
+    }
+    return contexts
+  }
+
+  private buildContext(
+    subscription: Prisma.SubscriptionGetPayload<{ include: { plan: true } }>,
+    overrides: Prisma.TenantFeatureOverrideGetPayload<object>[],
+  ) {
     const planName = subscription.plan.name
     const defaultPolicy = this.defaultPolicies[planName]
 
@@ -119,10 +118,6 @@ export class CommercialPolicyService {
       subscription.plan.featuresJson,
       defaultPolicy.features,
     )
-
-    const overrides = await database.tenantFeatureOverride.findMany({
-      where: { orgId },
-    })
 
     const effectiveFeatures = { ...planFeatures }
     for (const item of overrides) {
@@ -185,52 +180,55 @@ export class CommercialPolicyService {
     return { allowed: true, limit, used }
   }
 
+  /**
+   * Visão comercial de todas as organizações (plataforma). Somente leitura: organização sem
+   * assinatura aparece com o FREE em memória, **nada é criado**. Em HTTP, exige o contexto
+   * autorizado da plataforma (`@PlatformCrossTenantRead()`); sem ele, o Prisma prenderia as
+   * consultas à organização do operador. Número fixo de consultas, qualquer que seja o total.
+   */
   async getAdminTenantCommercialOverview() {
+    assertPlatformCrossTenantRead(this.cls)
     const tenants = await this.prisma.organization.findMany({
-      include: {
-        subscription: {
-          include: { plan: true },
-        },
-      },
+      select: { id: true, name: true, slug: true },
       orderBy: { createdAt: 'asc' },
     })
+    const orgIds = tenants.map((tenant) => tenant.id)
+    const [contexts, usageByOrg] = await Promise.all([
+      this.getContextsReadOnly(orgIds),
+      this.readUsageBatch(this.prisma, orgIds),
+    ])
+    const meterAvailability = { configurable_automations: Boolean((this.prisma as any).automationRule?.count) }
+    const usagePeriod = commercialUsagePeriod()
 
-    const items = await Promise.all(
-      tenants.map(async (tenant) => {
-        const context = await this.getContext(tenant.id)
-        const usage = {
-          automation_executions: await this.readUsage(this.prisma, tenant.id, 'automation_executions'),
-          message_sends: await this.readUsage(this.prisma, tenant.id, 'message_sends'),
-          finance_critical_actions: await this.readUsage(this.prisma, tenant.id, 'finance_critical_actions'),
-          configurable_automations: await this.readUsage(this.prisma, tenant.id, 'configurable_automations'),
-        }
+    const items = tenants.map((tenant) => {
+      const context = contexts.get(tenant.id)!
+      const usage = usageByOrg.get(tenant.id)!
 
-        const nearLimit = Object.entries(context.limits).some(([key, value]) => {
-          const current = usage[key as CommercialMeterKey] ?? 0
-          return Number(value) > 0 && current / Number(value) >= 0.8
-        })
+      const nearLimit = Object.entries(context.limits).some(([key, value]) => {
+        const current = usage[key as CommercialMeterKey] ?? 0
+        return Number(value) > 0 && current / Number(value) >= 0.8
+      })
 
-        const commerciallyBlocked = !subscriptionAccess(context.subscription).allowed
+      const commerciallyBlocked = !subscriptionAccess(context.subscription).allowed
 
-        return {
-          tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-          subscription: {
-            status: context.subscription.status,
-            currentPeriodStart: context.subscription.currentPeriodStart,
-            currentPeriodEnd: context.subscription.currentPeriodEnd,
-            plan: context.planDisplayName,
-            planCode: context.planName,
-          },
-          limits: context.limits,
-          usage,
-          features: context.features,
-          nearLimit,
-          commerciallyBlocked,
-          usagePeriod: commercialUsagePeriod(),
-          meterAvailability: { configurable_automations: Boolean((this.prisma as any).automationRule?.count) },
-        }
-      }),
-    )
+      return {
+        tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+        subscription: {
+          status: context.subscription.status,
+          currentPeriodStart: context.subscription.currentPeriodStart,
+          currentPeriodEnd: context.subscription.currentPeriodEnd,
+          plan: context.planDisplayName,
+          planCode: context.planName,
+        },
+        limits: context.limits,
+        usage,
+        features: context.features,
+        nearLimit,
+        commerciallyBlocked,
+        usagePeriod,
+        meterAvailability,
+      }
+    })
 
     return {
       tenantCount: items.length,
@@ -238,6 +236,41 @@ export class CommercialPolicyService {
       blockedTenants: items.filter((item) => item.commerciallyBlocked).length,
       tenants: items,
     }
+  }
+
+  /**
+   * Mesmo consumo de `readUsage`, para várias organizações de uma vez (uma consulta por fonte,
+   * agrupada por organização). Organizações sem registros ficam com zero.
+   */
+  private async readUsageBatch(database: Prisma.TransactionClient, orgIds: readonly string[]): Promise<Map<string, Record<CommercialMeterKey, number>>> {
+    const usage = new Map<string, Record<CommercialMeterKey, number>>(
+      orgIds.map((orgId) => [orgId, { automation_executions: 0, message_sends: 0, finance_critical_actions: 0, configurable_automations: 0 }]),
+    )
+    if (!orgIds.length) return usage
+    const period = commercialUsagePeriod(), createdAt = { gte: period.start, lt: period.end }
+    const orgId = { in: [...orgIds] }
+    const add = (meter: CommercialMeterKey, rows: Array<{ orgId: string; _count: { _all: number } }>) => {
+      for (const row of rows) {
+        const current = usage.get(row.orgId)
+        if (current) current[meter] += row._count._all
+      }
+    }
+    const db = database as any
+    const [messages, charges, payments, executionEvents, automationExecutions, automationRules] = await Promise.all([
+      db.whatsAppMessage.groupBy({ by: ['orgId'], where: { orgId, direction: 'OUTBOUND', createdAt }, _count: { _all: true } }),
+      db.charge.groupBy({ by: ['orgId'], where: { orgId, createdAt }, _count: { _all: true } }),
+      db.payment.groupBy({ by: ['orgId'], where: { orgId, createdAt, OR: [{ externalRef: null }, { NOT: { externalRef: { startsWith: 'stripe:' } } }] }, _count: { _all: true } }),
+      db.timelineEvent.groupBy({ by: ['orgId'], where: { orgId, action: 'EXECUTION_EVENT', createdAt, metadata: { path: ['eventType'], equals: 'EXECUTION_STARTED' } }, _count: { _all: true } }),
+      db.automationExecution?.groupBy ? db.automationExecution.groupBy({ by: ['orgId'], where: { orgId, createdAt }, _count: { _all: true } }) : [],
+      db.automationRule?.groupBy ? db.automationRule.groupBy({ by: ['orgId'], where: { orgId }, _count: { _all: true } }) : [],
+    ])
+    add('message_sends', messages)
+    add('finance_critical_actions', charges)
+    add('finance_critical_actions', payments)
+    add('automation_executions', executionEvents)
+    add('automation_executions', automationExecutions)
+    add('configurable_automations', automationRules)
+    return usage
   }
 
   async upsertFeatureOverride(
@@ -333,6 +366,41 @@ export class CommercialPolicyService {
     }
 
     return output as Record<T, boolean>
+  }
+
+  private async findFreePlan(database: Prisma.TransactionClient) {
+    const freePlan = await database.plan.findUnique({ where: { name: PlanName.FREE } })
+    if (!freePlan) {
+      throw new Error('Plano FREE não encontrado. Inicialização de planos é obrigatória.')
+    }
+    return freePlan
+  }
+
+  private async virtualDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {
+    return this.virtualSubscription(orgId, await this.findFreePlan(database))
+  }
+
+  private virtualSubscription(orgId: string, freePlan: Prisma.PlanGetPayload<object>) {
+    const now = new Date()
+    const periodEnd = new Date(now)
+    periodEnd.setMonth(periodEnd.getMonth() + 1)
+    // Mesmo formato de `Subscription & { plan }`; `id` vazio sinaliza que não existe no banco.
+    const virtual: Prisma.SubscriptionGetPayload<{ include: { plan: true } }> = {
+      id: '',
+      orgId,
+      planId: freePlan.id,
+      status: SubscriptionStatus.ACTIVE,
+      billingProvider: null,
+      billingCustomerRef: null,
+      billingExternalRef: null,
+      billingProviderEventAt: null,
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+      canceledAt: null,
+      createdAt: now,
+      plan: freePlan,
+    }
+    return virtual
   }
 
   private async ensureDefaultSubscription(orgId: string, database: Prisma.TransactionClient) {

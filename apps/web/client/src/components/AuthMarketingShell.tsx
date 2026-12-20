@@ -36,7 +36,7 @@ export function AuthMarketingShell({
   const [, navigate] = useLocation();
 
   return (
-    <div className="nexo-auth landing-root auth-marketing-shell min-h-screen text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark]">
+    <div className="nexo-auth landing-root auth-marketing-shell min-h-screen text-slate-900 dark:text-zinc-100 dark:[color-scheme:dark] dark:[--field-bg:#27272a]">
       <main className="container py-4 sm:py-8 lg:py-10">
         <div className="grid lg:min-h-[calc(100svh-5rem)] overflow-hidden rounded-[2rem] border border-[var(--border-subtle)] dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/80 shadow-[0_25px_60px_rgba(15,23,42,0.08)] backdrop-blur-sm lg:grid-cols-[1.05fr_0.95fr]">
           <section className="relative hidden border-r border-[var(--border-subtle)] dark:border-zinc-700 bg-white/70 dark:bg-zinc-900/70 lg:block">
@@ -68,7 +68,7 @@ export function AuthMarketingShell({
                 </div>
               </div>
 
-              <PublicCard className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_14px_30px_rgba(15,23,42,0.06)]">
+              <PublicCard className="mt-8 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-[0_14px_30px_rgba(15,23,42,0.06)]">
                 <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{bottomPanelTitle}</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   {bottomPanelSteps.map((step) => (
@@ -85,6 +85,9 @@ export function AuthMarketingShell({
 
           <section className="flex min-w-0 items-center justify-center px-4 py-6 sm:p-8 lg:p-10">
             <div className="w-full max-w-md">
+              <div className="mb-3 lg:hidden">
+                <BrandSignature subtitle="Gestão da sua operação" className="[&>div:nth-child(2)>p:first-child]:text-slate-900 dark:[&>div:nth-child(2)>p:first-child]:text-zinc-100" />
+              </div>
               <button
                 type="button"
                 onClick={() => navigate(backTo)}
@@ -105,12 +108,12 @@ export function AuthMarketingShell({
               </AuthCard>
 
               <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-zinc-400">
-                <Link href="/" className="hover:text-slate-800 dark:hover:text-zinc-100">Home</Link>
-                <Link href="/produto" className="hover:text-slate-800 dark:hover:text-zinc-100">Produto</Link>
-                <Link href="/precos" className="hover:text-slate-800 dark:hover:text-zinc-100">Preços</Link>
-                <Link href="/contato" className="hover:text-slate-800 dark:hover:text-zinc-100">Contato</Link>
-                <Link href="/privacidade" className="hover:text-slate-800 dark:hover:text-zinc-100">Privacidade</Link>
-                <Link href="/termos" className="hover:text-slate-800 dark:hover:text-zinc-100">Termos</Link>
+                <Link href="/" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Início</Link>
+                <Link href="/produto" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Produto</Link>
+                <Link href="/precos" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Preços</Link>
+                <Link href="/contato" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Contato</Link>
+                <Link href="/privacidade" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Privacidade</Link>
+                <Link href="/termos" className="inline-flex min-h-8 items-center hover:text-slate-800 dark:hover:text-zinc-100">Termos</Link>
               </div>
             </div>
           </section>

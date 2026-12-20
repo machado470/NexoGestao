@@ -12,6 +12,8 @@ const snapshot = {
     phone: "5511999999999",
     email: "old@example.com",
     notes: "Nota",
+    cpfCnpj: "12345678901",
+    address: "Rua de teste, 10",
     active: true,
   },
 };
@@ -81,6 +83,18 @@ describe("customer edit session", () => {
     expect(
       reduce(closed, { type: "received", ...snapshot, version: "new" }).version
     ).toBe("new");
+  });
+  it("tracks edits and explicit clearing of document and address", () => {
+    const edited = reduce(loaded(), { type: "edit", values: { cpfCnpj: "", address: "Novo endereço" } });
+    expect(isCustomerEditDirty(edited)).toBe(true);
+    const received = reduce(edited, { type: "received", ...snapshot, version: "remote" });
+    expect(received.values.cpfCnpj).toBe("");
+    expect(received.values.address).toBe("Novo endereço");
+    expect(received.version).toBe(snapshot.version);
+    const reloaded = reduce(received, { type: "reload", ...snapshot });
+    expect(reloaded.values.cpfCnpj).toBe(snapshot.values.cpfCnpj);
+    expect(reloaded.values.address).toBe(snapshot.values.address);
+    expect(isCustomerEditDirty(reloaded)).toBe(false);
   });
   it("does not mark surrounding whitespace as a change", () => {
     expect(

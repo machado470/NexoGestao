@@ -8,6 +8,8 @@ datasource db {
 }
 
 model Organization {
+  treasuryAccounts                 TreasuryAccount[]
+  treasuryPayables                 TreasuryPayable[]
   appointmentSeries                AppointmentSeries[]
   stockReservations                StockReservation[]
   salesOrders                      SalesOrder[]
@@ -192,6 +194,7 @@ model Person {
   dailyServiceOrderCapacity Int?                          @default(5)
   dailyAppointmentCapacity  Int?                          @default(5)
   workloadNotes             String?
+  weeklyWorkSchedule        Json?
   assessments               Assessment[]
   assignments               Assignment[]
   auditEvents               AuditEvent[]
@@ -915,6 +918,9 @@ model Expense {
   User User?        @relation(fields: [createdByUserId], references: [id])
   org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
+  treasuryLink TreasuryExpenseLink?
+
+  @@unique([id, orgId], map: "Expense_treasury_scope_key")
   @@unique([orgId, entryKey])
   @@index([orgId, occurredAt])
   @@index([orgId, recurrence, isActive])
@@ -1184,6 +1190,7 @@ model Plan {
   featuresJson  Json?
   createdAt     DateTime       @default(now())
   subscriptions Subscription[]
+  commercialSnapshots SubscriptionCommercialSnapshot[]
 }
 
 model Subscription {
@@ -1203,6 +1210,111 @@ model Subscription {
   org    Organization   @relation(fields: [orgId], references: [id])
   plan   Plan           @relation(fields: [planId], references: [id])
   events BillingEvent[]
+  commercialSnapshots SubscriptionCommercialSnapshot[]
+}
+
+/// Nexo Modular (MOD-02b): estados de publicação de uma versão do catálogo comercial.
+enum CommercialCatalogStatus {
+  DRAFT
+  PROPOSAL
+  PUBLISHED
+  RETIRED
+}
+
+enum CommercialItemKind {
+  PLAN
+  CORE
+  MODULE
+  ADDON
+}
+
+enum CommercialPriceSource {
+  CATALOG_VERSION
+  PLAN_BASELINE
+  PLAN_UPDATE
+}
+
+/// Versão do catálogo comercial. Conteúdo (definitionJson/contentHash) imutável fora de DRAFT;
+/// transições de estado, vigência e exclusão controladas por trigger. No máximo uma versão
+/// PUBLISHED sem fim de vigência (índice parcial na migração).
+model CommercialCatalogVersion {
+  id             String                           @id @default(dbgenerated("gen_random_uuid()"))
+  version        String                           @unique
+  status         CommercialCatalogStatus          @default(DRAFT)
+  definitionJson Json
+  contentHash    String
+  effectiveFrom  DateTime?                        @db.Timestamptz(6)
+  effectiveUntil DateTime?                        @db.Timestamptz(6)
+  publishedAt    DateTime?                        @db.Timestamptz(6)
+  retiredAt      DateTime?                        @db.Timestamptz(6)
+  notes          String?
+  createdAt      DateTime                         @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime                         @default(now()) @updatedAt @db.Timestamptz(6)
+  priceRevisions CommercialPriceRevision[]
+  discounts      CommercialDiscount[]
+  snapshots      SubscriptionCommercialSnapshot[]
+
+  @@index([status, effectiveFrom])
+}
+
+/// Histórico de preços: somente inserção. Itens de versão entram enquanto a versão é DRAFT;
+/// mudanças em Plan.priceCents geram PLAN_UPDATE automaticamente (trigger).
+model CommercialPriceRevision {
+  id                  String                    @id @default(dbgenerated("gen_random_uuid()"))
+  catalogVersionId    String?
+  itemKind            CommercialItemKind
+  itemKey             String
+  amountCents         Int?
+  previousAmountCents Int?
+  currency            String                    @default("BRL")
+  source              CommercialPriceSource
+  recordedAt          DateTime                  @default(now()) @db.Timestamptz(6)
+  catalogVersion      CommercialCatalogVersion? @relation(fields: [catalogVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogVersionId, itemKind, itemKey])
+  @@index([itemKind, itemKey, recordedAt])
+}
+
+/// Descontos de uma versão do catálogo; somente inserção enquanto a versão é DRAFT.
+model CommercialDiscount {
+  id               String                   @id @default(dbgenerated("gen_random_uuid()"))
+  catalogVersionId String
+  code             String
+  name             String
+  percentOffBps    Int
+  appliesTo        String[]
+  validFrom        DateTime?                @db.Timestamptz(6)
+  validUntil       DateTime?                @db.Timestamptz(6)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+  catalogVersion   CommercialCatalogVersion @relation(fields: [catalogVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogVersionId, code])
+}
+
+/// Condições comerciais vigentes quando a assinatura foi criada ou mudou de plano. Gravado pelo
+/// banco (trigger em Subscription) e imutável: preserva preço, limites e direitos contratados.
+model SubscriptionCommercialSnapshot {
+  id                String                    @id @default(dbgenerated("gen_random_uuid()"))
+  subscriptionId    String
+  orgId             String
+  planId            String
+  planName          PlanName
+  planDisplayName   String
+  priceCents        Int
+  currency          String                    @default("BRL")
+  limitsJson        Json?
+  featuresJson      Json?
+  catalogVersionId  String?
+  entitlementPolicy String
+  migrationKey      String
+  reason            String
+  capturedAt        DateTime                  @default(now()) @db.Timestamptz(6)
+  subscription      Subscription              @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan              Plan                      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  catalogVersion    CommercialCatalogVersion? @relation(fields: [catalogVersionId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId, capturedAt])
+  @@index([orgId, capturedAt])
 }
 
 model TenantFeatureOverride {
@@ -2574,6 +2686,9 @@ model FinancialReceiptEntry {
   org           Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   settlements   ReceiptSettlement[]
 
+  treasuryCredit TreasuryReceiptCredit?
+
+  @@unique([id, orgId, currency], map: "FinancialReceiptEntry_treasury_scope_key")
   @@unique([orgId, sourceType, sourceId])
   @@unique([id, orgId])
   @@index([orgId, occurredAt])
@@ -2679,6 +2794,9 @@ model ReceiptSettlement {
   org            Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   entry          FinancialReceiptEntry   @relation(fields: [entryId, orgId], references: [id, orgId], onDelete: Cascade, onUpdate: NoAction)
 
+  treasuryCredit TreasuryReceiptCredit?
+
+  @@unique([id, orgId, entryId], map: "ReceiptSettlement_treasury_scope_key")
   @@unique([orgId, entryKey])
   @@index([orgId, settledAt])
   @@index([orgId, entryId])
@@ -2693,4 +2811,169 @@ model FinancialLedgerSetting {
   switchedByUserId       String
   reconciliationSnapshot Json?
   org                    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// V9 treasury foundation. Explicit opening balance; never inferred from receipts or PDV.
+model TreasuryAccount {
+  id                  String             @id @default(uuid())
+  orgId               String
+  name                String
+  currency            String
+  openingBalanceCents Int
+  entryKey            String
+  requestHash         String
+  actorUserId         String
+  createdAt           DateTime           @default(now())
+  org                 Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  outgoing            TreasuryMovement[] @relation("TreasuryOutgoing")
+  incoming            TreasuryMovement[] @relation("TreasuryIncoming")
+
+  receiptCredits TreasuryReceiptCredit[]
+
+  @@unique([id, orgId, currency], map: "TreasuryAccount_scope_key")
+  @@unique([orgId, entryKey], map: "TreasuryAccount_entry_key")
+  @@index([orgId, currency])
+}
+
+/// Each row is one explicitly dated installment. No expense recognition is implied.
+model TreasuryPayable {
+  id                String             @id @default(uuid())
+  orgId             String
+  currency          String
+  title             String
+  amountCents       Int
+  dueDate           DateTime           @db.Date
+  batchKey          String
+  requestHash       String
+  installmentNumber Int
+  installmentCount  Int
+  actorUserId       String
+  createdAt         DateTime           @default(now())
+  org               Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  payments          TreasuryMovement[] @relation("TreasuryPayablePayments")
+
+  expenseLink TreasuryExpenseLink?
+
+  @@unique([id, orgId, currency], map: "TreasuryPayable_scope_key")
+  @@unique([orgId, batchKey, installmentNumber], map: "TreasuryPayable_batch_key")
+  @@index([orgId, currency, dueDate])
+}
+
+enum TreasuryMovementKind {
+  TRANSFER
+  PAYABLE_PAYMENT
+}
+
+/// A transfer is one movement, not two independently mutable legs. No API writes are enabled in this lot.
+model TreasuryMovement {
+  id            String               @id @default(uuid())
+  orgId         String
+  currency      String
+  kind          TreasuryMovementKind
+  amountCents   Int
+  fromAccountId String
+  toAccountId   String?
+  payableId     String?
+  entryKey      String
+  requestHash   String
+  actorUserId   String
+  reference     String
+  createdAt     DateTime             @default(now())
+  fromAccount   TreasuryAccount      @relation("TreasuryOutgoing", fields: [fromAccountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_from_fkey")
+  toAccount     TreasuryAccount?     @relation("TreasuryIncoming", fields: [toAccountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_to_fkey")
+  payable       TreasuryPayable?     @relation("TreasuryPayablePayments", fields: [payableId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryMovement_payable_fkey")
+
+  reversal      TreasuryReversal?
+
+  @@unique([id, orgId, currency], map: "TreasuryMovement_scope_key")
+  @@unique([orgId, entryKey], map: "TreasuryMovement_entry_key")
+  @@index([orgId, fromAccountId, createdAt])
+  @@index([orgId, toAccountId, createdAt])
+  @@index([orgId, payableId])
+}
+
+/// Full compensating event; original movement is never rewritten.
+/// The original amount and accounts are authoritative, not supplied a second time.
+model TreasuryReversal {
+  id           String           @id @default(uuid())
+  orgId        String
+  currency     String
+  movementId   String
+  entryKey     String
+  requestHash  String
+  actorUserId  String
+  reason       String
+  reference    String
+  createdAt    DateTime         @default(now())
+  movement     TreasuryMovement @relation(fields: [movementId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReversal_movement_fkey")
+
+  @@unique([movementId, orgId, currency], map: "TreasuryReversal_movement_key")
+  @@unique([orgId, entryKey], map: "TreasuryReversal_entry_key")
+  @@index([orgId, createdAt])
+}
+
+/// Verified net bank credit. No automatic posting, no receipt or revenue recognition.
+model TreasuryReceiptCredit {
+  id           String                @id @default(uuid())
+  orgId        String
+  currency     String
+  accountId    String
+  entryId      String
+  settlementId String
+  netCents     Int
+  entryKey     String
+  requestHash  String
+  actorUserId  String
+  reference    String
+  createdAt    DateTime              @default(now())
+  account      TreasuryAccount       @relation(fields: [accountId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_account_fkey")
+  entry        FinancialReceiptEntry @relation(fields: [entryId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_entry_fkey")
+  settlement   ReceiptSettlement     @relation(fields: [settlementId, orgId, entryId], references: [id, orgId, entryId], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCredit_settlement_fkey")
+  compensation TreasuryReceiptCompensation?
+
+  @@unique([id, orgId, currency], map: "TreasuryReceiptCredit_scope_key")
+  @@unique([entryId, orgId, currency], map: "TreasuryReceiptCredit_entry_key")
+  @@unique([settlementId, orgId, entryId], map: "TreasuryReceiptCredit_settlement_key")
+  @@unique([orgId, entryKey], map: "TreasuryReceiptCredit_replay_key")
+  @@index([orgId, accountId, currency])
+}
+
+/// One full compensating record for an independently verified return after voiding a settlement.
+model TreasuryReceiptCompensation {
+  id          String                @id @default(uuid())
+  orgId       String
+  currency    String
+  creditId    String
+  entryKey    String
+  requestHash String
+  actorUserId String
+  reason      String
+  reference   String
+  createdAt   DateTime              @default(now())
+  credit      TreasuryReceiptCredit @relation(fields: [creditId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryReceiptCompensation_credit_fkey")
+
+  @@unique([creditId, orgId, currency], map: "TreasuryReceiptCompensation_credit_key")
+  @@unique([orgId, entryKey], map: "TreasuryReceiptCompensation_replay_key")
+  @@index([orgId, createdAt])
+}
+
+/// Evidence link only; does not recognize an Expense again or create a payment.
+model TreasuryExpenseLink {
+  id          String          @id @default(uuid())
+  orgId       String
+  currency    String
+  expenseId   String
+  payableId   String
+  amountCents Int
+  entryKey    String
+  requestHash String
+  actorUserId String
+  reference   String
+  createdAt   DateTime        @default(now())
+  expense     Expense         @relation(fields: [expenseId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryExpenseLink_expense_fkey")
+  payable     TreasuryPayable @relation(fields: [payableId, orgId, currency], references: [id, orgId, currency], onDelete: Restrict, onUpdate: NoAction, map: "TreasuryExpenseLink_payable_fkey")
+
+  @@unique([expenseId, orgId], map: "TreasuryExpenseLink_expense_key")
+  @@unique([payableId, orgId, currency], map: "TreasuryExpenseLink_payable_key")
+  @@unique([orgId, entryKey], map: "TreasuryExpenseLink_replay_key")
 }

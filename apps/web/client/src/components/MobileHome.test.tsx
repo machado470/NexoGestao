@@ -57,4 +57,17 @@ describe("mobile home presentation", () => {
     expect(summary).toBeGreaterThanOrEqual(0);
     expect(shortcuts).toBeGreaterThan(summary);
   });
+  it("keeps the real KPI values and accessible routes in the compact mobile layout", () => {
+    const html = renderToStaticMarkup(<MobileHome {...base} summary={[
+      { label: "Recebido na semana", value: "R$ 0,00", path: "/finances", trend: -100 },
+      { label: "O.S. em aberto", value: "2", path: "/service-orders" },
+      { label: "Caixa em risco", value: "R$ 20,00", path: "/finances?status=overdue" },
+    ]} />);
+    expect(html).toContain("R$ 0,00");
+    expect(html).toContain("R$ 20,00");
+    expect(html).toContain("100%");
+    expect(html).toContain("O.S. em aberto");
+    expect(html).toContain("Caixa em risco");
+  });
+
 });

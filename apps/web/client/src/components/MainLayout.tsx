@@ -1,6 +1,7 @@
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { requestAppNavigation } from "@/lib/navigation-guard";
+import { isFinanceAreaRoute } from "@/lib/finance-navigation";
 import { MobileAppNavigation } from "@/components/MobileAppNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -11,7 +12,9 @@ import {
   useDocumentPremiumSkin,
 } from "@/theme/premium/flag";
 import {
+  Activity,
   Bell,
+  Bot,
   BookOpen,
   Briefcase,
   Building2,
@@ -22,14 +25,15 @@ import {
   ChevronRight,
   Package,
   ReceiptText,
-  HeartPulse,
   CreditCard,
   DollarSign,
   History,
   ClipboardList,
   LayoutDashboard,
+  Gauge,
   LogOut,
   Menu,
+  Plus,
   Search,
   MessageCircle,
   Moon,
@@ -48,6 +52,15 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { canAny, type Permission, type Role } from "@/lib/rbac";
+import {
+  annotateNavigationSections,
+  describeNavigationRoute,
+  isNavigationItemVisible,
+  navigationCommercialAttributes,
+} from "@/lib/commercial-navigation";
+import { CommercialEntitlementsProvider } from "@/lib/commercial-module-gate";
+import { onCommercialDenial } from "@/lib/commercial-denial-events";
+import { commercialUpgradeHref } from "@/components/CommercialUpgradeNotice";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   MAIN_CONTENT_ID,
@@ -65,7 +78,11 @@ import { useNotificationStream } from "@/hooks/useNotificationStream";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { BrandSignature } from "@/components/BrandSignature";
 import { AppShell } from "@/components/AppShell";
+import { CreateMenu, useCreateActions } from "@/components/CreateMenu";
+import { PREMIUM_ONLY_NAVIGATION } from "@/lib/mobile-tabs";
 import { cn } from "@/lib/utils";
+import { ProfileMenu } from "@/components/nexo-ui/ProfileMenu";
+import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { isSafeNotificationRouteHint } from "../../../../../packages/common/src/notification-route";
 import {
   DropdownMenu,
@@ -92,7 +109,7 @@ type MenuSection = {
 };
 
 function isRouteActive(location: string, route: string) {
-  return location === route || location.startsWith(`${route}/`);
+  return location === route || location.startsWith(`${route}/`) || (route === "/finances" && isFinanceAreaRoute(location));
 }
 
 interface MainLayoutProps {
@@ -135,6 +152,34 @@ export function MainLayout({ children }: MainLayoutProps) {
     { page: 1, limit: 6, category: "all" },
     { enabled: isAuthenticated, retry: false },
   );
+  // MOD-06a: direitos comerciais efetivos (somente leitura). Falha aberta: sem dados, a
+  // navegação segue só o RBAC.
+  const entitlementsQuery = trpc.billing.entitlements.useQuery(undefined, {
+    enabled: isAuthenticated,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const entitlements = entitlementsQuery.data ?? null;
+  // Lote L (I-3): recusa comercial recebida por qualquer tela (`commercialDenialFromError`, no cache de
+  // consultas). Só ocorre com `enforce`; hoje (`off`) nunca é disparada. Um aviso por módulo a cada tela.
+  const entitlementsRef = useRef(entitlements);
+  entitlementsRef.current = entitlements;
+  const canManageBilling = Boolean(role && canAny(role, ["settings:manage"]));
+  useEffect(() => {
+    const shown = new Set<string>();
+    return onCommercialDenial((denial) => {
+      const key = denial.module ?? "_";
+      if (shown.has(key)) return;
+      shown.add(key);
+      const name = entitlementsRef.current?.modules.find((module) => module.id === denial.module)?.name ?? "Este módulo";
+      toast.info(`${name} não está incluído no plano da sua empresa.`, {
+        id: `commercial-denial-${key}`,
+        description: canManageBilling ? "Contrate o módulo para liberar esta área." : "Fale com o administrador da sua empresa para contratar o módulo.",
+        action: canManageBilling ? { label: "Ver planos", onClick: () => navigate(commercialUpgradeHref(denial.module)) } : undefined,
+      });
+    });
+  }, [location, canManageBilling, navigate]);
   const readingNotifications = useRef(new Set<string>());
   const [notificationReadState, setNotificationReadState] = useState<Record<string, "pending" | "error">>({});
   const clearNotificationReadState = (id: string) => setNotificationReadState(previous => {
@@ -174,7 +219,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       trpcUtils.dashboard.notificationCenter.unreadCount.invalidate(),
       trpcUtils.dashboard.notifications.invalidate(),
     ]);
-  });
+  }, `${user?.id ?? ""}:${user?.organizationId ?? ""}`);
 
   const isMobile = useIsMobile();
   const viewportSidebarMode = useViewportSidebarMode();
@@ -188,6 +233,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const createActions = useCreateActions(role, entitlements);
+  const canCreate = premiumSkin && createActions.length > 0;
 
   if (import.meta.env.DEV && import.meta.env.VITE_BOOT_DIAGNOSTICS === "true") {
     // eslint-disable-next-line no-console
@@ -224,6 +272,18 @@ export function MainLayout({ children }: MainLayoutProps) {
           label: "Dashboard",
           route: "/executive-dashboard",
           icon: LayoutDashboard,
+        },
+        {
+          id: "luma",
+          label: "Luma",
+          route: "/luma",
+          icon: Bot,
+        },
+        {
+          id: "activity",
+          label: "Atividade",
+          route: "/activity",
+          icon: Activity,
         },
         {
           id: "customers",
@@ -266,13 +326,6 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["finance:read"],
         },
         {
-          id: "financial-ledger",
-          label: "Razão e conciliação",
-          route: "/financial-ledger",
-          icon: DollarSign,
-          permissions: ["finance:read"],
-        },
-        {
           id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
         },
         {
@@ -292,9 +345,6 @@ export function MainLayout({ children }: MainLayoutProps) {
         },
         {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
-        },
-        {
-          id: "financial-health", label: "Saúde financeira", route: "/financial-health", icon: HeartPulse, permissions: ["financial-health:read"],
         },
         {
           id: "whatsapp",
@@ -357,6 +407,13 @@ export function MainLayout({ children }: MainLayoutProps) {
           requiredRoles: ["ADMIN"],
         },
         {
+          id: "cockpit",
+          label: "Cockpit operacional",
+          route: "/cockpit/operations",
+          icon: Gauge,
+          requiredRoles: ["ADMIN"],
+        },
+        {
           id: "profile",
           label: "Perfil",
           route: "/profile",
@@ -375,25 +432,56 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   const visibleSections = useMemo(
     () =>
-      sections
-        .map(section => ({
+      annotateNavigationSections(
+        sections.map(section => ({
           ...section,
           items: section.items.filter(item => {
-            if (
-              item.requiredRoles?.length &&
-              (!role || !item.requiredRoles.includes(role))
-            )
-              return false;
-            if (!item.permissions?.length) return true;
-            if (!role) return false;
-            return canAny(role, item.permissions);
+            if (!premiumSkin && PREMIUM_ONLY_NAVIGATION.has(item.id)) return false;
+            const rbacVisible = (() => {
+              if (
+                item.requiredRoles?.length &&
+                (!role || !item.requiredRoles.includes(role))
+              )
+                return false;
+              if (!item.permissions?.length) return true;
+              if (!role) return false;
+              return canAny(role, item.permissions);
+            })();
+            // MOD-06a: o estado comercial não reduz a navegação (ver commercial-navigation.ts).
+            return isNavigationItemVisible(
+              rbacVisible,
+              describeNavigationRoute(item.route, entitlements),
+              entitlements
+            );
           }),
-        }))
-        .filter(section => section.items.length > 0),
-    [role]
+        })),
+        entitlements
+      ).filter(section => section.items.length > 0),
+    [role, entitlements, premiumSkin]
   );
 
   const isWhatsAppRoute = isRouteActive(location, "/whatsapp");
+  const isLumaRoute = premiumSkin && isRouteActive(location, "/luma");
+  const [lumaViewport, setLumaViewport] = useState<{ height: number; keyboard: boolean } | null>(null);
+  useEffect(() => {
+    if (!isLumaRoute || !isMobile) { setLumaViewport(null); return; }
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      // Safari iOS mantém o layout viewport maior que a área visível ao abrir o teclado.
+      // Zoom não é teclado: não ajustar a altura durante acessibilidade/pinch zoom.
+      const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 120;
+      const next = { height: Math.round(viewport.height), keyboard };
+      setLumaViewport(previous => previous?.height === next.height && previous.keyboard === next.keyboard ? previous : next);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    window.addEventListener("resize", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [isLumaRoute, isMobile]);
   // Mobile keeps being decided by useIsMobile so its behaviour is unchanged;
   // desktop widths pick between overlay (768-1279px) and push (>=1280px).
   const sidebarMode: SidebarMode = isMobile
@@ -401,15 +489,18 @@ export function MainLayout({ children }: MainLayoutProps) {
     : viewportSidebarMode === "push"
       ? "push"
       : "overlay";
-  const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed);
+  const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed, premiumSkin);
   const desktopSidebarWidth = sidebarLayout.sidebarWidth;
   const isDesktopCollapsedSidebar = sidebarCollapsed && !isMobile;
+  const dashboardMobile = isMobile && premiumSkin && location.split(/[?#]/)[0] === "/executive-dashboard";
 
   useEffect(() => {
     if (!isMobile) return;
     setMobileMenuOpen(false);
     setMobileSearchOpen(false);
   }, [isMobile, location]);
+
+  useEffect(() => setCreateOpen(false), [location]);
 
   useEffect(() => {
     rememberedPushSidebarExpanded = sidebarMode === "push" && !sidebarCollapsed;
@@ -464,9 +555,12 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <AppShell>
       <div
-        className={`nexo-app-shell nexo-app app-root ${theme === "dark" ? "dark" : ""} min-h-screen text-[var(--text-primary)]`}
+        className={`nexo-app-shell nexo-app app-root ${theme === "dark" ? "dark" : ""} ${isLumaRoute ? "min-h-0" : "min-h-screen"} text-[var(--text-primary)]`}
         data-theme={theme}
         data-skin={premiumSkinAttribute(premiumSkin)}
+        data-luma-layout={isLumaRoute ? "true" : undefined}
+        data-luma-keyboard={isLumaRoute && isMobile && lumaViewport?.keyboard ? "true" : undefined}
+        style={isLumaRoute && isMobile && lumaViewport?.keyboard ? { height: lumaViewport.height } : undefined}
       >
         <a
           href={`#${MAIN_CONTENT_ID}`}
@@ -493,7 +587,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           />
         ) : null}
 
-        <div className="flex min-h-screen w-full">
+        <div className={cn("flex w-full", isLumaRoute ? "luma-layout-row min-h-0" : "min-h-screen")}>
           {!isMobile ? <aside
             aria-label="Menu lateral"
             className={`nexo-sidebar z-40 flex shrink-0 flex-col overflow-hidden shadow-lg transition-[width,transform] duration-200 ease-out ${
@@ -561,13 +655,13 @@ export function MainLayout({ children }: MainLayoutProps) {
             <nav
               id={SIDEBAR_NAV_ID}
               aria-label="Navegação principal"
-              className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3"
+              className={cn("min-h-0 flex-1 overflow-y-auto px-2.5 py-3", premiumSkin && "py-4")}
             >
-              <div className="space-y-5">
+              <div className={premiumSkin ? "space-y-4" : "space-y-5"}>
                 {visibleSections.map(section => (
-                  <section key={section.id} className="space-y-2">
+                  <section key={section.id} className={premiumSkin ? "space-y-1.5" : "space-y-2"}>
                     {!sidebarCollapsed || isMobile ? (
-                      <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--text-muted)]">
+                      <p className={cn("px-2 text-[10px] font-semibold uppercase text-[var(--text-muted)]", premiumSkin ? "tracking-[0.12em]" : "tracking-[0.24em]")}>
                         {section.label}
                       </p>
                     ) : null}
@@ -580,6 +674,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                           <button
                             key={item.id}
                             type="button"
+                            {...navigationCommercialAttributes(item.commercial)}
                             title={item.label}
                             aria-label={item.label}
                             aria-current={active ? "page" : undefined}
@@ -653,25 +748,33 @@ export function MainLayout({ children }: MainLayoutProps) {
                 : undefined
             }
           >
-            <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined}>
+            {!(isLumaRoute && isMobile) ? <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-dashboard-mobile={dashboardMobile || undefined}>
+              {/* Dashboard Original: the greeting lives in the page (MobileHome), below this single header row. */}
               <div className="nexo-topbar-grid">
                 <div className="nexo-topbar-content-grid">
                   <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
-                    {isMobile ? <>
+                    {dashboardMobile ? <>
+                      <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-[var(--text-primary)]" aria-label="Abrir menu" onClick={() => setMobileMenuOpen(true)}><Menu className="size-5" /></button>
+                      <button type="button" className="nexo-topbar-control nexo-dashboard-search min-w-0 flex-1" aria-label="Buscar no Nexo" onClick={() => setMobileSearchOpen(true)}><Search className="size-[18px] shrink-0" /><span className="min-w-0 truncate text-sm">Buscar no Nexo...</span></button>
+                    </> : isMobile ? <>
                       <button type="button" onClick={() => handleNavigate("/executive-dashboard")} className="min-h-11 min-w-0 flex-1 truncate text-left text-base font-semibold tracking-tight" aria-label="NexoGestão, início">NexoGestão<span className="text-[var(--nx-brand-text,var(--accent-primary))]">.</span></button>
                       <button type="button" className="nexo-topbar-control" aria-label="Buscar" onClick={() => setMobileSearchOpen(true)}><Search className="h-5 w-5" /></button>
-                    </> : <div className="nexo-topbar-search-slot min-w-0 self-center"><GlobalSearch /></div>}
+                    </> : <div className="nexo-topbar-search-slot min-w-0 self-center"><GlobalSearch keyboardShortcut={premiumSkin} /></div>}
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 md:gap-2">
+                    {/* O Dashboard V5 já tem as próprias ações rápidas: o cabeçalho aprovado dele não muda. */}
+                    {canCreate && !isRouteActive(location, "/executive-dashboard") ? (
+                      <button type="button" className="nexo-topbar-control" aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
+                    ) : null}
                     <DropdownMenu open={notificationMenuOpen} onOpenChange={setNotificationMenuOpen}>
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          className="nexo-topbar-control relative"
+                          className={cn("nexo-topbar-control relative", dashboardMobile && "nexo-dashboard-icon-control")}
                           aria-label="Notificações"
                         >
-                          <Bell className="h-4 w-4" />
+                          <Bell className={dashboardMobile ? "size-5" : "h-4 w-4"} />
                           {(unreadCount ?? 0) + (isMobile ? localNotificationCount : 0) > 0 ? (
                             <span className="nexo-notification-count absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--text-primary)]">
                               {Math.min((unreadCount ?? 0) + (isMobile ? localNotificationCount : 0), 9)}
@@ -739,88 +842,108 @@ export function MainLayout({ children }: MainLayoutProps) {
                       </DropdownMenuContent>
                     </DropdownMenu>
 
+                    {premiumSkin ? (
+                      // V5: avatar circle (34 px, 44 px target) + floating profile panel; never shifts the header.
+                      <ProfileMenu
+                        name={user?.name ?? "Usuário"}
+                        email={user?.email}
+                        photoUrl={null}
+                        onLogout={() => void handleLogout()}
+                        loggingOut={isLoggingOut}
+                        items={[
+                          { key: "profile", label: "Meu perfil", Icon: User, onSelect: () => navigate("/profile") },
+                          ...(canVisitMobileRoute(role, "/settings") ? [{ key: "settings", label: "Configurações", Icon: Settings, onSelect: () => navigate("/settings") }] : []),
+                          { key: "theme", label: "Aparência", Icon: theme === "dark" ? Moon : Sun, value: theme === "dark" ? "Escuro" : "Claro", onSelect: () => toggleTheme?.() },
+                        ]}
+                      />
+                    ) : (
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="nexo-topbar-control h-9 px-2.5"
-                          aria-label="Minha conta"
-                        >
-                          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]">
-                            <User className="h-4 w-4" />
-                          </div>
-                          <span className="hidden max-w-28 truncate md:block">
-                            {user?.name ?? "Usuário"}
-                          </span>
-                          <ChevronDown className="hidden h-4 w-4 text-[var(--text-muted)] md:block" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52 p-1">
-                        <DropdownMenuLabel className="px-2 py-1.5">
-                          <p className="truncate text-xs font-semibold text-[var(--app-overlay-text)]">
-                            {user?.name ?? "Usuário"}
-                          </p>
-                          <p className="truncate text-[11px] text-[var(--text-muted)]">
-                            {user?.email ?? "Sem e-mail"}
-                          </p>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                          onClick={() => navigate("/profile")}
-                        >
-                          <User className="mr-2 h-4 w-4" /> Perfil
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                          onClick={toggleTheme}
-                        >
-                          {theme === "dark" ? (
-                            <Sun className="mr-2 h-4 w-4" />
-                          ) : (
-                            <Moon className="mr-2 h-4 w-4" />
-                          )}{" "}
-                          Tema
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => void handleLogout()}
-                          disabled={isLoggingOut}
-                          className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
-                        >
-                          <LogOut className="mr-2 h-4 w-4" /> Sair
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="nexo-topbar-control h-9 px-2.5"
+                            aria-label="Minha conta"
+                          >
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--text-primary)]"><User className="h-4 w-4" /></div>
+                            <span className="hidden max-w-28 truncate md:block">
+                              {user?.name ?? "Usuário"}
+                            </span>
+                            <ChevronDown className="hidden h-4 w-4 text-[var(--text-muted)] md:block" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52 p-1">
+                          <DropdownMenuLabel className="px-2 py-1.5">
+                            <p className="truncate text-xs font-semibold text-[var(--app-overlay-text)]">
+                              {user?.name ?? "Usuário"}
+                            </p>
+                            <p className="truncate text-[11px] text-[var(--text-muted)]">
+                              {user?.email ?? "Sem e-mail"}
+                            </p>
+                          </DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                            onClick={() => navigate("/profile")}
+                          >
+                            <User className="mr-2 h-4 w-4" /> Perfil
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                            onClick={toggleTheme}
+                          >
+                            {theme === "dark" ? (
+                              <Sun className="mr-2 h-4 w-4" />
+                            ) : (
+                              <Moon className="mr-2 h-4 w-4" />
+                            )}{" "}
+                            Tema
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => void handleLogout()}
+                            disabled={isLoggingOut}
+                            className="min-h-11 rounded-md px-2 text-sm text-[var(--app-overlay-text)] focus:text-[var(--app-overlay-text)]"
+                          >
+                            <LogOut className="mr-2 h-4 w-4" /> Sair
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </div>
                 </div>
               </div>
-            </header>
+            </header> : null}
 
             <main
               id={MAIN_CONTENT_ID}
               tabIndex={-1}
               data-scrollbar="nexo"
-              style={isMobile ? { paddingBottom: "calc(88px + env(safe-area-inset-bottom, 0px))" } : undefined}
+              data-luma-content={isLumaRoute ? "true" : undefined}
+              style={isMobile && !isLumaRoute ? { paddingBottom: "calc(88px + env(safe-area-inset-bottom, 0px))" } : undefined}
               className={cn(
-                "nexo-app-content nexo-section-reveal focus:outline-none mt-0 min-h-0 flex-1 overflow-auto px-3 pb-4 md:mt-0 md:px-4 md:pb-5",
+                "nexo-app-content nexo-section-reveal focus:outline-none mt-0 min-h-0 flex-1 md:mt-0",
+                isLumaRoute ? "flex flex-col overflow-hidden" : "overflow-auto px-3 pb-4 md:px-4 md:pb-5",
                 isWhatsAppRoute
                   ? "mt-0 overflow-hidden px-3 pb-0 pt-0 md:mt-0 md:px-4 md:pb-0"
                   : undefined
               )}
             >
-              {children}
+              {/* Lote F: seções que consultam outro módulo degradam por este contexto (commercial-module-gate). */}
+              <CommercialEntitlementsProvider value={entitlements}>
+                {children}
+              </CommercialEntitlementsProvider>
             </main>
           </div>
         </div>
 
-        {isMobile ? <MobileAppNavigation
-          sections={visibleSections} location={location}
+        {isMobile && !isLumaRoute ? <MobileAppNavigation
+          sections={visibleSections} location={location} entitlements={entitlements}
           financeAllowed={Boolean(role && canAny(role,["finance:read"]))}
           onNavigate={handleNavigate} menuOpen={mobileMenuOpen} onMenuChange={setMobileMenuOpen}
           searchOpen={mobileSearchOpen} onSearchChange={setMobileSearchOpen}
           theme={theme} onThemeToggle={() => toggleTheme?.()}
         /> : null}
+        {canCreate ? <CreateMenu open={createOpen} onOpenChange={setCreateOpen} actions={createActions} navigate={handleNavigate} /> : null}
       </div>
     </AppShell>
   );

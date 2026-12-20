@@ -1,14 +1,17 @@
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
+import { personIdFromRoute } from "@/lib/route-filters";
 import { presentationLabel, PRESENTATION_LABELS } from "@/lib/presentation-labels";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
   ExternalLink,
   Fingerprint,
+  History,
   RefreshCw,
   Search,
   UserRound,
@@ -74,7 +77,7 @@ const ENTITY_LABELS: Record<string, string> = {
 };
 
 const METADATA_LABELS: Record<string, string> = {
-  amountCents: "Valor (centavos)",
+  amountCents: "Valor",
   currency: "Moeda",
   previousState: "Estado anterior",
   nextState: "Novo estado",
@@ -106,6 +109,18 @@ export function safeMetadataEntries(event: OfficialTimelineEvent) {
   );
 }
 
+/** Valores chegam em centavos. O símbolo só aparece quando o evento informa a moeda; sem ela, vai só o número. */
+export function metadataValueLabel(key: string, value: unknown, currency: unknown) {
+  if (/Cents$/.test(key) && typeof value === "number" && Number.isFinite(value)) {
+    const amount = value / 100;
+    if (typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency)) {
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(amount);
+    }
+    return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return presentationLabel(value);
+}
+
 export function hasOfficialCta(event: OfficialTimelineEvent) {
   return Boolean(event.entity?.id && event.entity?.href);
 }
@@ -130,6 +145,7 @@ function eventMatchesSearch(event: OfficialTimelineEvent, search: string) {
 }
 
 export default function TimelinePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const { isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
@@ -140,6 +156,10 @@ export default function TimelinePage() {
   const isScoped = customerId !== null || serviceOrderId !== null;
   const scopeLabel = serviceOrderId !== null ? "Histórico da O.S." : "Histórico do cliente";
   const scopeId = serviceOrderId ?? customerId;
+  // Eventos ligados a uma pessoa da equipe: o que ela fez e o que o sistema registrou sobre ela. O nome vem da mesma lista usada em Responsáveis.
+  const personId = isScoped ? null : personIdFromRoute(params);
+  const peopleQuery = trpc.people.assignees.useQuery(undefined, { enabled: isAuthenticated && personId !== null, ...transientReadOptions });
+  const personName = personId ? peopleQuery.data?.find(person => person.id === personId)?.name ?? null : null;
   const invalidScope = isScoped && (
     (customerId !== null && serviceOrderId !== null) ||
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(scopeId ?? "")
@@ -150,7 +170,7 @@ export default function TimelinePage() {
   const [actor, setActor] = useState("all");
 
   const orgQuery = trpc.timeline.listByOrg.useQuery(
-    { limit: PAGE_SIZE },
+    personId ? { limit: PAGE_SIZE, personId } : { limit: PAGE_SIZE },
     { enabled: isAuthenticated && !isScoped, ...transientReadOptions }
   );
   const customerQuery = trpc.timeline.listByCustomer.useQuery(
@@ -195,6 +215,15 @@ export default function TimelinePage() {
       ),
     [actor, events, eventType, module, search]
   );
+  // Governança pede ?module=governance. O filtro só é aplicado quando a fonte trouxe esse módulo; senão a
+  // tela diz que o recorte não existe, em vez de fingir que filtrou.
+  const requestedModule = isScoped ? null : params.get("module")?.trim().toLocaleLowerCase("pt-BR") || null;
+  const matchedModule = requestedModule ? modules.find(value => value.toLocaleLowerCase("pt-BR") === requestedModule) ?? null : null;
+  useEffect(() => { if (matchedModule) setModule(matchedModule); }, [matchedModule, routeSearch]);
+  const unappliedScope = isScoped || !query.isSuccess ? null
+    : params.get("personId") && !personId ? "A pessoa pedida não é válida. A lista abaixo mostra todos os eventos."
+    : requestedModule && !matchedModule ? "Os eventos retornados não trazem o módulo pedido. A lista abaixo mostra todos."
+    : null;
   const hasActiveFilters = Boolean(
     search.trim() || eventType !== "all" || module !== "all" || actor !== "all"
   );
@@ -211,11 +240,12 @@ export default function TimelinePage() {
 
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page">
-      <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste recorte` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />
-      <div className="hidden md:block">
+      {premiumSkin ? null : <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste recorte` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />}
+      <div className={premiumSkin ? undefined : "hidden md:block"}>
       <AppOperationalHeader
         title="Timeline"
-        description="Trilha cronológica de fatos e evidências oficiais para auditoria e rastreabilidade da operação."
+        icon={<History />}
+        description="O que aconteceu na operação, em ordem, com quem fez e quando."
         secondaryActions={
           <Button
             variant="outline"
@@ -235,8 +265,8 @@ export default function TimelinePage() {
               <AppContextChip tone="accent">
                 {events.length}{" "}
                 {events.length === 1
-                  ? "evento retornado"
-                  : "eventos retornados"}
+                  ? "evento carregado"
+                  : "eventos carregados"}
               </AppContextChip>
               {hasActiveFilters ? (
                 <AppContextChip>
@@ -259,6 +289,13 @@ export default function TimelinePage() {
           </Button>
         </div>
       ) : null}
+      {personId ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 break-words text-sm font-medium" role="status">Histórico ligado a {personName ?? "uma pessoa da equipe"}</p>
+          <Button variant="outline" className="min-h-11" onClick={() => { clearFilters(); navigate("/timeline"); }}>Ver Timeline geral</Button>
+        </div>
+      ) : null}
+      {unappliedScope ? <p role="status" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 text-sm text-[var(--text-secondary)]">{unappliedScope}</p> : null}
       <AppFiltersBar className="module-filters gap-3 p-3 md:p-4">
         <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-2 xl:col-span-1">
@@ -326,7 +363,7 @@ export default function TimelinePage() {
       <AppSectionBlock
         className="mobile-flat-section"
         title="Trilha de auditoria"
-        subtitle={`A ordem relativa é exatamente a recebida da fonte oficial. Os filtros se aplicam a até ${PAGE_SIZE} eventos retornados.`}
+        subtitle={`Do mais recente ao mais antigo. Os filtros valem para os ${PAGE_SIZE} eventos carregados.`}
       >
         {invalidScope ? (
           <AppPageEmptyState
@@ -336,12 +373,12 @@ export default function TimelinePage() {
         ) : query.isLoading || (query.isFetching && query.isError) ? (
           <AppPageLoadingState
             title="Carregando eventos"
-            description="Consultando a trilha oficial sem interromper o restante da página."
+            description="Consultando os acontecimentos da empresa."
           />
         ) : query.isError ? (
           <AppPageErrorState
             title="Não foi possível carregar a Timeline"
-            description="A fonte oficial de eventos está indisponível. Nenhum estado alternativo foi presumido."
+            description="Não foi possível consultar os eventos. Tente novamente."
             onAction={() => query.refetch()}
           />
         ) : filteredEvents.length === 0 ? (
@@ -349,8 +386,8 @@ export default function TimelinePage() {
             title="Nenhum evento correspondente"
             description={
               hasActiveFilters
-                ? "Não existem eventos correspondentes aos filtros aplicados no recorte retornado."
-                : "Ainda não existem eventos na trilha retornada pela fonte oficial."
+                ? "Nenhum evento corresponde aos filtros. Limpe um deles para ver mais."
+                : "Os acontecimentos aparecem aqui assim que a operação começar a ser usada."
             }
           />
         ) : (
@@ -450,7 +487,7 @@ export default function TimelinePage() {
                                 {METADATA_LABELS[key] ?? key}
                               </dt>
                               <dd className="break-words text-[var(--text-primary)]">
-                                {presentationLabel(value)}
+                                {metadataValueLabel(key, value, event.metadata?.currency)}
                               </dd>
                             </div>
                           ))}

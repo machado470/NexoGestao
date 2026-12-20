@@ -3,6 +3,8 @@ export type CustomerEditValues = {
   phone: string;
   email: string;
   notes: string;
+  cpfCnpj: string;
+  address: string;
   active: boolean;
 };
 export type CustomerEditDraft = {
@@ -16,6 +18,8 @@ const empty: CustomerEditValues = {
   phone: "",
   email: "",
   notes: "",
+  cpfCnpj: "",
+  address: "",
   active: true,
 };
 export const initialCustomerEditDraft: CustomerEditDraft = {

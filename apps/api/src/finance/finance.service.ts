@@ -219,6 +219,38 @@ export class FinanceService {
   // =========================
   // OVERVIEW
   // =========================
+  // Mesma regra de balanceCents de listCharges. Estorno afeta o caixa, sem reabrir dívida.
+  async openBalances(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId }, select: { currency: true, timezone: true },
+    })
+    if (!org) throw new NotFoundException('Organização não encontrada')
+    const currency = org.currency.trim().toUpperCase()
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Moeda inválida')
+    const { start } = zonedDayBounds(new Date(Date.now()), org.timezone)
+    const [row] = await this.prisma.$queryRaw<Array<{
+      pending: bigint; overdue: bigint; count: bigint; mixed: boolean
+    }>>`
+      WITH balances AS (
+        SELECT c.currency, c."dueDate" < ${start} AS late,
+          GREATEST(c."amountCents" - COALESCE(SUM(p."amountCents"), 0), 0) AS balance
+        FROM "Charge" c LEFT JOIN "Payment" p
+          ON p."chargeId" = c.id AND p."orgId" = c."orgId"
+        WHERE c."orgId" = ${orgId} AND c.status IN ('PENDING', 'OVERDUE')
+        GROUP BY c.id
+      )
+      SELECT COALESCE(SUM(balance) FILTER (WHERE currency = ${currency}), 0)::bigint AS pending,
+        COALESCE(SUM(balance) FILTER (WHERE currency = ${currency} AND late), 0)::bigint AS overdue,
+        COUNT(*) FILTER (WHERE currency = ${currency} AND late AND balance > 0) AS count,
+        COALESCE(BOOL_OR(currency <> ${currency} AND balance > 0), false) AS mixed
+      FROM balances
+    `
+    return {
+      currency, mixed: row.mixed, pending: Number(row.pending),
+      overdueCharges: { count: Number(row.count), totalAmountCents: Number(row.overdue) },
+    }
+  }
+
   async overview(orgId: string) {
     // §30 (R2): document amounts are only added within the organization's currency (no conversion exists); receipts in
     // other currencies are reported separately in `otherCurrencies`.
@@ -422,9 +454,17 @@ export class FinanceService {
       where.serviceOrderId = query.serviceOrderId
     }
 
+    if (query?.customerId) {
+      where.customerId = query.customerId
+    }
+
     if (query?.q) {
       const q = String(query.q)
       where.OR = [
+        // Parte do identificador da cobrança ou da O.S., como a busca da tela sempre aceitou.
+        { id: { contains: q, mode: 'insensitive' } },
+        { serviceOrderId: { contains: q, mode: 'insensitive' } },
+        { serviceOrder: { title: { contains: q, mode: 'insensitive' } } },
         { notes: { contains: q, mode: 'insensitive' } },
         {
           customer: {
@@ -623,7 +663,7 @@ export class FinanceService {
             customerId: created.customerId,
             serviceOrderId: created.serviceOrderId,
             chargeId: created.id,
-            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, dueDate: created.dueDate.toISOString(), origin: 'operational' },
+            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, currency: created.currency, dueDate: created.dueDate.toISOString(), origin: 'operational' },
           }, tx)
           await this.outbox.enqueue(tx, {
             orgId: input.orgId,
@@ -1123,6 +1163,7 @@ export class FinanceService {
             chargeId: charge.id,
             paymentId: payment.id,
             amountCents: input.amountCents,
+            currency: charge.currency,
             method: input.method,
             paidAt: paidAt.toISOString(),
             notes,
@@ -1316,6 +1357,7 @@ export class FinanceService {
         chargeId: created.id,
         customerId: created.customerId,
         amountCents: created.amountCents,
+        currency: created.currency,
       }
 
       await this.safeTimelineLog({
@@ -1552,7 +1594,8 @@ export class FinanceService {
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
     const text = `Olá, ${charge.customer.name}! Segue a sua cobrança no valor de ${amount}, com vencimento em ${dueDate}.`
 
-    await this.whatsapp.enqueueMessage({
+    // Lote L: o resultado volta ao chamador (o executor distingue o envio pulado pela porta comercial).
+    return this.whatsapp.enqueueMessage({
       orgId: charge.orgId,
       customerId: charge.customerId,
       toPhone: charge.customer.phone,
@@ -1621,6 +1664,8 @@ export class FinanceService {
       }),
       renderedText: text,
     })
+    // Lote K (I-2): sem o módulo WhatsApp (`enforce`), o lembrete é pulado; não é falha transitória.
+    if (result && 'commercialSkipped' in result && result.commercialSkipped) return { status: 'skipped' as const, reason: 'commercial_module' as const }
     if (!result?.message?.id) throw new ServiceUnavailableException('Não foi possível confirmar o enfileiramento do lembrete.')
     return { status: result.created ? 'queued' as const : 'duplicate' as const, messageId: result.message.id }
   }

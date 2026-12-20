@@ -1,7 +1,10 @@
 import { prepareEvidencePhoto } from "@/lib/evidence-photo";
-import { useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Plus, BriefcaseBusiness, CircleCheck, Archive } from "lucide-react";
+import { DetailModal, MetricCard } from "@/components/nexo-ui";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -11,6 +14,11 @@ import {
   formatOrganizationDate,
 } from "@/lib/organization-locale";
 import { parseMoneyInputToCents } from "@/lib/money-input";
+import { useSearch } from "wouter";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { serviceDuration } from "@/lib/service-duration";
+import { ServiceShowcaseCard } from "@/components/services/ServiceShowcaseCard";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormModal } from "@/components/app-modal-system";
 import {
@@ -147,15 +155,22 @@ const empty = {
   reason: "",
 };
 export default function ServiceCatalogPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth(),
     { currency } = useOrganizationLocale(),
     utils = trpc.useUtils();
-  const [q, setQ] = useState(""),
-    [search, setSearch] = useState(""),
+  // A busca universal abre o catálogo já filtrado (?q=).
+  const routeTerm = new URLSearchParams(useSearch()).get("q")?.trim().slice(0, 120) ?? "";
+  const [q, setQ] = useState(routeTerm),
+    [search, setSearch] = useState(routeTerm),
     [state, setState] = useState("active"),
     [page, setPage] = useState(1),
     [historyId, setHistoryId] = useState("");
   const [photoId, setPhotoId] = useState("");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [metricIndex, setMetricIndex] = useState<number | null>(null);
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const metricOrigin = useRef<HTMLElement | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [open, setOpen] = useState(false),
@@ -174,6 +189,17 @@ export default function ServiceCatalogPage() {
     ),
     create = trpc.serviceCatalog.create.useMutation(),
     edit = trpc.serviceCatalog.edit.useMutation();
+  // Contagens do catálogo inteiro, pelo total oficial de cada situação.
+  const activeTotal = trpc.serviceCatalog.list.useQuery({ page: 1, q: "", state: "active" }, { ...transientReadOptions, enabled: premiumSkin });
+  const archivedTotal = trpc.serviceCatalog.list.useQuery({ page: 1, q: "", state: "archived" }, { ...transientReadOptions, enabled: premiumSkin });
+  useEffect(() => { if (routeTerm) { setQ(routeTerm); setSearch(routeTerm); setPage(1); } }, [routeTerm]);
+  // No Premium a busca acompanha a digitação; o botão continua para quem prefere confirmar.
+  const typed = useDebouncedValue(q).trim();
+  useEffect(() => {
+    if (!premiumSkin) return;
+    setSearch(typed);
+    setPage(1);
+  }, [premiumSkin, typed]);
   const manage = role ? can(role, "catalog:manage") : false;
   const close = () => {
     setOpen(false);
@@ -187,6 +213,16 @@ export default function ServiceCatalogPage() {
     onDiscard: close,
     guardNavigation: true,
   });
+  const [createRequested, setCreateRequested] = useState(false);
+  useCreateFromRoute("catalog:manage", setCreateRequested);
+  useEffect(() => {
+    // O formulário precisa da moeda da empresa para abrir.
+    if (!createRequested || !currency) return;
+    setCreateRequested(false);
+    begin(null);
+  });
+  const photoPreview = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
   function begin(item: CatalogItem | null) {
     setEditing(item);
     setPhotoFile(null);
@@ -293,9 +329,34 @@ export default function ServiceCatalogPage() {
   }
   const field = (key: keyof typeof empty, value: string | boolean) =>
     setForm(prev => ({ ...prev, [key]: value }));
+  const catalogReady = list.isSuccess && !list.isFetching && !list.isError;
+  const catalogItems = list.data?.items ?? [];
+  const catalogMetrics = [
+    { label: "Serviços encontrados", value: list.data?.total, context: "Total filtrado", tone: "orange", icon: <BriefcaseBusiness /> },
+    { label: "Ativos", value: activeTotal.data?.total, context: "Catálogo inteiro", tone: "green", icon: <CircleCheck /> },
+    { label: "Arquivados", value: archivedTotal.data?.total, context: "Catálogo inteiro", tone: "purple", icon: <Archive /> },
+  ] as const;
+  const chosenMetric = metricIndex === null ? undefined : catalogMetrics[metricIndex];
+  // A janela continua aberta enquanto a lista se atualiza.
+  const detailItem = list.isSuccess ? catalogItems.find(item => item.id === detailId) : undefined;
+  const metricValue = (metric: typeof catalogMetrics[number]) => list.isError ? "Indisponível" : String(catalogReady && typeof metric.value === "number" ? metric.value : "—");
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("service-catalog-search")?.focus({ preventScroll: true });
+  };
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <AppPageHeader
+    <AppPageShell data-catalog={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? <section aria-label="Catálogo de serviços" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><BriefcaseBusiness className="size-5" /></span>
+          <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Catálogo de serviços</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Organize seus serviços, preços e duração.</p></div>
+          {manage && <Button className="nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" disabled={!currency} onClick={() => begin(null)}><Plus className="size-4" />Novo serviço</Button>}
+        </div>
+      </section> : <AppPageHeader
         title="Catálogo de serviços"
         description="Padronize serviços, preços de referência e duração."
         actions={
@@ -310,7 +371,7 @@ export default function ServiceCatalogPage() {
             </Button>
           )
         }
-      />
+      />}
       <p className={muted}>
         Preços são referências. Este cadastro não altera O.S., estoque ou
         cobranças.
@@ -320,6 +381,11 @@ export default function ServiceCatalogPage() {
           {notice}
         </p>
       )}
+      {premiumSkin ? (
+        <section aria-label="Indicadores do catálogo de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3">
+          {catalogMetrics.map((metric, index) => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} tone={metric.tone} icon={metric.icon} note={metric.context} wide={index === 0} className={index === 0 ? "md:col-span-1" : undefined} onOpen={() => { metricOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setMetricIndex(index); }} />)}
+        </section>
+      ) : null}
       <form
         aria-label="Buscar serviços"
         className={`${panel} grid gap-2 !p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]`}
@@ -330,6 +396,7 @@ export default function ServiceCatalogPage() {
         }}
       >
         <Input
+          id="service-catalog-search"
           aria-label="Buscar por nome ou código"
           placeholder="Buscar nome ou código"
           value={q}
@@ -352,6 +419,7 @@ export default function ServiceCatalogPage() {
         <Button variant="outline" type="submit">
           Buscar
         </Button>
+        {premiumSkin && (q || search || state !== "active") ? <Button type="button" variant="ghost" className="sm:col-span-3 sm:justify-self-end" onClick={() => { setQ(""); setSearch(""); setState("active"); setPage(1); }}>Restaurar filtros padrão</Button> : null}
       </form>
       {list.isLoading ? (
         <AppPageLoadingState description="Consultando catálogo..." />
@@ -371,7 +439,16 @@ export default function ServiceCatalogPage() {
               description="Cadastre um serviço ou ajuste os filtros para consultar arquivados."
             />
           ) : (
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            premiumSkin ? (
+            <ul aria-label="Vitrine de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+              {list.data.items.map(item => (
+                <li key={item.id} className="min-w-0">
+                  <ServiceShowcaseCard item={item} price={price(item)} onOpen={trigger => { detailOrigin.current = trigger; setDetailId(item.id); }} />
+                </li>
+              ))}
+            </ul>
+            ) : (
+            <div className={cn("grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3", premiumSkin && "items-start md:gap-4")}>
               {list.data.items.map(item => (
                 <article key={item.id} aria-label={item.name} className={panel}>
                   <p className="break-words text-xs text-[var(--text-muted)]">
@@ -380,7 +457,7 @@ export default function ServiceCatalogPage() {
                   <h2 className="mt-2 break-words text-lg font-semibold">
                     {item.name}
                   </h2>
-                  <p className="mt-3 text-xl font-semibold">{price(item)}</p>
+                  <p className={cn("mt-3 text-xl font-semibold", premiumSkin && "break-words tabular-nums md:text-2xl")}>{price(item)}</p>
                   <p className={`${muted} mt-1`}>
                     {item.durationMinutes
                       ? `${item.durationMinutes} min de referência`
@@ -397,7 +474,8 @@ export default function ServiceCatalogPage() {
                     </details>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {item.hasPhoto && (
+                    {premiumSkin && <Button variant="outline" className="min-h-11" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(item.id); }}>Ver detalhes</Button>}
+                    {!premiumSkin && item.hasPhoto && (
                       <Button
                         variant="outline"
                         className="min-h-11"
@@ -416,7 +494,7 @@ export default function ServiceCatalogPage() {
                         Editar serviço
                       </Button>
                     )}
-                    <Button
+                    {!premiumSkin && <Button
                       variant="outline"
                       className="min-h-11"
                       aria-expanded={historyId === item.id}
@@ -427,7 +505,7 @@ export default function ServiceCatalogPage() {
                       {historyId === item.id
                         ? "Fechar histórico"
                         : "Ver histórico"}
-                    </Button>
+                    </Button>}
                   </div>
                   {item.hasPhoto && photoId === item.id && (
                     <CatalogPhoto id={item.id} name={item.name} />
@@ -438,6 +516,7 @@ export default function ServiceCatalogPage() {
                 </article>
               ))}
             </div>
+            )
           )}
           {(page > 1 || (list.data?.pages ?? 1) > 1) && (
             <Pager
@@ -449,6 +528,14 @@ export default function ServiceCatalogPage() {
           )}
         </>
       )}
+      {premiumSkin && <>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem e escopo do catálogo" icon={chosenMetric?.icon}>
+          {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>{chosenMetric.context === "Total filtrado" ? "Todos os serviços que correspondem à busca e situação atuais." : "Todos os serviços do catálogo nesta situação, sem considerar a busca."}</p>{list.isError && <Button variant="outline" onClick={() => void list.refetch()}>Tentar novamente</Button>}</div>}
+        </DetailModal>
+        <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailItem?.name ?? "Detalhes do serviço"} description="Preço de referência, descrição, foto e histórico oficial" icon={<BriefcaseBusiness />} size="lg">
+          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{serviceDuration(detailItem.durationMinutes) ? `${serviceDuration(detailItem.durationMinutes)} de referência` : "Duração não informada"}</p>{manage && <Button className="nexo-brand-action min-h-11 rounded-xl" onClick={() => { setDetailId(null); begin(detailItem); }}>Editar serviço</Button>}{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        </DetailModal>
+      </>}
       {guard.confirmation}
       <FormModal
         open={open}
@@ -539,6 +626,7 @@ export default function ServiceCatalogPage() {
               disabled={removePhoto}
               onChange={event => setPhotoFile(event.target.files?.[0] ?? null)}
             />
+            {photoPreview ? <img src={photoPreview} alt="Prévia da foto escolhida" className="max-h-40 w-full rounded-xl object-contain" /> : null}
             {editing?.hasPhoto && (
               <label className="flex min-h-11 items-center gap-3">
                 <input
