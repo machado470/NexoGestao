@@ -69,7 +69,7 @@ const QUESTION_ID = "2026-12-14.00000000-0000-4000-8000-000000000001";
 function mockApi(
   options: {
     usageDown?: boolean;
-    beginDenied?: "user_daily_limit" | "busy_user";
+    beginDenied?: "ingress_cancelled" | "user_daily_limit" | "busy_user";
     readsDenied?: boolean;
     envelope?: boolean;
     entitlements?: ReturnType<typeof entitlementsBody> | "error" | "forbidden";
@@ -375,6 +375,15 @@ describe("luma (BFF) — L1-D1, memória de conversa", () => {
   afterEach(() => vi.restoreAllMocks());
   const CONVERSATION = "3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f";
   const NOW = new Date("2026-12-14T15:00:00Z").getTime();
+
+  it("limpeza em outra réplica cancela a pergunta na fila antes das leituras", async () => {
+    const seen = mockApi({ beginDenied: "ingress_cancelled" });
+    const caller = enabledRouter().createCaller({ ...ctx(session("token-a", "org-a", "ADMIN")), lumaWaitMs: 50 });
+    const answer = await caller.ask({ question: "Resumo", conversationId: CONVERSATION });
+    expect(answer).toMatchObject({ status: "unavailable", sources: [] });
+    expect(seen).toHaveLength(1);
+    expect(JSON.parse(seen[0].body)).toEqual({ conversationId: CONVERSATION, ingress: "queued" });
+  });
 
   it("sem conversa, nada muda em relação à L1-C: begin e finish sem contexto", async () => {
     const seen = mockApi();

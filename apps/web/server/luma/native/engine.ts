@@ -319,6 +319,10 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         throw error;
       });
       if (!begun.ok) {
+        if (begun.reason === "ingress_cancelled") {
+          guardian.note("ingress.cancelled");
+          return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "resource_protection" });
+        }
         const text =
           begun.reason === "user_daily_limit"
             ? LUMA_MESSAGES.userLimit

@@ -134,7 +134,7 @@ export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitle
  */
 const beginReply = z.union([
   z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional(), lab: z.literal(true).optional() }).strict(),
-  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global"]) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global", "ingress_cancelled"]) }).strict(),
 ]);
 const readsReply = z.union([
   z.object({ granted: z.literal(true) }).strict(),
@@ -149,7 +149,7 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
   const post = async (path: string, body: unknown) => unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, path, { method: "POST", body: JSON.stringify(body) }));
   return {
     begin: async () => {
-      const reply = beginReply.parse(await post("/luma/usage/native/begin", conversationId ? { conversationId } : {}));
+      const reply = beginReply.parse(await post("/luma/usage/native/begin", conversationId ? { conversationId, ...(ctx.lumaWaitMs ? { ingress: "queued" } : {}) } : {}));
       if (!reply.granted) return { ok: false, reason: reply.reason };
       // L1-D1: com conversa, o contexto guardado (ou null) volta junto; sem conversa, fica de fora.
       const lab = reply.lab === true ? { lab: true } : {};

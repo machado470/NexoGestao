@@ -53,7 +53,7 @@ export class LumaIngress {
         this.waiting.delete(key);
         clearTimeout(timer);
         res.removeListener("close", cancel);
-        const waitMs = Math.ceil(performance.now() - start);
+        const waitMs = Math.max(1, Math.ceil(performance.now() - start));
         if (res.destroyed || res.writableEnded) decision = "cancelled";
         if (decision === "accepted" && waitMs >= maxWaitMs) decision = "expired";
         if (decision === "accepted") this.admit(res);

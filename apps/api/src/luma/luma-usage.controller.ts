@@ -112,6 +112,9 @@ export class LumaUsageController {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
     // L1-D1: com conversa, devolve também o contexto guardado (ou null).
+    if (body?.ingress === 'queued') {
+      return this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId), true)
+    }
     if (body?.conversationId !== undefined) return this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
     return this.store.nativeBegin(orgId, userId)
   }
