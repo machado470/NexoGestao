@@ -234,3 +234,31 @@ Confirme o conjunto disponível com `taskset -pc $$` e a cota de cgroup em
   recuperação. A espera afeta o volume no gerador de ciclo fechado.
 - Rollback do experimento pela remoção da variável nos dois BFFs e reinício.
   Não há alteração em contrato de dados, chave ou versão do banco.
+
+### P2.2 — limpeza entre réplicas
+
+Para repetir a comparação do §16.23, use o perfil de afinidade acima em
+`f06cfa26` e na candidata, com `LUMA_INGRESS_ENABLED=true` na API e em
+ambos os BFFs nas duas rodadas. A API antiga ignora a opção. Na candidata,
+inicie a API atualizada antes dos BFFs. A opção continua desligada por padrão.
+Sem coordenação na API, perguntas com conversa que esperaram na fila são
+recusadas. A configuração deve ser uniforme em todas as réplicas da API.
+
+- A limpeza em outro processo não retira imediatamente a espera local.
+  A API grava um marcador por empresa, usuário e sessão por 30 s no Redis.
+  O início atômico verifica o marcador antes de vincular a pergunta ou consumir
+  cota. Se o início aconteceu primeiro, a limpeza desfaz o vínculo normal.
+  Nesse intervalo uma nova pergunta da mesma sessão que também precise esperar
+  pode ser recusada, inclusive em outra conversa. Perguntas imediatas seguem
+  normalmente. A proteção não cobre perda do estado do Redis.
+- Após a carga, para testar a corrida em loopback, reinicie a pilha local
+  com a massa sintética e `NODE_ENV=development`. Somente no segundo BFF
+  (porta 3011), use `node --import="$tools/clear-queued.mjs" dist/index.js`
+  em apps/web, com a API em 127.0.0.1:3000. Antes de outras perguntas, rode
+  `TOKENS="$work/tokens.json" node "$tools/clear-queued.mjs"` no gerador.
+  O teste atrasa os seis primeiros GET de sessão desse BFF por um segundo.
+  Confirme seis respostas, limpeza pelo BFF 3010, recusa da sétima pergunta
+  e sucesso da pergunta imediata seguinte. Remova o preload após o teste.
+  Nunca use o atraso nas medições de desempenho.
+- Na reversão, primeiro desligue a opção nos BFFs e drene as esperas.
+  Em seguida desligue na API. Os marcadores vencem sem limpeza manual.

@@ -2395,3 +2395,85 @@ O cancelamento da fila hoje é local. P3 para automatizar repetições com
 intervalos de confiança. Próximo passo em infraestrutura isolada já disponível
 é repetir com gerador em máquina distinta e validar cancelamento distribuído.
 Rollback por remoção de LUMA_INGRESS_ENABLED e reinício dos BFFs, sem migrações.
+
+### 16.23. Luma L1/L2 — P2.2, limpeza entre réplicas e nova rampa (20/12/2026)
+
+PR #1428, base `f06cfa26`, correção `5770c7c8`, main `3ceb65d` (#1427).
+[Resultados agregados](../audits/2026/2026-12-20-luma-p22-replicas.json)
+e [roteiro](../operations/luma-escala.md). Pilhas locais descartáveis,
+PostgreSQL 15 e Redis 7, dois BFFs, uma API, mesma massa e semente 1427.
+As duas versões foram medidas com admissão ligada, seis vagas por BFF e
+192 esperas de até três segundos. Segue desligada por padrão. Os cenários
+históricos de 14,3% e 26% tinham outra topologia. O comparativo direto usa
+apenas as rampas desta rodada, após reinicialização do ambiente.
+
+**Correção.** Uma conversa apagada em outro processo poderia ser recriada
+por uma pergunta ainda na fila. A limpeza agora grava no Redis uma barreira
+de 30 s por empresa, usuário e sessão. Antes da cobrança e do vínculo, o
+script de admissão consulta a barreira para conversas que esperaram.
+A vaga global é devolvida na recusa. A autenticação continua obrigatória.
+A limpeza remota não esvazia a fila local imediatamente. Nesse intervalo,
+outra conversa da mesma sessão também pode sofrer recusa se entrar na fila.
+Sem novo cache de direitos, mudança no frontend ou ativação de L3–L5.
+
+| Etapa | Indisponíveis antes → final | P95 Luma, ms | P95 painel, ms |
+|---|---:|---:|---:|
+| Base | — | — | 84 → 55 |
+| 10 | 0/32 → 0/32 | 193 → 239 | 38 → 51 |
+| 50 | 0/169 → 0/169 | 110 → 105 | 36 → 40 |
+| 100 | 0/342 → 0/342 | 172 → 150 | 45 → 47 |
+| 500 | 0/1.682 → 0/1.670 | 1.871 → 2.670 | 86 → 123 |
+| 1.000 | 441/3.319 → 564/3.316 | 3.086 → 3.121 | 170 → 172 |
+| Recuperação | — | — | 41 → 39 |
+
+**Diagnóstico.** Em mil, 13,29% → 17,01% (+3,72 pontos percentuais,
+piora relativa de 28,01%). A rampa final teve 2.178 respostas, 574 casos
+sem dados e 564 recusas, todas HTTP 200. Fila cheia em 255 e espera
+expirada em 309. Pico amostrado de nove das 32 vagas globais, nove conexões
+PostgreSQL e 6.472 KiB no Redis. API com CPU média de 50,02%, pico de 306 MiB
+de RSS e pico do P99 de atraso do event loop de 45 ms. Validação persistida
+com P95 de 13,86 ms. Na rampa inteira, as consultas de identidade de User e
+Person somaram 19.650 e 19.793 chamadas respectivamente. O limite observado
+foi a admissão local. Não há evidência de esgotamento do limite global.
+Recuperação do painel em 39 ms, teto de 82,5 ms. A variabilidade da base,
+uma repetição por variante e a cota compartilhada de dois núcleos impedem
+atribuir a piora somente à mudança. A 500, a regressão de recusas anterior
+não se repetiu na referência, mas o P95 final da Luma piorou 42,7%.
+
+**Experimentos descartados.** No JSON, `before` e `final` são as rampas
+comparadas. Em `after`, a reserva das leituras trouxe os direitos comerciais
+do próprio serviço, sem cache. Eliminou 2.942 GET separados no comparativo
+e a CPU média da API em mil caiu de 60,84% para 56,16%. A indisponibilidade
+chegou a 15,00%, apesar da média de 3,98% em cinco minutos (`sustained`,
+606 recusas no primeiro minuto). Com a mesma reserva e quatro vagas por
+BFF (`four`), houve 13,06% em mil e 4,15% em 500, com P95 de 3.053 ms em
+500. Nenhuma dessas variantes foi mantida. Sem alteração de carga ou limites
+do motor. Os detalhes por intenção, capacidade, recurso e minuto estão no JSON.
+
+**Sustentação e falhas.** Na versão final (`long`), mil usuários em cinco
+minutos produziram 15.227 pedidos, 11.136 respostas, 3.445 sem dados e
+646 recusas (4,24%). Todas no primeiro minuto (646/3.314, 19,49%).
+Foram 252 por fila cheia, 349 por prazo e 45 por atraso do event loop.
+P95 da Luma de 946 ms e do painel de 123 ms, base de 63 ms e recuperação
+em 38 ms. Zero vagas globais remanescentes em todas as rodadas.
+
+- Passaram 204 testes focados do BFF e motor, 183 da API e a compilação da
+  API. Dois BFFs reais com espera forçada de 1.293 ms confirmaram a recusa da
+  pergunta após limpeza remota e a resposta seguinte. Redis real com duas
+  instâncias do livro validou limpeza, logout, isolamento, TTL e liberação.
+- Após a carga, 30 leituras financeiras e 30 do painel com a massa de alta
+  cardinalidade conferiram saldos parciais, vencidos, moedas, estornos,
+  líquido semanal e acesso por empresa e papel. P95 dos saldos de 151 ms.
+  Redis indisponível preservou o painel em 200. Queda da API ou PostgreSQL
+  produziu 503 no painel. Luma indisponível nos três casos sem falso 401.
+  As sondas voltaram a responder entre 3,19 e 3,44 s incluindo a pausa de 3 s.
+- **P0/P1.** Nenhum novo confirmado nos cenários validados.
+- **P2.** Rajadas de mil acima de 10%, latência em 500, justiça entre
+  empresas na fila e recusa conservadora após limpeza. Repetir rampas
+  intercaladas e carga prolongada com gerador em máquina independente.
+- **P3.** Automatizar repetição e intervalos de confiança, acompanhar a
+  distribuição por réplica e a duração das recusas após limpeza.
+- **GO para revisão com opção desligada. NO-GO para ativação ou escala.**
+  Houve rampa sem recusa até 500, sem comprovação sustentada em máquina
+  independente. Para reverter, desligar a opção e drenar primeiro os BFFs,
+  depois desligar na API. Reverter `5770c7c8` se necessário, sem migração.
