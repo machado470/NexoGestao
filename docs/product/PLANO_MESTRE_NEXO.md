@@ -2477,3 +2477,75 @@ em 38 ms. Zero vagas globais remanescentes em todas as rodadas.
   Houve rampa sem recusa até 500, sem comprovação sustentada em máquina
   independente. Para reverter, desligar a opção e drenar primeiro os BFFs,
   depois desligar na API. Reverter `5770c7c8` se necessário, sem migração.
+
+### 16.24. Luma L1/L2 — P2.3, rajada inicial e repetição (20/12/2026)
+
+[Seis ensaios e sondas](../audits/2026/2026-12-20-luma-p23.json) ·
+[Reprodução](../operations/luma-escala.md) · PR #1428, main `3ceb65d`.
+A é o motor de `66e58eee`, mantido ao final. B foi uma experiência local
+descartada. Dois BFFs, uma API, Redis 7 e PostgreSQL 15, semente 1427.
+Admissão experimental ligada só no ensaio. Afinidade 0–1 na aplicação
+e nos bancos, 2 no gerador, cota comum de dois núcleos. Mesmas etapas,
+sondas e critérios de parada. Pilha recriada em cada rodada.
+
+**Hipótese.** B substituiu a consulta separada de pessoa por um filtro
+relacional no usuário, exigindo pessoa ativa, mesmo ID e mesma empresa
+no /me mínimo e em begin, reads e finish da Luma. Sem cache ou remoção de
+guardas. Em B1 o PostgreSQL executou 18.135 validações com JOIN. Passaram
+a identidade válida e oito recusas em transação descartável. A melhora
+inicial de 15,26% para 14,34% em mil não se repetiu. Somando as duas
+rampas por versão, A teve 878/6.649 recusas (13,20%) e B, 1.013/6.630
+(15,28%). A candidata também ultrapassou 5% em 500. A autenticação ficou
+inalterada na entrega. O lote acrescenta instrumentos de medição e testes.
+
+| Etapa | A1 | B1 | B2 | A2 |
+|---|---:|---:|---:|---:|
+| Base, P95 painel em ms | 60 | 66 | 62 | 47 |
+| 10, P95 Luma / painel em ms | 156 / 41 | 172 / 36 | 108 / 37 | 158 / 39 |
+| 50 | 92 / 40 | 92 / 34 | 145 / 44 | 118 / 37 |
+| 100 | 91 / 36 | 87 / 32 | 82 / 39 | 151 / 44 |
+| 500 | 1.442 / 88 | 2.041 / 105 | 3.120 / 151 | 1.595 / 85 |
+| 1.000 | 3.045 / 119 | 3.068 / 112 | 3.106 / 157 | 3.023 / 91 |
+| Recuperação, P95 painel em ms | 34 | 41 | 39 | 46 |
+| Recusas até 100 | 0% | 0% | 0% | 0% |
+| Recusas em 500 | 0% | 0% | 5,55% | 0% |
+| Recusas em 1.000 | 15,26% | 14,34% | 16,22% | 11,15% |
+| Fila cheia / espera vencida em mil | 226 / 281 | 220 / 257 | 221 / 315 | 219 / 152 |
+
+**Janela crítica.** Nos primeiros dez segundos de cada etapa de mil,
+o motor concluiu respectivamente 493, 523, 464 e 629 perguntas.
+Todas as recusas dessa etapa ocorreram nessa janela. A diferença entre
+A1 e A2 veio sobretudo das expirações (281 → 152). Os picos amostrados
+ficaram em até 11/32 vagas globais e duas conexões PostgreSQL ativas.
+A fila local saturou antes do limite global. O custo da validação sozinho
+não explica a variação. As janelas medem conclusões no servidor e o
+relatório do cliente contabiliza todas as respostas, inclusive HTTP 200
+sem resposta funcional. Não houve interrupção, falha HTTP ou recuperação
+acima de 1,5 vez a base nas rampas.
+
+**Cinco minutos com mil usuários.** A teve 530/15.255 recusas (3,47%),
+todas no primeiro minuto (530/3.322, 15,95%). Houve 11.252 respostas e
+3.473 casos sem dados, P95 da Luma de 558 ms e P99 de 3.078 ms. Painel
+com P95 de 53 ms na base, 92 ms sob carga e 30 ms na recuperação.
+B teve 547/15.232 (3,59%) e 16,53% no primeiro minuto. Nenhuma vaga
+global remanescente ao fim das seis rodadas.
+
+**Validação final.** Foram 204 testes focados do servidor web, 183 da API,
+dois do comparador e compilação da API. A verificação da sessão no PostgreSQL
+descartável passou e confirmou a reversão. Limpeza em outra réplica e pergunta
+seguinte passaram. A massa financeira conferiu 30 saldos e 30 painéis
+(P95 dos saldos de 249 ms). Redis fora manteve o painel em 200. API e
+PostgreSQL fora produziram 503 no painel, sem falso 401. Nas três falhas
+a Luma respondeu indisponível. Recuperação observada em 3,18–3,26 s,
+incluindo a espera de três segundos entre tentativas.
+
+- **P0/P1** sem novo achado confirmado nos testes.
+- **P2** em aberto. Na versão mantida, duas rampas sem recusa até 500,
+  sem garantia sustentada. Rajada de mil acima de 10% nas duas rampas,
+  com variação entre rodadas no mesmo host. Pendente medir em duas
+  máquinas independentes e avaliar equidade entre empresas na admissão.
+- **P3** automatizar coleta de cotas de CPU e sincronização dos relógios.
+- **GO para revisão. NO-GO para ativação da fila ou escala.** Preservar
+  a configuração padrão. O P2.3 não altera a execução dos servidores.
+  Para reverter o lote, retirar as ferramentas e a documentação deste
+  incremento. A reversão da admissão experimental segue o §16.23.

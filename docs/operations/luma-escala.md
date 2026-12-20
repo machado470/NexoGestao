@@ -262,3 +262,45 @@ recusadas. A configuração deve ser uniforme em todas as réplicas da API.
   Nunca use o atraso nas medições de desempenho.
 - Na reversão, primeiro desligue a opção nos BFFs e drene as esperas.
   Em seguida desligue na API. Os marcadores vencem sem limpeza manual.
+
+### P2.3 — comparação de rajadas (20/12/2026)
+
+Reproduza o perfil local do P2.2, com o mesmo host, afinidade, semente,
+massa sintética, consumidores, cotas e limites. Use o gerador existente.
+Recrie a pilha antes de cada rodada. Preserve a interrupção do §2. Mantenha
+a admissão experimental ligada somente nos processos descartáveis. Verifique
+o mesmo conjunto de CPUs e a mesma versão dos binários em cada par.
+
+1. Execute quatro rampas na ordem referência, candidata, candidata, referência.
+   Use a mesma versão do gerador e do relatório em todas. Guarde cada saída
+   de `report.mjs` em um JSON próprio. Intercale ensaios sustentados de cinco
+   minutos em pilha limpa após a segunda candidata e a referência final.
+   Registre a ordem e as versões dos processos. O comparador confere a
+   configuração da carga. Afinidade, identidade da massa e versões precisam
+   ser verificadas por quem executa o ensaio.
+2. Rode `node tools/luma-scale/compare.mjs a1.json b1.json b2.json a2.json`.
+   As metas são avaliadas por execução, sem arredondar o valor comparado.
+   O pior resultado continua visível. A ferramenta rejeita etapas ausentes
+   ou interrompidas, erros HTTP, mudança de perfil, falhas do motor ou
+   resultados fora do mix previsto (resposta, sem dados, proteção).
+   O resumo não autoriza ativação. Confira também P95 do painel e da Luma,
+   os motivos de recusa e a integridade dos resultados.
+   Valide o comparador com `node --test tools/luma-scale/compare.test.mjs`.
+3. Em `startup`, os intervalos [0,10) e [10,20) s usam a conclusão registrada
+   nos processos. `ingress.accepted` conta apenas quem precisou esperar.
+   A soma das decisões de espera com os eventos do motor contaria duas vezes
+   os admitidos após espera. Use `luma.status` para a taxa da etapa.
+   `sessions` inclui a operação principal. O P95 de espera considera só
+   as esperas admitidas. Para a taxa do primeiro minuto use `clientMinutes`.
+4. Após a carga, com a API compilada e a massa original, execute
+   `node tools/luma-scale/session-check.mjs` na raiz, no ambiente local
+   descrito acima (PostgreSQL em 127.0.0.1:55439, base e usuário nexo_scale,
+   NODE_ENV=development). O script testa a validação persistida diretamente,
+   reverte as alterações e verifica a restauração da conta. Os testes HTTP
+   continuam necessários para assinatura e expiração.
+5. Para comparar máquinas distintas quando houver outro host autorizado,
+   use as duas portas de loopback do gerador encaminhadas por canal privado
+   aos BFFs descartáveis. Mantenha os relógios sincronizados para correlacionar
+   amostras, proteja os tokens sintéticos e mantenha banco e Redis locais à
+   aplicação. Registre separadamente as cotas de CPU e a latência de rede.
+   Esta variante ainda não foi executada.
