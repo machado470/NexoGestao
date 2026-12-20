@@ -195,7 +195,7 @@ jobs:
             const r = require(process.argv[1]);
             const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
             console.log(`luma native usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 9 || passed !== 9 || pending + todo !== 0) process.exit(1);
+            if (!r.success || total !== 10 || passed !== 10 || pending + todo !== 0) process.exit(1);
           ' "$report"
           # Disposable servers bind 127.0.0.1 only; the service container runs as "redis-server *:6379".
           if pgrep -af 'redis-server 127\.0\.0\.1:'; then echo "leftover disposable redis-server"; exit 1; fi
