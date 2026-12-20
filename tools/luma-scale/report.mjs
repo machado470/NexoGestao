@@ -39,6 +39,28 @@ for (const stage of result.stages) {
     globalSlots: peak("db",4), redisKeys: peak("db",5) };
   const rows = events.filter(e => inside(e.at));
   const waiting = ingress.filter(e => inside(e.at));
+  // Tempos de conclusão, sem correlacionar usuários, sessões ou conteúdo.
+  // O primeiro intervalo inclui a chegada inicial e a drenagem da fila de até 3 s.
+  if (stage.lumaUsers) {
+    stage.startup = [0, 10000].map(offset => {
+      const from = stage.started + offset;
+      const until = from + 10000;
+      const within = t => t >= from && t < until;
+      const sessions = (samples["api.metrics.sessions"] ?? []).filter(([t]) => within(t)).map(([,ms]) => ms);
+      const completed = rows.filter(e => within(e.at));
+      const decisions = waiting.filter(e => within(e.at));
+      return {
+        fromMs: offset, untilMs: offset + 10000,
+        sessions: { count: sessions.length, ...percentiles(sessions) },
+        engine: { completed: completed.length, refused: completed.filter(e => e.admission).length,
+          ...percentiles(completed.map(e => e.latencyMs)) },
+        waitedMs: percentiles(decisions.filter(e => e.decision === "accepted").map(e => e.waitMs)),
+        ingress: Object.fromEntries(bffs.map(bff => [bff, Object.fromEntries(
+          ["accepted", "full", "expired", "duplicate", "cancelled"].map(decision =>
+            [decision, decisions.filter(e => e.bff === bff && e.decision === decision).length]))])),
+      };
+    });
+  }
   const rejected = waiting.filter(e => e.decision !== "accepted");
   stage.ingress = {
     admittedAfterWait: waiting.length - rejected.length,
