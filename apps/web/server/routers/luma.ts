@@ -10,6 +10,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
+import { lumaIngress } from "../luma/native/ingress";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -73,6 +74,14 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
   const settings = settingsRouter.createCaller(ctx);
   return {
     dashboardKpis: () => dashboard.kpis(),
+    operationalCounts: async () => {
+      const raw = await nexoFetch<unknown>(ctx, "/dashboard/metrics?view=operations", { method: "GET" });
+      const count = z.number().int().nonnegative().safe();
+      return z.object({
+        totalCustomers: count, openServiceOrders: count, overdueServiceOrders: count,
+        inProgressOrders: count, completedOrders: count,
+      }).parse(unwrapNexoApiResponse(raw));
+    },
     openBalances: async () => {
       const cents = z.number().int().nonnegative().safe();
       const raw = await nexoFetch<unknown>(ctx, "/finance/open-balances", { method: "GET" });
@@ -80,6 +89,13 @@ export function lumaReaderFor(ctx: TrpcContext): LumaReader {
         currency: z.string(), mixed: z.boolean(), pending: cents,
         overdueCharges: z.object({ count: cents, totalAmountCents: cents }),
       }).parse(unwrapNexoApiResponse(raw));
+    },
+    appointmentCounts: async ({ from, to }) => {
+      const query = new URLSearchParams({ from, to, summary: "counts" });
+      const raw = await nexoFetch<unknown>(ctx, `/appointments?${query}`, { method: "GET" });
+      const count = z.number().int().nonnegative().safe();
+      return z.object({ total: count, confirmed: count, scheduled: count }).strict()
+        .refine((v) => v.confirmed + v.scheduled <= v.total).parse(unwrapNexoApiResponse(raw));
     },
     appointmentsTotal: async (query) => (await appointments.page({ ...query, page: 1, limit: 1 })).meta.total,
     restock: () => commerce.restock({ windowDays: 30, reviewDays: 7 }),
@@ -118,7 +134,7 @@ export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitle
  */
 const beginReply = z.union([
   z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional(), lab: z.literal(true).optional() }).strict(),
-  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global"]) }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global", "ingress_cancelled"]) }).strict(),
 ]);
 const readsReply = z.union([
   z.object({ granted: z.literal(true) }).strict(),
@@ -133,7 +149,7 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
   const post = async (path: string, body: unknown) => unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, path, { method: "POST", body: JSON.stringify(body) }));
   return {
     begin: async () => {
-      const reply = beginReply.parse(await post("/luma/usage/native/begin", conversationId ? { conversationId } : {}));
+      const reply = beginReply.parse(await post("/luma/usage/native/begin", conversationId ? { conversationId, ...(ctx.lumaWaitMs ? { ingress: "queued" } : {}) } : {}));
       if (!reply.granted) return { ok: false, reason: reply.reason };
       // L1-D1: com conversa, o contexto guardado (ou null) volta junto; sem conversa, fica de fora.
       const lab = reply.lab === true ? { lab: true } : {};
@@ -151,11 +167,13 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
 
 /** L1-D1 — "Limpar conversa" na API (apaga o contexto e barra respostas atrasadas da conversa). */
 export async function lumaClearConversation(ctx: TrpcContext, conversationId: string): Promise<void> {
+  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear", { method: "POST", body: JSON.stringify({ conversationId }) });
 }
 
 /** L1-D1 — saída do app: apaga as conversas da sessão. Melhor esforço: falha não impede a saída. */
 export async function lumaClearSession(ctx: TrpcContext): Promise<void> {
+  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear-session", { method: "POST", body: "{}" });
 }
 
@@ -257,8 +275,10 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
     })),
 
-    ask: protectedWithSessionFallback(() =>
-      lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
+    ask: protectedWithSessionFallback((ctx) =>
+      ctx.lumaOverloaded
+        ? lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "resource_protection" })
+        : lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
     )
       .input(lumaAskInput)
       .output(lumaAskOutput)
@@ -266,8 +286,9 @@ export function createLumaRouter(deps: LumaRouterDeps) {
         try {
           const role = normalizeLumaRole(ctx.user?.role);
           const started = Date.now();
+          const config = deps.config();
           const { answer, trace } = await askLumaNative(input.question, {
-            config: deps.config(),
+            config: { ...config, timeoutMs: Math.max(1, config.timeoutMs - (ctx.lumaWaitMs ?? 0)) },
             reader: deps.reader(ctx),
             usage: deps.usage(ctx, input.conversationId),
             entitlements: deps.entitlements(ctx),

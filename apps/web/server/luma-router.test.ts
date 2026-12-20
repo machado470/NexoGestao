@@ -69,7 +69,7 @@ const QUESTION_ID = "2026-12-14.00000000-0000-4000-8000-000000000001";
 function mockApi(
   options: {
     usageDown?: boolean;
-    beginDenied?: "user_daily_limit" | "busy_user";
+    beginDenied?: "ingress_cancelled" | "user_daily_limit" | "busy_user";
     readsDenied?: boolean;
     envelope?: boolean;
     entitlements?: ReturnType<typeof entitlementsBody> | "error" | "forbidden";
@@ -122,6 +122,9 @@ function mockApi(
     if (url.pathname.endsWith("/dashboard/metrics")) return new Response(JSON.stringify(org.kpis), { status: 200 });
     if (url.pathname.endsWith("/finance/open-balances")) return new Response(JSON.stringify(org.balances), { status: 200 });
     if (url.pathname.endsWith("/appointments")) {
+      if (url.searchParams.get("summary") === "counts") {
+        return new Response(JSON.stringify({ data: { total: org.appointments, confirmed: 1, scheduled: 0 } }));
+      }
       return new Response(JSON.stringify({ data: [], meta: { page: 1, limit: 1, total: org.appointments, pages: 1 } }), { status: 200 });
     }
     return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
@@ -176,6 +179,19 @@ describe("luma.ask (BFF, motor nativo)", () => {
     for (const call of seen) expect(call.path).not.toMatch(/chat\/completions|openai|forge|gemini|llm/i);
   });
 
+  it("usa apenas a vista operacional para clientes e reutiliza o painel completo com recebimentos", async () => {
+    const seen = mockApi();
+    const caller = enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN")));
+    const answer = await caller.ask({ question: "quantos clientes eu tenho?" });
+    expect(answer.text).toContain("111 clientes cadastrados");
+    expect(seen.filter(s => s.path.includes("/dashboard/metrics"))).toHaveLength(1);
+    expect(seen.some(s => s.path.endsWith("/dashboard/metrics?view=operations"))).toBe(true);
+    seen.length = 0;
+    await caller.ask({ question: "Resumo e recebimentos" });
+    expect(seen.filter(s => s.path.includes("/dashboard/metrics"))).toHaveLength(1);
+    expect(seen.some(s => s.path.endsWith("/dashboard/metrics"))).toBe(true);
+  });
+
   it("isolamento: duas empresas fazem a mesma pergunta e cada uma vê só os próprios dados", async () => {
     const seen = mockApi();
     const a = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "Resumo e recebimentos" });
@@ -206,16 +222,17 @@ describe("luma.ask (BFF, motor nativo)", () => {
     expect(dataCalls(seen)).toEqual([]);
   });
 
-  it("agenda: rota paginada com a sessão, limit 1, e o dia no FUSO DA EMPRESA (Manaus, -04:00)", async () => {
+  it("agenda: uma leitura agregada com a sessão, e o dia no FUSO DA EMPRESA (Manaus, -04:00)", async () => {
     const seen = mockApi();
     const answer = await enabledRouter().createCaller(ctx(session("token-b", "org-b", "VIEWER"))).ask({ question: "Agenda de hoje" });
     expect(answer.status).toBe("answered");
     expect(answer.text).toContain("2 atendimentos na agenda (todas as situações) [f1]");
     expect(answer.sources[0].period).toContain("fuso America/Manaus");
     const paths = seen.map((s) => s.path).filter((p) => p.includes("/appointments"));
-    expect(paths).toHaveLength(3);
+    expect(paths).toHaveLength(1);
+    expect(answer.text).toContain("1 atendimento confirmado");
     for (const p of paths) {
-      expect(p).toContain("limit=1");
+      expect(p).toContain("summary=counts");
       // 14/12 em Manaus começa às 04:00 UTC e termina às 03:59:59.999 UTC do dia seguinte.
       expect(decodeURIComponent(p)).toContain("2026-12-14T04:00:00.000Z");
       expect(decodeURIComponent(p)).toContain("2026-12-15T03:59:59.999Z");
@@ -358,6 +375,15 @@ describe("luma (BFF) — L1-D1, memória de conversa", () => {
   afterEach(() => vi.restoreAllMocks());
   const CONVERSATION = "3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f";
   const NOW = new Date("2026-12-14T15:00:00Z").getTime();
+
+  it("limpeza em outra réplica cancela a pergunta na fila antes das leituras", async () => {
+    const seen = mockApi({ beginDenied: "ingress_cancelled" });
+    const caller = enabledRouter().createCaller({ ...ctx(session("token-a", "org-a", "ADMIN")), lumaWaitMs: 50 });
+    const answer = await caller.ask({ question: "Resumo", conversationId: CONVERSATION });
+    expect(answer).toMatchObject({ status: "unavailable", sources: [] });
+    expect(seen).toHaveLength(1);
+    expect(JSON.parse(seen[0].body)).toEqual({ conversationId: CONVERSATION, ingress: "queued" });
+  });
 
   it("sem conversa, nada muda em relação à L1-C: begin e finish sem contexto", async () => {
     const seen = mockApi();

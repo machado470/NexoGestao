@@ -1,8 +1,12 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import cookie from "cookie";
+import { createLogger } from "./logger";
+import { lumaIngress } from "../luma/native/ingress";
+import { readLumaNativeConfig } from "../luma/native/config";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
 
+const ingressLog = createLogger("luma");
 const NEXO_TOKEN_COOKIE = "nexo_token";
 
 export type TrpcUser = {
@@ -22,6 +26,8 @@ export type TrpcContext = {
   res: CreateExpressContextOptions["res"];
   user: TrpcUser | null;
   /** Apenas o resultado da validação desta requisição. Nunca autoriza por si só. */
+  lumaWaitMs?: number;
+  lumaOverloaded?: boolean;
   sessionCheck?: "resolved" | "unavailable" | "forbidden" | "limited";
 };
 
@@ -43,6 +49,7 @@ const LOG_SUPPRESSION_WINDOW_MS = Number(
 const UNAVAILABLE_COOLDOWN_MS = Number(
   process.env.NEXO_ME_UNAVAILABLE_COOLDOWN_MS || 4_000
 );
+const pendingLumaByToken = new Map<string, Promise<TrpcUser | null>>();
 const pendingFetchByToken = new Map<string, Promise<TrpcUser | null>>();
 const unavailableUntilByToken = new Map<string, number>();
 const lastLogByKey = new Map<string, number>();
@@ -221,6 +228,10 @@ function normalizeMePayload(payload: unknown): Omit<TrpcUser, "token" | "validat
 
 export { NexoBootstrapError };
 
+function isSingleAsk(req: TrpcContext["req"]) {
+  return req.method === "POST" && req.originalUrl?.split("?", 1)[0] === "/api/trpc/luma.ask";
+}
+
 export async function fetchNexoMe(req: any) {
   const token = getNexoTokenFromReq(req);
   if (!token) return null;
@@ -242,7 +253,10 @@ export async function fetchNexoMe(req: any) {
     );
   }
 
-  const pending = pendingFetchByToken.get(token);
+  // Só a mutação isolada. Lotes e demais procedimentos continuam com o perfil completo.
+  const minimal = isSingleAsk(req);
+  const inflight = minimal ? pendingLumaByToken : pendingFetchByToken;
+  const pending = inflight.get(token);
   if (pending) return pending;
 
   const runner = (async () => {
@@ -252,7 +266,7 @@ export async function fetchNexoMe(req: any) {
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const meUrl = `${NEXO_API_URL}/me`;
+      const meUrl = `${NEXO_API_URL}/me${minimal ? "?view=luma" : ""}`;
       const response = await fetch(meUrl, {
         method: "GET",
         signal: controller.signal,
@@ -293,7 +307,7 @@ export async function fetchNexoMe(req: any) {
       }
 
       const normalized = normalizeMePayload(body);
-      if (!normalized) {
+      if (!normalized || (minimal && (!normalized.id || !normalized.organizationId || !normalized.role))) {
         logWithSuppression(
           "normalize",
           "error",
@@ -367,11 +381,11 @@ export async function fetchNexoMe(req: any) {
     }
   })();
 
-  pendingFetchByToken.set(token, runner);
+  inflight.set(token, runner);
   try {
     return await runner;
   } finally {
-    pendingFetchByToken.delete(token);
+    inflight.delete(token);
   }
 }
 
@@ -402,5 +416,24 @@ export async function resolveSession(req: TrpcContext["req"]): Promise<Pick<Trpc
 export async function createContext(
   opts: CreateExpressContextOptions
 ): Promise<TrpcContext> {
-  return { req: opts.req, res: opts.res, ...(await resolveSession(opts.req)) };
+  const { req, res } = opts;
+  if (process.env.LUMA_INGRESS_ENABLED === "true" && isSingleAsk(req)) {
+    const token = getNexoTokenFromReq(req);
+    const config = readLumaNativeConfig();
+    if (token && config.enabled) {
+      // Não reter corpos grandes, compactados ou sem tamanho conhecido na fila.
+      const size = Number(req.headers["content-length"]);
+      const small = size > 0 && size <= 4096 && !req.headers["content-encoding"];
+      const maxWait = small ? Math.min(3000, Math.floor(config.timeoutMs / 2)) : 0;
+      const result = await lumaIngress.enter(res, token, maxWait);
+      if (result.waitMs || result.decision !== "accepted") ingressLog.info("luma.ingress", result);
+      if (result.decision !== "accepted" || res.destroyed) {
+        return { req, res, user: null, sessionCheck: "unavailable", lumaOverloaded: true };
+      }
+      const session = await resolveSession(req);
+      if (res.destroyed) return { req, res, user: null, sessionCheck: "unavailable" };
+      return { req, res, lumaWaitMs: result.waitMs, ...session };
+    }
+  }
+  return { req, res, ...(await resolveSession(req)) };
 }

@@ -2193,3 +2193,372 @@ Na [PR #1427](https://github.com/machado470/NexoGestao/pull/1427), o commit `326
 [Resultados da sonda](../audits/2026/2026-12-19-luma-resiliencia.json) com `tools/luma-scale/probe.mjs`, caminho de tokens ajustado para a execução local, API e BFF locais, PostgreSQL e Redis descartáveis. Os tempos incluem a espera entre tentativas. Na rodada com Redis pausado, a Luma também respondeu `unavailable` e o painel manteve HTTP 200. A rodada de carga da §16.18 é anterior a esta correção.
 
 **Decisão** — P1 encerrado nos cenários reproduzidos. GO para revisão. NO-GO para ampliação de escala enquanto persistir a saturação P2. Nenhuma mudança em produção, frontend, níveis da Luma ou serviços externos.
+
+### 16.20. Luma L1/L2 — P2 de carga e resiliência (19/12/2026)
+
+Base confirmada em `3ceb65df` (#1427). [Roteiro e reprodução](../operations/luma-escala.md)
+e [amostras agregadas por etapa, intenção e capacidade](../audits/2026/2026-12-19-luma-p2.json).
+As referências anteriores de 0%, 14,3% e 26% de indisponibilidade e P95 do painel
+de 62/360/64 ms (base/mil/recuperação) são de outra execução. A comparação abaixo
+usa a mesma máquina de 2 vCPU e 8 GiB, Node 24, PostgreSQL 15 e Redis 7 locais,
+106 empresas sintéticas, um BFF e uma API, dados reinicializados e semente 1427.
+Só o gerador e a instrumentação foram atualizados na medição da main.
+
+| Usuários | Perguntas antes → depois | Recusas locais antes → depois | P95 Luma (ms) | P95 painel (ms) | Respondidas / sem dados / limite depois |
+|---|---:|---:|---:|---:|---:|
+| Base | — | — | — | 37 → 48 | — |
+| 10 | 32 → 32 | 0 → 0 | 83 → 108 | 32 → 36 | 25 / 7 / 0 |
+| 50 | 169 → 169 | 0 → 0 | 93 → 70 | 33 → 30 | 132 / 37 / 0 |
+| 100 | 342 → 342 | 0 → 0 | 62 → 69 | 27 → 29 | 272 / 70 / 0 |
+| 500 | 1.707 → 1.707 | 121 → 48 | 391 → 308 | 122 → 98 | 1.310 / 349 / 0 |
+| 1.000 | 3.409 → 3.412 | 675 → 640 | 448 → 376 | 164 → 155 | 2.212 / 559 / 1 |
+| Recuperação | — | — | — | 28 → 28 | — |
+
+- Em 500, 7,09% → 2,81% (−60,33% relativos). Em mil, 19,80% → 18,76%
+  (−5,27%). As recusas ocorreram por `process_inflight`. Houve ainda um
+  `busy_organization` na base com 500 e um no final com mil. Contando ambos
+  os tipos de proteção, 122 → 48 e 675 → 641. Sem erro HTTP, timeout,
+  falha de etapa, bloqueio comercial ou abertura do disjuntor no perfil.
+  Citações verificadas em 959 e 1.578 perguntas finais de 500 e mil.
+  O perfil sintético não comprova correção semântica de toda resposta.
+- O pico de entrada explica 47/48 e 622/640 recusas nos primeiros 5 s do motor.
+  Em mil, API passou de 62,02% para 46,13% de um núcleo em média, BFF de
+  16,94% para 18,34%. Picos finais de RSS de 502/646 MiB e pior P99 de
+  event loop de 76/57 ms respectivamente. Nove conexões PostgreSQL observadas,
+  Redis até 6.526 KiB e 16 vagas globais ocupadas nas amostras de mil.
+  Sem evidência de saturação do pool ou Redis. Série curta não exclui
+  vazamento de memória em uso prolongado.
+- A fila experimental de até 128 esperas por 2 s, junto da agregação de
+  Agenda, produziu 144/1.692 e 623/3.378 recusas e P95 de 1.337 e 2.231 ms.
+  Foi descartada. Preservados os limites de 16 por processo, 32 globais,
+  4 por empresa e 1 por usuário. Sem elevar tetos ou adicionar controle
+  adaptativo sem evidência. P95 do painel em mil ficou em 3,23× a base,
+  sem ultrapassar a condição conjunta de interrupção. Após drenagem,
+  voltou a 28 ms na janela de recuperação (teto 72 ms).
+- Agenda agrega por status em uma leitura, sem buscar linhas com dados pessoais.
+  Com direitos e fuso caiu de cinco para três. Clientes e OS usam uma consulta
+  parametrizada agregada no lugar do cálculo financeiro e de governança.
+  Perguntas combinadas com recebimentos reutilizam o painel oficial. A memória
+  de leitura vive só na pergunta. Não há novo cache de sessão, empresa ou papel.
+  Na rodada final, as maiores somas de tempo SQL incluíram validação de usuário
+  (22.589 chamadas, 458 ms), catálogo comercial (2.857, 317 ms) e pessoa
+  (22.736, 311 ms). Esses totais incluem as sondas. Mantidas as validações.
+- Redis conserva operações atômicas por grupo de chaves, cotas, concessão
+  de 30 s e remoção de expiradas. O BFF agora devolve a concessão que chegou
+  depois do prazo sem salvar contexto. Sinais de JWT, cookie, Bearer, e-mail
+  sintético e perguntas amostradas não apareceram nos logs inspecionados.
+- Saldos com 10.001 cobranças, 10.000 parciais, 1.000 estornos e BRL/USD.
+  Cinco ondas de seis usuários validaram 30 saldos e 30 painéis. Em centavos,
+  saldo 60.000.000, vencido 30.000.000 (5.000 títulos), bruto semanal
+  39.996.000, estornos 333.000 e líquido 39.663.000. Pagamento de 14 dias
+  atrás excluído da semana. Zero divergência, outra empresa zerada e 403
+  para STAFF/VIEWER em saldos. P50/95/99 do endpoint 168/298/302 ms.
+  EXPLAIN ANALYZE com corte diário no servidor, 17,08 ms, 346 blocos em
+  memória, junção e agregação hash em um lote. Varredura sequencial coerente
+  com uma empresa concentrando todas as linhas. Sem índice ou migração novos.
+- Sondas com Redis, PostgreSQL e API fora retornaram Luma 200 indisponível e
+  painel 200/503/503. Recuperação em 3.205/3.427/3.355 ms respectivamente,
+  sem falso 401. O perfil de 60 s e as sondas de falha são etapas distintas.
+- Reinícios do BFF e da API recuperaram em 3.606 e 3.500 ms. Zero vagas
+  globais após expiração. Avaliação nativa 69/69 e 75/75, 1.051 testes do
+  servidor web, tipagem web e compilação da API passaram. Na API passaram
+  180 testes focados com Redis real e 98 de finanças com PostgreSQL descartável.
+
+**Decisão e riscos**
+
+- P0 e P1 — nenhum novo confirmado nos cenários exercitados. Preservar
+  os testes financeiros, de autorização, isolamento, contexto e indisponibilidade da #1427.
+- P2 — persistem recusas na entrada de mil usuários. O maior patamar dentro
+  das metas foi 500 neste perfil de um minuto, com 19,22 perguntas/s incluindo
+  drenagem. Até 100 sem recusa. Sem prova de capacidade contínua ou em produção.
+  Próximo ensaio deve medir custo por rota e validação de sessão sob rajadas,
+  repetir amostras e executar carga prolongada com múltiplas réplicas locais.
+- P3 — automatizar amostragem contínua e medir dispersão entre rodadas. Houve
+  aumento do P95 da Luma em 10 e 100 usuários com amostra pequena. A variação
+  de base impede atribuir causalidade a diferenças pequenas.
+- GO para revisão do P2 parcial. NO-GO para ampliar escala ou liberar produção
+  com base neste teste. Sem mudança de frontend, planos ou níveis ativos.
+  Em implantação futura, atualizar a API antes do BFF. Para rollback, reverter
+  o BFF primeiro e a API depois. A versão antiga da API não oferece o contrato
+  agregado de Agenda. Nenhuma mudança de esquema ou chaves Redis.
+
+### 16.21. Luma L1/L2 — P2.1, dois BFFs e carga sustentada (20/12/2026)
+
+[Resultados das quatro execuções](../audits/2026/2026-12-20-luma-p21.json)
+e [procedimento local](../operations/luma-escala.md). Mesma PR #1428.
+Referência `9f417524`, candidato `01a7ac7d`. Dois processos web com
+alternância de turno, uma API, PostgreSQL 15 e Redis 7 em 2 vCPU e 8 GiB.
+Cada processo admite até 16 perguntas, Redis até 32 no total. Comparar
+as versões nesta topologia. A §16.20 usa um único BFF e distingue recusas
+locais. Aqui a taxa inclui também todas as recusas por concorrência do livro.
+
+**Mudanças.** Em POST isolado de luma.ask, a vista mínima de /me devolve
+identidade, empresa e papel já revalidados no banco pelo JwtAuthGuard.
+Evita buscar novamente perfil, pessoa e organização. Requisições simultâneas
+do perfil completo e da vista mínima não compartilham respostas. Não há
+cache de autorização após o término. No Redis a admissão por empresa lê o
+contexto no mesmo script da reserva e o encerramento sem gravação remove
+apenas o vínculo da própria pergunta. Uma ida ao Redis a menos na admissão
+com conversa e outra a menos no encerramento sem gravação. Mantidos prazo,
+validade, cotas, checagem global, RBAC e direitos comerciais.
+
+| Etapa | Recusas antes → depois | P95 Luma ms | P95 painel ms | Experimento 2 × 8, recusas / P95 painel ms |
+|---|---:|---:|---:|---:|
+| Base | — | — | 45 → 64 | — / 47 |
+| 10 | 0 → 0 | 110 → 133 | 29 → 37 | 0 / 30 |
+| 50 | 0 → 0 | 82 → 99 | 33 → 50 | 0 / 36 |
+| 100 | 0 → 0 | 72 → 78 | 26 → 33 | 0 / 32 |
+| 500 | 171/1.699 → 188/1.700 | 892 → 977 | 292 → 361 | 195/1.708 / 166 |
+| 1.000 | 681/3.401 → 626/3.399 | 750 → 653 | 255 → 247 | 818/3.408 / 268 |
+| Recuperação | — | — | 34 → 28 | — / 30 |
+
+- Mil passou de 20,02% a 18,42% (queda relativa de 8,02%). As 626
+  recusas incluem 549 locais, 76 globais e uma da empresa. Em 500, a taxa
+  piorou de 10,06% para 11,06% (+9,88% relativos). Os tempos de base também
+  variaram. Uma rodada por configuração não permite atribuir a diferença
+  exclusivamente ao código. O ensaio de oito vagas por processo melhorou
+  latências em 500 e elevou recusas a 24% em mil. Configuração descartada.
+- P95 de /me completo na rodada antiga, 104 ms com tráfego misto. Na nova,
+  65 ms na vista mínima e 25 ms no perfil das sondas. O P95 da validação
+  persistida em mil foi de 24,37 a 27,88 ms. Não há evidência de ganho
+  nessa validação em si. Mantida a consulta em cada requisição.
+- Ensaio adicional de cinco minutos, entrada direta de mil após base do
+  painel. A primeira tentativa interrompida pela reinicialização do ambiente
+  foi descartada. A repetição integral teve 942/15.305 recusas (6,15%),
+  861 por atraso do event loop e 81 por processo. No primeiro minuto
+  935/3.396 (27,53%), nos três seguintes zero e no último 7/2.985.
+  O pior P99 de um segundo chegou a 395 ms em um BFF. P95 do painel
+  46 → 180 → 26 ms. A média longa não atende à meta de entrada em rajada.
+- Nenhum critério de parada acionado, nenhuma falha HTTP na carga nem vaga
+  presa. Nos dois BFFs a sessão revogada recebeu 401 e indisponibilidade
+  de Redis, banco ou API resultou em HTTP 200 com Luma indisponível, seguida
+  de recuperação. Uma continuação entre réplicas usou a Agenda. Outra empresa
+  recebeu pedido de esclarecimento sem fontes nem turnos anteriores. A sonda
+  inicial esperava no_data. Conferido o contrato de clarify, que retorna
+  answered sem fontes, e repetido com outro usuário. Sem indício de vazamento.
+  Passaram 199 testes web focados e 140 da API com Redis real, além de 30
+  saldos e 30 painéis da massa financeira da §16.20 (P95 dos saldos 188 ms).
+
+**Decisão.** GO para revisão técnica. NO-GO para promover a configuração
+distribuída ou ampliar escala. Até 100 usuários sem recusa na rampa de
+dois BFFs. Sem comprovação para 500 ou mil nessa topologia. Nenhum P0 ou
+P1 novo confirmado. P2 aberto para a piora em 500, pressão do event loop
+e contenção global na entrada. P3 para repetir amostras e medir hosts
+separados, distinguindo a disputa por CPU da latência de rede. Próximo
+experimento local deve separar gerador e aplicação e repetir a referência
+antes de recomendar capacidade. Rollback pelo BFF seguido pela API. Sem
+mudança de formato das chaves, dados, esquema, frontend ou níveis ativos.
+
+### 16.22. Luma L1/L2 — P2.2, admissão na entrada do BFF (20/12/2026)
+
+[Resultados](../audits/2026/2026-12-20-luma-p22.json) e [reprodução](../operations/luma-escala.md).
+PR #1428, referência `ead7ccc8`, experimento `8765956d`. Revisão de sessão,
+Redis e concorrência. A aplicação e os bancos usaram CPUs lógicas 0–1 e o
+gerador usou a CPU 2. O ambiente forneceu uma máquina e uma cota compartilhada
+de dois núcleos. A separação física solicitada permanece pendente.
+
+O experimento limita o trabalho simultâneo desde antes do /me até a conclusão
+HTTP da pergunta isolada. A sessão continua obrigatória para executar o motor.
+As recusas antecipadas entram no total do cliente. Os limites do motor e do
+livro continuam 16 por processo, 32 globais, 4 por empresa e 1 por usuário.
+**Desligado por padrão.** Todos os valores da candidata abaixo exigem ativação
+explícita em ensaio. O comportamento padrão conserva a admissão da P2.1.
+
+| Usuários | Recusas de proteção antes → experimento | P95 Luma ms | P95 painel ms |
+|---|---:|---:|---:|
+| Base | — | — | 55 → 71 |
+| 10 | 0/32 → 0/32 | 144 → 152 | 44 → 54 |
+| 50 | 0/169 → 0/169 | 94 → 160 | 38 → 70 |
+| 100 | 0/342 → 0/342 | 88 → 172 | 37 → 53 |
+| 500 | 218/1.702 → 133/1.648 | 1.010 → 3.195 | 380 → 181 |
+| 1.000 | 754/3.390 → 466/3.314 | 811 → 3.094 | 488 → 155 |
+| Recuperação | — | — | 34 → 43 |
+
+- Em 500, 12,81% → 8,07% (queda relativa de 36,99%). Em mil, 22,24% →
+  14,06% (queda de 36,78%). As metas de 5% e 10% continuam abertas.
+  Antes, 178 locais, 34 globais e 6 da empresa em 500, 723 locais e 31
+  globais em mil. Depois, as 133 recusas em 500 foram por espera vencida.
+  Em mil, 244 esperas venceram e 222 chegaram com a fila cheia.
+- A espera reduziu o volume no perfil de ciclo fechado. As respostas
+  answered passaram de 1.170 para 1.189 em 500 e de 2.115 para 2.263 em
+  mil. Mais 326 e 585 sem dados na candidata. Em mil, o P95 da validação
+  persistida passou de 30,80 a 12,01 ms. Uma rodada por variante e diferença
+  entre bases limitam conclusões sobre causalidade e repetibilidade.
+- Entrada direta de mil em cinco minutos com o experimento ligado. Das
+  15.221 perguntas, 11.131 answered, 3.444 sem dados e 646 recusadas
+  (4,24%). Todas as recusas ocorreram no primeiro minuto (646/3.310,
+  19,52%). Demais minutos com 2.969, 2.972, 2.980 e 2.990 perguntas sem
+  recusa. P95 Luma 996 ms, painel 52 → 123 → 30 ms. Sem parada pelos
+  critérios, erro HTTP na carga ou falha de etapa. O ensaio longo não é
+  uma comparação pareada com a §16.21.
+- A suíte focada de admissão e sessão passou em 18 casos. Na massa financeira,
+  30 saldos e 30 painéis sem divergência, P95 dos saldos 196 ms. Nas duas réplicas, 401 após
+  revogação real e HTTP 200 com Luma indisponível nas quedas de Redis,
+  PostgreSQL e API. Resposta normal após cada retorno. Continuação entre
+  processos preservada, outra empresa sem fontes da primeira. Zero vagas
+  residuais após a concessão. Nenhuma ocorrência dos padrões de JWT, cookie,
+  Bearer, e-mail sintético e perguntas amostradas nos 12 logs inspecionados.
+
+**Decisão.** GO para revisão do experimento desligado. NO-GO para ativação,
+ampliação de escala ou produção. Até 100 usuários sem recusa na rampa.
+Sem P0 ou P1 novo confirmado. P2 aberto pelas recusas em rajadas, regressão
+de latência da Luma, disputa entre empresas antes da validação e necessidade
+de testar limpeza de conversa em uma réplica com espera pendente em outra.
+O cancelamento da fila hoje é local. P3 para automatizar repetições com
+intervalos de confiança. Próximo passo em infraestrutura isolada já disponível
+é repetir com gerador em máquina distinta e validar cancelamento distribuído.
+Rollback por remoção de LUMA_INGRESS_ENABLED e reinício dos BFFs, sem migrações.
+
+### 16.23. Luma L1/L2 — P2.2, limpeza entre réplicas e nova rampa (20/12/2026)
+
+PR #1428, base `f06cfa26`, correção `5770c7c8`, main `3ceb65d` (#1427).
+[Resultados agregados](../audits/2026/2026-12-20-luma-p22-replicas.json)
+e [roteiro](../operations/luma-escala.md). Pilhas locais descartáveis,
+PostgreSQL 15 e Redis 7, dois BFFs, uma API, mesma massa e semente 1427.
+As duas versões foram medidas com admissão ligada, seis vagas por BFF e
+192 esperas de até três segundos. Segue desligada por padrão. Os cenários
+históricos de 14,3% e 26% tinham outra topologia. O comparativo direto usa
+apenas as rampas desta rodada, após reinicialização do ambiente.
+
+**Correção.** Uma conversa apagada em outro processo poderia ser recriada
+por uma pergunta ainda na fila. A limpeza agora grava no Redis uma barreira
+de 30 s por empresa, usuário e sessão. Antes da cobrança e do vínculo, o
+script de admissão consulta a barreira para conversas que esperaram.
+A vaga global é devolvida na recusa. A autenticação continua obrigatória.
+A limpeza remota não esvazia a fila local imediatamente. Nesse intervalo,
+outra conversa da mesma sessão também pode sofrer recusa se entrar na fila.
+Sem novo cache de direitos, mudança no frontend ou ativação de L3–L5.
+
+| Etapa | Indisponíveis antes → final | P95 Luma, ms | P95 painel, ms |
+|---|---:|---:|---:|
+| Base | — | — | 84 → 55 |
+| 10 | 0/32 → 0/32 | 193 → 239 | 38 → 51 |
+| 50 | 0/169 → 0/169 | 110 → 105 | 36 → 40 |
+| 100 | 0/342 → 0/342 | 172 → 150 | 45 → 47 |
+| 500 | 0/1.682 → 0/1.670 | 1.871 → 2.670 | 86 → 123 |
+| 1.000 | 441/3.319 → 564/3.316 | 3.086 → 3.121 | 170 → 172 |
+| Recuperação | — | — | 41 → 39 |
+
+**Diagnóstico.** Em mil, 13,29% → 17,01% (+3,72 pontos percentuais,
+piora relativa de 28,01%). A rampa final teve 2.178 respostas, 574 casos
+sem dados e 564 recusas, todas HTTP 200. Fila cheia em 255 e espera
+expirada em 309. Pico amostrado de nove das 32 vagas globais, nove conexões
+PostgreSQL e 6.472 KiB no Redis. API com CPU média de 50,02%, pico de 306 MiB
+de RSS e pico do P99 de atraso do event loop de 45 ms. Validação persistida
+com P95 de 13,86 ms. Na rampa inteira, as consultas de identidade de User e
+Person somaram 19.650 e 19.793 chamadas respectivamente. O limite observado
+foi a admissão local. Não há evidência de esgotamento do limite global.
+Recuperação do painel em 39 ms, teto de 82,5 ms. A variabilidade da base,
+uma repetição por variante e a cota compartilhada de dois núcleos impedem
+atribuir a piora somente à mudança. A 500, a regressão de recusas anterior
+não se repetiu na referência, mas o P95 final da Luma piorou 42,7%.
+
+**Experimentos descartados.** No JSON, `before` e `final` são as rampas
+comparadas. Em `after`, a reserva das leituras trouxe os direitos comerciais
+do próprio serviço, sem cache. Eliminou 2.942 GET separados no comparativo
+e a CPU média da API em mil caiu de 60,84% para 56,16%. A indisponibilidade
+chegou a 15,00%, apesar da média de 3,98% em cinco minutos (`sustained`,
+606 recusas no primeiro minuto). Com a mesma reserva e quatro vagas por
+BFF (`four`), houve 13,06% em mil e 4,15% em 500, com P95 de 3.053 ms em
+500. Nenhuma dessas variantes foi mantida. Sem alteração de carga ou limites
+do motor. Os detalhes por intenção, capacidade, recurso e minuto estão no JSON.
+
+**Sustentação e falhas.** Na versão final (`long`), mil usuários em cinco
+minutos produziram 15.227 pedidos, 11.136 respostas, 3.445 sem dados e
+646 recusas (4,24%). Todas no primeiro minuto (646/3.314, 19,49%).
+Foram 252 por fila cheia, 349 por prazo e 45 por atraso do event loop.
+P95 da Luma de 946 ms e do painel de 123 ms, base de 63 ms e recuperação
+em 38 ms. Zero vagas globais remanescentes em todas as rodadas.
+
+- Passaram 204 testes focados do BFF e motor, 183 da API e a compilação da
+  API. Dois BFFs reais com espera forçada de 1.293 ms confirmaram a recusa da
+  pergunta após limpeza remota e a resposta seguinte. Redis real com duas
+  instâncias do livro validou limpeza, logout, isolamento, TTL e liberação.
+- Após a carga, 30 leituras financeiras e 30 do painel com a massa de alta
+  cardinalidade conferiram saldos parciais, vencidos, moedas, estornos,
+  líquido semanal e acesso por empresa e papel. P95 dos saldos de 151 ms.
+  Redis indisponível preservou o painel em 200. Queda da API ou PostgreSQL
+  produziu 503 no painel. Luma indisponível nos três casos sem falso 401.
+  As sondas voltaram a responder entre 3,19 e 3,44 s incluindo a pausa de 3 s.
+- **P0/P1.** Nenhum novo confirmado nos cenários validados.
+- **P2.** Rajadas de mil acima de 10%, latência em 500, justiça entre
+  empresas na fila e recusa conservadora após limpeza. Repetir rampas
+  intercaladas e carga prolongada com gerador em máquina independente.
+- **P3.** Automatizar repetição e intervalos de confiança, acompanhar a
+  distribuição por réplica e a duração das recusas após limpeza.
+- **GO para revisão com opção desligada. NO-GO para ativação ou escala.**
+  Houve rampa sem recusa até 500, sem comprovação sustentada em máquina
+  independente. Para reverter, desligar a opção e drenar primeiro os BFFs,
+  depois desligar na API. Reverter `5770c7c8` se necessário, sem migração.
+
+### 16.24. Luma L1/L2 — P2.3, rajada inicial e repetição (20/12/2026)
+
+[Seis ensaios e sondas](../audits/2026/2026-12-20-luma-p23.json) ·
+[Reprodução](../operations/luma-escala.md) · PR #1428, main `3ceb65d`.
+A é o motor de `66e58eee`, mantido ao final. B foi uma experiência local
+descartada. Dois BFFs, uma API, Redis 7 e PostgreSQL 15, semente 1427.
+Admissão experimental ligada só no ensaio. Afinidade 0–1 na aplicação
+e nos bancos, 2 no gerador, cota comum de dois núcleos. Mesmas etapas,
+sondas e critérios de parada. Pilha recriada em cada rodada.
+
+**Hipótese.** B substituiu a consulta separada de pessoa por um filtro
+relacional no usuário, exigindo pessoa ativa, mesmo ID e mesma empresa
+no /me mínimo e em begin, reads e finish da Luma. Sem cache ou remoção de
+guardas. Em B1 o PostgreSQL executou 18.135 validações com JOIN. Passaram
+a identidade válida e oito recusas em transação descartável. A melhora
+inicial de 15,26% para 14,34% em mil não se repetiu. Somando as duas
+rampas por versão, A teve 878/6.649 recusas (13,20%) e B, 1.013/6.630
+(15,28%). A candidata também ultrapassou 5% em 500. A autenticação ficou
+inalterada na entrega. O lote acrescenta instrumentos de medição e testes.
+
+| Etapa | A1 | B1 | B2 | A2 |
+|---|---:|---:|---:|---:|
+| Base, P95 painel em ms | 60 | 66 | 62 | 47 |
+| 10, P95 Luma / painel em ms | 156 / 41 | 172 / 36 | 108 / 37 | 158 / 39 |
+| 50 | 92 / 40 | 92 / 34 | 145 / 44 | 118 / 37 |
+| 100 | 91 / 36 | 87 / 32 | 82 / 39 | 151 / 44 |
+| 500 | 1.442 / 88 | 2.041 / 105 | 3.120 / 151 | 1.595 / 85 |
+| 1.000 | 3.045 / 119 | 3.068 / 112 | 3.106 / 157 | 3.023 / 91 |
+| Recuperação, P95 painel em ms | 34 | 41 | 39 | 46 |
+| Recusas até 100 | 0% | 0% | 0% | 0% |
+| Recusas em 500 | 0% | 0% | 5,55% | 0% |
+| Recusas em 1.000 | 15,26% | 14,34% | 16,22% | 11,15% |
+| Fila cheia / espera vencida em mil | 226 / 281 | 220 / 257 | 221 / 315 | 219 / 152 |
+
+**Janela crítica.** Nos primeiros dez segundos de cada etapa de mil,
+o motor concluiu respectivamente 493, 523, 464 e 629 perguntas.
+Todas as recusas dessa etapa ocorreram nessa janela. A diferença entre
+A1 e A2 veio sobretudo das expirações (281 → 152). Os picos amostrados
+ficaram em até 11/32 vagas globais e duas conexões PostgreSQL ativas.
+A fila local saturou antes do limite global. O custo da validação sozinho
+não explica a variação. As janelas medem conclusões no servidor e o
+relatório do cliente contabiliza todas as respostas, inclusive HTTP 200
+sem resposta funcional. Não houve interrupção, falha HTTP ou recuperação
+acima de 1,5 vez a base nas rampas.
+
+**Cinco minutos com mil usuários.** A teve 530/15.255 recusas (3,47%),
+todas no primeiro minuto (530/3.322, 15,95%). Houve 11.252 respostas e
+3.473 casos sem dados, P95 da Luma de 558 ms e P99 de 3.078 ms. Painel
+com P95 de 53 ms na base, 92 ms sob carga e 30 ms na recuperação.
+B teve 547/15.232 (3,59%) e 16,53% no primeiro minuto. Nenhuma vaga
+global remanescente ao fim das seis rodadas.
+
+**Validação final.** Foram 204 testes focados do servidor web, 183 da API,
+dois do comparador e compilação da API. A verificação da sessão no PostgreSQL
+descartável passou e confirmou a reversão. Limpeza em outra réplica e pergunta
+seguinte passaram. A massa financeira conferiu 30 saldos e 30 painéis
+(P95 dos saldos de 249 ms). Redis fora manteve o painel em 200. API e
+PostgreSQL fora produziram 503 no painel, sem falso 401. Nas três falhas
+a Luma respondeu indisponível. Recuperação observada em 3,18–3,26 s,
+incluindo a espera de três segundos entre tentativas.
+
+- **P0/P1** sem novo achado confirmado nos testes.
+- **P2** em aberto. Na versão mantida, duas rampas sem recusa até 500,
+  sem garantia sustentada. Rajada de mil acima de 10% nas duas rampas,
+  com variação entre rodadas no mesmo host. Pendente medir em duas
+  máquinas independentes e avaliar equidade entre empresas na admissão.
+- **P3** automatizar coleta de cotas de CPU e sincronização dos relógios.
+- **GO para revisão. NO-GO para ativação da fila ou escala.** Preservar
+  a configuração padrão. O P2.3 não altera a execução dos servidores.
+  Para reverter o lote, retirar as ferramentas e a documentação deste
+  incremento. A reversão da admissão experimental segue o §16.23.

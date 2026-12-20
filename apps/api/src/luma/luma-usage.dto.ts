@@ -70,6 +70,10 @@ export class LumaNativeFinishDto {
 /** L1-D1 — início da pergunta, com a conversa cujo contexto o BFF quer ler. */
 export class LumaNativeBeginDto {
   @IsOptional()
+  @IsIn(['queued'])
+  ingress?: 'queued'
+
+  @IsOptional()
   @IsString()
   @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
   conversationId?: string

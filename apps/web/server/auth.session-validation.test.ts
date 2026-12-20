@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContext, fetchNexoMe } from "./_core/context";
 import { adminProcedure, financeReaderProcedure, router } from "./_core/trpc";
@@ -17,11 +18,11 @@ function makeRes() {
   } as any;
 }
 
-describe("BFF validated session", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
 
+describe("BFF validated session", () => {
   it("login/session bootstrap válido mantém usuário validado", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ user: { id: "u1", email: "admin@nexo.local", role: "ADMIN", organizationId: "org1" } }), { status: 200 }),
@@ -142,5 +143,72 @@ describe("onboarding routing in validated sessions", () => {
       validated: true, requiresOnboarding,
       redirect: requiresOnboarding ? "/onboarding" : "/executive-dashboard",
     });
+  });
+});
+
+describe("validação de sessão isolada da Luma", () => {
+  const ask = { ...makeReq("same"), method: "POST", originalUrl: "/api/trpc/luma.ask?batch=1" };
+  it("não mistura perfil completo e mínimo do mesmo token em requisições simultâneas", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const minimal = String(input).endsWith("/me?view=luma");
+      const user = { id: "u", orgId: "o", role: "STAFF", ...(!minimal && { name: "Teste" }) };
+      return Response.json({ data: { user } });
+    });
+    try {
+      const [minimal, full] = await Promise.all([
+        fetchNexoMe(ask), fetchNexoMe({ ...ask, originalUrl: "/api/trpc/luma.ask,auth.me?batch=1" }),
+      ]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(minimal).toMatchObject({ id: "u", organizationId: "o", role: "STAFF", validated: true });
+      expect(minimal?.name).toBeUndefined();
+      expect(full?.name).toBe("Teste");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+  it.each([401, 503, 200])("não cria identidade com sessão inválida, indisponível ou incompleta (%s)", async status => {
+    const mocked = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ user: { id: "u" } }, { status }));
+    try {
+      const ctx = await createContext({ req: ask, res: makeRes() } as any);
+      expect(ctx.user).toBeNull();
+      expect(ctx.sessionCheck).toBe(status === 401 ? "resolved" : "unavailable");
+    } finally {
+      mocked.mockRestore();
+    }
+  });
+});
+
+describe("entrada limitada da Luma", () => {
+  it("recusa excesso sem autorizar e valida a sessão após a espera, sem atrasar o painel", async () => {
+    vi.stubEnv("LUMA_CHAT_ENABLED", "true");
+    vi.stubEnv("LUMA_INGRESS_ENABLED", "true");
+    const ask = (token: string) => {
+      const req = { ...makeReq(token), method: "POST", originalUrl: "/api/trpc/luma.ask" };
+      req.headers["content-length"] = "120";
+      return req;
+    };
+    const held = Array.from({length: 6}, () => new EventEmitter());
+    const extra = new EventEmitter();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ user: { id: "u", orgId: "o", role: "VIEWER" } }));
+    try {
+      await Promise.all(held.map((res,i) => createContext({ req: ask("held-" + i), res } as any)));
+      const pending = createContext({ req: ask("wait"), res: extra } as any);
+      const ctx = await createContext({ req: ask("wait"), res: new EventEmitter() } as any);
+      expect(ctx.user).toBeNull();
+      await expect(appRouter.createCaller(ctx).luma.ask({question: "agenda"}))
+        .resolves.toMatchObject({ status: "unavailable", reason: "resource_protection", sources: [] });
+      expect(fetchMock).toHaveBeenCalledTimes(6);
+      const panel = await createContext({ req: makeReq("panel"), res: makeRes() } as any);
+      expect(panel.user?.validated).toBe(true);
+      fetchMock.mockResolvedValueOnce(Response.json({}, {status: 401}));
+      held[0].emit("finish");
+      expect((await pending).user).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(8);
+    } finally {
+      for (const res of [...held, extra]) res.emit("close");
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });

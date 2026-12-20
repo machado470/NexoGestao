@@ -77,6 +77,26 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     server?.kill('SIGKILL')
   })
 
+  it('cancela esperas em outra réplica após limpeza ou logout, sem consumir cota ou reter vaga', async () => {
+    const env = { LUMA_INGRESS_ENABLED: 'true', LUMA_MAX_QUESTIONS_PER_USER_PER_DAY: '1' }
+    const a = await replica(env)
+    const b = await replica(env)
+    const ref = { session: lumaSessionDigest('test-fence'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const denied = { granted: false, reason: 'ingress_cancelled' }
+    await a.clearConversation('o', 'u', ref, NOW)
+    await expect(b.nativeBegin('o', 'u', NOW, ref, true)).resolves.toEqual(denied)
+    const keys = await admin.keys('*iq:*')
+    expect(keys).toHaveLength(1)
+    expect(await admin.pttl(keys[0])).toBeGreaterThan(0)
+    expect(await admin.pttl(keys[0])).toBeLessThanOrEqual(30_000)
+    await admin.del(keys[0])
+    await a.clearSession('o', 'u', ref.session, NOW)
+    await expect(b.nativeBegin('o', 'u', NOW, ref, true)).resolves.toEqual(denied)
+    expect(await admin.zcard('nexogestao:test:luma:v1:gi:{luma-global}')).toBe(0)
+    await expect(b.nativeBegin('o', 'u', NOW, { ...ref, session: lumaSessionDigest('other') }, true)).resolves.toMatchObject({ granted: true })
+    await expect(b.nativeBegin('other', 'u', NOW, ref, true)).resolves.toMatchObject({ granted: true })
+  })
+
   it('§15.9: Laboratório no Redis — o teto por empresa apaga os registros que saem do índice (P2 do Codex na #1408)', async () => {
     const tester = '11111111-2222-4333-8444-555555555555'
     const org = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -156,6 +176,24 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     // BFF caiu sem encerrar: a pergunta expirou, a concorrência voltou.
     await expect(a.nativeBegin('org-secreta', 'outro-usuario', NOW)).resolves.toMatchObject({ granted: true })
     await expect(a.nativeReads('org-secreta', 'user-secreto', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
+  })
+
+  it('admissão respeita a validade por conversa e fim tardio não desfaz o novo vínculo', async () => {
+    const [a, b] = [await replica({}), await replica({})]
+    const ref = { session: lumaSessionDigest('session-ttl'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const context = '{"v":1,"turns":[]}'
+    const first = await a.nativeBegin('org-ttl', 'u', NOW, ref)
+    if (!first.granted) throw new Error('primeira concessão ausente')
+    await a.nativeFinish('org-ttl', 'u', first.questionId, NOW, { conversation: ref, context })
+    const [key] = await admin.keys('nexogestao:test:luma:v1:cx:*')
+    expect(key).toBeDefined()
+    await admin.hset(key, ref.conversationId, 'c1|' + context)
+    const second = await b.nativeBegin('org-ttl', 'u', NOW, ref)
+    if (!second.granted) throw new Error('segunda concessão ausente')
+    expect(second.context).toBeNull()
+    await expect(a.nativeFinish('org-ttl', 'u', first.questionId, NOW)).resolves.toEqual({ finished: false })
+    await expect(b.nativeFinish('org-ttl', 'u', second.questionId, NOW, { conversation: ref, context }))
+      .resolves.toEqual({ finished: true, saved: true })
   })
 
   it('L1-D1: contexto da conversa compartilhado entre réplicas, isolado por sessão, limpo e protegido contra resposta atrasada', async () => {

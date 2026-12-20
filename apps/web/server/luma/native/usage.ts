@@ -14,7 +14,7 @@
  * prazo total (`LUMA_TIMEOUT_MS`).
  */
 
-export type LumaBeginDenial = "user_daily_limit" | "organization_daily_limit" | "busy_user" | "busy_organization" | "busy_global";
+export type LumaBeginDenial = "user_daily_limit" | "organization_daily_limit" | "busy_user" | "busy_organization" | "busy_global" | "ingress_cancelled";
 export type LumaReadsDenial = "question_reads" | "organization_daily_reads" | "question_invalid";
 
 export type LumaNativeUsage = {

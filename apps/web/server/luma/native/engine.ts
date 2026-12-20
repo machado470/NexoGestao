@@ -131,6 +131,7 @@ export { readsFor };
 export function memoizedReader(
   reader: LumaReader,
   track: <T>(read: Promise<T>) => Promise<T> = (read) => read,
+  includeReceipts = false,
 ): { reader: LumaReader; used: () => number; hits: () => number; errorCodes: () => string[] } {
   const cache = new Map<string, Promise<unknown>>();
   let used = 0;
@@ -160,8 +161,14 @@ export function memoizedReader(
     hits: () => hits,
     errorCodes: () => [...errors],
     reader: {
+      operationalCounts: !includeReceipts && reader.operationalCounts
+        ? () => once("operations", () => reader.operationalCounts!())
+        : undefined,
       dashboardKpis: () => once("kpis", () => reader.dashboardKpis()),
       openBalances: () => once("balances", () => reader.openBalances()),
+      appointmentCounts: reader.appointmentCounts
+        ? (query) => once(`counts:${JSON.stringify(query)}`, () => reader.appointmentCounts!(query))
+        : undefined,
       appointmentsTotal: (query) => once(`appointments:${JSON.stringify(query)}`, () => reader.appointmentsTotal(query)),
       restock: () => once("restock", () => reader.restock()),
       organizationTimeZone: reader.organizationTimeZone ? () => once("tz", () => (reader.organizationTimeZone as () => Promise<string>)()) : undefined,
@@ -304,8 +311,18 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
   let nextContext: string | undefined;
   try {
     try {
-      const begun = await withDeadline(deps.usage.begin(), deadline);
+      const opening = deps.usage.begin();
+      const begun = await withDeadline(opening, deadline).catch((error) => {
+        // Uma concessão tardia precisa ser devolvida mesmo se o prazo local já venceu.
+        void opening.then((late) => late.ok ? deps.usage.finish(late.questionId) : undefined)
+          .catch(() => undefined);
+        throw error;
+      });
       if (!begun.ok) {
+        if (begun.reason === "ingress_cancelled") {
+          guardian.note("ingress.cancelled");
+          return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "resource_protection" });
+        }
         const text =
           begun.reason === "user_daily_limit"
             ? LUMA_MESSAGES.userLimit
@@ -382,7 +399,7 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
     if (disabledAsked.length) guardian.note("capability.disabled", disabledAsked.length);
 
     // Leituras reservadas antes de ler (pior caso).
-    const needed = enabledSteps.length ? readsFor(enabledSteps) : 0;
+    const needed = enabledSteps.length ? readsFor(enabledSteps, !!deps.reader.appointmentCounts) : 0;
     try {
       if (needed > 0) {
         const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
@@ -394,7 +411,8 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "usage_unavailable" });
     }
 
-    const memo = memoizedReader(deps.reader, (read) => guardian.track(read));
+    const memo = memoizedReader(deps.reader, (read) => guardian.track(read),
+      enabledSteps.some(step => step.capability.id === "recebimentos"));
     /** Erros das leituras de controle (direitos comerciais), para o disjuntor. */
     const controlErrors: string[] = [];
     const needsEntitlements = enabledSteps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));

@@ -27,7 +27,8 @@ export class DashboardController {
    */
   @Get('metrics')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  async getMetrics(@Org() orgId: string, @User() user: SessionUser) {
+  async getMetrics(@Org() orgId: string, @User() user: SessionUser, @Query('view') view?: string) {
+    if (view === 'operations') return this.dashboard.operationalCounts(orgId)
     const metrics = await this.dashboard.getMetrics(orgId)
     return canReadFinance(user?.role) ? metrics : redactFinancialMetrics(metrics)
   }

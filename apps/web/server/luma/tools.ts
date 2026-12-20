@@ -17,6 +17,13 @@ export type LumaRole = "ADMIN" | "MANAGER" | "STAFF" | "VIEWER";
 
 /** Leituras usadas pela Luma. Os tipos são os campos que ela lê dos contratos do BFF. */
 export type LumaReader = {
+  operationalCounts?(): Promise<{
+    totalCustomers: number;
+    openServiceOrders: number;
+    overdueServiceOrders: number;
+    inProgressOrders: number;
+    completedOrders: number;
+  }>;
   dashboardKpis(): Promise<{
     totalCustomers: number;
     openServiceOrders: number;
@@ -36,6 +43,7 @@ export type LumaReader = {
     /** Só agregados da moeda da organização, sem os itens das cobranças. */
     overdueCharges: { count: number; totalAmountCents: number } | null;
   }>;
+  appointmentCounts?(query: { from: string; to: string }): Promise<{ total: number; confirmed: number; scheduled: number }>;
   appointmentsTotal(query: { from: string; to: string; status?: "SCHEDULED" | "CONFIRMED" }): Promise<number>;
   restock(): Promise<{ items: Array<{ status: "RUPTURE" | "BELOW_LEAD_TIME" | "BELOW_MINIMUM" | "OK" | "NO_DEMAND" }> }>;
   /** L1-C: fuso da organização (`/organization-settings/display-preferences`), para "hoje" e "amanhã". */
@@ -133,7 +141,7 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
     route: "/dashboard",
     parameters: NO_PARAMETERS,
     async run(reader) {
-      const k = await reader.dashboardKpis();
+      const k = await (reader.operationalCounts?.() ?? reader.dashboardKpis());
       return {
         period: "dados atuais do painel",
         facts: [
@@ -199,7 +207,7 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
     route: "/service-orders",
     parameters: NO_PARAMETERS,
     async run(reader) {
-      const k = await reader.dashboardKpis();
+      const k = await (reader.operationalCounts?.() ?? reader.dashboardKpis());
       return {
         period: "dados atuais",
         facts: [
@@ -228,7 +236,12 @@ export const LUMA_TOOLS: readonly LumaToolDefinition[] = [
       // Início do primeiro dia e fim do último no fuso da organização (com horário de verão, se houver).
       const range = zonedDayRange(first, last, timeZone);
       const wants = (id: LumaIndicatorId) => !context?.focus || context.focus.includes(id);
-      const [total, confirmed, scheduled] = await Promise.all([
+      const counts = await reader.appointmentCounts?.(range);
+      const [total, confirmed, scheduled] = counts ? [
+        wants("agenda_total") ? counts.total : undefined,
+        wants("agenda_confirmados") ? counts.confirmed : undefined,
+        wants("agenda_nao_confirmados") ? counts.scheduled : undefined,
+      ] : await Promise.all([
         wants("agenda_total") ? reader.appointmentsTotal(range) : undefined,
         wants("agenda_confirmados") ? reader.appointmentsTotal({ ...range, status: "CONFIRMED" }) : undefined,
         wants("agenda_nao_confirmados") ? reader.appointmentsTotal({ ...range, status: "SCHEDULED" }) : undefined,

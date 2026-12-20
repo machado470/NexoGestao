@@ -39,3 +39,19 @@ describe('session validation request budget', () => {
     await request(app.getHttpServer()).get('/limited').expect(429)
   })
 })
+
+describe('visão de sessão da Luma', () => {
+  const prisma = { user: { findUnique: jest.fn() }, organization: { findUnique: jest.fn() } }
+  const controller = new MeController(prisma as any)
+  const user = { sub: 'u', orgId: 'o', role: 'VIEWER', personId: 'p', sessionVersion: 7 }
+  it('usa somente a identidade persistida pelo guard e não expõe perfil nem aceita organização da URL', async () => {
+    await expect(controller.me({ user, query: { view: 'luma', orgId: 'other', role: 'ADMIN' } }))
+      .resolves.toEqual({ success: true, data: { user: { id: 'u', orgId: 'o', role: 'VIEWER' } } })
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+    expect(prisma.organization.findUnique).not.toHaveBeenCalled()
+  })
+  it.each(['sub', 'orgId', 'personId', 'role'])('recusa identidade sem %s', async field => {
+    await expect(controller.me({ user: { ...user, [field]: null }, query: { view: 'luma' } }))
+      .rejects.toMatchObject({ status: 401 })
+  })
+})

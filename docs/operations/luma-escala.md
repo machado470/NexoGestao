@@ -86,3 +86,221 @@ Três execuções com o mesmo roteiro. A tabela usa a 3ª (`3d75b94`), a que tem
 - Nenhuma vaga global ficou presa depois da concessão (`gi` = 0).
 - **Achado (fora da Luma):** com PostgreSQL ou API fora, o BFF trata a sessão como inválida (401) em todo o app, porque a validação `/me` falha. Isso é anterior à Luma e não foi corrigido neste lote.
 - Os 429 da sonda logo depois de algumas voltas vinham do limite padrão de 10 requisições/min por usuário, porque a sonda repetia o mesmo usuário. A sonda foi corrigida.
+
+## P2 — comparação local reproduzível
+
+Para o Compose do §1, use `LOAD_SEED=1427 bash tools/luma-scale/run.sh`.
+Para comparar o motor antigo e o novo em uma mesma máquina, use os instrumentos
+desta revisão nas duas cópias, mantendo o código de aplicação de cada revisão.
+A semente fixa as pausas de cada usuário. Os IDs das conversas continuam aleatórios.
+O teste é de ciclo fechado. Um atendimento mais lento pode reduzir o número de
+perguntas concluídas. Não comparar apenas a porcentagem de recusas.
+
+### Perfil local de 19/12
+
+1. Em máquina isolada, use Node 24, um processo por aplicação e apenas dados
+   sintéticos. Use o bloco de variáveis descartáveis de `run.sh` (inclusive a
+   chave efêmera), com `NODE_ENV=development`. Substitua os hosts do banco e
+   do Redis por `127.0.0.1`, portas 55439 e 56379. Use `API_PORT=3000`,
+   `WEB_PORT=3010`, `NEXO_API_URL=http://127.0.0.1:3000` e
+   `WEB_URL=http://127.0.0.1:3010`. Nunca use um .env compartilhado.
+2. Para cada rodada crie contêineres vazios, `p2db` (postgres:15, opção
+   `-c shared_preload_libraries=pg_stat_statements`) e `p2redis` (redis:7 com
+   `--requirepass`), expondo portas apenas no loopback. Aplique as migrations.
+   Gere uma vez `node tools/luma-scale/seed.mjs 1000 10 "$work"` em diretório
+   privado e importe o mesmo seed.sql via psql nas duas rodadas dentro das 4 h
+   dos tokens. Execute `CREATE EXTENSION pg_stat_statements` e `ANALYZE`.
+3. Compile a API com `tsc -p tsconfig.build.json` em apps/api e o BFF em apps/web
+   com `esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist --define:process.env.NODE_ENV='"production"'`.
+   Com `dir` absoluto e vazio por rodada, `tools` apontando para tools/luma-scale
+   e as variáveis acima exportadas, execute a partir da raiz.
+
+```bash
+export TOKENS="$work/tokens.json" OUT="$dir/result.json" LOAD_SEED=1427
+(cd apps/api && METRICS="$dir/api.metrics" exec node -r "$tools/sample.cjs" dist/main.js) >"$dir/api.log" 2>&1 & api=$!
+(cd apps/web && METRICS="$dir/web.metrics" exec node -r "$tools/sample.cjs" dist/index.js) >"$dir/web.log" 2>&1 & web=$!
+sleep 6
+docker exec p2db psql -U nexo_scale -c 'SELECT pg_stat_statements_reset()'
+bash "$tools/sample-db.sh" >"$dir/db.metrics" & sampler=$!
+node "$tools/load.mjs"
+kill "$sampler"
+node "$tools/report.mjs" "$dir" >"$dir/summary.json"
+docker exec p2db psql -U nexo_scale -c 'SELECT calls,total_exec_time,left(query,130) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 12'
+```
+
+Confira `stopped` antes de prosseguir. Ao final das duas medições, na segunda
+pilha descartável, rode o cenário complementar uma vez, antes de derrubar as
+dependências. Use `docker exec -i p2db psql -U nexo_scale < "$tools/balances.sql"`
+e `node "$tools/balances.mjs"`. Siga a ordem de falhas e sondas de `run.sh`,
+usando o arquivo temporário de tokens em `probe.mjs`. Encerre os processos e
+remova os contêineres e volumes descartáveis locais, chaves, SQL e logs.
+Publique somente os agregados sanitizados.
+
+### Interpretação
+
+- O tempo por intenção inclui a rede local. O tempo por capacidade mede a
+  pergunta no motor, inclusive espera. Uma pergunta pode acionar mais de uma
+  capacidade. As leituras lógicas incluem direitos e fuso, excluem o livro e
+  autenticação. Não correspondem ao número de comandos SQL.
+- `initial5s` usa a hora do evento menos a latência do motor, posterior ao
+  acesso ao BFF. O roteiro mantém a rajada de entrada em 5 s e 60 s de emissão
+  com pausas de 10–30 s. RPS divide pelos segundos reais incluindo drenagem.
+- CPU por processo em porcentagem de um núcleo e RSS em MiB, a cada segundo.
+  O atraso é o maior P99 das janelas de 1 s, com resolução de 10 ms. Amostras
+  de banco e Redis a cada ~4,3 s podem perder picos. O PostgreSQL inclui a
+  conexão da sonda. A recuperação é uma janela de 45 s após drenagem.
+- HTTP 200 inclui recusas e ausência de dados. Conte as recusas por admissão
+  separadamente de limites do livro, falhas de etapas, direitos e `no_data`.
+  O verificador confere fatos citados. Não é uma auditoria humana da resposta.
+
+### P2.1 — dois BFFs, mesma API e mesmo Redis (20/12)
+
+Use o perfil local anterior com `dir` novo e sem outros processos na máquina.
+Recrie as bases a partir do mesmo seed antes de cada ensaio. A referência
+é o código de aplicação de `9f417524` com o gerador e as sondas desta revisão.
+Nos comandos de inicialização, acrescente `-r "$tools/sample-session.cjs"` ao
+Node da API antes de dist/main.js. Essa instrumentação local mede o tempo
+decorrido na validação persistida, incluindo a espera pelo banco. Não mede
+a verificação criptográfica nem grava argumentos ou retornos.
+
+Antes da pausa de inicialização, adicione o segundo BFF e ative a distribuição
+local no gerador. A sonda do painel mantém afinidade por usuário. As perguntas
+alternam de processo a cada turno da mesma conversa, com a primeira réplica
+escolhida pela paridade do índice do usuário. A soma de usuários permanece
+a mesma. Ambos os BFFs usam a mesma API. Não há balanceador externo.
+
+```bash
+(cd apps/web && WEB_PORT=3011 METRICS="$dir/web2.metrics" exec node -r "$tools/sample.cjs" dist/index.js) >"$dir/web2.log" 2>&1 & web2=$!
+export LUMA_SECOND_LOCAL_BFF=1 WEB_URL=http://127.0.0.1:3010
+```
+
+1. Execute a rampa integral nas duas versões com os limites originais. Consulte
+   `stopped` e os critérios do §2 antes de seguir. Aqueça ambas da mesma forma
+   usando somente a fase base do próprio gerador.
+2. Para a medição adicional, use `STAGES=1000 STAGE_MS=300000 node "$tools/load.mjs"`
+   em pilha limpa da revisão candidata após a rampa. Mantenha uma única
+   rajada inicial e as pausas normais. Compare cada minuto do motor e a
+   primeira janela separadamente da média de cinco minutos. O último minuto
+   incorpora a drenagem. Percentis por minuto medem o motor desde a admissão,
+   enquanto os da etapa incluem o transporte e a validação de sessão no BFF.
+3. Em outra pilha limpa da revisão candidata, repita toda a rampa exportando
+   `LUMA_MAX_INFLIGHT_PER_PROCESS=8` antes de iniciar ambos os BFFs. Esse
+   ensaio divide entre as réplicas o orçamento local do perfil de um processo.
+   O limite Redis é sempre 32. A configuração do produto permanece inalterada.
+
+Interrompa os processos após cada execução, incluindo `kill "$web2"`.
+Gere o relatório pelo mesmo `report.mjs`. Janelas de sessão usam o instante
+de conclusão e incluem todas as rotas, inclusive o painel. As durações por
+rota cobrem a rodada inteira. Só entram nomes de rotas conhecidos. O total
+de recusas de concorrência inclui `process_inflight`, `busy_global`,
+`busy_organization` e `busy_user`. Em caso de outras proteções, examine
+também os contadores de pressão e disjuntor. Não some recusas de admissão
+duas vezes. Compare as taxas de todas as etapas e inclua regressões.
+
+### P2.2 — admissão antes de /me e afinidade de CPU (20/12/2026)
+
+Reproduzir o perfil de dois BFFs da P2.1 com os limites normais. O host usado
+expôs CPUs lógicas 0, 1 e 2 com uma cota total de 200.000 µs por 100.000 µs.
+Confirme o conjunto disponível com `taskset -pc $$` e a cota de cgroup em
+`/sys/fs/cgroup/cpu.max`. Use os mesmos conjuntos em todas as rodadas.
+
+- Inicie os dois contêineres locais com `--cpuset-cpus 0,1`, API e BFFs com
+  `exec taskset -c 0,1 node` e os mesmos arquivos de instrumentação do P2.1.
+  Execute o gerador com `taskset -c 2 node "$tools/load.mjs"`. Essa afinidade
+  separa o escalonamento em CPUs lógicas. O host e a cota continuam compartilhados.
+- Em base vazia e com a mesma massa, compare a rampa de `ead7ccc8` com a
+  candidata usando `LUMA_INGRESS_ENABLED=true` nos dois BFFs da candidata.
+  Aguarde sete segundos após a inicialização e zere pg_stat_statements.
+  Preserve as etapas, sondas e critérios de parada dos §§1–3. Após a rampa,
+  faça o ensaio adicional de cinco minutos em pilha limpa com a candidata
+  e `STAGES=1000 STAGE_MS=300000`. Mantenha `LOAD_SEED=1427` em todos.
+- A fila experimental é local e desligada por padrão. Reserva até seis
+  requisições HTTP por processo do início da validação até fim ou desconexão.
+  Apenas POST isolado de luma.ask com credencial segue este caminho.
+  Lotes continuam sujeitos aos limites do motor. No máximo 192 esperas e
+  uma pendente por digest de credencial. O digest serve apenas para limitar
+  duplicatas. A identidade depende da resposta validada de /me. Não há
+  alteração em limites do motor, disjuntor, papéis, cotas ou Redis.
+- Só corpos de tamanho declarado entre 1 e 4.096 bytes sem codificação podem
+  esperar. O máximo é o menor entre 3 s e metade do prazo do motor. A espera
+  é descontada do prazo do motor e não reserva cota. Desconexão ou cancelamento
+  local na limpeza da conversa e saída da sessão retiram a espera. A limpeza
+  em outra réplica não alcança esta fila antes da admissão no Redis. Evitar
+  ativação fora do ensaio até validar esse caso e a justiça entre empresas.
+- O relatório distingue `ingress` (antes da sessão) de `engine` (após a sessão).
+  As recusas de entrada já aparecem em `resource_protection`. Na rodada longa
+  use `clientMinutes` para contar todas as chegadas, inclusive as que não
+  alcançaram o motor. Compare também `answered`, fontes, volume, P95/P99 e
+  recuperação. A espera afeta o volume no gerador de ciclo fechado.
+- Rollback do experimento pela remoção da variável nos dois BFFs e reinício.
+  Não há alteração em contrato de dados, chave ou versão do banco.
+
+### P2.2 — limpeza entre réplicas
+
+Para repetir a comparação do §16.23, use o perfil de afinidade acima em
+`f06cfa26` e na candidata, com `LUMA_INGRESS_ENABLED=true` na API e em
+ambos os BFFs nas duas rodadas. A API antiga ignora a opção. Na candidata,
+inicie a API atualizada antes dos BFFs. A opção continua desligada por padrão.
+Sem coordenação na API, perguntas com conversa que esperaram na fila são
+recusadas. A configuração deve ser uniforme em todas as réplicas da API.
+
+- A limpeza em outro processo não retira imediatamente a espera local.
+  A API grava um marcador por empresa, usuário e sessão por 30 s no Redis.
+  O início atômico verifica o marcador antes de vincular a pergunta ou consumir
+  cota. Se o início aconteceu primeiro, a limpeza desfaz o vínculo normal.
+  Nesse intervalo uma nova pergunta da mesma sessão que também precise esperar
+  pode ser recusada, inclusive em outra conversa. Perguntas imediatas seguem
+  normalmente. A proteção não cobre perda do estado do Redis.
+- Após a carga, para testar a corrida em loopback, reinicie a pilha local
+  com a massa sintética e `NODE_ENV=development`. Somente no segundo BFF
+  (porta 3011), use `node --import="$tools/clear-queued.mjs" dist/index.js`
+  em apps/web, com a API em 127.0.0.1:3000. Antes de outras perguntas, rode
+  `TOKENS="$work/tokens.json" node "$tools/clear-queued.mjs"` no gerador.
+  O teste atrasa os seis primeiros GET de sessão desse BFF por um segundo.
+  Confirme seis respostas, limpeza pelo BFF 3010, recusa da sétima pergunta
+  e sucesso da pergunta imediata seguinte. Remova o preload após o teste.
+  Nunca use o atraso nas medições de desempenho.
+- Na reversão, primeiro desligue a opção nos BFFs e drene as esperas.
+  Em seguida desligue na API. Os marcadores vencem sem limpeza manual.
+
+### P2.3 — comparação de rajadas (20/12/2026)
+
+Reproduza o perfil local do P2.2, com o mesmo host, afinidade, semente,
+massa sintética, consumidores, cotas e limites. Use o gerador existente.
+Recrie a pilha antes de cada rodada. Preserve a interrupção do §2. Mantenha
+a admissão experimental ligada somente nos processos descartáveis. Verifique
+o mesmo conjunto de CPUs e a mesma versão dos binários em cada par.
+
+1. Execute quatro rampas na ordem referência, candidata, candidata, referência.
+   Use a mesma versão do gerador e do relatório em todas. Guarde cada saída
+   de `report.mjs` em um JSON próprio. Intercale ensaios sustentados de cinco
+   minutos em pilha limpa após a segunda candidata e a referência final.
+   Registre a ordem e as versões dos processos. O comparador confere a
+   configuração da carga. Afinidade, identidade da massa e versões precisam
+   ser verificadas por quem executa o ensaio.
+2. Rode `node tools/luma-scale/compare.mjs a1.json b1.json b2.json a2.json`.
+   As metas são avaliadas por execução, sem arredondar o valor comparado.
+   O pior resultado continua visível. A ferramenta rejeita etapas ausentes
+   ou interrompidas, erros HTTP, mudança de perfil, falhas do motor ou
+   resultados fora do mix previsto (resposta, sem dados, proteção).
+   O resumo não autoriza ativação. Confira também P95 do painel e da Luma,
+   os motivos de recusa e a integridade dos resultados.
+   Valide o comparador com `node --test tools/luma-scale/compare.test.mjs`.
+3. Em `startup`, os intervalos [0,10) e [10,20) s usam a conclusão registrada
+   nos processos. `ingress.accepted` conta apenas quem precisou esperar.
+   A soma das decisões de espera com os eventos do motor contaria duas vezes
+   os admitidos após espera. Use `luma.status` para a taxa da etapa.
+   `sessions` inclui a operação principal. O P95 de espera considera só
+   as esperas admitidas. Para a taxa do primeiro minuto use `clientMinutes`.
+4. Após a carga, com a API compilada e a massa original, execute
+   `node tools/luma-scale/session-check.mjs` na raiz, no ambiente local
+   descrito acima (PostgreSQL em 127.0.0.1:55439, base e usuário nexo_scale,
+   NODE_ENV=development). O script testa a validação persistida diretamente,
+   reverte as alterações e verifica a restauração da conta. Os testes HTTP
+   continuam necessários para assinatura e expiração.
+5. Para comparar máquinas distintas quando houver outro host autorizado,
+   use as duas portas de loopback do gerador encaminhadas por canal privado
+   aos BFFs descartáveis. Mantenha os relógios sincronizados para correlacionar
+   amostras, proteja os tokens sintéticos e mantenha banco e Redis locais à
+   aplicação. Registre separadamente as cotas de CPU e a latência de rede.
+   Esta variante ainda não foi executada.
