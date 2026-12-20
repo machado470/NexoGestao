@@ -10,6 +10,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
+import { lumaIngress } from "../luma/native/ingress";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -166,11 +167,13 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
 
 /** L1-D1 — "Limpar conversa" na API (apaga o contexto e barra respostas atrasadas da conversa). */
 export async function lumaClearConversation(ctx: TrpcContext, conversationId: string): Promise<void> {
+  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear", { method: "POST", body: JSON.stringify({ conversationId }) });
 }
 
 /** L1-D1 — saída do app: apaga as conversas da sessão. Melhor esforço: falha não impede a saída. */
 export async function lumaClearSession(ctx: TrpcContext): Promise<void> {
+  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear-session", { method: "POST", body: "{}" });
 }
 
@@ -272,8 +275,10 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       maxQuestionLength: LUMA_QUESTION_MAX_LENGTH,
     })),
 
-    ask: protectedWithSessionFallback(() =>
-      lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
+    ask: protectedWithSessionFallback((ctx) =>
+      ctx.lumaOverloaded
+        ? lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "resource_protection" })
+        : lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [] })
     )
       .input(lumaAskInput)
       .output(lumaAskOutput)
@@ -281,8 +286,9 @@ export function createLumaRouter(deps: LumaRouterDeps) {
         try {
           const role = normalizeLumaRole(ctx.user?.role);
           const started = Date.now();
+          const config = deps.config();
           const { answer, trace } = await askLumaNative(input.question, {
-            config: deps.config(),
+            config: { ...config, timeoutMs: Math.max(1, config.timeoutMs - (ctx.lumaWaitMs ?? 0)) },
             reader: deps.reader(ctx),
             usage: deps.usage(ctx, input.conversationId),
             entitlements: deps.entitlements(ctx),

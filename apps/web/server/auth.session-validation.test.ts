@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContext, fetchNexoMe } from "./_core/context";
 import { adminProcedure, financeReaderProcedure, router } from "./_core/trpc";
@@ -173,6 +174,41 @@ describe("validação de sessão isolada da Luma", () => {
       expect(ctx.sessionCheck).toBe(status === 401 ? "resolved" : "unavailable");
     } finally {
       mocked.mockRestore();
+    }
+  });
+});
+
+describe("entrada limitada da Luma", () => {
+  it("recusa excesso sem autorizar e valida a sessão após a espera, sem atrasar o painel", async () => {
+    vi.stubEnv("LUMA_CHAT_ENABLED", "true");
+    vi.stubEnv("LUMA_INGRESS_ENABLED", "true");
+    const ask = (token: string) => {
+      const req = { ...makeReq(token), method: "POST", originalUrl: "/api/trpc/luma.ask" };
+      req.headers["content-length"] = "120";
+      return req;
+    };
+    const held = Array.from({length: 6}, () => new EventEmitter());
+    const extra = new EventEmitter();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ user: { id: "u", orgId: "o", role: "VIEWER" } }));
+    try {
+      await Promise.all(held.map((res,i) => createContext({ req: ask("held-" + i), res } as any)));
+      const pending = createContext({ req: ask("wait"), res: extra } as any);
+      const ctx = await createContext({ req: ask("wait"), res: new EventEmitter() } as any);
+      expect(ctx.user).toBeNull();
+      await expect(appRouter.createCaller(ctx).luma.ask({question: "agenda"}))
+        .resolves.toMatchObject({ status: "unavailable", reason: "resource_protection", sources: [] });
+      expect(fetchMock).toHaveBeenCalledTimes(6);
+      const panel = await createContext({ req: makeReq("panel"), res: makeRes() } as any);
+      expect(panel.user?.validated).toBe(true);
+      fetchMock.mockResolvedValueOnce(Response.json({}, {status: 401}));
+      held[0].emit("finish");
+      expect((await pending).user).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(8);
+    } finally {
+      for (const res of [...held, extra]) res.emit("close");
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
     }
   });
 });

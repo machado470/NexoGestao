@@ -79,12 +79,12 @@ const requireUser = t.middleware(async (opts) => {
 export const protectedProcedure = t.procedure.use(requireUser);
 
 /** Só traduz falhas temporárias de /me. A guarda interrompe a execução antes do resolver. */
-export function protectedWithSessionFallback<T>(fallback: () => T) {
+export function protectedWithSessionFallback<T>(fallback: (ctx: TrpcContext) => T) {
   return t.procedure
     .use(async ({ ctx, next }) => {
       const result = await next();
       if (ctx.sessionCheck === "unavailable" && !result.ok && result.error.code === "SERVICE_UNAVAILABLE") {
-        return { marker: result.marker, ok: true as const, data: fallback() };
+        return { marker: result.marker, ok: true as const, data: fallback(ctx) };
       }
       return result;
     })
