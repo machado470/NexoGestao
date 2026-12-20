@@ -304,3 +304,64 @@ o mesmo conjunto de CPUs e a mesma versão dos binários em cada par.
    amostras, proteja os tokens sintéticos e mantenha banco e Redis locais à
    aplicação. Registre separadamente as cotas de CPU e a latência de rede.
    Esta variante ainda não foi executada.
+
+### P2.4 — admissão em duas etapas (20/12/2026, pendente de ensaio)
+
+Diagnóstico de origem: na A1 da P2.3, com 1.000 usuários, as 507 recusas
+vieram todas da fila de entrada (281 expiradas, 226 fila cheia). A vaga do
+`LumaIngress(6, 192)` ficava presa do /me até o fim da resposta, limitando
+cada BFF a seis perguntas e o conjunto a 12 das 32 vagas globais (pico
+observado: 11). Nenhuma medição nova foi feita neste incremento.
+
+Tudo continua atrás de `LUMA_INGRESS_ENABLED`, desligada por padrão. Com a
+opção desligada o caminho é o mesmo da `main`.
+
+- **Etapa A (antes da autenticação).** Mesmas 6 vagas e 192 esperas. A vaga
+  é devolvida assim que `resolveSession` termina; fim ou desconexão da
+  resposta seguem como rede de segurança. Credencial inválida ocupa a vaga
+  só durante o /me falho e gera o registro `invalid_credential`.
+  `LUMA_INGRESS_MAX_WAIT_PER_IP` limita esperas por endereço de socket.
+  O BFF não confia em cabeçalhos encaminhados, então atrás de proxy todos
+  compartilham o endereço do proxy: o padrão (192) não tem efeito.
+- **Etapa B (depois do /me, antes do begin).** Fila local que reveza entre
+  empresas, ordem de chegada dentro de cada uma, no máximo 4 simultâneas por
+  empresa (teto fixo, mesmo que `LUMA_MAX_CONCURRENT_PER_ORG` seja maior).
+  Teto = min(`LUMA_MAX_INFLIGHT_PER_PROCESS`, ceil(`LUMA_MAX_CONCURRENT_GLOBAL`
+  / `LUMA_REPLICAS`)); com 16, 32 e 2 réplicas, 16. Nenhum limite aumenta.
+  A concorrência começa em 6, sobe de um em um por segundo com demanda
+  represada e saúde (loop P99 < 50 ms e begin/reads P95 < 150 ms) e cai pela
+  metade com loop P99 > 100 ms ou P95 > 250 ms. A espera usa o que sobrou dos
+  mesmos 3 s e é descontada do prazo do motor. Quem tem espera estimada maior
+  que o prazo restante é recusado na hora (`estimated`). Cancelamento por
+  limpeza de conversa ou saída, desconexão e duplicata funcionam como na A.
+  A vaga B é devolvida depois que o motor retorna, ou seja, depois do
+  `finish` (que devolve a vaga global). Espera em qualquer etapa marca a
+  pergunta como `queued` para a barreira de limpeza na API.
+- **Não feito, por segurança.** Paralelizar `reads` com direitos comerciais
+  e fuso horário leria antes de reservar a leitura; soltar a vaga antes do
+  `finish` deixaria a vaga global ocupada além do teto local e geraria
+  recusas `busy_global`. O motor não foi alterado.
+- **Ferramentas.** `report.mjs` passa a mostrar `ingressByStage` (decisões e
+  minutos por etapa) e `gate` (tempo médio de vaga, pico do teto adaptativo,
+  pico por empresa, credenciais inválidas). `LOAD_START_MS` altera o
+  espalhamento da primeira pergunta só para diagnóstico; o critério oficial
+  usa 5.000 ms e `compare.mjs` rejeita execuções com outro valor.
+
+**Protocolo.** O da P2.3: mesmo host, afinidade, semente 1427, massa e
+limites; pilha recriada a cada rodada; ordem referência (`f187d42`),
+candidata, candidata, referência; ensaio de 5 min com 1.000 usuários em
+pilha limpa; `session-check.mjs` ao final. Como o gerador usa um único
+endereço, mantenha `LUMA_INGRESS_MAX_WAIT_PER_IP` no padrão. Defina
+`LUMA_REPLICAS=2` nos dois BFFs.
+
+**Critérios de aprovação (todas as execuções, sem arredondar).** 1.000
+usuários < 10%; 500 usuários 0%; primeiro minuto < 10%; prolongado < 2%;
+nenhum erro HTTP, `failedSteps` 0, `breakerOpen` 0, `globalSlotsAfter` 0;
+respostas verificadas iguais às citadas; cotas e leituras conciliadas, sem
+leitura antes do begin; P95 do painel com 1.000 ≤ referência + 20% e dentro
+do §3; loop da API P99 ≤ 100 ms; `gate.peakOrgActive` ≤ 4; memória de BFFs e
+API ≤ 1,2× a inicial até 2 min após a recuperação. Interrupção pelo §2.
+
+**Rollback.** Desligar `LUMA_INGRESS_ENABLED` nos BFFs, esperar as filas
+esvaziarem (no máximo 3 s) e reiniciar; depois desligar na API. Não há
+migração, chave nova ou script novo no Redis.

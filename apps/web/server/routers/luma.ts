@@ -11,6 +11,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
 import { lumaIngress } from "../luma/native/ingress";
+import { cancelLumaGate, lumaFairGate, recordLumaApiLatency } from "../luma/native/fair-gate";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -149,14 +150,20 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
   const post = async (path: string, body: unknown) => unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, path, { method: "POST", body: JSON.stringify(body) }));
   return {
     begin: async () => {
-      const reply = beginReply.parse(await post("/luma/usage/native/begin", conversationId ? { conversationId, ...(ctx.lumaWaitMs ? { ingress: "queued" } : {}) } : {}));
+      const sent = performance.now();
+      const raw = await post("/luma/usage/native/begin", conversationId ? { conversationId, ...(ctx.lumaWaitMs ? { ingress: "queued" } : {}) } : {});
+      recordLumaApiLatency(performance.now() - sent);
+      const reply = beginReply.parse(raw);
       if (!reply.granted) return { ok: false, reason: reply.reason };
       // L1-D1: com conversa, o contexto guardado (ou null) volta junto; sem conversa, fica de fora.
       const lab = reply.lab === true ? { lab: true } : {};
       return conversationId ? { ok: true, questionId: reply.questionId, context: reply.context ?? null, ...lab } : { ok: true, questionId: reply.questionId, ...lab };
     },
     reads: async (questionId, count) => {
-      const reply = readsReply.parse(await post("/luma/usage/native/reads", { questionId, count }));
+      const sent = performance.now();
+      const raw = await post("/luma/usage/native/reads", { questionId, count });
+      recordLumaApiLatency(performance.now() - sent);
+      const reply = readsReply.parse(raw);
       return reply.granted ? { ok: true } : { ok: false, reason: reply.reason };
     },
     finish: async (questionId, context) => {
@@ -167,13 +174,19 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
 
 /** L1-D1 — "Limpar conversa" na API (apaga o contexto e barra respostas atrasadas da conversa). */
 export async function lumaClearConversation(ctx: TrpcContext, conversationId: string): Promise<void> {
-  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
+  if (ctx.user?.token) {
+    lumaIngress.cancel(ctx.user.token);
+    cancelLumaGate(ctx.user.token);
+  }
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear", { method: "POST", body: JSON.stringify({ conversationId }) });
 }
 
 /** L1-D1 — saída do app: apaga as conversas da sessão. Melhor esforço: falha não impede a saída. */
 export async function lumaClearSession(ctx: TrpcContext): Promise<void> {
-  if (ctx.user?.token) lumaIngress.cancel(ctx.user.token);
+  if (ctx.user?.token) {
+    lumaIngress.cancel(ctx.user.token);
+    cancelLumaGate(ctx.user.token);
+  }
   await nexoFetch<unknown>(ctx, "/luma/usage/native/context/clear-session", { method: "POST", body: "{}" });
 }
 
@@ -283,14 +296,34 @@ export function createLumaRouter(deps: LumaRouterDeps) {
       .input(lumaAskInput)
       .output(lumaAskOutput)
       .mutation(async ({ ctx, input }) => {
+        let releaseGate: (() => void) | undefined;
         try {
           const role = normalizeLumaRole(ctx.user?.role);
           const started = Date.now();
           const config = deps.config();
+          // P2.4 — etapa B (experimental, desligada por padrão): fila justa por empresa antes do begin.
+          let gateWaitMs = 0;
+          if (process.env.LUMA_INGRESS_ENABLED === "true" && config.enabled && ctx.user?.token && ctx.user.organizationId) {
+            const remaining = Math.min(3000, Math.floor(config.timeoutMs / 2)) - (ctx.lumaWaitMs ?? 0);
+            const gate = lumaFairGate(config.maxInFlightPerProcess);
+            const { release, ...result } = await gate.enter(ctx.res, ctx.user.token, ctx.user.organizationId, Math.max(0, remaining));
+            gateWaitMs = result.waitMs;
+            if (result.waitMs || result.decision !== "accepted") logger.info("luma.ingress", { stage: "B", ...result, ...gate.snapshot() });
+            if (result.decision !== "accepted") {
+              return lumaAskOutput.parse({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "resource_protection" });
+            }
+            const held = performance.now();
+            releaseGate = () => {
+              release?.();
+              logger.info("luma.ingress", { stage: "B", decision: "released", holdMs: Math.round(performance.now() - held), ...gate.snapshot() });
+            };
+          }
+          const waited = (ctx.lumaWaitMs ?? 0) + gateWaitMs;
           const { answer, trace } = await askLumaNative(input.question, {
-            config: { ...config, timeoutMs: Math.max(1, config.timeoutMs - (ctx.lumaWaitMs ?? 0)) },
+            config: { ...config, timeoutMs: Math.max(1, config.timeoutMs - waited) },
             reader: deps.reader(ctx),
-            usage: deps.usage(ctx, input.conversationId),
+            // A espera em qualquer etapa marca a pergunta como "queued" para a barreira de limpeza na API.
+            usage: deps.usage(waited && !ctx.lumaWaitMs ? { ...ctx, lumaWaitMs: waited } : ctx, input.conversationId),
             entitlements: deps.entitlements(ctx),
             role,
             now: deps.now,
@@ -333,6 +366,8 @@ export function createLumaRouter(deps: LumaRouterDeps) {
         } catch {
           // Nenhum detalhe interno chega ao navegador.
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Luma indisponível." });
+        } finally {
+          releaseGate?.();
         }
       }),
 

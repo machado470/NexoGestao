@@ -52,4 +52,33 @@ describe("admissão antes da validação da Luma", () => {
     expect(gate.enter(channel(), "b", 0)).toMatchObject({ decision: "full" });
     active.emit("finish");
   });
+
+  it("P2.4: a etapa A devolve a vaga quando a sessão termina, antes do fim da resposta", async () => {
+    const gate = new LumaIngress(1, 2);
+    const first = channel();
+    const admitted = gate.enter(first, "a", 1000);
+    expect(admitted).toMatchObject({ decision: "accepted" });
+    const pending = gate.enter(channel(), "b", 1000);
+    (admitted as { release: () => void }).release();
+    expect(await pending).toMatchObject({ decision: "accepted" });
+    first.emit("finish");
+    first.emit("close");
+    expect(first.eventNames()).toEqual([]);
+  });
+
+  it("P2.4: credencial inválida não prende vaga depois do /me", () => {
+    const gate = new LumaIngress(1, 2);
+    const bad = gate.enter(channel(), "invalida", 1000) as { release: () => void };
+    bad.release();
+    expect(gate.enter(channel(), "valida", 1000)).toMatchObject({ decision: "accepted" });
+  });
+
+  it("P2.4: limita as esperas de um mesmo endereço", () => {
+    const gate = new LumaIngress(1, 10, 2);
+    gate.enter(channel(), "a", 1000, "1.1.1.1");
+    const waits = [gate.enter(channel(), "b", 1000, "1.1.1.1"), gate.enter(channel(), "c", 1000, "1.1.1.1")];
+    expect(waits.every(w => w instanceof Promise)).toBe(true);
+    expect(gate.enter(channel(), "d", 1000, "1.1.1.1")).toMatchObject({ decision: "full" });
+    expect(gate.enter(channel(), "e", 1000, "2.2.2.2")).toBeInstanceOf(Promise);
+  });
 });
