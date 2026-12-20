@@ -87,7 +87,13 @@ async function lumaLoop(stop, b, users) {
       let k = i;
       while (!stop.done) {
         const intent = intents[k % QUESTIONS.length];
+        const window = b.minutes?.[Math.min(b.minutes.length - 1, Math.floor((Date.now() - b.start) / 60000))];
         const r = await call(k, "/api/trpc/luma.ask", token, { question: QUESTIONS[k++ % QUESTIONS.length], conversationId });
+        if (window) {
+          window.requests++;
+          inc(window.statuses, r.status ?? "error");
+          if (r.reason || r.error) inc(window.reasons, r.reason ?? r.error);
+        }
         b.luma.push(r.ms);
         const group = b.byIntent[intent] ??= { times: [], statuses: {} };
         group.times.push(r.ms);
@@ -122,10 +128,15 @@ async function stage(name, users, ms) {
   const b = bucket();
   const stop = { done: false };
   const started = Date.now();
+  if (users && ms > 60000) {
+    b.start = started;
+    b.minutes = Array.from({length: Math.ceil(ms / 60000)}, () => ({requests: 0, statuses: {}, reasons: {}}));
+  }
   const timer = setTimeout(() => (stop.done = true), ms);
   await Promise.all([probeLoop(stop, b), users ? lumaLoop(stop, b, users) : Promise.resolve()]);
   clearTimeout(timer);
   const s = summarize(name, users, b, Date.now() - started);
+  if (b.minutes) s.clientMinutes = b.minutes;
   s.started = started;
   s.ended = Date.now();
   console.log(`STAGE ${JSON.stringify(s)}`);

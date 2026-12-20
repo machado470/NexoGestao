@@ -14,8 +14,12 @@ if (sessionTiming) sources.push("api.metrics.sessions");
 const samples = Object.fromEntries(sources.map(key =>
   [key, read(key.endsWith(".sessions") ? key : key + ".metrics").trim().split("\n").map(line => line.split(" ").map(Number))]));
 const events = [];
-for (const bff of bffs) for (const match of read(bff + ".log").matchAll(/^\[([\dT.:Z-]+)\] .*?luma\.ask\n(\{[\s\S]*?^\})/gm)) {
+const ingress = [];
+for (const bff of bffs) for (const match of read(bff + ".log").matchAll(/^\[([\dT.:Z-]+)\] .*?luma\.(?:ask|ingress)\n(\{[\s\S]*?^\})/gm)) {
   const event = JSON.parse(match[2]);
+  if (["accepted", "expired", "duplicate", "full", "cancelled"].includes(event.decision)) {
+    ingress.push({ at: Date.parse(match[1]), decision: event.decision, waitMs: event.waitMs, bff });
+  }
   if (event.event === "luma.ask") events.push({ at: Date.parse(match[1]), ...event, bff });
 }
 const tools = ["agenda","recebimentos","resumo_painel","ordens_servico","estoque"];
@@ -34,17 +38,27 @@ for (const stage of result.stages) {
   stage.peaks = { pgConnections: peak("db",1), pgActive: peak("db",2), redisKiB: peak("db",3),
     globalSlots: peak("db",4), redisKeys: peak("db",5) };
   const rows = events.filter(e => inside(e.at));
+  const waiting = ingress.filter(e => inside(e.at));
+  const rejected = waiting.filter(e => e.decision !== "accepted");
+  stage.ingress = {
+    admittedAfterWait: waiting.length - rejected.length,
+    waitMs: percentiles(waiting.filter(e => e.decision === "accepted").map(e => e.waitMs)),
+    refused: rejected.length,
+    reasons: Object.fromEntries(["expired", "duplicate", "full", "cancelled"].map(key =>
+      [key, rejected.filter(e => e.decision === key).length])),
+  };
   for (const bff of bffs) {
     const handled = rows.filter(e => e.bff === bff);
-    stage[bff].questions = handled.length;
-    stage[bff].refused = handled.filter(e => e.admission).length;
+    const early = rejected.filter(e => e.bff === bff).length;
+    stage[bff].questions = handled.length + early;
+    stage[bff].refused = handled.filter(e => e.admission).length + early;
   }
-  if (rows.length !== stage.luma.requests) throw Error("Quantidade de eventos divergente em " + stage.stage);
+  if (rows.length + rejected.length !== stage.luma.requests) throw Error("Quantidade de eventos divergente em " + stage.stage);
   stage.engine = {
     meanReads: average(rows.map(e => e.readsUsed)),
     initial5s: rows.filter(e => e.at - e.latencyMs < stage.started + 5000).length,
     refusedInitial5s: rows.filter(e => e.admission && e.at - e.latencyMs < stage.started + 5000).length,
-    unavailablePct: rows.length ? round(100 * (stage.luma.status.unavailable ?? 0) / rows.length) : null,
+    unavailablePct: stage.luma.requests ? round(100 * (stage.luma.status.unavailable ?? 0) / stage.luma.requests) : null,
     verified: rows.filter(e => e.verification === "ok").length,
     failedSteps: rows.reduce((sum,e) => sum + e.failures.length, 0),
     commercialBlocks: rows.filter(e => e.commercial?.blocked?.length).length,
