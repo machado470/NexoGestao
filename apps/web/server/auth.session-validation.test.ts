@@ -144,3 +144,35 @@ describe("onboarding routing in validated sessions", () => {
     });
   });
 });
+
+describe("validação de sessão isolada da Luma", () => {
+  const ask = { ...makeReq("same"), method: "POST", originalUrl: "/api/trpc/luma.ask?batch=1" };
+  it("não mistura perfil completo e mínimo do mesmo token em requisições simultâneas", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const minimal = String(input).endsWith("/me?view=luma");
+      const user = { id: "u", orgId: "o", role: "STAFF", ...(!minimal && { name: "Teste" }) };
+      return Response.json({ data: { user } });
+    });
+    try {
+      const [minimal, full] = await Promise.all([
+        fetchNexoMe(ask), fetchNexoMe({ ...ask, originalUrl: "/api/trpc/luma.ask,auth.me?batch=1" }),
+      ]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(minimal).toMatchObject({ id: "u", organizationId: "o", role: "STAFF", validated: true });
+      expect(minimal?.name).toBeUndefined();
+      expect(full?.name).toBe("Teste");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+  it.each([401, 503, 200])("não cria identidade com sessão inválida, indisponível ou incompleta (%s)", async status => {
+    const mocked = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ user: { id: "u" } }, { status }));
+    try {
+      const ctx = await createContext({ req: ask, res: makeRes() } as any);
+      expect(ctx.user).toBeNull();
+      expect(ctx.sessionCheck).toBe(status === 401 ? "resolved" : "unavailable");
+    } finally {
+      mocked.mockRestore();
+    }
+  });
+});

@@ -158,6 +158,24 @@ describeRedis('Luma L1-C: livro de uso nativo compartilhado em Redis real', () =
     await expect(a.nativeReads('org-secreta', 'user-secreto', q.questionId, 1, NOW)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
   })
 
+  it('admissão respeita a validade por conversa e fim tardio não desfaz o novo vínculo', async () => {
+    const [a, b] = [await replica({}), await replica({})]
+    const ref = { session: lumaSessionDigest('session-ttl'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }
+    const context = '{"v":1,"turns":[]}'
+    const first = await a.nativeBegin('org-ttl', 'u', NOW, ref)
+    if (!first.granted) throw new Error('primeira concessão ausente')
+    await a.nativeFinish('org-ttl', 'u', first.questionId, NOW, { conversation: ref, context })
+    const [key] = await admin.keys('nexogestao:test:luma:v1:cx:*')
+    expect(key).toBeDefined()
+    await admin.hset(key, ref.conversationId, 'c1|' + context)
+    const second = await b.nativeBegin('org-ttl', 'u', NOW, ref)
+    if (!second.granted) throw new Error('segunda concessão ausente')
+    expect(second.context).toBeNull()
+    await expect(a.nativeFinish('org-ttl', 'u', first.questionId, NOW)).resolves.toEqual({ finished: false })
+    await expect(b.nativeFinish('org-ttl', 'u', second.questionId, NOW, { conversation: ref, context }))
+      .resolves.toEqual({ finished: true, saved: true })
+  })
+
   it('L1-D1: contexto da conversa compartilhado entre réplicas, isolado por sessão, limpo e protegido contra resposta atrasada', async () => {
     const [a, b] = [await replica({}), await replica({})]
     const ref = { session: lumaSessionDigest('token-ctx'), conversationId: '3f2b8c1e-9d4a-4c7b-8e2f-1a2b3c4d5e6f' }

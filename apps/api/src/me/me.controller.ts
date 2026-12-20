@@ -18,6 +18,15 @@ export class MeController {
     const authUser = req.user ?? null
     const orgId = authUser?.orgId ?? null
 
+    // O JwtAuthGuard já revalidou identidade, vínculo, versão e papel no banco
+    // para esta requisição. A pergunta não precisa de perfil, e-mail ou onboarding.
+    if (req.query?.view === 'luma') {
+      if (!authUser?.sub || !orgId || !authUser.role || !authUser.personId) {
+        throw new UnauthorizedException('Sessão incompleta')
+      }
+      return { success: true, data: { user: { id: authUser.sub, orgId, role: authUser.role } } }
+    }
+
     const user = authUser?.sub
       ? await this.prisma.user.findUnique({
           where: { id: authUser.sub },

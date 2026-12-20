@@ -43,6 +43,7 @@ const LOG_SUPPRESSION_WINDOW_MS = Number(
 const UNAVAILABLE_COOLDOWN_MS = Number(
   process.env.NEXO_ME_UNAVAILABLE_COOLDOWN_MS || 4_000
 );
+const pendingLumaByToken = new Map<string, Promise<TrpcUser | null>>();
 const pendingFetchByToken = new Map<string, Promise<TrpcUser | null>>();
 const unavailableUntilByToken = new Map<string, number>();
 const lastLogByKey = new Map<string, number>();
@@ -242,7 +243,10 @@ export async function fetchNexoMe(req: any) {
     );
   }
 
-  const pending = pendingFetchByToken.get(token);
+  // Só a mutação isolada. Lotes e demais procedimentos continuam com o perfil completo.
+  const minimal = req.method === "POST" && req.originalUrl?.split("?", 1)[0] === "/api/trpc/luma.ask";
+  const inflight = minimal ? pendingLumaByToken : pendingFetchByToken;
+  const pending = inflight.get(token);
   if (pending) return pending;
 
   const runner = (async () => {
@@ -252,7 +256,7 @@ export async function fetchNexoMe(req: any) {
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const meUrl = `${NEXO_API_URL}/me`;
+      const meUrl = `${NEXO_API_URL}/me${minimal ? "?view=luma" : ""}`;
       const response = await fetch(meUrl, {
         method: "GET",
         signal: controller.signal,
@@ -293,7 +297,7 @@ export async function fetchNexoMe(req: any) {
       }
 
       const normalized = normalizeMePayload(body);
-      if (!normalized) {
+      if (!normalized || (minimal && (!normalized.id || !normalized.organizationId || !normalized.role))) {
         logWithSuppression(
           "normalize",
           "error",
@@ -367,11 +371,11 @@ export async function fetchNexoMe(req: any) {
     }
   })();
 
-  pendingFetchByToken.set(token, runner);
+  inflight.set(token, runner);
   try {
     return await runner;
   } finally {
-    pendingFetchByToken.delete(token);
+    inflight.delete(token);
   }
 }
 
