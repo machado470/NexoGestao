@@ -152,3 +152,47 @@ Publique somente os agregados sanitizados.
 - HTTP 200 inclui recusas e ausência de dados. Conte as recusas por admissão
   separadamente de limites do livro, falhas de etapas, direitos e `no_data`.
   O verificador confere fatos citados. Não é uma auditoria humana da resposta.
+
+### P2.1 — dois BFFs, mesma API e mesmo Redis (20/12)
+
+Use o perfil local anterior com `dir` novo e sem outros processos na máquina.
+Recrie as bases a partir do mesmo seed antes de cada ensaio. A referência
+é o código de aplicação de `9f417524` com o gerador e as sondas desta revisão.
+Nos comandos de inicialização, acrescente `-r "$tools/sample-session.cjs"` ao
+Node da API antes de dist/main.js. Essa instrumentação local mede o tempo
+decorrido na validação persistida, incluindo a espera pelo banco. Não mede
+a verificação criptográfica nem grava argumentos ou retornos.
+
+Antes da pausa de inicialização, adicione o segundo BFF e ative a distribuição
+local no gerador. A sonda do painel mantém afinidade por usuário. As perguntas
+alternam de processo a cada turno da mesma conversa, com a primeira réplica
+escolhida pela paridade do índice do usuário. A soma de usuários permanece
+a mesma. Ambos os BFFs usam a mesma API. Não há balanceador externo.
+
+```bash
+(cd apps/web && WEB_PORT=3011 METRICS="$dir/web2.metrics" exec node -r "$tools/sample.cjs" dist/index.js) >"$dir/web2.log" 2>&1 & web2=$!
+export LUMA_SECOND_LOCAL_BFF=1 WEB_URL=http://127.0.0.1:3010
+```
+
+1. Execute a rampa integral nas duas versões com os limites originais. Consulte
+   `stopped` e os critérios do §2 antes de seguir. Aqueça ambas da mesma forma
+   usando somente a fase base do próprio gerador.
+2. Para a medição adicional, use `STAGES=1000 STAGE_MS=300000 node "$tools/load.mjs"`
+   em pilha limpa da revisão candidata após a rampa. Mantenha uma única
+   rajada inicial e as pausas normais. Compare cada minuto do motor e a
+   primeira janela separadamente da média de cinco minutos. O último minuto
+   incorpora a drenagem. Percentis por minuto medem o motor desde a admissão,
+   enquanto os da etapa incluem o transporte e a validação de sessão no BFF.
+3. Em outra pilha limpa da revisão candidata, repita toda a rampa exportando
+   `LUMA_MAX_INFLIGHT_PER_PROCESS=8` antes de iniciar ambos os BFFs. Esse
+   ensaio divide entre as réplicas o orçamento local do perfil de um processo.
+   O limite Redis é sempre 32. A configuração do produto permanece inalterada.
+
+Interrompa os processos após cada execução, incluindo `kill "$web2"`.
+Gere o relatório pelo mesmo `report.mjs`. Janelas de sessão usam o instante
+de conclusão e incluem todas as rotas, inclusive o painel. As durações por
+rota cobrem a rodada inteira. Só entram nomes de rotas conhecidos. O total
+de recusas de concorrência inclui `process_inflight`, `busy_global`,
+`busy_organization` e `busy_user`. Em caso de outras proteções, examine
+também os contadores de pressão e disjuntor. Não some recusas de admissão
+duas vezes. Compare as taxas de todas as etapas e inclua regressões.

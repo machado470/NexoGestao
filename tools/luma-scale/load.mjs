@@ -5,6 +5,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const WEB = process.env.WEB_URL ?? "http://web:3010";
+// Segundo BFF apenas em loopback. Alternar por turno exercita o contexto entre processos.
+const second = process.env.LUMA_SECOND_LOCAL_BFF === "1";
+if (second && WEB !== "http://127.0.0.1:3010") throw Error("Perfil local esperado");
+const target = slot => second && slot % 2 ? "http://127.0.0.1:3011" : WEB;
 const tokens = JSON.parse(readFileSync(process.env.TOKENS ?? "/work/tokens.json", "utf8"));
 const STAGES = (process.env.STAGES ?? "10,50,100,500,1000").split(",").map(Number);
 const STAGE_MS = Number(process.env.STAGE_MS ?? 60_000);
@@ -30,10 +34,10 @@ const pct = (arr, p) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function call(path, token, body) {
+async function call(slot, path, token, body) {
   const started = performance.now();
   try {
-    const res = await fetch(`${WEB}${path}`, {
+    const res = await fetch(`${target(slot)}${path}`, {
       method: body ? "POST" : "GET",
       headers: { cookie: `nexo_token=${token}`, "content-type": "application/json" },
       body: body ? JSON.stringify({ json: body }) : undefined,
@@ -65,7 +69,7 @@ async function probeLoop(stop, b) {
     tokens.probe.slice(0, PROBE_USERS).map(async ({ token }, i) => {
       await sleep((i * PROBE_EVERY_MS) / PROBE_USERS);
       while (!stop.done) {
-        const r = await call("/api/trpc/dashboard.kpis", token);
+        const r = await call(i, "/api/trpc/dashboard.kpis", token);
         b.probe.push(r.ms);
         inc(b.probeHttp, r.http);
         await sleep(PROBE_EVERY_MS);
@@ -83,7 +87,7 @@ async function lumaLoop(stop, b, users) {
       let k = i;
       while (!stop.done) {
         const intent = intents[k % QUESTIONS.length];
-        const r = await call("/api/trpc/luma.ask", token, { question: QUESTIONS[k++ % QUESTIONS.length], conversationId });
+        const r = await call(k, "/api/trpc/luma.ask", token, { question: QUESTIONS[k++ % QUESTIONS.length], conversationId });
         b.luma.push(r.ms);
         const group = b.byIntent[intent] ??= { times: [], statuses: {} };
         group.times.push(r.ms);
@@ -128,7 +132,7 @@ async function stage(name, users, ms) {
   return s;
 }
 
-const results = { startedAt: new Date().toISOString(), config: { seed: Number(process.env.LOAD_SEED) || undefined, STAGES, STAGE_MS, THINK_MS, PROBE_USERS }, stages: [], stopped: null };
+const results = { startedAt: new Date().toISOString(), config: { replicas: second ? 2 : 1, seed: Number(process.env.LOAD_SEED) || undefined, STAGES, STAGE_MS, THINK_MS, PROBE_USERS }, stages: [], stopped: null };
 const base = await stage("baseline", 0, 45_000);
 results.stages.push(base);
 for (const users of STAGES) {
