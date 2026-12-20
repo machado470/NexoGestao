@@ -196,3 +196,41 @@ de recusas de concorrência inclui `process_inflight`, `busy_global`,
 `busy_organization` e `busy_user`. Em caso de outras proteções, examine
 também os contadores de pressão e disjuntor. Não some recusas de admissão
 duas vezes. Compare as taxas de todas as etapas e inclua regressões.
+
+### P2.2 — admissão antes de /me e afinidade de CPU (20/12/2026)
+
+Reproduzir o perfil de dois BFFs da P2.1 com os limites normais. O host usado
+expôs CPUs lógicas 0, 1 e 2 com uma cota total de 200.000 µs por 100.000 µs.
+Confirme o conjunto disponível com `taskset -pc $$` e a cota de cgroup em
+`/sys/fs/cgroup/cpu.max`. Use os mesmos conjuntos em todas as rodadas.
+
+- Inicie os dois contêineres locais com `--cpuset-cpus 0,1`, API e BFFs com
+  `exec taskset -c 0,1 node` e os mesmos arquivos de instrumentação do P2.1.
+  Execute o gerador com `taskset -c 2 node "$tools/load.mjs"`. Essa afinidade
+  separa o escalonamento em CPUs lógicas. O host e a cota continuam compartilhados.
+- Em base vazia e com a mesma massa, compare a rampa de `ead7ccc8` com a
+  candidata usando `LUMA_INGRESS_ENABLED=true` nos dois BFFs da candidata.
+  Aguarde sete segundos após a inicialização e zere pg_stat_statements.
+  Preserve as etapas, sondas e critérios de parada dos §§1–3. Após a rampa,
+  faça o ensaio adicional de cinco minutos em pilha limpa com a candidata
+  e `STAGES=1000 STAGE_MS=300000`. Mantenha `LOAD_SEED=1427` em todos.
+- A fila experimental é local e desligada por padrão. Reserva até seis
+  requisições HTTP por processo do início da validação até fim ou desconexão.
+  Apenas POST isolado de luma.ask com credencial segue este caminho.
+  Lotes continuam sujeitos aos limites do motor. No máximo 192 esperas e
+  uma pendente por digest de credencial. O digest serve apenas para limitar
+  duplicatas. A identidade depende da resposta validada de /me. Não há
+  alteração em limites do motor, disjuntor, papéis, cotas ou Redis.
+- Só corpos de tamanho declarado entre 1 e 4.096 bytes sem codificação podem
+  esperar. O máximo é o menor entre 3 s e metade do prazo do motor. A espera
+  é descontada do prazo do motor e não reserva cota. Desconexão ou cancelamento
+  local na limpeza da conversa e saída da sessão retiram a espera. A limpeza
+  em outra réplica não alcança esta fila antes da admissão no Redis. Evitar
+  ativação fora do ensaio até validar esse caso e a justiça entre empresas.
+- O relatório distingue `ingress` (antes da sessão) de `engine` (após a sessão).
+  As recusas de entrada já aparecem em `resource_protection`. Na rodada longa
+  use `clientMinutes` para contar todas as chegadas, inclusive as que não
+  alcançaram o motor. Compare também `answered`, fontes, volume, P95/P99 e
+  recuperação. A espera afeta o volume no gerador de ciclo fechado.
+- Rollback do experimento pela remoção da variável nos dois BFFs e reinício.
+  Não há alteração em contrato de dados, chave ou versão do banco.

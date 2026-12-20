@@ -2335,3 +2335,63 @@ separados, distinguindo a disputa por CPU da latência de rede. Próximo
 experimento local deve separar gerador e aplicação e repetir a referência
 antes de recomendar capacidade. Rollback pelo BFF seguido pela API. Sem
 mudança de formato das chaves, dados, esquema, frontend ou níveis ativos.
+
+### 16.22. Luma L1/L2 — P2.2, admissão na entrada do BFF (20/12/2026)
+
+[Resultados](../audits/2026/2026-12-20-luma-p22.json) e [reprodução](../operations/luma-escala.md).
+PR #1428, referência `ead7ccc8`, experimento `8765956d`. Revisão de sessão,
+Redis e concorrência. A aplicação e os bancos usaram CPUs lógicas 0–1 e o
+gerador usou a CPU 2. O ambiente forneceu uma máquina e uma cota compartilhada
+de dois núcleos. A separação física solicitada permanece pendente.
+
+O experimento limita o trabalho simultâneo desde antes do /me até a conclusão
+HTTP da pergunta isolada. A sessão continua obrigatória para executar o motor.
+As recusas antecipadas entram no total do cliente. Os limites do motor e do
+livro continuam 16 por processo, 32 globais, 4 por empresa e 1 por usuário.
+**Desligado por padrão.** Todos os valores da candidata abaixo exigem ativação
+explícita em ensaio. O comportamento padrão conserva a admissão da P2.1.
+
+| Usuários | Recusas de proteção antes → experimento | P95 Luma ms | P95 painel ms |
+|---|---:|---:|---:|
+| Base | — | — | 55 → 71 |
+| 10 | 0/32 → 0/32 | 144 → 152 | 44 → 54 |
+| 50 | 0/169 → 0/169 | 94 → 160 | 38 → 70 |
+| 100 | 0/342 → 0/342 | 88 → 172 | 37 → 53 |
+| 500 | 218/1.702 → 133/1.648 | 1.010 → 3.195 | 380 → 181 |
+| 1.000 | 754/3.390 → 466/3.314 | 811 → 3.094 | 488 → 155 |
+| Recuperação | — | — | 34 → 43 |
+
+- Em 500, 12,81% → 8,07% (queda relativa de 36,99%). Em mil, 22,24% →
+  14,06% (queda de 36,78%). As metas de 5% e 10% continuam abertas.
+  Antes, 178 locais, 34 globais e 6 da empresa em 500, 723 locais e 31
+  globais em mil. Depois, as 133 recusas em 500 foram por espera vencida.
+  Em mil, 244 esperas venceram e 222 chegaram com a fila cheia.
+- A espera reduziu o volume no perfil de ciclo fechado. As respostas
+  answered passaram de 1.170 para 1.189 em 500 e de 2.115 para 2.263 em
+  mil. Mais 326 e 585 sem dados na candidata. Em mil, o P95 da validação
+  persistida passou de 30,80 a 12,01 ms. Uma rodada por variante e diferença
+  entre bases limitam conclusões sobre causalidade e repetibilidade.
+- Entrada direta de mil em cinco minutos com o experimento ligado. Das
+  15.221 perguntas, 11.131 answered, 3.444 sem dados e 646 recusadas
+  (4,24%). Todas as recusas ocorreram no primeiro minuto (646/3.310,
+  19,52%). Demais minutos com 2.969, 2.972, 2.980 e 2.990 perguntas sem
+  recusa. P95 Luma 996 ms, painel 52 → 123 → 30 ms. Sem parada pelos
+  critérios, erro HTTP na carga ou falha de etapa. O ensaio longo não é
+  uma comparação pareada com a §16.21.
+- A suíte focada de admissão e sessão passou em 18 casos. Na massa financeira,
+  30 saldos e 30 painéis sem divergência, P95 dos saldos 196 ms. Nas duas réplicas, 401 após
+  revogação real e HTTP 200 com Luma indisponível nas quedas de Redis,
+  PostgreSQL e API. Resposta normal após cada retorno. Continuação entre
+  processos preservada, outra empresa sem fontes da primeira. Zero vagas
+  residuais após a concessão. Nenhuma ocorrência dos padrões de JWT, cookie,
+  Bearer, e-mail sintético e perguntas amostradas nos 12 logs inspecionados.
+
+**Decisão.** GO para revisão do experimento desligado. NO-GO para ativação,
+ampliação de escala ou produção. Até 100 usuários sem recusa na rampa.
+Sem P0 ou P1 novo confirmado. P2 aberto pelas recusas em rajadas, regressão
+de latência da Luma, disputa entre empresas antes da validação e necessidade
+de testar limpeza de conversa em uma réplica com espera pendente em outra.
+O cancelamento da fila hoje é local. P3 para automatizar repetições com
+intervalos de confiança. Próximo passo em infraestrutura isolada já disponível
+é repetir com gerador em máquina distinta e validar cancelamento distribuído.
+Rollback por remoção de LUMA_INGRESS_ENABLED e reinício dos BFFs, sem migrações.
