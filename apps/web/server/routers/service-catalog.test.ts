@@ -35,6 +35,14 @@ const caller = (logged = true) =>
   } as any);
 beforeEach(() => fetch.mockReset());
 describe("service catalog BFF", () => {
+  it("fetches photo data only through the authenticated detail procedure", async () => {
+    fetch.mockResolvedValue({ photoBase64: "/9j/2Q==" });
+    await expect(caller(false).photo({ id })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(caller().photo({ id })).resolves.toEqual({ photoBase64: "/9j/2Q==" });
+    expect(fetch.mock.calls[0][1]).toBe(`/service-catalog/${id}/photo`);
+  });
+
   it("validates paginated reads, prices and revision snapshots", async () => {
     fetch.mockResolvedValue({ items: [item], page: 1, pages: 1, total: 1 });
     expect(

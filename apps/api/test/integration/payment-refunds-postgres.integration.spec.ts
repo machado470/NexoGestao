@@ -22,13 +22,14 @@ suite('Refund ledger and subscription reconciliation / real PostgreSQL',()=>{
     await db.billingEvent.deleteMany({where:{subscription:{orgId:{in:orgIds}}}});await db.subscription.deleteMany({where:scope})
     await db.payment.deleteMany({where:scope});await db.charge.deleteMany({where:scope});await db.customer.deleteMany({where:scope});await db.organization.deleteMany({where:{id:{in:orgIds}}});await db.$disconnect()
   })
-  async function fixture(){
+  // ADR 0005 phase 2: a recorded payment is immutable (ledger source); a payment from another month is created with that date.
+  async function fixture(paidAt=new Date('2026-10-20T12:00:00Z')){
     const orgId=randomUUID();orgIds.push(orgId)
     await db.organization.create({data:{id:orgId,name:'Refund QA',slug:orgId,timezone:'America/Sao_Paulo'}})
     const customer=await db.customer.create({data:{orgId,name:'Synthetic refund customer',phone:'11900000000'}})
     const charge=await db.charge.create({data:{orgId,customerId:customer.id,amountCents:1000,status:'PAID',dueDate:new Date('2026-10-20'),paidAt:new Date('2026-10-20')}})
     const paymentIntentId='pi_'+randomUUID()
-    const payment=await db.payment.create({data:{orgId,chargeId:charge.id,amountCents:1000,method:'CARD',externalRef:`stripe:${paymentIntentId}`,paidAt:new Date('2026-10-20T12:00:00Z')}})
+    const payment=await db.payment.create({data:{orgId,chargeId:charge.id,amountCents:1000,method:'CARD',externalRef:`stripe:${paymentIntentId}`,paidAt}})
     const input={orgId,chargeId:charge.id,paymentIntentId,providerRefundId:'re_'+randomUUID(),providerEventId:'evt_'+randomUUID(),amountCents:300,currency:'brl',refundedAt:new Date('2026-11-11T12:00:00Z')}
     return{orgId,customer,charge,payment,input}
   }
@@ -119,9 +120,9 @@ suite('Refund ledger and subscription reconciliation / real PostgreSQL',()=>{
     expect(await db.timelineEvent.count({where:{orgId:f.orgId}})).toBe(0)
   })
   it('credits a reversal in its own month while preserving the original refund month',async()=>{
-    const f=await fixture(),now=new Date(),previousDate=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,15,12)),previousMonth=previousDate.toISOString().slice(0,7),currentMonth=now.toISOString().slice(0,7)
+    const now=new Date(),previousDate=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,15,12)),previousMonth=previousDate.toISOString().slice(0,7),currentMonth=now.toISOString().slice(0,7)
+    const f=await fixture(previousDate)
     await db.organization.update({where:{id:f.orgId},data:{timezone:'UTC'}})
-    await db.payment.update({where:{id:f.payment.id},data:{paidAt:previousDate}})
     await service().record({...f.input,refundedAt:previousDate})
     await service().reverse(f.input)
     const reports=new ExpensesService(db as any,timeline)

@@ -29,7 +29,7 @@ describe("Timeline — golden standard audit trail", () => {
   });
 
   it("preserves official ordering and navigation", () => {
-    expect(source).toContain("A ordem relativa é exatamente a recebida");
+    expect(source).toContain("Do mais recente ao mais antigo");
     expect(source).toContain("events.filter(");
     expect(source).not.toContain("filteredEvents.sort");
     expect(source).toContain("event.entity!.href");
@@ -42,7 +42,7 @@ describe("Timeline — golden standard audit trail", () => {
     expect(source).toContain('ariaLabel="Responsável ou ator"');
     expect(source).toContain("query.refetch()");
     expect(source).toContain("Nenhum evento correspondente");
-    expect(source).toContain("Nenhum estado alternativo foi presumido");
+    expect(source).toContain("Não foi possível consultar os eventos");
   });
 
   it("does not introduce browser-side operational decisions", () => {

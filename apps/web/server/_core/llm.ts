@@ -66,6 +66,8 @@ export type InvokeParams = {
   output_schema?: OutputSchema;
   responseFormat?: ResponseFormat;
   response_format?: ResponseFormat;
+  /** Cancela a chamada (ex.: tempo máximo da Luma). */
+  signal?: AbortSignal;
 };
 
 export type ToolCall = {
@@ -277,6 +279,9 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     output_schema,
     responseFormat,
     response_format,
+    maxTokens,
+    max_tokens,
+    signal,
   } = params;
 
   const payload: Record<string, unknown> = {
@@ -296,7 +301,12 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.tool_choice = normalizedToolChoice;
   }
 
-  payload.max_tokens = 32768
+  // Teto pedido pelo chamador (Luma); sem pedido, mantém o padrão anterior.
+  const requestedMaxTokens = maxTokens ?? max_tokens;
+  payload.max_tokens =
+    typeof requestedMaxTokens === "number" && Number.isSafeInteger(requestedMaxTokens) && requestedMaxTokens > 0
+      ? requestedMaxTokens
+      : 32768;
   payload.thinking = {
     "budget_tokens": 128
   }
@@ -319,6 +329,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
       authorization: `Bearer ${ENV.forgeApiKey}`,
     },
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!response.ok) {

@@ -5,6 +5,7 @@ import { BillingController } from './billing.controller'
 import { ConfigModule } from '@nestjs/config'
 import { QuotasModule } from '../quotas/quotas.module'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
+import { CommercialCatalogService } from '../common/commercial/commercial-catalog.service'
 
 @Module({
   imports: [
@@ -12,8 +13,8 @@ import { ActiveUserGuard } from '../auth/guards/active-user.guard'
     ConfigModule,
     QuotasModule
   ],
-  providers: [BillingService, ActiveUserGuard],
+  providers: [BillingService, CommercialCatalogService, ActiveUserGuard],
   controllers: [BillingController],
-  exports: [BillingService]
+  exports: [BillingService, CommercialCatalogService]
 })
 export class BillingModule {}

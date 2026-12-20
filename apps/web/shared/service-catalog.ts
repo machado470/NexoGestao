@@ -13,10 +13,12 @@ export const catalogValues = z
     expectedCurrency: z.string().regex(/^[A-Z]{3}$/),
   })
   .strict();
-export const catalogCreate = catalogValues.extend({ entryKey: uuid }).strict();
+const catalogPhotoInput = z.string().max(87384).nullable().optional();
+export const catalogCreate = catalogValues.extend({ entryKey: uuid, photoBase64: catalogPhotoInput }).strict();
 export const catalogEdit = catalogValues
   .extend({
     id: uuid,
+    photoBase64: catalogPhotoInput,
     active: z.boolean(),
     expectedVersion: z.number().int().min(0).max(1000000),
     reason: z.string().trim().min(10).max(1000),
@@ -24,9 +26,10 @@ export const catalogEdit = catalogValues
   .strict();
 export const catalogSnapshot = catalogValues
   .omit({ expectedCurrency: true })
-  .extend({ currency: z.string().regex(/^[A-Z]{3}$/), active: z.boolean() });
+  .extend({ currency: z.string().regex(/^[A-Z]{3}$/), active: z.boolean(), photoHash: z.string().length(64).nullable().optional() });
 export const catalogItem = catalogSnapshot.extend({
   id: uuid,
+  hasPhoto: z.boolean().optional(),
   version: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),

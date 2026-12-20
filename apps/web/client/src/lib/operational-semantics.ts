@@ -36,6 +36,7 @@ const severityAliases: Record<string, OperationalSeverity> = {
   critical: "CRITICAL",
   crítico: "CRITICAL",
   em_risco: "CRITICAL",
+  risco: "CRITICAL",
   danger: "CRITICAL",
   urgente: "CRITICAL",
   failed: "CRITICAL",
@@ -117,6 +118,22 @@ export function normalizeOperationalSeverity(input: string | null | undefined): 
 export function operationalSeverityLabel(input: string | OperationalSeverity): string {
   const normalized = normalizeOperationalSeverity(input);
   return severityLabelMap[normalized];
+}
+
+/** Só códigos conhecidos têm gravidade. Texto livre não vira "Aguardando ação". */
+export function isOperationalSeverity(input: string | null | undefined): boolean {
+  return Object.prototype.hasOwnProperty.call(severityAliases, (input ?? "").toString().trim().toLowerCase().replace(/ /g, "_"));
+}
+
+/**
+ * Texto do selo: um código ("WARNING", "failed") ganha o nome em português; um rótulo já escrito
+ * ("Agendado", "Sem avaliação", "3 agendamentos") aparece como é, sem trocar o fato informado.
+ */
+export function statusBadgeText(label: string | null | undefined): string {
+  const text = (label ?? "").toString().trim();
+  if (!text) return "Não informado";
+  const isCode = /^[A-Z_]+$|^[a-z_]+$/.test(text);
+  return isCode && isOperationalSeverity(text) ? operationalSeverityLabel(text) : text;
 }
 
 export function operationalSeverityTone(input: string | OperationalSeverity) {

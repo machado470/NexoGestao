@@ -3,7 +3,7 @@ import { customerContinuation, canChooseCustomerNextStep, type CustomerNextStep 
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { executeCustomerUpdate as executeCustomerCreation } from "@/lib/customer-update-flow";
 import { Button } from "@/components/ui/button";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -27,6 +27,8 @@ import {
 } from "@/components/ui/accordion";
 
 type Props = {
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  returnFocusFallback?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (createdCustomer?: {
@@ -39,6 +41,8 @@ export default function CreateCustomerModal({
   open,
   onOpenChange,
   onCreated,
+  returnFocusRef,
+  returnFocusFallback,
 }: Props) {
   const [, navigate] = useLocation();
   const { role } = useAuth();
@@ -236,7 +240,9 @@ export default function CreateCustomerModal({
     <ModalFlowShell
       open={open}
       onOpenChange={nextOpen => (nextOpen ? onOpenChange(nextOpen) : close())}
-      title="Novo Cliente"
+      title="Novo cliente"
+      returnFocusRef={returnFocusRef}
+      returnFocusFallback={returnFocusFallback}
       description={`${name.trim() || "Cliente em cadastro"} · ${phone.trim() || "Sem telefone"}`}
       isSubmitting={createCustomer.isPending}
       closeBlocked={createCustomer.isPending}
@@ -382,10 +388,10 @@ export default function CreateCustomerModal({
                   <div className="space-y-2">
                     <Label htmlFor="customer-phone">Telefone / WhatsApp *</Label>
                     <Input id="customer-phone" type="tel" inputMode="tel" className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Ex: +5547999999999" />
-                    <p className="text-xs text-[var(--modal-section-muted)]">Pode mandar com +55 ou só números. O backend normaliza.</p>
+                    <p className="text-xs text-[var(--modal-section-muted)]">Com DDD. Pode digitar só os números.</p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="customer-email">Email</Label>
+                    <Label htmlFor="customer-email">E-mail</Label>
                     <Input id="customer-email" className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" value={email} onChange={e => setEmail(e.target.value)} placeholder="cliente@demo.com" type="email" />
                   </div>
                 </AccordionContent>
@@ -466,7 +472,7 @@ export default function CreateCustomerModal({
                     <p className="text-sm font-medium text-[var(--modal-section-text)]">
                       {option.label}
                     </p>
-                    <p className="mt-1 text-xs text-[var(--modal-section-muted)]">
+                    <p className="mt-1 text-xs text-[var(--nx-text-2,var(--modal-section-muted))]">
                       {option.hint}
                     </p>
                   </button>

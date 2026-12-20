@@ -1,5 +1,10 @@
 import { z } from "zod";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { protectedProcedure, router } from "../_core/trpc";
+import {
+  serviceOrderBillingTreatmentSchema,
+  withoutBillingTreatment,
+} from "../../shared/service-order-billing-treatment";
 import {
   authedGet,
   authedGetPage,
@@ -29,6 +34,8 @@ const customerCreateInput = z.object({
 const customerUpdateInput = customerCreateInput.partial().extend({
   email: z.string().email().nullable().optional(),
   notes: z.string().nullable().optional(),
+  cpfCnpj: z.string().max(32).nullable().optional(),
+  address: z.string().max(240).nullable().optional(),
   id: z.string().min(1),
   active: z.boolean().optional(),
   expectedUpdatedAt: z.string().datetime().optional(),
@@ -73,6 +80,8 @@ const workspaceAppointmentSchema = z
     customerId: z.string().uuid(),
     assignedToPersonId: optionalId,
     idempotencyKey: z.string().nullable(),
+    seriesId: z.string().uuid().nullable().optional(),
+    seriesPosition: z.number().int().min(0).max(11).nullable().optional(),
     startsAt: z.string().datetime(),
     endsAt: z.string().datetime(),
     status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]),
@@ -100,10 +109,12 @@ const workspaceServiceOrderSchema = z
     dueDate: optionalTimestamp,
     cancellationReason: z.string().nullable(),
     outcomeSummary: z.string().nullable(),
+    billingTreatment: serviceOrderBillingTreatmentSchema.optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })
-  .strict();
+  .strict()
+  .transform(withoutBillingTreatment);
 
 const workspaceChargeSchema = z
   .object({
@@ -111,6 +122,7 @@ const workspaceChargeSchema = z
     customerId: z.string().uuid(),
     idempotencyKey: z.string().nullable(),
     serviceOrderId: optionalId,
+    salesOrderId: optionalId.optional(),
     amountCents: z.number().int(),
     currency: z.string(),
     status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
@@ -147,7 +159,11 @@ const customerWorkspaceOutputSchema = z
     serviceOrders: z.array(workspaceServiceOrderSchema),
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
-    totalSpentCents: z.number().int().nonnegative(),
+    // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
+    // §37 (G7): null, with no charges and no spending, for readers outside ADMIN/MANAGER (financialDataRestricted).
+    totalSpentCents: z.number().int().nullable(),
+    spending: financialAuthorityInfoSchema.optional(),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -170,8 +186,9 @@ const customerOperationalBreakdownSchema = z
     label: z.string(),
     description: z.string(),
     points: z.number(),
-    value: z.number(),
-    threshold: z.number().optional(),
+    // §37: amount factors (overdue amount in cents) arrive as null outside ADMIN/MANAGER.
+    value: z.number().nullable(),
+    threshold: z.number().nullable().optional(),
   })
   .strict();
 
@@ -212,6 +229,7 @@ const customersOperationalSummarySchema = z
       })
       .strict(),
     customers: z.array(customerOperationalSummaryItemSchema),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 

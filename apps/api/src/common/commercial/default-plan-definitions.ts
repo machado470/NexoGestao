@@ -30,8 +30,8 @@ const PLAN_COMMERCIAL_DEFINITIONS: Record<PlanName, PlanCommercialDefinition> = 
   },
   STARTER: {
     name: PlanName.STARTER,
-    displayName: 'Basic',
-    priceCents: 9900,
+    displayName: 'Starter',
+    priceCents: 7990,
     billingInterval: 'month',
     limitsJson: {
       automation_executions: 2500,
@@ -49,7 +49,7 @@ const PLAN_COMMERCIAL_DEFINITIONS: Record<PlanName, PlanCommercialDefinition> = 
   PRO: {
     name: PlanName.PRO,
     displayName: 'Pro',
-    priceCents: 19900,
+    priceCents: 13990,
     billingInterval: 'month',
     limitsJson: {
       automation_executions: 15000,
@@ -66,8 +66,8 @@ const PLAN_COMMERCIAL_DEFINITIONS: Record<PlanName, PlanCommercialDefinition> = 
   },
   BUSINESS: {
     name: PlanName.BUSINESS,
-    displayName: 'Enterprise',
-    priceCents: 39900,
+    displayName: 'Business',
+    priceCents: 29990,
     billingInterval: 'month',
     limitsJson: {
       automation_executions: 100000,

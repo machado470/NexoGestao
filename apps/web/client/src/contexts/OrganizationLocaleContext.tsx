@@ -41,11 +41,8 @@ export function useOrganizationLocale() {
 }
 export function OrganizationLocaleStatus() {
   const locale = useOrganizationLocale();
-  return locale.ready ? (
-    <p className="mb-2 text-xs text-[var(--text-muted)]">
-      Horários em {locale.timezone}
-    </p>
-  ) : (
+  if (locale.ready) return null;
+  return (
     <div
       role="status"
       className="mb-3 rounded-lg border border-[var(--border-subtle)] p-3 text-sm"

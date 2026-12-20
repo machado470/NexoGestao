@@ -1,0 +1,109 @@
+{
+  "database": "banco isolado descartável homolog33 (124 migrações do zero)",
+  "data": "fictícios, gerados no próprio banco",
+  "months": [
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "checks": {
+    "seed": {
+      "ms": 1050,
+      "entries": 6000,
+      "settlements": 6000
+    },
+    "operations": {
+      "voided": 600,
+      "voidMs": 2373,
+      "resettled": 250,
+      "resettleMs": 1352
+    },
+    "pastMonthsUnchangedAfterVoids": true,
+    "oldFormulaWouldHaveChanged": {
+      "2026-09": {
+        "before": 1140620,
+        "after": 1003886,
+        "dropCents": 136734
+      },
+      "2026-10": {
+        "before": 1561275,
+        "after": 1412422,
+        "dropCents": 148853
+      },
+      "2026-11": {
+        "before": 1611261,
+        "after": 1450017,
+        "dropCents": 161244
+      }
+    },
+    "currentMonth": {
+      "feesBeforeCents": 43370,
+      "feesAfterCents": -264351,
+      "expectedDeltaCents": -307721,
+      "deltaCents": -307721,
+      "voidedFeesCents": 446831,
+      "voidedSettlementsCount": 600,
+      "negative": true
+    },
+    "allTimeEqualsActive": true,
+    "csvEffectEqualsSummary": {
+      "2026-09": {
+        "rows": 1871,
+        "ms": 583,
+        "effectCents": 1140620,
+        "summaryFeesCents": 1140620,
+        "equal": true,
+        "voidRowsFromOtherPeriods": 0
+      },
+      "2026-10": {
+        "rows": 2080,
+        "ms": 607,
+        "effectCents": 1561275,
+        "summaryFeesCents": 1561275,
+        "equal": true,
+        "voidRowsFromOtherPeriods": 0
+      },
+      "2026-11": {
+        "rows": 1985,
+        "ms": 568,
+        "effectCents": 1611261,
+        "summaryFeesCents": 1611261,
+        "equal": true,
+        "voidRowsFromOtherPeriods": 0
+      },
+      "2026-12": {
+        "rows": 914,
+        "ms": 377,
+        "effectCents": -264351,
+        "summaryFeesCents": -264351,
+        "equal": true,
+        "voidRowsFromOtherPeriods": 600
+      }
+    },
+    "summaryMs": {
+      "2026-09": 11,
+      "2026-10": 15,
+      "2026-11": 14,
+      "2026-12": 7
+    },
+    "entriesUnchanged": true,
+    "reconciliation": "MATCHED",
+    "foreignUnchanged": true,
+    "audit": [
+      {
+        "_count": 4,
+        "action": "FINANCIAL_LEDGER_EXPORTED"
+      },
+      {
+        "_count": 250,
+        "action": "RECEIPT_SETTLED"
+      },
+      {
+        "_count": 600,
+        "action": "RECEIPT_SETTLEMENT_VOIDED"
+      }
+    ]
+  },
+  "ok": true
+}

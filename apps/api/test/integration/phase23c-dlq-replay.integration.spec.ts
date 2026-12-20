@@ -98,6 +98,18 @@ describeRealIntegration('Phase 2.3C — REAL BULLMQ webhook DLQ, replay and tena
       (delivery) => delivery?.status === 'FAILED', 30_000,
     )
     expect(failed).toMatchObject({ status: 'FAILED', attempts: 2, endpoint: { orgId: orgA } })
+    // O processador grava FAILED, depois enfileira na DLQ e só então incrementa a métrica: a entrega
+    // FAILED (e até o job na DLQ) podem ser vistos antes do incremento. Espera-se o fim do tratamento
+    // (job na DLQ e contador presente) e as contagens continuam conferidas com valores EXATOS abaixo,
+    // de modo que um dead-letter duplicado ou ausente ainda falha o teste.
+    await eventually(
+      async () => ({
+        dlqWaiting: await queueService.getQueue(QUEUE_NAMES.WEBHOOKS_DLQ).getJobCountByTypes('waiting'),
+        dlqCounter: metrics.snapshot().counters['webhook.dispatch.dlq.total'],
+      }),
+      ({ dlqWaiting, dlqCounter }) => dlqWaiting >= 1 && (dlqCounter ?? 0) >= 1,
+      10_000,
+    )
     expect(await queueService.getQueue(QUEUE_NAMES.WEBHOOKS_DLQ).getJobCountByTypes('waiting')).toBe(1)
     expect(metrics.snapshot().counters).toMatchObject({
       'webhook.dispatch.failed.total': 2,

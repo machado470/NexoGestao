@@ -1,8 +1,11 @@
+import { presentationLabel } from "@/lib/presentation-labels";
+import { getRoleLabel, normalizeRole } from "@/lib/rbac";
+import { AccountNavigation } from "@/components/AccountNavigation";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, UserRound } from "lucide-react";
 
 import {
   AppAlert,
@@ -11,6 +14,7 @@ import {
   AppField,
   AppFieldGroup,
   AppInput,
+  AppStatusBadge,
 } from "@/components/app-system";
 import {
   AppOperationalHeader,
@@ -18,15 +22,17 @@ import {
   AppPageLoadingState,
   AppPageShell,
   AppSectionBlock,
-  AppStatusBadge,
 } from "@/components/internal-page-system";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/nexo-ui/UserAvatar";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   normalizeArrayPayload,
   normalizeObjectPayload,
 } from "@/lib/query-helpers";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 
 type SessionProfile = {
   id?: string | null;
@@ -71,9 +77,20 @@ type OperationalProfile = {
   recommendedActionLabel: string | null;
   recommendedActionTarget: string | null;
   operationalSummaryText?: string | null;
-  capacitySummaryText?: string | null;
   riskSummaryText?: string | null;
   workloadNotes?: string | null;
+};
+
+const operationalLabels: Record<string, string> = {
+  ACTIVE: "Ativo",
+  INACTIVE: "Inativo",
+  NORMAL: "Normal",
+  IDLE: "Sem carga ativa",
+  BUSY: "Carga elevada",
+  OVERLOADED: "Sobrecarga",
+  "ATENÇÃO": "Em atenção",
+  RISCO: "Em risco",
+  "CRÍTICO": "Crítico",
 };
 
 function present(value: unknown) {
@@ -83,14 +100,17 @@ function present(value: unknown) {
 }
 
 export default function ProfilePage() {
-  const { isAuthenticated } = useAuth();
+  const premiumSkin = isPremiumSkinEnabled();
+  const { isAuthenticated, logout, isLoggingOut } = useAuth();
   const { timezone } = useOrganizationLocale();
   const meQuery = trpc.auth.me.useQuery(undefined, {
     enabled: isAuthenticated,
     retry: false,
   });
+  // Lote G: o resumo operacional da pessoa é da Gestão de equipe; sem o módulo, o perfil segue sem ele.
+  const teamAvailable = useModuleAvailable("gestao_equipe");
   const operationalQuery = trpc.people.operationalSummary.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && teamAvailable,
     retry: false,
   });
 
@@ -106,25 +126,28 @@ export default function ProfilePage() {
   const name = profile?.name ?? profile?.person?.name ?? null;
   const email = profile?.email ?? profile?.person?.email ?? null;
   const role = profile?.role ?? profile?.person?.role ?? null;
+  const normalizedRole = normalizeRole(role);
+  const roleLabel = normalizedRole ? getRoleLabel(normalizedRole) : role;
   const organizationName = profile?.organization?.name ?? null;
   const accountStatus = profile?.active ?? profile?.person?.active;
 
   const refresh = () => {
-    void Promise.all([meQuery.refetch(), operationalQuery.refetch()]);
+    void Promise.all([meQuery.refetch(), ...(teamAvailable ? [operationalQuery.refetch()] : [])]);
   };
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5">
-      <MobileModuleHeader
+    <AppPageShell className={premiumSkin ? "operational-mobile-page mobile-module-page account-page nexo-dash gap-4" : "operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5"}>
+      {premiumSkin ? null : <MobileModuleHeader
         title="Meu perfil"
         description="Sua conta e seu vínculo com a organização."
         context={organizationName ?? "Dados da conta"}
         onRefresh={refresh}
-      />
-      <div className="hidden md:block">
+      />}
+      <div className={premiumSkin ? undefined : "hidden md:block"}>
         <AppOperationalHeader
-          title={name ?? "Perfil"}
-          description="Sua identidade e o contexto individual oficialmente disponíveis na operação."
+          title={premiumSkin ? "Meu perfil" : name ?? "Perfil"}
+          icon={<UserRound />}
+          description="Sua conta e seu vínculo com a empresa."
           secondaryActions={
             <Button
               type="button"
@@ -137,12 +160,12 @@ export default function ProfilePage() {
             </Button>
           }
           contextChips={
-            profile ? (
+            profile && !premiumSkin ? (
               <>
-                {role ? <AppStatusBadge label={role} /> : null}
+                {roleLabel ? <AppStatusBadge label={roleLabel} /> : null}
                 {accountStatus === undefined ||
                 accountStatus === null ? null : (
-                  <AppStatusBadge label={accountStatus ? "Ativo" : "Inativo"} />
+                  <AppStatusBadge label={accountStatus ? "Ativo" : "Inativo"} tone={accountStatus ? "success" : "neutral"} />
                 )}
                 {organizationName ? (
                   <AppStatusBadge label={organizationName} />
@@ -152,6 +175,35 @@ export default function ProfilePage() {
           }
         />
       </div>
+
+      {premiumSkin && profile ? (
+        <section aria-label="Cartão de identidade" className="relative min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-5">
+          <div className="flex min-w-0 items-center gap-4">
+            <UserAvatar name={name} size={64} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-xl font-bold leading-tight tracking-tight">{present(name)}</p>
+              <p className="mt-0.5 break-all text-sm text-[var(--text-secondary)]">{present(email)}</p>
+            </div>
+          </div>
+          <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-[var(--border-subtle)] pt-4">
+            <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Empresa</dt><dd className="mt-0.5 break-words text-sm font-semibold">{present(organizationName)}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">Papel de acesso</dt><dd className="mt-0.5 break-words text-sm font-semibold">{present(roleLabel)}</dd></div>
+          </dl>
+        </section>
+      ) : null}
+
+      <AccountNavigation current="/profile" />
+
+      {isAuthenticated ? (
+        <AppSectionBlock
+          title="Sessão atual"
+          subtitle="Saia da sua conta ao terminar de usar o NexoGestão neste navegador."
+        >
+          <Button type="button" variant="outline" disabled={isLoggingOut} onClick={() => void logout()}>
+            {isLoggingOut ? "Saindo..." : "Sair da conta"}
+          </Button>
+        </AppSectionBlock>
+      ) : null}
 
       <AppSectionBlock
         title="Identidade"
@@ -165,13 +217,13 @@ export default function ProfilePage() {
         ) : meQuery.isError ? (
           <AppPageErrorState
             title="Identidade indisponível"
-            description="Não foi possível consultar a fonte oficial da conta. Nenhum dado foi presumido."
+            description="Não foi possível consultar sua conta. Tente novamente."
             actionLabel="Tentar novamente"
             onAction={() => void meQuery.refetch()}
           />
         ) : !profile ? (
           <AppPageErrorState
-            title="Identidade não retornada"
+            title="Dados da conta indisponíveis"
             description="A consulta terminou sem dados utilizáveis para a pessoa autenticada."
             actionLabel="Consultar novamente"
             onAction={() => void meQuery.refetch()}
@@ -198,7 +250,7 @@ export default function ProfilePage() {
             <AppField label="Papel de acesso" htmlFor="profile-role">
               <AppInput
                 id="profile-role"
-                value={present(role)}
+                value={present(roleLabel)}
                 readOnly
                 aria-readonly="true"
               />
@@ -219,10 +271,17 @@ export default function ProfilePage() {
         title="Contexto operacional oficial"
         subtitle="Resumo da sua atividade e orientação para a próxima ação."
       >
-        {operationalQuery.isLoading ? (
+        {!teamAvailable ? (
+          <AppAlert>
+            <AppAlertTitle>Contexto operacional no módulo Gestão de equipe</AppAlertTitle>
+            <AppAlertDescription>
+              Sua identidade e seus dados de acesso continuam disponíveis.
+            </AppAlertDescription>
+          </AppAlert>
+        ) : operationalQuery.isLoading ? (
           <AppPageLoadingState
             title="Carregando contexto operacional"
-            description="Consultando o resumo oficial de People."
+            description="Consultando sua atividade na equipe."
           />
         ) : operationalQuery.isError ? (
           <AppPageErrorState
@@ -235,13 +294,13 @@ export default function ProfilePage() {
           <AppAlert>
             <AppAlertTitle>Vínculo individual não informado</AppAlertTitle>
             <AppAlertDescription>
-              A sessão não retornou um personId para localizar o contexto
-              operacional.
+              Seu acesso ainda não está ligado a um cadastro da equipe. Peça ao
+              administrador para fazer essa ligação.
             </AppAlertDescription>
           </AppAlert>
         ) : !operationalProfile ? (
           <AppAlert>
-            <AppAlertTitle>Contexto individual não retornado</AppAlertTitle>
+            <AppAlertTitle>Atividade individual indisponível</AppAlertTitle>
             <AppAlertDescription>
               O resumo oficial não contém dados para a pessoa vinculada à
               sessão.
@@ -251,17 +310,20 @@ export default function ProfilePage() {
           <div className="space-y-4">
             <div
               className="flex flex-wrap gap-2"
-              aria-label="Estados operacionais oficiais"
+              aria-label="Situação operacional"
             >
-              <AppStatusBadge label={operationalProfile.status} />
-              <AppStatusBadge label={operationalProfile.operationalStatus} />
-              <AppStatusBadge label={operationalProfile.priority} />
-              {operationalProfile.availabilityStatus ? (
-                <AppStatusBadge label={operationalProfile.availabilityStatus} />
-              ) : null}
-              {operationalProfile.loadStatus ? (
-                <AppStatusBadge label={operationalProfile.loadStatus} />
-              ) : null}
+              {[
+                ["Situação", operationalProfile.status],
+                ["Operação", operationalProfile.operationalStatus],
+                ["Prioridade", operationalProfile.priority],
+                ["Disponibilidade", operationalProfile.availabilityStatus],
+                ["Carga", operationalProfile.loadStatus],
+              ].map(([label, value]) => value ? (
+                <AppStatusBadge
+                  key={label}
+                  label={`${label}: ${label === "Prioridade" ? value : operationalLabels[value] ?? presentationLabel(value)}`}
+                />
+              ) : null)}
             </div>
 
             <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
@@ -326,7 +388,7 @@ export default function ProfilePage() {
               <AppAlert>
                 <AppAlertTitle>Recomendação não fornecida</AppAlertTitle>
                 <AppAlertDescription>
-                  A fonte oficial não retornou recomendação para esta pessoa.
+                  Nenhuma recomendação no momento.
                 </AppAlertDescription>
               </AppAlert>
             )}
@@ -338,7 +400,7 @@ export default function ProfilePage() {
         <ResponsiveDetails title="Capacidade profissional">
           <AppSectionBlock
             title="Capacidade profissional"
-            subtitle="Capacidades, uso e observações entregues diretamente pelo contrato operacional."
+            subtitle="Capacidade, uso e observações da sua rotina."
           >
             <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
               {[
@@ -352,13 +414,13 @@ export default function ProfilePage() {
                 ],
                 [
                   "Uso da capacidade de O.S.",
-                  operationalProfile.serviceOrderCapacityUsagePct,
+                  operationalProfile.serviceOrderCapacityUsagePct == null ? null : `${operationalProfile.serviceOrderCapacityUsagePct}%`,
                 ],
                 [
                   "Uso da capacidade de agenda",
-                  operationalProfile.appointmentCapacityUsagePct,
+                  operationalProfile.appointmentCapacityUsagePct == null ? null : `${operationalProfile.appointmentCapacityUsagePct}%`,
                 ],
-                ["Estado de capacidade", operationalProfile.capacityStatus],
+                ["Estado de capacidade", presentationLabel(operationalProfile.capacityStatus)],
                 ["Observações de carga", operationalProfile.workloadNotes],
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
@@ -371,11 +433,7 @@ export default function ProfilePage() {
                 </div>
               ))}
             </dl>
-            {operationalProfile.capacitySummaryText ? (
-              <p className="mt-4 break-words border-t border-[var(--border-subtle)] pt-4 text-sm text-[var(--text-secondary)]">
-                {operationalProfile.capacitySummaryText}
-              </p>
-            ) : null}
+
           </AppSectionBlock>
         </ResponsiveDetails>
       ) : null}

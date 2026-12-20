@@ -115,6 +115,12 @@ export class FinanceController {
     return { ok: true, data }
   }
 
+  @Get('open-balances')
+  @Roles('ADMIN', 'MANAGER')
+  async openBalances(@Org() orgId: string) {
+    return { ok: true, data: await this.finance.openBalances(orgId) }
+  }
+
   @Get('charges/:id')
   @Roles('ADMIN', 'MANAGER')
   async getCharge(@Org() orgId: string, @Param('id') id: string) {

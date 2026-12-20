@@ -5,7 +5,7 @@ import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { Button } from "@/components/ui/button";
-import { useId, useEffect, useMemo, useRef, useState } from "react";
+import { useId, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 
@@ -42,6 +42,8 @@ type Props = {
   open?: boolean;
   isOpen?: boolean;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  returnFocusFallback?: string;
   onCreated?: (created?: { id: string; customerId: string }) => void;
   onSuccess?: () => void;
   customers: Array<{ id: string; name: string }>;
@@ -90,6 +92,8 @@ export default function CreateServiceOrderModal({
   open,
   isOpen,
   onClose,
+  returnFocusRef,
+  returnFocusFallback,
   onCreated,
   onSuccess,
   customers,
@@ -286,10 +290,12 @@ export default function CreateServiceOrderModal({
   return (
     <>
     <FormModal
+      returnFocusRef={returnFocusRef}
+      returnFocusFallback={returnFocusFallback}
       open={resolvedOpen}
       onOpenChange={open => (!open ? handleClose() : undefined)}
       title="Nova O.S."
-      description={`${selectedCustomerName} · ${hasAmount ? summaryAmount : "Sem valor definido"} · ${localeReady ? `Horários em ${timezone}` : "Aguardando fuso da empresa"}`}
+      description={`${selectedCustomerName} · ${hasAmount ? summaryAmount : "Sem valor definido"}${localeReady ? "" : " · Aguardando fuso da empresa"}`}
       closeBlocked={createMutation.isPending}
       size="lg"
       contentClassName="w-full max-w-[820px] border border-[var(--app-overlay-border)] bg-[var(--app-overlay-surface)] shadow-[var(--app-overlay-shadow)]"
@@ -616,7 +622,7 @@ export default function CreateServiceOrderModal({
 
           {hasAmount ? (
             <p className="text-xs text-[var(--modal-section-muted)]">
-              Se o vencimento ficar vazio, o backend pode definir um padrão
+              Se o vencimento ficar vazio, o sistema pode definir um padrão
               automático.
             </p>
           ) : null}

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
+import { financialAuthorityInfoSchema } from "../../shared/ledger";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
   countUnreadOperationalNotifications,
@@ -69,6 +70,39 @@ const nextBestActionSchema = z.object({
 });
 
 const nonnegativeInteger = z.number().int().nonnegative();
+
+const periodWindowSchema = z.object({ from: z.string(), to: z.string() });
+const periodComparisonSchema = z.object({
+  current: nonnegativeInteger,
+  previous: nonnegativeInteger,
+  changePct: z.number().finite().nullable(),
+  currentPeriod: periodWindowSchema,
+  previousPeriod: periodWindowSchema,
+});
+export const dashboardKpiComparisonSchema = z.object({
+  timezone: z.string(),
+  generatedAt: z.string(),
+  basis: z.string(),
+  newCustomers: periodComparisonSchema,
+  serviceOrders: z.object({
+    active: nonnegativeInteger,
+    overdueActive: nonnegativeInteger,
+    activeStatuses: z.array(z.string()),
+    opened: periodComparisonSchema,
+    completed: periodComparisonSchema,
+  }),
+});
+export const dashboardPerformanceSchema = z.object({
+  metric: z.literal("payments_registered"),
+  timezone: z.string(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  days: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+  generatedAt: z.string(),
+  current: periodWindowSchema.extend({ totalCents: nonnegativeInteger, payments: nonnegativeInteger }),
+  previous: periodWindowSchema.extend({ totalCents: nonnegativeInteger, payments: nonnegativeInteger }),
+  changePct: z.number().finite().nullable(),
+  daily: z.array(z.object({ date: z.string(), receivedCents: nonnegativeInteger, payments: nonnegativeInteger })).max(90),
+});
 const nullableDate = z.string().nullable();
 const executivePipelineSchema = z
   .object({
@@ -146,10 +180,13 @@ const dashboardMetricsSchema = z
     totalServiceOrders: nonnegativeInteger,
     openServiceOrders: nonnegativeInteger,
     overdueServiceOrders: nonnegativeInteger,
-    weeklyRevenueInCents: nonnegativeInteger,
-    refundedWeeklyAmountInCents: z.number().int().optional(),
-    netWeeklyRevenueInCents: z.number().int().optional(),
-    paymentsReceivedCount: nonnegativeInteger,
+    // §34: amounts are null for roles without finance access (STAFF/VIEWER), with financialDataRestricted: true.
+    weeklyRevenueInCents: nonnegativeInteger.nullable(),
+    refundedWeeklyAmountInCents: z.number().int().nullable().optional(),
+    netWeeklyRevenueInCents: z.number().int().nullable().optional(),
+    // §29: POS receipts included in revenue, with their own share (net of confirmed refunds).
+    posNetWeeklyRevenueInCents: z.number().int().nullable().optional(),
+    paymentsReceivedCount: nonnegativeInteger.nullable(),
     comparison: z
       .object({
         revenueReceivedPct: z.number().nullable(),
@@ -158,16 +195,17 @@ const dashboardMetricsSchema = z
         failedMessagesPct: z.number().nullable(),
       })
       .strict(),
-    pendingPaymentsInCents: nonnegativeInteger,
+    pendingPaymentsInCents: nonnegativeInteger.nullable(),
     inProgressOrders: nonnegativeInteger,
     completedOrders: nonnegativeInteger,
     completedServices: nonnegativeInteger,
-    chargesGenerated: nonnegativeInteger,
+    chargesGenerated: nonnegativeInteger.nullable(),
     delayedOrders: nonnegativeInteger,
     riskTickets: nonnegativeInteger,
-    totalRevenueInCents: nonnegativeInteger,
-    paidRevenueInCents: nonnegativeInteger,
-    pendingRevenueInCents: nonnegativeInteger,
+    totalRevenueInCents: nonnegativeInteger.nullable(),
+    paidRevenueInCents: nonnegativeInteger.nullable(),
+    posNetRevenueInCents: z.number().int().nullable().optional(),
+    pendingRevenueInCents: nonnegativeInteger.nullable(),
     governance: z
       .object({
         score: z.number().nullable(),
@@ -191,9 +229,12 @@ const dashboardMetricsSchema = z
       .object({
         failedMessages: nonnegativeInteger,
         customersNoResponse: nonnegativeInteger,
-        ignoredCharges: nonnegativeInteger,
+        ignoredCharges: nonnegativeInteger.nullable(),
       })
       .strict(),
+    // §30: which authority produced the receipts KPIs, whether the parallel read matched, and other currencies (R2/R5).
+    financialAuthority: financialAuthorityInfoSchema.optional(),
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -224,6 +265,17 @@ const dashboardAlertsSchema = z
         })
         .strict()
     ),
+    // Totais reais por tipo (a fila é amostra). Opcional: API anterior não envia; sem Financeiro, OVERDUE_CHARGE não vem.
+    operationalQueueTotals: z
+      .object({
+        OVERDUE_SERVICE_ORDER: nonnegativeInteger,
+        OVERDUE_CHARGE: nonnegativeInteger.optional(),
+        FAILED_MESSAGE: nonnegativeInteger,
+        CUSTOMER_AWAITING_RESPONSE: nonnegativeInteger,
+        UNCONFIRMED_APPOINTMENT: nonnegativeInteger,
+      })
+      .strict()
+      .optional(),
     overdueOrders: z
       .object({
         count: nonnegativeInteger,
@@ -257,7 +309,8 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
     todayServices: z
       .object({
         count: nonnegativeInteger,
@@ -291,7 +344,8 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
     doneOrdersWithoutCharge: z
       .object({
         count: nonnegativeInteger,
@@ -311,7 +365,10 @@ const dashboardAlertsSchema = z
             .strict()
         ),
       })
-      .strict(),
+      .strict()
+      .nullable(),
+    // §34: null for roles without finance access.
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -404,11 +461,59 @@ export const dashboardRouter = router({
   }),
 
   alerts: protectedProcedure.query(async ({ ctx }) => {
-    const raw = await nexoFetch<unknown>(ctx, `/dashboard/alerts`, {
+    const raw = await nexoFetch<unknown>(ctx, `/dashboard/alerts?totals=1`, {
       method: "GET",
     });
     return dashboardAlertsSchema.parse(unwrapNexoApiResponse(raw));
   }),
+
+  history: protectedProcedure
+    .input(z.object({ days: z.enum(["30", "60", "90"]) }))
+    .query(async ({ ctx, input }) => {
+      const raw = await nexoFetch<unknown>(ctx, `/dashboard/history?days=${input.days}`, {
+        method: "GET",
+      });
+      return z.array(z.object({
+        week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        receivedCents: z.number().int().nonnegative().nullable(),
+        appointments: nonnegativeInteger,
+        completedOrders: nonnegativeInteger,
+      })).parse(unwrapNexoApiResponse(raw));
+    }),
+
+  /**
+   * Monthly new customers (last 12 months) from GET /dashboard/growth.
+   * Read-only, organization-scoped by the API, restricted to ADMIN there (@Roles).
+   * Used by the Dashboard Original "Novos clientes" indicator and its sparkline.
+   */
+  customerGrowth: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await nexoFetch<unknown>(ctx, `/dashboard/growth`, {
+      method: "GET",
+    });
+    return z.array(z.object({
+      month: z.string(),
+      newCustomers: nonnegativeInteger,
+      totalCustomers: nonnegativeInteger,
+    })).max(24).parse(unwrapNexoApiResponse(raw));
+  }),
+
+  /**
+   * V5 — equivalent-period comparisons (organization timezone) for the dashboard indicators:
+   * new customers and service orders month-to-date vs. the previous month until the same time,
+   * and the active/overdue service-order snapshot over the same population. GET /dashboard/kpi-comparison.
+   */
+  kpiComparison: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await nexoFetch<unknown>(ctx, `/dashboard/kpi-comparison`, { method: "GET" });
+    return dashboardKpiComparisonSchema.parse(unwrapNexoApiResponse(raw));
+  }),
+
+  /** V5 — payments registered per civil day vs. the previous equivalent window. GET /dashboard/performance (finance roles). */
+  performance: protectedProcedure
+    .input(z.object({ days: z.enum(["7", "30", "90"]) }))
+    .query(async ({ ctx, input }) => {
+      const raw = await nexoFetch<unknown>(ctx, `/dashboard/performance?days=${input.days}`, { method: "GET" });
+      return dashboardPerformanceSchema.parse(unwrapNexoApiResponse(raw));
+    }),
 
   executivePipeline: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<unknown>(ctx, `/dashboard/executive-pipeline`, {

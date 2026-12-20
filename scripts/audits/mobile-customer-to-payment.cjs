@@ -192,6 +192,12 @@ let page;
         case "executions.listByServiceOrder":
           data = execution ? [execution] : [];
           break;
+        case "serviceQuotes.orderOrigin":
+          data = null;
+          break;
+        case "serviceOrders.returns":
+          data = { items: [], origin: null };
+          break;
         case "serviceOrders.getById":
           data = order;
           break;
@@ -316,6 +322,16 @@ let page;
           data = {
             items: hasCharge ? [charge] : [],
             pagination: { total: hasCharge ? 1 : 0 },
+          };
+          break;
+        case "finance.charges.receivedByOrigin":
+          data = {
+            currentMonth: null,
+            total: {
+              receivedByOrigin: [],
+              posReceipts: { netCents: 0, pendingRefundCount: 0, pendingRefundCents: 0 },
+              totalReceivedAmountCents: 0,
+            },
           };
           break;
         case "finance.charges.stats":

@@ -28,6 +28,14 @@ describe("SettingsPage golden-standard contract", () => {
     expect(settingsPageSource).not.toContain("<select");
   });
 
+  it("mounts the read-only connections map only in Premium organization settings for administrators", () => {
+    expect(settingsPageSource).toContain('isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection');
+    expect(settingsPageSource).toContain("{showConnections ? <ConnectionsMap /> : null}");
+    // O índice das configurações leva à seção do mapa, que continua na mesma página.
+    expect(settingsPageSource).toContain("<SettingsDirectory");
+    expect(readFileSync(new URL("../lib/settings-directory.ts", import.meta.url), "utf8")).toContain('anchor: "nexo-connections"');
+  });
+
   it("edits only fields supported by the organization settings contract", () => {
     expect(settingsPageSource).toMatch(
       /updateMutation\.mutate\(\{\s*name: name\.trim\(\),\s*timezone: timezone\.trim\(\),\s*currency,?\s*\}\)/

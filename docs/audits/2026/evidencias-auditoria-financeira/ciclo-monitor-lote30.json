@@ -1,0 +1,88 @@
+{
+  "database": "banco isolado descartável (122 migrações do zero)",
+  "organization": "fictícia",
+  "steps": [
+    {
+      "step": "Base com 2 pagamentos",
+      "state": "OK",
+      "changed": false,
+      "kpiSource": "LEGACY",
+      "triggersActive": 8,
+      "issues": [],
+      "entries": 2
+    },
+    {
+      "step": "KPIs no razão",
+      "state": "OK",
+      "changed": false,
+      "kpiSource": "LEDGER",
+      "triggersActive": 8,
+      "issues": [],
+      "entries": 2
+    },
+    {
+      "step": "Após rollback-razao.sql",
+      "state": "RECORDING_DISABLED",
+      "changed": true,
+      "kpiSource": "LEGACY",
+      "triggersActive": 2,
+      "issues": [],
+      "entries": 2
+    },
+    {
+      "step": "Pagamento durante o rollback (sem entrada)",
+      "state": "RECORDING_DISABLED",
+      "changed": false,
+      "kpiSource": "LEGACY",
+      "triggersActive": 2,
+      "issues": [
+        {
+          "check": "CHARGE_PAYMENT_WITHOUT_ENTRY",
+          "count": 1
+        },
+        {
+          "check": "METHOD_CHARGES_PIX",
+          "count": 1
+        },
+        {
+          "check": "CURRENCY_BRL",
+          "count": 1
+        },
+        {
+          "check": "TOTALS_CHARGES",
+          "count": 1
+        }
+      ],
+      "entries": 2,
+      "switchToLedgerBlocked": true
+    },
+    {
+      "step": "Após reativar-razao.sql (gatilhos + backfill)",
+      "state": "OK",
+      "changed": true,
+      "kpiSource": "LEGACY",
+      "triggersActive": 8,
+      "issues": [],
+      "entries": 3
+    },
+    {
+      "step": "KPIs de volta ao razão",
+      "state": "OK",
+      "changed": false,
+      "kpiSource": "LEDGER",
+      "triggersActive": 8,
+      "issues": [],
+      "entries": 3
+    }
+  ],
+  "auditedTransitions": [
+    {
+      "action": "LEDGER_MONITOR_ALERT",
+      "context": "OK → RECORDING_DISABLED"
+    },
+    {
+      "action": "LEDGER_MONITOR_RESOLVED",
+      "context": "RECORDING_DISABLED → OK"
+    }
+  ]
+}

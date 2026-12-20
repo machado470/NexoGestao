@@ -17,10 +17,12 @@ export function ServiceOrderChecklist({
   serviceOrderId,
   status,
   canWrite,
+  allowTaskCreation = true,
 }: {
   serviceOrderId: string;
   status: string;
   canWrite: boolean;
+  allowTaskCreation?: boolean;
 }) {
   const list = trpc.serviceOrders.checklist.useQuery(
     { serviceOrderId },
@@ -52,7 +54,7 @@ export function ServiceOrderChecklist({
     onDiscard: close,
     guardNavigation: true,
   });
-  const canAdd = canWrite && !["DONE", "CANCELED"].includes(status),
+  const canAdd = allowTaskCreation && canWrite && !["DONE", "CANCELED"].includes(status),
     canMark = canWrite && status === "IN_PROGRESS";
   const refresh = () =>
     Promise.allSettled([
@@ -206,6 +208,7 @@ export function ServiceOrderChecklist({
           <p className="mt-3 text-sm text-[var(--text-muted)]">
             {done} de {list.data?.length ?? 0} tarefas concluídas
           </p>
+          {list.data?.length ? <progress aria-hidden="true" className="nexo-progress mt-2" value={done} max={list.data.length} /> : null}
           {list.data?.length ? (
             <ul className="mt-3 grid gap-3">
               {list.data.map(item => (
@@ -217,7 +220,7 @@ export function ServiceOrderChecklist({
                     <input
                       type="checkbox"
                       aria-label={item.title}
-                      className="size-5 shrink-0"
+                      className="size-5 shrink-0 accent-[var(--accent-primary)]"
                       checked={item.completed}
                       disabled={!canMark || busy}
                       onChange={() => {

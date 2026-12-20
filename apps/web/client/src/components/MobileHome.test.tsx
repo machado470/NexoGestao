@@ -6,12 +6,6 @@ const base = {
   role: "ADMIN" as const,
   name: "Ana Silva",
   summary: [],
-  action: null,
-  actionLoading: false,
-  actionError: false,
-  attention: [],
-  attentionLoading: false,
-  attentionError: false,
   empty: false,
   loading: false,
   failed: false,
@@ -29,31 +23,10 @@ describe("mobile home presentation", () => {
       renderToStaticMarkup(<MobileHome {...base} role="VIEWER" />)
     ).not.toContain('aria-label="Ações rápidas"');
   });
-  it("distinguishes absent actions and unavailable sources", () => {
-    expect(renderToStaticMarkup(<MobileHome {...base} />)).toContain(
-      "Nenhuma ação prioritária retornada"
+  it("announces when the operation is unavailable", () => {
+    expect(renderToStaticMarkup(<MobileHome {...base} failed />)).toContain(
+      "Não foi possível atualizar a operação"
     );
-    const failed = renderToStaticMarkup(
-      <MobileHome {...base} failed actionError attentionError />
-    );
-    expect(failed).toContain("Não foi possível atualizar a operação");
-    expect(failed).not.toContain("Nenhuma ação prioritária retornada");
-  });
-  it("does not enable a recommendation whose destination is restricted", () => {
-    const html = renderToStaticMarkup(
-      <MobileHome
-        {...base}
-        role="STAFF"
-        action={{
-          title: "Cobrança pendente",
-          reason: "Há saldo pendente",
-          path: "/finances?chargeId=c-1",
-          ctaLabel: "Revisar cobrança",
-        }}
-      />
-    );
-    expect(html).toContain("A ação requer outro perfil de acesso.");
-    expect(html).not.toContain("Revisar cobrança");
   });
   it("preserves zero and announces partial source failures", () => {
     const html = renderToStaticMarkup(
@@ -68,4 +41,33 @@ describe("mobile home presentation", () => {
     expect(html).toContain(">0</strong>");
     expect(html).toContain("Algumas informações estão indisponíveis");
   });
+  it("shows the summary before shortcuts without the retired operational panels", () => {
+    const html = renderToStaticMarkup(
+      <MobileHome
+        {...base}
+        summary={[{ label: "O.S. em aberto", value: "2", path: "/service-orders" }]}
+      />
+    );
+    expect(html).not.toContain("Próxima melhor ação");
+    expect(html).not.toContain("Atenção imediata");
+    expect(html).not.toContain("Próximo atendimento");
+    expect(html).not.toContain("Mais áreas da operação");
+    const summary = html.indexOf('aria-label="Resumo da operação"');
+    const shortcuts = html.indexOf('aria-label="Ações rápidas"');
+    expect(summary).toBeGreaterThanOrEqual(0);
+    expect(shortcuts).toBeGreaterThan(summary);
+  });
+  it("keeps the real KPI values and accessible routes in the compact mobile layout", () => {
+    const html = renderToStaticMarkup(<MobileHome {...base} summary={[
+      { label: "Recebido na semana", value: "R$ 0,00", path: "/finances", trend: -100 },
+      { label: "O.S. em aberto", value: "2", path: "/service-orders" },
+      { label: "Caixa em risco", value: "R$ 20,00", path: "/finances?status=overdue" },
+    ]} />);
+    expect(html).toContain("R$ 0,00");
+    expect(html).toContain("R$ 20,00");
+    expect(html).toContain("100%");
+    expect(html).toContain("O.S. em aberto");
+    expect(html).toContain("Caixa em risco");
+  });
+
 });

@@ -1,0 +1,184 @@
+/*
+ * NexoGestão Premium skin — GENERATED from theme/premium/tokens.ts. Do not edit by hand.
+ * Inert unless data-skin="premium" is set (see flag.ts).
+ * Unlayered on purpose: it must win over the @layer base theme blocks in index.css.
+ * Rollback: remove the import in main.tsx (or revert the PR).
+ */
+
+:root[data-skin="premium"],
+.app-root[data-skin="premium"] {
+  --nx-bg: #f1f2f4;
+  --nx-surface: #ffffff;
+  --nx-raised: #f5f6f8;
+  --nx-line: #d9dce2;
+  --nx-line-strong: #737984;
+  --nx-text: #24262d;
+  --nx-text-2: #505660;
+  --nx-muted: #646975;
+  --nx-brand: #ff8a12;
+  --nx-brand-hover: #f07809;
+  --nx-on-brand: #21150b;
+  --nx-brand-text: #a84b08;
+  --nx-brand-soft: #fff0e1;
+  --nx-chart-1: #c2410c;
+  --nx-ok: #166534;
+  --nx-ok-soft: #e6f4ea;
+  --nx-info: #1d4ed8;
+  --nx-info-soft: #e8efff;
+  --nx-warn: #854d0e;
+  --nx-warn-soft: #fdf3dc;
+  --nx-bad: #b91c1c;
+  --nx-bad-soft: #fdecec;
+  --nx-on-bad: #ffffff;
+  --nx-focus: #a84b08;
+  --nx-scrim: rgba(24, 24, 27, 0.45);
+  --nx-shadow: 0 1px 2px rgba(24, 24, 27, 0.06), 0 8px 24px -12px rgba(24, 24, 27, 0.12);
+
+  /* Existing aliases → Premium tokens */
+  --bg-app: var(--nx-bg);
+  --bg-page: var(--nx-bg);
+  --nexo-app-bg: var(--nx-bg);
+  --background: var(--nx-bg);
+  --surface-base: var(--nx-surface);
+  --surface-primary: var(--nx-surface);
+  --bg-surface: var(--nx-surface);
+  --app-surface: var(--nx-surface);
+  --app-surface-1: var(--nx-surface);
+  --app-card: var(--nx-surface);
+  --nexo-card-surface: var(--nx-surface);
+  --card: var(--nx-surface);
+  --field-bg: var(--nx-surface);
+  --surface-elevated: var(--nx-raised);
+  --surface-subtle: var(--nx-raised);
+  --modal-section-bg: var(--nx-raised);
+  --app-overlay-surface: var(--nx-raised);
+  --popover: var(--nx-raised);
+  --secondary: var(--nx-raised);
+  --muted: var(--nx-raised);
+  --text-primary: var(--nx-text);
+  --app-text: var(--nx-text);
+  --field-text: var(--nx-text);
+  --modal-section-text: var(--nx-text);
+  --app-overlay-text: var(--nx-text);
+  --foreground: var(--nx-text);
+  --card-foreground: var(--nx-text);
+  --popover-foreground: var(--nx-text);
+  --secondary-foreground: var(--nx-text);
+  --accent-foreground: var(--nx-text);
+  --text-secondary: var(--nx-text-2);
+  --text-muted: var(--nx-muted);
+  --nexo-text-muted: var(--nx-muted);
+  --modal-section-muted: var(--nx-muted);
+  --muted-foreground: var(--nx-muted);
+  --border: var(--nx-line);
+  --border-subtle: var(--nx-line);
+  --border-soft: var(--nx-line);
+  --app-border: var(--nx-line);
+  --nexo-border-soft: var(--nx-line);
+  --modal-section-border: var(--nx-line);
+  --app-overlay-border: var(--nx-line);
+  --field-border: var(--nx-line-strong);
+  --input: var(--nx-line-strong);
+  --accent-primary: var(--nx-brand);
+  --primary: var(--nx-brand);
+  --accent-primary-hover: var(--nx-brand-hover);
+  --primary-foreground: var(--nx-on-brand);
+  --accent-text: var(--nx-brand-text);
+  --accent: var(--nx-brand-text);
+  --accent-soft: var(--nx-brand-soft);
+  --ring: var(--nx-focus);
+  --success: var(--nx-ok);
+  --warning: var(--nx-warn);
+  --danger: var(--nx-bad);
+  --info: var(--nx-info);
+  --destructive: var(--nx-bad);
+  --destructive-foreground: var(--nx-on-bad);
+  --app-overlay-shadow: var(--nx-shadow);
+  --app-overlay-scrim: var(--nx-scrim);
+  --app-bg: var(--nx-bg);
+  --app-shell: var(--nx-bg);
+  --nexo-surface-0: var(--nx-bg);
+  --app-sidebar: var(--nx-surface);
+  --app-sidebar-surface: var(--nx-surface);
+  --bg-sidebar: var(--nx-surface);
+  --app-topbar: var(--nx-surface);
+  --bg-header: var(--nx-surface);
+  --card-bg: var(--nx-surface);
+  --bg-card: var(--nx-surface);
+  --surface-card-light: var(--nx-surface);
+  --surface-elevated-light: var(--nx-surface);
+  --surface-contrast: var(--nx-surface);
+  --nexo-card-muted: var(--nx-raised);
+  --bg-surface-hover: var(--nx-raised);
+  --app-border-subtle: var(--nx-line);
+  --nexo-border-strong: var(--nx-line-strong);
+  --neutral: var(--nx-text-2);
+  --nexo-focus-ring: var(--nx-focus);
+  --app-shadow-soft: var(--nx-shadow);
+  --shadow-soft: var(--nx-shadow);
+  --nexo-depth-subtle: var(--nx-shadow);
+  --nexo-depth-hover: var(--nx-shadow);
+  --nexo-shadow-elev-1: var(--nx-shadow);
+  --modal-card-shadow-light: var(--nx-shadow);
+  --modal-bg: var(--nx-raised);
+  --modal-header-bg: var(--nx-raised);
+  --modal-body-bg: var(--nx-raised);
+  --modal-footer-bg: var(--nx-raised);
+  --app-overlay-bg: var(--nx-raised);
+  --app-overlay-header: var(--nx-raised);
+  --app-overlay-body: var(--nx-raised);
+  --app-overlay-footer: var(--nx-raised);
+  --app-surface-2: var(--nx-raised);
+  --app-text-primary: var(--nx-text);
+  --app-text-secondary: var(--nx-text-2);
+  --app-text-muted: var(--nx-muted);
+  --app-border-strong: var(--nx-line-strong);
+  --app-accent: var(--nx-brand-text);
+  --app-success: var(--nx-ok);
+  --app-warning: var(--nx-warn);
+  --app-danger: var(--nx-bad);
+  --app-surface-success: var(--nx-ok-soft);
+  --app-surface-warning: var(--nx-warn-soft);
+  --app-surface-critical: var(--nx-bad-soft);
+  --app-border-warning: var(--nx-warn);
+  --app-border-critical: var(--nx-bad);
+
+  /* Typography */
+  --nx-font: "DM Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nexo-body-font: var(--nx-font);
+  --nexo-title-font: var(--nx-font);
+  --nexo-font-body: var(--nx-font);
+  --nexo-font-title: var(--nx-font);
+  color-scheme: light;
+}
+
+:root[data-skin="premium"][data-theme="dark"],
+.app-root[data-skin="premium"][data-theme="dark"] {
+  --nx-bg: #111316;
+  --nx-surface: #191c21;
+  --nx-raised: #22252b;
+  --nx-line: #363940;
+  --nx-line-strong: #787e88;
+  --nx-text: #f4f5f7;
+  --nx-text-2: #b8bcc5;
+  --nx-muted: #a4a8b1;
+  --nx-brand: #ff8a12;
+  --nx-brand-hover: #ff9d36;
+  --nx-on-brand: #21150b;
+  --nx-brand-text: #ff8a12;
+  --nx-brand-soft: #3b2c20;
+  --nx-chart-1: #ff8a12;
+  --nx-ok: #4cda90;
+  --nx-ok-soft: #0f2417;
+  --nx-info: #63b5ff;
+  --nx-info-soft: #0f1d33;
+  --nx-warn: #f8bc50;
+  --nx-warn-soft: #2a1f06;
+  --nx-bad: #ff7777;
+  --nx-bad-soft: #2d1212;
+  --nx-on-bad: #0a0a0a;
+  --nx-focus: #ff8a12;
+  --nx-scrim: rgba(0, 0, 0, 0.66);
+  --nx-shadow: none;
+  color-scheme: dark;
+}

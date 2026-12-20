@@ -362,6 +362,38 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ).toBe(409);
       deny = false;
     });
+    it("lists by negotiation stage with exact, tenant-scoped totals and no overlap", async () => {
+      const draft = await newQuote(100, "BRL", service, false);
+      const approved = await newQuote(200);
+      const convertedQuote = await newQuote(300);
+      expect((await convert(convertedQuote)).status).toBe(201);
+      const list = (query: string, tenant = org) =>
+        call("get", "/service-quotes" + query, undefined, "MANAGER", tenant);
+      const all = await list("");
+      expect(all.status).toBe(200);
+      const stages = all.body.stages;
+      expect(Object.values<number>(stages).reduce((sum, value) => sum + value, 0)).toBe(all.body.total);
+      for (const stage of ["DRAFT", "SHARED", "ACCEPTED", "REJECTED", "CONVERTED"]) {
+        const result = await list("?stage=" + stage);
+        expect(result.status).toBe(200);
+        expect(result.body.total).toBe(stages[stage]);
+        expect(result.body.stages).toEqual(stages);
+        for (const item of result.body.items) {
+          if (stage === "CONVERTED") expect(item.conversion).toBeTruthy();
+          else expect(item).toMatchObject({ status: stage, conversion: null });
+        }
+      }
+      const idsOf = async (stage: string) =>
+        (await list("?stage=" + stage)).body.items.map((item: any) => item.id);
+      expect(await idsOf("DRAFT")).toContain(draft.id);
+      expect(await idsOf("ACCEPTED")).toContain(approved.id);
+      expect(await idsOf("ACCEPTED")).not.toContain(convertedQuote.id);
+      expect(await idsOf("CONVERTED")).toContain(convertedQuote.id);
+      const outside = await list("", foreign);
+      expect(outside.body).toMatchObject({ total: 0, stages: { DRAFT: 0, SHARED: 0, ACCEPTED: 0, REJECTED: 0, CONVERTED: 0 } });
+      for (const stage of ["draft", "constructor", "__proto__"])
+        expect((await list("?stage=" + stage)).status).toBe(400);
+    });
     it("checks plan/customer/currency before writing; stored approval survives access revocation", async () => {
       const quote = await newQuote();
       deny = true;
@@ -439,7 +471,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
         }),
       ).rejects.toThrow();
     });
-    it("preserves approved amount/currency through both financial writers even after organization currency changes", async () => {
+    it("preserves approved amount/currency through billing and payment even after organization currency changes", async () => {
       await db.organization.update({
         where: { id: org },
         data: { currency: "USD" },
@@ -515,6 +547,34 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
           data: { amountCents: 9999 },
         }),
       ).rejects.toThrow();
+
+      const paymentInput = {
+        orgId: org,
+        chargeId: charge.id,
+        amountCents: 10000,
+        method: "PIX" as const,
+        currency: "USD",
+        actorUserId: actor,
+        idempotencyKey: uuid(),
+      };
+      const settled = await finance.payCharge(paymentInput);
+      expect(settled.ok).toBe(true);
+      expect(await db.charge.findUnique({ where: { id: charge.id } })).toMatchObject({
+        id: charge.id,
+        serviceOrderId: second.serviceOrderId,
+        currency: "USD",
+        status: "PAID",
+      });
+      expect(await db.payment.findUnique({ where: { id: settled.paymentId } })).toMatchObject({
+        chargeId: charge.id,
+        amountCents: 10000,
+      });
+
+      const replay = await finance.payCharge(paymentInput);
+      expect(replay.paymentId).toBe(settled.paymentId);
+      expect(
+        await db.payment.count({ where: { orgId: org, chargeId: charge.id } }),
+      ).toBe(1);
     });
     it("protects the commercial link and order fields against alternate SQL paths; preserves ordinary orders", async () => {
       await expect(

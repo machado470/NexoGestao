@@ -29,7 +29,7 @@ describe("WhatsApp webhook recovery UI", () => {
       />
     );
 
-    expect(html).toContain("Falhas na DLQ");
+    expect(html).toContain("Falhas pendentes");
     expect(html).toContain("7");
     expect(html).toContain("cloud: 5");
     expect(html).toContain("org_a: 7");

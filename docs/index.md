@@ -14,6 +14,7 @@ Status: `current` descreve a referência vigente; `review` explicita conteúdo �
 
 ## Entrada e estado
 
+- [Política de deploy no Railway](operations/railway-deploy-policy.md) — homologação automática na `main` com Wait for CI, produção manual com aprovação do proprietário (08/12/2026).
 - [Runbook canônico de produção](operations/production-runbook.md) — deploy Compose, backup agendado, estado factual e limites de evidência da Fase 2.4.
 
 | Documento                         | Finalidade                           | Status  | source_of_truth | Substitui / substituído por                                     | Última revisão |
@@ -33,6 +34,7 @@ Status: `current` descreve a referência vigente; `review` explicita conteúdo �
 | [ADR 0002 — fronteiras financeiras](architecture/adr/0002-finance-payments-billing-boundaries.md) | Autoridade de Finance, Payments, Billing e Stripe | current | true | — | 2026-09-06 |
 | [ADR 0003 — decomposição dos routers BFF](architecture/adr/0003-bff-router-decomposition.md) | Routers canônicos, compatibilidade `nexo.*` e transporte compartilhado | current | true | — | 2026-09-06 |
 | [ADR 0004 — Decomposição dos serviços operacionais](architecture/adr/0004-operational-service-decomposition.md) | Fronteiras de Service Orders e WhatsApp | accepted | true | — | 2026-09-06 |
+| [ADR 0005 — Integração financeira do PDV](architecture/adr/0005-pos-financial-integration.md) | Venda anônima, múltiplas formas, conciliação, reembolsos e estornos de caixa (opção C; fases 1 e 2 implementadas) | accepted | true | — | 2026-12-01 |
 | [Contrato de eventos operacionais](architecture/CONTRATO_EVENTOS_OPERACIONAIS.md) | Envelope e invariantes dos eventos   | current | true            | —                                                  | 2026-09-06     |
 | [Taxonomia da Timeline](TIMELINE_EVENT_TAXONOMY.md)                               | Vocabulário canônico de eventos      | current | true            | —                                                  | 2026-09-06     |
 | [Sinais do Risk Engine](RISK_ENGINE_OPERATIONAL_SIGNALS.md)                       | Sinais operacionais de risco         | current | true            | —                                                  | 2026-09-06     |
@@ -83,6 +85,7 @@ Status: `current` descreve a referência vigente; `review` explicita conteúdo �
 | [Desenvolvimento local](operations/local-development.md)    | Setup e operação local             | current | true            | README e instruções dispersas             | 2026-09-06     |
 | [Deployment](operations/deployment.md)                      | Gates e alvos de implantação       | review  | true            | `DEPLOYMENT_GUIDE.md`                     | 2026-09-06     |
 | [Runbook de staging](operations/staging-runbook.md)         | Deploy e diagnóstico de staging    | current | true            | `DEPLOY_STAGING.md`, `RUNBOOK_STAGING.md` | 2026-09-06     |
+| [Política de deploy no Railway](operations/railway-deploy-policy.md) | Homologação automática com Wait for CI; produção manual com aprovação; configuração validada | current | true | — | 2026-12-08 |
 | [Auditoria Fase 2.4 — produção e recovery](audits/2026/PHASE_2_4_PRODUCTION_RECOVERY_AUDIT.md) | Fechamento da Onda 2A e prova descartável de backup/restore | current | true | baseline após PR #1016 | 2026-09-13 |
 | [Solicitações de privacidade](operations/privacy-requests.md) | Procedimento manual, inventário e decisões pendentes | review | false | — | 2026-11-12 |
 | [Configuração de piloto](operations/pilot-configuration.md) | Configuração operacional do piloto | current | true            | `docs/pilot/PILOT_CONFIGURATION_GUIDE.md` | 2026-09-06     |

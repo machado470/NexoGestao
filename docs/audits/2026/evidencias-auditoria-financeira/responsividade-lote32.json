@@ -1,0 +1,39 @@
+{
+  "report": [
+    {
+      "theme": "light",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    }
+  ],
+  "preview": {
+    "title": "Relatório financeiro semanal — 23/11/2026 a 29/11/2026",
+    "message": "Líquido recebido R$ 0,00 (recebido R$ 0,00, reembolsos R$ 0,00; fonte: razão). Nenhum recebimento com liquidação atrasada. Nenhum reembolso pendente antigo. Razão: gravação ativa e conciliado."
+  },
+  "errors": []
+}

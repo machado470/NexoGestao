@@ -15,7 +15,7 @@ function caller() {
   return appRouter.createCaller({
     req: { headers: { cookie: "nexo_token=trusted" }, cookies: { nexo_token: "trusted" } },
     res: { cookie: vi.fn(), clearCookie: vi.fn() },
-    user: { token: "trusted", validated: true, organizationId: "org-trusted" },
+    user: { token: "trusted", validated: true, organizationId: "org-trusted", role: "MANAGER" },
   } as any);
 }
 

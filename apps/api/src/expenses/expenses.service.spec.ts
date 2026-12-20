@@ -21,7 +21,15 @@ const mockPrisma = {
   charge: {
     aggregate: jest.fn(),
   },
+  // §36 (G2): edits and deletions lock the row and are audited in one transaction.
+  auditEvent: { create: jest.fn() },
+  $queryRaw: jest.fn(async () => [{ id: 'exp-1' }]),
+  $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(mockPrisma)),
 }
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 'exp-1', orgId: 'org-1', title: 'Old', amountCents: 1000, currency: null, occurredAt: new Date('2026-11-05T12:00:00Z'), recurrence: 'NONE',
+  isActive: true, endedAt: null, category: 'OTHER', type: 'VARIABLE', createdAt: new Date('2026-11-05T12:00:00Z'), ...over,
+})
 const mockTimeline = { log: jest.fn() }
 
 describe('ExpensesService', () => {
@@ -109,7 +117,7 @@ describe('ExpensesService', () => {
     })
 
     it('deve atualizar despesa existente', async () => {
-      const existing = { id: 'exp-1', orgId: 'org-1', title: 'Old', amountCents: 1000 }
+      const existing = row()
       const updated = { ...existing, description: 'Updated' }
       mockPrisma.expense.findFirst.mockResolvedValue(existing)
       mockPrisma.expense.update.mockResolvedValue(updated)
@@ -120,6 +128,8 @@ describe('ExpensesService', () => {
       expect(mockPrisma.expense.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'exp-1' } })
       )
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ orgId: 'org-1', action: 'EXPENSE_UPDATED', entityId: 'exp-1',
+        metadata: { before: expect.objectContaining({ amountCents: 1000 }), after: expect.objectContaining({ amountCents: 1000 }) } }) })
     })
   })
 
@@ -131,13 +141,14 @@ describe('ExpensesService', () => {
     })
 
     it('deve deletar despesa existente', async () => {
-      mockPrisma.expense.findFirst.mockResolvedValue({ id: 'exp-1', recurrence: 'NONE', title: 'A' })
+      mockPrisma.expense.findFirst.mockResolvedValue(row({ title: 'A' }))
       mockPrisma.expense.delete.mockResolvedValue({ id: 'exp-1' })
 
       const result = await service.delete('org-1', 'exp-1', null)
 
       expect(result).toEqual({ ok: true })
       expect(mockPrisma.expense.delete).toHaveBeenCalledWith({ where: { id: 'exp-1' } })
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'EXPENSE_DELETED', metadata: { before: expect.objectContaining({ title: 'A' }), after: null } }) })
     })
   })
 })

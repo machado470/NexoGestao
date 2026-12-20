@@ -1,33 +1,27 @@
-import { MobileUpcomingAppointment } from "@/components/MobileUpcomingAppointment";
-import { useIsMobile } from "@/hooks/useMobile";
-import {
-  ArrowRight,
-  CalendarDays,
-  CircleDollarSign,
-  ClipboardList,
-  UserPlus,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRight, CalendarDays, CircleDollarSign, ClipboardList, UserPlus } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/rbac";
-import { canVisitMobileRoute } from "@/lib/mobile-navigation";
+import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
+import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { Button } from "@/components/ui/button";
 
-type Action = {
-  title: string;
-  reason: string;
+export type MobileSummaryItem = {
+  label: string;
+  value: string;
   path: string;
-  ctaLabel: string;
-  entity?: string;
+  icon?: ReactNode;
+  context?: string;
+  trend?: number | null;
 };
+
+/**
+ * Mobile home of the legacy theme (VITE_PREMIUM_SKIN=false). The Premium skin renders the
+ * Dashboard Original command center instead (components/dashboard/DashboardCommandCenter).
+ */
 export function MobileHome({
   role,
   name,
   summary,
-  action,
-  actionLoading,
-  actionError,
-  attention,
-  attentionError,
-  attentionLoading,
   empty,
   loading,
   failed,
@@ -37,13 +31,7 @@ export function MobileHome({
 }: {
   role: Role | null;
   name?: string;
-  summary: { label: string; value: string; path: string }[];
-  action: Action | null;
-  actionLoading: boolean;
-  actionError: boolean;
-  attention: Action[];
-  attentionError: boolean;
-  attentionLoading: boolean;
+  summary: MobileSummaryItem[];
   empty: boolean;
   loading: boolean;
   failed: boolean;
@@ -51,242 +39,75 @@ export function MobileHome({
   onRetry: () => void;
   navigate: (path: string) => void;
 }) {
-  const isMobile = useIsMobile();
-  const shortcuts: {
-    label: string;
-    path: string;
-    permission: Permission;
-    Icon: typeof UserPlus;
-  }[] = [
-    {
-      label: "Cliente",
-      path: "/customers?action=create",
-      permission: "customers:create",
-      Icon: UserPlus,
-    },
-    {
-      label: "Agendar",
-      path: "/appointments?action=create",
-      permission: "appointments:create",
-      Icon: CalendarDays,
-    },
-    {
-      label: "Nova O.S.",
-      path: "/service-orders?action=create",
-      permission: "orders:create",
-      Icon: ClipboardList,
-    },
-    {
-      label: "Cobrar",
-      path: "/finances?action=create",
-      permission: "finance:update",
-      Icon: CircleDollarSign,
-    },
+  const shortcuts: { label: string; path: string; permission: Permission; Icon: typeof UserPlus }[] = [
+    { label: "Cadastrar cliente", path: "/customers?action=create", permission: "customers:create", Icon: UserPlus },
+    { label: "Novo agendamento", path: "/appointments?action=create", permission: "appointments:create", Icon: CalendarDays },
+    { label: "Nova O.S.", path: "/service-orders?action=create", permission: "orders:create", Icon: ClipboardList },
+    { label: "Cobrar", path: "/finances?action=create", permission: "finance:update", Icon: CircleDollarSign },
   ];
-  const allowed = shortcuts.filter(item => role && can(role, item.permission));
+  const entitlements = useCommercialEntitlements();
+  const allowed = shortcuts.filter(item => role && can(role, item.permission) && commercialRouteAccess(item.path, entitlements).kind === "allow");
+  const firstName = name?.trim().split(/\s+/)[0] ?? "";
+  const displayName = firstName ? firstName.charAt(0).toLocaleUpperCase("pt-BR") + firstName.slice(1) : "";
+
   return (
-    <div className="mobile-home space-y-5 md:hidden">
+    <div className="mobile-home space-y-3 md:hidden">
       <header className="pt-2">
-        <p className="text-sm text-[var(--text-muted)]">
-          Olá{name ? `, ${name.split(" ")[0]}` : ""}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-          Sua operação hoje
-        </h1>
+        <h1 className="text-xl font-medium tracking-tight">Olá{displayName ? `, ${displayName}` : ""} <span aria-hidden="true">👋</span></h1>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">Acompanhe a operação da sua empresa.</p>
       </header>
-      {summary.length > 0 ? (
-        <section
-          aria-label="Resumo da operação"
-          className={`mobile-home-summary grid ${summary.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-4 rounded-2xl bg-[var(--surface-elevated)] p-4`}
-        >
-          {summary.map(item => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => navigate(item.path)}
-              className="min-h-16 min-w-0 text-left"
-            >
-              <span className="block text-xs text-[var(--text-muted)]">
-                {item.label}
-              </span>
-              <strong className="mt-1 block break-words text-xl font-semibold tabular-nums">
-                {item.value}
-              </strong>
-              <span className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--accent-primary)]">
-                Consultar <ArrowRight className="h-3 w-3" />
-              </span>
-            </button>
-          ))}
+      {loading ? <p role="status" className="py-4 text-sm text-[var(--text-muted)]">Carregando sua operação…</p> : null}
+      {failed || partial ? (
+        <div role="status" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3 text-sm">
+          <p>{failed ? "Não foi possível atualizar a operação." : "Algumas informações estão indisponíveis. Os dados disponíveis continuam abaixo."}</p>
+          <Button variant="outline" className="mt-2 min-h-11" onClick={onRetry}>Tentar novamente</Button>
+        </div>
+      ) : null}
+      {!empty && summary.length > 0 ? (
+        <section aria-label="Resumo da operação" className={`mobile-home-summary grid ${summary.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-3`}>
+          <h2 className="col-span-full text-sm font-medium">Resumo empresarial</h2>
+          {summary.map(item => {
+            const hasTrend = typeof item.trend === "number" && Number.isFinite(item.trend);
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => navigate(item.path)}
+                aria-label={`${item.label}: ${item.value}${hasTrend ? `. Variação: ${item.trend!.toLocaleString("pt-BR")}%` : ""}. Consultar`}
+                className="flex min-h-28 min-w-0 flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-[13px] leading-tight text-[var(--text-secondary)]">
+                  <span aria-hidden="true" className="shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]">{item.icon}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+                </span>
+                <span className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <strong className="min-w-0 text-[22px] font-bold leading-tight tracking-tight tabular-nums break-normal">{item.value}</strong>
+                  {hasTrend ? <span className="text-xs font-semibold tabular-nums text-[var(--text-secondary)]">{item.trend! > 0 ? "+" : ""}{item.trend!.toLocaleString("pt-BR")}%</span> : null}
+                </span>
+                <span aria-hidden="true" className="mt-auto flex items-center gap-1 pt-2 text-[11px] font-medium text-[var(--nx-brand-text,var(--accent-primary))]">Consultar <ArrowRight className="size-3.5" /></span>
+              </button>
+            );
+          })}
         </section>
       ) : null}
-      {allowed.length ? (
-        <nav aria-label="Ações rápidas" className="grid grid-cols-4 gap-2">
+      {!empty && allowed.length > 0 ? (
+        <nav aria-label="Ações rápidas" className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">
+          <h2 className="col-span-full flex items-center gap-2 text-base font-semibold"><span aria-hidden="true" className="text-[var(--nx-brand-text,var(--accent-primary))]">+</span> Ações rápidas</h2>
           {allowed.map(({ label, path, Icon }) => (
             <button
               type="button"
               key={path}
               onClick={() => navigate(path)}
-              className="flex min-h-20 min-w-0 flex-col items-center justify-start gap-2 text-center text-xs font-medium"
+              aria-label={label}
+              className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
             >
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                <Icon className="h-5 w-5" />
-              </span>
-              {label}
+              <Icon aria-hidden="true" className="size-5 shrink-0 text-[var(--text-secondary)]" />
+              <span className="min-w-0 flex-1 break-words leading-tight">{label}</span>
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
             </button>
           ))}
         </nav>
       ) : null}
-      {loading ? (
-        <p role="status" className="py-4 text-sm text-[var(--text-muted)]">
-          Carregando sua operação…
-        </p>
-      ) : null}
-      {failed || partial ? (
-        <div
-          role="status"
-          className="rounded-xl border border-[var(--border-subtle)] p-3 text-sm"
-        >
-          <p>
-            {failed
-              ? "Não foi possível atualizar a operação."
-              : "Algumas informações estão indisponíveis. Os dados disponíveis continuam abaixo."}
-          </p>
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onRetry}>
-            Tentar novamente
-          </Button>
-        </div>
-      ) : null}
-      {empty && !loading && !failed ? (
-        <section className="rounded-2xl bg-[var(--surface-elevated)] p-4">
-          <h2 className="font-semibold">Organize sua operação</h2>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            Abra os clientes para consultar cadastros ou iniciar um novo atendimento.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-3 min-h-11"
-            onClick={() => navigate("/customers")}
-          >
-            Ver clientes
-          </Button>
-        </section>
-      ) : null}
-      {!empty && !failed ? (
-        <>
-          <section aria-labelledby="mobile-next-action">
-            <h2
-              id="mobile-next-action"
-              className="mb-3 text-base font-semibold"
-            >
-              Próxima ação
-            </h2>
-            {actionLoading ? (
-              <p role="status" className="text-sm text-[var(--text-muted)]">
-                Consultando a próxima ação…
-              </p>
-            ) : actionError ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                A próxima ação está indisponível.
-              </p>
-            ) : action ? (
-              <div className="rounded-2xl bg-[var(--surface-elevated)] p-4">
-                <p className="text-xs text-[var(--text-muted)]">
-                  {action.entity}
-                </p>
-                <h3 className="mt-1 break-words text-lg font-semibold">
-                  {action.title}
-                </h3>
-                <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  {action.reason}
-                </p>
-                {canVisitMobileRoute(role, action.path) ? (
-                  <Button
-                    className="mt-4 h-auto min-h-11 w-full whitespace-normal break-words text-center"
-                    onClick={() => navigate(action.path)}
-                  >
-                    {action.ctaLabel}
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                ) : (
-                  <p className="mt-3 text-sm text-[var(--text-muted)]">
-                    A ação requer outro perfil de acesso.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">
-                Nenhuma ação prioritária retornada para o período.
-              </p>
-            )}
-          </section>
-          <section aria-labelledby="mobile-pending">
-            <h2 id="mobile-pending" className="mb-2 text-base font-semibold">
-              Precisa de atenção
-            </h2>
-            {attentionLoading ? (
-              <p role="status" className="text-sm text-[var(--text-muted)]">
-                Consultando pendências…
-              </p>
-            ) : attentionError ? (
-              <p className="text-sm text-[var(--text-muted)]">
-                Não foi possível consultar as pendências.
-              </p>
-            ) : attention.length ? (
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {attention.slice(0, 3).map((item, index) => (
-                  <li key={`${item.path}-${index}`} className="py-3">
-                    <h3 className="break-words text-sm font-medium">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-sm text-[var(--text-muted)]">
-                      {item.reason}
-                    </p>
-                    {canVisitMobileRoute(role, item.path) ? (
-                      <button
-                        type="button"
-                        onClick={() => navigate(item.path)}
-                        className="mt-1 flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--accent-primary)]"
-                      >
-                        {item.ctaLabel}
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">
-                Nenhuma pendência retornada pela fonte de sinais.
-              </p>
-            )}
-          </section>
-        </>
-      ) : null}
-      {isMobile ? <MobileUpcomingAppointment navigate={navigate} /> : null}
-      <details className="border-t border-[var(--border-subtle)] pt-4">
-        <summary className="min-h-11 text-sm font-medium">
-          Mais áreas da operação
-        </summary>
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          {[
-            { label: "Ordens de serviço", path: "/service-orders" },
-            { label: "Calendário", path: "/calendar" },
-            { label: "Timeline", path: "/timeline" },
-            { label: "Governança", path: "/governance" },
-          ]
-            .filter(item => canVisitMobileRoute(role, item.path))
-            .map(item => (
-              <Button
-                key={item.path}
-                variant="outline"
-                className="min-h-11 whitespace-normal"
-                onClick={() => navigate(item.path)}
-              >
-                {item.label}
-              </Button>
-            ))}
-        </div>
-      </details>
     </div>
   );
 }

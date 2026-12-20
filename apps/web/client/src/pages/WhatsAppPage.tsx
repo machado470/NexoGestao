@@ -1,3 +1,4 @@
+import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { requiresWhatsAppChannel, whatsappAvailability } from "@/lib/integration-availability";
 import {
   memo,
@@ -25,6 +26,7 @@ import {
   EllipsisVertical,
   FileText,
   Info,
+  MessageCircle,
   MessageCircleMore,
   Paperclip,
   Search,
@@ -34,8 +36,10 @@ import {
 } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { presentationStatusLabel } from "@/lib/presentation-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -815,16 +819,11 @@ function InboxQueueColumn({
     <aside className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden bg-transparent xl:border-r xl:border-[var(--app-border)]/40 p-2.5 text-app-primary">
       <div className="shrink-0 space-y-2 pb-2">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
-              Inbox
-            </p>
-            <p className="truncate text-[10px] text-[var(--text-muted)]">
-              Conversas por prioridade
-            </p>
-          </div>
+          <h3 className="min-w-0 text-sm font-semibold text-[var(--text-primary)]">
+            Caixa de entrada
+          </h3>
           <span className="shrink-0 rounded-lg bg-app-surface px-2 py-1 text-[10px] text-app-muted">
-            {rows.length} itens
+            {rows.length} {rows.length === 1 ? "conversa" : "conversas"}
           </span>
         </div>
       </div>
@@ -836,7 +835,7 @@ function InboxQueueColumn({
         {isLoading ? (
           <AppPageLoadingState
             title="Carregando inbox"
-            description="Buscando a ordem oficial das conversas."
+            description="Buscando as conversas da empresa."
           />
         ) : rows.length === 0 ? (
           hasError ? (
@@ -1199,7 +1198,7 @@ function ExecutionChatColumn({
           >
             <ArrowLeft className="size-4" />
           </Button>
-          <div className="flex size-12 items-center justify-center rounded-2xl border border-[var(--accent-primary)]/20 bg-[var(--accent-soft)]/45 text-base font-semibold text-[var(--accent-primary)]">
+          <div className="flex size-12 items-center justify-center rounded-2xl border border-[var(--accent-primary)]/20 bg-[var(--accent-soft)]/45 text-base font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">
             {conversation?.name?.slice(0, 1) ?? "-"}
           </div>
           <div className="min-w-0">
@@ -1784,6 +1783,7 @@ export default function WhatsAppPage() {
     ""
   );
   const [activeFilter, setActiveFilter] = useState<ConversationFilter>("all");
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState<
     "ALL" | WhatsAppPriority
   >("ALL");
@@ -1818,14 +1818,16 @@ export default function WhatsAppPage() {
 
   const filtersInput = useMemo(() => ({
     search: debouncedSearch || undefined,
+    onlyUnread: onlyUnread || undefined,
     status: activeFilter === "waiting_customer" ? "WAITING_CUSTOMER" as const : activeFilter === "resolved" ? "RESOLVED" as const : undefined,
     priority: priorityFilter === "ALL" ? undefined : priorityFilter as WhatsAppPriority,
-  }), [debouncedSearch, activeFilter, priorityFilter]);
+  }), [debouncedSearch, activeFilter, priorityFilter, onlyUnread]);
 
   const healthQuery = trpc.whatsapp.health.useQuery(undefined, {
     retry: false,
   });
   const channelAvailability = whatsappAvailability(healthQuery.isError ? null : healthQuery.data);
+  const isDemoChannel = healthQuery.data?.status === "configured_mock";
   const conversationsQuery = trpc.whatsapp.listConversations.useInfiniteQuery(
     filtersInput,
     {
@@ -1843,16 +1845,20 @@ export default function WhatsAppPage() {
     { page: 1, limit: 300 },
     { retry: false, enabled: true }
   );
+  // Lote F: agendamentos, OS e cobranças do cliente são da Gestão de serviços. Sem o módulo, a
+  // conversa continua e o contexto operacional fica vazio.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
   const appointmentsQuery = trpc.appointments.list.useQuery(undefined, {
     retry: false,
+    enabled: servicesAvailable,
   });
   const serviceOrdersQuery = trpc.serviceOrders.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const customers = useMemo(
     () => normalizeCustomersPayload(customersQuery.data),
@@ -1961,7 +1967,7 @@ export default function WhatsAppPage() {
         .join(" ")
         .toLowerCase();
       const matchesSearch = !query || searchable.includes(query);
-      if (!matchesSearch) return false;
+      if (!matchesSearch || (onlyUnread && !(item.unreadCount && item.unreadCount > 0))) return false;
       if (priorityFilter !== "ALL" && item.priority !== priorityFilter)
         return false;
       if (responsibleFilter === "UNASSIGNED" && item.responsibleName)
@@ -1980,6 +1986,7 @@ export default function WhatsAppPage() {
     });
   }, [
     activeFilter,
+    onlyUnread,
     allInboxRows,
     debouncedSearch,
     priorityFilter,
@@ -2018,8 +2025,8 @@ export default function WhatsAppPage() {
     if (allInboxRows.length > 0 && filteredRows.length === 0)
       return "Nenhuma conversa corresponde aos filtros";
     if (debouncedSearch.trim()) return "Nenhum resultado para esta busca";
-    return "Inbox vazio";
-  }, [allInboxRows.length, debouncedSearch, filteredRows.length]);
+    return onlyUnread ? "Nenhuma conversa não lida" : "Inbox vazio";
+  }, [allInboxRows.length, debouncedSearch, filteredRows.length, onlyUnread]);
 
   const selectedConversation = useMemo(() => {
     const realConversation =
@@ -2411,7 +2418,7 @@ export default function WhatsAppPage() {
       item => item.action === "MARK_RESOLVED" && !item.disabled
     );
     if (!selectedConversationRecordId || !action?.logicalKey) {
-      toast.message("A resolução não está disponível no contrato oficial.");
+      toast.message("Ainda não é possível marcar a conversa como resolvida por aqui.");
       return;
     }
     try {
@@ -2523,6 +2530,7 @@ export default function WhatsAppPage() {
           { context }
         )
       );
+      if (isDemoChannel) toast.success("Mensagem registrada em demonstração.");
       setContent("");
       setComposerMessageTypeOverride(null);
       shouldPromoteVirtualSelectionRef.current = !selectedConversationRecordId;
@@ -2629,7 +2637,9 @@ export default function WhatsAppPage() {
         contextQuery.refetch(),
         conversationDetailsQuery.refetch(),
       ]);
-      toast.success("Template adicionado à fila de envio.");
+      toast.success(
+        isDemoChannel ? "Template registrado em demonstração." : "Template adicionado à fila de envio."
+      );
     } catch (error: any) {
       toast.error(error?.message ?? "Falha ao enviar template.");
     }
@@ -2651,7 +2661,9 @@ export default function WhatsAppPage() {
         conversationsQuery.refetch(),
         contextQuery.refetch(),
       ]);
-      toast.success("Reenvio solicitado com sucesso.");
+      toast.success(
+        isDemoChannel ? "Reenvio registrado em demonstração." : "Reenvio solicitado."
+      );
     } catch (error: any) {
       toast.error(error?.message ?? "Não foi possível reenviar a mensagem.");
     }
@@ -2676,28 +2688,26 @@ export default function WhatsAppPage() {
       <AppPageShell className="min-w-0 gap-3 overflow-x-hidden">
         <AppOperationalHeader
           title="WhatsApp"
-          description="Inbox, conversa e contexto oficial em um único workspace operacional."
+          icon={<MessageCircle />}
+          description={isPremiumSkinEnabled() ? "Conversas com clientes e ações de cada atendimento. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
           density="compact"
           contextChips={
             <>
-              <AppContextChip tone="neutral">
-                {conversations.length} conversa(s) no inbox
-              </AppContextChip>
               <AppContextChip tone={channelAvailability.canSend && healthQuery.data?.status === "configured" ? "success" : "warning"}>
                 {healthQuery.isLoading ? "Verificando disponibilidade do canal" : channelAvailability.label}
               </AppContextChip>
             </>
           }
         >
-          {channelAvailability.reason ? (
+          {!healthQuery.isLoading && channelAvailability.reason ? (
             <div className="flex flex-col gap-2 text-xs text-[var(--text-secondary)] sm:flex-row sm:items-center sm:justify-between">
-              <span>
-                {channelAvailability.reason}
-              </span>
+              <span role="status">{channelAvailability.reason}</span>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11 shrink-0 md:min-h-9"
+                disabled={healthQuery.isFetching}
                 onClick={() => void healthQuery.refetch()}
               >
                 Verificar novamente
@@ -2707,7 +2717,7 @@ export default function WhatsAppPage() {
         </AppOperationalHeader>
 
         <AppFiltersBar className="min-w-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1 md:basis-64">
             <label htmlFor="whatsapp-search" className="sr-only">
               Buscar conversas
             </label>
@@ -2717,68 +2727,78 @@ export default function WhatsAppPage() {
               value={searchTerm}
               onChange={event => setSearchTerm(event.target.value)}
               placeholder="Buscar por cliente, contato ou mensagem"
-              className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] pl-9 pr-3 text-sm"
+              className="h-11 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] pl-9 pr-3 text-base md:h-9 md:text-sm"
             />
           </div>
-          <label htmlFor="whatsapp-status-filter" className="sr-only">
-            Filtrar por status da conversa
-          </label>
-          <select
-            id="whatsapp-status-filter"
-            value={activeFilter}
-            onChange={event =>
-              setActiveFilter(event.target.value as ConversationFilter)
-            }
-            className="h-9 min-w-0 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-sm"
-          >
-            {FILTERS.map(item => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="whatsapp-priority-filter" className="sr-only">
-            Filtrar por prioridade oficial
-          </label>
-          <select
-            id="whatsapp-priority-filter"
-            value={priorityFilter}
-            onChange={event =>
-              setPriorityFilter(event.target.value as "ALL" | WhatsAppPriority)
-            }
-            className="h-9 min-w-0 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-sm"
-          >
-            <option value="ALL">Todas as prioridades</option>
-            <option value="CRITICAL">Crítica</option>
-            <option value="HIGH">Alta</option>
-            <option value="MEDIUM">Média</option>
-            <option value="NORMAL">Normal</option>
-            <option value="LOW">Baixa</option>
-          </select>
-          <label htmlFor="whatsapp-responsible-filter" className="sr-only">
-            Filtrar por responsável oficial
-          </label>
-          <select
-            id="whatsapp-responsible-filter"
-            value={responsibleFilter}
-            onChange={event => setResponsibleFilter(event.target.value)}
-            className="h-9 min-w-0 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-sm"
-          >
-            <option value="ALL">Todos os responsáveis</option>
-            <option value="UNASSIGNED">Sem responsável</option>
-            {responsibles.map(name => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <ResponsiveDetails title="Filtros de conversa" controls>
+            <label htmlFor="whatsapp-status-filter" className="sr-only">
+              Filtrar por status da conversa
+            </label>
+            <select
+              id="whatsapp-status-filter"
+              value={activeFilter}
+              onChange={event =>
+                setActiveFilter(event.target.value as ConversationFilter)
+              }
+              className="h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base md:h-9 md:text-sm"
+            >
+              {FILTERS.map(item => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="whatsapp-priority-filter" className="sr-only">
+              Filtrar por prioridade oficial
+            </label>
+            <select
+              id="whatsapp-priority-filter"
+              value={priorityFilter}
+              onChange={event =>
+                setPriorityFilter(event.target.value as "ALL" | WhatsAppPriority)
+              }
+              className="h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base md:h-9 md:text-sm"
+            >
+              <option value="ALL">Todas as prioridades</option>
+              <option value="CRITICAL">Crítica</option>
+              <option value="HIGH">Alta</option>
+              <option value="MEDIUM">Média</option>
+              <option value="NORMAL">Normal</option>
+              <option value="LOW">Baixa</option>
+            </select>
+            <label htmlFor="whatsapp-responsible-filter" className="sr-only">
+              Filtrar por responsável oficial
+            </label>
+            <select
+              id="whatsapp-responsible-filter"
+              value={responsibleFilter}
+              onChange={event => setResponsibleFilter(event.target.value)}
+              className="h-11 min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base md:h-9 md:text-sm"
+            >
+              <option value="ALL">Todos os responsáveis</option>
+              <option value="UNASSIGNED">Sem responsável</option>
+              {responsibles.map(name => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant={onlyUnread ? "default" : "outline"}
+              aria-pressed={onlyUnread}
+              className="min-h-11 md:min-h-9"
+              onClick={() => setOnlyUnread(value => !value)}
+            >
+              Não lidas
+            </Button>
+          </ResponsiveDetails>
         </AppFiltersBar>
 
         <AppSectionBlock
           title="Workspace de comunicação"
-          subtitle="A ordem relativa do inbox é exatamente a ordem recebida da API."
           compact
-          className="min-h-0 overflow-hidden"
+          className="min-h-0 overflow-hidden [&>div:first-child]:sr-only"
         >
           <div className={cn("grid min-h-[24rem] min-w-0 grid-cols-1 overflow-hidden md:h-[calc(100dvh-19rem)] md:max-h-[52rem]", selectedConversation ? "md:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)] xl:grid-cols-[minmax(18rem,21rem)_minmax(0,1fr)_minmax(18rem,20rem)]" : "grid-cols-1")}>
             <div
@@ -2815,7 +2835,11 @@ export default function WhatsAppPage() {
                 conversation={selectedConversation}
                 onBack={() => setSelectedConversationId(null)}
                 canCompose={canComposeForSelected}
-                composeBlockedReason={!channelAvailability.canSend ? channelAvailability.reason : undefined}
+                composeBlockedReason={
+                  healthQuery.isLoading
+                    ? "Verificando disponibilidade do canal."
+                    : !channelAvailability.canSend ? channelAvailability.reason : undefined
+                }
                 composePlaceholder={composePlaceholder}
                 messages={messages}
                 isLoading={messagesQuery.isLoading || messagesQuery.isFetching}

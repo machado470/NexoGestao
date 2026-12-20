@@ -78,15 +78,17 @@ class ErrorBoundary extends Component<Props, State> {
 
     const content = (
       <>
-        <div className="mb-4 flex items-center gap-2 text-rose-600">
+        <div role="alert" className="mb-4 flex items-center gap-2 text-[var(--danger)]">
           <AlertTriangle className="h-5 w-5" />
-          <h1 className="text-base font-semibold">{this.props.fallbackTitle ?? "Erro de renderização"}</h1>
+          <h1 className="text-base font-semibold">{this.props.fallbackTitle ?? "Esta página não abriu"}</h1>
         </div>
 
         <p className="text-sm text-[var(--text-muted)]">
-          {this.props.fallbackDescription ?? "Falha de renderização detectada. Diagnóstico completo abaixo."}
+          {this.props.fallbackDescription ?? "Algo deu errado ao mostrar esta tela. Seus dados salvos não foram alterados. Recarregue para tentar de novo."}
         </p>
 
+        {/* Detalhe técnico só em desenvolvimento: em produção ele fica no console e no monitoramento. */}
+        {import.meta.env.DEV ? <>
         <div className="mt-3 space-y-1 text-xs text-[var(--text-muted)]">
           <p><strong>Mensagem:</strong> {message}</p>
           <p><strong>Tipo:</strong> {errorType}</p>
@@ -98,17 +100,18 @@ class ErrorBoundary extends Component<Props, State> {
 
         <pre className="mt-4 max-h-[26vh] overflow-auto rounded-lg bg-zinc-950 p-3 text-xs text-zinc-100">{stack}</pre>
         <pre className="mt-3 max-h-[22vh] overflow-auto rounded-lg bg-zinc-950 p-3 text-xs text-zinc-100">{this.state.componentStack || "(component stack indisponível)"}</pre>
+        </> : null}
 
         <button
           type="button"
           onClick={this.handleReload}
           className={cn(
-            "mt-4 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white",
-            "transition-colors hover:bg-orange-600"
+            "mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950",
+            "transition-colors hover:bg-orange-400"
           )}
         >
           <RefreshCw className="h-4 w-4" />
-          {this.props.reloadLabel ?? "Recarregar aplicação"}
+          {this.props.reloadLabel ?? "Recarregar página"}
         </button>
       </>
     );

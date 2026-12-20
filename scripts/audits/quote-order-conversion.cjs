@@ -15,6 +15,15 @@ let auditPage;
     width = Number(process.env.MOBILE_WIDTH || 390),
     writes = [],
     errors = [];
+  const appointment = await db.appointment.create({
+    data: {
+      orgId: fixture.orgId,
+      customerId: fixture.customer.id,
+      startsAt: new Date("2026-11-27T13:00:00Z"),
+      endsAt: new Date("2026-11-27T14:00:00Z"),
+      status: "CONFIRMED",
+    },
+  });
   const browser = await chromium.launch({
     executablePath: "/usr/bin/chromium",
     args: ["--no-sandbox"],
@@ -207,12 +216,76 @@ let auditPage;
           );
           continue;
         }
+        if (name === "finance.charges.pay") {
+          const response = await page.request.post("http://127.0.0.1:55440/audit/payment", {
+            headers,
+            data: input,
+          });
+          assert(response.ok(), await response.text());
+          writes.push({ op: "pay", input });
+          out.push({ result: { data: { json: await response.json() } } });
+          continue;
+        }
+        if (name === "finance.charges.getById" || name === "finance.charges.list") {
+          const rows = await db.charge.findMany({
+            where: { orgId: fixture.orgId, serviceOrderId: convertedOrder?.serviceOrderId ?? "" },
+            include: { customer: true },
+          });
+          const charges = rows.map(charge => ({
+            ...charge,
+            balanceCents: charge.status === "PAID" ? 0 : charge.amountCents,
+          }));
+          out.push({ result: { data: { json: name.endsWith(".list") ? charges : charges.find(charge => charge.id === input.id) ?? null } } });
+          continue;
+        }
+        if (["executions.start", "executions.complete", "executions.listByServiceOrder"].includes(name)) {
+          const op = name.split(".")[1];
+          const response = await page.request.post(
+            `http://127.0.0.1:55440/audit/execution/${op}`,
+            { headers, data: input },
+          );
+          assert(response.ok(), await response.text());
+          if (op !== "listByServiceOrder") {
+            writes.push({ op, input });
+            const id = input.serviceOrderId ?? input.executionId;
+            const persisted = await db.serviceOrder.findUniqueOrThrow({ where: { id } });
+            const hasCharge = Boolean(await db.charge.count({
+              where: { orgId: fixture.orgId, serviceOrderId: id },
+            }));
+            Object.assign(orders.get(id), {
+              status: persisted.status,
+              financialSummary: { hasCharge },
+            });
+          }
+          out.push({ result: { data: { json: await response.json() } } });
+          continue;
+        }
+        if (name === "serviceOrders.update") {
+          assert.equal(input.id, convertedOrder.serviceOrderId);
+          assert.equal(input.appointmentId, appointment.id);
+          assert.equal(input.amountCents ?? undefined, undefined);
+          const response = await page.request.patch(
+            `http://127.0.0.1:55440/audit/service-orders/${input.id}/appointment`,
+            { headers, data: input },
+          );
+          assert(response.ok(), await response.text());
+          const persisted = await response.json();
+          Object.assign(orders.get(input.id), persisted, { appointment });
+          writes.push({ op: "linkAppointment", input });
+          out.push({ result: { data: { json: persisted } } });
+          continue;
+        }
         assert(req.method() !== "POST", "Unexpected write " + name);
         const selectedId = new URL(page.url()).searchParams.get("id");
-        const current = orders.get(input.id || selectedId) || fixture.order;
+        const current = orders.get(input.id || selectedId) ?? orders.get(convertedOrder?.serviceOrderId) ?? fixture.order;
         const data =
           {
             "serviceOrders.getById": current,
+            "appointments.list": [appointment],
+            "appointments.page": {
+              items: input.customerId === fixture.customer.id ? [appointment] : [],
+              meta: { page: 1, pages: 1, total: 1, limit: 50 },
+            },
             "serviceOrders.page": {
               items: [current],
               meta: { page: 1, pages: 1, total: 1, limit: 8 },
@@ -586,6 +659,51 @@ let auditPage;
     );
     await detail.getByRole("button", { name: "Fechar", exact: true }).click();
   }
+  role.role = "MANAGER";
+  const orderUrl = `http://localhost:5173/service-orders?id=${convertedOrder.serviceOrderId}`;
+  await page.goto(width < 768 ? "http://localhost:5173/service-orders" : orderUrl);
+  await page.getByRole("button", { name: "Definir responsável", exact: true }).first().click();
+  const orderEditor = page.getByRole("dialog");
+  await orderEditor.getByLabel("Vincular agendamento da Agenda").selectOption(appointment.id);
+  await orderEditor.getByRole("button", { name: "Salvar alterações", exact: true }).click();
+  await orderEditor.waitFor({ state: "hidden" });
+  const linked = await db.serviceOrder.findUniqueOrThrow({
+    where: { id: convertedOrder.serviceOrderId },
+  });
+  assert.equal(linked.appointmentId, appointment.id);
+  assert.equal(linked.amountCents, 40000);
+  assert.equal(writes.filter(write => write.op === "linkAppointment").length, 1);
+  await page.goto(orderUrl);
+  if (width < 768) {
+    await page.locator('summary').filter({ hasText: "Contexto e histórico da O.S." }).click();
+  }
+  await page.getByText("Agendamento vinculado", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Iniciar execução", exact: true }).click();
+  await page.getByRole("button", { name: "Concluir execução", exact: true }).click();
+  await page.getByText("O.S. concluída.", { exact: true }).first().waitFor();
+  const charges = await db.charge.findMany({
+    where: { orgId: fixture.orgId, serviceOrderId: convertedOrder.serviceOrderId },
+  });
+  assert.equal(charges.length, 1);
+  const [charge] = charges;
+  assert.equal(charge.amountCents, 40000);
+  assert.equal(charge.currency, "BRL");
+  assert.equal((await db.serviceOrder.findUniqueOrThrow({
+    where: { id: convertedOrder.serviceOrderId },
+  })).status, "DONE");
+  assert.equal(writes.filter(write => write.op === "start").length, 1);
+  assert.equal(writes.filter(write => write.op === "complete").length, 1);
+  await page.goto(`http://localhost:5173/finances?chargeId=${charge.id}&action=pay`);
+  const paymentDialog = page.getByRole("dialog", { name: "Registrar pagamento manual" });
+  await paymentDialog.getByLabel("Valor exato em centavos").waitFor();
+  assert.equal(await paymentDialog.getByLabel("Valor exato em centavos").inputValue(), "40000");
+  await paymentDialog.getByRole("button", { name: "Confirmar pagamento", exact: true }).click();
+  await page.getByText("Pagamento confirmado pelo serviço financeiro.", { exact: true }).first().waitFor();
+  assert.equal(writes.filter(write => write.op === "pay").length, 1);
+  assert.equal((await db.charge.findUniqueOrThrow({ where: { id: charge.id } })).status, "PAID");
+  const payments = await db.payment.findMany({ where: { orgId: fixture.orgId, chargeId: charge.id } });
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].amountCents, 40000);
   const tokens = [firstUrl.split("#")[1], secondUrl.split("#")[1]];
   const diagnostics = JSON.stringify(
     await client.evaluate(() => window.__NEXO_AUDIT__),
@@ -604,7 +722,7 @@ let auditPage;
   await db.$disconnect();
   await browser.close();
   console.log(
-    `PASS ${width}: approved quote to one order, lost response/recovery, source navigation, preserved terms, roles, viewport`,
+    `PASS ${width}: approved quote to one order, linked appointment, execution, automatic charge, persisted manual payment, lost response/recovery, preserved terms, roles, viewport`,
   );
 })().catch(async (e) => {
   console.error(e);

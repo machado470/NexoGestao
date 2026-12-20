@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import cookie from "cookie";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
+import { scopedAbortSignal } from "./abortScope";
 
 const NEXO_API_URL = resolveNexoApiUrl();
 const NEXO_TOKEN_COOKIE = "nexo_token";
@@ -178,13 +179,27 @@ function mapNexoHttpErrorToTrpcError(error: NexoHttpError): TRPCError {
 }
 
 /** Safe, client-visible details of a failed upstream call (used by the tRPC error formatter). */
-export function upstreamErrorDetails(error: unknown): { upstreamCode?: string; retryAfterSeconds?: number } {
+export function upstreamErrorDetails(error: unknown): {
+  upstreamCode?: string;
+  retryAfterSeconds?: number;
+  commercialDenial?: { module: string; missing: string[]; upgradePath: "/billing" };
+} {
   const cause = (error as { cause?: unknown } | null)?.cause;
   if (!(cause instanceof NexoHttpError)) return {};
+  const commercialDenial = cause.code === "COMMERCIAL_MODULE_NOT_INCLUDED" ? commercialDenialDetails(cause.body) : null;
   return {
     ...(cause.code ? { upstreamCode: cause.code } : {}),
     ...(cause.retryAfterSeconds ? { retryAfterSeconds: cause.retryAfterSeconds } : {}),
+    ...(commercialDenial ? { commercialDenial } : {}),
   };
+}
+
+/** MOD-03b: módulo recusado pela API (só ids no formato do catálogo; o caminho de contratação é fixo). */
+function commercialDenialDetails(body: unknown): { module: string; missing: string[]; upgradePath: "/billing" } | null {
+  const details = (body as { details?: { module?: unknown; missing?: unknown } } | null)?.details;
+  const id = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(value);
+  if (!details || !id(details.module) || !Array.isArray(details.missing) || !details.missing.every(id)) return null;
+  return { module: details.module, missing: [...details.missing], upgradePath: "/billing" };
 }
 
 async function requestNexo<T>(
@@ -205,7 +220,8 @@ async function requestNexo<T>(
       : 12000;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort("timeout"), timeoutMs);
-  const upstreamSignal = init?.signal;
+  // L1-D1.1: sem sinal próprio, vale o do escopo (ex.: prazo da pergunta da Luma).
+  const upstreamSignal = init?.signal ?? scopedAbortSignal();
 
   if (upstreamSignal) {
     if (upstreamSignal.aborted) {

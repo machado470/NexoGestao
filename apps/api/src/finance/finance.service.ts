@@ -1,6 +1,9 @@
 import {isQuoteTermsError,quoteTermsMessage,quoteChargeTerms} from "../common/quote-commercial-terms";
 import { isBillableTreatment, isReturnBillingBlock, ReturnBillingBlockedException } from '../common/billing-treatment'
 import { refundedAmount } from '../common/finance/refunded-amount'
+import { posReceiptTotals } from '../common/finance/pos-receipts'
+import { monthIn, safeTimeZone } from '../common/finance/receipt-ledger'
+import { organizationCurrency, receiptsAuthority, receiptsAuthorityByMonth } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
@@ -216,15 +219,51 @@ export class FinanceService {
   // =========================
   // OVERVIEW
   // =========================
+  // Mesma regra de balanceCents de listCharges. Estorno afeta o caixa, sem reabrir dívida.
+  async openBalances(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId }, select: { currency: true, timezone: true },
+    })
+    if (!org) throw new NotFoundException('Organização não encontrada')
+    const currency = org.currency.trim().toUpperCase()
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Moeda inválida')
+    const { start } = zonedDayBounds(new Date(Date.now()), org.timezone)
+    const [row] = await this.prisma.$queryRaw<Array<{
+      pending: bigint; overdue: bigint; count: bigint; mixed: boolean
+    }>>`
+      WITH balances AS (
+        SELECT c.currency, c."dueDate" < ${start} AS late,
+          GREATEST(c."amountCents" - COALESCE(SUM(p."amountCents"), 0), 0) AS balance
+        FROM "Charge" c LEFT JOIN "Payment" p
+          ON p."chargeId" = c.id AND p."orgId" = c."orgId"
+        WHERE c."orgId" = ${orgId} AND c.status IN ('PENDING', 'OVERDUE')
+        GROUP BY c.id
+      )
+      SELECT COALESCE(SUM(balance) FILTER (WHERE currency = ${currency}), 0)::bigint AS pending,
+        COALESCE(SUM(balance) FILTER (WHERE currency = ${currency} AND late), 0)::bigint AS overdue,
+        COUNT(*) FILTER (WHERE currency = ${currency} AND late AND balance > 0) AS count,
+        COALESCE(BOOL_OR(currency <> ${currency} AND balance > 0), false) AS mixed
+      FROM balances
+    `
+    return {
+      currency, mixed: row.mixed, pending: Number(row.pending),
+      overdueCharges: { count: Number(row.count), totalAmountCents: Number(row.overdue) },
+    }
+  }
+
   async overview(orgId: string) {
+    // §30 (R2): document amounts are only added within the organization's currency (no conversion exists); receipts in
+    // other currencies are reported separately in `otherCurrencies`.
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
     const [openAgg, overdueAgg, paidAgg] = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PENDING' },
+        where: { orgId, status: 'PENDING', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'OVERDUE' },
+        where: { orgId, status: 'OVERDUE', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
@@ -235,13 +274,32 @@ export class FinanceService {
       }),
     ])
 
+    // ADR 0005 / §30 (R5): received amounts from the organization's financial authority (documents until an ADMIN
+    // switched to the ledger after a clean reconciliation), with the other source read in parallel.
+    const authority = await receiptsAuthority(this.prisma, orgId)
+    // ADR 0005 phase 1: POS composition (pending refunds are reported, never deducted until confirmed).
+    const legacyPos = await posReceiptTotals(this.prisma, orgId)
+    const paidAmountCents = authority.byOrigin.CHARGES.netCents
+    const pos = { ...legacyPos, ...authority.byOrigin.POS }
     return {
       openCount: openAgg._count._all ?? 0,
       openAmountCents: openAgg._sum.amountCents ?? 0,
       overdueCount: overdueAgg._count._all ?? 0,
       overdueAmountCents: overdueAgg._sum.amountCents ?? 0,
       paidCount: paidAgg._count._all ?? 0,
-      paidAmountCents: (paidAgg._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId }),
+      paidAmountCents,
+      posReceipts: pos,
+      receivedByOrigin: [
+        { origin: 'CHARGES' as const, netCents: paidAmountCents },
+        { origin: 'POS' as const, netCents: pos.netCents },
+      ],
+      totalReceivedAmountCents: paidAmountCents + pos.netCents,
+      kpiSource: authority.source,
+      currency: authority.currency,
+      otherCurrencies: authority.otherCurrencies,
+      reconciled: authority.reconciled,
+      // §29: current month in the organization's timezone (the same bucketing as revenue by month).
+      currentMonth: monthIn(new Date(), safeTimeZone((await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } }))?.timezone)),
     }
   }
 
@@ -396,9 +454,17 @@ export class FinanceService {
       where.serviceOrderId = query.serviceOrderId
     }
 
+    if (query?.customerId) {
+      where.customerId = query.customerId
+    }
+
     if (query?.q) {
       const q = String(query.q)
       where.OR = [
+        // Parte do identificador da cobrança ou da O.S., como a busca da tela sempre aceitou.
+        { id: { contains: q, mode: 'insensitive' } },
+        { serviceOrderId: { contains: q, mode: 'insensitive' } },
+        { serviceOrder: { title: { contains: q, mode: 'insensitive' } } },
         { notes: { contains: q, mode: 'insensitive' } },
         {
           customer: {
@@ -499,9 +565,19 @@ export class FinanceService {
     actorUserId?: string | null
     notes?: string | null
     serviceOrderId?: string | null
+    /** Sales order origin (ECOM-13). Eligibility is enforced by the caller's commercialAdmission. */
+    salesOrderId?: string | null
+    /** Explicit charge currency for origins that record their own currency (sales orders). */
+    currency?: string | null
     idempotencyKey?: string | null
   }) {
     this.assertAmountCents(input.amountCents)
+    if (input.serviceOrderId && input.salesOrderId) {
+      throw new BadRequestException('A cobrança deve ter uma única origem: O.S. ou pedido de venda.')
+    }
+    if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) {
+      throw new BadRequestException('Moeda inválida.')
+    }
     this.logCritical({
       level: 'log',
       action: 'CREATE_CHARGE_START',
@@ -541,6 +617,7 @@ export class FinanceService {
       dueDate: input.dueDate.toISOString(),
       notes: input.notes ?? null,
       serviceOrderId: input.serviceOrderId ?? null,
+      ...(input.salesOrderId ? { salesOrderId: input.salesOrderId, currency: input.currency ?? null } : {}),
     }
     const idem = await this.idempotency.begin({
       orgId: input.orgId,
@@ -574,7 +651,8 @@ export class FinanceService {
               status: 'PENDING',
               notes: input.notes ?? null,
               serviceOrderId: input.serviceOrderId ?? null,
-              ...(quoteTerms ? {currency:quoteTerms.currency} : {}),
+              salesOrderId: input.salesOrderId ?? null,
+              ...(quoteTerms ? {currency:quoteTerms.currency} : input.currency ? { currency: input.currency } : {}),
             },
             include: { customer: true },
           })
@@ -585,7 +663,7 @@ export class FinanceService {
             customerId: created.customerId,
             serviceOrderId: created.serviceOrderId,
             chargeId: created.id,
-            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, dueDate: created.dueDate.toISOString(), origin: 'operational' },
+            metadata: { actorUserId: input.actorUserId ?? null, amountCents: created.amountCents, currency: created.currency, dueDate: created.dueDate.toISOString(), origin: 'operational' },
           }, tx)
           await this.outbox.enqueue(tx, {
             orgId: input.orgId,
@@ -1085,6 +1163,7 @@ export class FinanceService {
             chargeId: charge.id,
             paymentId: payment.id,
             amountCents: input.amountCents,
+            currency: charge.currency,
             method: input.method,
             paidAt: paidAt.toISOString(),
             notes,
@@ -1278,6 +1357,7 @@ export class FinanceService {
         chargeId: created.id,
         customerId: created.customerId,
         amountCents: created.amountCents,
+        currency: created.currency,
       }
 
       await this.safeTimelineLog({
@@ -1413,19 +1493,22 @@ export class FinanceService {
   }
 
   async getChargeStats(orgId: string) {
+    // §30 (R2): amounts in the organization's currency only; `currencies` still lists every persisted currency.
+    const currency = await organizationCurrency(this.prisma, orgId)
+    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
     const [pending, overdue, paid, denominations] = await Promise.all([
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PENDING' },
+        where: { orgId, status: 'PENDING', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'OVERDUE' },
+        where: { orgId, status: 'OVERDUE', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
       this.prisma.charge.aggregate({
-        where: { orgId, status: 'PAID' },
+        where: { orgId, status: 'PAID', ...inCurrency },
         _count: { _all: true },
         _sum: { amountCents: true },
       }),
@@ -1448,37 +1531,26 @@ export class FinanceService {
       },
       paid: {
         count: paid._count._all ?? 0,
-        amountCents: (paid._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId }),
+        amountCents: (paid._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, currency }),
       },
     }
   }
 
   async getRevenueByMonth(orgId: string) {
-    const payments = await this.prisma.payment.findMany({
-      where: { orgId },
-      select: { amountCents: true, paidAt: true },
-    })
-
-    const months: Record<string, number> = {}
-    for (const p of payments) {
-      const month = p.paidAt.toISOString().slice(0, 7)
-      months[month] = (months[month] || 0) + p.amountCents
-    }
-
-    const refunds = await this.prisma.paymentRefund.findMany({ where: { orgId }, select: { amountCents: true, refundedAt: true, reversedAt: true } })
-    const refundedMonths: Record<string, number> = {}
-    for (const refund of refunds) {
-      const month = refund.refundedAt.toISOString().slice(0, 7)
-      refundedMonths[month] = (refundedMonths[month] ?? 0) + refund.amountCents
-      if (refund.reversedAt) {
-        const reversedMonth = refund.reversedAt.toISOString().slice(0, 7)
-        refundedMonths[reversedMonth] = (refundedMonths[reversedMonth] ?? 0) - refund.amountCents
+    // §29: months follow the organization's timezone. §30: amounts from the financial authority (documents or ledger,
+    // read in parallel) and only in the organization's currency (R2).
+    const org = await this.prisma.organization?.findUnique?.({ where: { id: orgId }, select: { timezone: true } })
+    const timeZone = safeTimeZone(org?.timezone)
+    const authority = await receiptsAuthorityByMonth(this.prisma, orgId, timeZone)
+    return [...authority.months.keys()].sort().map(month => {
+      const m = authority.months.get(month)!
+      const row = {
+        month, amountCents: m.byOrigin.CHARGES.receivedCents, refundedAmountCents: m.byOrigin.CHARGES.refundedCents, netAmountCents: m.byOrigin.CHARGES.netCents,
+        posAmountCents: m.byOrigin.POS.receivedCents, posRefundedAmountCents: m.byOrigin.POS.refundedCents, posNetAmountCents: m.byOrigin.POS.netCents,
+        totalNetAmountCents: m.netCents,
       }
-    }
-    return [...new Set([...Object.keys(months), ...Object.keys(refundedMonths)])].sort().map(month => ({
-      month, amountCents: months[month] ?? 0, refundedAmountCents: refundedMonths[month] ?? 0,
-      netAmountCents: (months[month] ?? 0) - (refundedMonths[month] ?? 0),
-    }))
+      return authority.source === 'LEDGER' ? { ...row, kpiSource: 'LEDGER' as const } : row
+    })
   }
 
   async createAutomationCharge(_data: Record<string, string | number | boolean | null>) {
@@ -1522,7 +1594,8 @@ export class FinanceService {
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
     const text = `Olá, ${charge.customer.name}! Segue a sua cobrança no valor de ${amount}, com vencimento em ${dueDate}.`
 
-    await this.whatsapp.enqueueMessage({
+    // Lote L: o resultado volta ao chamador (o executor distingue o envio pulado pela porta comercial).
+    return this.whatsapp.enqueueMessage({
       orgId: charge.orgId,
       customerId: charge.customerId,
       toPhone: charge.customer.phone,
@@ -1591,6 +1664,8 @@ export class FinanceService {
       }),
       renderedText: text,
     })
+    // Lote K (I-2): sem o módulo WhatsApp (`enforce`), o lembrete é pulado; não é falha transitória.
+    if (result && 'commercialSkipped' in result && result.commercialSkipped) return { status: 'skipped' as const, reason: 'commercial_module' as const }
     if (!result?.message?.id) throw new ServiceUnavailableException('Não foi possível confirmar o enfileiramento do lembrete.')
     return { status: result.created ? 'queued' as const : 'duplicate' as const, messageId: result.message.id }
   }

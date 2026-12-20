@@ -1,19 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, Loader2, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Loader2, Mail, UserRound } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { AuthCard } from "@/components/ui/context-cards";
+import { AuthMarketingShell } from "@/components/AuthMarketingShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput, PasswordChecklist } from "@/components/PasswordInput";
 
 function readInviteParams() {
   if (typeof window === "undefined") return { email: "", token: "" };
@@ -102,35 +96,29 @@ export default function AcceptInvitePage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="flex min-h-screen items-center justify-center p-6 sm:p-8">
-        <div className="w-full max-w-md">
-          <button
-            type="button"
-            onClick={() => navigate("/login")}
-            className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            Ir para login
-          </button>
-
-          <AuthCard className="border-border/80 bg-card/95 shadow-sm">
-            <CardHeader className="space-y-3">
-              <Badge variant="outline" className="w-fit">
-                Convite de equipe
-              </Badge>
-              <div>
-                <CardTitle className="text-2xl">Aceitar convite</CardTitle>
-                <CardDescription className="mt-2 text-sm leading-6">
-                  Defina seu acesso para entrar na plataforma.
-                </CardDescription>
-              </div>
-            </CardHeader>
-
-            <CardContent>
+    <AuthMarketingShell
+      badge="Convite de equipe"
+      title="Aceite o convite"
+      description="Crie sua senha para entrar na empresa que convidou você."
+      asideTitle="Sua equipe já está esperando"
+      asideDescription="O convite define a empresa e o papel. Você só precisa informar seu nome e criar a senha."
+      asideItems={[
+        "O acesso é só seu: não compartilhe a senha.",
+        "Seu papel define o que aparece no menu.",
+        "Convite expirado? Peça outro ao administrador.",
+      ]}
+      bottomPanelTitle="Como funciona"
+      bottomPanelSteps={[
+        { label: "01", value: "Nome", description: "Como a equipe verá você." },
+        { label: "02", value: "Senha", description: "Mínimo de 8 caracteres." },
+        { label: "03", value: "Entrar", description: "O painel abre em seguida." },
+      ]}
+      backTo="/login"
+      backLabel="Ir para login"
+    >
               <form onSubmit={submit} className="space-y-5">
                 <div className="space-y-2">
-                  <Label htmlFor="inviteEmail">Email convidado</Label>
+                  <Label htmlFor="inviteEmail">E-mail convidado</Label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input id="inviteEmail" value={inviteParams.email} className="pl-9" disabled />
@@ -143,6 +131,7 @@ export default function AcceptInvitePage() {
                     <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       id="name"
+                      autoComplete="name"
                       placeholder="Nome completo"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -153,38 +142,26 @@ export default function AcceptInvitePage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="password">Senha</Label>
-                  <div className="relative">
-                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="password"
-                      type="password"
+                  <PasswordInput id="password"
                       placeholder="No mínimo 8 caracteres"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="new-password"
-                      className="pl-9"
-                    />
-                  </div>
+                      autoComplete="new-password" />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword">Confirmar senha</Label>
-                  <div className="relative">
-                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="confirmPassword"
-                      type="password"
+                  <PasswordInput id="confirmPassword"
                       placeholder="Repita a senha"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      autoComplete="new-password"
-                      className="pl-9"
-                    />
-                  </div>
+                      autoComplete="new-password" />
                 </div>
 
+                <PasswordChecklist password={password} confirmation={confirmPassword} />
+
                 {errorText ? (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                  <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                     {errorText}
                   </div>
                 ) : null}
@@ -192,7 +169,7 @@ export default function AcceptInvitePage() {
                 <Button
                   type="submit"
                   disabled={acceptInviteMutation.isPending}
-                  className="w-full gap-2"
+                  className="w-full gap-2 bg-orange-700 text-white hover:bg-orange-800"
                   size="lg"
                 >
                   {acceptInviteMutation.isPending ? (
@@ -205,10 +182,6 @@ export default function AcceptInvitePage() {
                   )}
                 </Button>
               </form>
-            </CardContent>
-          </AuthCard>
-        </div>
-      </div>
-    </div>
+    </AuthMarketingShell>
   );
 }

@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Loader2, LockKeyhole, Mail } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/PasswordInput";
 import { trpc } from "@/lib/trpc";
 import { GoogleOAuthButton } from "@/components/GoogleOAuthButton";
 import { AuthMarketingShell } from "@/components/AuthMarketingShell";
@@ -48,7 +49,7 @@ function normalizeErrorMessage(error: unknown): string {
     normalized.includes("service_unavailable") ||
     normalized.includes("timeout ao chamar nexo api")
   ) {
-    return "API indisponível no momento. Verifique se o backend local está ativo e acessível antes de tentar novamente.";
+    return "O NexoGestão está fora do ar no momento. Aguarde um pouco e tente de novo.";
   }
 
   if (normalized.includes("conta não ativada")) {
@@ -107,6 +108,10 @@ function getSafeRedirectParam(): string | null {
 }
 
 export default function Login() {
+  return <LoginForm />;
+}
+
+function LoginForm() {
   usePageMeta({
     title: "NexoGestão | Entrar",
     description:
@@ -165,7 +170,12 @@ export default function Login() {
 
     try {
       await login(normalizedEmail, password);
-      navigate(getSafeRedirectParam() || redirectTo || "/executive-dashboard");
+      const target = getSafeRedirectParam();
+      try {
+        sessionStorage.removeItem("nexo:billing-intent");
+        if (target && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(target) && redirectTo === "/onboarding") sessionStorage.setItem("nexo:billing-intent", target);
+      } catch {}
+      navigate(target || redirectTo || "/executive-dashboard");
     } catch (err) {
       const normalizedError = normalizeErrorMessage(err);
       const normalizedLower = normalizedError.toLowerCase();
@@ -218,28 +228,28 @@ export default function Login() {
   return (
     <AuthMarketingShell
       badge="Entrar"
-      title="Acessar plataforma"
-      description="Use suas credenciais para entrar no ambiente da sua empresa."
+      title="Entre na sua conta"
+      description="Continue a operação da sua empresa de onde parou."
       asideTitle="Entre no ambiente onde a operação deixa de viver no improviso"
       asideDescription="Clientes, agenda, ordens, financeiro e visão operacional em um fluxo claro e consistente."
       asideItems={[
-        "Sessão protegida por autenticação da plataforma.",
-        "Acesso rápido ao dashboard ou onboarding.",
-        "Fluxo estável mesmo quando não há sessão ativa.",
+        "Cada pessoa entra com o próprio acesso e papel.",
+        "Você volta para a página que tentou abrir.",
+        "Sessão expirada? Entre de novo sem perder os registros.",
       ]}
-      bottomPanelTitle="Fluxo recomendado"
+      bottomPanelTitle="Como funciona"
       bottomPanelSteps={[
         {
           label: "01",
           value: "Entrar",
-          description: "Acesse com email e senha.",
+          description: "E-mail e senha.",
         },
         {
           label: "02",
-          value: "Validar sessão",
-          description: "Carregamos seu contexto.",
+          value: "Conferir",
+          description: "Empresa e permissões.",
         },
-        { label: "03", value: "Operar", description: "Siga para dashboard." },
+        { label: "03", value: "Operar", description: "Seu painel abre." },
       ]}
       backTo="/"
       backLabel="Voltar para a página inicial"
@@ -247,25 +257,14 @@ export default function Login() {
       <form onSubmit={submit} noValidate className="space-y-5">
         <GoogleOAuthButton />
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-slate-200" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-slate-500">
-              ou continue com e-mail
-            </span>
-          </div>
-        </div>
-
         {postRegisterBanner ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             {postRegisterBanner}
           </div>
         ) : null}
 
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">E-mail</Label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <Input
@@ -289,25 +288,14 @@ export default function Login() {
 
         <div className="space-y-2">
           <Label htmlFor="password">Senha</Label>
-          <div className="relative">
-            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              ref={passwordInputRef}
+          <PasswordInput ref={passwordInputRef}
               id="password"
-              type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               aria-invalid={invalidField === "password" || undefined}
               aria-describedby={invalidField === "password" ? "login-error" : undefined}
               autoComplete="current-password"
-              placeholder="Sua senha"
-              className="pl-9"
-            />
-          </div>
-          <p className="text-xs text-slate-500">
-            Use o acesso corporativo da sua empresa para manter o histórico
-            operacional centralizado.
-          </p>
+              placeholder="Sua senha" />
         </div>
 
         {errorText ? (
@@ -315,14 +303,14 @@ export default function Login() {
             ref={errorRef}
             id="login-error"
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
           >
             {errorText}
           </div>
         ) : null}
 
         {resendSuccessMessage ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
             {resendSuccessMessage}
           </div>
         ) : null}
@@ -350,7 +338,7 @@ export default function Login() {
           type="submit"
           disabled={isSubmitting}
           aria-busy={isSubmitting}
-          className="w-full gap-2 bg-orange-500 hover:bg-orange-600"
+          className="w-full gap-2 bg-orange-700 text-white hover:bg-orange-800"
           size="lg"
         >
           {isSubmitting ? (
@@ -364,12 +352,12 @@ export default function Login() {
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <Link href="/register" className="text-slate-600 hover:text-slate-900">
+          <Link href={getSafeRedirectParam()?.match(/^\/billing\?plan=(STARTER|PRO|BUSINESS)$/) ? `/register?${new URLSearchParams({redirect:getSafeRedirectParam()!})}` : "/register"} className="inline-flex min-h-11 items-center text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100">
             Criar conta
           </Link>
           <Link
             href="/forgot-password"
-            className="text-slate-600 hover:text-slate-900"
+            className="inline-flex min-h-11 items-center text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-zinc-100"
           >
             Esqueci minha senha
           </Link>

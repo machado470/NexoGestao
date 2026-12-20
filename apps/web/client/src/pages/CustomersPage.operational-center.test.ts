@@ -17,7 +17,7 @@ describe("CustomersPage operational client center", () => {
       "Decisão e próxima ação",
       'aria-label="Filtros de apresentação"',
       "Carteira operacional",
-      "Evidências e navegação contextual",
+      "Histórico do cliente",
     ];
     markers.forEach(marker => expect(source).toContain(marker));
   });
@@ -54,20 +54,34 @@ describe("CustomersPage operational client center", () => {
 
   it("positions Clientes as the customer operational center", () => {
     expect(source).toContain("Centro Operacional do Cliente");
-    expect(source).toContain("Hero Executivo do Cliente");
+    expect(source).toContain("Resumo executivo");
     expect(source).toContain("Sinal principal:");
     expect(source).toContain("Decisão e próxima ação");
     expect(source).not.toContain("Saúde do cliente");
     expect(source).not.toContain("Mini-dashboard com financeiro");
   });
 
-  it("keeps desktop context first while mobile starts at the wallet", () => {
+  it("keeps legacy desktop context first and Premium wallet first while mobile starts at the wallet", () => {
     expect(source).toContain('"grid grid-cols-1 gap-4 2xl:grid-cols-12"');
     expect(source).toContain('"min-w-0 md:order-1"');
     expect(source).toContain('"order-1 md:order-2"');
     expect(source).toContain('mobileDetailsOpen ? "hidden md:block"');
     expect(source).toContain("Voltar aos clientes");
     expect(source).toContain("Outros clientes da carteira");
+    expect(source).toContain('premiumSkin && "md:order-1"');
+    expect(source).toContain('premiumSkin && "md:order-2"');
+    expect(source).toContain("openDesktopCustomer(profile.customerId)");
+    expect(source).toContain("desktopWorkspaceAnchorRef.current?.focus");
+  });
+
+  it("labels Premium registration counts by page and keeps risk official", () => {
+    expect(source).toContain('aria-label="Indicadores da carteira"');
+    expect(source).toContain("Total do resultado filtrado");
+    expect(source).toContain("Nesta página");
+    expect(source).toContain("Resumo operacional oficial da página");
+    expect(source).toContain("customersOperationalSummaryQuery.isSuccess");
+    expect(source).toContain("!customersOperationalSummaryQuery.isFetching");
+    expect(source).toContain("customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers");
   });
 
   it("uses one combined decision/action block instead of separated decision and NBA blocks", () => {
@@ -85,9 +99,8 @@ describe("CustomersPage operational client center", () => {
   it("does not reconstruct a customer pipeline from auxiliary data", () => {
     expect(source).not.toContain("<NexoOperationalPipeline");
     expect(source).not.toContain("customerOperationalFlowStages");
-    expect(source).toContain(
-      "Preserve the order returned by the workspace contract"
-    );
+    // O próximo agendamento é um fato da agenda (futuro e ainda válido), não uma recomendação.
+    expect(source).toContain("upcomingAppointment(workspaceAppointments)");
     expect(source).not.toContain("Date.now()");
   });
 
@@ -110,7 +123,7 @@ describe("CustomersPage operational client center", () => {
   it("keeps WhatsApp inline condensed and exposes real primary CTAs", () => {
     expect(source).not.toContain("<textarea");
 
-    const heroStart = source.indexOf("Hero Executivo do Cliente");
+    const heroStart = source.indexOf("Resumo executivo");
     const decisionStart = source.indexOf("Decisão e próxima ação", heroStart);
     const heroSource = source.slice(heroStart, decisionStart);
 
@@ -125,7 +138,7 @@ describe("CustomersPage operational client center", () => {
       "navigate(`/finances?customerId=${activeCustomerId}`)"
     );
 
-    expect(source).toContain("Ver timeline");
+    expect(source).toContain("Ver histórico");
   });
 
   it("shows service-order ownership and delay in the operational wallet", () => {
@@ -169,10 +182,11 @@ describe("CustomersPage operational client center", () => {
   });
 
   it("shows canonical last completed service and next appointment together", () => {
+    expect(source).toContain('return status === "DONE" || status === "COMPLETED";');
     expect(source).toContain(
-      'order => String(order.status ?? "").toUpperCase() === "COMPLETED"'
+      "const lastService = serviceOrders.find(isServiceOrderCompleted)"
     );
-    expect(source).toContain("const lastService = serviceOrders.find(");
+    expect(source).toContain(".filter(isServiceOrderCompleted)");
     expect(source).toContain("lastService,");
     expect(source).not.toContain("lastService: serviceOrders[0]");
     expect(source).toContain('Último serviço:{" "}');
@@ -185,7 +199,7 @@ describe("CustomersPage operational client center", () => {
   });
 
   it("shows the canonical last completed service in the customer hero", () => {
-    const heroStart = source.indexOf("Hero Executivo do Cliente");
+    const heroStart = source.indexOf("Resumo executivo");
     const decisionStart = source.indexOf("Decisão e próxima ação", heroStart);
     const heroSource = source.slice(heroStart, decisionStart);
 

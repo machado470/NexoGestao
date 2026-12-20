@@ -331,6 +331,20 @@ describe("BFF↔API contract - lote 1", () => {
     });
   });
 
+  it("people.agendaAvailability mantém escopo, contrato e ausência de disponibilidade", async () => {
+    const payload = {personId:"p1",date:"2026-12-14",timezone:"America/Sao_Paulo",from:"2026-12-14T03:00:00.000Z",toExclusive:"2026-12-15T03:00:00.000Z",status:"UNCONFIGURED",metrics:null,working:[],pauses:[],unavailable:[],booked:[],free:[],bookedOutsideCapacity:[]};
+    const fetchMock = vi.spyOn(globalThis,"fetch").mockImplementation(async () => new Response(JSON.stringify(payload),{status:200}));
+    const caller = appRouter.createCaller({req:makeReq(),res:makeRes(),user:{token:"t1",validated:true,organizationId:"org-trusted"}} as any);
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date})).resolves.toEqual(payload);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/people\/p1\/agenda-availability\?date=2026-12-14$/);
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date,orgId:"foreign"} as any)).rejects.toThrow();
+    await expect(caller.people.agendaAvailability({personId:"../assignees",date:payload.date})).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(caller.people.agendaAvailability({personId:"p2",date:payload.date})).rejects.toThrow();
+    fetchMock.mockImplementationOnce(async()=>new Response(JSON.stringify({...payload,status:"READY"}),{status:200}));
+    await expect(caller.people.agendaAvailability({personId:"p1",date:payload.date})).rejects.toThrow();
+  });
+
   it("people.operationalSummary usa endpoint tenant-scoped sem aceitar orgId do client", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -641,7 +655,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     const result = await caller.finance.charges.list({ page: 1, limit: 20 });
 
@@ -671,7 +685,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     const result = await caller.finance.charges.list({ page: 1, limit: 20 });
 
@@ -695,7 +709,7 @@ describe("BFF↔API contract - lote 1", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.list({ page: 1, limit: 20 })
@@ -743,7 +757,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true, organizationId: "org-trusted" },
+      user: { token: "t1", validated: true, role: "MANAGER", organizationId: "org-trusted" },
     } as any);
 
     await caller.finance.charges.pay({
@@ -783,7 +797,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true, organizationId: "org-trusted" },
+      user: { token: "t1", validated: true, role: "MANAGER", organizationId: "org-trusted" },
     } as any);
 
     await caller.finance.charges.cancel({
@@ -806,7 +820,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.cancel({
@@ -820,7 +834,7 @@ describe("BFF↔API contract - pagamento manual", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { token: "t1", validated: true },
+      user: { token: "t1", validated: true, role: "MANAGER" },
     } as any);
     await expect(
       caller.finance.charges.pay({
@@ -854,7 +868,7 @@ describe("finance.operationalQueue contract", () => {
     const caller = appRouter.createCaller({
       req: makeReq(),
       res: makeRes(),
-      user: { validated: true } as any,
+      user: { validated: true, role: "MANAGER" } as any,
     });
 
     await caller.finance.operationalQueue({ limit: 50 });

@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
-      setLocalError("Informe seu email.");
+      setLocalError("Informe seu e-mail.");
       return;
     }
 
@@ -71,14 +71,14 @@ export default function ForgotPasswordPage() {
   return (
     <AuthMarketingShell
       badge="Recuperação"
-      title="Esqueci minha senha"
-      description="Informe seu email para receber o link de redefinição."
+      title="Recupere sua senha"
+      description="Informe seu e-mail para receber o link de redefinição."
       asideTitle="Recupere o acesso sem interromper a operação"
-      asideDescription="Fluxo de recuperação alinhado ao padrão visual e estrutural da experiência pública do NexoGestão."
+      asideDescription="Enviamos um link para o e-mail da sua conta. Seus dados continuam como estavam."
       asideItems={[
         "Solicitação segura via e-mail da conta.",
-        "Mensagens claras para sucesso e falha.",
-        "Navegação consistente de volta ao login e home.",
+        "A senha atual vale até você criar a nova.",
+        "Confira também a pasta de spam.",
       ]}
       bottomPanelTitle="Fluxo de recuperação"
       bottomPanelSteps={[
@@ -95,11 +95,11 @@ export default function ForgotPasswordPage() {
     >
       {done ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             Solicitação recebida. Verifique seu e-mail e a pasta de spam. Se o link não chegar, tente novamente mais tarde.
           </div>
           <Button
-            className="w-full bg-orange-500 hover:bg-orange-600"
+            className="w-full bg-orange-700 text-white hover:bg-orange-800"
             onClick={() => navigate("/login")}
           >
             Voltar para login
@@ -108,12 +108,15 @@ export default function ForgotPasswordPage() {
       ) : (
         <form onSubmit={submit} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">E-mail</Label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
               <Input
                 id="email"
                 type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 autoComplete="email"
@@ -121,14 +124,14 @@ export default function ForgotPasswordPage() {
                 className="pl-9"
               />
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               Enviaremos as instruções para o e-mail informado, se houver conta
               válida.
             </p>
           </div>
 
           {errorText ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               {errorText}
             </div>
           ) : null}
@@ -137,7 +140,7 @@ export default function ForgotPasswordPage() {
             type="submit"
             disabled={forgotPasswordMutation.isPending}
             aria-busy={forgotPasswordMutation.isPending}
-            className="w-full gap-2 bg-orange-500 hover:bg-orange-600"
+            className="w-full gap-2 bg-orange-700 text-white hover:bg-orange-800"
             size="lg"
           >
             {forgotPasswordMutation.isPending ? (

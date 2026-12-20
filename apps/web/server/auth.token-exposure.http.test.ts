@@ -16,6 +16,7 @@ const ALL_TOKENS = Object.values(TOKENS);
 
 type UpstreamCall = { path: string; authorization: string | null; orgHeader: string | null };
 const upstream: UpstreamCall[] = [];
+let meFailure: number | undefined;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 // Fake NestJS API. It echoes tokens in every shape the BFF has to strip.
@@ -34,6 +35,7 @@ function fakeApi(path: string, init: RequestInit = {}) {
   }
   if (path === "/v1/auth/accept-invite") return json({ token: TOKENS.invite, user: USERS[TOKENS.invite] });
   if (path === "/v1/me") {
+    if (meFailure) return json({ token: TOKENS.a, message: "internal db details" }, meFailure);
     const token = authorization?.replace(/^Bearer /, "") ?? "";
     const user = USERS[token];
     return user ? json({ data: { user, token, organization: { id: user.orgId } } }) : json({ message: "Sessão expirada" }, 401);
@@ -72,6 +74,7 @@ describe("C4: JWT is never exposed to browser JavaScript", () => {
 
   beforeEach(() => {
     upstream.length = 0;
+    meFailure = undefined;
     process.env.NODE_ENV = "production";
   });
 
@@ -144,6 +147,39 @@ describe("C4: JWT is never exposed to browser JavaScript", () => {
     expect(res.status).toBe(200);
     expectNoToken(text);
     expect(JSON.parse(text).result.data.json).toMatchObject({ id: "user-a", organizationId: "org-a", validated: true });
+  });
+
+  it.each([500, 502, 503, 504])("preserva o cookie durante erro %i em /me e revalida após a recuperação", async (status) => {
+    meFailure = status;
+    const headers = session(TOKENS.a);
+    for (const path of ["session.me", "dashboard.kpis", "luma.quota"]) {
+      const response = await query(path, headers);
+      expect(response.status).toBe(503);
+      expect(sessionCookie(response)).toBeUndefined();
+      const text = await response.text();
+      expect(text).toContain("SESSION_UPSTREAM_UNAVAILABLE");
+      expect(text).not.toContain("internal db details");
+      expectNoToken(text);
+    }
+    const ask = await mutation("luma.ask", { question: "Quanto recebi?" }, headers);
+    expect(ask.status).toBe(200);
+    expect(sessionCookie(ask)).toBeUndefined();
+    const answer = JSON.parse(await ask.text()).result.data.json;
+    expect(answer).toEqual({ status: "unavailable", text: expect.any(String), sources: [] });
+    expectNoToken(JSON.stringify(answer));
+    expect(upstream.map((call) => call.path)).toEqual(Array(4).fill("/v1/me"));
+    meFailure = undefined;
+    const recovered = await query("session.me", headers);
+    expect((await recovered.json()).result.data.json).toMatchObject({ id: "user-a", validated: true });
+    expect(upstream).toHaveLength(5);
+  });
+
+  it.each([401, 403, 429])("preserva a recusa HTTP %i do /me na Luma", async (status) => {
+    meFailure = status;
+    const response = await mutation("luma.ask", { question: "Agenda" }, session(TOKENS.a));
+    expect(response.status).toBe(status);
+    expect(upstream.map((call) => call.path)).toEqual(["/v1/me"]);
+    expectNoToken(await response.text());
   });
 
   it("expired session: session.me returns null and protected procedures answer 401", async () => {

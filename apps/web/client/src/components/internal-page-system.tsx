@@ -1,7 +1,8 @@
 import { isValidElement } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import {
-  operationalSeverityLabel,
+  isOperationalSeverity,
+  statusBadgeText,
   operationalSeverityTone,
 } from "@/lib/operational-semantics";
 import {
@@ -12,13 +13,14 @@ import {
   ChevronRight,
   ChevronDown,
   CircleCheck,
-  Inbox,
   Loader2,
   Search,
   SlidersHorizontal,
   X,
   TriangleAlert,
 } from "lucide-react";
+import { ModuleBanner } from "@/components/nexo-ui/ModuleBanner";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,10 +30,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  AppEmptyState as BaseEmptyState,
   AppPageShell,
   AppPageHeader as BasePageHeader,
   AppFiltersBar as BaseFiltersBar,
   AppSectionCard,
+  AppTableViewport,
   AppSkeleton as BaseSkeleton,
   AppStatusBadge as BaseAppStatusBadge,
 } from "@/components/app-system";
@@ -43,6 +47,9 @@ import {
   AppTrendIndicator,
 } from "@/components/app";
 import { normalizePriorityLabel } from "@/lib/operations";
+import { commercialDenialFromError } from "@/lib/commercial-route-access";
+import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
+import { CommercialUpgradeNotice } from "@/components/CommercialUpgradeNotice";
 
 export function AppPageHeader({
   title,
@@ -52,9 +59,12 @@ export function AppPageHeader({
   secondaryActions,
   actions,
   cta,
+  icon,
 }: {
   title: string;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   ctaLabel?: string;
   onCta?: () => void;
   secondaryActions?: ReactNode;
@@ -65,6 +75,9 @@ export function AppPageHeader({
     actions ??
     cta ??
     (ctaLabel ? <Button onClick={onCta}>{ctaLabel}</Button> : null);
+
+  if (icon && isPremiumSkinEnabled())
+    return <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || resolvedActions ? <>{secondaryActions}{resolvedActions}</> : undefined} />;
 
   return (
     <BasePageHeader>
@@ -93,9 +106,12 @@ export function AppOperationalHeader({
   children,
   className,
   density = "default",
+  icon,
 }: {
   title: ReactNode;
   description?: ReactNode;
+  /** Com ícone, o tema Premium usa o mesmo banner em todas as páginas. */
+  icon?: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
   contextChips?: ReactNode;
@@ -105,10 +121,17 @@ export function AppOperationalHeader({
 }) {
   const isCompact = density === "compact";
 
+  if (icon && isPremiumSkinEnabled())
+    return (
+      <ModuleBanner title={title} description={description} icon={icon} action={secondaryActions || primaryAction ? <>{secondaryActions}{primaryAction}</> : undefined} footer={children}>
+        {contextChips}
+      </ModuleBanner>
+    );
+
   return (
     <section
       className={cn(
-        "rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6",
+        "nexo-operational-header rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6",
         isCompact ? "py-4" : "py-5",
         className
       )}
@@ -132,7 +155,7 @@ export function AppOperationalHeader({
             </p>
           ) : null}
         </div>
-        <div className="flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">
+        <div className="nexo-operational-header-actions flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">
           {secondaryActions}
           {primaryAction}
         </div>
@@ -189,13 +212,13 @@ export function AppContextChip({
         tone === "neutral" &&
           "border-[var(--border-subtle)] bg-[var(--surface-primary)]/45 text-[var(--text-secondary)]",
         tone === "accent" &&
-          "border-[var(--accent-primary)]/30 bg-[var(--accent-soft)] text-[var(--accent-primary)]",
+          "border-[var(--accent-primary)]/30 bg-[var(--accent-soft)] text-[var(--accent-text)]",
         tone === "danger" &&
           "border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]",
         tone === "success" &&
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-600",
+          "border-emerald-500/30 bg-emerald-500/10 text-[var(--success)]",
         tone === "warning" &&
-          "border-amber-500/30 bg-amber-500/10 text-amber-700",
+          "border-amber-500/30 bg-amber-500/10 text-[var(--warning)]",
         className
       )}
     >
@@ -305,20 +328,21 @@ export function AppPagination({
   const pages = buildPagination(safePage, totalPages);
 
   const baseButtonClass =
-    "inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40";
+    "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-8 sm:min-w-8";
 
   return (
-    <div
+    <nav
+      aria-label="Paginação"
       className={cn(
-        "mt-2 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 sm:flex-row sm:items-center sm:justify-between",
+        "mt-2 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between",
         className
       )}
     >
-      <p className="text-xs text-[var(--text-muted)]">
+      <p role="status" className="text-xs text-[var(--text-muted)]">
         Mostrando {startItem}–{endItem} de {totalItems} registros
       </p>
 
-      <div className="hidden items-center gap-1 sm:flex">
+      <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 sm:justify-end sm:gap-1">
         <button
           type="button"
           className={baseButtonClass}
@@ -326,33 +350,41 @@ export function AppPagination({
           onClick={() => onPageChange(safePage - 1)}
           aria-label="Página anterior"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
+          <span className="sm:hidden">Anterior</span>
         </button>
-        {pages.map((item, index) =>
-          item === "..." ? (
-            <span
-              key={`ellipsis-${index}`}
-              className="px-1 text-xs text-[var(--text-muted)]"
-            >
-              ...
-            </span>
-          ) : (
-            <button
-              key={`page-${item}`}
-              type="button"
-              onClick={() => onPageChange(item)}
-              className={cn(
-                baseButtonClass,
-                safePage === item
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
-                  : undefined
-              )}
-              aria-current={safePage === item ? "page" : undefined}
-            >
-              {item}
-            </button>
-          )
-        )}
+        <span aria-current="page" className="text-xs font-medium text-[var(--text-secondary)] sm:hidden">
+          Página {safePage} de {totalPages}
+        </span>
+        <div className="hidden flex-wrap items-center gap-1 sm:flex">
+          {pages.map((item, index) =>
+            item === "..." ? (
+              <span
+                key={`ellipsis-${index}`}
+                aria-hidden="true"
+                className="px-1 text-xs text-[var(--text-muted)]"
+              >
+                ...
+              </span>
+            ) : (
+              <button
+                key={`page-${item}`}
+                type="button"
+                onClick={() => onPageChange(item)}
+                className={cn(
+                  baseButtonClass,
+                  safePage === item
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"
+                    : undefined
+                )}
+                aria-label={`Página ${item}`}
+                aria-current={safePage === item ? "page" : undefined}
+              >
+                {item}
+              </button>
+            )
+          )}
+        </div>
         <button
           type="button"
           className={baseButtonClass}
@@ -360,32 +392,11 @@ export function AppPagination({
           onClick={() => onPageChange(safePage + 1)}
           aria-label="Próxima página"
         >
-          <ChevronRight className="h-4 w-4" />
+          <span className="sm:hidden">Próxima</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </button>
       </div>
-
-      <div className="flex items-center justify-end gap-2 sm:hidden">
-        <button
-          type="button"
-          className={baseButtonClass}
-          disabled={safePage === 1}
-          onClick={() => onPageChange(safePage - 1)}
-        >
-          Anterior
-        </button>
-        <span className="text-xs font-medium text-[var(--text-secondary)]">
-          {safePage}/{totalPages}
-        </span>
-        <button
-          type="button"
-          className={baseButtonClass}
-          disabled={safePage === totalPages}
-          onClick={() => onPageChange(safePage + 1)}
-        >
-          Próxima
-        </button>
-      </div>
-    </div>
+    </nav>
   );
 }
 
@@ -844,7 +855,7 @@ export function AppSectionBlock({
         className
       )}
     >
-      <div className="mb-4 flex min-w-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)]/60 pb-3.5">
+      <div className="nexo-section-heading mb-4 flex min-w-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)]/60 pb-3.5">
         <div className="min-w-0 flex-1">
           <h3
             className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]"
@@ -853,7 +864,7 @@ export function AppSectionBlock({
             {title}
           </h3>
           {subtitle ? (
-            <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--text-muted)]">
+            <p className="nexo-section-heading-description mt-1 line-clamp-2 text-xs leading-5 text-[var(--text-muted)]">
               {subtitle}
             </p>
           ) : null}
@@ -879,9 +890,13 @@ export function AppSectionBlock({
 export function AppDataTable({
   children,
   className,
+  label,
+  viewportClassName,
 }: {
   children: ReactNode;
   className?: string;
+  label?: string;
+  viewportClassName?: string;
 }) {
   const shouldWrapInTable = !(
     isValidElement(children) &&
@@ -890,95 +905,20 @@ export function AppDataTable({
   );
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]/85 bg-[var(--surface-primary)] shadow-[0_8px_20px_-18px_rgba(15,23,42,0.45)]">
+    <AppTableViewport label={label} className={viewportClassName}>
       {shouldWrapInTable ? (
-        <table className={cn("w-full min-w-full text-sm", className)}>{children}</table>
+        <table
+          className={cn(
+            "w-full min-w-full text-sm [&_thead]:bg-[var(--surface-elevated)] [&_th]:text-[var(--text-secondary)] [&_tbody_tr:focus-within]:bg-[var(--surface-subtle)]",
+            className
+          )}
+        >
+          {children}
+        </table>
       ) : (
         children
       )}
-    </div>
-  );
-}
-
-export function AppListBlock({
-  items,
-  className,
-  maxItems = 8,
-  minItems = 5,
-  compact = false,
-  showPlaceholders = false,
-}: {
-  items: Array<{
-    title: string;
-    subtitle?: string;
-    right?: ReactNode;
-    action?: ReactNode;
-  }>;
-  className?: string;
-  maxItems?: number;
-  minItems?: number;
-  compact?: boolean;
-  showPlaceholders?: boolean;
-}) {
-  const normalizedItems = items.slice(0, maxItems).map((item, index) => ({
-    ...item,
-    subtitle: item.subtitle ?? "Ação operacional disponível para execução.",
-    action: item.action ?? (
-      <Button size="sm" variant="outline">
-        Executar
-      </Button>
-    ),
-    __key: `${item.title}-${index}`,
-  }));
-  while (showPlaceholders && normalizedItems.length < minItems) {
-    const idx = normalizedItems.length + 1;
-    normalizedItems.push({
-      title: `Ação complementar ${idx}`,
-      subtitle:
-        "Preencha este espaço com uma ação direta do fluxo operacional.",
-      action: (
-        <Button size="sm" variant="outline">
-          Configurar
-        </Button>
-      ),
-      __key: `placeholder-${idx}`,
-    });
-  }
-
-  return (
-    <div
-      className={cn(
-        compact ? "min-h-0 space-y-2" : "min-h-[220px] space-y-2.5",
-        className
-      )}
-    >
-      {normalizedItems.map(item => (
-        <div
-          key={item.__key}
-          className={cn(
-            "rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)]/70",
-            compact ? "px-3 py-2.5" : "px-3.5 py-3"
-          )}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium leading-5 text-[var(--text-primary)]">
-                {item.title}
-              </p>
-              {item.subtitle ? (
-                <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]">
-                  {item.subtitle}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-2 self-center">
-              {item.right ? <div className="shrink-0">{item.right}</div> : null}
-              <div className="shrink-0">{item.action}</div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
+    </AppTableViewport>
   );
 }
 
@@ -1027,20 +967,11 @@ export function AppRecentActivity({ items }: { items: string[] }) {
 }
 
 export function AppStatusBadge({ label }: { label: string }) {
-  const normalizedLabel =
-    typeof label === "string" && label.trim().length > 0
-      ? operationalSeverityLabel(label)
-      : operationalSeverityLabel("pending");
-  const safeLabel =
-    normalizedLabel.trim().length > 0
-      ? normalizedLabel
-      : operationalSeverityLabel("pending");
-
   return (
     <BaseAppStatusBadge
-      label={safeLabel}
-      tone={operationalSeverityTone(label)}
-      className="h-6 px-2.5 py-0 text-[10px] font-semibold uppercase tracking-[0.08em]"
+      label={statusBadgeText(label)}
+      tone={isOperationalSeverity(label) ? operationalSeverityTone(label) : "neutral"}
+      className="min-h-6 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
     />
   );
 }
@@ -1166,17 +1097,17 @@ export function AppPageLoadingState({
   description?: string;
 }) {
   return (
-    <AppSectionCard className="space-y-3">
-      <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/65">
-        <Loader2 className="h-4 w-4 animate-spin text-[var(--text-secondary)]" />
+    <AppSectionCard className="space-y-3 p-4 sm:p-5">
+      <div role="status" className="flex min-w-0 items-start gap-3">
+        <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+          <Loader2 className="size-4 text-[var(--text-secondary)] motion-safe:animate-spin" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">{title}</p>
+          <p className="mt-1 text-sm leading-5 text-[var(--text-secondary)]">{description}</p>
+        </div>
       </div>
-      <p className="text-sm font-semibold text-[var(--text-primary)]">
-        {title}
-      </p>
-      <p className="text-sm leading-6 text-[var(--text-secondary)]">
-        {description}
-      </p>
-      <BaseLoadingState rows={4} />
+      <BaseLoadingState rows={2} decorative />
     </AppSectionCard>
   );
 }
@@ -1186,60 +1117,47 @@ export function AppPageErrorState({
   description,
   actionLabel = "Tentar novamente",
   onAction,
+  error,
 }: {
   title?: string;
   description: string;
   actionLabel?: string;
   onAction: () => void;
+  /** Lote L (I-3): erro da consulta; a recusa comercial vira a contratação (tentar de novo não resolve). */
+  error?: unknown;
 }) {
+  const denial = commercialDenialFromError(error);
+  const entitlements = useCommercialEntitlements();
+  if (denial) {
+    const moduleName = entitlements?.modules.find((module) => module.id === denial.module)?.name ?? null;
+    return <CommercialUpgradeNotice moduleId={denial.module} moduleName={moduleName} variant="section" />;
+  }
   return (
-    <AppSectionCard className="space-y-3">
-      <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/10">
-        <TriangleAlert className="h-4 w-4 text-[var(--danger)]" />
+    <AppSectionCard className="flex min-w-0 flex-wrap items-start gap-3 border-[var(--danger)]/30 p-4 sm:p-5">
+      <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/10">
+        <TriangleAlert className="size-4 text-[var(--danger)]" />
       </div>
-      <p className="text-sm font-semibold text-[var(--text-primary)]">
-        {title}
-      </p>
-      <p className="text-sm leading-6 text-[var(--text-secondary)]">
-        {description}
-      </p>
-      <Button variant="outline" className="min-h-11" onClick={onAction}>
-        {actionLabel}
-      </Button>
+      <div className="min-w-0 flex-1">
+        <div role="alert">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">{title}</p>
+          <p className="mt-1 text-sm leading-5 text-[var(--text-secondary)]">{description}</p>
+        </div>
+        <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      </div>
     </AppSectionCard>
   );
 }
 
-export function AppPageEmptyState({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description: string;
-  action?: ReactNode;
-}) {
-  return (
-    <AppSectionCard className="flex flex-col items-center justify-center gap-2.5 p-8 text-center">
-      <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/65">
-        <Inbox className="h-4 w-4 text-[var(--text-secondary)]" />
-      </div>
-      <p className="text-sm font-semibold text-[var(--text-primary)]">
-        {title}
-      </p>
-      <p className="max-w-xl text-sm leading-6 text-[var(--text-secondary)]">
-        {description}
-      </p>
-      {action ? <div className="mt-2">{action}</div> : null}
-    </AppSectionCard>
-  );
+export function AppPageEmptyState(props: ComponentProps<typeof BaseEmptyState>) {
+  return <BaseEmptyState {...props} />;
 }
 
 export const AppAttentionBlock = AppSectionBlock;
 export const AppNextBestActionBlock = AppSectionBlock;
 export const AppOperationalToolbar = AppFiltersBar;
 export const AppActionBar = AppFiltersBar;
-export const AppActionRail = AppListBlock;
 export const AppContextWorkspace = AppSectionBlock;
 export const AppOperationalEmptyState = AppPageEmptyState;
 export const AppOperationalLoadingState = AppPageLoadingState;

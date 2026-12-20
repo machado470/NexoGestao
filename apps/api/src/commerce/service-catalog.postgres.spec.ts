@@ -332,5 +332,38 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
         db.catalogService.delete({ where: { id: item.id } }),
       ).rejects.toMatchObject({ code: "P2003" });
     });
+    it("isolates photos by organization and versions replacement and removal", async () => {
+      const photoBase64 = "/9j//9k=";
+      const expectedCurrency = "USD";
+      const body = { ...values, expectedCurrency, code: "COM-FOTO", entryKey: uuid(), photoBase64 };
+      const created = await create(body);
+      expect(created.status).toBe(201);
+      const target = created.body;
+      expect(target.hasPhoto).toBe(true);
+      expect(target.photoBase64).toBeUndefined();
+      expect((await create(body)).body.id).toBe(target.id);
+      const path = `/${target.id}/photo`;
+      const read = await call("get", path, undefined, "VIEWER");
+      expect(read.headers["cache-control"]).toBe("private, no-store");
+      expect(read.body.photoBase64).toBe(photoBase64);
+      expect((await call("get", path, undefined, "MANAGER", foreign, outsider)).status).toBe(404);
+      const page = await call("get", "?q=COM-FOTO");
+      expect(page.body.items[0]).toMatchObject({ hasPhoto: true });
+      expect(page.body.items[0].photoBase64).toBeUndefined();
+      expect((await edit(target, { photoBase64: "bm90IGEganBlZw==" })).status).toBe(400);
+      const replacement = { expectedCurrency, photoBase64: "/9j/Af/Z" };
+      const changed = await edit(target, replacement);
+      expect(changed.status).toBe(201);
+      expect(changed.body.version).toBe(1);
+      expect((await edit(target, replacement)).body.version).toBe(1);
+      expect((await call("get", path)).body.photoBase64).toBe(replacement.photoBase64);
+      const removal = { expectedCurrency, photoBase64: null };
+      const removed = await edit(changed.body, removal);
+      expect(removed.status).toBe(201);
+      expect(removed.body).toMatchObject({ hasPhoto: false, version: 2 });
+      expect((await edit(changed.body, removal)).body.version).toBe(2);
+      expect((await call("get", path)).body.photoBase64).toBeNull();
+    });
+
   },
 );

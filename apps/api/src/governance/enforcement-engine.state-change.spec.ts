@@ -50,6 +50,9 @@ function buildService(params: {
       updateMany: jest.fn().mockResolvedValue({
         count: params.claimCount ?? 1,
       }),
+
+      // Person check inside the atomic corrective-action creation (C8 PR3-3B-5).
+      findFirst: jest.fn().mockResolvedValue({ id: 'person-a' }),
     },
 
     correctiveAction: {
@@ -70,6 +73,8 @@ function buildService(params: {
     async (callback: any) =>
       callback({
         person: prisma.person,
+        correctiveAction: prisma.correctiveAction,
+        $queryRaw: prisma.$queryRaw,
       }),
   )
 
@@ -89,6 +94,8 @@ function buildService(params: {
     new EnforcementPolicyService(),
     timeline as any,
     { getLastState: jest.fn().mockResolvedValue(null) } as any,
+    // Live risk equal to the persisted score: these scenarios test the state CAS, not staleness.
+    { calculate: jest.fn(async () => params.initialScore) } as any,
   )
 
   return {
@@ -315,6 +322,7 @@ describe(
           new EnforcementPolicyService(),
           timeline as any,
           { getLastState: jest.fn().mockResolvedValue(null) } as any,
+          { calculate: jest.fn(async () => 60) } as any,
         )
 
         const second = new EnforcementEngineService(
@@ -322,6 +330,7 @@ describe(
           new EnforcementPolicyService(),
           timeline as any,
           { getLastState: jest.fn().mockResolvedValue(null) } as any,
+          { calculate: jest.fn(async () => 60) } as any,
         )
 
         await Promise.all([
@@ -413,6 +422,7 @@ describe(
           new EnforcementPolicyService(),
           timeline as any,
           { getLastState: jest.fn().mockResolvedValue(null) } as any,
+          { calculate: jest.fn(async () => 60) } as any,
         )
 
         await service.runForOrg('org-a')
@@ -438,7 +448,10 @@ describe(
 
         await service.runForOrg('org-a')
 
-        expect(prisma.$transaction).not.toHaveBeenCalled()
+        // No state transition (the CAS write never ran). The only transaction is the atomic
+        // corrective-action creation (C8 PR3-3B-5).
+        expect(prisma.person.updateMany).not.toHaveBeenCalled()
+        expect(prisma.correctiveAction.create).toHaveBeenCalledTimes(1)
         expect(stateChangedCalls(timeline)).toHaveLength(0)
 
         expect(timeline.log).toHaveBeenCalledWith(
@@ -541,6 +554,7 @@ describe(
           new EnforcementPolicyService(),
           timeline as any,
           { getLastState: jest.fn().mockResolvedValue(null) } as any,
+          { calculate: jest.fn(async () => 60) } as any,
         )
 
         await expect(

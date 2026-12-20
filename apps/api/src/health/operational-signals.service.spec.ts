@@ -70,4 +70,27 @@ describe('OperationalSignalsService', () => {
     expect(serialized).not.toContain('content')
     expect(serialized).not.toContain('token')
   })
+
+  // §33 — STAFF/VIEWER: no financial signal (charges, ledger, settlements, POS refunds) nor its amounts.
+  it('omite sinais financeiros quando o escopo não inclui finanças', async () => {
+    const mixed = {
+      runForOrg: jest.fn().mockResolvedValue({
+        findings: [
+          { id: 'f1', severity: 'CRITICAL', area: 'FINANCE', code: 'LEDGER_RECONCILIATION_DIVERGED', title: 'x', description: 'x', entityType: 'FinancialLedgerSetting', entityId: 'org-1', detectedAt: '2026-05-20T00:00:00.000Z', suggestedAction: 'x', metadata: { amountCents: 1 } },
+          { id: 'f2', severity: 'WARNING', area: 'FINANCE', code: 'POS_REFUNDS_PENDING', title: 'x', description: 'x', entityType: 'PosRefund', entityId: 'r1', detectedAt: '2026-05-20T00:00:00.000Z', suggestedAction: 'x', metadata: {} },
+          { id: 'o1', severity: 'WARNING', area: 'SERVICE_ORDER', code: 'SERVICE_ORDER_STUCK', title: 'OS parada', description: 'x', entityType: 'ServiceOrder', entityId: 'so1', detectedAt: '2026-05-20T00:00:00.000Z', suggestedAction: 'x', metadata: {} },
+        ],
+      }),
+    }
+    const service = new OperationalSignalsService(prisma, mixed as any)
+    const full = await service.listForOrg(orgId, 50)
+    expect(full.signals.some((x) => x.area === 'FINANCE')).toBe(true)
+    const limited = await service.listForOrg(orgId, 50, { finance: false })
+    expect(limited.signals.map((x) => x.area).sort()).toEqual(['SERVICE_ORDER', 'WHATSAPP'])
+    expect(limited.totalSignals).toBe(2)
+    expect(JSON.stringify(limited)).not.toContain('amountCents')
+    const best = await service.getNextBestAction(orgId, { finance: false })
+    expect(['/whatsapp', '/service-orders?id=so1']).toContain(best?.routeHint)
+    expect(OperationalSignalsService.isFinancial(full.signals.find((x) => x.chargeId)!)).toBe(true)
+  })
 })

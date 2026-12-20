@@ -1,0 +1,130 @@
+{
+  "report": [
+    {
+      "theme": "light",
+      "width": 320,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "page": "razao-alertas",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "page": "razao-exportacao",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "page": "pdv-relatorio-caixa",
+      "horizontalOverflowPx": 0
+    }
+  ],
+  "downloads": {
+    "Baixar razão de recebimentos": {
+      "filename": "razao-recebimentos-2026-12.csv",
+      "bom": true,
+      "header": "\"Data (fuso da empresa)\",\"Origem\",\"Documento\",\"Documento ID\",\"Natureza\",\"Forma\",\"Moeda\",\"Valor\",\"Valor em centavos\",\"Liquidação\",\"Data da liquidação\",\"Taxa\",\"Líquido liquidado\",\"Referência\",\"Registro\",\"Cobrança ID\",\"Pedido ID\",\"Entrada ID\"",
+      "lines": 21
+    },
+    "Baixar liquidações": {
+      "filename": "liquidacoes-2026-12.csv",
+      "bom": true,
+      "header": "\"Data da liquidação (fuso da empresa)\",\"Situação\",\"Origem\",\"Forma\",\"Moeda\",\"Bruto\",\"Taxa\",\"Líquido\",\"Referência\",\"Data do recebimento\",\"Anulada em\",\"Motivo da anulação\",\"Entrada ID\",\"Liquidação ID\"",
+      "lines": 2
+    },
+    "caixa": {
+      "filename": "caixa-2026-12-01_a_2026-12-02.csv"
+    }
+  },
+  "errors": []
+}

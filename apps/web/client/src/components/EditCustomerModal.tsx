@@ -39,6 +39,8 @@ type CustomerDetails = {
   phone?: string | null;
   email?: string | null;
   notes?: string | null;
+  cpfCnpj?: string | null;
+  address?: string | null;
   active?: boolean | null;
   updatedAt?: string | null;
 };
@@ -56,11 +58,13 @@ function normalizeCustomerPayload(payload: unknown): CustomerDetails | null {
 export default function EditCustomerModal({ open, customerId, onClose, onSaved }: Props) {
   const utils = trpc.useUtils();
   const [draft, dispatch] = useReducer(customerEditDraftReducer, initialCustomerEditDraft);
-  const { name, phone, email, notes, active } = draft.values;
+  const { name, phone, email, notes, cpfCnpj, address, active } = draft.values;
   const setName = (name: string) => dispatch({ type: "edit", values: { name } });
   const setPhone = (phone: string) => dispatch({ type: "edit", values: { phone } });
   const setEmail = (email: string) => dispatch({ type: "edit", values: { email } });
   const setNotes = (notes: string) => dispatch({ type: "edit", values: { notes } });
+  const setCpfCnpj = (cpfCnpj: string) => dispatch({ type: "edit", values: { cpfCnpj } });
+  const setAddress = (address: string) => dispatch({ type: "edit", values: { address } });
   const setActive = (active: boolean) => dispatch({ type: "edit", values: { active } });
   const [loadingTimedOut, setLoadingTimedOut] = useState(false);
 
@@ -91,7 +95,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
 
   const snapshot = (value: CustomerDetails) => ({
     id: idStr!, version: value.updatedAt ?? undefined,
-    values: { name: value.name ?? "", phone: value.phone ?? "", email: value.email ?? "", notes: value.notes ?? "", active: Boolean(value.active) },
+    values: { name: value.name ?? "", phone: value.phone ?? "", email: value.email ?? "", notes: value.notes ?? "", cpfCnpj: value.cpfCnpj ?? "", address: value.address ?? "", active: Boolean(value.active) },
   });
 
   useEffect(() => {
@@ -155,6 +159,8 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
       phone: phone.trim(),
       email: email.trim(),
       notes: notes.trim(),
+      cpfCnpj: cpfCnpj.trim(),
+      address: address.trim(),
     });
 
     if (!parsed.success) {
@@ -172,6 +178,8 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
           phone: parsed.data.phone,
           email: parsed.data.email || null,
           notes: parsed.data.notes?.trim() ? parsed.data.notes.trim() : null,
+          ...(cpfCnpj.trim() !== draft.initial.cpfCnpj.trim() ? { cpfCnpj: parsed.data.cpfCnpj?.replace(/\D/g, "") || null } : {}),
+          ...(address.trim() !== draft.initial.address.trim() ? { address: parsed.data.address?.trim() || null } : {}),
           active,
           expectedUpdatedAt: draft.version,
         }),
@@ -221,7 +229,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
     <FormModal
       open={open}
       onOpenChange={(nextOpen) => (!nextOpen ? handleClose() : undefined)}
-      title={`Cliente #${idStr ?? "novo"}`}
+      title="Editar cliente"
       description={`${name.trim() || "Sem nome definido"} · ${operationalSummary.contact} · ${operationalSummary.status}`}
       closeBlocked={updateMutation.isPending}
       contentClassName="w-full max-w-[760px] border border-[var(--app-overlay-border)] bg-[var(--app-overlay-surface)] shadow-[var(--app-overlay-shadow)]"
@@ -298,7 +306,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
                     <Input id="edit-customer-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" placeholder="Ex: +5547999999999" />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="edit-customer-email">Email</Label>
+                    <Label htmlFor="edit-customer-email">E-mail</Label>
                     <Input id="edit-customer-email" value={email} onChange={(e) => setEmail(e.target.value)} className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" placeholder="cliente@demo.com" type="email" />
                   </div>
                 </AccordionContent>
@@ -313,6 +321,14 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
                 </AccordionTrigger>
                 <AccordionContent className="space-y-4 pb-4">
                   <div className="space-y-2">
+                    <Label htmlFor="edit-customer-cpf-cnpj">CPF/CNPJ</Label>
+                    <Input id="edit-customer-cpf-cnpj" value={cpfCnpj} onChange={e => setCpfCnpj(e.target.value)} maxLength={32} inputMode="numeric" placeholder="CPF ou CNPJ" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-customer-address">Endereço</Label>
+                    <Textarea id="edit-customer-address" value={address} onChange={e => setAddress(e.target.value)} maxLength={240} rows={2} placeholder="Rua, número, bairro, cidade" />
+                  </div>
+                  <div className="space-y-2">
                     <Label htmlFor="edit-customer-notes">Observações</Label>
                     <Textarea id="edit-customer-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="border-[var(--field-border)] bg-[var(--field-bg)] text-[var(--modal-section-text)] placeholder:text-[var(--modal-section-muted)] hover:border-[var(--accent-primary)]/40 focus-visible:border-orange-500/40 focus-visible:ring-[3px] focus-visible:ring-orange-500/30" placeholder="Informações úteis sobre o cliente" rows={4} />
                   </div>
@@ -321,7 +337,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
                       <p className="text-sm font-medium text-[var(--modal-section-text)]">Cliente ativo</p>
                       <p className="text-xs text-[var(--modal-section-muted)]">Desative para tirar o cliente do fluxo sem apagar histórico.</p>
                     </div>
-                    <button type="button" onClick={() => setActive(!active)} className={`inline-flex min-w-[88px] items-center justify-center rounded-full px-3 py-2 text-xs font-medium transition-colors ${active ? "bg-emerald-500/15 text-emerald-300" : "bg-[var(--surface-elevated)] text-[var(--modal-section-muted)]"}`}>
+                    <button type="button" role="switch" aria-checked={active} aria-label="Cliente ativo" onClick={() => setActive(!active)} className={`inline-flex min-w-[88px] items-center justify-center rounded-full px-3 py-2 text-xs font-medium transition-colors ${active ? "bg-emerald-500/15 text-emerald-300" : "bg-[var(--surface-elevated)] text-[var(--modal-section-muted)]"}`}>
                       {active ? "Ativo" : "Inativo"}
                     </button>
                   </div>

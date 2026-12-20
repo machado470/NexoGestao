@@ -82,7 +82,7 @@ const flowStageTone: Record<
   active: {
     badge: "Ativo",
     container: "border-[var(--accent-primary)]/35 bg-[var(--accent-soft)]/55",
-    icon: <Circle className="h-4 w-4 text-[var(--accent-primary)]" />,
+    icon: <Circle className="h-4 w-4 text-[var(--nx-brand-text,var(--accent-primary))]" />,
     rail: "bg-[var(--accent-primary)]/70",
   },
   warning: {
@@ -179,11 +179,11 @@ export function NexoGovernanceDecisionCard({
         </div>
       ) : null}
       <div className="grid gap-1.5 text-xs leading-4 text-[var(--text-secondary)] sm:grid-cols-2">
-        <p>
+        <p className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="text-[var(--text-primary)]">Problema:</strong>{" "}
           {reason}
         </p>
-        <p>
+        <p className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="text-[var(--text-primary)]">Consequência:</strong>{" "}
           {impact}
         </p>
@@ -236,7 +236,7 @@ export function NexoPriorityPanel({
     >
       <div className="flex items-start gap-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-primary)]/25 bg-[var(--surface-primary)]/60">
-          <Zap className="h-4 w-4 text-[var(--accent-primary)]" />
+          <Zap className="h-4 w-4 text-[var(--nx-brand-text,var(--accent-primary))]" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="nexo-overline">Próxima ação</p>
@@ -259,11 +259,11 @@ export function NexoPriorityPanel({
         </div>
       </div>
       <div className="grid gap-2 text-xs leading-4 text-[var(--text-secondary)] md:grid-cols-2">
-        <p>
+        <p className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="text-[var(--text-primary)]">Problema:</strong>{" "}
           {reason}
         </p>
-        <p>
+        <p className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="text-[var(--text-primary)]">Consequência:</strong>{" "}
           {impact}
         </p>
@@ -276,7 +276,7 @@ export function NexoPriorityPanel({
       ) : null}
       <div className="mt-auto flex flex-col gap-2 sm:flex-row">
         <Button
-          className="h-9 flex-[1.35] justify-between px-3 text-sm font-semibold"
+          className="h-auto min-h-9 min-w-0 flex-[1.35] justify-between whitespace-normal px-3 py-2 text-left text-sm font-semibold leading-5"
           onClick={onPrimaryAction}
         >
           {primaryActionLabel}
@@ -329,8 +329,8 @@ export function NexoOperationalPipeline({
           {subtitle}
         </p>
       </div>
-      <div className="grid gap-2 lg:grid-cols-5 xl:gap-3">
-        {primaryStages.map((stage, index) => {
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
+        {primaryStages.map(stage => {
           const tone = flowStageTone[stage.state];
           const isBottleneck =
             stage.state === "blocked" || stage.state === "warning";
@@ -338,40 +338,35 @@ export function NexoOperationalPipeline({
             <article
               key={stage.id}
               className={cn(
-                "relative min-w-[9.5rem] rounded-xl border p-2.5 shadow-sm",
+                "min-w-0 rounded-xl border p-3 shadow-sm",
                 tone.container,
                 isBottleneck
                   ? "ring-1 ring-[var(--accent-primary)]/25"
                   : undefined
               )}
             >
-              {index < primaryStages.length - 1 ? (
-                <span className="absolute -right-2 top-1/2 z-10 hidden -translate-y-1/2 items-center text-[var(--text-muted)] lg:flex">
-                  <ArrowRight className="h-4 w-4" />
-                </span>
-              ) : null}
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2">
-                  {tone.icon}
-                  <span className="whitespace-normal text-[10px] font-semibold uppercase leading-4 tracking-[0.06em] text-[var(--text-secondary)] xl:text-[11px]">
+              <div className="space-y-1">
+                <div className="flex items-start gap-2">
+                  <span aria-hidden="true" className="shrink-0">{tone.icon}</span>
+                  <span className="min-w-0 text-xs font-semibold leading-4 text-[var(--text-primary)] [overflow-wrap:anywhere]">
                     {stage.label}
                   </span>
-                </span>
-                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                </div>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] [overflow-wrap:anywhere]">
                   {tone.badge}
                 </span>
               </div>
               {stage.countOrValue ? (
-                <p className="mt-1.5 text-lg font-semibold leading-tight text-[var(--text-primary)]">
+                <p className="mt-1.5 text-lg font-semibold leading-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
                   {stage.countOrValue}
                 </p>
               ) : null}
-              <p className="mt-1 min-h-[32px] text-xs leading-4 text-[var(--text-secondary)]">
+              <p className="mt-1 min-h-[32px] text-xs leading-4 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                 {stage.summary}
               </p>
               {stage.onClick ? (
                 <Button
-                  className="mt-2 h-auto px-0 py-0 text-[var(--accent-primary)]"
+                  className="mt-2 h-auto max-w-full whitespace-normal px-0 py-0 text-left text-[var(--nx-brand-text,var(--accent-primary))] [overflow-wrap:anywhere]"
                   variant="link"
                   size="sm"
                   onClick={stage.onClick}
@@ -414,7 +409,7 @@ function getEvidenceTimelineIcon(type: string) {
   const normalized = type.toLowerCase();
   if (normalized.includes("mensagem"))
     return (
-      <MessageCircle className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+      <MessageCircle className="h-3.5 w-3.5 text-[var(--nx-brand-text,var(--accent-primary))]" />
     );
   if (normalized.includes("agendamento"))
     return (
@@ -580,8 +575,28 @@ export function NexoExecutiveMetric(props: {
   onClick: () => void;
   disabled?: boolean;
   icon?: ReactNode;
+  compact?: boolean;
   className?: string;
 }) {
+  if (props.compact) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={props.disabled}
+        onClick={props.onClick}
+        className={cn("h-auto min-h-20 w-full min-w-0 items-start justify-start gap-3 whitespace-normal bg-[var(--surface-elevated)] px-3 py-2 text-left", props.className)}
+      >
+        {props.icon ? <span aria-hidden="true" className="mt-1 shrink-0">{props.icon}</span> : null}
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="block text-xs text-[var(--text-secondary)]">{props.title}</span>
+          <strong className="block text-lg font-bold tabular-nums">{props.value}</strong>
+          <span className="block text-xs font-normal text-[var(--text-secondary)]">{props.context}</span>
+        </span>
+        <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0" />
+      </Button>
+    );
+  }
   return (
     <AppSectionCard
       className={cn("flex h-full flex-col gap-2", props.className)}

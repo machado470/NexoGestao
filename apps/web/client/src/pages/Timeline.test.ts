@@ -4,6 +4,7 @@ import {
   formatDateTime,
   hasOfficialCta,
   officialEventLabel,
+  metadataValueLabel,
   safeMetadataEntries,
   type OfficialTimelineEvent,
 } from "./TimelinePage";
@@ -82,5 +83,15 @@ describe("Timeline authoritative contract", () => {
     expect(source).not.toContain("role:");
     expect(source).toContain("query.refetch()");
     expect(source).toContain("Evento não classificado");
+  });
+});
+
+describe("valores na Timeline", () => {
+  const clean = (value: string) => value.replace(/\s/g, " ");
+  it("centavos viram dinheiro; sem moeda no evento, sem símbolo inventado", () => {
+    expect(clean(metadataValueLabel("amountCents", 15000, "BRL"))).toBe("R$ 150,00");
+    expect(metadataValueLabel("amountCents", 15000, undefined)).toBe("150,00");
+    expect(clean(metadataValueLabel("amountCents", 15000, "USD"))).toMatch(/US\$ ?150,00/);
+    expect(metadataValueLabel("amountCents", 15000, "???")).toBe("150,00");
   });
 });

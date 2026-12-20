@@ -1,0 +1,205 @@
+{
+ "what": "Resultado mensal de todas as empresas dos bancos locais (dados fictícios), últimos 12 meses: main e5fd413 × branch §35",
+ "databases": [
+  {
+   "db": "postgres",
+   "organizations": 40,
+   "orgMonthsCompared": 480,
+   "differences": [
+    {
+     "org": "70e7f5de",
+     "month": "2026-11",
+     "field": "totalExpensesMonth",
+     "main": 2500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "70e7f5de",
+     "month": "2026-11",
+     "field": "netMonthlyResult",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "70e7f5de",
+     "month": "2026-11",
+     "field": "netMonthlyResultAfterFees",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "70e7f5de",
+     "month": "2026-11",
+     "field": "expensesByCategory",
+     "main": {
+      "OPERATIONS": 2500
+     },
+     "branch": {
+      "OPERATIONS": 2000
+     },
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "3e36c611",
+     "month": "2026-11",
+     "field": "totalExpensesMonth",
+     "main": 2500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "3e36c611",
+     "month": "2026-11",
+     "field": "netMonthlyResult",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "3e36c611",
+     "month": "2026-11",
+     "field": "netMonthlyResultAfterFees",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "3e36c611",
+     "month": "2026-11",
+     "field": "expensesByCategory",
+     "main": {
+      "OPERATIONS": 2500
+     },
+     "branch": {
+      "OPERATIONS": 2000
+     },
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "c384cc1c",
+     "month": "2026-11",
+     "field": "totalExpensesMonth",
+     "main": 2500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "c384cc1c",
+     "month": "2026-11",
+     "field": "netMonthlyResult",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "c384cc1c",
+     "month": "2026-11",
+     "field": "netMonthlyResultAfterFees",
+     "main": 1500,
+     "branch": 2000,
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    },
+    {
+     "org": "c384cc1c",
+     "month": "2026-11",
+     "field": "expensesByCategory",
+     "main": {
+      "OPERATIONS": 2500
+     },
+     "branch": {
+      "OPERATIONS": 2000
+     },
+     "foreignExpenses": [
+      {
+       "currency": "USD",
+       "totalExpenses": 500,
+       "count": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "db": "nexo_dev",
+   "organizations": 1,
+   "orgMonthsCompared": 12,
+   "differences": []
+  },
+  {
+   "db": "integ_clean",
+   "organizations": 0,
+   "orgMonthsCompared": 0,
+   "differences": []
+  }
+ ],
+ "conclusion": "Única diferença: despesas classificadas em USD que a main somava ao resultado em BRL (R2). Nenhuma outra mudança."
+}

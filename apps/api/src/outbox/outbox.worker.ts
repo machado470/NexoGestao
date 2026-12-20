@@ -1,18 +1,12 @@
-import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common'
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { randomUUID } from 'crypto'
 import { OutboxRepository } from './outbox.repository'
 import { WebhookDispatcher } from '../webhooks/webhook.dispatcher'
+import { sanitizeOutboxError } from './outbox-sanitize'
+import { OutboxHandlerRegistry } from './outbox-handlers'
 
-function sanitizeError(error: unknown): string {
-  const value = error instanceof Error ? error.message : String(error)
-  return value
-    .replace(/(authorization|token|secret|password|api[-_]?key)\s*[:=]\s*\S+/gi, '$1=<redacted>')
-    .replace(/https?:\/\/[^\s@]+@/gi, '<redacted-url>')
-    .replace(/https?:\/\/\S+/gi, '<redacted-url>')
-    .replace(/\+?\d[\d\s().-]{7,}\d/g, '<redacted-number>')
-    .slice(0, 1000)
-}
+const sanitizeError = sanitizeOutboxError
 
 function positiveInteger(value: unknown, fallback: number, maximum = Number.MAX_SAFE_INTEGER) {
   const parsed = Number(value)
@@ -30,6 +24,7 @@ export class OutboxWorker implements OnModuleInit, OnApplicationShutdown {
     private readonly repository: OutboxRepository,
     private readonly webhooks: WebhookDispatcher,
     private readonly config: ConfigService,
+    @Optional() private readonly handlers?: OutboxHandlerRegistry,
   ) {
     this.workerId = this.config.get('OUTBOX_WORKER_ID') || `${process.pid}-${randomUUID()}`
   }
@@ -66,6 +61,14 @@ export class OutboxWorker implements OnModuleInit, OnApplicationShutdown {
     for (const event of events) {
       const context = { eventId: event.id, orgId: event.orgId, eventType: event.eventType, correlationId: event.correlationId }
       try {
+        const internal = this.handlers?.get(event.eventType)
+        if (internal) {
+          // §32: internal consumer (e.g. financial reports) — never forwarded to external webhooks.
+          await internal(event)
+          const done = await this.repository.markProcessed(event.id, this.workerId)
+          this.logger.log(JSON.stringify({ ...context, status: done.count === 1 ? 'processed' : 'lock_lost', consumer: 'internal' }))
+          continue
+        }
         const payload = event.payload as Record<string, unknown>
         const timelineEventId = typeof payload.timelineEventId === 'string' ? payload.timelineEventId : null
         if (!timelineEventId) throw new Error('payload sem timelineEventId persistido')

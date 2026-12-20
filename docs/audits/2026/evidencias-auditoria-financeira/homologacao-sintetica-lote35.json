@@ -1,0 +1,206 @@
+{
+  "database": "banco isolado descartável homolog35 (migrações do zero)",
+  "data": "fictícios",
+  "months": [
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "closedMonths": [
+    "2026-09",
+    "2026-10",
+    "2026-11"
+  ],
+  "vectors": [
+    {
+      "id": "V1",
+      "description": "Estorno hoje (Stripe) de pagamento de mês fechado",
+      "changesClosedMonths": false,
+      "changedMonths": [],
+      "fields": [],
+      "expected": "não altera",
+      "asExpected": true
+    },
+    {
+      "id": "V2",
+      "description": "Liquidação anulada hoje (ADR 0006 B)",
+      "changesClosedMonths": false,
+      "changedMonths": [],
+      "fields": [],
+      "expected": "não altera",
+      "asExpected": true
+    },
+    {
+      "id": "V3",
+      "description": "Despesa recorrente arquivada hoje (corrigido na §35)",
+      "changesClosedMonths": false,
+      "changedMonths": [],
+      "fields": [],
+      "expected": "não altera",
+      "asExpected": true
+    },
+    {
+      "id": "V4",
+      "description": "Despesa em outra moeda (USD) com data em mês fechado — só o campo à parte muda; o resultado em BRL não (R2, §35)",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-11"
+      ],
+      "fields": [
+        "result.expensesOtherCurrencies"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V5",
+      "description": "Pagamento manual registrado hoje com data de mês fechado (API aceita data passada)",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-11"
+      ],
+      "fields": [
+        "result.totalRevenueMonth",
+        "result.netRevenueMonth",
+        "result.netMonthlyResult",
+        "result.netMonthlyResultAfterFees",
+        "ledgerFees"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V6",
+      "description": "Liquidação registrada hoje com data de crédito em mês fechado",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-11"
+      ],
+      "fields": [
+        "result.feesMonth",
+        "result.feesBreakdown",
+        "result.netMonthlyResultAfterFees",
+        "ledgerFees"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V7",
+      "description": "Despesa avulsa criada hoje com data de mês fechado",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-10"
+      ],
+      "fields": [
+        "result.totalExpensesMonth",
+        "result.totalVariableExpensesMonth",
+        "result.netMonthlyResult",
+        "result.netMonthlyResultAfterFees",
+        "result.expensesByCategory"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V8",
+      "description": "Despesa avulsa de mês fechado editada",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-09"
+      ],
+      "fields": [
+        "result.totalExpensesMonth",
+        "result.totalVariableExpensesMonth",
+        "result.netMonthlyResult",
+        "result.netMonthlyResultAfterFees",
+        "result.expensesByCategory"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V9",
+      "description": "Despesa avulsa de mês fechado excluída",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-10"
+      ],
+      "fields": [
+        "result.totalExpensesMonth",
+        "result.totalVariableExpensesMonth",
+        "result.netMonthlyResult",
+        "result.netMonthlyResultAfterFees",
+        "result.expensesByCategory"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V11",
+      "description": "Valor de despesa recorrente (já encerrada) editado — vale para todos os meses",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "2026-09",
+        "2026-10",
+        "2026-11"
+      ],
+      "fields": [
+        "result.totalExpensesMonth",
+        "result.totalFixedExpensesMonth",
+        "result.netMonthlyResult",
+        "result.netMonthlyResultAfterFees",
+        "result.expensesByCategory"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    },
+    {
+      "id": "V10",
+      "description": "Fuso horário da empresa alterado",
+      "changesClosedMonths": true,
+      "changedMonths": [
+        "*"
+      ],
+      "fields": [
+        "timezone"
+      ],
+      "expected": "altera",
+      "asExpected": true
+    }
+  ],
+  "baseline": {
+    "2026-09": {
+      "netMonthlyResult": -158000,
+      "feesMonth": 1250,
+      "netMonthlyResultAfterFees": -159250
+    },
+    "2026-10": {
+      "netMonthlyResult": -158000,
+      "feesMonth": 1250,
+      "netMonthlyResultAfterFees": -159250
+    },
+    "2026-11": {
+      "netMonthlyResult": -158000,
+      "feesMonth": 1250,
+      "netMonthlyResultAfterFees": -159250
+    },
+    "2026-12": {
+      "netMonthlyResult": -200000,
+      "feesMonth": 0,
+      "netMonthlyResultAfterFees": -200000
+    }
+  },
+  "observations": {
+    "G4_fullyRefundedStillPendingSettlement": true,
+    "pendingSettlementCount": {
+      "before": 0,
+      "afterUnsettledReceipt": 1,
+      "afterFullRefund": 1
+    }
+  },
+  "reconciliation": "MATCHED",
+  "foreignUntouched": true,
+  "ok": true
+}

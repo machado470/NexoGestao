@@ -237,8 +237,8 @@ export function CreateAppointmentModal({
     <FormModal
       open={isOpen}
       onOpenChange={nextOpen => (!nextOpen ? handleClose() : undefined)}
-      title="Novo Agendamento"
-      description={localeReady ? `Crie o agendamento com horários em ${timezone}.` : "Aguarde a confirmação do fuso da empresa para salvar."}
+      title="Novo agendamento"
+      description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
       closeBlocked={createAppointment.isPending}
       footer={
         <>
@@ -261,7 +261,7 @@ export function CreateAppointmentModal({
                 Criando...
               </>
             ) : (
-              "Criar Agendamento"
+              "Criar agendamento"
             )}
           </Button>
         </>

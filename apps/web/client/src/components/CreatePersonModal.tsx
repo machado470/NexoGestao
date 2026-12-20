@@ -108,11 +108,11 @@ export default function CreatePersonModal({
       closeBlocked={createPerson.isPending}
       title={
         <span className="flex items-center gap-2">
-          <UserPlus className="h-5 w-5 text-[var(--accent-primary)]" />
+          <UserPlus className="h-5 w-5 text-[var(--nx-brand-text,var(--accent-primary))]" />
           Nova pessoa
         </span>
       }
-      description="Cadastre colaboradores mantendo a experiência operacional unificada."
+      description="A pessoa poderá receber O.S. e agendamentos. Este cadastro não cria login: para dar acesso ao sistema, envie um convite em Equipe e acessos."
       footer={
         <>
           <Button
@@ -150,7 +150,7 @@ export default function CreatePersonModal({
           />
         </AppField>
 
-        <AppField label="Cargo / Papel" htmlFor="person-role">
+        <AppField label="Função na equipe" htmlFor="person-role">
           <AppInput
             id="person-role"
             value={formData.role}
@@ -159,7 +159,7 @@ export default function CreatePersonModal({
           />
         </AppField>
 
-        <AppField label="Email" htmlFor="person-email">
+        <AppField label="E-mail" htmlFor="person-email">
           <AppInput
             id="person-email"
             type="email"

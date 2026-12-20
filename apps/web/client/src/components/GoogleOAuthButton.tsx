@@ -86,14 +86,17 @@ export function GoogleOAuthButton() {
     }
   };
 
+  // Sem provedor configurado não há botão: um controle que nunca funciona só confunde quem entra.
+  if (!status?.configured) return null;
+
   return (
+    <div className="space-y-5">
     <div className="space-y-2">
       <Button
         onClick={handleGoogleLogin}
-        disabled={Boolean(isRedirecting || (status ? !status.configured : true))}
+        disabled={isRedirecting}
         variant="outline"
         className="w-full gap-2 border-gray-300 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-900"
-        title={status?.configured ? "Entrar com Google" : status?.message}
         type="button"
       >
         {isRedirecting ? (
@@ -103,16 +106,21 @@ export function GoogleOAuthButton() {
         )}
         {isRedirecting
           ? "Redirecionando para Google..."
-          : status
-            ? status.configured
-              ? "Entrar com Google"
-              : "Google indisponível (configuração pendente)"
-            : "Verificando Google..."}
+          : "Entrar com Google"}
       </Button>
 
       {localError ? (
-        <p className="text-sm text-red-600 dark:text-red-400">{localError}</p>
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">{localError}</p>
       ) : null}
+    </div>
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t border-slate-200 dark:border-zinc-700" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-white px-2 text-slate-600 dark:bg-zinc-900 dark:text-zinc-400">ou continue com e-mail</span>
+        </div>
+      </div>
     </div>
   );
 }

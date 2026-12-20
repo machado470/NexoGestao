@@ -1,0 +1,67 @@
+{
+  "database": "banco isolado descartável homolog34 (migrações do zero)",
+  "data": "fictícios, gerados no próprio banco",
+  "months": [
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "checks": {
+    "seed": {
+      "ms": 837,
+      "entries": 4650,
+      "settlements": 4650
+    },
+    "operations": {
+      "voided": 450,
+      "voidMs": 2487,
+      "resettled": 180,
+      "resettleMs": 1147
+    },
+    "coherenceBefore": {
+      "2026-09": {
+        "feesEqualLedger": true,
+        "afterEqualsBeforeMinusFees": true,
+        "usdApart": true
+      },
+      "2026-10": {
+        "feesEqualLedger": true,
+        "afterEqualsBeforeMinusFees": true,
+        "usdApart": true
+      },
+      "2026-11": {
+        "feesEqualLedger": true,
+        "afterEqualsBeforeMinusFees": true,
+        "usdApart": true
+      },
+      "2026-12": {
+        "feesEqualLedger": true,
+        "afterEqualsBeforeMinusFees": true,
+        "usdApart": true
+      }
+    },
+    "pastMonthsUnchanged": true,
+    "netBeforeFeesUnchanged": true,
+    "currentMonth": {
+      "netMonthlyResult": -350000,
+      "feesBefore": 58136,
+      "feesAfter": -180737,
+      "deltaCents": -238873,
+      "expectedDeltaCents": -238873,
+      "netMonthlyResultAfterFees": -169263,
+      "afterEqualsBeforeMinusFees": true,
+      "feesEqualLedger": true,
+      "negativeFees": true
+    },
+    "monthlyResultMs": {
+      "2026-09": 29,
+      "2026-10": 21,
+      "2026-11": 18,
+      "2026-12": 12
+    },
+    "foreignUnchanged": true,
+    "reconciliation": "MATCHED"
+  },
+  "ok": true
+}

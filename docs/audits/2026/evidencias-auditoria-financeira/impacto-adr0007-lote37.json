@@ -1,0 +1,137 @@
+{
+  "generatedAt": "2026-12-02T21:33:29.368Z",
+  "readOnly": true,
+  "rulesActive": false,
+  "months": [
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "databases": {
+    "postgres": {
+      "organizations": 40,
+      "chargeback": {
+        "disputes": 0,
+        "organizationsWithEntries": 0,
+        "entries": 0
+      },
+      "closing": {
+        "timezoneChanges": 0,
+        "organizationsWithTimezoneChange": 0,
+        "expenseEditsAudited": 0
+      },
+      "singleAuthority": {
+        "orgMonths": 520,
+        "orgMonthsWithDifferences": 0,
+        "byField": {}
+      },
+      "fullRefund": {
+        "organizationsAffected": 0,
+        "wouldClose": 0
+      },
+      "legacyRecurring": {
+        "organizations": 0,
+        "expenses": 0,
+        "orgMonthsAffected": 0
+      }
+    },
+    "nexo_dev": {
+      "organizations": 1,
+      "chargeback": {
+        "disputes": 0,
+        "organizationsWithEntries": 0,
+        "entries": 0
+      },
+      "closing": {
+        "timezoneChanges": 0,
+        "organizationsWithTimezoneChange": 0,
+        "expenseEditsAudited": 0
+      },
+      "singleAuthority": {
+        "orgMonths": 13,
+        "orgMonthsWithDifferences": 1,
+        "byField": {
+          "received": 1,
+          "refunded": 1,
+          "result": 1
+        }
+      },
+      "fullRefund": {
+        "organizationsAffected": 0,
+        "wouldClose": 0
+      },
+      "legacyRecurring": {
+        "organizations": 0,
+        "expenses": 0,
+        "orgMonthsAffected": 0
+      }
+    },
+    "integ_clean": {
+      "organizations": 0,
+      "chargeback": {
+        "disputes": 0,
+        "organizationsWithEntries": 0,
+        "entries": 0
+      },
+      "closing": {
+        "timezoneChanges": 0,
+        "organizationsWithTimezoneChange": 0,
+        "expenseEditsAudited": 0
+      },
+      "singleAuthority": {
+        "orgMonths": 0,
+        "orgMonthsWithDifferences": 0,
+        "byField": {}
+      },
+      "fullRefund": {
+        "organizationsAffected": 0,
+        "wouldClose": 0
+      },
+      "legacyRecurring": {
+        "organizations": 0,
+        "expenses": 0,
+        "orgMonthsAffected": 0
+      }
+    },
+    "homolog36": {
+      "organizations": 6,
+      "chargeback": {
+        "disputes": 0,
+        "organizationsWithEntries": 0,
+        "entries": 0
+      },
+      "closing": {
+        "timezoneChanges": 0,
+        "organizationsWithTimezoneChange": 0,
+        "expenseEditsAudited": 3
+      },
+      "singleAuthority": {
+        "orgMonths": 78,
+        "orgMonthsWithDifferences": 20,
+        "byField": {
+          "result": 20,
+          "expenses": 8
+        }
+      },
+      "fullRefund": {
+        "organizationsAffected": 1,
+        "wouldClose": 1
+      },
+      "legacyRecurring": {
+        "organizations": 0,
+        "expenses": 0,
+        "orgMonthsAffected": 0
+      }
+    }
+  }
+}

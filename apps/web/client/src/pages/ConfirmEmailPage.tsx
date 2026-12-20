@@ -63,13 +63,13 @@ export default function ConfirmEmailPage() {
   return (
     <AuthMarketingShell
       badge="Verificação"
-      title="Validar e-mail"
+      title="Confirme seu e-mail"
       description="Confirme seu endereço para proteger o acesso da sua conta."
-      asideTitle="Confirmação de e-mail com fluxo claro"
-      asideDescription="Padronizamos esta etapa com a mesma linguagem premium da landing e das páginas de autenticação."
+      asideTitle="Falta só confirmar o e-mail"
+      asideDescription="A confirmação garante que só você recupera o acesso da conta."
       asideItems={[
-        "Validação automática quando o token está presente.",
-        "Fallback direto para reenvio quando o link expira.",
+        "O link do e-mail confirma sozinho.",
+        "Link expirado? Peça outro nesta tela.",
         "Retorno simples ao login após sucesso.",
       ]}
       bottomPanelTitle="Fluxo de verificação"
@@ -81,7 +81,7 @@ export default function ConfirmEmailPage() {
         },
         {
           label: "02",
-          value: "Validar token",
+          value: "Confirmar",
           description: "Confirmamos seu endereço.",
         },
         { label: "03", value: "Entrar", description: "Acesso liberado." },
@@ -90,12 +90,12 @@ export default function ConfirmEmailPage() {
       backLabel="Voltar para login"
     >
       {verifyMutation.isPending ? (
-        <div className="flex items-center gap-2 text-sm text-slate-600">
-          <Loader2 className="size-4 animate-spin" /> Validando token...
+        <div role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-zinc-300">
+          <Loader2 className="size-4 animate-spin" /> Confirmando seu e-mail...
         </div>
       ) : hasError ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
             O link de confirmação é inválido ou expirou. Solicite um novo e-mail
             de verificação.
           </div>
@@ -103,7 +103,7 @@ export default function ConfirmEmailPage() {
           <div className="space-y-2">
             <Label htmlFor="confirm-email-resend">E-mail da conta</Label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
               <Input
                 id="confirm-email-resend"
                 type="email"
@@ -118,12 +118,12 @@ export default function ConfirmEmailPage() {
           </div>
 
           {localError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-4 py-3 text-sm text-red-700 dark:text-red-200">
               {localError}
             </div>
           ) : null}
           {resendMessage ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
               {resendMessage}
             </div>
           ) : null}
@@ -144,7 +144,7 @@ export default function ConfirmEmailPage() {
             )}
           </Button>
           <Button
-            className="w-full bg-orange-500 hover:bg-orange-600"
+            className="w-full bg-orange-700 text-white hover:bg-orange-800"
             onClick={() => navigate("/login")}
           >
             Ir para login
@@ -152,11 +152,11 @@ export default function ConfirmEmailPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
             E-mail confirmado com sucesso. Você já pode entrar na plataforma.
           </div>
           <Button
-            className="w-full bg-orange-500 hover:bg-orange-600"
+            className="w-full bg-orange-700 text-white hover:bg-orange-800"
             onClick={() => navigate("/login")}
           >
             Entrar

@@ -61,8 +61,11 @@ jobs:
 
       - name: Backup state and runner regressions
         run: |
-          node --test scripts/check-backup-state.test.mjs scripts/restore-checksum.test.mjs scripts/backup-runner-concurrency.test.mjs scripts/backup-runner-output.test.mjs scripts/backup-source.test.mjs
+          node --test scripts/check-backup-state.test.mjs scripts/restore-checksum.test.mjs scripts/backup-runner-concurrency.test.mjs scripts/backup-runner-output.test.mjs scripts/backup-source.test.mjs scripts/db/timeline-cleanup.test.mjs scripts/db/production-db.test.mjs
           bash scripts/test-production-backup.sh
+
+      - name: Disposable PostgreSQL backup and restore drill
+        run: bash scripts/run-phase24-backup-restore-drill.sh
 
       - name: Generate Prisma Client
         run: pnpm --filter ./apps/api prisma:generate
@@ -95,6 +98,17 @@ jobs:
       # Recovery tests intentionally stop infrastructure and require their own exact endpoints.
       - name: Real PostgreSQL and Redis recovery integration
         run: bash scripts/run-phase23c-recovery.sh
+
+      - name: Financial ledger rollback and monitor on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stabilization_test?schema=public
+          STABILIZATION_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stabilization_test?schema=public
+        run: |
+          postgres_container="$(docker ps --filter ancestor=postgres:15 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec "$postgres_container" createdb -U postgres stabilization_test
+          pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand src/finance/financial-stabilization.postgres.spec.ts
 
       # Outbox requires an isolated PostgreSQL database and has its own safety guard.
       - name: Real PostgreSQL Outbox integration
@@ -162,6 +176,26 @@ jobs:
             const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
             console.log(`internal auth redis: total=${total} passed=${passed} skipped=${pending + todo}`);
             if (!r.success || total !== 4 || passed !== 4 || pending + todo !== 0) process.exit(1);
+          ' "$report"
+          # Luma L1-B (§15): livro de uso compartilhado em Redis real (réplicas, concorrência, falha fechada).
+          report="$RUNNER_TEMP/luma-usage-redis.json"
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
+            src/luma/luma-usage.redis.spec.ts --json --outputFile="$report"
+          node -e '
+            const r = require(process.argv[1]);
+            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
+            console.log(`luma usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
+            if (!r.success || total !== 5 || passed !== 5 || pending + todo !== 0) process.exit(1);
+          ' "$report"
+          # Luma L1-C (§15.5), L1-D1 (§15.7) e §15.9: livro de uso nativo, contexto de conversa e teto do Laboratório em Redis real.
+          report="$RUNNER_TEMP/luma-native-usage-redis.json"
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
+            src/luma/luma-native-usage.redis.spec.ts --json --outputFile="$report"
+          node -e '
+            const r = require(process.argv[1]);
+            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
+            console.log(`luma native usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
+            if (!r.success || total !== 9 || passed !== 9 || pending + todo !== 0) process.exit(1);
           ' "$report"
           # Disposable servers bind 127.0.0.1 only; the service container runs as "redis-server *:6379".
           if pgrep -af 'redis-server 127\.0\.0\.1:'; then echo "leftover disposable redis-server"; exit 1; fi

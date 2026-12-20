@@ -33,6 +33,8 @@ export function BaseModal({
   fixedHeader = true,
   fixedFooter = true,
   initialFocusRef,
+  returnFocusRef,
+  returnFocusFallback,
   intent = "edit",
   contentClassName,
 }: {
@@ -47,6 +49,8 @@ export function BaseModal({
   fixedHeader?: boolean;
   fixedFooter?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  returnFocusFallback?: string;
   intent?: ModalIntent;
   contentClassName?: string;
 }) {
@@ -72,13 +76,30 @@ export function BaseModal({
         onInteractOutside={(event) => {
           if (closeBlocked) event.preventDefault();
         }}
+        onCloseAutoFocus={(event) => {
+          const trigger = returnFocusRef?.current;
+          if (returnFocusRef) returnFocusRef.current = null;
+          if (trigger?.isConnected && !trigger.disabled) {
+            trigger.focus({ preventScroll: true });
+            if (trigger === document.activeElement) {
+              event.preventDefault();
+              return;
+            }
+          }
+          if (!returnFocusFallback) return;
+          const fallback = Array.from(
+            document.querySelectorAll<HTMLButtonElement>(returnFocusFallback)
+          ).find(button => !button.disabled && button.getClientRects().length > 0);
+          fallback?.focus({ preventScroll: true });
+          if (fallback && fallback === document.activeElement) event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           if (!initialFocusRef?.current) return;
           event.preventDefault();
           initialFocusRef.current.focus();
         }}
         className={cn(
-          "flex max-h-[90vh] min-h-[220px] flex-col overflow-hidden rounded-2xl border-[var(--modal-section-border)] bg-[var(--modal-bg)] p-0 text-[var(--modal-section-text)] shadow-[var(--app-overlay-shadow)]",
+          "nexo-base-modal flex max-h-[90vh] min-h-[220px] flex-col gap-0 overflow-hidden rounded-2xl border-[var(--modal-section-border)] bg-[var(--modal-bg)] p-0 sm:p-0 text-[var(--modal-section-text)] shadow-[var(--app-overlay-shadow)]",
           modalSizeMap[size],
           contentClassName
         )}
@@ -114,7 +135,7 @@ export function ModalHeader({
   return (
     <DialogHeader
       className={cn(
-        "border-b border-[var(--modal-section-border)] bg-[var(--modal-header-bg)] px-6 py-5",
+        "border-b border-[var(--modal-section-border)] bg-[var(--modal-header-bg)] px-4 py-4 pr-10 sm:px-6 sm:py-5 sm:pr-12",
         fixed ? "shrink-0" : ""
       )}
     >
@@ -134,7 +155,7 @@ export function ModalBody({
     <div
       data-scrollbar="nexo"
       className={cn(
-        "nexo-modal-body min-h-0 flex-1 overflow-y-auto bg-[var(--modal-body-bg)] px-6 py-5",
+        "nexo-modal-body min-h-0 flex-1 overflow-y-auto bg-[var(--modal-body-bg)] px-4 py-4 sm:px-6 sm:py-5",
         className
       )}
     >
@@ -153,7 +174,7 @@ export function ModalFooter({
   return (
     <DialogFooter
       className={cn(
-        "border-t border-[var(--modal-section-border)] bg-[var(--modal-footer-bg)] px-6 py-4",
+        "border-t border-[var(--modal-section-border)] bg-[var(--modal-footer-bg)] px-4 py-3 sm:px-6 sm:py-4",
         fixed ? "shrink-0" : ""
       )}
     >
@@ -273,6 +294,8 @@ export function FormModal({
   size = "lg",
   closeBlocked = false,
   initialFocusRef,
+  returnFocusRef,
+  returnFocusFallback,
   contentClassName,
 }: {
   open: boolean;
@@ -284,6 +307,8 @@ export function FormModal({
   size?: keyof typeof modalSizeMap;
   closeBlocked?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  returnFocusFallback?: string;
   contentClassName?: string;
 }) {
   return (
@@ -297,6 +322,8 @@ export function FormModal({
       closeBlocked={closeBlocked}
       footer={footer}
       initialFocusRef={initialFocusRef}
+      returnFocusRef={returnFocusRef}
+      returnFocusFallback={returnFocusFallback}
       contentClassName={contentClassName}
     >
       {children}

@@ -21,14 +21,16 @@ export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
   user: TrpcUser | null;
+  /** Apenas o resultado da validação desta requisição. Nunca autoriza por si só. */
+  sessionCheck?: "resolved" | "unavailable" | "forbidden" | "limited";
 };
 
 export type Context = TrpcContext;
 
 class NexoBootstrapError extends Error {
-  public readonly kind: "unavailable" | "upstream" | "malformed";
+  public readonly kind: "unavailable" | "upstream" | "malformed" | "forbidden" | "limited";
 
-  constructor(message: string, kind: "unavailable" | "upstream" | "malformed") {
+  constructor(message: string, kind: NexoBootstrapError["kind"]) {
     super(message);
     this.name = "NexoBootstrapError";
     this.kind = kind;
@@ -227,7 +229,7 @@ export async function fetchNexoMe(req: any) {
   const unavailableUntil = unavailableUntilByToken.get(token) ?? 0;
   if (now < unavailableUntil) {
     logWithSuppression(
-      `cooldown:${token}`,
+      "cooldown",
       "warn",
       "[trpc/context] fetchNexoMe temporarily skipped after upstream connection failure",
       {
@@ -271,6 +273,8 @@ export async function fetchNexoMe(req: any) {
           return null;
         }
 
+        if (response.status === 403) throw new NexoBootstrapError("Forbidden", "forbidden");
+        if (response.status === 429) throw new NexoBootstrapError("Rate limited", "limited");
         const errorKind = response.status >= 500 ? "upstream" : "malformed";
         logWithSuppression(
           `status:${response.status}`,
@@ -279,7 +283,6 @@ export async function fetchNexoMe(req: any) {
           {
             url: `${NEXO_API_URL}/me`,
             status: response.status,
-            body,
             errorKind,
           }
         );
@@ -295,9 +298,7 @@ export async function fetchNexoMe(req: any) {
           "normalize",
           "error",
           "[trpc/context] fetchNexoMe normalize failed",
-          {
-            body,
-          }
+          {}
         );
         throw new NexoBootstrapError("Malformed /me payload", "malformed");
       }
@@ -313,10 +314,11 @@ export async function fetchNexoMe(req: any) {
       }
 
       if (isConnectionUnavailableError(error)) {
-        unavailableUntilByToken.set(
-          token,
-          Date.now() + UNAVAILABLE_COOLDOWN_MS
-        );
+        const until = Date.now() + UNAVAILABLE_COOLDOWN_MS;
+        unavailableUntilByToken.set(token, until);
+        setTimeout(() => {
+          if (unavailableUntilByToken.get(token) === until) unavailableUntilByToken.delete(token);
+        }, UNAVAILABLE_COOLDOWN_MS).unref();
         logWithSuppression(
           "connection",
           "warn",
@@ -373,27 +375,9 @@ export async function fetchNexoMe(req: any) {
   }
 }
 
-export async function createContext(
-  opts: CreateExpressContextOptions
-): Promise<TrpcContext> {
-  const token = getNexoTokenFromReq(opts.req);
-
-  if (!token) {
-    return {
-      req: opts.req,
-      res: opts.res,
-      user: null,
-    };
-  }
-
+export async function resolveSession(req: TrpcContext["req"]): Promise<Pick<TrpcContext, "user" | "sessionCheck">> {
   try {
-    const me = await fetchNexoMe(opts.req);
-
-    return {
-      req: opts.req,
-      res: opts.res,
-      user: me,
-    };
+    return { user: await fetchNexoMe(req), sessionCheck: "resolved" };
   } catch (error) {
     logWithSuppression(
       "context_validation_failed",
@@ -408,9 +392,15 @@ export async function createContext(
     );
 
     return {
-      req: opts.req,
-      res: opts.res,
       user: null,
+      sessionCheck: error instanceof NexoBootstrapError && (error.kind === "forbidden" || error.kind === "limited")
+        ? error.kind : "unavailable",
     };
   }
+}
+
+export async function createContext(
+  opts: CreateExpressContextOptions
+): Promise<TrpcContext> {
+  return { req: opts.req, res: opts.res, ...(await resolveSession(opts.req)) };
 }

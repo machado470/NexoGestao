@@ -1,14 +1,19 @@
 import { useLocation } from "wouter";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { parseMoneyInputToCents } from "@/lib/money-input";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { FormModal } from "@/components/app-modal-system";
 import {
   AppPageShell,
@@ -16,13 +21,14 @@ import {
   AppEmptyState,
 } from "@/components/app-system";
 import {
+  AppPageHeader,
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QuoteSummary, quoteMoney } from "@/components/QuoteSummary";
-import type { QuoteRecord, QuoteConversion } from "@shared/service-quotes";
+import type { QuoteRecord, QuoteConversion, QuoteStage } from "@shared/service-quotes";
 const panel =
     "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4",
   muted = "text-sm text-[var(--text-muted)]";
@@ -32,6 +38,81 @@ const labels = {
   ACCEPTED: "Aprovado por link",
   REJECTED: "Recusado por link",
 };
+const trailSteps = ["Rascunho", "Envio", "Resposta", "O.S."] as const;
+
+/** Etapa e próximo passo lidos só do estado oficial do orçamento e da O.S. vinculada. */
+export function quoteTrail(item: Pick<QuoteRecord, "status" | "conversion">) {
+  if (item.conversion) return { step: 4, next: "O.S. criada a partir desta proposta." };
+  if (item.status === "ACCEPTED") return { step: 3, next: "Aprovado: crie a O.S. quando for executar." };
+  if (item.status === "REJECTED") return { step: 3, next: "Recusado: revise para uma nova versão." };
+  if (item.status === "SHARED") return { step: 2, next: "Aguardando a resposta do cliente." };
+  return { step: 1, next: "Confira e gere o link de aprovação." };
+}
+
+const stageTabs: readonly { key: QuoteStage; label: string }[] = [
+  { key: "DRAFT", label: "Rascunhos" },
+  { key: "SHARED", label: "Enviados" },
+  { key: "ACCEPTED", label: "Aprovados" },
+  { key: "CONVERTED", label: "Viraram O.S." },
+  { key: "REJECTED", label: "Recusados" },
+];
+
+export function quoteStageFromRoute(params: URLSearchParams): QuoteStage | null {
+  return stageTabs.find(tab => tab.key === params.get("stage"))?.key ?? null;
+}
+
+/** Funil da negociação: totais oficiais da empresa por etapa, e também o filtro da lista. */
+function QuoteStages({ stages, value, onChange }: {
+  stages: Partial<Record<QuoteStage, number>> | undefined;
+  value: QuoteStage | null;
+  onChange: (stage: QuoteStage | null) => void;
+}) {
+  return (
+    <div role="group" aria-label="Filtrar por etapa da negociação" className="grid min-w-0 grid-cols-3 gap-2 sm:grid-cols-5">
+      {stageTabs.map(({ key, label }) => {
+        const active = value === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(active ? null : key)}
+            className={cn(
+              "flex min-h-16 min-w-0 flex-col justify-between rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ring)]",
+              active ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)] bg-[var(--surface-primary)] hover:bg-[var(--surface-elevated)]"
+            )}
+          >
+            <span className="text-xl font-bold leading-none tabular-nums">{stages?.[key] ?? "—"}</span>
+            <span className="mt-1 break-words text-xs leading-tight text-[var(--text-secondary)]">{label}</span>
+          </button>
+        );
+      })}
+      {value ? <button type="button" onClick={() => onChange(null)} className="min-h-11 rounded-xl text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:col-span-5 sm:justify-self-start sm:px-1">Ver todos</button> : null}
+    </div>
+  );
+}
+
+function QuoteTrail({ item }: { item: QuoteRecord }) {
+  const { step, next } = quoteTrail(item);
+  const refused = item.status === "REJECTED" && !item.conversion;
+  return (
+    <div className="mt-4 min-w-0">
+      <ol aria-label={`Etapa ${step} de ${trailSteps.length}: ${refused ? "Recusado" : trailSteps[step - 1]}`} className="grid grid-cols-4 gap-1">
+        {trailSteps.map((label, index) => {
+          const done = index < step;
+          return (
+            <li key={label} aria-hidden="true" className="min-w-0">
+              <span className={cn("block h-1.5 rounded-full", done ? (refused && index === step - 1 ? "bg-[var(--danger)]" : "bg-[var(--accent-primary)]") : "bg-[var(--border-subtle)]")} />
+              <span className={cn("mt-1 block truncate text-[11px]", index === step - 1 ? "font-semibold text-[var(--text-primary)]" : "text-[var(--text-muted)]")}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-2 break-words text-[13px] text-[var(--text-secondary)]">{next}</p>
+    </div>
+  );
+}
+
 type Line = {
   serviceId: string;
   serviceVersion: number;
@@ -83,13 +164,18 @@ function QuoteEditor({
     onDiscard: onClose,
     guardNavigation: true,
   });
+  const customerQuery = useDebouncedValue(customerSearch.trim());
+  const serviceQuery = useDebouncedValue(serviceSearch.trim());
   const customers = trpc.customers.page.useQuery(
-    { page: 1, limit: 20, search: customerSearch, active: "active" },
+    { page: 1, limit: 20, search: customerQuery, active: "active" },
     { ...transientReadOptions, enabled: !item }
   );
+  // Lote F: o catálogo de serviços é da Gestão de serviços. Sem o módulo, a busca dá lugar a um
+  // aviso; os itens já incluídos no orçamento continuam editáveis.
+  const catalogAvailable = useModuleAvailable("gestao_servicos");
   const services = trpc.serviceCatalog.list.useQuery(
-      { page: 1, q: serviceSearch, state: "active" },
-      transientReadOptions
+      { page: 1, q: serviceQuery, state: "active" },
+      { ...transientReadOptions, enabled: catalogAvailable }
     ),
     create = trpc.serviceQuotes.create.useMutation(),
     revise = trpc.serviceQuotes.revise.useMutation();
@@ -224,7 +310,7 @@ function QuoteEditor({
                   onChange={e => setCustomerSearch(e.target.value)}
                   maxLength={120}
                 />
-                {customers.isLoading ? (
+                {customerSearch.trim() !== customerQuery || customers.isLoading ? (
                   <p className={muted}>Consultando clientes...</p>
                 ) : customers.isError ? (
                   <Button
@@ -270,6 +356,12 @@ function QuoteEditor({
               minLength={3}
               maxLength={140}
             />
+            {!catalogAvailable ? (
+              <p className={muted} role="status" data-testid="quote-catalog-unavailable">
+                O catálogo de serviços faz parte do módulo Gestão de serviços. Os itens já
+                incluídos continuam editáveis.
+              </p>
+            ) : (<>
             <label htmlFor="quote-service-search">
               Buscar serviço no catálogo
             </label>
@@ -279,7 +371,9 @@ function QuoteEditor({
               onChange={e => setServiceSearch(e.target.value)}
               maxLength={120}
             />
-            {services.isError ? (
+            {serviceSearch.trim() !== serviceQuery || services.isLoading ? (
+              <p className={muted}>Consultando serviços...</p>
+            ) : services.isError ? (
               <Button
                 type="button"
                 variant="outline"
@@ -287,8 +381,6 @@ function QuoteEditor({
               >
                 Tentar consultar serviços
               </Button>
-            ) : services.isLoading ? (
-              <p className={muted}>Consultando serviços...</p>
             ) : (
               <AppSelect
                 ariaLabel="Adicionar serviço ao orçamento"
@@ -339,6 +431,7 @@ function QuoteEditor({
               sob consulta precisa ser preenchido. Para atualizar um item que
               mudou no catálogo, remova-o e adicione novamente.
             </p>
+            </>)}
             {lines.map((line, index) => (
               <div
                 key={index}
@@ -771,6 +864,7 @@ function QuoteDetails({
   );
 }
 export default function QuotesPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth(),
     { currency } = useOrganizationLocale(),
     [page, setPage] = useState(1),
@@ -778,47 +872,79 @@ export default function QuotesPage() {
     [selected, setSelected] = useState(
       () => new URLSearchParams(window.location.search).get("id") ?? ""
     ),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [createRequested, setCreateRequested] = useState(false);
+  // Criar universal: o editor precisa da moeda da empresa, então espera a leitura dela.
+  useCreateFromRoute("catalog:manage", setCreateRequested);
+  useEffect(() => {
+    if (!createRequested || !currency) return;
+    setCreateRequested(false);
+    setEditor({ item: null });
+  }, [createRequested, currency]);
+  const [stage, setStage] = useState<QuoteStage | null>(() => quoteStageFromRoute(new URLSearchParams(window.location.search)));
+  const chooseStage = (next: QuoteStage | null) => {
+    setStage(next);
+    setPage(1);
+  };
   const query = trpc.serviceQuotes.list.useQuery(
-      { page },
+      stage ? { page, stage } : { page },
       transientReadOptions
     ),
     manage = role ? can(role, "catalog:manage") : false;
+  // Os totais são da empresa inteira: ficam na tela enquanto a próxima etapa carrega.
+  const [stages, setStages] = useState<Partial<Record<QuoteStage, number>> | undefined>();
+  useEffect(() => {
+    if (query.data) setStages(query.data.stages);
+  }, [query.data]);
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <header className="flex flex-col items-start justify-between gap-3 sm:flex-row">
-        <div>
-          <h1 className="text-2xl font-semibold">Orçamentos</h1>
-          <p className={`${muted} mt-2`}>
-            Combine escopo, valores e condições antes do serviço.
-          </p>
-        </div>
-        {manage && (
-          <Button
-            className="min-h-11"
-            disabled={!currency}
-            onClick={() => setEditor({ item: null })}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Novo orçamento
-          </Button>
-        )}
-      </header>
+      <AppPageHeader
+        title="Orçamentos"
+        icon={<ClipboardList />}
+        description="Combine escopo, valores e condições antes do serviço."
+        actions={
+          manage && (
+            <Button
+              className="min-h-11"
+              disabled={!currency}
+              onClick={() => setEditor({ item: null })}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Novo orçamento
+            </Button>
+          )
+        }
+      />
       {notice && (
         <p role="status" className="text-sm">
           {notice}
         </p>
       )}
-      <p className={muted}>
-        Versões preservam o combinado. Aprovação por link não gera O.S. nem
-        cobrança nesta etapa.
-      </p>
+      {premiumSkin ? null : <ol aria-label="Etapas do orçamento" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Rascunho", "Revise os itens e as condições do orçamento."],
+          ["Envio", "Gere o link de aprovação e compartilhe com o cliente."],
+          ["Aprovação", "Acompanhe a resposta do cliente pelo link."],
+          ["Ordem de serviço", "Após a aprovação, converta o orçamento em O.S. quando estiver pronto para executar."],
+        ].map(([title, description]) => (
+          <li key={title} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+            <p className="font-semibold">{title}</p>
+            <p className={muted}>{description}</p>
+          </li>
+        ))}
+      </ol>}
+      {premiumSkin && (stages || stage) ? <QuoteStages stages={stages} value={stage} onChange={chooseStage} /> : null}
       {query.isLoading ? (
         <AppPageLoadingState description="Consultando orçamentos..." />
       ) : query.isError ? (
         <AppPageErrorState
           description="Não foi possível consultar os orçamentos."
           onAction={() => void query.refetch()}
+        />
+      ) : stage && !query.data?.items.length ? (
+        <AppEmptyState
+          title="Nenhum orçamento nesta etapa"
+          description="Escolha outra etapa ou veja todos os orçamentos."
         />
       ) : !query.data?.items.length ? (
         <AppEmptyState
@@ -831,7 +957,7 @@ export default function QuotesPage() {
             <article
               key={item.id}
               aria-label={item.snapshot.title}
-              className={panel}
+              className={cn(panel, premiumSkin && "flex flex-col bg-[var(--surface-primary)]")}
             >
               <p className="break-words text-sm text-[var(--text-muted)]">
                 {item.customerName} · Versão {item.version + 1}
@@ -843,9 +969,10 @@ export default function QuotesPage() {
                 {quoteMoney(item.snapshot.totalCents, item.snapshot.currency)}
               </p>
               <p className="mt-2 text-sm">{labels[item.status]}</p>
+              {premiumSkin ? <QuoteTrail item={item} /> : null}
               <Button
                 variant="outline"
-                className="mt-3 min-h-11"
+                className={cn("mt-3 min-h-11", premiumSkin && "w-full")}
                 onClick={() => setSelected(item.id)}
               >
                 Ver orçamento
@@ -854,25 +981,30 @@ export default function QuotesPage() {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          disabled={page <= 1 || query.isFetching}
-          onClick={() => setPage(x => x - 1)}
+      {(page > 1 || (query.data?.pages ?? 1) > 1) && (
+        <nav
+          aria-label="Paginação de orçamentos"
+          className="flex flex-wrap items-center gap-2"
         >
-          Anterior
-        </Button>
-        <span>
-          {page}/{query.data?.pages ?? 1}
-        </span>
-        <Button
-          variant="outline"
-          disabled={page >= (query.data?.pages ?? 1) || query.isFetching}
-          onClick={() => setPage(x => x + 1)}
-        >
-          Próxima
-        </Button>
-      </div>
+          <Button
+            variant="outline"
+            disabled={page <= 1 || query.isFetching}
+            onClick={() => setPage(x => x - 1)}
+          >
+            Anterior
+          </Button>
+          <span>
+            {page}/{query.data?.pages ?? 1}
+          </span>
+          <Button
+            variant="outline"
+            disabled={page >= (query.data?.pages ?? 1) || query.isFetching}
+            onClick={() => setPage(x => x + 1)}
+          >
+            Próxima
+          </Button>
+        </nav>
+      )}
       {selected && (
         <QuoteDetails
           key={selected}

@@ -1,3 +1,4 @@
+import { isPremiumSkinEnabled, premiumSkinAttribute, useDocumentPremiumSkin } from "@/theme/premium/flag";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { completeOnboardingService } from "@/lib/onboarding-service";
 import { parseMoneyInputToCents } from "@/lib/money-input";
@@ -26,6 +27,7 @@ import {
   AppStatusBadge,
 } from "@/components/app-system";
 import { Button } from "@/components/ui/button";
+import { StepCard, StepTrack } from "@/components/onboarding/StepCard";
 import { useDemoEnvironment } from "@/hooks/useDemoEnvironment";
 import { useProductAnalytics } from "@/hooks/useProductAnalytics";
 
@@ -68,28 +70,28 @@ const STEP_META: Array<{
   {
     key: "customer",
     title: "Criar cliente",
-    description: "Abra uma oportunidade real de receita dentro do seu funil.",
+    description: "Quem será atendido.",
     cta: "Criar cliente",
     icon: UserRound,
   },
   {
     key: "appointment",
     title: "Criar agendamento",
-    description: "Agende o atendimento e transforme lead em execução.",
+    description: "Quando o atendimento acontece.",
     cta: "Criar agendamento",
     icon: Calendar,
   },
   {
     key: "serviceOrder",
     title: "Concluir serviço",
-    description: "Registre e conclua a execução para liberar a cobrança.",
+    description: "O serviço feito, com um responsável.",
     cta: "Concluir serviço",
     icon: ClipboardList,
   },
   {
     key: "charge",
     title: "Gerar cobrança",
-    description: "Converta a execução em valor financeiro rastreável.",
+    description: "O valor que o cliente vai pagar.",
     cta: "Gerar cobrança",
     icon: Coins,
   },
@@ -140,6 +142,8 @@ export default function Onboarding() {
 function OnboardingJourney() {
   const [, navigate] = useLocation();
   const { theme, toggleTheme } = useTheme();
+  const premiumSkin = isPremiumSkinEnabled();
+  useDocumentPremiumSkin(premiumSkin);
   const { track } = useProductAnalytics();
   const { user, isAuthenticated, isInitializing, refresh } = useAuth();
   const utils = trpc.useUtils();
@@ -155,13 +159,13 @@ function OnboardingJourney() {
   const [degradedMessage, setDegradedMessage] = useState<string | null>(null);
   const [seedFallback, setSeedFallback] = useState<string | null>(null);
 
-  const [customerName, setCustomerName] = useState("Cliente Demo NexoGestão");
-  const [customerPhone, setCustomerPhone] = useState("11999990000");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [appointmentNotes, setAppointmentNotes] = useState(
-    "Atendimento de diagnóstico com foco em faturamento"
+    "Primeira visita"
   );
   const [serviceOrderTitle, setServiceOrderTitle] = useState(
-    "Execução inicial pronta para faturar"
+    "Primeiro serviço"
   );
   const serviceStepPending = useRef(false);
   const [assigneeId, setAssigneeId] = useState("");
@@ -269,6 +273,8 @@ function OnboardingJourney() {
     charge: progress.serviceOrder,
   } as const;
 
+  const currentStep = STEP_META.find(step => !progress[step.key] && canRun[step.key]);
+
   const completedCount = useMemo(
     () => Object.values(progress).filter(Boolean).length,
     [progress]
@@ -298,7 +304,10 @@ function OnboardingJourney() {
       if (!status || status.requiresOnboarding) throw new Error("Não foi possível liberar o painel. Tente novamente.");
       if (storageKey) localStorage.removeItem(storageKey);
       await refresh();
-      navigate("/executive-dashboard");
+      let intent: string | null = null;
+      try { intent = sessionStorage.getItem("nexo:billing-intent"); sessionStorage.removeItem("nexo:billing-intent"); } catch {}
+      if (intent && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(intent)) navigate(intent);
+      else navigate("/executive-dashboard");
     } catch (e) {
       setError((e as Error).message);
     }
@@ -313,7 +322,10 @@ function OnboardingJourney() {
         localStorage.removeItem(storageKey);
       }
       await refresh();
-      navigate("/executive-dashboard");
+      let intent: string | null = null;
+      try { intent = sessionStorage.getItem("nexo:billing-intent"); sessionStorage.removeItem("nexo:billing-intent"); } catch {}
+      if (intent && /^\/billing\?plan=(STARTER|PRO|BUSINESS)$/.test(intent)) navigate(intent);
+      else navigate("/executive-dashboard");
     } catch (e) {
       setError((e as Error).message);
     }
@@ -322,7 +334,7 @@ function OnboardingJourney() {
   if (isInitializing) {
     return (
       <div className="flex h-[80vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--accent-primary)]" />
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--nx-brand-text,var(--accent-primary))]" />
       </div>
     );
   }
@@ -338,8 +350,8 @@ function OnboardingJourney() {
   }
 
   return (
-    <div className={`nexo-app nexo-app-shell app-root min-h-screen text-[var(--text-primary)] ${theme === "dark" ? "dark" : ""}`} data-theme={theme}>
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+    <div className={`nexo-app nexo-app-shell app-root min-h-screen text-[var(--text-primary)] ${theme === "dark" ? "dark" : ""}`} data-theme={theme} data-skin={premiumSkinAttribute(premiumSkin)}>
+    <div className={premiumSkin ? "mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:gap-6 sm:p-6" : "mx-auto max-w-7xl space-y-4 p-4 sm:space-y-6 sm:p-6"}>
       <nav aria-label="Opções da demonstração" className="flex flex-wrap items-center justify-between gap-3">
         <span className="font-semibold">NexoGestão · Primeiros passos</span>
         <div className="flex flex-wrap gap-2">
@@ -355,33 +367,38 @@ function OnboardingJourney() {
           <Button type="button" variant="outline" disabled={statusQuery.isFetching} onClick={() => void statusQuery.refetch()}>Consultar progresso</Button>
         </AppInfoCard>
       ) : null}
-      <section className="relative overflow-hidden rounded-[1.8rem] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-6 py-6 shadow-[var(--app-shadow-soft)]">
+      <section className="relative overflow-hidden rounded-[1.8rem] border border-[var(--border-subtle)] bg-[var(--surface-base)] px-4 py-4 sm:px-6 sm:py-6 shadow-[var(--app-shadow-soft)]">
 
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <div className="mb-4 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
+              <Sparkles className="h-4 w-4 text-[var(--nx-brand-text,var(--accent-primary))]" />
               <AppStatusBadge label="Demo guiada" tone="accent" className="text-[var(--text-primary)]" />
             </div>
 
-            <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] md:text-4xl">
-              Entregue o primeiro valor em 4 passos guiados
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] md:text-4xl">
+              Conheça o NexoGestão em quatro etapas
             </h1>
 
             <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--text-secondary)]">
-              O produto conduz automaticamente o caminho oficial: cliente → agendamento
-              → serviço concluído → cobrança gerada.
+              Cadastre um cliente, agende um atendimento, conclua o serviço e gere uma cobrança.{" "}
+              {premiumSkin ? <strong className="font-semibold text-[var(--text-primary)]">Cada etapa cria um registro de verdade na sua empresa.</strong> : null}
             </p>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">Esta demonstração é opcional. Você pode pular e cadastrar seus dados depois no painel.</p>
           </div>
 
-          <div className="min-w-[220px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+          <div className={premiumSkin ? "hidden" : "min-w-0 rounded-2xl lg:min-w-[220px] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4"}>
             <div className="flex items-center justify-between text-sm">
               <span className="font-medium text-[var(--text-secondary)]">Progresso</span>
               <span className="font-semibold text-[var(--text-primary)]">{percent}%</span>
             </div>
 
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-base)]">
+            <div
+              role="progressbar"
+              aria-label="Progresso da demonstração"
+              aria-valuenow={percent}
+              className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-base)]"
+            >
               <div className="h-full rounded-full bg-[var(--accent-primary)] transition-all" style={{ width: `${percent}%` }} />
             </div>
 
@@ -421,12 +438,14 @@ function OnboardingJourney() {
         </AppSectionCard>
       ) : null}
 
-      <AppSectionCard variant="action" className="p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent-primary)]">
-          Quer impressionar em 30 segundos?
+      {premiumSkin ? <StepTrack steps={STEP_META.map(step => ({ key: step.key, title: step.title, done: progress[step.key] }))} current={currentStep?.key} /> : null}
+
+      <AppSectionCard variant="action" className={premiumSkin ? "order-last p-4" : "p-4"}>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--nx-brand-text,var(--accent-primary))]">
+          Dados de demonstração
         </p>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          Preencha dados reais de demo instantaneamente (clientes, agenda, O.S., cobrança, pagamento, timeline e governança).
+          {premiumSkin ? "Prefere só conhecer? Gere registros fictícios para explorar as telas. Eles ficam salvos na sua empresa." : "Gere registros de demonstração para explorar os módulos do sistema."}
         </p>
         <Button className="mt-3" variant="secondary" disabled={isGenerating} onClick={async () => {
           track("cta_click", { screen: "onboarding", ctaId: "generate_demo_data" });
@@ -450,7 +469,7 @@ function OnboardingJourney() {
             setDegradedMessage("Se o WhatsApp estiver em fila, continue o onboarding normalmente: o envio será processado em background.");
           } catch (e) {
             setError((e as Error).message);
-            setSeedFallback("A geração automática de dados falhou. Continue pela jornada manual abaixo: ela possui permite tentar novamente. Você também pode pular a demonstração e continuar no painel.");
+            setSeedFallback("A geração automática de dados falhou. Continue pela jornada manual abaixo: você pode tentar novamente em cada etapa. Você também pode pular a demonstração e continuar no painel.");
             setFlowMessage(null);
           }
         }}>
@@ -458,8 +477,8 @@ function OnboardingJourney() {
         </Button>
       </AppSectionCard>
 
-      <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="space-y-3">
+      <div className={premiumSkin ? "grid gap-4" : "grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)] xl:gap-6"}>
+        <aside aria-label="Etapas da demonstração" className={premiumSkin ? "hidden" : "hidden content-start gap-3 xl:grid"}>
           {STEP_META.map((step, index) => {
             const Icon = step.icon;
             const done = progress[step.key];
@@ -469,10 +488,10 @@ function OnboardingJourney() {
               <AppSectionCard
                 key={step.key}
                 variant={done ? "success" : enabled ? "action" : "context"}
-                className="p-4 transition-colors"
+                className="p-2 transition-colors xl:p-4"
               >
                 <div className="flex items-start gap-3">
-                  <div className="nexo-icon-tile mt-0.5">
+                  <div className="nexo-icon-tile mt-0.5 hidden xl:flex">
                     {done ? (
                       <CheckCircle2 className="h-5 w-5" />
                     ) : (
@@ -480,7 +499,7 @@ function OnboardingJourney() {
                     )}
                   </div>
 
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1" aria-current={step.key === currentStep?.key ? "step" : undefined}>
                     <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       Etapa {index + 1}
                     </span>
@@ -489,7 +508,7 @@ function OnboardingJourney() {
                       {step.title}
                     </h3>
 
-                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                    <p className="mt-1 hidden text-sm text-[var(--text-secondary)] xl:block">
                       {step.description}
                     </p>
 
@@ -507,14 +526,15 @@ function OnboardingJourney() {
           })}
         </aside>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           <div ref={node => { stepRefs.current.customer = node; }}>
-          <AppSectionCard className="p-6">
+          <StepCard number={1} title="Criar cliente" done={progress.customer} enabled={canRun.customer} waiting="Comece por aqui." compact={premiumSkin}>
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">1. Criar cliente</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Cadastre um cliente e mostre onde a receita começa.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">Use um cliente de verdade: o cadastro fica na sua carteira.</p>
             <div className="mt-4 grid gap-4">
-              <AppInput className="w-full" aria-label="Nome do cliente" placeholder="Nome do cliente" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-              <AppInput className="w-full" aria-label="Telefone ou WhatsApp do cliente" placeholder="Telefone / WhatsApp" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+              <AppInput className="w-full" aria-label="Nome do cliente" autoComplete="off" placeholder="Ex.: Padaria do Bairro" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+              <AppInput className="w-full" aria-label="Telefone ou WhatsApp do cliente" inputMode="tel" autoComplete="off" placeholder="DDD e número" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
             </div>
             <Button className="mt-4" disabled={!canRun.customer || progress.customer || customerMutation.isPending} onClick={async () => {
               track("cta_click", { screen: "onboarding", ctaId: "step_create_customer" });
@@ -528,19 +548,21 @@ function OnboardingJourney() {
                 await utils.customers.list.invalidate();
                 await utils.onboarding.status.invalidate();
                 completeStep("customer");
-                setFlowMessage("Cliente criado. Agora avance para o agendamento para mostrar previsibilidade operacional.");
+                setFlowMessage("Cliente criado. Agora, o agendamento.");
               } catch (e) {
                 setError((e as Error).message);
                 setFlowMessage(null);
               }
             }}>{customerMutation.isPending ? "Criando..." : progress.customer ? "Concluído" : STEP_META[0].cta}</Button>
           </AppSectionCard>
+          </StepCard>
           </div>
 
           <div ref={node => { stepRefs.current.appointment = node; }}>
-          <AppSectionCard className="p-6">
+          <StepCard number={2} title="Criar agendamento" done={progress.appointment} enabled={canRun.appointment} waiting="Crie um cliente na etapa 1." compact={premiumSkin}>
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">2. Criar agendamento</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Marque o atendimento e mostre previsibilidade de operação.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">O horário criado é o de agora, com 30 minutos. Você pode remarcar depois na Agenda.</p>
             <AppInput className="mt-4 w-full" aria-label="Observação do agendamento" value={appointmentNotes} onChange={(e) => setAppointmentNotes(e.target.value)} placeholder="Observação do agendamento" />
             {!canRun.appointment ? <p className="mt-3 text-sm text-[var(--text-muted)]">Crie um cliente na etapa 1 para liberar o agendamento.</p> : null}
             <Button className="mt-4" disabled={!canRun.appointment || progress.appointment || appointmentMutation.isPending} onClick={async () => {
@@ -560,19 +582,21 @@ function OnboardingJourney() {
                 setJourneyIds((prev) => ({ ...prev, appointmentId: extractEntityId(result, ["appointmentId", "id"]) ?? prev.appointmentId }));
                 await utils.appointments.list.invalidate();
                 completeStep("appointment");
-                setFlowMessage("Agendamento criado. Agora formalize a entrega na O.S.");
+                setFlowMessage("Agendamento criado. Agora, o serviço.");
               } catch (e) {
                 setError((e as Error).message);
                 setFlowMessage(null);
               }
             }}>{appointmentMutation.isPending ? "Criando..." : progress.appointment ? "Concluído" : STEP_META[1].cta}</Button>
           </AppSectionCard>
+          </StepCard>
           </div>
 
           <div ref={node => { stepRefs.current.serviceOrder = node; }}>
-          <AppSectionCard className="p-6">
+          <StepCard number={3} title="Concluir serviço" done={progress.serviceOrder} enabled={canRun.serviceOrder} waiting="Conclua o agendamento na etapa 2." compact={premiumSkin}>
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">3. Concluir serviço</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Escolha o responsável para criar, iniciar e concluir a O.S. na sequência operacional.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">Escolha o responsável. A O.S. é criada, iniciada e concluída de uma vez.</p>
             <AppInput className="mt-4 w-full" aria-label="Título da ordem de serviço" value={serviceOrderTitle} onChange={(e) => setServiceOrderTitle(e.target.value)} placeholder="Título da ordem de serviço" />
             <div className="mt-4">
               <AppSelect ariaLabel="Responsável pela execução" value={assigneeId} onValueChange={setAssigneeId} placeholder="Selecione o responsável" options={assignees.map((person: any) => ({ value: person.id, label: person.name }))} />
@@ -606,25 +630,27 @@ function OnboardingJourney() {
                 await utils.serviceOrders.list.invalidate();
                 await utils.onboarding.status.invalidate();
                 completeStep("serviceOrder");
-                setFlowMessage("Execução registrada. Próximo passo: gerar cobrança para evidenciar valor financeiro.");
+                setFlowMessage("Serviço concluído. Falta só a cobrança.");
               } catch (e) {
                 setError((e as Error).message);
                 setFlowMessage(null);
               }
             }}>{serviceOrderMutation.isPending || serviceOrderUpdateMutation.isPending ? "Concluindo..." : progress.serviceOrder ? "Concluído" : STEP_META[2].cta}</Button>
           </AppSectionCard>
+          </StepCard>
           </div>
 
           <div ref={node => { stepRefs.current.charge = node; }}>
-          <AppSectionCard className="p-6">
+          <StepCard number={4} title="Gerar cobrança" done={progress.charge} enabled={canRun.charge} waiting="Conclua o serviço na etapa 3." compact={premiumSkin}>
+          <AppSectionCard className="p-4 sm:p-6">
             <h2 className="text-lg font-semibold">4. Gerar cobrança</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Mostre dinheiro em potencial pronto para entrar no caixa.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">A cobrança fica registrada no Financeiro. Se o WhatsApp da empresa estiver ativo, o cliente pode receber o aviso.</p>
             <AppInput className="mt-4 w-full" aria-label="Valor da cobrança" inputMode="decimal" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} placeholder="Valor da cobrança" />
             {!canRun.charge ? <p className="mt-3 text-sm text-[var(--text-muted)]">Conclua o serviço na etapa 3 para liberar a cobrança.</p> : null}
             <Button className="mt-4" disabled={!canRun.charge || progress.charge || chargeMutation.isPending} onClick={async () => {
               track("cta_click", { screen: "onboarding", ctaId: "step_generate_charge" });
               setError(null);
-              setFlowMessage("Gerando cobrança e conectando operação ao caixa...");
+              setFlowMessage("Gerando a cobrança...");
               try {
                 if (!activeCustomerId) throw new Error("Crie um cliente primeiro.");
                 const amountCents = parseMoneyInputToCents(chargeAmount);
@@ -632,12 +658,12 @@ function OnboardingJourney() {
                 const orders = normalizeArrayPayload<any>(serviceOrdersQuery.data);
                 const serviceOrderId = journeyIds.serviceOrderId ?? (Array.isArray(orders) ? orders.find((order: any) => order.customerId === activeCustomerId && order.status === "DONE")?.id : null);
                 if (!serviceOrderId) throw new Error("Conclua a O.S. deste cliente antes de gerar a cobrança.");
-                const result = await chargeMutation.mutateAsync({ customerId: String(activeCustomerId), serviceOrderId, amountCents, dueDate: new Date(), notes: "Cobrança demo pronta para receber" });
+                const result = await chargeMutation.mutateAsync({ customerId: String(activeCustomerId), serviceOrderId, amountCents, dueDate: new Date(), notes: "Primeira cobrança" });
                 setJourneyIds((prev) => ({ ...prev, chargeId: extractEntityId(result, ["chargeId", "id"]) ?? prev.chargeId }));
                 await utils.finance.charges.list.invalidate();
                 await utils.onboarding.status.invalidate();
                 completeStep("charge");
-                setFlowMessage("Cobrança criada. Você já comprovou o primeiro valor gerado para o cliente.");
+                setFlowMessage("Cobrança criada. As quatro etapas estão prontas.");
                 setDegradedMessage("Se houver envio WhatsApp em fila, o status é processado em segundo plano sem bloquear o fluxo.");
               } catch (e) {
                 setError((e as Error).message);
@@ -645,14 +671,15 @@ function OnboardingJourney() {
               }
             }}>{chargeMutation.isPending ? "Gerando..." : progress.charge ? "Concluído" : STEP_META[3].cta}</Button>
           </AppSectionCard>
+          </StepCard>
           </div>
 
-          <AppSectionCard className="p-6">
+          <AppSectionCard className="p-4 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Primeiro valor entregue</h2>
+                <h2 className="text-lg font-semibold">Tudo pronto?</h2>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  Finalize e siga para o Dashboard Executivo com o fluxo operacional completo.
+                  Conclua as etapas para finalizar ou siga para o painel e volte a elas depois.
                 </p>
               </div>
 

@@ -1,4 +1,4 @@
-import { refundedAmount } from '../common/finance/refunded-amount'
+import { receiptsAuthority } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
@@ -184,7 +184,7 @@ export class CustomersService {
       serviceOrders,
       charges,
       timeline,
-      paymentsAggregate,
+      spending,
     ] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { orgId, customerId: id },
@@ -213,18 +213,8 @@ export class CustomersService {
         orderBy: { createdAt: 'desc' },
         take: 200,
       }),
-      this.prisma.payment.aggregate({
-        where: {
-          orgId,
-          charge: {
-            orgId,
-            customerId: id,
-          },
-        },
-        _sum: {
-          amountCents: true,
-        },
-      }),
+      // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
+      receiptsAuthority(this.prisma, orgId, { customerId: id }),
     ])
 
     return {
@@ -233,7 +223,14 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
-      totalSpentCents: (paymentsAggregate._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, charge: { orgId, customerId: id } }),
+      // §29: charges paid net of refunds plus POS purchases net of confirmed refunds. §30: from the financial authority.
+      totalSpentCents: spending.netCents,
+      spending: {
+        source: spending.source,
+        currency: spending.currency,
+        reconciled: spending.reconciled,
+        otherCurrencies: spending.otherCurrencies,
+      },
     }
   }
 
@@ -414,6 +411,8 @@ export class CustomersService {
       phone?: string
       email?: string | null
       notes?: string | null
+      cpfCnpj?: string | null
+      address?: string | null
       active?: boolean
       expectedUpdatedAt?: string
     }
@@ -478,6 +477,13 @@ export class CustomersService {
     } else if (typeof params.data.notes === 'string') {
       const v = params.data.notes.trim()
       data.notes = v ? v : null
+    }
+
+    if (params.data.cpfCnpj !== undefined) {
+      data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+    }
+    if (params.data.address !== undefined) {
+      data.address = normalizeAddress(params.data.address ?? undefined)
     }
 
     if (typeof params.data.active === 'boolean') {
@@ -561,7 +567,9 @@ export class CustomersService {
           notes: updated.notes,
           active: updated.active,
         },
-        patch: data,
+        // Documents and addresses are personal data: audit the field changes, not their values.
+        patch: Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'cpfCnpj' && key !== 'address')),
+        changedFields: Object.keys(data),
       },
     })
 

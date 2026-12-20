@@ -1,4 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common'
+import { classifyLedgerFailure, ledgerSignals } from '../finance/ledger-signals'
+import { COMMERCIAL_MODULE_DENIAL_CODE, sanitizeCommercialDenialDetails } from '../commercial/commercial-access-decision'
 
 /** Codes are part of the API contract: uppercase identifiers only, never free text. */
 export const SAFE_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/
@@ -27,6 +29,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     // Unexpected errors (Prisma, driver, programming errors) may carry table names, queries or
     // configuration: their text stays in the server log, never in the response.
+    // §30: failures raised by the receipts-ledger triggers are counted for the ledger monitor (no text leaves the server).
+    const ledgerFailure = classifyLedgerFailure(exception)
+    if (ledgerFailure) ledgerSignals.record(ledgerFailure, req?.user?.orgId ?? null)
     if (!isHttp) {
       const name = exception instanceof Error ? exception.name : typeof exception
       this.logger.error(
@@ -36,15 +41,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
     const message = isHttp ? this.extractMessage(payload, exception) : INTERNAL_ERROR_MESSAGE
 
+    const code = this.extractCode(payload) ?? DEFAULT_CODE_BY_STATUS[status] ?? null
+    // MOD-03b: only the commercial denial carries `details` (module ids and the fixed upgrade path), sanitized.
+    const details = code === COMMERCIAL_MODULE_DENIAL_CODE && payload && typeof payload === 'object'
+      ? sanitizeCommercialDenialDetails((payload as Record<string, unknown>).details)
+      : null
+
     // Headers already set by guards (e.g. Retry-After from the throttler) are kept as is.
     res.status(status).json({
       success: false,
       error: message,
       message,
-      code: this.extractCode(payload) ?? DEFAULT_CODE_BY_STATUS[status] ?? null,
+      code,
       data: null,
       path: req?.originalUrl ?? req?.url ?? null,
       requestId: req?.requestId ?? null,
+      ...(details ? { details } : {}),
     })
   }
 

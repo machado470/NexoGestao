@@ -40,3 +40,8 @@ pnpm-debug.log*
 
 # OS
 Thumbs.db
+
+# §15.9 — conjunto cego da Luma e relatórios nunca entram no repositório
+*.cego.json
+*cego*.relatorio-*.json
+luma-blind-*.json

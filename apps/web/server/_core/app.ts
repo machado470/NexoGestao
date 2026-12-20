@@ -7,10 +7,11 @@ import { createContext } from "./context";
 import { registerNotificationStreamRoute } from "./notificationStream";
 import { upstreamErrorDetails } from "./nexoClient";
 import { clientIpObservationMiddleware } from "./clientIp";
+import { securityHeaders } from "./httpHardening";
 import { internalAuthSigner, stripClientInternalHeaders } from "./internalAuth";
 
 /** Procedures whose responses (data or errors) must never be stored by any cache. */
-export const NO_STORE_PROCEDURES: ReadonlySet<string> = new Set(["system.clientIpDiagnostic"]);
+export const NO_STORE_PROCEDURES: ReadonlySet<string> = new Set(["system.clientIpDiagnostic", "serviceCatalog.photo"]);
 
 /**
  * Cache-Control for a tRPC response: "private, no-store" when the call (or any call of a batch)
@@ -37,6 +38,8 @@ export function retryAfterHeaderFor(errors: readonly unknown[]): Record<string, 
  */
 export function createBffApp(): Express {
   const app = express();
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
   // C7.2d: validate the signing configuration at boot (invalid values fail loudly, never silently).
   internalAuthSigner();
 
@@ -44,8 +47,9 @@ export function createBffApp(): Express {
   app.use(clientIpObservationMiddleware());
   // C7.2d: client-supplied x-nexo-* headers never enter the BFF (outgoing calls drop them too).
   app.use(stripClientInternalHeaders);
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // O maior corpo legítimo é a foto do catálogo: 5 MB, cerca de 6,7 MB em base64.
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ limit: "100kb", extended: true }));
 
   registerOAuthRoutes(app);
   registerConsentRoutes(app);

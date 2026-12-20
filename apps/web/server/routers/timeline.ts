@@ -18,6 +18,8 @@ const timelineMetadataSchema = z
     status: z.string().optional(),
     reasonCode: z.string().optional(),
     origin: z.string().optional(),
+    // §36 (G6): the API removed the amount (reader outside ADMIN/MANAGER).
+    financialDataRestricted: z.literal(true).optional(),
   })
   .strict();
 
@@ -69,6 +71,7 @@ export const timelineRouter = router({
           limit: z.number().int().min(1).max(200).optional(),
           action: timelineEventTypeSchema.optional(),
           cursor: z.string().min(1).optional(),
+          personId: z.string().uuid().optional(),
         })
         .strict()
         .optional()

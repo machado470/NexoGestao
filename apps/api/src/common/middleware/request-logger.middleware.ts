@@ -1,6 +1,7 @@
 import { Injectable, NestMiddleware } from '@nestjs/common'
 import { Request, Response, NextFunction } from 'express'
 import { MetricsService } from '../metrics/metrics.service'
+import { sanitizeUrl } from '../sentry/sentry-sanitize'
 import { trace } from '@opentelemetry/api'
 import { resolveRequestTracing } from '../context/request-tracing.util'
 
@@ -43,7 +44,8 @@ export class RequestLoggerMiddleware implements NestMiddleware {
         userId,
         orgId,
         traceId,
-        route: `${method} ${originalUrl}`,
+        // Busca por nome, telefone ou e-mail vem na query: o valor não vai para o log.
+        route: `${method} ${sanitizeUrl(originalUrl)}`,
         status: statusCode,
         latencyMs: duration,
         contentLength,

@@ -1,5 +1,25 @@
+import {CostHistoryController,CostHistoryService} from "./cost-history";
+import {ProductCatalogController,ProductCatalogService} from "./product-catalog";
+import {KitCostController,KitCostService} from "./kit-cost";
+import {KitCompositionController,KitCompositionService} from "./kit-revisions";
+import { TechnicalSheetController, TechnicalSheetService } from "./technical-sheet";
+import { PosController, PosService } from "./pos";
+import { PosReportsController, PosReportsService } from "./pos-reports";
+import { PosRefundsController, PosRefundsService } from "./pos-refunds";
+import {SalesOrderEditController,SalesOrderEditService} from "./order-edit";
+import {StockAgingController,StockAgingService} from "./stock-aging";
+import {PriceHistoryController,PriceHistoryService} from "./price-history";
+import {ProductBrandsController,ProductBrandsService,ProductCategoriesController,ProductCategoriesService} from "./product-categories";
+import {RestockController,RestockService} from "./restock";
+import {CommercialInsightsController,CommercialInsightsService} from "./commercial-insights";
+import {StockAdjustmentsController,StockAdjustmentsService} from "./stock-adjustments";
+import {SalesMonitorController,SalesMonitorService} from "./sales-monitor";
+import {PurchasesController,PurchasesService} from "./purchases";
+import {SalesOrdersController,SalesOrdersService} from "./sales-orders";
 import {QuoteOrderController,QuoteOrderService} from "./quote-order";
 import {QuotasModule} from "../quotas/quotas.module";
+import {FinanceModule} from "../finance/finance.module";
+import {ExpensesModule} from "../expenses/expenses.module";
 import {ServiceQuotesController,PublicQuoteApprovalController,ServiceQuotesService} from "./service-quotes";
 import {ServiceCatalogController,ServiceCatalogService} from "./service-catalog";
 import { Module } from "@nestjs/common";
@@ -7,8 +27,8 @@ import { PrismaModule } from "../prisma/prisma.module";
 import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
-  imports: [PrismaModule,QuotasModule],
-  controllers: [QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  imports: [PrismaModule,QuotasModule,FinanceModule,ExpensesModule],
+  controllers: [PosReportsController,PosRefundsController,PosController,TechnicalSheetController,KitCompositionController,SalesOrderEditController,StockAgingController,PriceHistoryController,KitCostController,ProductBrandsController,ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,CommercialInsightsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [PosReportsService,PosRefundsService,PosService,TechnicalSheetService,KitCompositionService,SalesOrderEditService,StockAgingService,PriceHistoryService,KitCostService,ProductBrandsService,ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,CommercialInsightsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

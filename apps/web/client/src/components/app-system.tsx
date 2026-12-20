@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import type { ComponentProps, ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,8 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  Inbox,
+  Loader2,
   Lock,
   MoreHorizontal,
   ShieldAlert,
@@ -198,26 +200,57 @@ export function AppEmptyState({
   action?: ReactNode;
 }) {
   return (
-    <section className="nexo-card-informative flex flex-col items-center justify-center gap-2.5 p-8 text-center">
-      <p className="text-base font-semibold leading-tight text-[var(--text-primary)]">
-        {title}
-      </p>
-      <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">
-        {description}
-      </p>
-      {action ? <div className="pt-1">{action}</div> : null}
+    <section className="nexo-card-informative flex min-w-0 items-start gap-3 p-4 sm:gap-4 sm:p-5">
+      <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+        <Inbox className="size-4 text-[var(--text-secondary)]" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div role="status">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">
+            {title}
+          </p>
+          <p className="mt-1 max-w-xl text-sm leading-5 text-[var(--text-secondary)]">
+            {description}
+          </p>
+        </div>
+        {action ? <div className="mt-3">{action}</div> : null}
+      </div>
     </section>
+  );
+}
+
+export function AppTableViewport({
+  children,
+  label,
+  className,
+}: {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      role={label ? "region" : undefined}
+      aria-label={label}
+      tabIndex={label ? 0 : undefined}
+      className={cn(
+        "nexo-table-viewport min-w-0 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]",
+        className
+      )}
+    >
+      {children}
+    </div>
   );
 }
 
 export function AppDataTable({ className, ...props }: ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]/85 bg-[var(--surface-primary)] shadow-[0_8px_20px_-18px_rgba(15,23,42,0.45)]">
+    <AppTableViewport>
       <table
-        className={cn("w-full min-w-full nexo-data-table text-sm", className)}
+        className={cn("nexo-data-table w-full min-w-full text-sm", className)}
         {...props}
       />
-    </div>
+    </AppTableViewport>
   );
 }
 export type AppStatusTone =
@@ -238,7 +271,13 @@ export function AppStatusBadge({
   className?: string;
 }) {
   return (
-    <span className={cn("nexo-badge", `nexo-badge-${tone}`, className)}>
+    <span
+      className={cn(
+        "nexo-badge min-w-0 max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]",
+        `nexo-badge-${tone}`,
+        className
+      )}
+    >
       {label}
     </span>
   );
@@ -373,7 +412,7 @@ export function AppRowActionsDropdown({
               className={cn(
                 "px-3 py-2.5",
                 item.tone === "primary"
-                  ? "font-semibold text-[var(--accent-primary)] focus:text-[var(--accent-primary)]"
+                  ? "font-semibold text-[var(--nx-brand-text,var(--accent-primary))] focus:text-[var(--nx-brand-text,var(--accent-primary))]"
                   : undefined
               )}
             >
@@ -443,11 +482,24 @@ export function AppField({
   htmlFor?: string;
   children: ReactNode;
 }) {
+  const hintId = hint && htmlFor ? `${htmlFor}-hint` : undefined;
+  const controls = hintId
+    ? Children.map(children, child => {
+        if (!isValidElement<Pick<ComponentProps<"input">, "id" | "aria-describedby">>(child) || child.props.id !== htmlFor) {
+          return child;
+        }
+        const description = child.props["aria-describedby"];
+        return cloneElement(child, {
+          "aria-describedby": description ? `${description} ${hintId}` : hintId,
+        });
+      })
+    : children;
+
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint ? <AppInlineHint>{hint}</AppInlineHint> : null}
+      {controls}
+      {hint ? <AppInlineHint id={hintId}>{hint}</AppInlineHint> : null}
     </div>
   );
 }
@@ -469,6 +521,7 @@ export function AppSelect({
   placeholder,
   options,
   ariaLabel,
+  "aria-describedby": describedBy,
 }: {
   id?: string;
   value?: string;
@@ -476,10 +529,11 @@ export function AppSelect({
   placeholder?: string;
   options: Array<{ label: string; value: string }>;
   ariaLabel?: string;
+  "aria-describedby"?: string;
 }) {
   return (
     <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger id={id} aria-label={ariaLabel}>
+      <SelectTrigger id={id} aria-label={ariaLabel} aria-describedby={describedBy}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -568,8 +622,9 @@ export function AppLoadingState({
   label?: string;
 }) {
   return (
-    <div className="nexo-card-informative p-4 text-sm text-[var(--text-muted)]">
-      {label}
+    <div role="status" className="nexo-card-informative flex min-w-0 items-center gap-3 p-4 text-sm text-[var(--text-secondary)]">
+      <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+      <span>{label}</span>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { sanitizeSentryEvent } from './sentry-sanitize'
 
 /**
  * SentryService — Wrapper para integração com Sentry.
@@ -35,14 +36,10 @@ export class SentryService implements OnModuleInit {
         integrations: [
           nodeProfilingIntegration(),
         ],
-        beforeSend(event) {
-          // Remover dados sensíveis antes de enviar
-          if (event.request?.headers) {
-            delete event.request.headers['authorization']
-            delete event.request.headers['cookie']
-          }
-          return event
-        },
+        // §37 (AUD-35): credentials, request bodies, personal data and amounts never leave for monitoring.
+        beforeSend: (event) => sanitizeSentryEvent(event as any),
+        beforeSendTransaction: (event) => sanitizeSentryEvent(event as any),
+        sendDefaultPii: false,
       })
 
       this.sentry = Sentry
@@ -73,7 +70,9 @@ export class SentryService implements OnModuleInit {
   setUserContext(userId: string, orgId: string, email?: string) {
     if (!this.initialized || !this.sentry) return
 
-    this.sentry.setUser({ id: userId, email, orgId })
+    // §37 (AUD-35): identified by id and organization; the e-mail stays in Nexo (kept in the signature for callers).
+    void email
+    this.sentry.setUser({ id: userId, orgId })
     this.sentry.setTag('orgId', orgId)
   }
 

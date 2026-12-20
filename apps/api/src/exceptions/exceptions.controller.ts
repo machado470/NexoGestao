@@ -1,10 +1,16 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
 import { Org } from '../auth/decorators/org.decorator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RolesGuard } from '../auth/guards/roles.guard'
+import { Roles } from '../auth/decorators/roles.decorator'
 import { ExceptionsService } from './exceptions.service'
 
+// §38: creating an availability exception (vacation/leave/pause) pauses people governance, so it follows the canonical
+// route `POST /people/:personId/availability-exceptions` (ADMIN). Before, any authenticated role — VIEWER (read-only,
+// 2026-11-08 role separation) and CONTRACTOR included — could create one, even for themselves. The read keeps its access
+// (P4, owner decision).
 @Controller('exceptions')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class ExceptionsController {
   constructor(private readonly service: ExceptionsService) {}
 
@@ -14,6 +20,7 @@ export class ExceptionsController {
   }
 
   @Post()
+  @Roles('ADMIN')
   create(
     @Org() orgId: string,
     @Body()

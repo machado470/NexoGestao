@@ -1,4 +1,5 @@
 import { PaymentRefundsService } from '../finance/payment-refunds.service'
+import { PaymentDisputesService } from '../finance/payment-disputes.service'
 import {
   Injectable,
   Optional,
@@ -35,6 +36,7 @@ export class PaymentsService {
     private prisma: PrismaService,
     private finance: FinanceService,
     @Optional() private readonly refunds?: PaymentRefundsService,
+    @Optional() private readonly disputes?: PaymentDisputesService,
   ) {
     this.stripeDisabled = isStripeDisabled(this.configService)
     const secretKey =
@@ -191,6 +193,11 @@ export class PaymentsService {
       await this.reconcileRefund((event.data.object as Stripe.Refund).id, event.id)
       return { received: true }
     }
+    // §36 (G1): disputes (chargebacks) are recorded and alerted, with no accounting effect (ADR 0007).
+    if (['charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed', 'charge.dispute.funds_withdrawn', 'charge.dispute.funds_reinstated'].includes(event.type)) {
+      await this.reconcileDispute((event.data.object as Stripe.Dispute).id, event.id)
+      return { received: true }
+    }
     if (event.type === 'charge.refunded') {
       const charge = event.data.object as Stripe.Charge
       // A charge's embedded refunds list may be truncated; iterate the provider.
@@ -265,6 +272,20 @@ export class PaymentsService {
     }
     await this.refunds.record({ orgId, chargeId, paymentIntentId: intentId, providerRefundId: refund.id, providerEventId,
       amountCents: refund.amount, currency: refund.currency, refundedAt: new Date(refund.created * 1000) })
+  }
+
+  /** Reads the dispute and its PaymentIntent from the provider (current state, not the possibly stale event body). */
+  private async reconcileDispute(disputeId: string, providerEventId: string) {
+    if (!this.disputes) throw new ServiceUnavailableException('Registro de contestações indisponível')
+    const dispute = await this.stripe!.disputes.retrieve(disputeId, {}, { timeout: 5000, maxNetworkRetries: 0 })
+    const intentId = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id
+    if (!intentId) throw new BadRequestException('Contestação sem PaymentIntent; conciliação necessária')
+    const intent = await this.stripe!.paymentIntents.retrieve(intentId, {}, { timeout: 5000, maxNetworkRetries: 0 })
+    const { orgId, chargeId } = intent.metadata
+    if (!orgId || !chargeId) return // A payment outside this product's tenant mapping.
+    await this.disputes.record({ orgId, chargeId, paymentIntentId: intentId, providerDisputeId: dispute.id, providerEventId,
+      status: dispute.status, reason: dispute.reason ?? null, amountCents: dispute.amount, currency: dispute.currency,
+      openedAt: new Date(dispute.created * 1000) })
   }
 
   /**

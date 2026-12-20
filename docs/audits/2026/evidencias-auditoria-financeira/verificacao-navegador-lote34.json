@@ -1,0 +1,65 @@
+{
+  "report": [
+    {
+      "theme": "light",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    }
+  ],
+  "resultSection": "Resultado do mês\n\nResultado depois de taxas\n\nR$ 74,02\n\nResultado antes de taxas\n\nR$ 85,50\n\nRecebido\nR$ 236,70\nReembolsos/estornos\n− R$ 151,20\nDespesas\n− R$ 0,00\nResultado antes de taxas\nR$ 85,50\nTaxas das liquidações do mês\n− R$ 24,34\nTaxas de liquidações anuladas no mês\n+ R$ 12,86\nTaxas líquidas do mês\n− R$ 11,48\nResultado depois de taxas\nR$ 74,02\n\nTaxas pela data da liquidação; uma liquidação anulada depois entra como lançamento inverso no mês da anulação, sem alterar meses anteriores. Recebimentos ainda sem liquidação não têm taxa (veja \"Aguardando liquidação\").",
+  "staff": {
+    "moneyOnScreen": [],
+    "ledgerResultSectionShown": 0,
+    "note": "O navegador não vê as respostas da API (o BFF chama a API no servidor); a redação foi conferida direto na API com o token do STAFF (staffApi)."
+  },
+  "errors": [],
+  "database": "cópia descartável do banco de desenvolvimento (dados fictícios) com usuário STAFF fictício e liquidação anulada/refeita no mês",
+  "staffApi": {
+    "dashboardMetrics": {
+      "financialDataRestricted": true,
+      "totalRevenueInCents": null,
+      "weeklyRevenueInCents": null,
+      "pendingPaymentsInCents": null,
+      "paymentsReceivedCount": null,
+      "financialAuthority": "ausente"
+    },
+    "dashboardAlerts": {
+      "financialDataRestricted": true,
+      "overdueCharges": null,
+      "customersWithPending": null,
+      "operationalQueueFinancialItems": 0
+    },
+    "expensesMonthlyResult": 403,
+    "governanceSummary": 403
+  },
+  "adminApi": {
+    "expensesMonthlyResult": 200,
+    "governanceSummary": 200,
+    "dashboardMetricsHasAmounts": true
+  }
+}

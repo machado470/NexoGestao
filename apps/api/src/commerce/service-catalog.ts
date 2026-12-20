@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import {
   BadRequestException,
   Body,
   ConflictException,
   Controller,
   Get,
+  Header,
   Injectable,
   NotFoundException,
   Param,
@@ -32,6 +34,11 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 export class CatalogValuesDto {
+  @IsOptional()
+  @Transform(({ obj, key }) => obj[key])
+  @IsString()
+  @MaxLength(87384)
+  photoBase64?: string | null;
   @IsString() @Matches(/^[a-z0-9][a-z0-9._-]{0,39}$/i) code!: string;
   @IsString() @MinLength(2) @MaxLength(140) name!: string;
   @IsString() @MaxLength(2000) description!: string;
@@ -69,13 +76,28 @@ const core = (input: CatalogValuesDto) => ({
   currency: input.expectedCurrency,
   durationMinutes: input.durationMinutes ?? null,
 });
+function catalogPhoto(photoBase64: string | null) {
+  if (photoBase64 === null) return { photoBase64: null, photoHash: null };
+  const bytes = Buffer.from(photoBase64, "base64");
+  if (
+    bytes.length < 4 ||
+    bytes.length > 65536 ||
+    bytes.toString("base64") !== photoBase64 ||
+    bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 ||
+    bytes[bytes.length - 2] !== 255 || bytes[bytes.length - 1] !== 217
+  ) {
+    throw new BadRequestException("Envie uma foto JPEG otimizada de até 64 KB");
+  }
+  return { photoBase64, photoHash: createHash("sha256").update(bytes).digest("hex") };
+}
 const snapshot = (item: any) => ({
   ...core({ ...item, expectedCurrency: item.currency }),
   active: item.active,
+  photoHash: item.photoHash ?? null,
 });
 const publicItem = (item: any) => {
-  const { orgId, entryKey, ...value } = item;
-  return value;
+  const { orgId, entryKey, photoBase64, photoHash, ...value } = item;
+  return { ...value, hasPhoto: Boolean(photoHash) };
 };
 const same = (a: any, b: any) =>
   Object.keys(b).every((key) => a[key] === b[key]);
@@ -117,6 +139,20 @@ export class ServiceCatalogService {
     const [items, total] = await this.db.$transaction([
       this.db.catalogService.findMany({
         where,
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          priceCents: true,
+          currency: true,
+          durationMinutes: true,
+          active: true,
+          version: true,
+          createdAt: true,
+          updatedAt: true,
+          photoHash: true,
+        },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * 20,
         take: 20,
@@ -129,6 +165,14 @@ export class ServiceCatalogService {
       page,
       pages: Math.max(1, Math.ceil(total / 20)),
     };
+  }
+  async photo(orgId: string, id: string) {
+    const item = await this.db.catalogService.findFirst({
+      where: { id, orgId },
+      select: { photoBase64: true },
+    });
+    if (!item) throw new NotFoundException("Serviço não encontrado");
+    return item;
   }
   async history(orgId: string, id: string, page = 1) {
     if (!Number.isInteger(page) || page < 1 || page > 10000)
@@ -193,7 +237,8 @@ export class ServiceCatalogService {
   }
   async create(orgId: string, userId: string, input: CatalogCreateDto) {
     this.validate(input);
-    const data = { ...core(input), active: true };
+    const photo = catalogPhoto(input.photoBase64 ?? null);
+    const data = { ...core(input), active: true, photoHash: photo.photoHash };
     try {
       return await this.db.$transaction(async (tx) => {
         const actor = await this.actor(tx, orgId, userId);
@@ -210,7 +255,7 @@ export class ServiceCatalogService {
           if (
             !first ||
             first.actorUserId !== actor.id ||
-            !same(first.snapshot, data)
+            !same({ photoHash: null, ...(first.snapshot as object) }, data)
           )
             throw new ConflictException(
               "Tentativa já utilizada com outros dados",
@@ -224,7 +269,7 @@ export class ServiceCatalogService {
             "A moeda da empresa mudou. Atualize a página.",
           );
         const item = await tx.catalogService.create({
-          data: { orgId, entryKey: input.entryKey, ...data },
+          data: { orgId, entryKey: input.entryKey, ...data, photoBase64: photo.photoBase64 },
         });
         await this.record(tx, item, actor, "Cadastro inicial do serviço");
         return publicItem(item);
@@ -239,6 +284,7 @@ export class ServiceCatalogService {
   }
   async edit(orgId: string, id: string, userId: string, input: CatalogEditDto) {
     this.validate(input);
+    const photo = input.photoBase64 === undefined ? undefined : catalogPhoto(input.photoBase64);
     const reason = input.reason.trim();
     if (reason.length < 10)
       throw new BadRequestException("Informe o motivo da alteração");
@@ -250,7 +296,7 @@ export class ServiceCatalogService {
         >`SELECT id FROM "CatalogService" WHERE id=${id} AND "orgId"=${orgId} FOR UPDATE`;
         if (!rows.length) throw new NotFoundException("Serviço não encontrado");
         const item = await tx.catalogService.findUnique({ where: { id } }),
-          data = { ...core(input), active: input.active };
+          data = { ...core(input), active: input.active, ...(photo && { photoHash: photo.photoHash }) };
         if (
           item.version === input.expectedVersion + 1 &&
           same(snapshot(item), data)
@@ -277,7 +323,7 @@ export class ServiceCatalogService {
           );
         const updated = await tx.catalogService.update({
           where: { id },
-          data: { ...data, version: { increment: 1 } },
+          data: { ...data, ...(photo && { photoBase64: photo.photoBase64 }), version: { increment: 1 } },
         });
         await this.record(tx, updated, actor, reason);
         return publicItem(updated);
@@ -307,6 +353,14 @@ export class ServiceCatalogController {
     @Query("state") state?: string,
   ) {
     return this.service.list(org, page ? Number(page) : 1, q, state);
+  }
+  @Get(":id/photo")
+  @Header("Cache-Control", "private, no-store")
+  @Roles("ADMIN", "MANAGER", "STAFF", "VIEWER") photo(
+    @Org() org: string,
+    @Param("id") id: string,
+  ) {
+    return this.service.photo(org, id);
   }
   @Get(":id/history") @Roles("ADMIN", "MANAGER", "STAFF", "VIEWER") history(
     @Org() org: string,

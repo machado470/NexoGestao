@@ -1,0 +1,37 @@
+{
+  "report": [
+    {
+      "theme": "light",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "horizontalOverflowPx": 0
+    }
+  ],
+  "summaryCard": "PDV (caixa) · BRL\nVendas brutas\nR$ 236,70\nRecebido\nR$ 236,70\nReembolsos/estornos\n− R$ 151,20\nLíquido recebido\nR$ 85,50\nTaxas das liquidações do mês\n− R$ 0,57\nTaxas de liquidações anuladas no mês\n+ R$ 0,57\nTaxas líquidas do mês\nR$ 0,00\nLíquido após taxas\nR$ 85,50\nAguardando liquidação\n4 · R$ 75,60",
+  "errors": [],
+  "database": "cópia descartável de nexo_dev com a liquidação anulada (removida após o ensaio)"
+}

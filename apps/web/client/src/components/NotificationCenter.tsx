@@ -44,6 +44,7 @@ export function NotificationCenter({ inline = false, onAction }: { inline?: bool
             </div>
 
             <button
+              type="button"
               aria-label={`Dispensar aviso: ${notification.title}`}
               onClick={() => remove(notification.id)}
               className={inline ? "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded hover:bg-[var(--accent-soft)]" : "flex-shrink-0 rounded p-1 nexo-state-transition hover:bg-[var(--accent-soft)]"}

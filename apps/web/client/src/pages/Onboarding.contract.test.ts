@@ -16,7 +16,7 @@ describe("Onboarding special-flow contract", () => {
     expect(source).toContain("STEP_META");
     expect(source).toContain("Demo guiada");
     expect(source).toContain(
-      "Entregue o primeiro valor em 4 passos guiados"
+      "Conheça o NexoGestão em quatro etapas"
     );
     expect(source).toContain("trpc.onboarding.complete.useMutation");
     expect(source).not.toContain("<AppOperationalHeader");

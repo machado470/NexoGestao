@@ -94,3 +94,22 @@ export function presentTimelineEvent(event: TimelineEventWithActor) {
     metadata: safeMetadata(metadata),
   }
 }
+
+/** §36 (G6) — metadata keys that carry financial amounts. Same rule as the dashboard (§34): only finance readers see them. */
+const FINANCIAL_AMOUNT_KEYS = ['amountCents'] as const
+
+type PresentedTimelineEvent = ReturnType<typeof presentTimelineEvent>
+
+/**
+ * Removes financial amounts from presented timeline events for roles outside `FINANCE_READER_ROLES` (ADMIN/MANAGER).
+ * The event itself (type, title, entity, date) stays visible; `financialDataRestricted` marks what was redacted.
+ */
+export function redactTimelineFinance<T extends PresentedTimelineEvent>(events: T[], canReadFinance: boolean): T[] {
+  if (canReadFinance) return events
+  return events.map((event) => {
+    if (!FINANCIAL_AMOUNT_KEYS.some((key) => key in event.metadata)) return event
+    const metadata = { ...event.metadata }
+    for (const key of FINANCIAL_AMOUNT_KEYS) delete metadata[key]
+    return { ...event, metadata: { ...metadata, financialDataRestricted: true } }
+  })
+}
