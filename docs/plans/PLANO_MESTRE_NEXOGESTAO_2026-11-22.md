@@ -1,6 +1,6 @@
 # Nexo Gestão — acompanhamento das 18 ações de prontidão
 
-Revisão de 20/12/2026 sobre [`ebdbf4d`](https://github.com/machado470/NexoGestao/commit/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f), após a integração da [#1292](https://github.com/machado470/NexoGestao/pull/1292).
+Revisão de 20/12/2026 sobre [`0847f61`](https://github.com/machado470/NexoGestao/commit/0847f61c9b90546a587709061a5771ba12c5b10d), após a integração da [#1288](https://github.com/machado470/NexoGestao/pull/1288).
 
 O [Plano Mestre vigente](../product/PLANO_MESTRE_NEXO.md) orienta a execução. Este registro acompanha a [auditoria de 22/11](https://github.com/machado470/NexoGestao/blob/9bec6ce46f19704c10f5db2b2dc62eba0bf72f3d/docs/plans/PLANO_MESTRE_NEXOGESTAO_2026-11-22.md). Os identificadores, prioridades de avaliação e critérios de aceite originais foram preservados. As referências a seções numeradas na tabela remetem ao Plano Mestre.
 
@@ -10,7 +10,7 @@ O [Plano Mestre vigente](../product/PLANO_MESTRE_NEXO.md) orienta a execução. 
 
 A próxima rodada deve acompanhar uma operação fictícia do cadastro ao recebimento, comparar duas organizações e verificar revogação e falhas de rede. Em paralelo, o responsável pela continuidade deve registrar política de backup, restauração e metas de perda de dados e tempo de recuperação. Manter credenciais, bancos e ambientes compartilhados intactos.
 
-**Escopo da revisão.** Passaram 86 testes web em 12 suítes e 36 da API em quatro suítes. O conjunto cobre O.S., pagamentos, navegação financeira, fluxo de caixa, fotos, consentimento, sessão, Stripe desabilitado e despacho de WhatsApp. Os testes locais não incluíram provedores externos, aparelho físico ou recuperação de produção. As [evidências B2 da #1288](https://github.com/machado470/NexoGestao/pull/1288) e os [ensaios da Luma da #1428](https://github.com/machado470/NexoGestao/pull/1428) pertencem a propostas ainda abertas na data desta revisão.
+**Escopo da revisão.** Na revisão de `ebdbf4d` após a #1292, passaram 86 testes web em 12 suítes e 36 da API em quatro suítes. O conjunto cobre O.S., pagamentos, navegação financeira, fluxo de caixa, fotos, consentimento, sessão, Stripe desabilitado e despacho de WhatsApp. Os testes locais não incluíram provedores externos, aparelho físico ou recuperação de produção. A §11.11 já incorpora os registros históricos de recuperação do B2. Os [ensaios da Luma da #1428](https://github.com/machado470/NexoGestao/pull/1428) permanecem em revisão separada.
 
 ## 2. Legenda de status e prioridades
 
@@ -28,7 +28,7 @@ A próxima rodada deve acompanhar uma operação fictícia do cadastro ao recebi
 |---|---|---|---|---|---|
 | NEXO-001 | P0 | Pós-confirmação de O.S. | Corrigido no escopo da §11.10. A [tela de O.S.](../../apps/web/client/src/pages/ServiceOrdersPage.tsx) separa gravação confirmada de falha posterior de leitura em iniciar, concluir e gerar cobrança. | Preservar a regressão nas três ações. Simular falha de atualização e conferir uma só escrita. | Sucesso confirmado nunca é apresentado como falha de gravação; aviso de consulta independente; sem segunda mutação involuntária |
 | NEXO-002 | P0 | Jornada integrada atual | Parcial. A §11.8 registra a jornada financeira em QA. Testes de tela isolados passaram na base atual. | Percorrer a jornada completa com dois papéis e duas empresas. Registrar IDs sintéticos, moeda e resultado por transição. | Cliente → agenda → O.S. → execução → cobrança → pagamento → dashboard/Timeline/Auditoria consistentes; sem vazamento de tenant |
-| NEXO-003 | P0 | DR, backups externos e alertas | B2 aberto na §11.9. Há alertas de QA. A #1288 registra ensaios adicionais de restauração e rollback do web. | Verificar os registros de QA e definir responsável, backup externo, retenção, RPO e RTO. Separar ensaio em QA de comprovação de produção. | Evidência auditável de recuperação e alerta em ambiente autorizado; sem ação destrutiva em produção |
+| NEXO-003 | P0 | DR, backups externos e alertas | Parcial. As §§11.9 e 11.11 documentam alertas em QA, restauração lógica com tabelas operacionais vazias e ensaio distinto com dados fictícios. Os tempos medidos não estabelecem RPO ou RTO de produção. | Definir responsável, retenção, RPO e RTO. Comprovar agendamento de backups, cópia externa e recuperação de produção em procedimento autorizado. | Evidência auditável de recuperação e alerta em ambiente autorizado; sem ação destrutiva em produção |
 | NEXO-004 | P0 | Sessão e RBAC | Parcial. Passaram os testes de JWT, segurança HTTP e sessão do BFF. A §16.19 documenta a distinção entre indisponibilidade e 401. | Repetir revogação, troca de papel e inativação com sessão aberta no navegador e banco real descartável. Verificar leituras e escritas. | Sessão antiga não acessa dados nem executa mutações; respostas 401/403/404 coerentes |
 | NEXO-005 | P0 | Pagamento sob falhas | Parcial. Passaram 24 testes de fluxo manual e 10 do contrato da página. A §16.18 documenta o cálculo líquido. | Simular perda de resposta após confirmação no banco, repetir a chave e conferir pagamento parcial, estorno, saldo e trilha. | Uma tentativa incerta não duplica pagamento; parcelas novas legítimas são registradas |
 | NEXO-006 | P1 | Estoque concorrente | Parcial. §10.4 e [testes de comércio](../../apps/api/src/commerce/commerce.postgres.spec.ts) tratam concorrência. A reserva comercial e a saída manual têm fluxos distintos. | Disputar a última unidade entre venda, reserva e saída manual. Repetir o mesmo movimento e conferir saldo e histórico. | Saldo não fica negativo indevidamente; nenhum lançamento duplicado |
@@ -36,7 +36,7 @@ A próxima rodada deve acompanhar uma operação fictícia do cadastro ao recebi
 | NEXO-008 | P1 | Desktop | Validação visual pendente. A §16.7 define a referência de navegação. As dimensões de novembro são históricas. | Verificar expansão e recolhimento do menu em 1024, 1280, 1440 e 1920 px, com foco e rolagem. | Sem controles inacessíveis, truncamento não intencional ou overlay persistente; navegação previsível |
 | NEXO-009 | P1 | Acessibilidade/mobile real | Pendente em dispositivo físico. A §16.7 inclui teclado, área segura, contraste e janelas. Os cinco testes de foto da #1292 passaram em renderização estática. | Testar Safari no iPhone, VoiceOver, teclado, câmera, retomada após erro e navegação sem mouse. | Fluxos essenciais executáveis sem mouse; sem bloqueios por teclado/viewport |
 | NEXO-010 | P1 | Privacidade | Parcial. A rota de consentimento tem dois testes aprovados. O [procedimento de privacidade](../audits/2026/2026-11-12-privacy-exports-and-procedure.md) requer validação operacional. | Definir canal e responsável. Exercitar identidade, exportação, retenção, exclusão e encerramento com dados fictícios. | Solicitação fictícia exercitada do recebimento ao encerramento com protocolo e evidências |
-| NEXO-011 | P1 | Plataforma e deploy | Parcial. O [manual de produção](../operations/production-runbook.md) e os fluxos de entrega estão versionados. A #1288 descreve rollback do web em QA. | Confirmar destino, responsáveis, compatibilidade de migrações, contingência e smoke pós-retorno antes de promover. | Runbook reflete realidade; rollback compatível com esquema e backup aprovado |
+| NEXO-011 | P1 | Plataforma e deploy | Parcial. O [manual de produção](../operations/production-runbook.md) e os fluxos de entrega estão versionados. A §11.11 registra rollback e retorno à versão original do web em QA. Essa evidência não cobre reversão de migrações ou produção. | Confirmar destino, responsáveis, compatibilidade de migrações, contingência e smoke pós-retorno antes de promover. | Runbook reflete realidade; rollback compatível com esquema e backup aprovado |
 | NEXO-012 | P1 | Stripe/assinaturas | Parcial. A suíte stripe-disabled-production passou com a integração desativada. O ciclo externo não foi exercitado. | Em sandbox autorizado, testar contratação, webhook repetido, cancelamento e reconciliação de direitos. | Estado de assinatura e permissões sincronizados sem dupla cobrança |
 | NEXO-013 | P1 | WhatsApp externo | Parcial. §11.10 registra filtro com caixa vazia. Testes de despacho locais passaram sem envio externo. | Em ambiente autorizado, validar assinatura, entrega, falha ambígua, repetição e isolamento. Evitar reenvio após entrega incerta. | Entrega/erro auditáveis; bloqueios e quotas por tenant preservados |
 | NEXO-014 | P1 | Consistência de painéis | Parcial. §§11.8 e 16.18 registram verificações financeiras. Falta cruzar a mesma operação em todas as telas na base candidata. | Conciliar IDs, moeda, fuso, período, bruto, estornos e líquido no painel, Financeiro, Timeline e auditoria. | Todos os módulos apresentam os mesmos fatos persistidos |
@@ -112,24 +112,25 @@ Para cada ação, registrar a revisão, o ambiente, o teste, o resultado e a evi
 
 ## 9. Fontes auditáveis
 
-- Código das O.S.: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/apps/web/client/src/pages/ServiceOrdersPage.tsx
-- Código financeiro: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/apps/web/client/src/pages/FinancesPage.tsx
-- MainLayout desktop: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/apps/web/client/src/components/MainLayout.tsx
-- Testes pagamento: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/apps/web/client/src/lib/manual-payment-flow.test.ts
-- Testes sessão: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/apps/api/test/integration/tracks-roles-session-postgres.integration.spec.ts
-- Fluxo operacional real: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/2026-11-12-operational-revalidation.md
-- Capacidade (diagnóstico **anterior**): https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/2026-11-11-capacity-performance-audit.md
-- Capacidade (correções): https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/2026-11-11-capacity-corrections.md
-- Jornada mobile simulada: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/MOBILE_CUSTOMER_TO_PAYMENT_AUDIT.md
-- Pagamento parcial: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/FINANCE_PARTIAL_PAYMENT_AUDIT.md
-- Conversão orçamento/O.S.: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/QUOTE_ORDER_CONVERSION_AUDIT.md
-- Recuperação PostgreSQL/Redis: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/PHASE_2_3C_RECOVERY_PROOF.md
-- Runbook produção: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/operations/production-runbook.md
-- Deploy: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/operations/deployment.md
-- Privacidade: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/2026-11-12-privacy-exports-and-procedure.md
-- Arquitetura visual: https://github.com/machado470/NexoGestao/blob/ebdbf4dd9a144574b8dd9c5cdf048605bc20188f/docs/audits/2026/FRONTEND_INTERNO_FASE_1_AUDITORIA_2026-09-05.md
+- Código das O.S.: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/apps/web/client/src/pages/ServiceOrdersPage.tsx
+- Código financeiro: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/apps/web/client/src/pages/FinancesPage.tsx
+- MainLayout desktop: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/apps/web/client/src/components/MainLayout.tsx
+- Testes pagamento: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/apps/web/client/src/lib/manual-payment-flow.test.ts
+- Testes sessão: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/apps/api/test/integration/tracks-roles-session-postgres.integration.spec.ts
+- Fluxo operacional real: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/2026-11-12-operational-revalidation.md
+- Capacidade (diagnóstico **anterior**): https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/2026-11-11-capacity-performance-audit.md
+- Capacidade (correções): https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/2026-11-11-capacity-corrections.md
+- Jornada mobile simulada: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/MOBILE_CUSTOMER_TO_PAYMENT_AUDIT.md
+- Pagamento parcial: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/FINANCE_PARTIAL_PAYMENT_AUDIT.md
+- Conversão orçamento/O.S.: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/QUOTE_ORDER_CONVERSION_AUDIT.md
+- Recuperação PostgreSQL/Redis: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/PHASE_2_3C_RECOVERY_PROOF.md
+- Runbook produção: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/operations/production-runbook.md
+- Deploy: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/operations/deployment.md
+- Privacidade: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/2026-11-12-privacy-exports-and-procedure.md
+- Arquitetura visual: https://github.com/machado470/NexoGestao/blob/0847f61c9b90546a587709061a5771ba12c5b10d/docs/audits/2026/FRONTEND_INTERNO_FASE_1_AUDITORIA_2026-09-05.md
 
 ## 10. Histórico deste plano
 
 - 22/11/2026 — auditoria inicial por leitura do repositório.
 - 20/12/2026 — revisão das 18 ações contra a main, com testes focados. Alteração restrita a este documento.
+- 20/12/2026 — incorporação da §11.11 às ações NEXO-003 e NEXO-011 após a #1288. As pendências de produção permanecem abertas.
