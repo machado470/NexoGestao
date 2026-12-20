@@ -17,11 +17,11 @@ function makeRes() {
   } as any;
 }
 
-describe("BFF validated session", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
 
+describe("BFF validated session", () => {
   it("login/session bootstrap válido mantém usuário validado", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ user: { id: "u1", email: "admin@nexo.local", role: "ADMIN", organizationId: "org1" } }), { status: 200 }),
