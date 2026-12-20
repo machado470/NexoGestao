@@ -1,0 +1,80 @@
+{
+  "commit": "32604e25",
+  "probes": [
+    {
+      "label": "normal",
+      "attempts": 1,
+      "elapsedMs": 384,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 291
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 92
+      }
+    },
+    {
+      "label": "postgres_fora",
+      "attempts": 1,
+      "elapsedMs": 88,
+      "luma": {
+        "http": 200,
+        "status": "unavailable",
+        "ms": 57
+      },
+      "main": {
+        "http": 503,
+        "status": null,
+        "ms": 29
+      }
+    },
+    {
+      "label": "postgres_recuperado",
+      "attempts": 2,
+      "elapsedMs": 3277,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 146
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 20
+      }
+    },
+    {
+      "label": "api_fora",
+      "attempts": 1,
+      "elapsedMs": 67,
+      "luma": {
+        "http": 200,
+        "status": "unavailable",
+        "ms": 58
+      },
+      "main": {
+        "http": 503,
+        "status": null,
+        "ms": 7
+      }
+    },
+    {
+      "label": "api_recuperada",
+      "attempts": 2,
+      "elapsedMs": 3320,
+      "luma": {
+        "http": 200,
+        "status": "answered",
+        "ms": 174
+      },
+      "main": {
+        "http": 200,
+        "status": null,
+        "ms": 91
+      }
+    }
+  ]
+}

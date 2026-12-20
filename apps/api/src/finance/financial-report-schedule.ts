@@ -1,6 +1,7 @@
 import {
-  BadRequestException, Body, Controller, Get, Inject, Injectable, Logger, OnModuleInit, Post, Put, UnauthorizedException, UseGuards,
+  BadRequestException, Body, Controller, Get, Inject, Injectable, Logger, OnModuleInit, Optional, Post, Put, UnauthorizedException, UseGuards,
 } from '@nestjs/common'
+import { CommercialAsyncGate, admitOrProceed } from '../common/commercial/commercial-async-gate'
 import { Cron } from '@nestjs/schedule'
 import { Prisma, type OperationalOutboxEvent } from '@prisma/client'
 import { randomUUID } from 'crypto'
@@ -227,6 +228,8 @@ export class FinancialReportScheduleService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     private readonly handlers: OutboxHandlerRegistry,
     @Inject(FINANCIAL_REPORT_MAILER) private readonly mailer: FinancialReportMailer,
+    // Lote K (I-2): porta comercial da agenda. Opcional só para serviços criados com `new` em testes.
+    @Optional() private readonly commercialGate?: CommercialAsyncGate,
   ) {}
 
   onModuleInit() {
@@ -328,12 +331,20 @@ export class FinancialReportScheduleService implements OnModuleInit {
       where: { enabled: true, recipients: { some: {} } },
       select: { orgId: true, frequency: true, hourLocal: true, weekday: true, monthDay: true, activeSince: true, org: { select: { timezone: true } } },
     })
-    const result = { checked: schedules.length, enqueued: 0, notDue: 0 }
+    const result = { checked: schedules.length, enqueued: 0, notDue: 0, commercialSkipped: 0 }
     for (const s of schedules) {
       const tz = safeTimeZone(s.org.timezone)
       const slot = latestSlot(now, tz, { frequency: s.frequency as Frequency, hourLocal: s.hourLocal, weekday: s.weekday, monthDay: s.monthDay })
       if (!s.activeSince || slot.dueAt < s.activeSince) {
         result.notDue++
+        continue
+      }
+      // Lote K (I-2): ponto `financeiro.report_schedule` — só para agendas vencidas. Uma agenda criada antes
+      // de um downgrade não enfileira sem o Financeiro (`enforce`); nada é alterado nela, e o período volta
+      // a ser enfileirado quando o módulo voltar (chave idempotente por período). `off`: sem consulta.
+      const admission = await admitOrProceed(this.commercialGate, 'financeiro.report_schedule', s.orgId)
+      if (!admission.proceed) {
+        result.commercialSkipped++
         continue
       }
       const created = await this.prisma.operationalOutboxEvent.createMany({
@@ -414,6 +425,11 @@ export class FinancialReportScheduleService implements OnModuleInit {
     if (!schedule) return { status: 'NO_SCHEDULE' as const }
     const monitor = event.eventType === LEDGER_MONITOR_EVENT
     if (!monitor && !schedule.enabled) return { status: 'SCHEDULE_DISABLED' as const }
+    // Lote K (I-2): os alertas imediatos do monitor chegam aos destinatários da agenda sem passar por
+    // `enqueueDue`; o mesmo ponto vale para eles. Recusa não lança (não há o que tentar de novo).
+    if (monitor && !(await admitOrProceed(this.commercialGate, 'financeiro.report_schedule', orgId)).proceed) {
+      return { status: 'COMMERCIAL_SKIPPED' as const }
+    }
     const recipients = schedule.recipients.filter((r) => (monitor ? r.immediateAlerts && (r.inApp || r.email) : r.inApp || r.email))
     if (!recipients.length) return { status: 'NO_RECIPIENTS' as const }
     const timeZone = typeof p.timeZone === 'string' ? safeTimeZone(p.timeZone) : await this.timeZone(orgId)

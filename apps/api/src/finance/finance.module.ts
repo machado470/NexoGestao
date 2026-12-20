@@ -1,3 +1,4 @@
+import { CommercialModule } from '../commercial/commercial.module'
 import { Module } from '@nestjs/common'
 import { PrismaModule } from '../prisma/prisma.module'
 import { TimelineModule } from '../timeline/timeline.module'
@@ -13,6 +14,8 @@ import { FinanceProcessor } from '../queue/processors/finance.processor'
 import { AnalyticsModule } from '../analytics/analytics.module'
 import { OutboxModule } from '../outbox/outbox.module'
 
+import { TreasuryController } from './treasury.controller'
+import { TreasuryService } from './treasury.service'
 import { FinanceController } from './finance.controller'
 import { PaymentRefundsService } from './payment-refunds.service'
 import { PaymentDisputesService } from './payment-disputes.service'
@@ -27,9 +30,9 @@ import {
 } from './financial-report-schedule'
 
 @Module({
-  imports: [PrismaModule, TimelineModule, AuditModule, OperationalStateModule, NotificationsModule, WhatsAppModule, RiskModule, OnboardingModule, AutomationModule, QueueModule, AnalyticsModule, OutboxModule, FinancialAuthorityModule],
-  controllers: [FinancialReportScheduleController, FinancialLedgerMonitorController, FinancialReportsController, FinancialLedgerController, FinanceController],
-  providers: [PaymentRefundsService, PaymentDisputesService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerMonitorScheduler, FinancialReportScheduleService, FinancialReportScheduler,
+  imports: [PrismaModule, TimelineModule, AuditModule, OperationalStateModule, NotificationsModule, WhatsAppModule, RiskModule, OnboardingModule, AutomationModule, QueueModule, AnalyticsModule, OutboxModule, FinancialAuthorityModule, CommercialModule],
+  controllers: [TreasuryController, FinancialReportScheduleController, FinancialLedgerMonitorController, FinancialReportsController, FinancialLedgerController, FinanceController],
+  providers: [TreasuryService, PaymentRefundsService, PaymentDisputesService, FinanceService, FinanceProcessor, ManualPaymentsService, FinancialLedgerMonitorScheduler, FinancialReportScheduleService, FinancialReportScheduler,
     // §32: e-mail externo desligado neste lote — o único adaptador não envia nada nem lê endereços.
     { provide: FINANCIAL_REPORT_MAILER, useClass: DisabledFinancialReportMailer }],
   exports: [PaymentRefundsService, PaymentDisputesService, FinanceService, ManualPaymentsService],

@@ -1,0 +1,26 @@
+# Luma Engenharia (L2) — fundação: base de conhecimento técnico gerada do repositório (Plano Mestre §15.9).
+# Só lê o repositório (sem segredos, sem rede além do checkout). Não bloqueia merge: avisa quando a
+# base está velha (código, rotas, banco, docs mudaram) para ser regenerada no mesmo PR.
+name: engineering-kb
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  kb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Garantias da base (formato, só nomes de variáveis, sem credenciais)
+        run: node --test tools/engineering-kb/build.test.mjs
+      - name: Base atualizada?
+        run: |
+          if ! node tools/engineering-kb/build.mjs --check; then
+            echo "::warning title=engineering-kb::docs/engineering-kb/kb.json desatualizado — rode node tools/engineering-kb/build.mjs e commite."
+          fi

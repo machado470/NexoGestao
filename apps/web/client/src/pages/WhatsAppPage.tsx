@@ -26,6 +26,7 @@ import {
   EllipsisVertical,
   FileText,
   Info,
+  MessageCircle,
   MessageCircleMore,
   Paperclip,
   Search,
@@ -35,8 +36,10 @@ import {
 } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
+import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { presentationStatusLabel } from "@/lib/presentation-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -832,7 +835,7 @@ function InboxQueueColumn({
         {isLoading ? (
           <AppPageLoadingState
             title="Carregando inbox"
-            description="Buscando a ordem oficial das conversas."
+            description="Buscando as conversas da empresa."
           />
         ) : rows.length === 0 ? (
           hasError ? (
@@ -1842,16 +1845,20 @@ export default function WhatsAppPage() {
     { page: 1, limit: 300 },
     { retry: false, enabled: true }
   );
+  // Lote F: agendamentos, OS e cobranças do cliente são da Gestão de serviços. Sem o módulo, a
+  // conversa continua e o contexto operacional fica vazio.
+  const servicesAvailable = useModuleAvailable("gestao_servicos");
   const appointmentsQuery = trpc.appointments.list.useQuery(undefined, {
     retry: false,
+    enabled: servicesAvailable,
   });
   const serviceOrdersQuery = trpc.serviceOrders.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const chargesQuery = trpc.finance.charges.list.useQuery(
     { page: 1, limit: 500 },
-    { retry: false }
+    { retry: false, enabled: servicesAvailable }
   );
   const customers = useMemo(
     () => normalizeCustomersPayload(customersQuery.data),
@@ -2411,7 +2418,7 @@ export default function WhatsAppPage() {
       item => item.action === "MARK_RESOLVED" && !item.disabled
     );
     if (!selectedConversationRecordId || !action?.logicalKey) {
-      toast.message("A resolução não está disponível no contrato oficial.");
+      toast.message("Ainda não é possível marcar a conversa como resolvida por aqui.");
       return;
     }
     try {
@@ -2681,6 +2688,8 @@ export default function WhatsAppPage() {
       <AppPageShell className="min-w-0 gap-3 overflow-x-hidden">
         <AppOperationalHeader
           title="WhatsApp"
+          icon={<MessageCircle />}
+          description={isPremiumSkinEnabled() ? "Conversas com clientes e ações de cada atendimento. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
           density="compact"
           contextChips={
             <>

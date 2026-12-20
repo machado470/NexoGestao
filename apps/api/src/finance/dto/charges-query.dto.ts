@@ -57,4 +57,9 @@ export class ChargesQueryDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsUUID()
   serviceOrderId?: string
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsUUID()
+  customerId?: string
 }

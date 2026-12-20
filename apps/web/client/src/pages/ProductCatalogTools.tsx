@@ -9,7 +9,7 @@ import { FormModal } from "@/components/app-modal-system";
 import type { Product, ProductImportPreview } from "@shared/commerce";
 import { Editor, Field, amount, integer, muted, requiredCurrency, text, useCommerceForm } from "./CommercePages";
 import { gramsToKgInput, mmToCmInput, parseDimensions, parseKgToGrams } from "./productPhysical";
-import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
+import { AdvancedProductFields, ContentSection, ProductImageField, productImagePayload, TechnicalSheetSection, contentPayload, sheetPayload, sheetToRows } from "./ProductContentFields";
 import { InheritedSheetPanel } from "./InheritedSheetPanel";
 
 const TEMPLATE =
@@ -223,7 +223,7 @@ const NO_CATEGORY = "none";
 const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 
 /** ECOM-01 — edita dados de cadastro (nunca SKU, tipo ou saldos); a versão aberta protege contra edição simultânea. */
-export function EditProductButton({ product, onSaved }: { product: Product; onSaved: () => void }) {
+export function EditProductButton({ product, onSaved }: { product: Product & { imagePreviewUrl?: string }; onSaved: () => void }) {
   const update = trpc.commerce.updateProduct.useMutation();
   const parent = product.kind === "PARENT";
   const kit = product.kind === "KIT";
@@ -247,12 +247,13 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
   const form = useCommerceForm(
     {
       name: "", barcode: "", min: "0", cost: "0,00", sale: "0,00", active: "true", version: "0", location: "",
-      shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "", sheet: "[]",
+      imageUrl: "", shortDescription: "", description: "", additionalInfo: "", seoTitle: "", seoDescription: "", sheet: "[]",
       category: NO_CATEGORY, brand: NO_CATEGORY, weight: "", length: "", width: "", height: "",
     },
     v => ({
       id: product.id,
       expectedVersion: Number(v.version),
+      ...productImagePayload(v.imageUrl),
       name: text(v.name, 2, "Nome"),
       ...(parent || kit ? {} : { barcode: v.barcode.trim(), costCents: amount(v.cost, true), binLocation: v.location.trim() }),
       ...(parent || kit || raw ? {} : { minQuantity: integer(v.min) }),
@@ -284,6 +285,7 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             location: product.binLocation ?? "",
             category: product.categoryId ?? NO_CATEGORY,
             brand: product.brandId ?? NO_CATEGORY,
+            imageUrl: product.imageUrl ?? "",
             shortDescription: product.shortDescription ?? "",
             description: product.description ?? "",
             additionalInfo: product.additionalInfo ?? "",
@@ -305,18 +307,6 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           Produtos inativos ficam fora de novas vendas, compras e reservas, mas continuam no histórico.
         </p>
         <Field label="Nome" required value={form.values.name} onChange={e => form.edit("name", e.target.value)} />
-        {!parent && !kit ? (
-          <>
-            <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
-            <Field
-              label="Endereço físico (ex.: A-03-02)"
-              maxLength={32}
-              autoCapitalize="characters"
-              value={form.values.location}
-              onChange={e => form.edit("location", e.target.value)}
-            />
-          </>
-        ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {!parent && !kit && !raw ? (
             <Field label="Estoque mínimo" inputMode="numeric" value={form.values.min} onChange={e => form.edit("min", e.target.value)} />
@@ -344,37 +334,6 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
           Marca
           <AppSelect ariaLabel="Marca do produto" value={form.values.brand} onValueChange={v => form.edit("brand", v)} options={brandOptions} />
         </label>
-        <ContentSection
-          values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
-          onChange={(key, value) => form.edit(key, value)}
-        />
-        {product.kind === "VARIANT" ? (
-          <InheritedSheetPanel productId={product.id} ownJson={form.values.sheet} onOwnChange={json => form.edit("sheet", json)} />
-        ) : null}
-        <TechnicalSheetSection
-          json={form.values.sheet}
-          onChange={json => form.edit("sheet", json)}
-          variationNote={product.kind === "VARIANT" ? "Aqui ficam só os itens próprios desta variação (sobrescritas e itens extras); os herdados do pai aparecem na ficha efetiva acima. Os atributos desta variação (ex.: cor, tamanho) já são exibidos à parte e não podem ser repetidos aqui." : undefined}
-        />
-        {shippable ? (
-          <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-          <summary className="cursor-pointer text-sm font-medium">Embalagem para envio</summary>
-          <fieldset className="mt-3 grid min-w-0 gap-3">
-            <legend className="sr-only">Embalagem para envio</legend>
-            <p className={muted}>
-              Peso bruto e medidas da embalagem pronta, usados na estimativa de pacote da separação.
-              {kit ? " Em branco, o kit usa os dados dos componentes." : ""}
-            </p>
-            <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={form.values.weight} onChange={e => form.edit("weight", e.target.value)} />
-            <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-              <Field label="Comprimento (cm)" inputMode="decimal" value={form.values.length} onChange={e => form.edit("length", e.target.value)} />
-              <Field label="Largura (cm)" inputMode="decimal" value={form.values.width} onChange={e => form.edit("width", e.target.value)} />
-              <Field label="Altura (cm)" inputMode="decimal" value={form.values.height} onChange={e => form.edit("height", e.target.value)} />
-            </div>
-          </fieldset>
-          </details>
-        ) : null}
-        {!parent && !raw ? <PriceHistoryPanel product={product} /> : null}
         <label className="grid gap-2 text-sm font-medium">
           Situação
           <AppSelect
@@ -387,6 +346,52 @@ export function EditProductButton({ product, onSaved }: { product: Product; onSa
             ]}
           />
         </label>
+        <AdvancedProductFields>
+          {!parent && !kit ? (
+            <>
+              <Field label="Código de barras" maxLength={64} value={form.values.barcode} onChange={e => form.edit("barcode", e.target.value)} />
+              <Field
+                label="Endereço físico (ex.: A-03-02)"
+                maxLength={32}
+                autoCapitalize="characters"
+                value={form.values.location}
+                onChange={e => form.edit("location", e.target.value)}
+              />
+            </>
+          ) : null}
+          <ProductImageField value={form.values.imageUrl} savedPreview={form.values.imageUrl === product.imageUrl ? product.imagePreviewUrl : undefined} onChange={value => form.edit("imageUrl", value)} />
+          <ContentSection
+            values={{ shortDescription: form.values.shortDescription, description: form.values.description, additionalInfo: form.values.additionalInfo, seoTitle: form.values.seoTitle, seoDescription: form.values.seoDescription }}
+            onChange={(key, value) => form.edit(key, value)}
+          />
+          {product.kind === "VARIANT" ? (
+            <InheritedSheetPanel productId={product.id} ownJson={form.values.sheet} onOwnChange={json => form.edit("sheet", json)} />
+          ) : null}
+          <TechnicalSheetSection
+            json={form.values.sheet}
+            onChange={json => form.edit("sheet", json)}
+            variationNote={product.kind === "VARIANT" ? "Aqui ficam só os itens próprios desta variação (sobrescritas e itens extras); os herdados do pai aparecem na ficha efetiva acima. Os atributos desta variação (ex.: cor, tamanho) já são exibidos à parte e não podem ser repetidos aqui." : undefined}
+          />
+          {shippable ? (
+            <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
+            <summary className="cursor-pointer text-sm font-medium">Embalagem para envio</summary>
+            <fieldset className="mt-3 grid min-w-0 gap-3">
+              <legend className="sr-only">Embalagem para envio</legend>
+              <p className={muted}>
+                Peso bruto e medidas da embalagem pronta, usados na estimativa de pacote da separação.
+                {kit ? " Em branco, o kit usa os dados dos componentes." : ""}
+              </p>
+              <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={form.values.weight} onChange={e => form.edit("weight", e.target.value)} />
+              <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+                <Field label="Comprimento (cm)" inputMode="decimal" value={form.values.length} onChange={e => form.edit("length", e.target.value)} />
+                <Field label="Largura (cm)" inputMode="decimal" value={form.values.width} onChange={e => form.edit("width", e.target.value)} />
+                <Field label="Altura (cm)" inputMode="decimal" value={form.values.height} onChange={e => form.edit("height", e.target.value)} />
+              </div>
+            </fieldset>
+            </details>
+          ) : null}
+          {!parent && !raw ? <PriceHistoryPanel product={product} /> : null}
+        </AdvancedProductFields>
       </Editor>
     </>
   );

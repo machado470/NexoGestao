@@ -214,4 +214,20 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     const metrics = await (dashboard as any).fetchMetrics(org)
     expect(metrics.paidRevenueInCents).toBe(15000 + 999 + 700 + 1234 + 998 - 998 + 333)
   })
+
+  it('Luma separa saldo parcial, vencimento, empresa e moeda', async () => {
+    const before = await finance.openBalances(foreign)
+    const charge = { orgId: foreign, customerId: s.foreignCustomer.id, amountCents: 10000, dueDate: new Date(0) }
+    const partial = await db.charge.create({ data: charge })
+    await db.payment.create({ data: { orgId: foreign, chargeId: partial.id, amountCents: 4000, method: 'PIX' } })
+    await db.charge.createMany({ data: [
+      { ...charge, currency: 'USD' },
+      { ...charge, dueDate: new Date(Date.now() + 86400000) },
+      { ...charge, orgId: org, customerId: s.customer.id },
+    ] })
+    expect(await finance.openBalances(foreign)).toEqual({
+      currency: 'BRL', mixed: true, pending: before.pending + 16000,
+      overdueCharges: { count: before.overdueCharges.count + 1, totalAmountCents: before.overdueCharges.totalAmountCents + 6000 },
+    })
+  })
 })

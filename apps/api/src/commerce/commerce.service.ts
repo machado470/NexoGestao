@@ -191,6 +191,7 @@ export class CommerceService {
       ...physical,
       // ECOM-02: plain-text content and technical sheet.
       ...Object.fromEntries(CONTENT_FIELDS.map((f) => [f, contentValue(f, input[f]) ?? null])),
+      imageUrl: input.imageUrl ?? null,
       technicalSheet: normalizeSheet(input.technicalSheet) ?? null,
     };
     if (data.name.length < 2)
@@ -237,7 +238,7 @@ export class CommerceService {
       throw new BadRequestException("Use apenas SKUs de produtos simples ativos desta empresa.");
     }
     const components = products.map(product => ({ componentId: product.id, quantity: quantities.get(product.sku)! }));
-    const values = { orgId, sku, name, currency, saleCents: input.saleCents, kind: "KIT" as const };
+    const values = { orgId, sku, name, currency, saleCents: input.saleCents, imageUrl: input.imageUrl ?? null, kind: "KIT" as const };
     try {
       const kit = await this.db.$transaction(async tx => {
         const item = await tx.inventoryProduct.create({ data: values });

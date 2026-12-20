@@ -1,3 +1,4 @@
+import { catalogPhotoReference } from "@shared/commerce";
 import {
   useEffect,
   useRef,
@@ -5,15 +6,28 @@ import {
   type ReactNode,
   type FormEvent,
 } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   Plus,
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
   Columns3,
+  LayoutGrid,
+  Rows3,
+  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert,
 } from "lucide-react";
+import { DetailModal, MetricCard, ModuleBanner } from "@/components/nexo-ui";
+import { ResponsiveDetails } from "@/components/ResponsiveDetails";
+import { ProductShowcaseCard } from "@/components/inventory/ProductShowcaseCard";
+import { OrderPicker } from "@/components/inventory/OrderPicker";
+import { StockRadar } from "@/components/inventory/StockRadar";
+import { radarTotals, stockPreview, type RadarKey } from "@/lib/stock-radar";
+import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
+import { FinanceComparison } from "./FinanceComparison";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import {
   formatRecordedMoney,
@@ -21,8 +35,12 @@ import {
 } from "@/lib/organization-locale";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
-import { parseLocalDateTimeInput } from "@/lib/local-date-time";
+import { organizationToday, parseLocalDateTimeInput } from "@/lib/local-date-time";
+import { healthSignals, type HealthSignal } from "@/lib/health-diagnosis";
+import { monthLabel, shiftMonth } from "@/lib/month-nav";
+import { MonthNavigator } from "@/components/MonthNavigator";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +64,8 @@ import {
   AppPageLoadingState,
   AppPageErrorState,
 } from "@/components/internal-page-system";
+import { SalesJourney } from "@/components/sales/SalesJourney";
+import { salesJourney } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
@@ -53,7 +73,7 @@ import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategor
 import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { KitCompositionButton } from "./KitCompositionEditor";
 import { AbcCategoryTree } from "./AbcCategoryTree";
-import { ContentSection, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
+import { AdvancedProductFields, ContentSection, ProductImageField, productImagePayload, TechnicalSheetSection, contentPayload, sheetPayload } from "./ProductContentFields";
 import { formatDimensions, formatWeight, parseDimensions, parseKgToGrams } from "./productPhysical";
 import {
   rawMaterialUnit,
@@ -107,25 +127,45 @@ export function amount(value: string, allowZero = false) {
   return n;
 }
 
+/** Mostra o módulo atual na faixa rolável, sem mover a página. */
+const keepInView = (element: HTMLAnchorElement | null) => {
+  const strip = element?.parentElement;
+  if (element && strip) strip.scrollLeft = element.offsetLeft - strip.offsetLeft - (strip.clientWidth - element.clientWidth) / 2;
+};
+
 export function Workspace({
   title,
   description,
   action,
   children,
+  inventoryPremium = false,
+  salesPremium = false,
+  financePremium = false,
+  hideCommerceNav = false,
+  station,
 }: {
   title: string;
   description: string;
   action?: ReactNode;
   children: ReactNode;
+  inventoryPremium?: boolean;
+  salesPremium?: boolean;
+  financePremium?: boolean;
+  hideCommerceNav?: boolean;
+  /** Ícone da estação de trabalho (Compras, Expedição, Fiscal): cabeçalho compacto e módulos em uma linha no celular. */
+  station?: ReactNode;
 }) {
   const [location] = useLocation();
+  const stationed = Boolean(station) && isPremiumSkinEnabled();
+  const hero = inventoryPremium || salesPremium || financePremium || stationed;
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4">
-      <AppPageHeader title={title} description={description} actions={action} />
-      <nav
-        aria-label="Estoque, pedidos, separação, compras, indicadores, fiscal e saúde financeira"
-        className="flex flex-wrap gap-2"
+    <AppPageShell data-catalog={inventoryPremium ? "premium" : undefined} data-sales={salesPremium ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page commerce-workspace min-w-0 gap-4", hero && "nexo-dash")}>
+      {hero ? <ModuleBanner title={title} description={description} icon={stationed ? station : financePremium ? <ArrowUpFromLine /> : salesPremium ? <ShoppingCart /> : <Package />} action={action} /> : <AppPageHeader title={title} description={description} actions={action} />}
+      {hideCommerceNav && location === "/financial-health" && <FinanceAreaNavigation current="/financial-health" />}
+      {!hideCommerceNav && <nav
+        aria-label="Estoque, pedidos, separação, compras, indicadores e fiscal"
+        className={cn("flex gap-2", stationed ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap")}
       >
         {[
           ["/inventory", "Estoque"],
@@ -134,18 +174,18 @@ export function Workspace({
           ["/purchases", "Compras"],
           ["/commercial-insights", "Indicadores"],
           ["/fiscal", "Notas fiscais"],
-          ["/financial-health", "Saúde financeira"],
         ].map(([href, label]) => (
           <Link
             key={href}
             href={href}
             aria-current={location === href ? "page" : undefined}
-            className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border-subtle)] px-3 text-sm hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] aria-[current=page]:border-[var(--accent-primary)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--nx-brand-text,var(--accent-primary))]"
+            ref={stationed && location === href ? keepInView : undefined}
+            className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-[var(--border-subtle)] px-3 text-sm hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] aria-[current=page]:border-[var(--accent-primary)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--nx-brand-text,var(--accent-primary))]"
           >
             {label}
           </Link>
         ))}
-      </nav>
+      </nav>}
       {children}
     </AppPageShell>
   );
@@ -325,6 +365,7 @@ const catalogColumns = [
 ] as const;
 
 type CatalogColumn = (typeof catalogColumns)[number][0];
+const catalogLayoutStorageKey = "nexo.inventory.layout.v1";
 const catalogColumnsStorageKey = "nexo.inventory.hidden-columns.v1";
 
 function readHiddenCatalogColumns(): CatalogColumn[] {
@@ -339,6 +380,19 @@ function readHiddenCatalogColumns(): CatalogColumn[] {
 }
 
 export function InventoryPage() {
+  const premiumSkin = isPremiumSkinEnabled();
+  const [inventoryView, setInventoryView] = useState<"radar" | "products" | "movements">("products");
+  const [radarView, setRadarView] = useState<RadarKey>("restock");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("inventory-products-tab")?.focus({ preventScroll: true });
+  };
   const [hiddenColumns, setHiddenColumns] = useState(readHiddenCatalogColumns);
   const showsColumn = (column: CatalogColumn) => !hiddenColumns.includes(column);
 
@@ -349,12 +403,24 @@ export function InventoryPage() {
       // The current selection still works when storage is unavailable.
     }
   }, [hiddenColumns]);
+  const [catalogLayout, setCatalogLayout] = useState<"gallery" | "list">(() => {
+    try { return window.localStorage.getItem(catalogLayoutStorageKey) === "list" ? "list" : "gallery"; } catch { return "gallery"; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem(catalogLayoutStorageKey, catalogLayout); } catch { /* a escolha vale só nesta visita */ }
+  }, [catalogLayout]);
+  const gallery = premiumSkin && catalogLayout === "gallery";
   const { currency, timezone } = useOrganizationLocale();
+  // A busca universal abre o estoque já filtrado (?q=).
+  const routeTerm = new URLSearchParams(useSearch()).get("q")?.trim().slice(0, 120) ?? "";
   const [page, setPage] = useState(1),
-    [search, setSearch] = useState(""),
-    [query, setQuery] = useState(""),
+    [search, setSearch] = useState(routeTerm),
+    [query, setQuery] = useState(routeTerm),
     [categoryFilter, setCategoryFilter] = useState("all"),
     [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (routeTerm) { setSearch(routeTerm); setPage(1); }
+  }, [routeTerm]);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
@@ -381,6 +447,7 @@ export function InventoryPage() {
     setNotice("Registro confirmado.");
     void products.refetch();
     void movements.refetch();
+    if (premiumSkin) void radar.refetch();
   };
   const productDefaults = {
     kind: "SIMPLE",
@@ -401,6 +468,7 @@ export function InventoryPage() {
     width: "",
     height: "",
     // ECOM-02: optional content and technical sheet.
+    imageUrl: "",
     shortDescription: "",
     description: "",
     additionalInfo: "",
@@ -412,12 +480,15 @@ export function InventoryPage() {
   const productForm = useCommerceForm(
     productDefaults,
     v => {
+      const image = productImagePayload(v.imageUrl);
       if (v.kind === "KIT") {
         const rows: { sku: string; quantity: string }[] = JSON.parse(v.components);
         return {
           expectedCurrency: requiredCurrency(currency),
           sku: v.sku.trim().toUpperCase(),
           name: text(v.name, 2, "Nome do kit"),
+          kind: undefined,
+          ...image,
           saleCents: amount(v.sale, true),
           components: rows.map(row => ({
             sku: text(row.sku, 1, "SKU do componente").toUpperCase(),
@@ -431,6 +502,7 @@ export function InventoryPage() {
         expectedCurrency: requiredCurrency(currency),
         sku: v.sku.trim().toUpperCase(),
         name: text(v.name, 2, "Nome do produto"),
+        ...image,
         parentSku: kind === "VARIANT" ? v.parentSku.trim().toUpperCase() : undefined,
         barcode: kind === "PARENT" ? undefined : v.barcode.trim() || undefined,
         variant: kind === "VARIANT" ? text(v.variant, 1, "Variação") : undefined,
@@ -462,18 +534,21 @@ export function InventoryPage() {
             })()),
       };
     },
-    payload => "components" in payload && payload.components ? createKit.mutateAsync(payload) : create.mutateAsync(payload),
+    payload => payload.kind === undefined ? createKit.mutateAsync(payload) : create.mutateAsync(payload),
     saved
   );
+  useCreateFromRoute("inventory:manage", open => { if (open) productForm.start(); });
   const moveForm = useCommerceForm(
     { product: "", direction: "IN", quantity: "1", reason: "", order: "" },
     v => {
       if (!v.product) throw new Error("Selecione o produto.");
-      const material = movementOptions.find(p => p.id === v.product)?.rawMaterialUnit;
+      const target = movementOptions.find(p => p.id === v.product);
+      const material = target?.rawMaterialUnit;
+      const count = material ? materialQuantity(v.quantity, 1) : integer(v.quantity, 1);
       return {
         productId: v.product,
         direction: v.direction as "IN" | "OUT",
-        quantity: material ? materialQuantity(v.quantity, 1) : integer(v.quantity, 1),
+        quantity: count,
         quantityScale: material ? "THOUSANDTHS" as const : undefined,
         reason: text(v.reason, 3, "Motivo"),
         serviceOrderId: v.order.trim() || undefined,
@@ -500,22 +575,117 @@ export function InventoryPage() {
     });
   };
   const movementOptions = [
-    ...(selectedProduct ? [selectedProduct] : []),
+    // O saldo mais recente da lista vale mais que o do momento em que a janela abriu.
+    ...(selectedProduct ? [products.data?.items.find(p => p.id === selectedProduct.id) ?? selectedProduct] : []),
     ...(products.data?.items ?? []).filter(p => p.kind !== "PARENT" && p.kind !== "KIT" && p.id !== selectedProduct?.id),
   ];
-  const movementUnit = movementOptions.find(p => p.id === moveForm.values.product)?.rawMaterialUnit;
+  const movementProduct = movementOptions.find(p => p.id === moveForm.values.product);
+  const movementUnit = movementProduct?.rawMaterialUnit;
+  const movementPreview = (() => {
+    if (!movementProduct) return null;
+    let quantity: number | null = null;
+    try { quantity = movementUnit ? materialQuantity(moveForm.values.quantity, 1) : integer(moveForm.values.quantity, 1); } catch { /* quantidade ainda incompleta */ }
+    return stockPreview({ onHand: movementProduct.onHand, reserved: movementProduct.reservedQuantity, direction: moveForm.values.direction as "IN" | "OUT", quantity });
+  })();
+  const showStock = (value: number) => `${stockQuantity(value, movementUnit)}${movementUnit ? ` ${materialUnitLabels[movementUnit]}` : ""}`;
+  const productOperations = (p: Product) =>
+    p.kind === "PARENT" ? (
+                      <div className="flex flex-wrap gap-2">
+                        <GenerateVariantsButton product={p} onSaved={saved} />
+                        <EditProductButton product={p} onSaved={saved} />
+                        <Button
+                          variant="outline"
+                          onClick={() => productForm.start({
+                            ...productDefaults,
+                            kind: "VARIANT",
+                            parentSku: p.sku,
+                            name: p.name,
+                          })}
+                        >
+                          Adicionar variação
+                        </Button>
+                        <Button variant="outline" onClick={() => { setSearch(p.sku); setPage(1); }}>
+                          Buscar variações
+                        </Button>
+                      </div>
+    ) : p.kind === "KIT" ? (
+                      <div className="grid gap-2">
+                        <Button variant="outline" className="justify-self-start"
+                          disabled={!p.availableKits}
+                          onClick={() => kitWithdrawalForm.start({ kitId: p.id, quantity: "1", reason: "" })}
+                        >
+                          Registrar saída do kit
+                        </Button>
+                        <div className="flex flex-wrap gap-2 justify-self-start">
+                          <EditProductButton product={p} onSaved={saved} />
+                          <KitCostButton product={p} />
+                          <KitCompositionButton product={p} onSaved={saved} />
+                        </div>
+                      </div>
+    ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="outline" onClick={() => beginMove(p, "IN")}>
+                            <ArrowDownToLine className="mr-2 h-4 w-4" />
+                            Entrada
+                          </Button>
+                          <Button variant="outline" onClick={() => beginMove(p, "OUT")}>
+                            <ArrowUpFromLine className="mr-2 h-4 w-4" />
+                            Saída
+                          </Button>
+                          <StockAdjustActions product={p} onSaved={saved} />
+                          <EditProductButton product={p} onSaved={saved} />
+                          <CostHistoryButton product={p} />
+                        </div>
+    );
   const materialForm = productForm.values.kind === "RAW_MATERIAL";
   const formUnit = materialUnitLabels[rawMaterialUnit.parse(productForm.values.rawMaterialUnit)];
+  const catalogReady = products.isSuccess && !products.isFetching && !products.isError;
+  const catalogItems = products.data?.items ?? [];
+  const radar = trpc.commerce.restock.useQuery({ windowDays: 30, reviewDays: 7 }, { ...transientReadOptions, enabled: premiumSkin });
+  const radarReady = radar.isSuccess && !radar.isError;
+  const totals = radarTotals(radar.data?.items);
+  // O primeiro número segue os filtros da lista; os outros vêm do resumo oficial e cobrem o catálogo inteiro.
+  const catalogMetrics = [
+    { key: "products", label: "Produtos encontrados", value: products.data?.total, note: "Total do resultado filtrado", tone: "orange", icon: <Package /> },
+    { key: "restock", label: "A repor", value: totals?.restock, note: "Catálogo inteiro", tone: "blue", icon: <Truck /> },
+    { key: "rupture", label: "Em ruptura", value: totals?.rupture, note: "Catálogo inteiro", tone: "red", icon: <XCircle /> },
+    { key: "damaged", label: "Com avaria", value: totals?.damaged, note: "Catálogo inteiro", tone: "purple", icon: <Boxes /> },
+  ] as const;
+  const metricValue = (metric: typeof catalogMetrics[number]) => {
+    const own = metric.key === "products";
+    if (own ? products.isError : radar.isError) return "Indisponível";
+    return (own ? catalogReady : radarReady) && typeof metric.value === "number" ? String(metric.value) : "—";
+  };
+  const openMetric = (key: typeof catalogMetrics[number]["key"]) => {
+    if (key === "products") setInventoryView("products");
+    else { setRadarView(key); setInventoryView("radar"); }
+    document.getElementById("inventory-products-tab")?.scrollIntoView({ block: "center" });
+  };
+  // Continua montado durante releituras em segundo plano: as operações da janela guardam o que está sendo digitado.
+  const detailProduct = catalogItems.find(item => item.id === detailId);
   return (
     <Workspace
-      title="Estoque"
+      inventoryPremium={premiumSkin}
+      title={premiumSkin ? "Estoque e catálogo" : "Estoque"}
       description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
       action={
         <div className="flex flex-wrap gap-2">
-          <ProductCategoriesManager onChanged={() => void categories.refetch()} />
-          <ProductBrandsManager onChanged={() => void brands.refetch()} />
-          <ProductCatalogTools onImported={saved} />
-          <Button onClick={() => productForm.start()}>
+          {premiumSkin ? (
+            <ResponsiveDetails title="Organizar catálogo" controls>
+              <div className="flex flex-wrap gap-2">
+                <ProductCategoriesManager onChanged={() => void categories.refetch()} />
+                <ProductBrandsManager onChanged={() => void brands.refetch()} />
+                <ProductCatalogTools onImported={saved} />
+              </div>
+            </ResponsiveDetails>
+          ) : (
+            <>
+              <ProductCategoriesManager onChanged={() => void categories.refetch()} />
+              <ProductBrandsManager onChanged={() => void brands.refetch()} />
+              <ProductCatalogTools onImported={saved} />
+            </>
+          )}
+          <Button className={premiumSkin ? "nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" : undefined} onClick={() => productForm.start()}>
             <Plus className="mr-2 h-4 w-4" />
             Novo produto
           </Button>
@@ -527,6 +697,14 @@ export function InventoryPage() {
           {notice}
         </p>
       ) : null}
+      {premiumSkin ? (
+        <section aria-label="Indicadores do catálogo" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+          {catalogMetrics.map(metric => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} note={metric.note} icon={metric.icon} tone={metric.tone} onOpen={() => openMetric(metric.key)} />)}
+        </section>
+      ) : null}
+      {premiumSkin && <div role="group" aria-label="Visualização do estoque" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">{([{ key: "radar", label: "Reposição" }, { key: "products", label: "Produtos" }, { key: "movements", label: "Movimentos" }] as const).map(view => <button key={view.key} id={`inventory-${view.key}-tab`} type="button" aria-pressed={inventoryView === view.key} onClick={() => setInventoryView(view.key)} className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", inventoryView === view.key ? "nexo-brand-action" : "text-[var(--text-secondary)]")}>{view.label}</button>)}</div>}
+      {premiumSkin ? <div hidden={inventoryView !== "radar"}><StockRadar query={radar} view={radarView} onViewChange={setRadarView} onOpenProduct={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setInventoryView("products"); }} /></div> : null}
+      <div hidden={premiumSkin && inventoryView !== "products"}>
       <AppFiltersBar className="[&>label]:w-full">
         <Field
           type="search"
@@ -551,10 +729,23 @@ export function InventoryPage() {
           />
         </label>
       </AppFiltersBar>
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
-        <section aria-label="Produtos em estoque" className="@container min-w-0">
-          <div className="mb-3 flex justify-end">
-            <DropdownMenu>
+      </div>
+      <div className={cn("grid min-w-0 items-start gap-4", premiumSkin ? "grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]")}>
+        <section aria-label="Produtos em estoque" hidden={premiumSkin && inventoryView !== "products"} className="@container min-w-0">
+          <div className={cn("mb-3 flex flex-wrap items-center gap-2", premiumSkin ? "justify-between" : "justify-end")}>
+            {premiumSkin ? <h2 className="text-lg font-semibold">Catálogo de produtos</h2> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {premiumSkin && (search || categoryFilter !== "all") ? (
+                <Button variant="ghost" onClick={() => { setSearch(""); setCategoryFilter("all"); setPage(1); }}>Limpar filtros</Button>
+              ) : null}
+            {premiumSkin ? (
+              <div role="group" aria-label="Forma de exibição" className="flex rounded-xl border border-[var(--border-subtle)] p-1">
+                {([["gallery", "Galeria", LayoutGrid], ["list", "Fichas", Rows3]] as const).map(([key, label, Icon]) => (
+                  <button key={key} type="button" aria-pressed={catalogLayout === key} onClick={() => setCatalogLayout(key)} className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]", catalogLayout === key ? "bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]" : "text-[var(--text-secondary)]")}><Icon aria-hidden="true" className="size-4" />{label}</button>
+                ))}
+              </div>
+            ) : null}
+            {gallery ? null : <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline">
                   <Columns3 aria-hidden="true" className="h-4 w-4" />
@@ -579,7 +770,8 @@ export function InventoryPage() {
                   Restaurar padrão
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
+            </div>
           </div>
           <ReadState query={products}>
             {products.data?.items.length === 0 ? (
@@ -588,9 +780,24 @@ export function InventoryPage() {
                 description="Cadastre cada variação com um SKU próprio. Registre a primeira entrada para formar o saldo."
               />
             ) : (
-              <div className="grid gap-3 @min-[34rem]:grid-cols-2 @min-[52rem]:grid-cols-3">
-                {products.data?.items.map(p => (
-                  <article key={p.id} className={`${panel} space-y-3`}>
+              <div className={gallery ? "grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3 @min-[60rem]:grid-cols-4" : "grid gap-3 @min-[34rem]:grid-cols-2 @min-[52rem]:grid-cols-3"}>
+                {products.data?.items.map(p => gallery ? (
+                  <ProductShowcaseCard
+                    key={p.id}
+                    product={p}
+                    price={p.kind === "PARENT" || p.kind === "RAW_MATERIAL" ? null : money(p.saleCents, p.currency)}
+                    showStock={value => `${stockQuantity(value, p.rawMaterialUnit)}${p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}`}
+                    category={p.categoryId ? categoryNames.get(p.categoryId) : undefined}
+                    onOpen={trigger => { detailOrigin.current = trigger; setDetailId(p.id); }}
+                  />
+                ) : (
+                  <article key={p.id} className={cn(panel, "space-y-3", premiumSkin && "flex flex-col")}>
+                    {(p.imagePreviewUrl || (p.imageUrl && !catalogPhotoReference(p.imageUrl))) ? (
+                      <img src={p.imagePreviewUrl ?? p.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer"
+                        className="h-24 w-24 rounded-lg object-contain"
+                        onError={event => { event.currentTarget.style.display = "none"; }}
+                        onLoad={event => { event.currentTarget.style.display = ""; }} />
+                    ) : null}
                     <div>
                       <p className="break-words text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                         {p.sku}
@@ -609,25 +816,9 @@ export function InventoryPage() {
                       </p>
                       {showsColumn("description") && p.shortDescription ? <p className={`${muted} break-words`}>{p.shortDescription}</p> : null}
                     </div>
+                    {premiumSkin && <Button variant="outline" className="min-h-11 w-full" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(p.id); }}>Detalhes e operações</Button>}
                     {p.kind === "PARENT" ? (
-                      <div className="flex flex-wrap gap-2">
-                        <GenerateVariantsButton product={p} onSaved={saved} />
-                        <EditProductButton product={p} onSaved={saved} />
-                        <Button
-                          variant="outline"
-                          onClick={() => productForm.start({
-                            ...productDefaults,
-                            kind: "VARIANT",
-                            parentSku: p.sku,
-                            name: p.name,
-                          })}
-                        >
-                          Adicionar variação
-                        </Button>
-                        <Button variant="outline" onClick={() => { setSearch(p.sku); setPage(1); }}>
-                          Buscar variações
-                        </Button>
-                      </div>
+                      productOperations(p)
                     ) : p.kind === "KIT" ? (
                       <div className="grid gap-2">
                         <p><strong>{p.availableKits ?? 0}</strong> kits disponíveis</p>
@@ -645,17 +836,7 @@ export function InventoryPage() {
                             </li>
                           ))}
                         </ul>
-                        <Button variant="outline" className="justify-self-start"
-                          disabled={!p.availableKits}
-                          onClick={() => kitWithdrawalForm.start({ kitId: p.id, quantity: "1", reason: "" })}
-                        >
-                          Registrar saída do kit
-                        </Button>
-                        <div className="flex flex-wrap gap-2 justify-self-start">
-                          <EditProductButton product={p} onSaved={saved} />
-                          <KitCostButton product={p} />
-                          <KitCompositionButton product={p} onSaved={saved} />
-                        </div>
+                        {premiumSkin ? null : productOperations(p)}
                       </div>
                     ) : (
                       <>
@@ -711,19 +892,12 @@ export function InventoryPage() {
                               : `${formatWeight(p.weightGrams)} · ${formatDimensions(p)}`}
                           </p>
                         ) : null}
-                        <div className="flex flex-wrap gap-2">
-                          <Button variant="outline" onClick={() => beginMove(p, "IN")}>
-                            <ArrowDownToLine className="mr-2 h-4 w-4" />
-                            Entrada
-                          </Button>
-                          <Button variant="outline" onClick={() => beginMove(p, "OUT")}>
-                            <ArrowUpFromLine className="mr-2 h-4 w-4" />
-                            Saída
-                          </Button>
-                          <StockAdjustActions product={p} onSaved={saved} />
-                          <EditProductButton product={p} onSaved={saved} />
-                          <CostHistoryButton product={p} />
-                        </div>
+                        {premiumSkin ? (
+                          <div className="mt-auto grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-3">
+                            <Button variant="outline" className="min-h-11" onClick={() => beginMove(p, "IN")}><ArrowDownToLine aria-hidden="true" className="mr-2 h-4 w-4" />Entrada</Button>
+                            <Button variant="outline" className="min-h-11" onClick={() => beginMove(p, "OUT")}><ArrowUpFromLine aria-hidden="true" className="mr-2 h-4 w-4" />Saída</Button>
+                          </div>
+                        ) : productOperations(p)}
                       </>
                     )}
                   </article>
@@ -756,16 +930,16 @@ export function InventoryPage() {
             ) : null}
           </ReadState>
         </section>
-        <section className={`${panel} space-y-3`}>
+        <section hidden={premiumSkin && inventoryView !== "movements"} className={`${panel} space-y-3`}>
           <h2 className="text-lg font-semibold">Últimas movimentações</h2>
           <ReadState query={movements}>
             {movements.data?.length === 0 ? (
               <p className={muted}>Nenhuma entrada ou saída registrada.</p>
             ) : (
-              <ol className="divide-y divide-[var(--border-subtle)]">
+              <ol className={premiumSkin ? "grid min-w-0 gap-3 lg:grid-cols-2" : "divide-y divide-[var(--border-subtle)]"}>
                 {movements.data?.map(m => (
-                  <li key={m.id} className="space-y-1 py-3">
-                    <strong className="break-words">
+                  <li key={m.id} className={cn("space-y-1 py-3", premiumSkin && "min-w-0 rounded-lg border border-[var(--border-subtle)] px-3")}>
+                    <strong className={cn("break-words", premiumSkin && (m.direction === "IN" ? "text-[var(--success)]" : undefined))}>
                       {m.direction === "IN" ? "+" : "−"}
                       {stockQuantity(m.quantity, m.product?.rawMaterialUnit)}{m.product?.rawMaterialUnit ? ` ${materialUnitLabels[m.product.rawMaterialUnit]}` : ""} · {m.product?.name ?? "Produto"}
                     </strong>
@@ -782,8 +956,8 @@ export function InventoryPage() {
                         "Data indisponível",
                         { dateStyle: "short", timeStyle: "short" }
                       )}
-                      {m.serviceOrderId ? ` · O.S. ${m.serviceOrderId}` : ""}
                     </p>
+                    {m.serviceOrderId ? <Link href={`/service-orders?id=${m.serviceOrderId}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Abrir O.S.</Link> : null}
                   </li>
                 ))}
               </ol>
@@ -794,6 +968,12 @@ export function InventoryPage() {
           </p>
         </section>
       </div>
+      {premiumSkin && <>
+        <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailProduct?.name ?? "Detalhes do produto"} description="Informações oficiais do produto e estoque" icon={<Package />} size="lg">
+          {detailProduct ? <div className="space-y-3"><p className={muted}>SKU: {detailProduct.sku} · {detailProduct.active === false ? "Inativo" : "Ativo"}</p>{(detailProduct.imagePreviewUrl || (detailProduct.imageUrl && !catalogPhotoReference(detailProduct.imageUrl))) && <img src={detailProduct.imagePreviewUrl ?? detailProduct.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-xl object-contain" />}<p className={muted}>{detailProduct.kind === "KIT" ? "Kit" : detailProduct.kind === "PARENT" ? "Produto pai" : detailProduct.kind === "RAW_MATERIAL" ? "Matéria-prima" : detailProduct.variant || "Produto simples"}</p>{detailProduct.shortDescription && <p className="break-words">{detailProduct.shortDescription}</p>}{detailProduct.kind === "KIT" ? <p>Disponíveis: {detailProduct.availableKits ?? "Indisponível"}</p> : detailProduct.kind !== "PARENT" && <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className={muted}>Disponível para uso</dt><dd>{stockQuantity(detailProduct.onHand - detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Saldo físico</dt><dd>{stockQuantity(detailProduct.onHand, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Reservado</dt><dd>{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Avariado</dt><dd>{stockQuantity(detailProduct.damagedQuantity, detailProduct.rawMaterialUnit)}</dd></div></dl>}{detailProduct.rawMaterialUnit && <p className={muted}>Unidade: {materialUnitLabels[detailProduct.rawMaterialUnit]}</p>}{detailProduct.kind !== "PARENT" && detailProduct.kind !== "RAW_MATERIAL" && <p>Preço de venda: {money(detailProduct.saleCents, detailProduct.currency)}</p>}{detailProduct.kind === "KIT" && (detailProduct.components ?? []).length ? <ul aria-label="Composição do kit" className="grid gap-1 text-sm">{detailProduct.components!.map(component => <li key={component.sku} className="break-words">{component.quantity} × {component.sku} · {component.name}</li>)}</ul> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && <p className={muted}>Estoque mínimo: {stockQuantity(detailProduct.minQuantity, detailProduct.rawMaterialUnit)} · Endereço: {detailProduct.binLocation ?? "não informado"}</p>}<section aria-label="Operações do produto" className="border-t border-[var(--border-subtle)] pt-4"><h3 className="mb-3 font-semibold">Operações</h3>{productOperations(detailProduct)}</section></div> : products.isFetching ? <AppPageLoadingState description="Consultando produto..." /> : <AppEmptyState title="Produto indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        </DetailModal>
+      </>}
+
       <Editor
         form={productForm}
         title="Novo produto"
@@ -881,12 +1061,6 @@ export function InventoryPage() {
           <p className={muted}>Cada variação terá seu próprio SKU e saldo.</p>
         ) : (
           <>
-            <Field
-              label="Código de barras (opcional)"
-              maxLength={64}
-              value={productForm.values.barcode}
-              onChange={e => productForm.edit("barcode", e.target.value)}
-            />
             {productForm.values.kind === "VARIANT" && (
               <Field
                 label="Variação, como modelo, cor ou voltagem"
@@ -949,28 +1123,41 @@ export function InventoryPage() {
                 options={[{ value: "none", label: "Sem marca" }, ...(brands.data ?? []).filter(b => b.active).map(b => ({ value: b.id, label: b.name }))]}
               />
             </label>
-            {productForm.values.kind !== "PARENT" && !materialForm ? (
-              <fieldset className="grid min-w-0 gap-3">
-                <legend className="text-sm font-medium">Embalagem para envio (opcional)</legend>
-                <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={productForm.values.weight} onChange={e => productForm.edit("weight", e.target.value)} />
-                <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-                  <Field label="Comprimento (cm)" inputMode="decimal" value={productForm.values.length} onChange={e => productForm.edit("length", e.target.value)} />
-                  <Field label="Largura (cm)" inputMode="decimal" value={productForm.values.width} onChange={e => productForm.edit("width", e.target.value)} />
-                  <Field label="Altura (cm)" inputMode="decimal" value={productForm.values.height} onChange={e => productForm.edit("height", e.target.value)} />
-                </div>
-              </fieldset>
-            ) : null}
-            <ContentSection
-              values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
-              onChange={(key, value) => productForm.edit(key, value)}
-            />
-            <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
             <p className={muted}>
               O produto inicia sem saldo. Use Entrada para registrar a quantidade
               recebida.
             </p>
           </>
         )}
+        <AdvancedProductFields>
+          <ProductImageField value={productForm.values.imageUrl} onChange={value => productForm.edit("imageUrl", value)} />
+          {productForm.values.kind !== "PARENT" && productForm.values.kind !== "KIT" ? (
+            <>
+              <Field
+                label="Código de barras (opcional)"
+                maxLength={64}
+                value={productForm.values.barcode}
+                onChange={e => productForm.edit("barcode", e.target.value)}
+              />
+              {!materialForm ? (
+                <fieldset className="grid min-w-0 gap-3">
+                  <legend className="text-sm font-medium">Embalagem para envio (opcional)</legend>
+                  <Field label="Peso (kg)" inputMode="decimal" placeholder="Ex.: 1,250" value={productForm.values.weight} onChange={e => productForm.edit("weight", e.target.value)} />
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+                    <Field label="Comprimento (cm)" inputMode="decimal" value={productForm.values.length} onChange={e => productForm.edit("length", e.target.value)} />
+                    <Field label="Largura (cm)" inputMode="decimal" value={productForm.values.width} onChange={e => productForm.edit("width", e.target.value)} />
+                    <Field label="Altura (cm)" inputMode="decimal" value={productForm.values.height} onChange={e => productForm.edit("height", e.target.value)} />
+                  </div>
+                </fieldset>
+              ) : null}
+              <ContentSection
+                values={{ shortDescription: productForm.values.shortDescription, description: productForm.values.description, additionalInfo: productForm.values.additionalInfo, seoTitle: productForm.values.seoTitle, seoDescription: productForm.values.seoDescription }}
+                onChange={(key, value) => productForm.edit(key, value)}
+              />
+              <TechnicalSheetSection json={productForm.values.sheet} onChange={json => productForm.edit("sheet", json)} />
+            </>
+          ) : null}
+        </AdvancedProductFields>
       </Editor>
       <Editor form={kitWithdrawalForm} title="Saída do kit" submitLabel="Confirmar saída">
         <Field label="Quantidade de kits" inputMode="numeric" required
@@ -1025,12 +1212,13 @@ export function InventoryPage() {
           value={moveForm.values.reason}
           onChange={e => moveForm.edit("reason", e.target.value)}
         />
-        <Field
-          label="Identificador da O.S. (opcional)"
-          maxLength={100}
-          value={moveForm.values.order}
-          onChange={e => moveForm.edit("order", e.target.value)}
-        />
+        {movementPreview ? (
+          <p role="status" className={cn("rounded-xl border border-[var(--border-subtle)] p-3 text-sm", movementPreview.exceeds && "border-[var(--danger)] text-[var(--danger)]")}>
+            Saldo físico agora: <strong>{showStock(movementProduct!.onHand)}</strong> ({showStock(movementPreview.available)} sem reserva).{" "}
+            {movementPreview.exceeds ? "A saída passa do saldo sem reserva e deve ser recusada." : movementPreview.after !== null ? <>Depois: <strong>{showStock(movementPreview.after)}</strong>.</> : null}
+          </p>
+        ) : null}
+        {moveForm.open ? <OrderPicker value={moveForm.values.order} onChange={id => moveForm.edit("order", id)} /> : null}
         <p className={muted}>
           Saídas só podem usar o saldo disponível após as reservas. A movimentação não gera
           cobrança nem despesa automaticamente.
@@ -1040,173 +1228,60 @@ export function InventoryPage() {
   );
 }
 
-export function FiscalPage() {
-  const { currency, timezone } = useOrganizationLocale();
-  const drafts = trpc.commerce.fiscalDrafts.useQuery(
-    undefined,
-    transientReadOptions
-  );
-  const customers = trpc.customers.list.useQuery(
-    undefined,
-    transientReadOptions
-  );
-  const create = trpc.commerce.createFiscalDraft.useMutation();
-  const [saved, setSaved] = useState(false);
-  const form = useCommerceForm(
-    { customer: "", order: "", description: "", amount: "" },
-    v => {
-      if (!v.customer) throw new Error("Selecione o cliente.");
-      return {
-        expectedCurrency: requiredCurrency(currency),
-        customerId: v.customer,
-        serviceOrderId: v.order.trim() || undefined,
-        description: text(v.description, 5, "Descrição do serviço"),
-        amountCents: amount(v.amount),
-      };
-    },
-    (payload, entryKey) => create.mutateAsync({ ...payload, entryKey }),
-    () => {
-      setSaved(true);
-      void drafts.refetch();
-    }
-  );
-  const people = normalizeArrayPayload<{ id: string; name: string }>(
-    customers.data
-  );
+const signalStyle = {
+  danger: { icon: TriangleAlert, color: "var(--danger)" },
+  warning: { icon: Clock, color: "var(--warning)" },
+  success: { icon: CheckCircle2, color: "var(--success)" },
+} as const;
+
+function HealthSignals({ signals }: { signals: HealthSignal[] }) {
+  if (!signals.length) return null;
   return (
-    <Workspace
-      title="Notas fiscais"
-      description="Organize os dados do cliente e do serviço para preparar uma NFS-e."
-      action={
-        <Button onClick={() => form.start()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Nova preparação
-        </Button>
-      }
-    >
-      <section className="space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3">
-        <h2 className="text-sm font-semibold">Emissão fiscal indisponível</h2>
-        <p className={muted}>
-          Esta tela salva somente preparações. A emissão pode ser feita pelo
-          canal fiscal autorizado que sua empresa usa.
-        </p>
-        <p className={muted}>
-          As faturas comerciais do Financeiro não substituem uma nota fiscal.
-        </p>
-      </section>
-      {saved ? (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <CheckCircle2 className="h-4 w-4" />
-          Preparação salva. Nenhuma nota foi emitida.
-        </p>
-      ) : null}
-      <ReadState query={drafts}>
-        {drafts.data?.items.length === 0 ? (
-          <AppEmptyState
-            title="Nenhuma preparação de nota"
-            description="Separe os dados do cliente, a descrição e o valor do serviço. Revise o enquadramento fiscal com sua contabilidade antes de emitir."
-          />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {drafts.data?.items.map(d => (
-              <article key={d.id} className={`${panel} space-y-3`}>
-                <span className="inline-block rounded-lg bg-[var(--accent-soft)] px-2 py-1 text-xs">
-                  Preparação · Não emitida
-                </span>
-                <h2 className="font-semibold">
-                  {d.customer?.name ?? "Cliente"}
-                </h2>
-                <p className={muted}>
-                  {d.customer?.cpfCnpj
-                    ? `CPF/CNPJ: ${d.customer.cpfCnpj}`
-                    : "CPF/CNPJ do cliente ainda não informado"}
-                </p>
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {d.description}
-                </p>
-                <strong className="block text-xl">
-                  {money(d.amountCents, d.currency)}
-                </strong>
-                <p className={muted}>
-                  {formatOrganizationDate(
-                    d.createdAt,
-                    timezone,
-                    "Data indisponível",
-                    { dateStyle: "short" }
-                  )}
-                </p>
-                <Link
-                  href={`/customers?customerId=${encodeURIComponent(d.customerId)}`}
-                  className="inline-flex min-h-11 items-center text-sm underline"
-                >
-                  Conferir cliente
-                </Link>
-                {d.serviceOrderId ? (
-                  <Link
-                    href={`/service-orders?id=${encodeURIComponent(d.serviceOrderId)}`}
-                    className="ml-3 inline-flex min-h-11 items-center text-sm underline"
-                  >
-                    Ver O.S.
-                  </Link>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        )}
-        <p className={`${muted} mt-3`}>Exibindo até 50 preparações recentes.</p>
-      </ReadState>
-      <Editor
-        form={form}
-        title="Nova preparação de NFS-e"
-        submitLabel="Salvar preparação"
-      >
-        <ReadState query={customers}>
-          <label className="grid gap-2 text-sm">
-            Cliente
-            <AppSelect
-              ariaLabel="Cliente da nota"
-              value={form.values.customer}
-              onValueChange={v => form.edit("customer", v)}
-              options={people.map(c => ({ value: c.id, label: c.name }))}
-            />
-          </label>
-        </ReadState>
-        <Field
-          label="Identificador da O.S. (opcional)"
-          maxLength={100}
-          value={form.values.order}
-          onChange={e => form.edit("order", e.target.value)}
-        />
-        <label className="grid gap-2 text-sm">
-          Descrição do serviço
-          <textarea
-            className="min-h-28 w-full rounded-xl border border-[var(--field-border)] bg-[var(--field-bg)] p-3 text-[var(--field-text)]"
-            required
-            minLength={5}
-            maxLength={3000}
-            value={form.values.description}
-            onChange={e => form.edit("description", e.target.value)}
-          />
-        </label>
-        <Field
-          label={`Valor do serviço (${currency ?? "moeda da empresa"})`}
-          required
-          inputMode="decimal"
-          value={form.values.amount}
-          onChange={e => form.edit("amount", e.target.value)}
-        />
-      </Editor>
-    </Workspace>
+    <ul aria-label="O que os números mostram" className="space-y-2">
+      {signals.map(signal => {
+        const { icon: Icon, color } = signalStyle[signal.tone];
+        return (
+          <li key={signal.key} className="flex min-w-0 items-start gap-3 rounded-xl border p-3" style={{ borderColor: `color-mix(in srgb, ${color} 45%, var(--border-subtle))` }}>
+            <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" style={{ color }} />
+            <span className="min-w-0"><strong className="block text-sm">{signal.title}</strong><span className={`${muted} break-words`}>{signal.detail}</span></span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PreviousMonth({ month, running, loading, failed, row, empty, currency }: {
+  month: string; running: boolean; loading: boolean; failed: boolean; empty: boolean; currency: string;
+  row?: { receivedCents: number | null; expensesCents: number | null; recordedResultCents: number | null };
+}) {
+  if (!month || loading) return null;
+  if (failed) return <p className={muted}>Não foi possível consultar o mês anterior para comparar.</p>;
+  if (!row) return empty ? <p className={muted}>Sem registros em {monthLabel(month)} para comparar.</p> : null;
+  return (
+    <p className={`${muted} break-words`}>
+      Em {monthLabel(month)}: {money(row.receivedCents, currency)} recebidos, {money(row.expensesCents, currency)} em despesas e resultado de {money(row.recordedResultCents, currency)}.
+      {running ? " O mês atual ainda está em andamento." : ""}
+    </p>
   );
 }
 
 export function FinancialHealthPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { currency, timezone } = useOrganizationLocale();
   const [month, setMonth] = useState(""),
     [notice, setNotice] = useState("");
   const report = trpc.commerce.health.useQuery(
     { month: month || undefined },
     transientReadOptions
+  );
+  const shownMonth = month || report.data?.month || "";
+  const currentMonth = organizationToday(timezone).slice(0, 7);
+  const previousMonth = shownMonth ? shiftMonth(shownMonth, -1) : "";
+  // Comparação com o mês anterior: mesma consulta oficial, sem projetar o mês que ainda não terminou.
+  const previous = trpc.commerce.health.useQuery(
+    { month: previousMonth },
+    { ...transientReadOptions, enabled: premiumSkin && Boolean(previousMonth) }
   );
   const expense = trpc.commerce.recordExpense.useMutation();
   const classify = trpc.commerce.classifyExpenseCurrency.useMutation();
@@ -1245,12 +1320,15 @@ export function FinancialHealthPage() {
       void report.refetch();
     }
   );
+  useCreateFromRoute("financial-health:read", requested => { if (requested) form.start({ title: "", amount: "", date: organizationToday(timezone) }); });
   return (
     <Workspace
       title="Saúde financeira"
+      financePremium={premiumSkin}
+      hideCommerceNav
       description="Recebimentos, despesas registradas e valores em aberto, separados por moeda."
       action={
-        <Button onClick={() => form.start()}>
+        <Button className="min-h-11" onClick={() => form.start({ title: "", amount: "", date: organizationToday(timezone) })}>
           <Plus className="mr-2 h-4 w-4" />
           Registrar despesa
         </Button>
@@ -1259,18 +1337,24 @@ export function FinancialHealthPage() {
       <section
         className={`${panel} grid items-end gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]`}
       >
-        <Field
+        {premiumSkin ? <MonthNavigator label="Mês de análise" month={shownMonth} currentMonth={currentMonth} onChange={setMonth} /> : <Field
           label="Mês de análise"
           type="month"
           min="2000-01"
           max="9999-12"
           value={month || report.data?.month || ""}
           onChange={e => setMonth(e.target.value)}
-        />
-        <p className={`${muted} sm:pb-1`}>
-          O período usa o fuso da empresa. Valores em aberto mostram a carteira
-          atual, independentemente do mês selecionado.
-        </p>
+        />}
+        <div className="min-w-0 space-y-2">
+          <p className={`${muted} sm:pb-1`}>
+            O período usa o fuso da empresa. Valores em aberto mostram a carteira
+            atual, independentemente do mês selecionado.
+          </p>
+          {premiumSkin ? <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={report.isFetching} onClick={() => void report.refetch()}>{report.isFetching ? "Atualizando…" : "Atualizar análise"}</Button>
+            {month ? <Button type="button" variant="ghost" onClick={() => setMonth("")}>Voltar ao mês atual</Button> : null}
+          </div> : null}
+        </div>
       </section>
       {notice ? (
         <p role="status" className={muted}>
@@ -1288,7 +1372,8 @@ export function FinancialHealthPage() {
         <div className="grid gap-4">
           {report.data?.currencies.map(r => (
             <section key={r.currency} className={`${panel} space-y-4`}>
-              <h2 className="text-lg font-semibold">Resumo · {r.currency}</h2>
+              <h2 className={cn("text-lg font-semibold", premiumSkin && "md:text-xl")}>Resumo · {r.currency}</h2>
+              {premiumSkin ? <HealthSignals signals={healthSignals(r)} /> : null}
               {[
                 {
                   title: "Movimentação do mês",
@@ -1309,19 +1394,24 @@ export function FinancialHealthPage() {
               ].map(group => (
                 <div key={group.title} className="space-y-2">
                   <h3 className="text-sm font-semibold">{group.title}</h3>
-                  <dl className="grid gap-2 min-[420px]:grid-cols-2 xl:grid-cols-4">
-                    {group.metrics.map(({ label, value }) => (
+                  {premiumSkin ? <p className={muted}>{group.title === "Carteira atual" ? "Saldo em aberto na consulta, independente do mês." : `Registros de ${report.data?.month ? monthLabel(report.data.month) : "mês consultado"}.`}</p> : null}
+                  {premiumSkin && group.title === "Movimentação do mês" && <FinanceComparison currency={r.currency} items={[{label: "Recebido", cents: r.receivedCents, tone: "success"}, {label: "Reembolsado", cents: r.refundedCents, tone: "danger"}, {label: "Despesas registradas", cents: r.expensesCents, tone: "accent"}]} />}
+                  <dl className={cn("grid gap-2 min-[420px]:grid-cols-2", premiumSkin ? "md:gap-3" : "xl:grid-cols-4")}>
+                    {(premiumSkin && group.title === "Movimentação do mês" ? group.metrics.filter(metric => metric.label === "Resultado dos registros") : group.metrics).map(({ label, value }) => (
                       <div
                         key={label}
-                        className="min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3"
+                        className={cn("min-w-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3", premiumSkin && "md:bg-[var(--surface-elevated)] md:p-4")}
                       >
                         <dt className={muted}>{label}</dt>
-                        <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
+                        <dd className={cn("mt-1 break-words text-lg font-semibold tabular-nums", premiumSkin && "md:text-2xl [overflow-wrap:anywhere]")}>
                           {money(value, r.currency)}
                         </dd>
                       </div>
                     ))}
                   </dl>
+                  {premiumSkin && group.title === "Movimentação do mês" ? (
+                    <PreviousMonth month={previousMonth} running={shownMonth === currentMonth} loading={previous.isLoading} failed={previous.isError} row={previous.data?.currencies.find(item => item.currency === r.currency)} empty={Boolean(previous.data)} currency={r.currency} />
+                  ) : null}
                 </div>
               ))}
             </section>
@@ -1334,7 +1424,7 @@ export function FinancialHealthPage() {
             </h2>
             <p className={muted}>
               Mesmo número do Financeiro (resultado depois de taxas):{" "}
-              <strong className="tabular-nums">
+              <strong className={cn("tabular-nums", premiumSkin && "break-words md:block md:py-2 md:text-2xl md:text-[var(--text-primary)]")}>
                 {money(report.data.officialResult.netMonthlyResultAfterFees, report.data.officialResult.currency)}
               </strong>
               . Esta tela é uma visão operacional dos registros.
@@ -1569,10 +1659,77 @@ function SalesOrderDetail({
       );
     }
   };
+  const premiumSkin = isPremiumSkinEnabled();
+  const journey = premiumSkin && order ? salesJourney(order) : null;
+  const openActions = order ? (
+    <>
+          {order.status === "OPEN" ? (
+            confirming ? (
+              <div
+                role="group"
+                aria-label="Confirmar expedição"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <p className="w-full text-sm">
+                  A expedição baixa o estoque reservado e não pode ser desfeita
+                  por cancelamento.
+                </p>
+                <Button disabled={busy} onClick={() => void runFulfill()}>
+                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  Voltar
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => setConfirming(true)}>
+                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
+                </Button>
+                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
+                  Separar parcialmente
+                </Link>
+                {order.lines.some(line => line.shippedQuantity > 0) ? (
+                  <p className={`${muted} w-full`}>
+                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
+                  </p>
+                ) : (
+                  <>
+                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
+                    {!order.charges.some(c => c.status !== "CANCELED") ? (
+                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
+                    ) : null}
+                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
+                      Cancelar pedido
+                    </Button>
+                  </>
+                )}
+              </div>
+            )
+          ) : null}
+    </>
+  ) : null;
   return (
     <ReadState query={detail}>
       {order ? (
-        <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+        <div className={premiumSkin ? "space-y-4" : "mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3"}>
+          {premiumSkin ? (
+            <div className="min-w-0 space-y-4">
+              <div className="flex min-w-0 flex-wrap items-end justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="break-words text-xl font-bold leading-tight">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
+                  <p className={muted}>{formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}{order.channel === "POS" ? " · PDV" : ""}</p>
+                </div>
+                <strong className="text-2xl font-bold tabular-nums">{money(order.totalCents, order.currency)}</strong>
+              </div>
+              {journey ? <SalesJourney steps={journey} /> : <p className="font-semibold text-[var(--danger)]">Pedido cancelado</p>}
+              {openActions}
+            </div>
+          ) : null}
           <ul className="space-y-2" aria-label="Itens do pedido">
             {order.lines.map(line => (
               <li
@@ -1796,54 +1953,7 @@ function SalesOrderDetail({
               {error}
             </p>
           ) : null}
-          {order.status === "OPEN" ? (
-            confirming ? (
-              <div
-                role="group"
-                aria-label="Confirmar expedição"
-                className="flex flex-wrap items-center gap-2"
-              >
-                <p className="w-full text-sm">
-                  A expedição baixa o estoque reservado e não pode ser desfeita
-                  por cancelamento.
-                </p>
-                <Button disabled={busy} onClick={() => void runFulfill()}>
-                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setConfirming(false)}
-                >
-                  Voltar
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={busy} onClick={() => setConfirming(true)}>
-                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
-                </Button>
-                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
-                  Separar parcialmente
-                </Link>
-                {order.lines.some(line => line.shippedQuantity > 0) ? (
-                  <p className={`${muted} w-full`}>
-                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
-                  </p>
-                ) : (
-                  <>
-                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
-                    {!order.charges.some(c => c.status !== "CANCELED") ? (
-                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
-                    ) : null}
-                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
-                      Cancelar pedido
-                    </Button>
-                  </>
-                )}
-              </div>
-            )
-          ) : null}
+          {premiumSkin ? null : openActions}
           <Editor
             form={cancelForm}
             title="Cancelar pedido"
@@ -2143,10 +2253,21 @@ function AbcSection() {
 }
 
 export function SalesOrdersPage() {
+  const premiumSkin = isPremiumSkinEnabled();
+  const [salesView, setSalesView] = useState<"orders" | "monitor" | "abc">("orders");
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const orderOrigin = useRef<HTMLElement | null>(null);
+  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
+    event.preventDefault();
+    if (origin?.isConnected && origin !== document.body) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("sales-orders-tab")?.focus({ preventScroll: true });
+  };
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const orders = trpc.commerce.salesOrders.useQuery(
@@ -2164,7 +2285,7 @@ export function SalesOrdersPage() {
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
   const refresh = () => {
-    void orders.refetch();
+    void utils.commerce.salesOrders.invalidate();
     void utils.commerce.salesAbc.invalidate();
     void utils.commerce.products.invalidate();
   };
@@ -2230,12 +2351,24 @@ export function SalesOrdersPage() {
       return null;
     }
   })();
+  // Totais da carteira inteira, pela própria lista oficial; não dependem da página aberta.
+  const totalOptions = { ...transientReadOptions, enabled: premiumSkin };
+  const openTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "OPEN" }, totalOptions);
+  const fulfilledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, totalOptions);
+  const canceledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "CANCELED" }, totalOptions);
+  const orderMetrics = [
+    { status: "OPEN", label: "A enviar", query: openTotal, tone: "orange", icon: <Clock /> },
+    { status: "FULFILLED", label: "Enviados", query: fulfilledTotal, tone: "green", icon: <Truck /> },
+    { status: "CANCELED", label: "Cancelados", query: canceledTotal, tone: "red", icon: <XCircle /> },
+  ] as const;
+  const metricValue = (metric: typeof orderMetrics[number]) => metric.query.isError ? "Indisponível" : metric.query.isSuccess ? String(metric.query.data.total) : "—";
   return (
     <Workspace
+      salesPremium={premiumSkin}
       title="Pedidos de venda"
       description="Venda de mercadorias com reserva imediata no estoque. A expedição baixa as unidades reservadas; o cancelamento devolve a reserva."
       action={
-        <Button onClick={() => form.start()}>
+        <Button className={premiumSkin ? "nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" : undefined} onClick={() => form.start()}>
           <Plus className="mr-2 h-4 w-4" />
           Novo pedido
         </Button>
@@ -2246,7 +2379,22 @@ export function SalesOrdersPage() {
           {notice}
         </p>
       ) : null}
-      <SalesMonitorSection />
+      {premiumSkin ? (
+        <nav aria-label="Visualizações de vendas" className="grid min-w-0 grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">
+          {([["orders", "Pedidos"], ["monitor", "Monitor de vendas"], ["abc", "Curva ABC"]] as const).map(([view, label]) => (
+            <button key={view} id={`sales-${view}-tab`} type="button" className={cn("min-h-11 min-w-0 rounded-lg px-1 text-xs font-semibold sm:text-sm focus-visible:outline-2 focus-visible:outline-[var(--ring)]", salesView === view ? "nexo-brand-action" : "text-[var(--text-secondary)]")} aria-pressed={salesView === view} onClick={() => setSalesView(view)}>{label}</button>
+          ))}
+        </nav>
+      ) : null}
+      <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "hidden")}>
+        <SalesMonitorSection />
+      </div>
+      <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "hidden")}>
+      {premiumSkin ? (
+        <section aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
+          {orderMetrics.map(metric => <MetricCard key={metric.status} label={metric.label} value={metricValue(metric)} note={status === metric.status ? "Filtro ativo" : "Carteira inteira"} tone={metric.tone} icon={metric.icon} onOpen={() => { setStatus(status === metric.status ? "" : metric.status); setPage(1); }} />)}
+        </section>
+      ) : null}
       <AppFiltersBar>
         <label className="grid min-w-0 gap-2 text-sm font-medium">
           <span>Situação</span>
@@ -2265,6 +2413,7 @@ export function SalesOrdersPage() {
             ]}
           />
         </label>
+        {premiumSkin && status ? <Button type="button" variant="ghost" onClick={() => { setStatus(""); setPage(1); }}>Limpar filtro</Button> : null}
       </AppFiltersBar>
       <ReadState query={orders}>
         {orders.data?.items.length === 0 ? (
@@ -2273,12 +2422,12 @@ export function SalesOrdersPage() {
             description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
           />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
             {orders.data?.items.map(order => (
               <li key={order.id} className={`${panel} space-y-2`}>
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="truncate font-semibold">
+                    <h2 className={cn("font-semibold", premiumSkin ? "break-words" : "truncate")}>
                       {order.customer?.name ?? "Venda sem cliente identificado"}
                     </h2>
                     <p className={muted}>
@@ -2299,19 +2448,21 @@ export function SalesOrdersPage() {
                     {orderStatusLabel[order.status]}
                   </span>
                 </div>
-                <strong className="block text-xl">
+                <strong className={cn("block text-xl", premiumSkin && "break-words tabular-nums")}>
                   {money(order.totalCents, order.currency)}
                 </strong>
                 <Button
                   variant="outline"
-                  aria-expanded={expanded === order.id}
-                  onClick={() =>
-                    setExpanded(expanded === order.id ? null : order.id)
-                  }
+                  aria-expanded={!premiumSkin ? expanded === order.id : undefined}
+                  aria-haspopup={premiumSkin ? "dialog" : undefined}
+                  onClick={event => {
+                    if (premiumSkin) { orderOrigin.current = event.currentTarget; setExpanded(order.id); }
+                    else setExpanded(expanded === order.id ? null : order.id);
+                  }}
                 >
-                  {expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
+                  {!premiumSkin && expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
                 </Button>
-                {expanded === order.id ? (
+                {!premiumSkin && expanded === order.id ? (
                   <SalesOrderDetail id={order.id} onChanged={refresh} />
                 ) : null}
               </li>
@@ -2343,7 +2494,15 @@ export function SalesOrdersPage() {
           </nav>
         ) : null}
       </ReadState>
-      <AbcSection />
+      </section>
+      <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "hidden")}>
+        <AbcSection />
+      </div>
+      {premiumSkin && <>
+        <DetailModal open={Boolean(expanded)} onOpenChange={next => { if (!next) setExpanded(null); }} onCloseAutoFocus={event => restoreFocus(event, orderOrigin.current)} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções oficiais" icon={<ShoppingCart />} size="lg">
+          {expanded && <SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />}
+        </DetailModal>
+      </>}
       <Editor
         form={form}
         title="Novo pedido de venda"

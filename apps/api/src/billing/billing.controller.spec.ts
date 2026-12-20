@@ -6,6 +6,8 @@ import { BillingService } from './billing.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
+import { CommercialCatalogService } from '../common/commercial/commercial-catalog.service'
+import { getCommercialCatalog } from '../common/commercial/commercial-catalog'
 
 class TestJwtGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
@@ -35,11 +37,22 @@ describe('BillingController authorization', () => {
     ]),
   }
 
+  const catalog = {
+    getCurrent: jest.fn().mockResolvedValue({
+      catalog: getCommercialCatalog(),
+      status: 'proposal',
+      source: 'database',
+      versionId: 'version-1',
+      effectiveFrom: null,
+    }),
+  }
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [BillingController],
       providers: [
         { provide: BillingService, useValue: billing },
+        { provide: CommercialCatalogService, useValue: catalog },
         RolesGuard,
         { provide: ActiveUserGuard, useValue: { canActivate: () => true } },
       ],
@@ -102,5 +115,22 @@ describe('BillingController authorization', () => {
       .expect(200)
 
     expect(billing.getPlanCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('expõe o catálogo vigente do banco e os planos na mesma resposta, sem dados internos', async () => {
+    const response = await request(app.getHttpServer()).get('/billing/catalog').expect(200)
+
+    expect(response.body).toMatchObject({
+      status: 'proposal',
+      source: 'database',
+      currency: 'BRL',
+      core: { priceCents: 3990, includedUsers: 2 },
+      plans: [{ name: 'PRO', priceCents: 19900 }],
+    })
+    expect(response.body.modules).toHaveLength(12)
+    const serialized = JSON.stringify(response.body)
+    expect(serialized).not.toContain('planComposition')
+    expect(serialized).not.toContain('/sales-orders')
+    expect(catalog.getCurrent).toHaveBeenCalledTimes(1)
   })
 })

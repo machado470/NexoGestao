@@ -109,4 +109,26 @@ describeRealIntegration('Audit safety regressions with PostgreSQL', () => {
     await expect(finance.remindChargeInOrg(orgId, charge.id)).rejects.toThrow('Somente cobranças pendentes')
   })
 
+  it('persists explicit work schedules, rejects stale edits and clears without a default', async () => {
+    const admin = await prisma.user.create({ data: {
+      orgId, role: 'ADMIN', active: true, email: `${randomUUID()}@audit.test`,
+      person: { create: { orgId, name: 'Schedule admin', role: 'ADMIN' } },
+    } })
+    const person = await prisma.person.create({ data: {
+      orgId, name: 'Schedule worker', role: 'STAFF', updatedAt: new Date('2020-01-01T00:00:00.000Z'),
+    } })
+    expect(person.weeklyWorkSchedule).toBeNull()
+    const schedule = { version: 1, days: Array.from({ length: 7 }, (_, index) => ({
+      weekday: index + 1, intervals: index < 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1020 }] : [],
+    })) }
+    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: schedule }, admin.id)
+    const saved = await prisma.person.findUniqueOrThrow({ where: { id: person.id } })
+    expect(saved.weeklyWorkSchedule).toEqual(schedule)
+    await expect(people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: null }, admin.id)).rejects.toBeInstanceOf(ConflictException)
+    expect(await prisma.auditEvent.count({ where: { orgId, personId: person.id, action: 'PERSON_WORK_SCHEDULE_UPDATED' } })).toBe(1)
+    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: saved.updatedAt.toISOString(), weeklyWorkSchedule: null }, admin.id)
+    expect((await prisma.person.findUniqueOrThrow({ where: { id: person.id } })).weeklyWorkSchedule).toBeNull()
+    expect(await prisma.auditEvent.count({ where: { orgId, personId: person.id, action: 'PERSON_WORK_SCHEDULE_UPDATED' } })).toBe(2)
+  })
+
 })

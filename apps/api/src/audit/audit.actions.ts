@@ -9,6 +9,9 @@ export const AUDIT_ACTIONS = {
 
   ORGANIZATION_SETTINGS_UPDATED: 'ORGANIZATION_SETTINGS_UPDATED',
 
+  // Luma (§15.9): reset administrativo da cota de teste (homologação).
+  LUMA_TEST_QUOTA_RESET: 'LUMA_TEST_QUOTA_RESET',
+
   // Expenses (§36, G2): before/after of every edit, archive and deletion — detects changes to past months.
   EXPENSE_UPDATED: 'EXPENSE_UPDATED',
   EXPENSE_ARCHIVED: 'EXPENSE_ARCHIVED',
@@ -41,6 +44,10 @@ export const AUDIT_ACTIONS = {
   // Manual administrative runs (C8 PR3-3B-7)
   MANUAL_EXECUTION_RUNNER_RUN: 'MANUAL_EXECUTION_RUNNER_RUN',
   MANUAL_OPERATIONAL_STATE_RUN: 'MANUAL_OPERATIONAL_STATE_RUN',
+
+  // Nexo Modular, MOD-07a: platform decisions on the commercial catalog (written in the same transaction)
+  COMMERCIAL_CATALOG_PUBLISHED: 'COMMERCIAL_CATALOG_PUBLISHED',
+  COMMERCIAL_CATALOG_RETIRED: 'COMMERCIAL_CATALOG_RETIRED',
 } as const
 
 export type AuditAction =

@@ -13,6 +13,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
+import { percentChange, serializeWindow, todayVsYesterday } from "../common/equivalent-periods";
 import { SalesOrdersService } from "./sales-orders";
 
 /** Civil date (YYYY-MM-DD) of an instant in an IANA timezone. */
@@ -104,6 +105,19 @@ export class CommercialInsightsService {
       this.db.shipment.count({ where: { orgId, shippedAt: period, salesOrder: { orgId, currency } } }),
     ]);
 
+    // V5: today until now vs. yesterday until the same time of day, in the organization's timezone.
+    const todayPeriods = todayVsYesterday(now, timezone);
+    const registeredIn = (window: { from: Date; to: Date }) => this.db.salesOrder.aggregate({
+      where: { orgId, currency, status: { not: "CANCELED" }, createdAt: { gte: window.from, lt: window.to } },
+      _count: { _all: true },
+      _sum: { totalCents: true },
+    });
+    const [todayRegistered, yesterdayRegistered] = await Promise.all([registeredIn(todayPeriods.current), registeredIn(todayPeriods.previous)]);
+    const todayOrders = todayRegistered._count._all;
+    const todayCents = todayRegistered._sum.totalCents ?? 0;
+    const previousOrders = yesterdayRegistered._count._all;
+    const previousCents = yesterdayRegistered._sum.totalCents ?? 0;
+
     const today = localDate(now, timezone);
     const days = monthDays(range.month);
     const series = new Map(days.map((d) => [d, { registeredCents: 0, registeredOrders: 0, shippedCents: 0, shippedOrders: 0 }]));
@@ -175,6 +189,15 @@ export class CommercialInsightsService {
         };
       }),
       stock,
+      today: {
+        basis: "today_until_now_vs_yesterday_same_time",
+        ...serializeWindow(todayPeriods.current),
+        orders: todayOrders,
+        totalCents: todayCents,
+        previous: { ...serializeWindow(todayPeriods.previous), orders: previousOrders, totalCents: previousCents },
+        ordersChangePct: percentChange(todayOrders, previousOrders),
+        totalChangePct: percentChange(todayCents, previousCents),
+      },
       abc: { metric: abc.metric, totalCents: abc.total, classes, top: abc.rows.slice(0, 5).filter((r) => r.abcClass) },
       excludedOtherCurrencyOrders: otherCurrency,
       unavailable: ["canais externos", "metas", "visitantes e conversão"],

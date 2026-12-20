@@ -5,8 +5,14 @@ import { ServiceOrderEvidence } from '@/components/ServiceOrderEvidence';
 import { ServiceOrderChecklist } from '@/components/ServiceOrderChecklist';
 import { ServiceOrderAcceptance } from '@/components/ServiceOrderAcceptance';
 import { ServiceOrderReturns } from '@/components/ServiceOrderReturns';
+import { ClipboardList, CircleCheck, Clock, TriangleAlert, Plus } from "lucide-react";
+import { DetailModal, MetricCard, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { OrderTrail } from "@/components/service-orders/OrderTrail";
+import { checklistProgress, type OrderTrailInput } from "@/lib/service-order-trail";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { orderFilterFromRoute, personIdFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -15,7 +21,7 @@ import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBa
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 
@@ -58,6 +64,8 @@ import CreateServiceOrderModal from "@/components/CreateServiceOrderModal";
 import EditServiceOrderModal from "@/components/EditServiceOrderModal";
 import { EntityTimelineCard } from "@/components/app/OperationalCommandLayer";
 import { cn } from "@/lib/utils";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { isChargeSettleable, pickServiceOrderCharge, useChargeSettlement } from "@/components/ChargeSettlementDialogs";
 
 // Contract guard: Alertas compactos: atraso, parada, responsável e cobrança.
 // Contract guard: Número, cliente, serviço, status, responsável, prazo, atraso, valor.
@@ -68,6 +76,13 @@ type ServiceOrdersFilter =
   | "overdue"
   | "done"
   | "without_charge";
+
+type BenchView = "execution" | "delivery" | "context";
+const benchViews: readonly { key: BenchView; label: string }[] = [
+  { key: "execution", label: "Execução" },
+  { key: "delivery", label: "Aceite e garantia" },
+  { key: "context", label: "Histórico" },
+];
 
 type DeadlineFilter = "all" | "overdue" | "no_deadline";
 type PriorityFilter = "all" | "P0" | "P1" | "P2" | "P3";
@@ -197,7 +212,13 @@ function safeText(value: unknown, fallback = "—") {
   return text.length > 0 ? text : fallback;
 }
 
+/** Na bancada a aba já separa o contexto; no tema legado ele continua recolhível no celular. */
+function OrderContext({ premium, children }: { premium: boolean; children: ReactNode }) {
+  return premium ? <div className="grid min-w-0 gap-3">{children}</div> : <ResponsiveDetails title="Contexto e histórico da O.S.">{children}</ResponsiveDetails>;
+}
+
 export default function ServiceOrdersPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const formatDate = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
   const getOperationalDateLabel = (value: unknown) => formatDate(value, "Sem data oficial");
@@ -217,7 +238,11 @@ export default function ServiceOrdersPage() {
   const urlServiceOrderId =
     params.get("id") ?? params.get("serviceOrderId") ?? params.get("os");
   const urlCustomerId = params.get("customerId");
-  const mobile = useMobileDetailNavigation(urlServiceOrderId);
+  const mobile = useMobileDetailNavigation(premiumSkin ? null : urlServiceOrderId);
+  const [detailId, setDetailId] = useState<string | null>(urlServiceOrderId);
+  const openedAppointmentRouteRef = useRef<string | null>(null);
+  const [metricFilter, setMetricFilter] = useState<ServiceOrdersFilter | null>(null);
+  useEffect(() => { if (premiumSkin && urlServiceOrderId) setDetailId(urlServiceOrderId); }, [premiumSkin, urlServiceOrderId]);
   const urlAppointmentId = params.get("appointmentId");
 
   const [openCreate, setOpenCreate] = useState(false);
@@ -237,10 +262,53 @@ export default function ServiceOrdersPage() {
   const [responsibleFilter, setResponsibleFilter] = useState("all");
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  // Dashboard e Pessoas chegam com o filtro na URL (?status=, ?personId=). Uma busca lembrada de antes
+  // esconderia registros do que foi pedido, então ela é limpa.
+  const routeFilter = orderFilterFromRoute(params);
+  const routePersonId = personIdFromRoute(params);
+  useEffect(() => {
+    if (!routeFilter && !routePersonId) return;
+    setActiveFilter(routeFilter ?? "all");
+    setResponsibleFilter(routePersonId ?? "all");
+    setSearchTerm("");
+  }, [routeFilter, routePersonId, routeSearch, setActiveFilter, setSearchTerm]);
   const [selectedOrderId, setSelectedOrderId] = useOperationalMemoryState<
     string | null
   >("nexo.service-orders.selected-id.v5", null);
+  const orderDetailOriginRef = useRef<HTMLElement | null>(null);
+  const orderDetailClosingRef = useRef(false);
+  const openOrderDetail = (id: string, trigger?: HTMLElement) => {
+    setSelectedOrderId(id);
+    if (premiumSkin) {
+      orderDetailClosingRef.current = false;
+      // Menu items unmount on selection, so their stable row is the fallback.
+      orderDetailOriginRef.current = trigger ?? document.getElementById(`service-order-row-${id}`);
+      setDetailId(id);
+    } else mobile.open();
+  };
+  const restoreOrderDetailFocus = (event: Event) => {
+    // Closing temporarily for a child form must not steal its focus.
+    if (!orderDetailClosingRef.current) return;
+    event.preventDefault();
+    orderDetailClosingRef.current = false;
+    const origin = orderDetailOriginRef.current;
+    orderDetailOriginRef.current = null;
+    if (origin?.isConnected && !origin.matches(":disabled")) {
+      origin.focus({ preventScroll: true });
+      if (document.activeElement === origin) return;
+    }
+    document.getElementById("service-order-search")?.focus({ preventScroll: true });
+  };
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [benchView, setBenchView] = useState<BenchView>("execution");
+  const benchIds = useSegmentedTabsIds("order-bench");
+  const benchPanel = (key: BenchView) =>
+    premiumSkin
+      ? { role: "tabpanel", id: benchIds.panelId(key), "aria-labelledby": benchIds.tabId(key), hidden: benchView !== key, className: "min-w-0 space-y-3" }
+      : { className: "contents" };
+  // Cada O.S. abre na execução; a mensagem da anterior não vale para ela.
+  useEffect(() => { if (!premiumSkin) return; setBenchView("execution"); setActionFeedback(null); }, [detailId, premiumSkin]);
+  const [completingId, setCompletingId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<{
     orderId: string;
@@ -255,6 +323,13 @@ export default function ServiceOrdersPage() {
     { page: currentPage, limit: pageSize, id: urlServiceOrderId || undefined, appointmentId: urlAppointmentId || undefined, search: debouncedSearch || undefined, customerId: urlCustomerId || (customerFilter === 'all' ? undefined : customerFilter), assignedToPersonId: ['all', 'unassigned'].includes(responsibleFilter) ? undefined : responsibleFilter, unassigned: responsibleFilter === 'unassigned' ? 'true' : undefined, operationalFilter: activeFilter, priorityFilter, deadlineFilter },
     { ...transientReadOptions }
   );
+  // Server totals use the entire route scope, independent of presentation filters and pagination.
+  const metricScope = { page: 1, limit: 1, id: urlServiceOrderId || undefined, appointmentId: urlAppointmentId || undefined, customerId: urlCustomerId || undefined };
+  const metricOptions = { ...transientReadOptions, enabled: premiumSkin && Boolean(role && can(role, "orders:read")) };
+  const openTotal = trpc.serviceOrders.page.useQuery({ ...metricScope, operationalFilter: "open" }, metricOptions);
+  const progressTotal = trpc.serviceOrders.page.useQuery({ ...metricScope, operationalFilter: "in_progress" }, metricOptions);
+  const overdueTotal = trpc.serviceOrders.page.useQuery({ ...metricScope, operationalFilter: "overdue" }, metricOptions);
+  const doneTotal = trpc.serviceOrders.page.useQuery({ ...metricScope, operationalFilter: "done" }, metricOptions);
   const customersQuery = trpc.customers.list.useQuery(
     { page: 1, limit: 500 },
     { ...transientReadOptions }
@@ -267,6 +342,15 @@ export default function ServiceOrdersPage() {
     { page: 1, limit: 500 },
     { enabled: canReadFinance, ...transientReadOptions }
   );
+  // Cobranças da OS selecionada, independentes da primeira página global:
+  // a lista acima traz só as 500 mais recentes da organização.
+  const selectedOrderChargesQuery = trpc.finance.charges.list.useQuery(
+    { serviceOrderId: String(selectedOrderId ?? ""), page: 1, limit: 20 },
+    {
+      enabled: canManageFinance && Boolean(selectedOrderId),
+      ...transientReadOptions,
+    }
+  );
   const peopleQuery = trpc.people.assignees.useQuery(undefined, {
     ...transientReadOptions,
   });
@@ -278,6 +362,14 @@ export default function ServiceOrdersPage() {
     { serviceOrderId: String(selectedOrderId ?? ""), limit: 20 },
     { enabled: Boolean(selectedOrderId), ...transientReadOptions }
   );
+
+  // Mesma leitura da seção Checklist (cache compartilhado): progresso na bancada e aviso ao concluir.
+  const benchChecklistId = completingId ?? (premiumSkin ? detailId : null);
+  const benchChecklistQuery = trpc.serviceOrders.checklist.useQuery(
+    { serviceOrderId: String(benchChecklistId ?? "") },
+    { enabled: Boolean(benchChecklistId), ...transientReadOptions }
+  );
+  const benchProgress = checklistProgress(benchChecklistQuery.data);
 
   const startExecutionMutation = trpc.executions.start.useMutation();
   const completeExecutionMutation = trpc.executions.complete.useMutation();
@@ -555,6 +647,10 @@ export default function ServiceOrdersPage() {
     );
     if (linkedOrder) {
       setSelectedOrderId(linkedOrder.id);
+      if (premiumSkin && openedAppointmentRouteRef.current !== urlAppointmentId) {
+        openedAppointmentRouteRef.current = urlAppointmentId;
+        setDetailId(linkedOrder.id);
+      }
     } else if (canCreateOrder && !serviceOrdersQuery.isLoading) {
       setOpenCreate(true);
     }
@@ -564,6 +660,7 @@ export default function ServiceOrdersPage() {
     setSelectedOrderId,
     urlAppointmentId,
     canCreateOrder,
+    premiumSkin,
   ]);
 
   useEffect(() => {
@@ -654,10 +751,36 @@ export default function ServiceOrdersPage() {
     return [];
   }, [commandTarget, timeline, timezone]);
 
+  // FI-1 (decisão 5.4): recebimento e cancelamento da cobrança da OS sem depender da tela Finanças.
+  // Reaproveita o BFF (`finance.charges.pay`/`cancel`) e o fluxo oficial de pagamento manual.
+  const settlement = useChargeSettlement({
+    refresh: async () => {
+      try {
+        await refreshEverything(selectedOrder?.id ? String(selectedOrder.id) : undefined, true);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+  // Só a cobrança completa da lista oficial (com saldo, moeda e versão) abre os diálogos.
+  const selectedSettlementCharge = selectedOrder?.id
+    ? pickServiceOrderCharge(
+        String(selectedOrder.id),
+        selectedOrderChargesQuery.data
+          ? normalizeArrayPayload<any>(selectedOrderChargesQuery.data)
+          : null,
+        chargeByServiceOrderId.get(String(selectedOrder.id))
+      )
+    : null;
+  const canSettleSelectedCharge =
+    canManageFinance && isChargeSettleable(selectedSettlementCharge);
+
   const anyActionPending =
     startExecutionMutation.isPending ||
     completeExecutionMutation.isPending ||
-    generateChargeMutation.isPending;
+    generateChargeMutation.isPending ||
+    settlement.busy;
   const isPendingAction = (
     orderId: string,
     type: "start" | "complete" | "charge"
@@ -687,6 +810,9 @@ export default function ServiceOrdersPage() {
     await Promise.all([
       serviceOrdersQuery.refetch({ throwOnError }),
       ...(canReadFinance ? [chargesQuery.refetch({ throwOnError })] : []),
+      ...(canManageFinance && selectedOrderId
+        ? [selectedOrderChargesQuery.refetch({ throwOnError })]
+        : []),
       appointmentsQuery.refetch({ throwOnError }),
       timelineQuery.refetch({ throwOnError }),
     ]);
@@ -799,7 +925,7 @@ export default function ServiceOrdersPage() {
     }
   }
 
-  function runPrimaryAction(item: NonNullable<typeof selectedOrder>) {
+  function runPrimaryAction(item: NonNullable<typeof selectedOrder>, trigger?: HTMLElement) {
     if (!item.nextAction) {
       setActionFeedback(
         "Decisão operacional indisponível; nenhuma ação foi inferida."
@@ -811,7 +937,7 @@ export default function ServiceOrdersPage() {
       return;
     }
     if (item.nextAction.type === "complete") {
-      void handleComplete(item.id);
+      setCompletingId(item.id);
       return;
     }
     if (item.nextAction.type === "charge") {
@@ -823,11 +949,15 @@ export default function ServiceOrdersPage() {
       setEditingId(item.id);
       return;
     }
-    setSelectedOrderId(item.id);
+    if (item.nextAction.type === 'select' && (premiumSkin || item.status === 'DONE')) {
+      openOrderDetail(item.id, trigger);
+    } else {
+      setSelectedOrderId(item.id);
+    }
     if (item.nextAction.type === 'select' && item.status === 'DONE') {
-      mobile.open();
       void utils.serviceOrders.returns.fetch({serviceOrderId:item.id,page:1}).then(data => {
         if(data.origin?.child.billingTreatment !== 'RETURN_PENDING') return;
+        setBenchView('delivery');
         requestAnimationFrame(() => {
           const target = document.getElementById('return-coverage-'+item.id);
           target?.scrollIntoView({block:'start'});
@@ -927,12 +1057,424 @@ export default function ServiceOrdersPage() {
     return "Gerar cobrança";
   }
 
+  const pageMetrics = [
+    { label: "Abertas", filter: "open", tone: "orange", icon: <ClipboardList />, query: openTotal },
+    { label: "Em andamento", filter: "in_progress", tone: "purple", icon: <Clock />, query: progressTotal },
+    { label: "Atrasadas", filter: "overdue", tone: "red", icon: <TriangleAlert />, query: overdueTotal },
+    { label: "Concluídas", filter: "done", tone: "green", icon: <CircleCheck />, query: doneTotal },
+  ] as const;
+  const chosenMetric = pageMetrics.find(metric => metric.filter === metricFilter);
+  const metricValue = (query: typeof openTotal) => query.isError ? "Indisponível" : !query.isSuccess || query.isFetching ? "…" : String(query.data.meta.total);
+  const applyMetric = (filter: ServiceOrdersFilter) => {
+    setSearchTerm(""); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all");
+    setActiveFilter(filter); setCurrentPage(1); setMetricFilter(null);
+  };
+  const clearListFilters = () => {
+    setSearchTerm(""); setActiveFilter("all"); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all"); setCurrentPage(1);
+  };
+  const filterLabels: Record<ServiceOrdersFilter, string | null> = { all: null, open: "Abertas", in_progress: "Em andamento", overdue: "Atrasadas", done: "Concluídas", without_charge: "Concluídas sem cobrança" };
+  // No celular os filtros ficam recolhidos: o que está valendo precisa aparecer fora deles.
+  const activeFilters = [
+    filterLabels[activeFilter],
+    responsibleFilter === "all" ? null : responsibleFilter === "unassigned" ? "Sem responsável" : safeText(peopleById.get(String(responsibleFilter))?.name, "Responsável escolhido"),
+    customerFilter === "all" ? null : safeText(customerById.get(String(customerFilter))?.name, "Cliente escolhido"),
+    deadlineFilter === "overdue" ? "Prazo vencido" : deadlineFilter === "no_deadline" ? "Sem prazo" : null,
+    priorityFilter === "all" ? null : `Prioridade ${priorityFilter}`,
+  ].filter((label): label is string => Boolean(label));
+  const trailCharge = (order: NonNullable<typeof selectedOrder>): OrderTrailInput["charge"] =>
+    !canReadFinance || order.financialUnavailable ? null
+      // Retorno e garantia podem não gerar cobrança; só a decisão oficial diz que há algo a cobrar.
+      : !order.hasCharge ? (order.nextAction?.type === "charge" ? "none" : null)
+      : order.paymentConfirmed && order.chargeStatus === "PAID" ? "paid"
+      : order.chargeOverdue ? "overdue"
+      : order.chargePending ? "pending"
+      // Cancelada ou sem confirmação: não há valor a receber para mostrar.
+      : null;
+  // Ações que não cabem no estado atual: o tema legado as mostra desabilitadas no desktop.
+  const inactiveAction = premiumSkin ? "hidden" : "hidden md:inline-flex";
+  const mainAction = premiumSkin ? "col-span-full" : undefined;
+  const completingOrder = enrichedOrders.find(item => item.id === completingId) ?? null;
+  const completionProgress = completingId ? benchProgress : null;
+  const completionChecklistReady = benchChecklistQuery.isSuccess && !benchChecklistQuery.isFetching && !benchChecklistQuery.isError;
+  const detailMatches = Boolean(detailId && selectedOrder?.id === detailId && selectedOrderId === detailId);
+
+  const orderDetail = (
+    <>
+      {!selectedOrder ? (
+              <AppPageEmptyState
+                title="Selecione uma O.S."
+                description="Ao selecionar, o painel mostra execução, cliente, agenda, cobrança e histórico."
+              />
+            ) : (
+              <div className="space-y-3">
+                {premiumSkin ? (
+                  <section aria-label="Resumo da O.S." className="min-w-0">
+                    <h2 className="break-words text-xl font-bold leading-tight tracking-tight">{selectedOrder.title}</h2>
+                    <button type="button" onClick={() => navigate(`/customers?customerId=${selectedOrder.customerId}`)} disabled={!selectedOrder.customerId} className="inline-flex min-h-11 max-w-full items-center break-words text-left text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline disabled:text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">{selectedOrder.customerName}</button>
+                    {selectedOrder.status === "CANCELED" ? <p className="text-sm font-semibold text-[var(--danger)]">O.S. cancelada</p> : <OrderTrail className="mt-2" status={selectedOrder.status} charge={trailCharge(selectedOrder)} />}
+                    <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-2xl bg-[var(--surface-elevated)] p-4 sm:grid-cols-3">
+                      {[
+                        { label: "Responsável", value: selectedOrder.responsibleName },
+                        { label: "Prazo", value: selectedOrder.dueDateLabel, alert: selectedOrder.isOverdue ? `Atrasada há ${selectedOrder.overdueLabel}` : null },
+                        ...(canReadFinance || selectedOrder.amountCents !== null ? [{ label: "Valor", value: formatCurrency(selectedOrder.amountCents, selectedOrder.currency, currenciesQuery.isLoading) }] : []),
+                        { label: "Situação", value: selectedOrder.riskLabel },
+                        { label: "Checklist", value: benchChecklistQuery.isError ? "Indisponível" : benchChecklistQuery.isLoading ? "…" : benchProgress ? `${benchProgress.done} de ${benchProgress.total}` : "Sem tarefas" },
+                        { label: "Agendamento", value: selectedOrder.linkedAppointment ? formatDate(selectedOrder.linkedAppointment.startsAt) : selectedOrder.appointmentId ? "Vinculado" : "Sem vínculo" },
+                      ].map(({ label, value, alert }: { label: string; value: string; alert?: string | null }) => (
+                        <div key={label} className="min-w-0"><dt className="text-xs text-[var(--text-secondary)]">{label}</dt><dd className="mt-0.5 break-words text-sm font-semibold">{value}{alert ? <span className="block text-xs font-semibold text-[var(--danger)]">{alert}</span> : null}</dd></div>
+                      ))}
+                    </dl>
+                    {selectedOrder.raw?.description ? <p className="mt-3 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">{selectedOrder.description}</p> : null}
+                  </section>
+                ) : <AppInfoCard className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 p-3">
+                  <p className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
+                    Resumo
+                  </p>
+                  <h2 className="break-words text-lg font-semibold text-[var(--text-primary)]">
+                    {selectedOrder.code} · {selectedOrder.title}
+                  </h2>
+                  <p className="mt-1 break-words text-sm text-[var(--text-secondary)]">
+                    {selectedOrder.description}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                    {selectedOrder.decisionAvailable ? (
+                      <AppOperationalStatusBadge
+                        status={selectedOrder.operationalStatus!}
+                        label={getStatusTone(
+                          selectedOrder.status,
+                          selectedOrder.isOverdue
+                        )}
+                      />
+                    ) : (
+                      <AppStatusBadge
+                        label="Decisão indisponível"
+                        tone="neutral"
+                      />
+                    )}
+                    <span>Responsável: {selectedOrder.responsibleName}</span>
+                    <span>Prazo: {selectedOrder.dueDateLabel}</span>
+                  </div>
+                </AppInfoCard>}
+
+                <AppActionBar className={premiumSkin ? "grid grid-cols-1 gap-2 border-0 bg-transparent p-0 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap sm:justify-start [&>button]:min-w-0" : "gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 py-2"}>
+                  <Button
+                    type="button"
+                    className={["OPEN", "ASSIGNED"].includes(selectedOrder.status) ? mainAction : inactiveAction}
+                    title={getStartUnavailableReason(selectedOrder)}
+                    aria-label={getStartUnavailableReason(selectedOrder)}
+                    onClick={() => void handleStart(selectedOrder.id)}
+                    isLoading={isPendingAction(selectedOrder.id, "start")}
+                    loadingLabel="Iniciando..."
+                    disabled={
+                      !capabilities.start ||
+                      !["OPEN", "ASSIGNED"].includes(selectedOrder.status) ||
+                      anyActionPending
+                    }
+                  >
+                    {capabilities.start ? "Iniciar" : "Iniciar (indisponível)"}
+                  </Button>
+                  <Button
+                    type="button"
+                    className={selectedOrder.status === "IN_PROGRESS" ? mainAction : inactiveAction}
+                    title={getCompleteUnavailableReason(selectedOrder)}
+                    aria-label={getCompleteUnavailableReason(selectedOrder)}
+                    onClick={() => setCompletingId(selectedOrder.id)}
+                    isLoading={isPendingAction(selectedOrder.id, "complete")}
+                    loadingLabel="Concluindo..."
+                    disabled={
+                      !capabilities.complete ||
+                      selectedOrder.status !== "IN_PROGRESS" ||
+                      anyActionPending
+                    }
+                  >
+                    {capabilities.complete
+                      ? "Concluir"
+                      : "Concluir (indisponível)"}
+                  </Button>
+                  <Button
+                    type="button"
+                    className={selectedOrder.nextAction?.type === "charge" ? mainAction : inactiveAction}
+                    title={getChargeUnavailableReason(selectedOrder)}
+                    aria-label={getChargeUnavailableReason(selectedOrder)}
+                    onClick={() => void handleGenerateCharge(selectedOrder.id)}
+                    isLoading={isPendingAction(selectedOrder.id, "charge")}
+                    loadingLabel="Gerando..."
+                    disabled={
+                      !capabilities.generateCharge ||
+                      selectedOrder.nextAction?.type !== "charge" ||
+                      anyActionPending
+                    }
+                  >
+                    {capabilities.generateCharge
+                      ? "Cobrar / Gerar cobrança"
+                      : "Cobrança (indisponível)"}
+                  </Button>
+                  {canSettleSelectedCharge ? (
+                    <>
+                      <Button
+                        type="button"
+                        onClick={() => settlement.openPayment(selectedSettlementCharge!)}
+                        disabled={anyActionPending}
+                      >
+                        Registrar recebimento
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => settlement.openCancellation(selectedSettlementCharge!)}
+                        disabled={anyActionPending}
+                      >
+                        Cancelar cobrança
+                      </Button>
+                    </>
+                  ) : null}
+                  {premiumSkin && capabilities.edit ? (
+                    <Button type="button" variant="outline" disabled={anyActionPending} onClick={() => setEditingId(selectedOrder.id)}>Editar O.S.</Button>
+                  ) : null}
+                  {premiumSkin && selectedOrder.appointmentId ? (
+                    <Button type="button" variant="outline" onClick={() => navigate(`/appointments?appointmentId=${selectedOrder.appointmentId}`)}>Abrir agendamento</Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      goToWhatsAppServiceOrder(
+                        String(selectedOrder.customerId ?? ""),
+                        String(selectedOrder.id ?? "")
+                      )
+                    }
+                  >
+                    Enviar WhatsApp
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={premiumSkin ? "hidden" : undefined}
+                    onClick={() =>
+                      navigate(
+                        `/customers?customerId=${selectedOrder.customerId}`
+                      )
+                    }
+                  >
+                    Abrir cliente
+                  </Button>
+                </AppActionBar>
+
+                {actionFeedback ? (
+                  <p role="status" className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                    {actionFeedback}
+                  </p>
+                ) : null}
+
+                {premiumSkin ? <SegmentedTabs tabs={benchViews} value={benchView} onChange={setBenchView} label="Áreas da O.S." ids={benchIds} /> : null}
+                {/* As áreas ficam montadas e só se escondem: trocar de aba não perde o que está sendo preenchido. */}
+                <div {...benchPanel("execution")}>
+                <ServiceOrderQuoteOrigin key={"quote-origin-"+selectedOrder.id} serviceOrderId={selectedOrder.id} />
+                <ServiceOrderChecklist key={`checklist-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
+                {role === "ADMIN" && (
+                  <ServiceOrderMaterials key={`materials-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} />
+                )}
+                <ServiceOrderEvidence key={selectedOrder.id} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
+                </div>
+                <div {...benchPanel("delivery")}>
+                <ServiceOrderAcceptance key={`acceptance-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canWrite={canEditOrder} />
+                <ServiceOrderReturns key={`returns-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canCreate={canCreateOrder} />
+                </div>
+
+                <div {...benchPanel("context")}>
+                <OrderContext premium={premiumSkin}>
+                <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
+                  {[
+                    {
+                      label: "Cliente",
+                      value: selectedOrder.customerName,
+                      detail: selectedOrder.customerId
+                        ? "Cliente vinculado"
+                        : "Sem cliente nos dados",
+                    },
+                    {
+                      label: "Execução",
+                      value: selectedOrder.statusLabel,
+                      detail: selectedOrder.finishedAt
+                        ? `Concluída em ${formatDate(selectedOrder.finishedAt)}`
+                        : selectedOrder.startedAt
+                          ? `Iniciada em ${formatDate(selectedOrder.startedAt)}`
+                          : "Não iniciada",
+                    },
+                    {
+                      label: "Financeiro",
+                      value: selectedOrder.hasCharge
+                        ? selectedOrder.financialStatusLabel
+                        : "Sem cobrança",
+                      detail: `Valor: ${formatCurrency(selectedOrder.amountCents,selectedOrder.currency,currenciesQuery.isLoading)}`,
+                    },
+                    {
+                      label: "Agendamento",
+                      value: selectedOrder.linkedAppointment
+                        ? "Agendamento vinculado"
+                        : "Sem agendamento vinculado",
+                      detail: selectedOrder.linkedAppointment
+                        ? formatDate(selectedOrder.linkedAppointment?.startsAt)
+                        : "Sem data de agenda",
+                    },
+                    {
+                      label: "Governança/Timeline",
+                      value:
+                        serviceOrderTimelineEvents.length > 0
+                          ? `${serviceOrderTimelineEvents.length} evento(s)`
+                          : "Sem prova carregada",
+                      detail: selectedOrder.riskLabel,
+                    },
+                  ].map(card => (
+                    <AppInfoCard
+                      key={card.label}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)]/70 p-3 text-sm"
+                    >
+                      <p className="text-xs uppercase text-[var(--text-muted)]">
+                        {card.label}
+                      </p>
+                      <p className="mt-1 font-semibold text-[var(--text-primary)]">
+                        {card.value}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        {card.detail}
+                      </p>
+                    </AppInfoCard>
+                  ))}
+                </div>
+
+                <div className="grid gap-2 md:grid-cols-2">
+                  <AppInfoCard className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3">
+                    <p className="text-xs uppercase text-[var(--text-muted)]">
+                      Registros de execução
+                    </p>
+                    {executionsQuery.isLoading ? (
+                      <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                        Carregando registros...
+                      </p>
+                    ) : executionsQuery.error ? (
+                      <div className="mt-2 text-sm text-[var(--text-secondary)]">
+                        <p>Registros temporariamente indisponíveis.</p>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void executionsQuery.refetch()}
+                        >
+                          Tentar novamente
+                        </Button>
+                      </div>
+                    ) : normalizeArrayPayload<any>(executionsQuery.data)
+                        .length ? (
+                      <ul className="mt-2 space-y-2">
+                        {normalizeArrayPayload<any>(executionsQuery.data)
+                          .slice(0, 3)
+                          .map((execution, index) => (
+                            <li
+                              key={`${String(execution?.id ?? "execution")}-${index}`}
+                              className="rounded-md bg-[var(--surface-subtle)] p-2 text-xs text-[var(--text-secondary)]"
+                            >
+                              <span className="font-medium text-[var(--text-primary)]">
+                                {getStatusLabel(
+                                  String(execution?.status ?? "").toUpperCase()
+                                )}
+                              </span>{" "}
+                              · início {formatDate(execution?.startedAt)} · fim{" "}
+                              {formatDate(execution?.endedAt)}
+                              {execution?.notes ? (
+                                <p className="mt-1">
+                                  {sanitizeOperationalText(execution.notes)}
+                                </p>
+                              ) : null}
+                            </li>
+                          ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                        Nenhum registro de execução.
+                      </p>
+                    )}
+                  </AppInfoCard>
+                  <AppInfoCard className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3">
+                    <p className="text-xs uppercase text-[var(--text-muted)]">
+                      Comunicação
+                    </p>
+                    <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                      Abra a conversa contextual da O.S. para enviar a
+                      atualização pelo fluxo canônico de WhatsApp.
+                    </p>
+                    <Button
+                      className="mt-3"
+                      size="sm"
+                      variant="outline"
+                      disabled={!selectedOrder.customerId}
+                      onClick={() =>
+                        goToWhatsAppServiceOrder(
+                          selectedOrder.customerId,
+                          selectedOrder.id
+                        )
+                      }
+                    >
+                      Abrir WhatsApp
+                    </Button>
+                  </AppInfoCard>
+                </div>
+
+                <section aria-labelledby="service-order-timeline-title">
+                  <h3
+                    id="service-order-timeline-title"
+                    className="mb-2 font-semibold text-[var(--text-primary)]"
+                  >
+                    Timeline
+                  </h3>
+                  {timelineQuery.isLoading ? (
+                    <AppPageLoadingState description="Carregando histórico oficial..." />
+                  ) : timelineQuery.error ? (
+                    <AppPageErrorState
+                      description="Timeline indisponível. Os fatos e ações da O.S. permanecem disponíveis."
+                      actionLabel="Tentar novamente"
+                      onAction={() => void timelineQuery.refetch()}
+                    />
+                  ) : serviceOrderTimelineEvents.length === 0 ? (
+                    <AppPageEmptyState
+                      title="Sem eventos na Timeline"
+                      description="Nenhum acontecimento registrado para esta O.S."
+                    />
+                  ) : (
+                    <EntityTimelineCard
+                      title="Histórico oficial da O.S."
+                      subtitle="Evidências cronológicas retornadas pela Timeline."
+                      events={serviceOrderTimelineEvents}
+                      fullTimelineLabel="Abrir Timeline da O.S."
+                      onFullTimeline={() =>
+                        navigate(`/timeline?serviceOrderId=${selectedOrder.id}`)
+                      }
+                    />
+                  )}
+                </section>
+                </OrderContext>
+                </div>
+
+
+              </div>
+            )}
+    </>
+  );
+
   return (
-    <AppPageShell ref={mobile.anchorRef} className="operational-mobile-page mobile-module-page gap-3">
+    <AppPageShell ref={mobile.anchorRef} data-orders={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page gap-3", premiumSkin && "nexo-dash min-w-0")}>
       {currenciesQuery.isError&&<div role="status" className="rounded-xl border border-[var(--border-subtle)] p-3 text-sm">Não foi possível confirmar a moeda dos valores. As ordens continuam disponíveis.<Button variant="outline" className="ml-2" onClick={()=>void currenciesQuery.refetch()}>Consultar moedas novamente</Button></div>}
       <MobileDetailBack visible={mobile.isOpen} onBack={mobile.back} label="Voltar às ordens de serviço" />
       <MobileDetailState visible={mobile.isOpen && !selectedOrder} loading={serviceOrdersQuery.isLoading} failed={serviceOrdersQuery.isError} onRetry={() => void serviceOrdersQuery.refetch()} />
       <div className={`${mobile.listClass} space-y-3`}>
+      {premiumSkin ? (
+        <section aria-label="Ordens de Serviço" className="nexo-dash-hero relative isolate overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-4 sm:px-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><ClipboardList className="size-5" /></span>
+            <div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Ordens de Serviço</h1><p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">Acompanhe a execução, os prazos e as cobranças.</p></div>
+            {canCreateOrder && <button type="button" disabled={customersQuery.isError} data-create-focus="order" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }} className="nexo-brand-action flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:w-auto"><Plus className="size-[18px]" />Nova O.S.</button>}
+          </div>
+        </section>
+      ) : <>
       <MobileModuleHeader title="Serviços" description="Acompanhe suas ordens de serviço."
         context={serviceOrdersQuery.isSuccess ? `${serviceOrders.length} ${serviceOrders.length === 1 ? "ordem" : "ordens"} nesta página` : undefined}
         primaryAction={canCreateOrder ? <Button className="min-h-11" disabled={customersQuery.isError} data-create-focus="order" onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}>Nova O.S.</Button> : undefined}
@@ -958,6 +1500,14 @@ export default function ServiceOrdersPage() {
         }
       />
       </div>
+      </>}
+
+      {premiumSkin ? (
+        <section aria-label="Indicadores das ordens de serviço" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+          {pageMetrics.map(metric => <MetricCard key={metric.filter} label={metric.label} value={metricValue(metric.query)} tone={metric.tone} icon={metric.icon}
+            note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Recorte" : "Carteira total"} onOpen={() => setMetricFilter(metric.filter)} />)}
+        </section>
+      ) : null}
 
       {[customersQuery, appointmentsQuery, chargesQuery, peopleQuery].some(
         query => Boolean(query.error)
@@ -990,6 +1540,13 @@ export default function ServiceOrdersPage() {
             Tentar novamente
           </Button>
         </AppInfoCard>
+      ) : null}
+
+      {premiumSkin && activeFilters.length > 0 ? (
+        <div role="status" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-xl bg-[var(--accent-soft)] px-3 py-1 text-sm">
+          <span className="min-w-0 break-words">Filtro: <strong className="font-semibold">{activeFilters.join(" · ")}</strong></span>
+          <button type="button" onClick={clearListFilters} className="min-h-11 shrink-0 font-semibold text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Limpar</button>
+        </div>
       ) : null}
 
       <AppFiltersBar className="min-w-0 shrink-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
@@ -1140,35 +1697,36 @@ export default function ServiceOrdersPage() {
               <AppPageEmptyState
                 title={enrichedOrders.length === 0 && !hasListFilters ? "Nenhuma ordem de serviço" : "Nenhum resultado para os filtros"}
                 description={enrichedOrders.length === 0 && !hasListFilters ? "Crie a primeira O.S. para iniciar o atendimento." : "Limpe os filtros para ver as ordens."}
-                action={hasListFilters ? <Button variant="outline" onClick={() => { setSearchTerm(""); setActiveFilter("all"); setCustomerFilter("all"); setResponsibleFilter("all"); setDeadlineFilter("all"); setPriorityFilter("all"); setCurrentPage(1); }}>Limpar filtros</Button> : undefined}
+                action={hasListFilters ? <Button variant="outline" onClick={clearListFilters}>Limpar filtros</Button> : undefined}
               />
             ) : (
               <div className="space-y-3">
-                <div className="grid gap-2 md:max-h-[560px] md:overflow-auto md:pr-1">
+                <div className={cn("grid gap-2 md:max-h-[560px] md:overflow-auto md:pr-1", premiumSkin && "md:gap-3")}>
                   {paginatedOrders.map(item => {
                     const isSelected = selectedOrder?.id === item.id;
                     return (
                       <AppInfoCard
                         key={item.id}
+                        id={`service-order-row-${item.id}`}
                         role="button"
                         aria-label={`Abrir ordem de serviço de ${item.customerName}`}
                         tabIndex={0}
                         className={cn(
                           "module-list-item rounded-xl border p-3 transition-colors hover:border-[var(--accent-primary)]/45",
+                          premiumSkin && "md:p-4",
                           isSelected
                             ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]/35"
                             : "border-[var(--border-subtle)] bg-[var(--surface-subtle)]"
                         )}
-                        onClick={() => { setSelectedOrderId(item.id); mobile.open(); }}
+                        onClick={event => { openOrderDetail(item.id, event.currentTarget); }}
                         onKeyDown={event => {
                           if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                             event.preventDefault();
-                            setSelectedOrderId(item.id);
-                            mobile.open();
+                            openOrderDetail(item.id, event.currentTarget);
                           }
                         }}
                       >
-                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] lg:items-center">
+                        <div className={cn("grid gap-3 md:grid-cols-2", premiumSkin ? "md:gap-4 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] 2xl:items-center" : "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] lg:items-center")}>
                           <div className="min-w-0">
                             <p className="break-words text-sm font-semibold text-[var(--text-primary)]">
                               {item.customerName}
@@ -1176,6 +1734,7 @@ export default function ServiceOrdersPage() {
                             <p className="mt-1 break-words text-xs text-[var(--text-secondary)]">
                               Serviço: {item.title}
                             </p>
+                            {premiumSkin ? <OrderTrail compact className="mt-3" status={item.status} charge={trailCharge(item)} /> : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             {item.decisionAvailable ? (
@@ -1203,15 +1762,10 @@ export default function ServiceOrdersPage() {
                             <p className="font-medium text-[var(--text-primary)]">
                               {item.responsibleName}
                             </p>
-                            <p>Prazo: {item.dueDateLabel}</p>
-                            <p
-                              className={cn(
-                                item.isOverdue &&
-                                  "font-semibold text-[var(--danger)]"
-                              )}
-                            >
-                              Atraso: {item.overdueLabel}
-                            </p>
+                            <p>{item.dueDate ? `Prazo: ${item.dueDateLabel}` : "Sem prazo"}</p>
+                            {item.isOverdue ? (
+                              <p className="font-semibold text-[var(--danger)]">Atrasada há {item.overdueLabel}</p>
+                            ) : null}
                           </div>
                           <div className="text-xs text-[var(--text-secondary)]">
                             <p data-testid={"order-amount-"+item.id} className="font-medium text-[var(--text-primary)]">
@@ -1234,7 +1788,7 @@ export default function ServiceOrdersPage() {
                                       item.nextAction.type
                                     ) && !canEditOrder)
                               }
-                              onClick={() => runPrimaryAction(item)}
+                              onClick={event => runPrimaryAction(item, event.currentTarget)}
                             >
                               {item.nextAction?.label ?? "Decisão indisponível"}
                             </Button>
@@ -1259,7 +1813,7 @@ export default function ServiceOrdersPage() {
                                     ? "Concluir execução"
                                     : "Concluir (indisponível)",
                                   tone: "primary",
-                                  onSelect: () => void handleComplete(item.id),
+                                  onSelect: () => setCompletingId(item.id),
                                   disabled:
                                     !capabilities.complete ||
                                     item.status !== "IN_PROGRESS" ||
@@ -1286,7 +1840,7 @@ export default function ServiceOrdersPage() {
                                 { type: "separator", label: "Navegação" },
                                 {
                                   label: "Abrir O.S.",
-                                  onSelect: () => { setSelectedOrderId(item.id); mobile.open(); },
+                                  onSelect: () => { openOrderDetail(item.id); },
                                 },
                                 {
                                   label: "Enviar WhatsApp",
@@ -1321,320 +1875,27 @@ export default function ServiceOrdersPage() {
             )}
           </AppSectionBlock>
 
-          {filteredOrders.length > 0 && !isLoading && !hasBlockingError ? (          <AppSectionBlock
+          {!premiumSkin && filteredOrders.length > 0 && !isLoading && !hasBlockingError ? (          <AppSectionBlock
             title="Detalhe da O.S."
             subtitle="Status, cliente, serviço, responsável, prazo, ações, financeiro e timeline curta."
             className={`mobile-flat-section flex flex-col ${mobile.detailClass}`}
             compact
           >
-            {!selectedOrder ? (
-              <AppPageEmptyState
-                title="Selecione uma O.S."
-                description="Ao selecionar, o painel mostra execução, cliente, agenda, cobrança e histórico."
-              />
-            ) : (
-              <div className="space-y-3">
-                <AppInfoCard className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/35 p-3">
-                  <p className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
-                    Resumo
-                  </p>
-                  <h2 className="break-words text-lg font-semibold text-[var(--text-primary)]">
-                    {selectedOrder.code} · {selectedOrder.title}
-                  </h2>
-                  <p className="mt-1 break-words text-sm text-[var(--text-secondary)]">
-                    {selectedOrder.description}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-                    {selectedOrder.decisionAvailable ? (
-                      <AppOperationalStatusBadge
-                        status={selectedOrder.operationalStatus!}
-                        label={getStatusTone(
-                          selectedOrder.status,
-                          selectedOrder.isOverdue
-                        )}
-                      />
-                    ) : (
-                      <AppStatusBadge
-                        label="Decisão indisponível"
-                        tone="neutral"
-                      />
-                    )}
-                    <span>Responsável: {selectedOrder.responsibleName}</span>
-                    <span>Prazo: {selectedOrder.dueDateLabel}</span>
-                  </div>
-                </AppInfoCard>
-
-                <AppActionBar className="gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 py-2">
-                  <Button
-                    type="button"
-                    className={["OPEN", "ASSIGNED"].includes(selectedOrder.status) ? undefined : "hidden md:inline-flex"}
-                    title={getStartUnavailableReason(selectedOrder)}
-                    aria-label={getStartUnavailableReason(selectedOrder)}
-                    onClick={() => void handleStart(selectedOrder.id)}
-                    isLoading={isPendingAction(selectedOrder.id, "start")}
-                    loadingLabel="Iniciando..."
-                    disabled={
-                      !capabilities.start ||
-                      !["OPEN", "ASSIGNED"].includes(selectedOrder.status) ||
-                      anyActionPending
-                    }
-                  >
-                    {capabilities.start ? "Iniciar" : "Iniciar (indisponível)"}
-                  </Button>
-                  <Button
-                    type="button"
-                    className={selectedOrder.status === "IN_PROGRESS" ? undefined : "hidden md:inline-flex"}
-                    title={getCompleteUnavailableReason(selectedOrder)}
-                    aria-label={getCompleteUnavailableReason(selectedOrder)}
-                    onClick={() => void handleComplete(selectedOrder.id)}
-                    isLoading={isPendingAction(selectedOrder.id, "complete")}
-                    loadingLabel="Concluindo..."
-                    disabled={
-                      !capabilities.complete ||
-                      selectedOrder.status !== "IN_PROGRESS" ||
-                      anyActionPending
-                    }
-                  >
-                    {capabilities.complete
-                      ? "Concluir"
-                      : "Concluir (indisponível)"}
-                  </Button>
-                  <Button
-                    type="button"
-                    className={selectedOrder.nextAction?.type === "charge" ? undefined : "hidden md:inline-flex"}
-                    title={getChargeUnavailableReason(selectedOrder)}
-                    aria-label={getChargeUnavailableReason(selectedOrder)}
-                    onClick={() => void handleGenerateCharge(selectedOrder.id)}
-                    isLoading={isPendingAction(selectedOrder.id, "charge")}
-                    loadingLabel="Gerando..."
-                    disabled={
-                      !capabilities.generateCharge ||
-                      selectedOrder.nextAction?.type !== "charge" ||
-                      anyActionPending
-                    }
-                  >
-                    {capabilities.generateCharge
-                      ? "Cobrar / Gerar cobrança"
-                      : "Cobrança (indisponível)"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      goToWhatsAppServiceOrder(
-                        String(selectedOrder.customerId ?? ""),
-                        String(selectedOrder.id ?? "")
-                      )
-                    }
-                  >
-                    Enviar WhatsApp
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      navigate(
-                        `/customers?customerId=${selectedOrder.customerId}`
-                      )
-                    }
-                  >
-                    Abrir cliente
-                  </Button>
-                </AppActionBar>
-
-                {actionFeedback ? (
-                  <p className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                    {actionFeedback}
-                  </p>
-                ) : null}
-
-                <ServiceOrderQuoteOrigin key={"quote-origin-"+selectedOrder.id} serviceOrderId={selectedOrder.id} />
-                {role === "ADMIN" && (
-                  <ServiceOrderMaterials key={`materials-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} />
-                )}
-                <ServiceOrderEvidence key={selectedOrder.id} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
-                <ServiceOrderChecklist key={`checklist-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} status={selectedOrder.status} canWrite={canEditOrder} />
-                <ServiceOrderAcceptance key={`acceptance-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canWrite={canEditOrder} />
-                <ServiceOrderReturns key={`returns-${selectedOrder.id}`} serviceOrderId={selectedOrder.id} title={selectedOrder.title} status={selectedOrder.status} canCreate={canCreateOrder} />
-
-                <ResponsiveDetails title="Contexto e histórico da O.S.">
-                <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-                  {[
-                    {
-                      label: "Cliente",
-                      value: selectedOrder.customerName,
-                      detail: selectedOrder.customerId
-                        ? "Cliente vinculado"
-                        : "Sem cliente nos dados",
-                    },
-                    {
-                      label: "Execução",
-                      value: selectedOrder.statusLabel,
-                      detail: selectedOrder.finishedAt
-                        ? `Concluída em ${formatDate(selectedOrder.finishedAt)}`
-                        : selectedOrder.startedAt
-                          ? `Iniciada em ${formatDate(selectedOrder.startedAt)}`
-                          : "Não iniciada",
-                    },
-                    {
-                      label: "Financeiro",
-                      value: selectedOrder.hasCharge
-                        ? selectedOrder.financialStatusLabel
-                        : "Sem cobrança",
-                      detail: `Valor: ${formatCurrency(selectedOrder.amountCents,selectedOrder.currency,currenciesQuery.isLoading)}`,
-                    },
-                    {
-                      label: "Agendamento",
-                      value: selectedOrder.linkedAppointment
-                        ? "Agendamento vinculado"
-                        : "Sem agendamento vinculado",
-                      detail: selectedOrder.linkedAppointment
-                        ? formatDate(selectedOrder.linkedAppointment?.startsAt)
-                        : "Sem data de agenda",
-                    },
-                    {
-                      label: "Governança/Timeline",
-                      value:
-                        serviceOrderTimelineEvents.length > 0
-                          ? `${serviceOrderTimelineEvents.length} evento(s)`
-                          : "Sem prova carregada",
-                      detail: selectedOrder.riskLabel,
-                    },
-                  ].map(card => (
-                    <AppInfoCard
-                      key={card.label}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)]/70 p-3 text-sm"
-                    >
-                      <p className="text-xs uppercase text-[var(--text-muted)]">
-                        {card.label}
-                      </p>
-                      <p className="mt-1 font-semibold text-[var(--text-primary)]">
-                        {card.value}
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                        {card.detail}
-                      </p>
-                    </AppInfoCard>
-                  ))}
-                </div>
-
-                <div className="grid gap-2 md:grid-cols-2">
-                  <AppInfoCard className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3">
-                    <p className="text-xs uppercase text-[var(--text-muted)]">
-                      Registros de execução
-                    </p>
-                    {executionsQuery.isLoading ? (
-                      <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                        Carregando registros...
-                      </p>
-                    ) : executionsQuery.error ? (
-                      <div className="mt-2 text-sm text-[var(--text-secondary)]">
-                        <p>Registros temporariamente indisponíveis.</p>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void executionsQuery.refetch()}
-                        >
-                          Tentar novamente
-                        </Button>
-                      </div>
-                    ) : normalizeArrayPayload<any>(executionsQuery.data)
-                        .length ? (
-                      <ul className="mt-2 space-y-2">
-                        {normalizeArrayPayload<any>(executionsQuery.data)
-                          .slice(0, 3)
-                          .map((execution, index) => (
-                            <li
-                              key={`${String(execution?.id ?? "execution")}-${index}`}
-                              className="rounded-md bg-[var(--surface-subtle)] p-2 text-xs text-[var(--text-secondary)]"
-                            >
-                              <span className="font-medium text-[var(--text-primary)]">
-                                {getStatusLabel(
-                                  String(execution?.status ?? "").toUpperCase()
-                                )}
-                              </span>{" "}
-                              · início {formatDate(execution?.startedAt)} · fim{" "}
-                              {formatDate(execution?.endedAt)}
-                              {execution?.notes ? (
-                                <p className="mt-1">
-                                  {sanitizeOperationalText(execution.notes)}
-                                </p>
-                              ) : null}
-                            </li>
-                          ))}
-                      </ul>
-                    ) : (
-                      <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                        Nenhum registro de execução retornado.
-                      </p>
-                    )}
-                  </AppInfoCard>
-                  <AppInfoCard className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-base)] p-3">
-                    <p className="text-xs uppercase text-[var(--text-muted)]">
-                      Comunicação
-                    </p>
-                    <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                      Abra a conversa contextual da O.S. para enviar a
-                      atualização pelo fluxo canônico de WhatsApp.
-                    </p>
-                    <Button
-                      className="mt-3"
-                      size="sm"
-                      variant="outline"
-                      disabled={!selectedOrder.customerId}
-                      onClick={() =>
-                        goToWhatsAppServiceOrder(
-                          selectedOrder.customerId,
-                          selectedOrder.id
-                        )
-                      }
-                    >
-                      Abrir WhatsApp
-                    </Button>
-                  </AppInfoCard>
-                </div>
-
-                <section aria-labelledby="service-order-timeline-title">
-                  <h3
-                    id="service-order-timeline-title"
-                    className="mb-2 font-semibold text-[var(--text-primary)]"
-                  >
-                    Timeline
-                  </h3>
-                  {timelineQuery.isLoading ? (
-                    <AppPageLoadingState description="Carregando histórico oficial..." />
-                  ) : timelineQuery.error ? (
-                    <AppPageErrorState
-                      description="Timeline indisponível. Os fatos e ações da O.S. permanecem disponíveis."
-                      actionLabel="Tentar novamente"
-                      onAction={() => void timelineQuery.refetch()}
-                    />
-                  ) : serviceOrderTimelineEvents.length === 0 ? (
-                    <AppPageEmptyState
-                      title="Sem eventos na Timeline"
-                      description="Nenhum evento oficial foi retornado para esta O.S."
-                    />
-                  ) : (
-                    <EntityTimelineCard
-                      title="Histórico oficial da O.S."
-                      subtitle="Evidências cronológicas retornadas pela Timeline."
-                      events={serviceOrderTimelineEvents}
-                      fullTimelineLabel="Abrir Timeline da O.S."
-                      onFullTimeline={() =>
-                        navigate(`/timeline?serviceOrderId=${selectedOrder.id}`)
-                      }
-                    />
-                  )}
-                </section>
-                </ResponsiveDetails>
-
-
-              </div>
-            )}
+            {orderDetail}
           </AppSectionBlock>) : null}
         </div>
       </div>
 
+      {premiumSkin && (
+        <>
+          <DetailModal open={Boolean(chosenMetric)} onOpenChange={open => { if (!open) setMetricFilter(null); }} title={chosenMetric?.label ?? "Indicador"} description="Total oficial de ordens de serviço" icon={chosenMetric?.icon}>
+            {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric.query)}</strong><p className="text-sm text-[var(--text-secondary)]">{urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Total no recorte desta rota." : "Total da carteira, em todas as páginas."}</p>{chosenMetric.query.isError && <Button variant="outline" onClick={() => void chosenMetric.query.refetch()}>Tentar novamente</Button>}<Button className="w-full" onClick={() => applyMetric(chosenMetric.filter)}>Consultar ordens</Button></div>}
+          </DetailModal>
+          <DetailModal open={Boolean(detailId && !openCreate && !editingId)} onOpenChange={open => { if (!open) { orderDetailClosingRef.current = true; setDetailId(null); } }} onCloseAutoFocus={restoreOrderDetailFocus} title="Detalhes da O.S." description="Execução, materiais, evidências, cobrança e histórico oficial" icon={<ClipboardList />} size="lg">
+            {detailMatches ? orderDetail : isLoading ? <AppPageLoadingState description="Carregando ordem de serviço..." /> : hasBlockingError ? <AppPageErrorState description="Não foi possível consultar a O.S." actionLabel="Tentar novamente" onAction={() => void refreshEverything()} /> : <AppPageEmptyState title="O.S. indisponível nesta consulta" description="A ordem selecionada não está disponível no resultado atual. Feche esta janela e consulte novamente." />}
+          </DetailModal>
+        </>
+      )}
       <CreateServiceOrderModal
           returnFocusRef={createTriggerRef}
           returnFocusFallback='[data-create-focus="order"]'
@@ -1668,6 +1929,25 @@ export default function ServiceOrdersPage() {
           name: safeText(item?.name, "Pessoa"),
         }))}
       />
+      <ConfirmDialog
+        open={Boolean(completingId)}
+        title="Concluir a O.S.?"
+        description={benchChecklistQuery.isLoading || benchChecklistQuery.isFetching ? "Conferindo o checklist..." : [
+          completingOrder ? `${completingOrder.title}, de ${completingOrder.customerName}.` : "",
+          completionProgress && completionProgress.done < completionProgress.total
+            ? `O checklist tem ${completionProgress.total - completionProgress.done} ${completionProgress.total - completionProgress.done === 1 ? "tarefa pendente" : "tarefas pendentes"}, que não ${completionProgress.total - completionProgress.done === 1 ? "poderá" : "poderão"} mais ser ${completionProgress.total - completionProgress.done === 1 ? "marcada" : "marcadas"}.`
+            : "",
+          benchChecklistQuery.isError ? "Não foi possível consultar o checklist. Volte e tente novamente antes de concluir a O.S." : "",
+          "A execução será encerrada, e a cobrança pode ser criada automaticamente.",
+        ].filter(Boolean).join(" ")}
+        actionLabel="Concluir O.S."
+        cancelLabel="Voltar"
+        isLoading={completeExecutionMutation.isPending}
+        confirmDisabled={!completionChecklistReady}
+        onCancel={() => setCompletingId(null)}
+        onConfirm={() => { if (!completionChecklistReady) return; const id = completingId; setCompletingId(null); if (id) void handleComplete(id); }}
+      />
+      {settlement.dialogs}
     </AppPageShell>
   );
 }

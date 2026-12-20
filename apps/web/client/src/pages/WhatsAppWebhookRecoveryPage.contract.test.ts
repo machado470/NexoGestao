@@ -41,16 +41,16 @@ describe("WhatsAppWebhookRecoveryPage golden-standard contract", () => {
     );
     expect(page).toContain("canReplayEvent");
     expect(page).toContain("forceReplayRequiresConfirmation");
-    expect(page).toContain("Confirmar force replay");
+    expect(page).toContain("Confirmar reprocessamento forçado");
     expect(page).toContain("confirmReplay");
   });
 
   it("keeps the diagnostic disclosure semantic and protects raw payload", () => {
     expect(page).toContain(
-      "Diagnóstico seguro (sem payload bruto)"
+      "Por que não vejo a mensagem?"
     );
     expect(page).toContain(
-      "Payload bruto completo permanece protegido no backend"
+      "O conteúdo completo fica guardado no servidor"
     );
   });
 });

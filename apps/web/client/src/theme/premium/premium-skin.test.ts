@@ -46,7 +46,7 @@ describe("Premium tokens", () => {
     );
   }
 
-  it("never puts white text on the brand orange (2.87:1)", () => {
+  it("never puts white text on the brand orange", () => {
     for (const theme of ["dark", "light"] as const) {
       expect(premiumTokens[theme]["--nx-on-brand"].toLowerCase()).not.toBe(
         "#ffffff"
@@ -58,7 +58,7 @@ describe("Premium tokens", () => {
   });
 
   it("documents that light brand orange is a fill, not a standalone mark", () => {
-    // #ff6a01 on white is 2.87:1: icons, active markers and links use --nx-brand-text.
+    // Brand fill is not a standalone mark on light surfaces; use --nx-brand-text.
     expect(
       contrastRatio(
         premiumTokens.light["--nx-brand"],
@@ -236,6 +236,7 @@ describe("Premium skin flag (default ON)", () => {
         path.join("client", "src", "pages", "Onboarding.tsx"),
         path.join("client", "src", "theme", "premium", "flag.ts"),
         path.join("client", "src", "theme", "premium", "premium-overlays.css"),
+        path.join("client", "src", "theme", "premium", "premium-responsive.css"),
         path.join("client", "src", "theme", "premium", "premium-shell.css"),
         path.join("client", "src", "theme", "premium", "premium-skin.css"),
         path.join("client", "src", "theme", "premium", "tokens.ts"),

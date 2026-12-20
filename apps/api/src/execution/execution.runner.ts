@@ -26,12 +26,37 @@ import {
 /** Explicit organization scope of a manual run; its orgId comes only from the authenticated session. */
 export type ExecutionRunScope = { orgId: string }
 
+
+/** Intervalo mínimo entre dois eventos iguais de bloqueio na Timeline. */
+export const BLOCKED_EVENT_WINDOW_MS = 60 * 60_000
+/**
+ * Intervalo entre eventos que contam para o limite de tentativas. Com `maxRetries` + 1 intervalos
+ * por janela e folga para o atraso do ciclo, a contagem nunca cai abaixo do limite por falta de
+ * registro. Janela curta demais resulta em zero: grava sempre, como antes.
+ */
+export function countedEventSpacingMs(policy: { maxRetries: number; throttleWindowMs: number }) {
+  return Math.max(0, Math.floor(policy.throttleWindowMs / (policy.maxRetries + 1)) - COUNTED_EVENT_SLACK_MS)
+}
+const COUNTED_EVENT_SLACK_MS = 30_000
+/** A partir deste tamanho, janelas vencidas saem da memória. */
+const BLOCKED_EVENT_KEYS_SWEEP = 5_000
+
+/** Lote L: motivo interno do envio pulado pela porta comercial do WhatsApp (I-2). */
+const COMMERCIAL_MODULE_SKIP = 'commercial_module_not_included'
+
+/** O lembrete devolve `skipped/commercial_module`; o link de pagamento, o `commercialSkipped` do envio. */
+function isCommercialSkip(result: unknown): boolean {
+  if (!result || typeof result !== 'object') return false
+  const value = result as { status?: unknown; reason?: unknown; commercialSkipped?: unknown }
+  return (value.status === 'skipped' && value.reason === 'commercial_module') || Boolean(value.commercialSkipped)
+}
 @Injectable()
 export class ExecutionRunner {
   private readonly logger = new Logger(ExecutionRunner.name)
   private nextCycleAt = 0
   private readonly blockedRecentCooldownMap = new Map<string, number>()
   private readonly blockedLogSuppression = new Map<string, { until: number; blockedCountDuringWindow: number }>()
+  private readonly blockedEventWindow = new Map<string, { until: number; repeated: number; recorded: number }>()
   private readonly blockedReasonCounters = new Map<string, number>()
   private readonly manualModeBlockedSummary = new Map<string, { count: number; nextLogAt: number }>()
   private readonly priorityOrder: Record<ExecutionPriority, number> = {
@@ -115,6 +140,44 @@ export class ExecutionRunner {
     }
   }
 
+  /**
+   * A mesma ação parada pelo mesmo motivo é reavaliada a cada ciclo (10 s). Gravar um evento por
+   * ciclo enchia a Timeline: em produção eram ~43 mil linhas por dia com 5 cobranças e quase sem
+   * uso. O primeiro bloqueio é gravado na hora; depois, um por janela, com a quantidade repetida.
+   *
+   * `throttled` e `failed` seguem outro ritmo: `countRecentFailures` conta essas linhas para manter
+   * o limite de tentativas, então sempre precisa haver pelo menos `maxRetries` dentro de
+   * `throttleWindowMs` (ver `countedEventSpacingMs`). A janela vive na memória, então um reinício
+   * grava de novo os primeiros eventos de cada ação.
+   */
+  private claimBlockedEvent(
+    candidate: ExecutionActionCandidate,
+    reasonCode: string,
+    status: string,
+    mode: string,
+    policy: { maxRetries: number; throttleWindowMs: number },
+    executionKey: string,
+  ) {
+    const now = Date.now()
+    const counted = status === 'throttled' || status === 'failed'
+    // O limite de tentativas é contado por executionKey: cada uma precisa das próprias linhas.
+    const key = `${this.buildCooldownKey(candidate)}:${reasonCode}:${status}:${mode}${counted ? `:${executionKey}` : ''}`
+    const current = this.blockedEventWindow.get(key)
+    if (current && now < current.until) {
+      current.repeated += 1
+      return { record: false as const, repeated: current.repeated }
+    }
+    if (this.blockedEventWindow.size >= BLOCKED_EVENT_KEYS_SWEEP) {
+      for (const [other, value] of this.blockedEventWindow) if (now >= value.until) this.blockedEventWindow.delete(other)
+    }
+    // Parou e voltou: conta do começo, para gravar de novo a sequência inicial.
+    const continues = current !== undefined && now - current.until < COUNTED_EVENT_SLACK_MS
+    const recorded = (continues ? current.recorded : 0) + 1
+    const spacing = !counted ? BLOCKED_EVENT_WINDOW_MS : recorded < policy.maxRetries ? 0 : countedEventSpacingMs(policy)
+    this.blockedEventWindow.set(key, { until: now + spacing, repeated: 0, recorded })
+    return { record: true as const, repeated: current?.repeated ?? 0, release: () => this.blockedEventWindow.delete(key) }
+  }
+
   private mapExpectedReasonFromError(error: unknown): string | null {
     const message = error instanceof Error ? error.message : String(error)
     if (!message) return null
@@ -124,6 +187,8 @@ export class ExecutionRunner {
     if (message === 'charge_not_eligible_for_followup') return 'already_paid'
     if (message === 'charge_not_overdue_enough_for_followup') return 'blocked_recent_execution'
     if (message === 'risk_review_already_escalated_recently') return 'already_sent_recently'
+    // Lote L: envio pulado pela porta comercial (I-2, só em `enforce`): bloqueio esperado, nunca sucesso.
+    if (message === COMMERCIAL_MODULE_SKIP) return 'commercial_module_not_included'
     return null
   }
 
@@ -892,7 +957,7 @@ export class ExecutionRunner {
         cooldownUntil?: string
       },
       eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
-    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId)
+    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId, policy)
     const mode = await this.config.getExecutionMode({ orgId: candidate.orgId })
     const policy = await this.config.getPolicyConfig({ orgId: candidate.orgId })
 
@@ -919,6 +984,11 @@ export class ExecutionRunner {
         entityId: candidate.entityId,
         customerId: contextValidation.customerId ?? null,
       }
+      const claim = this.claimBlockedEvent(candidate, `invalid_execution_context:${contextValidation.reason}`, 'failed', mode, policy, executionKey)
+      if (!claim.record) {
+        this.countOperationalStatus('failed')
+        return 'failed'
+      }
       this.logger.error(JSON.stringify(detail))
       await this.events.recordEvent(candidate.orgId, {
         eventType: 'EXECUTION_FAILED',
@@ -943,6 +1013,9 @@ export class ExecutionRunner {
           ruleReason: contextValidation.reason,
           trigger: candidate.metadata ?? {},
         },
+      }).catch((error: unknown) => {
+        claim.release()
+        throw error
       })
       this.countOperationalStatus('failed')
       return 'failed'
@@ -1341,28 +1414,39 @@ export class ExecutionRunner {
     },
     eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
     correlationId?: string,
+    policy: { maxRetries: number; throttleWindowMs: number } = { maxRetries: 0, throttleWindowMs: 0 },
   ) {
     this.incrementBlockedReason(reasonCode)
     this.maybeLogManualModeBlockedSummary(candidate.orgId, reasonCode)
-    await this.events.recordEvent(candidate.orgId, {
-      eventType,
-      entityType: candidate.entityType,
-      entityId: candidate.entityId,
-      actionId: candidate.actionId,
-      decisionId: candidate.decisionId,
-      executionKey,
-      mode,
-      status,
-      intent: candidate.intent,
-      priority: candidate.priority,
-      correlationId: correlationId ?? randomUUID(),
-      reasonCode,
-      result: { outcome: status },
-      reasonDetail: explanation?.ruleReason,
-      cooldownUntil: explanation?.cooldownUntil,
-      timestamp: new Date().toISOString(),
-      explanation,
-    })
+    const claim = this.claimBlockedEvent(candidate, reasonCode, status, mode, policy, executionKey)
+    if (claim.record) {
+      try {
+        await this.events.recordEvent(candidate.orgId, {
+          eventType,
+          entityType: candidate.entityType,
+          entityId: candidate.entityId,
+          actionId: candidate.actionId,
+          decisionId: candidate.decisionId,
+          executionKey,
+          mode,
+          status,
+          intent: candidate.intent,
+          priority: candidate.priority,
+          correlationId: correlationId ?? randomUUID(),
+          reasonCode,
+          result: { outcome: status },
+          reasonDetail: explanation?.ruleReason,
+          cooldownUntil: explanation?.cooldownUntil,
+          timestamp: new Date().toISOString(),
+          explanation,
+          ...(claim.repeated > 0 ? { metadata: { repeatedSinceLastEvent: claim.repeated } } : {}),
+        })
+      } catch (error) {
+        // Sem a gravação, a janela não vale: o próximo ciclo tenta de novo.
+        claim.release()
+        throw error
+      }
+    }
 
     const suppressionWindowMs = this.config.getBlockedRecentCooldownMs()
     const suppression = this.shouldSuppressBlockedLog({
@@ -1436,7 +1520,8 @@ export class ExecutionRunner {
         throw new Error('charge_not_eligible_for_payment_link')
       }
 
-      await this.finance.sendChargeWhatsApp(charge.id)
+      const sent = await this.finance.sendChargeWhatsApp(charge.id)
+      if (isCommercialSkip(sent)) throw new Error(COMMERCIAL_MODULE_SKIP)
       return { outcome: 'success' }
     }
 
@@ -1478,7 +1563,8 @@ export class ExecutionRunner {
         throw new Error('charge_not_eligible_for_overdue_reminder')
       }
 
-      await this.finance.sendPaymentReminderWhatsApp(charge.id)
+      const reminder = await this.finance.sendPaymentReminderWhatsApp(charge.id)
+      if (isCommercialSkip(reminder)) throw new Error(COMMERCIAL_MODULE_SKIP)
       return {
         outcome: 'success',
         revenueRecoveredCents: Number(candidate.metadata?.amountCents ?? 0) || undefined,

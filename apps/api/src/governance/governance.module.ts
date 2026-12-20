@@ -1,3 +1,4 @@
+import { CommercialModule } from '../commercial/commercial.module'
 import { Module } from '@nestjs/common'
 import { PrismaModule } from '../prisma/prisma.module'
 import { TimelineModule } from '../timeline/timeline.module'
@@ -30,6 +31,8 @@ import { RolesGuard } from '../auth/guards/roles.guard'
     ServiceOrdersModule,
     // Live risk for the enforcement engine (C8 PR3-3B-4).
     RiskModule,
+    // Porta comercial do motor de governança (Lote K, I-2).
+    CommercialModule,
   ],
   controllers: [
     EnforcementController,

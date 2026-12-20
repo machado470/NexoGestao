@@ -1,3 +1,4 @@
+import type { WorkScheduleDraft } from "./weekly-work-schedule";
 export type PersonEditValues = {
   name: string;
   role: string;
@@ -6,6 +7,7 @@ export type PersonEditValues = {
   dailyServiceOrderCapacity: string;
   dailyAppointmentCapacity: string;
   workloadNotes: string;
+  weeklyWorkSchedule?: WorkScheduleDraft | null;
 };
 export const emptyPersonForm: PersonEditValues = {
   name: "",

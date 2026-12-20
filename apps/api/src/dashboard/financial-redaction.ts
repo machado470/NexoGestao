@@ -23,6 +23,10 @@ export function redactFinancialMetrics<T extends Record<string, any>>(metrics: T
 export function redactFinancialAlerts<T extends Record<string, any>>(alerts: T): T {
   const out: Record<string, any> = { ...alerts }
   out.operationalQueue = (alerts.operationalQueue ?? []).filter((i: any) => i.type !== 'OVERDUE_CHARGE' && !i.chargeId && i.amountCents === undefined)
+  if (alerts.operationalQueueTotals) {
+    const { OVERDUE_CHARGE: _financial, ...visible } = alerts.operationalQueueTotals
+    out.operationalQueueTotals = visible
+  }
   out.overdueCharges = null
   out.customersWithPending = null
   out.doneOrdersWithoutCharge = null

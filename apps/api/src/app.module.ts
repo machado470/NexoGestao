@@ -51,6 +51,7 @@ import { GovernanceModule } from './governance/governance.module'
 import { ExpensesModule } from './expenses/expenses.module'
 import { InvoicesModule } from './invoices/invoices.module'
 import { DashboardModule } from './dashboard/dashboard.module'
+import { LumaModule } from './luma/luma.module'
 import { ReportsModule } from './reports/reports.module'
 import { PlansModule } from './plans/plans.module'
 import { EmailModule } from './email/email.module'
@@ -69,6 +70,10 @@ import { OrganizationSettingsModule } from './organization-settings/organization
 import { WebhookModule } from './webhooks/webhook.module'
 import { SentryModule } from './common/sentry/sentry.module'
 import { CommercialModule } from './commercial/commercial.module'
+import {
+  COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
+  CommercialModuleInterceptor,
+} from './common/commercial/commercial-module.interceptor'
 import { OutboxModule } from './outbox/outbox.module'
 
 const IS_DEVELOPMENT = (process.env.NODE_ENV ?? '').toLowerCase() === 'development'
@@ -163,6 +168,7 @@ class AllowAllThrottlerGuard implements CanActivate {
     PlansModule,
     GovernanceModule,
     DashboardModule,
+    LumaModule,
     ReportsModule,
     AdminModule,
     OrganizationSettingsModule,
@@ -181,6 +187,12 @@ class AllowAllThrottlerGuard implements CanActivate {
     },
     // Runs after every guard (incl. controller-level JwtAuthGuard), so request.user is set.
     TENANT_ACCESS_INTERCEPTOR_PROVIDER,
+    // Lote J (I-1): guarda comercial registrada DEPOIS do acesso do tenant e de todo o RBAC, com o
+    // estágio `off` (constante `COMMERCIAL_ENFORCEMENT_STAGE`): segue direto, sem consulta nem recusa.
+    // Rollback: remover estas duas linhas. O registrador vem do `CommercialModule` (Lote K: um só,
+    // compartilhado com os pontos assíncronos).
+    CommercialModuleInterceptor,
+    COMMERCIAL_MODULE_INTERCEPTOR_PROVIDER,
   ],
 })
 export class AppModule implements NestModule {

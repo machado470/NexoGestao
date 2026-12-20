@@ -34,6 +34,8 @@ const customerCreateInput = z.object({
 const customerUpdateInput = customerCreateInput.partial().extend({
   email: z.string().email().nullable().optional(),
   notes: z.string().nullable().optional(),
+  cpfCnpj: z.string().max(32).nullable().optional(),
+  address: z.string().max(240).nullable().optional(),
   id: z.string().min(1),
   active: z.boolean().optional(),
   expectedUpdatedAt: z.string().datetime().optional(),

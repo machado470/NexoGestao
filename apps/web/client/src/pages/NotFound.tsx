@@ -1,53 +1,37 @@
-import { Button } from "@/components/ui/button";
-import { CardContent } from "@/components/ui/card";
-import { PublicCard } from "@/components/ui/context-cards";
-import { AlertCircle, Home } from "lucide-react";
+import { ArrowLeft, Compass, Home } from "lucide-react";
 import { useLocation } from "wouter";
+import { isPremiumSkinEnabled, useDocumentPremiumSkin } from "@/theme/premium/flag";
+import { Button } from "@/components/ui/button";
+import { PublicCard } from "@/components/ui/context-cards";
+import { CardContent } from "@/components/ui/card";
 
+/** Endereço inexistente. "/" leva ao Dashboard quem está conectado e à página inicial quem não está. */
 export default function NotFound() {
   const [, setLocation] = useLocation();
-
-  const handleGoHome = () => {
-    setLocation("/");
-  };
+  // Mesma identidade e o mesmo contraste do aplicativo.
+  useDocumentPremiumSkin(isPremiumSkinEnabled());
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100">
-      <PublicCard className="w-full max-w-lg mx-4 shadow-sm border-0 bg-white/80 backdrop-blur-sm">
-        <CardContent className="pt-8 pb-8 text-center">
-          <div className="flex justify-center mb-6">
-            <div className="relative">
-              <div className="absolute inset-0 bg-red-100 rounded-full animate-pulse" />
-              <AlertCircle className="relative h-16 w-16 text-red-500" />
-            </div>
-          </div>
-
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
-
-          <h2 className="text-xl font-semibold text-slate-700 mb-4">
-            Page Not Found
-          </h2>
-
-          <p className="text-slate-600 mb-8 leading-relaxed">
-            Sorry, the page you are looking for doesn't exist.
-            <br />
-            It may have been moved or deleted.
+    <main className="flex min-h-dvh w-full items-center justify-center bg-background p-4 text-foreground">
+      <PublicCard className="w-full max-w-md overflow-hidden rounded-2xl">
+        <CardContent className="p-6 text-center sm:p-8">
+          <Compass aria-hidden="true" className="mx-auto size-10 stroke-[1.5] text-primary" />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight">Página não encontrada</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Este endereço não existe ou mudou de lugar. Confira o link ou volte para o início.
           </p>
-
-          <div
-            id="not-found-button-group"
-            className="flex flex-col sm:flex-row gap-3 justify-center"
-          >
-            <Button
-              onClick={handleGoHome}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-2.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-sm"
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Go Home
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button className="min-h-11" onClick={() => setLocation("/")}>
+              <Home aria-hidden="true" className="size-4" /> Ir para o início
             </Button>
+            {window.history.length > 1 ? (
+              <Button className="min-h-11" variant="ghost" onClick={() => window.history.back()}>
+                <ArrowLeft aria-hidden="true" className="size-4" /> Voltar
+              </Button>
+            ) : null}
           </div>
         </CardContent>
       </PublicCard>
-    </div>
+    </main>
   );
 }

@@ -38,22 +38,6 @@ export const CONTRACT_EXCEPTIONS: ContractException[] = [
   // --- Body fields the target DTO does not whitelist.
   {
     kind: "BODY_FIELD_NOT_IN_DTO",
-    file: "apps/web/server/routers/customers.ts",
-    fn: "customersRouter.update.response",
-    route: "PATCH /customers/:id",
-    field: "cpfCnpj",
-    reason: "PENDÊNCIA C8 (decisão opção A, PR separado): o schema do BFF aceita cpfCnpj, mas UpdateCustomerDto não declara; a tela de edição não envia hoje. Corrigir DTO+UI ou remover do schema do BFF.",
-  },
-  {
-    kind: "BODY_FIELD_NOT_IN_DTO",
-    file: "apps/web/server/routers/customers.ts",
-    fn: "customersRouter.update.response",
-    route: "PATCH /customers/:id",
-    field: "address",
-    reason: "PENDÊNCIA C8 (decisão opção A, PR separado): o schema do BFF aceita address, mas UpdateCustomerDto não declara; a tela de edição não envia hoje. Corrigir DTO+UI ou remover do schema do BFF.",
-  },
-  {
-    kind: "BODY_FIELD_NOT_IN_DTO",
     file: "apps/web/server/routers/whatsapp.ts",
     fn: "whatsappRouter.sendMessage",
     route: "POST /whatsapp/messages",

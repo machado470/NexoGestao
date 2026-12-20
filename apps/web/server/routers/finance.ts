@@ -417,6 +417,7 @@ export const financeRouter = router({
             status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]).optional(),
             q: z.string().optional(),
             serviceOrderId: z.string().optional(),
+            customerId: z.string().optional(),
           })
           .optional()
       )
@@ -431,6 +432,7 @@ export const financeRouter = router({
         if (input?.status) params.set("status", input.status);
         if (input?.q) params.set("q", input.q);
         if (input?.serviceOrderId) params.set("serviceOrderId", input.serviceOrderId);
+        if (input?.customerId) params.set("customerId", input.customerId);
 
         const raw = await nexoFetch<unknown>(
           ctx,

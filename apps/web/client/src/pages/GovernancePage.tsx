@@ -8,8 +8,8 @@ import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { can, type Permission } from "@/lib/rbac";
 import { presentationLabel } from "@/lib/presentation-labels";
-import { useLocation } from "wouter";
-import { ArrowRight, Clock3, FileCheck2, RefreshCw } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
+import { ArrowRight, Clock3, FileCheck2, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,17 @@ import {
 import { useRenderWatchdog } from "@/hooks/useRenderWatchdog";
 import { setBootPhase } from "@/lib/bootPhase";
 import { trpc } from "@/lib/trpc";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
+import { ModuleBanner, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { AccessGuide } from "@/components/governance/AccessGuide";
 
+type GovernanceArea = "radar" | "access" | "history";
+const governanceAreas: readonly { key: GovernanceArea; label: string }[] = [
+  { key: "radar", label: "Radar" },
+  { key: "access", label: "Acessos" },
+  { key: "history", label: "Histórico" },
+];
 const STATE_LABELS = {
   NORMAL: "Operação normal",
   WARNING: "Operação em atenção",
@@ -54,11 +64,18 @@ function sourceLabel(source: string | undefined) {
 }
 
 export default function GovernancePage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const formatDate = (value: unknown) => formatOrganizationDate(value as Instant, timezone, "Não informada", {dateStyle:"short",timeStyle:"medium"});
   setBootPhase("PAGE:Governança");
   useRenderWatchdog("GovernancePage");
   const [, navigate] = useLocation();
+  const requestedArea = new URLSearchParams(useSearch()).get("area");
+  const [area, setArea] = useState<GovernanceArea>(requestedArea === "access" || requestedArea === "history" ? requestedArea : "radar");
+  const areaIds = useSegmentedTabsIds("governance");
+  const areaProps = (key: GovernanceArea) => premiumSkin
+    ? { role: "tabpanel", id: areaIds.panelId(key), "aria-labelledby": areaIds.tabId(key), className: cn("grid min-w-0 gap-4", area !== key && "hidden") }
+    : { className: "contents" };
   const [showAllSignals, setShowAllSignals] = useState(false);
   const { role, isAuthenticated } = useAuth();
 
@@ -105,10 +122,26 @@ export default function GovernancePage() {
   const nextAction = nextActionQuery.data;
   const destination = nextAction?.routeHint.split("?")[0];
   const canOpenNextAction = Boolean(role && destination && (destination === "/whatsapp" || (routePermissions[destination] && can(role, routePermissions[destination]))));
+  const severities = (signalsQuery.data?.signals ?? []).reduce<{ code: string; label: string; count: number }[]>((list, signal) => {
+    const known = list.find(item => item.code === signal.severity);
+    if (known) known.count += 1;
+    else list.push({ code: signal.severity, label: presentationLabel(signal.severity), count: 1 });
+    return list;
+  }, []);
+  const [chosenSeverity, setSeverity] = useState("");
+  const severity = severities.some(item => item.code === chosenSeverity) ? chosenSeverity : "";
   const staleEvaluation = signalsQuery.data?.signals.some(signal => signal.reason === "GOVERNANCE_RUN_STALE") ?? false;
 
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page gap-4">
+    <AppPageShell className={cn("operational-mobile-page mobile-module-page evidence-mobile-page gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? (
+        <ModuleBanner
+          title="Governança"
+          description="Riscos da operação, quem pode o quê e o histórico das avaliações."
+          icon={<ShieldCheck />}
+          action={<Button variant="outline" className="min-h-11" onClick={refresh} disabled={queries.some(query => query.isFetching)} aria-label="Atualizar fontes oficiais de governança"><RefreshCw className="size-4" aria-hidden="true" />Atualizar</Button>}
+        />
+      ) : <>
       <MobileModuleHeader title="Governança" description="Situação, alertas e próximas ações." context={stateLoading ? "Consultando a operação…" : stateQuery.isError ? "Leitura indisponível" : undefined} onRefresh={refresh} />
       <div className="hidden md:block">
       <AppOperationalHeader
@@ -143,6 +176,7 @@ export default function GovernancePage() {
         }
       />
       </div>
+      </>}
 
       {unavailable > 0 ? (
         <AppAlert role="status">
@@ -159,8 +193,10 @@ export default function GovernancePage() {
         </AppAlert>
       ) : null}
 
+      {premiumSkin ? <SegmentedTabs tabs={governanceAreas} value={area} onChange={setArea} label="Áreas da governança" ids={areaIds} /> : null}
+      <div {...areaProps("radar")}>
       <AppSectionBlock
-        className="governance-state"
+        className={cn("governance-state", premiumSkin && "md:space-y-4")}
         title="Situação atual"
         compact
       >
@@ -170,7 +206,7 @@ export default function GovernancePage() {
             description="Consultando a decisão operacional vigente."
           />
         ) : stateQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={stateQuery.error}
             title="Estado operacional indisponível"
             description="A fonte autoritativa não respondeu. Nenhum estado foi presumido."
             actionLabel="Tentar novamente"
@@ -182,13 +218,14 @@ export default function GovernancePage() {
             description="A consulta terminou sem um contrato de decisão operacional utilizável."
           />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className={cn("grid gap-4", premiumSkin ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" : "lg:grid-cols-[minmax(0,1fr)_18rem]")}>
+
             <div className="min-w-0">
               <StateBadge
                 label={STATE_LABELS[stateQuery.data.operationalState]}
                 tone={STATE_TONES[stateQuery.data.operationalState]}
               />
-              <h2 className="mt-3 text-xl font-semibold text-[var(--text-primary)]">
+              <h2 className={cn("mt-3 break-words text-xl font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-2xl")}>
                 {stateQuery.data.reason ?? "Justificativa não informada"}
               </h2>
               <p className="mt-2 text-sm text-[var(--text-secondary)]">
@@ -196,7 +233,7 @@ export default function GovernancePage() {
               </p>
             </div>
             <ResponsiveDetails title="Contexto da avaliação" controls>
-            <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-1">
+            <dl className={cn("grid gap-3 text-sm sm:grid-cols-2", premiumSkin ? "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 xl:grid-cols-1" : "lg:grid-cols-1")}>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">Referência</dt>
                 <dd className="break-words font-medium text-[var(--text-primary)]">
@@ -228,7 +265,7 @@ export default function GovernancePage() {
       <AppSectionBlock className="mobile-flat-section" title="Última avaliação" subtitle="Referência da avaliação concluída retornada pela API.">
         <p className="text-sm text-[var(--text-secondary)]" role="status">{stateLoading ? "Carregando avaliação..." : stateQuery.isError ? "Avaliação indisponível." : stateData?.availability === "NO_DATA" ? "Nenhuma avaliação concluída com dados disponíveis." : stateData?.evidenceAt ? `Avaliação em ${formatDate(stateData.evidenceAt)}. ${staleEvaluation ? "Avaliação desatualizada conforme diagnóstico oficial." : signalsLoading ? "Consultando a atualidade da avaliação…" : signalsQuery.isError ? "Não foi possível verificar a atualidade da avaliação." : "Sem indicação de desatualização no recorte oficial."}` : "Data da avaliação não informada pela fonte."}</p>
       </AppSectionBlock>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn("grid gap-4 xl:grid-cols-2", premiumSkin && "items-start")}>
         <AppSectionBlock
           className="governance-next-action"
           title="Próxima ação"
@@ -237,7 +274,7 @@ export default function GovernancePage() {
           {nextActionLoading ? (
             <AppPageLoadingState title="Carregando decisão oficial" />
           ) : nextActionQuery.isError ? (
-            <AppPageErrorState
+            <AppPageErrorState error={nextActionQuery.error}
               title="Decisão indisponível"
               description="A recomendação oficial não pôde ser consultada."
               actionLabel="Tentar novamente"
@@ -284,12 +321,12 @@ export default function GovernancePage() {
         <ResponsiveDetails title="Avaliação automática" controls>
         <AppSectionBlock
           title="Avaliação automática oficial"
-          subtitle="Nota e fatores já calculados pelo backend; não determina o estado operacional exibido acima."
+          subtitle={premiumSkin ? "Nota e fatores calculados pelo sistema. Não define a situação mostrada acima." : "Nota e fatores já calculados pelo backend; não determina o estado operacional exibido acima."}
         >
           {scoreLoading ? (
             <AppPageLoadingState title="Carregando avaliação oficial" />
           ) : scoreQuery.isError ? (
-            <AppPageErrorState
+            <AppPageErrorState error={scoreQuery.error}
               title="Avaliação indisponível"
               description="A fonte da avaliação automática não respondeu."
               actionLabel="Tentar novamente"
@@ -305,7 +342,7 @@ export default function GovernancePage() {
             />
           ) : (
             <div>
-              <p className="text-3xl font-semibold text-[var(--text-primary)]">
+              <p className={cn("break-words text-3xl font-semibold text-[var(--text-primary)]", premiumSkin && "md:text-4xl")}>
                 {scoreQuery.data.level ?? "Sem classificação"}
               </p>
               <p className="text-sm text-[var(--text-secondary)]">
@@ -338,12 +375,12 @@ export default function GovernancePage() {
 
       <AppSectionBlock
         title="Sinais e evidências"
-        subtitle="Sinais na ordem fornecida pelo backend, sem reclassificação, pontuação ou ordenação no navegador."
+        subtitle={premiumSkin ? "Na ordem e com a gravidade que a avaliação oficial definiu." : "Sinais na ordem fornecida pelo backend, sem reclassificação, pontuação ou ordenação no navegador."}
       >
         {signalsLoading ? (
           <AppPageLoadingState title="Carregando sinais oficiais" />
         ) : signalsQuery.isError ? (
-          <AppPageErrorState
+          <AppPageErrorState error={signalsQuery.error}
             title="Sinais indisponíveis"
             description="Não é possível afirmar que não há sinais enquanto a fonte estiver indisponível."
             actionLabel="Tentar novamente"
@@ -355,13 +392,21 @@ export default function GovernancePage() {
             description="A fonte respondeu sem sinais operacionais ativos."
           />
         ) : (
+          <>
+          {premiumSkin && severities.length > 1 ? (
+            <div role="group" aria-label="Filtrar por gravidade" className="mb-3 flex flex-wrap gap-2">
+              {[{ code: "", label: "Todos", count: signalsQuery.data?.signals.length ?? 0 }, ...severities].map(item => (
+                <button key={item.code || "all"} type="button" aria-pressed={severity === item.code} onClick={() => setSeverity(item.code)} className="min-h-11 rounded-xl border border-[var(--border-subtle)] px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)] aria-pressed:border-[var(--accent-primary)] aria-pressed:bg-[var(--accent-soft)]">{item.label} <span className="tabular-nums text-[var(--text-secondary)]">{item.count}</span></button>
+              ))}
+            </div>
+          ) : null}
           <ol
-            className="divide-y divide-[var(--border-subtle)]"
+            className={cn("divide-y divide-[var(--border-subtle)]", premiumSkin && "md:space-y-3 md:divide-y-0")}
             id="governance-signals"
             aria-label="Sinais operacionais oficiais"
           >
             {signalsQuery.data?.signals.map((signal, index) => (
-              <li key={signal.id} className={`min-w-0 py-4 first:pt-0 last:pb-0 ${index > 2 && !showAllSignals ? "hidden md:block" : ""}`}>
+              <li key={signal.id} className={cn("min-w-0 py-4 first:pt-0 last:pb-0", severity && signal.severity !== severity ? "hidden" : !severity && index > 2 && !showAllSignals && "hidden md:block", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 md:first:pt-4 md:last:pb-4")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <AppStatusBadge label={presentationLabel(signal.severity)} />
                   <span className="text-xs text-[var(--text-muted)]">
@@ -397,10 +442,14 @@ export default function GovernancePage() {
               </li>
             ))}
           </ol>
+          </>
         )}
-        {(signalsQuery.data?.signals.length ?? 0) > 3 ? <button type="button" className="mt-3 min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] md:hidden" aria-expanded={showAllSignals} aria-controls="governance-signals" onClick={() => setShowAllSignals(value => !value)}>{showAllSignals ? "Mostrar menos sinais" : "Ver todos os sinais"}</button> : null}
+        {!severity && (signalsQuery.data?.signals.length ?? 0) > 3 ? <button type="button" className="mt-3 min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] md:hidden" aria-expanded={showAllSignals} aria-controls="governance-signals" onClick={() => setShowAllSignals(value => !value)}>{showAllSignals ? "Mostrar menos sinais" : "Ver todos os sinais"}</button> : null}
       </AppSectionBlock>
 
+      </div>
+      {premiumSkin ? <div {...areaProps("access")}>{area === "access" ? <AccessGuide viewerRole={role} /> : null}</div> : null}
+      <div {...areaProps("history")}>
       <ResponsiveDetails title="Histórico de avaliações" controls>
       <AppSectionBlock
         title="Histórico de execuções"
@@ -471,6 +520,7 @@ export default function GovernancePage() {
           dados são omitidos; a interface não os reconstrói.
         </AppAlertDescription>
       </AppAlert>
+      </div>
     </AppPageShell>
   );
 }

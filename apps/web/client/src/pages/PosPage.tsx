@@ -1,4 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
+import { ShoppingCart, Wallet, CircleCheck } from "lucide-react";
+import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { PosTerminal } from "@/components/pos/PosTerminal";
+import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { isPremiumSkinEnabled } from "@/theme/premium/flag";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -21,8 +27,11 @@ const methodLabel: Record<PosPaymentMethod, string> = { CASH: "Dinheiro", PIX: "
 const key = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+type PosView = "sale" | "cash" | "supervision";
+
 /** ECOM-20 — PDV: sessão de caixa por operador, venda presencial com vários pagamentos e fechamento cego. */
 export function PosPage() {
+  const premiumSkin = isPremiumSkinEnabled();
   const { role } = useAuth();
   const { currency } = useOrganizationLocale();
   const supervisor = Boolean(role && can(role, "pos:supervise"));
@@ -30,26 +39,47 @@ export function PosPage() {
   const money = (cents: number | null | undefined) =>
     cents === null || cents === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency || "BRL" }).format(cents / 100);
   const session = current.data?.session ?? null;
+  const [chosenView, setView] = useState<PosView>("sale");
+  const ids = useSegmentedTabsIds("pos");
+  const views = [
+    ...(session ? [{ key: "sale" as const, label: "Venda" }, { key: "cash" as const, label: "Caixa" }] : []),
+    ...(supervisor ? [{ key: "supervision" as const, label: "Supervisão" }] : []),
+  ];
+  // Sem caixa aberto só existe a supervisão; a escolha volta quando o caixa abre.
+  const view = views.some(item => item.key === chosenView) ? chosenView : "supervision";
+  const panelProps = (key: PosView) => ({ role: "tabpanel", id: ids.panelId(key), "aria-labelledby": ids.tabId(key), hidden: view !== key, className: "min-w-0 space-y-4" });
   return (
-    <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-4">
-      <AppPageHeader title="PDV" description="Venda presencial com baixa imediata do estoque e caixa por operador." />
+    <AppPageShell data-sales={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")}>
+      {premiumSkin ? <section aria-label="PDV" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><ShoppingCart className="size-5" /></span><div className="min-w-0 flex-1"><h1 className="text-[22px] font-bold tracking-tight sm:text-2xl">PDV</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">Venda presencial e caixa por operador.</p></div><span role="status" className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium"><Wallet aria-hidden="true" className="size-4 shrink-0" />{current.isError ? "Caixa indisponível" : current.isFetching || !current.data ? "Consultando caixa…" : session ? "Caixa aberto" : "Caixa fechado"}</span></div>
+      </section> : <AppPageHeader title="PDV" description="Venda presencial com baixa imediata do estoque e caixa por operador." />}
       {current.isLoading ? <p role="status">Carregando caixa…</p> : null}
-      {current.isError ? <p role="alert" className="text-[var(--danger)]">Não foi possível carregar o caixa.</p> : null}
-      {current.data && !session ? <OpenCashForm currency={currency} onOpened={() => void current.refetch()} money={money} /> : null}
-      {session ? (
+      {current.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-[var(--danger)]"><p>Não foi possível carregar o caixa.</p>{premiumSkin && <Button variant="outline" onClick={() => void current.refetch()}>Tentar novamente</Button>}</div> : null}
+      {current.data && !session ? <OpenCashForm currency={currency} onOpened={() => void current.refetch()} money={money} premiumSkin={premiumSkin} /> : null}
+      {premiumSkin && (session || supervisor) ? <SegmentedTabs tabs={views} value={view} onChange={setView} label="Áreas do PDV" ids={ids} /> : null}
+      {/* As áreas ficam montadas: conferir o caixa não perde a venda em andamento. */}
+      {premiumSkin && session ? (
+        <>
+          <div {...panelProps("sale")}><SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} premiumSkin /></div>
+          <div {...panelProps("cash")}><CashSection session={session} money={money} onChanged={() => void current.refetch()} premiumSkin /></div>
+        </>
+      ) : null}
+      {!premiumSkin && session ? (
         <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} />
-          <CashSection session={session} money={money} onChanged={() => void current.refetch()} />
+          <SaleSection supervisor={supervisor} currency={currency} money={money} onSold={() => void current.refetch()} premiumSkin={premiumSkin} />
+          <CashSection session={session} money={money} onChanged={() => void current.refetch()} premiumSkin={premiumSkin} />
         </div>
       ) : null}
-      {supervisor ? <SessionsSection money={money} /> : null}
-      {supervisor ? <PendingRefundsSection money={money} /> : null}
-      {supervisor ? <CashReportSection /> : null}
+      <div {...(premiumSkin ? panelProps("supervision") : { className: "contents" })}>
+        {supervisor ? <SessionsSection money={money} /> : null}
+        {supervisor ? <PendingRefundsSection money={money} /> : null}
+        {supervisor ? <CashReportSection /> : null}
+      </div>
     </AppPageShell>
   );
 }
 
-function OpenCashForm({ currency, onOpened, money }: { currency?: string; onOpened: () => void; money: (c: number) => string }) {
+function OpenCashForm({ currency, onOpened, money, premiumSkin }: { currency?: string; onOpened: () => void; money: (c: number) => string; premiumSkin: boolean }) {
   const [amount, setAmount] = useState("0,00");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -81,19 +111,22 @@ function OpenCashForm({ currency, onOpened, money }: { currency?: string; onOpen
         <Input value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} />
       </label>
       {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
-      <Button type="submit" disabled={open.isPending} className="justify-self-start">
+      <Button type="submit" disabled={open.isPending} className={cn("justify-self-start", premiumSkin && "nexo-brand-action min-h-11 w-full sm:w-auto")}>
         {open.isPending ? "Abrindo…" : `Abrir caixa com ${money(moneyInput(amount) ?? 0)}`}
       </Button>
     </form>
   );
 }
 
-function SaleSection({ supervisor, currency, money, onSold }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void }) {
+function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void; premiumSkin: boolean }) {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState("0,00");
-  const [payments, setPayments] = useState<PaymentDraft[]>([{ method: "CASH", amount: "", tendered: "" }]);
+  const [drafts, setPayments] = useState<PaymentDraft[]>([{ method: "CASH", amount: "", tendered: "" }]);
+  // Forma única escolhida no terminal: o valor acompanha o total, mesmo se o carrinho mudar depois.
+  const [autoMethod, setAutoMethod] = useState<PosPaymentMethod | null>(null);
+  const [splitting, setSplitting] = useState(false);
   const [entryKey, setEntryKey] = useState(() => key("sale"));
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<{ totalCents: number; changeCents: number; orderId: string } | null>(null);
@@ -103,6 +136,7 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
   const sell = trpc.pos.sell.useMutation();
   const discountCents = supervisor ? moneyInput(discount) ?? 0 : 0;
   const totals = cartTotals(cart, discountCents);
+  const payments: PaymentDraft[] = autoMethod ? [{ method: autoMethod, amount: centsInput(totals.totalCents), tendered: drafts[0]?.tendered ?? "" }] : drafts;
   const settled = settlePayments(payments, totals.totalCents);
   const add = (p: PosProduct) => {
     setCart(c => addToCart(c, { productId: p.id, sku: p.sku, name: p.name, priceCents: p.saleCents, available: p.available }));
@@ -154,6 +188,8 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
       setCustomer(null);
       setDiscount("0,00");
       setPayments([{ method: "CASH", amount: "", tendered: "" }]);
+      setAutoMethod(null);
+      setSplitting(false);
       setEntryKey(key("sale"));
       onSold();
       searchRef.current?.focus();
@@ -161,70 +197,15 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
       setError(errorText(err, "A venda não foi concluída. Nada foi registrado."));
     }
   };
-  return (
-    <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
-      <h2 id="pos-sale" className="text-lg font-semibold">Venda</h2>
-      {receipt ? (
-        <p role="status" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2">
-          Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.{" "}
-          <PosReceiptButton orderId={receipt.orderId} label="Imprimir comprovante" />
-        </p>
-      ) : null}
-      <form onSubmit={e => void onSearch(e)} className="flex min-w-0 flex-wrap items-end gap-2" role="search">
-        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
-          Produto (código de barras, SKU ou nome)
-          <Input ref={searchRef} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
-        </label>
-        <Button type="submit" variant="outline">Buscar produto</Button>
-      </form>
-      {search && products.data ? (
-        products.data.length === 0 ? (
-          <p className={muted}>Nenhum produto ativo encontrado.</p>
-        ) : (
-          <ul className="grid min-w-0 gap-2 sm:grid-cols-2" aria-label="Produtos encontrados">
-            {products.data.map(p => (
-              <li key={p.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] p-2">
-                <span className="min-w-0 break-words">
-                  <span className="font-mono text-xs">{p.sku}</span> · {p.name}
-                  <span className={`${muted} block`}>{money(p.saleCents)} · {p.available} disponível(is)</span>
-                </span>
-                <Button variant="outline" disabled={p.available < 1} aria-label={`Adicionar ${p.sku}`} onClick={() => add(p)}>Adicionar</Button>
-              </li>
-            ))}
-          </ul>
-        )
-      ) : null}
-      {cart.length === 0 ? (
-        <AppEmptyState title="Carrinho vazio" description="Busque ou leia o código de barras para adicionar produtos." />
-      ) : (
-        <ul className="space-y-2" aria-label="Itens da venda">
-          {cart.map(l => (
-            <li key={l.productId} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
-              <span className="min-w-0 break-words">
-                <span className="font-mono text-xs">{l.sku}</span> · {l.name}
-                <span className={`${muted} block tabular-nums`}>{l.quantity} × {money(l.priceCents)} = {money(l.priceCents * l.quantity)}</span>
-                {l.quantity > l.available ? <span className="block text-xs font-medium text-[var(--danger)]">Acima do disponível ({l.available})</span> : null}
-              </span>
-              <span className="flex items-center gap-1">
-                <Button variant="outline" aria-label={`Diminuir ${l.sku}`} onClick={() => setCart(c => c.flatMap(x => (x.productId !== l.productId ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>−</Button>
-                <span className="min-w-8 text-center tabular-nums" aria-label={`Quantidade de ${l.sku}`}>{l.quantity}</span>
-                <Button variant="outline" aria-label={`Aumentar ${l.sku}`} onClick={() => setCart(c => c.map(x => (x.productId === l.productId ? { ...x, quantity: x.quantity + 1 } : x)))}>+</Button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <CustomerPicker value={customer} onChange={setCustomer} />
-      {supervisor ? (
-        <label className="grid max-w-xs gap-1 text-sm font-medium">
-          Desconto da venda
-          <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
-        </label>
-      ) : null}
-      <p className="text-lg font-semibold tabular-nums">
-        Total {money(totals.totalCents)}
-        {totals.discountCents ? <span className={`${muted} ml-2`}>(itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)})</span> : null}
-      </p>
+  const guard = useFormDiscardGuard({
+    open: true,
+    dirty: cart.length > 0,
+    blocked: sell.isPending,
+    guardNavigation: true,
+    // A chave da venda continua a mesma: se uma tentativa anterior chegou à API, ela não é repetida.
+    onDiscard: () => { setCart([]); setCustomer(null); setDiscount("0,00"); setAutoMethod(null); setSplitting(false); setPayments([{ method: "CASH", amount: "", tendered: "" }]); },
+  });
+  const paymentFields = (
       <fieldset className="space-y-2">
         <legend className="font-medium">Pagamento</legend>
         {payments.map((p, i) => (
@@ -260,6 +241,144 @@ function SaleSection({ supervisor, currency, money, onSold }: { supervisor: bool
           {settled.changeCents ? ` · troco ${money(settled.changeCents)}` : ""}
         </p>
       </fieldset>
+  );
+  const cartList = (
+        <ul className="space-y-2" aria-label="Itens da venda">
+          {cart.map(l => (
+            <li key={l.productId} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
+              <span className="min-w-0 break-words">
+                <span className="font-mono text-xs">{l.sku}</span> · {l.name}
+                <span className={`${muted} block tabular-nums`}>{l.quantity} × {money(l.priceCents)} = {money(l.priceCents * l.quantity)}</span>
+                {l.quantity > l.available ? <span className="block text-xs font-medium text-[var(--danger)]">Acima do disponível ({l.available})</span> : null}
+              </span>
+              <span className="flex items-center gap-1">
+                <Button variant="outline" aria-label={`Diminuir ${l.sku}`} onClick={() => setCart(c => c.flatMap(x => (x.productId !== l.productId ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>−</Button>
+                <span className="min-w-8 text-center tabular-nums" aria-label={`Quantidade de ${l.sku}`}>{l.quantity}</span>
+                <Button variant="outline" aria-label={`Aumentar ${l.sku}`} onClick={() => setCart(c => c.map(x => (x.productId === l.productId ? { ...x, quantity: x.quantity + 1 } : x)))}>+</Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+  );
+  const searchForm = (
+      <form onSubmit={e => void onSearch(e)} className="flex min-w-0 flex-wrap items-end gap-2" role="search">
+        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
+          Produto (código de barras, SKU ou nome)
+          <Input ref={searchRef} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
+        </label>
+        <Button type="submit" variant="outline">Buscar produto</Button>
+      </form>
+  );
+  const receiptNotice = (
+    <>
+      {receipt ? (
+        <p role="status" className="rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2">
+          Venda concluída: {money(receipt.totalCents)}{receipt.changeCents ? ` · troco ${money(receipt.changeCents)}` : ""}.{" "}
+          <PosReceiptButton orderId={receipt.orderId} label="Imprimir comprovante" />
+        </p>
+      ) : null}
+    </>
+  );
+  if (premiumSkin) {
+    const units = cart.reduce((sum, line) => sum + line.quantity, 0);
+    return (
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(20rem,1fr)]">
+        {guard.confirmation}
+        <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
+          <h2 id="pos-sale" className="text-lg font-semibold">Produtos</h2>
+          {receiptNotice}
+          {searchForm}
+          {search && products.isFetching ? <p role="status" className={muted}>Buscando…</p> : null}
+          {search && products.isError ? <p role="alert" className="text-sm text-[var(--danger)]">Não foi possível buscar produtos. Tente de novo.</p> : null}
+          {search && products.data && !products.isFetching ? (
+            products.data.length === 0 ? <p className={muted}>Nenhum produto ativo encontrado.</p> : (
+              <ul className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Produtos encontrados">
+                {products.data.map(p => (
+                  <li key={p.id} className="min-w-0">
+                    <button type="button" disabled={p.available < 1} aria-label={`Adicionar ${p.name}, ${money(p.saleCents)}`} onClick={() => add(p)} className="flex h-full min-h-24 w-full min-w-0 flex-col justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3 text-left transition-colors hover:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60">
+                      <span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-semibold leading-snug">{p.name}</span><span className="block truncate text-xs text-[var(--text-secondary)]">{p.sku}</span></span>
+                      <span><span className="block font-bold tabular-nums">{money(p.saleCents)}</span><span className={cn("block text-xs", p.available < 1 ? "text-[var(--danger)]" : "text-[var(--text-secondary)]")}>{p.available < 1 ? "Sem saldo" : `${p.available} em estoque`}</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : null}
+        </section>
+        <section aria-label="Venda atual" className={`${panel} space-y-4 lg:sticky lg:top-20`}>
+          <div className="flex min-w-0 items-center justify-between gap-2"><h2 className="text-lg font-semibold">Venda atual</h2>{cart.length ? <Button type="button" variant="ghost" className="min-h-11" disabled={sell.isPending} onClick={guard.requestClose}>Esvaziar</Button> : null}</div>
+          {cart.length ? cartList : <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-4 text-sm text-[var(--text-secondary)]">Busque um produto ou leia o código de barras para começar.</p>}
+          <CustomerPicker value={customer} onChange={setCustomer} />
+          {supervisor && cart.length ? (
+            <label className="grid gap-1 text-sm font-medium">
+              Desconto da venda
+              <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+              {totals.discountCents ? <span className={muted}>Itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)}</span> : null}
+            </label>
+          ) : null}
+          <PosTerminal
+            total={money(totals.totalCents)}
+            units={units}
+            totalCents={totals.totalCents}
+            tone={!cart.length ? "idle" : settled.error ? "pending" : "ready"}
+            status={!cart.length ? "Aguardando produtos" : !autoMethod && !splitting ? "Escolha a forma de pagamento" : settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : settled.error ?? (settled.changeCents ? `Troco ${money(settled.changeCents)}` : "Pronto para finalizar")}
+            method={autoMethod}
+            onMethod={next => { setAutoMethod(next); setSplitting(false); setPayments([{ method: next, amount: "", tendered: "" }]); }}
+            cashReceived={payments[0]?.tendered ?? ""}
+            onCashReceived={value => setPayments(list => list.map((p, i) => (i === 0 ? { ...p, tendered: value } : p)))}
+            money={money}
+            formatInput={centsInput}
+          />
+          {splitting ? paymentFields : cart.length ? <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => { setPayments(payments); setAutoMethod(null); setSplitting(true); }}>Dividir entre formas de pagamento</Button> : null}
+          {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
+          <Button className="nexo-brand-action min-h-12 w-full rounded-xl text-base" disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
+            <CircleCheck aria-hidden="true" className="size-5" />{sell.isPending ? "Finalizando…" : "Finalizar venda"}
+          </Button>
+          <p className={muted}>O valor é recebido por você na maquininha, no Pix ou em dinheiro: aqui fica o registro. O estoque baixa na hora e não há emissão de nota fiscal.</p>
+        </section>
+      </div>
+    );
+  }
+  return (
+    <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
+      {guard.confirmation}
+      <h2 id="pos-sale" className="text-lg font-semibold">Venda</h2>
+      {receiptNotice}
+      {searchForm}
+      {search && products.data ? (
+        products.data.length === 0 ? (
+          <p className={muted}>Nenhum produto ativo encontrado.</p>
+        ) : (
+          <ul className="grid min-w-0 gap-2 sm:grid-cols-2" aria-label="Produtos encontrados">
+            {products.data.map(p => (
+              <li key={p.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] p-2">
+                <span className="min-w-0 break-words">
+                  <span className="font-mono text-xs">{p.sku}</span> · {p.name}
+                  <span className={`${muted} block`}>{money(p.saleCents)} · {p.available} disponível(is)</span>
+                </span>
+                <Button variant="outline" disabled={p.available < 1} aria-label={`Adicionar ${p.sku}`} onClick={() => add(p)}>Adicionar</Button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      {cart.length === 0 ? (
+        <AppEmptyState title="Carrinho vazio" description="Busque ou leia o código de barras para adicionar produtos." />
+      ) : (
+        cartList
+      )}
+      <CustomerPicker value={customer} onChange={setCustomer} />
+      {supervisor ? (
+        <label className="grid max-w-xs gap-1 text-sm font-medium">
+          Desconto da venda
+          <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+        </label>
+      ) : null}
+      <p className="text-lg font-semibold tabular-nums">
+        Total {money(totals.totalCents)}
+        {totals.discountCents ? <span className={`${muted} ml-2`}>(itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)})</span> : null}
+      </p>
+      {paymentFields}
       {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
       <Button disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
         {sell.isPending ? "Finalizando…" : "Finalizar venda"}
@@ -284,7 +403,7 @@ function CustomerPicker({ value, onChange }: { value: PosCustomer | null; onChan
   }
   return (
     <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
-      <summary className="cursor-pointer text-sm font-medium">Cliente (opcional)</summary>
+      <summary className="-my-2 cursor-pointer py-2 text-sm font-medium">Cliente (opcional)</summary>
       <form className="mt-2 flex min-w-0 flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); setSearch(q.trim()); }}>
         <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
           Nome ou telefone
@@ -311,7 +430,7 @@ function CustomerPicker({ value, onChange }: { value: PosCustomer | null; onChan
   );
 }
 
-function CashSection({ session, money, onChanged }: { session: CashSession; money: (c: number | null | undefined) => string; onChanged: () => void }) {
+function CashSection({ session, money, onChanged, premiumSkin }: { session: CashSession; money: (c: number | null | undefined) => string; onChanged: () => void; premiumSkin: boolean }) {
   const { timezone } = useOrganizationLocale();
   const [kind, setKind] = useState<"SUPPLY" | "WITHDRAWAL">("WITHDRAWAL");
   const [amount, setAmount] = useState("");
@@ -354,7 +473,7 @@ function CashSection({ session, money, onChanged }: { session: CashSession; mone
   };
   return (
     <section aria-labelledby="pos-cash" className={`${panel} space-y-4`}>
-      <h2 id="pos-cash" className="text-lg font-semibold">Caixa</h2>
+      <h2 id="pos-cash" className={cn("text-lg font-semibold", premiumSkin && "flex items-center gap-2")}>{premiumSkin && <Wallet aria-hidden="true" className="size-5 text-[var(--nx-brand-text,var(--accent-primary))]" />}Caixa</h2>
       <p className={muted}>
         Aberto em {formatOrganizationDate(session.openedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })} · {session.salesCount} venda(s) · {money(session.totalSoldCents)}
       </p>

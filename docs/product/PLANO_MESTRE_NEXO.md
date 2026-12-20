@@ -1,6 +1,6 @@
 # NEXO GESTÃO — Plano Mestre de Produto, Tecnologia e Negócio
 
-**Versão:** 2.2 — expansão estratégica integrada (01/12/2026); preserva V2.1 (30/11/2026)  
+**Versão:** 2.3 — frente Nexo Modular (07/12/2026, §12); preserva V2.2 (01/12/2026) e V2.1 (30/11/2026)  
 **Data-base:** 28/11/2026  
 **Horizonte indicativo:** 30/11/2026 a 30/05/2027 (26 semanas)  
 **Responsável pelas decisões:** proprietário do Nexo Gestão  
@@ -131,6 +131,30 @@ Executar em incrementos, começando por Dashboard, Financeiro e Clientes. Preser
 
 Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando timezone interno, configuração quando pertinente e precisão dos horários. Não mudar regra de fuso por alteração estética.
 
+#### Registro de execução FRONT-01 a FRONT-06 — 11/12/2026
+
+**Estado:** 14 de 15 lotes da renovação visual V6 integrados à main. FRONT-06 em andamento; não confundir merge/CI com homologação visual. Base `5c67ae8`.
+
+| Lote | PR | Entrega |
+|---|---|---|
+| FRONT-01 | #1351 | Fundação visual |
+| FRONT-02 | #1352 | Shell, sidebar, busca |
+| FRONT-03 | #1353 | Dashboard |
+| FRONT-04.1 | #1354 | Clientes |
+| FRONT-04.2 | #1355 | Financeiro |
+| FRONT-04.3 | #1356 | Estoque e compras |
+| FRONT-04.4 | #1357 | Vendas e Monitor |
+| FRONT-04.5 | #1358 | Serviços, O.S. e Agenda |
+| FRONT-04.6 | #1359 | Equipe e Governança |
+| FRONT-04.7 | #1360 | Conexões conceituais, somente leitura |
+| FRONT-04.8 | #1361 | Inteligência Empresarial |
+| FRONT-04.9 | #1362 | Nexo Modular, direitos para consulta |
+| FRONT-04.10 | #1363 | Entrada visual dos assistentes, IA não ativada |
+| FRONT-05 | #1364 | Fundação responsiva |
+| FRONT-06 | Em andamento | Auditoria, evidências e aceite |
+
+Evidências técnicas da #1364: 1.789 testes web em 196 arquivos e 2.404 testes da bateria principal da API em 274 suítes aprovados; suites puladas e integrações separadas registradas no relatório. Matriz e pendências: [FRONT-06 — Homologação](../audits/2026/2026-12-11-front-06-homologacao.md). Coleta local com `scripts/audits/premium-visual-matrix.cjs`. Não alterar os portões de aceite da Fase 03, não ativar funcionalidades futuras, não autorizar produção por este registro.
+
 **Saída:** páginas prioritárias aprovadas visualmente pelo proprietário; sem regressão de fluxos, dados falsos, erros técnicos expostos ou problemas críticos de acessibilidade; evidências de desktop/mobile e temas anexadas aos PRs.
 
 ### Fase 04 — Evolução funcional e migração
@@ -147,6 +171,8 @@ Remover repetição visual do rótulo técnico `America/Sao_Paulo`, preservando 
 ### Fase 05 — Estrutura comercial, sem cobrança real
 
 Aproveitar o catálogo de planos, assinaturas e controles existentes. Auditar antes de alterar schema, regras ou preços. Valores e limites abaixo são hipóteses comerciais, não configuração aprovada em produção.
+
+> **Substituído em 07/12/2026:** os nomes, preços e limites desta tabela foram revistos pela política de lançamento (`docs/product/POLITICA_COMERCIAL_LANCAMENTO_V1.md`) e pela frente Nexo Modular (§12). Mantida apenas como histórico.
 
 | Recurso | Free | Basic | Pro | Enterprise |
 |---|---:|---:|---:|---:|
@@ -832,7 +858,7 @@ Aprovada pelo proprietário a incorporação da auditoria estratégica ao Plano 
 |---|---|---|
 | EXP-01 | Experiência: menu modular, dashboard por perfil/segmento, busca, pendências, histórico, recuperação de erros e configuração progressiva | F03/F04; componentes atuais, RBAC e contratos; testar desktop/mobile, temas, acessibilidade e regressões |
 | EXP-02 | Nexo Support: chamados, protocolos, anexos, triagem, painel interno, incidentes, base de conhecimento, satisfação, privacidade, integração GitHub | F06/F07; timeline, auditoria, diagnósticos; autorização e trilha completa, sem vazamento entre empresas |
-| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação |
+| EXP-03 | Luma e Luma Engenharia: chat contextual, consultas, indicadores, recomendações, voz, memória autorizada, logs, bugs, regressões, commits, acompanhamento do plano, custos e relatórios | F09; rotas ai.ts/llm.ts e diagnóstico; iniciar somente leitura autenticada, respostas verificáveis, dados minimizados, limites e avaliação **§15: plano em cinco etapas (L1–L5) aprovado em 13/12/2026; L1-A (#1396, `f06bd4d`) e L1-B (#1402, `ade052b`) mergeadas; Luma Native (sem IA paga) aprovada em 14/12/2026; L1-C em revisão** |
 | EXP-04 | NexoAgent: texto/áudio no Nexo e WhatsApp; consultas de gastos, estoque, vendas e responsáveis; cadastros, despesas, agenda, orçamento, OS e pedidos | F09; executor existente e serviços oficiais; autenticação por empresa/usuário, confirmação, idempotência, auditoria; áudio/provedor depois |
 | EXP-05 | Nexo Admin: empresas, MRR, churn, cancelamentos, rentabilidade por plano, custos, benefícios, indicação, sugestões e novidades | F05/F06; billing, quotas e cadastro; métricas reconciliadas e administração de plataforma segregada |
 | EXP-06 | Nexo Implantação, Academia e Sandbox: migração de ERPs, importação de clientes/serviços/saldos, treinamento, maturidade, jornada por segmento e simulação do consumidor | F04/F06/F08; importador, onboarding e aprendizagem existentes; prévia, rollback, dados fictícios e isolamento |
@@ -914,7 +940,7 @@ Esta evidência cobre a jornada manual B6. A validação visual do onboarding, o
 | Backup e restauração do banco do QA | O Railway recusou o backup manual por exigir workspace Pro. A recuperação para um ponto no tempo estava desativada. | Pendente. Executar backup lógico via conexão privada, restaurar em banco descartável e cronometrar até validar migrações, relações e dados de teste. |
 | Alerta da aplicação | Projeto Nest.js criado no Sentry. API do QA configurada e deploy `53769e80-c310-40d0-9e12-37547b6f8a79` em `SUCCESS`. O [evento sintético do SDK](https://nexogestao.sentry.io/issues/7882712017/events/d32223353152440e88bdf08c13fbdd08/) apareceu em `qa-lote39`, com o e-mail fictício removido pelo sanitizador da aplicação. | Ingestão e minimização verificadas por teste isolado. O deploy de teste `b7526959-2b01-4422-af1d-c73fc04a9086` gerou uma exceção sintética no processo Nest.js da API, com guarda exclusiva do QA. O e-mail `NODE-NESTJS-2` chegou às 13:25 BRT em 04/12/2026. O deploy normal `39e08bd7-5d85-4336-9d83-622ac8fe605f` voltou a `SUCCESS`, com o monitoramento ativo e o código de teste fora do serviço. |
 
-Em 04/12, o B2 seguia aberto. A §11.11 registra os ensaios posteriores. O B3 segue dependente da decisão D3 sobre a empresa de demonstração isolada.
+Em 04/12, o B2 seguia aberto. A §11.11 registra os ensaios posteriores em QA. O B3 segue dependente da decisão D3 sobre a empresa de demonstração isolada.
 
 ### 11.10 Validação de Timeline, WhatsApp e retorno das ações de O.S. (05/12/2026)
 
@@ -926,6 +952,8 @@ Em 04/12, o B2 seguia aberto. A §11.11 registra os ensaios posteriores. O B3 se
 
 ### 11.11 Ensaio de recuperação do B2 no QA-Lote39 (05–06/12/2026)
 
+Fonte dos resultados e tempos abaixo — [registro original da PR #1288](https://github.com/machado470/NexoGestao/pull/1288/commits/81030ebe9eff3aad694df86bf6becefbbafcac70). Os ensaios ocorreram em QA e em bancos descartáveis. Os tempos medidos não estabelecem RPO ou RTO de produção.
+
 | Verificação | Evidência | Resultado |
 |---|---|---|
 | Backup lógico do PostgreSQL de QA (05/12) | Leitura pela rede privada e restauração em PostgreSQL descartável, deploy `3154ce0c-aee5-4ab3-b26b-c8d8ac26c530`. Dump de 475.846 bytes com SHA-256 conferido, 126 migrações e 198 chaves estrangeiras validadas. As tabelas operacionais verificadas tinham zero registros na origem e na restauração. Uma escrita temporária confirmou que o banco restaurado aceitava gravação. | Backup em 2 s, restauração em 3 s e recuperação validada em 6 s. |
@@ -933,4 +961,1235 @@ Em 04/12, o B2 seguia aberto. A §11.11 registra os ensaios posteriores. O B3 se
 | Restauração com dados fictícios (06/12) | Só o esquema do QA foi copiado por conexão privada de leitura. No PostgreSQL descartável, deploy `afca723c-2bf1-4895-962d-99c31fe0693e`, foram criados e restaurados os vínculos entre empresa, cliente, agendamento, O.S., cobrança e pagamento. O SHA-256 e a conferência antes e depois confirmaram R$ 123,45 BRL e saldo zero. | Restauração e conferência concluídas em 2 s. Serviços temporários removidos após os ensaios. |
 | Monitoramento | A §11.9 registra o recebimento por e-mail dos alertas de infraestrutura e de uma exceção sintética emitida pelo Nest.js no QA. | Entrega de alertas em QA comprovada. |
 
-O B2 tem evidência técnica de recuperação, rollback do web e entrega de alertas em QA. A programação de backups e a validação da recuperação em produção seguem pendentes. A decisão D3 do [checklist de lançamento](../audits/2026/2026-12-02-checklist-lancamento-primeiro-cliente.md) segue com o proprietário. A proposta é usar uma empresa de demonstração separada, com dados fictícios e sem envio externo.
+O B2 tem evidência técnica de recuperação, rollback do web e entrega de alertas em QA. Continuam pendentes a programação de backups, a comprovação de cópia externa e a validação da recuperação em produção. O ensaio com dados fictícios complementa o primeiro, que encontrou as tabelas operacionais vazias. A decisão D3 do [checklist de lançamento](../audits/2026/2026-12-02-checklist-lancamento-primeiro-cliente.md) segue com o proprietário. A proposta é usar uma empresa de demonstração separada, com dados fictícios e sem envio externo.
+
+## 12. Nexo Modular — arquitetura comercial V2 (07/12/2026)
+
+Objetivo: transformar o NexoGestão numa plataforma modular, comercialmente sustentável, em que cada empresa contrata exatamente as áreas de que precisa, sem criar um segundo sistema comercial. Base: `main` em `d8da7f7`, após as PRs #1307, #1308 e #1309.
+
+### 12.1 Modelo comercial proposto
+
+| Oferta | Mensalidade proposta |
+|---|---:|
+| Free | R$ 0,00 |
+| Starter | R$ 79,90 |
+| Pro | R$ 139,90 |
+| Business | R$ 299,90 |
+| Personalizado (Nexo Core + módulos) | a partir de R$ 39,90 |
+
+Nexo Core (R$ 39,90, obrigatório no personalizado): dois usuários, infraestrutura, segurança e autenticação, configurações da empresa, permissões, isolamento de dados, auditoria interna e acesso à plataforma. Usuário adicional: R$ 9,90.
+
+Módulos propostos: Comercial e CRM R$ 19,90 · Gestão de serviços R$ 24,90 · Financeiro R$ 29,90 · Estoque e produtos R$ 24,90 · Compras e fornecedores R$ 19,90 · E-commerce R$ 39,90 · Gestão de equipe R$ 19,90 · Inteligência empresarial R$ 29,90 · Governança avançada R$ 24,90 · WhatsApp R$ 19,90 (tarifas de mensagens à parte).
+
+Diretrizes: avaliação de 15 dias com cartão opcional; nenhuma cobrança sem autorização; contratar, ampliar e reduzir módulos; dados de módulos desativados preservados; nenhuma API tarifada ilimitada. Todos os valores são **propostas** até a auditoria econômica (MOD-08).
+
+### 12.2 Lotes
+
+| Lote | Escopo | Depende de | Saída |
+|---|---|---|---|
+| MOD-01 | Auditoria comercial, matriz por módulo e plano | — | `docs/product/NEXO_MODULAR_MOD01_AUDITORIA.md` |
+| MOD-02a | Catálogo modular oficial versionado no backend, API pública e configurador sem preços fixos | MOD-01 | Catálogo `proposal` servido pela API |
+| MOD-02b | Persistência do catálogo (versões, vigência, histórico de preços, descontos) e fim do `upsert` de preços no boot | MOD-02a | Catálogo no banco com migração controlada |
+| MOD-03a | Fundação dos direitos: toda rota da API classificada por área (Core ou módulo); resolução de módulos, capacidades do plano, admissão da assinatura, overrides `module:<id>` e política de migração; direito efetivo = comercial ∩ papel; leitura para o tenant e projeção/impacto para a plataforma. Nada aplicado. | MOD-02b homologado, conferência de preços registrada | Direitos calculados e expostos sem restringir ninguém |
+| MOD-03b | Itens de assinatura; troca da política `LEGACY_FULL_ACCESS` por nova `migrationKey` com a equivalência aprovada (D4/D5); guarda de API e de URL ligada por decisão do proprietário | MOD-03a; D4 e D5 validadas com o relatório de impacto; aprovação para aplicar | Bloqueio por API e URL, sem perda de dados |
+| MOD-04 | Quotas mensais × cumulativas, medição de armazenamento, limites propostos com migração | MOD-03b | Limites aprovados e aplicados sem reduzir direitos existentes |
+| MOD-05 | Meu Nexo: assinatura, módulos, consumo, simulação, faturas, histórico | MOD-03, MOD-04 | Autoatendimento sem cobrança real |
+| MOD-06a | Fundação da navegação modular: BFF lê `/commercial/entitlements`; cada item do menu ligado ao Core ou a um módulo pelas rotas do catálogo vigente; estado comercial exposto no menu **sem ocultar nada** (visibilidade continua pelo RBAC) | MOD-03a | Menu ciente dos módulos, sem mudança visível |
+| MOD-06b | Dashboard, busca e menu por módulo; ocultar ou sinalizar áreas fora do plano | MOD-06a; MOD-03b ligado pelo proprietário | Interface dinâmica |
+| MOD-07a | API administrativa da plataforma: versões, integridade, diferenças de preço, histórico, publicação e retirada controladas e auditadas | MOD-02b | Publicação desligada por padrão; decisão auditada na mesma transação |
+| MOD-07b | Tela de administração comercial (operadores da plataforma) sobre a API do MOD-07a: versões, integridade, comparação de preços, histórico, publicação e retirada com confirmação. Em revisão; documento: `docs/product/NEXO_MODULAR_MOD07B_ADMINISTRACAO_COMERCIAL_UI.md` | MOD-07a | Reajustes sem deploy, quando o proprietário liberar a publicação |
+| MOD-08 | Auditoria econômica (custos reais, margem, ponto de equilíbrio) | MOD-01 | Preços validados |
+| MOD-09 | Adicionais de consumo com medição, limites e alertas | MOD-04, MOD-08 | Consumo protegido |
+| MOD-10 | Stripe multi-itens, proração, webhooks idempotentes, conciliação | MOD-03, MOD-08 | Fluxo completo em modo teste |
+| MOD-11 | Configurador e comparador públicos com o catálogo oficial | MOD-02a, D5 | Página de preços sincronizada |
+| MOD-12 | Segurança e homologação ponta a ponta | todos | Relatório de homologação |
+
+### 12.3 Decisões de arquitetura (adotadas como proposta em 07/12/2026)
+
+| Decisão | Conteúdo | Onde está |
+|---|---|---|
+| D1 | Cadastro básico de clientes no Nexo Core; recursos avançados (orçamentos, indicações, funil) no CRM. | Catálogo `2026-12-07.modular-v2` |
+| D2 | Vendas e PDV como módulo próprio (pedidos, caixa, separação, expedição, devoluções, monitor); exige Estoque e produtos; cobrança do pedido usa o Financeiro, se contratado. Preço a definir. | Catálogo; auditoria de dependências no doc MOD-02b |
+| D3 | Gestão fiscal (documentos, sem emissão) separada da emissão fiscal tarifada por consumo. | Módulo `gestao_fiscal` (parcial) + adicional `emissao_fiscal` (indisponível) |
+| D4 | Direitos das assinaturas existentes preservados; migração versionada; sem bloqueio retroativo nem cobrança automática. | Snapshot imutável `LEGACY_FULL_ACCESS`, `migrationKey MOD-02b/2026-12-07` |
+| D5 | Matriz de composição dos planos tradicionais com o Core (segurança fundamental) em todos; não publicada nem aplicada até validação. | `planComposition` interna, `validated: false` |
+
+Os valores de Vendas e PDV e de Gestão fiscal não foram definidos e dependem do MOD-08.
+
+### 12.4 Regras de execução
+
+**Desde 09/12/2026 (decisão do proprietário):** lotes coesos, com commits organizados e **uma PR por conjunto de funcionalidades compatíveis**; PR separada só com risco relevante, migração sensível ou dependência incompatível. Testes completos ao final do lote, revisão do Codex com os apontamentos corrigidos na própria PR, e Plano Mestre e documentação atualizados na mesma entrega. Catálogo não publicado e nenhuma versão gravada sem autorização; restrições comerciais desligadas; homologação automática e produção manual; nenhum merge sem aprovação.<br>Até 08/12/2026: lotes pequenos e PRs independentes. Regras que continuam: sem segundo sistema de assinatura; sem serviços novos no Railway, APIs pagas ou cobranças reais; Stripe somente em modo teste; nada anunciado antes de estar disponível; nenhuma assinatura alterada sem política de migração; testes, build, lint, typecheck e validações de segurança em cada lote; sem merge ou deploy sem aprovação.
+
+### 12.5 Registro de execução
+
+| Data | Lote | Resultado |
+|---|---|---|
+| 07/12/2026 | MOD-01 | [PR #1310](https://github.com/machado470/NexoGestao/pull/1310), em revisão. Achado principal: `PlansService` grava os preços do código no banco a cada boot, então o deploy da #1308 trocou os valores persistidos sem migração (verificar homologação e Stripe). Nenhum plano restringe áreas hoje; quotas usam valores antigos e contagens cumulativas. |
+| 07/12/2026 | MOD-02a | [PR #1311](https://github.com/machado470/NexoGestao/pull/1311), em revisão. Catálogo modular versionado no backend (`proposal`), endpoint público e configurador lendo da API, com dependências automáticas e módulos indisponíveis bloqueados. |
+| 07/12/2026 | MOD-02a (CI) | O primeiro CI da #1311 falhou no typecheck da API (narrowing sem `strictNullChecks`); corrigido em `4d6bfa1`, todos os jobs verdes. |
+| 07/12/2026 | MOD-02b | [PR #1312](https://github.com/machado470/NexoGestao/pull/1312), empilhada sobre a #1311, em revisão. Catálogo persistente e versionado (migração `20261221090000`), histórico de preços, descontos, estados de publicação, snapshots imutáveis das assinaturas, fim da sobrescrita de preços no boot. Detalhes: `docs/product/NEXO_MODULAR_MOD02B_CATALOGO_PERSISTENTE.md`. |
+| 07/12/2026 | Pendência | Preços de homologação e Stripe de teste **não verificados** (sem acesso à homologação nesta sessão). Executar `pnpm commercial:verify-prices` (somente leitura) antes do MOD-03. |
+| 07/12/2026 | Merge | #1310, #1312 e #1311 mergeadas na `main` (`e84109a`, 16:20 UTC). |
+| 08/12/2026 | Deploy (Railway) | Produção recebeu `e84109a` automaticamente às 16:21 UTC de 07/12, **antes** de a homologação receber a mesma versão. A homologação continua em `74ae48c` (06/12), sem o MOD-02b. A ordem será corrigida pelo próximo merge. Detalhes: `docs/operations/railway-deploy-policy.md`. |
+| 08/12/2026 | Política de deploy | Aprovada a política permanente: homologação com deploy automático na `main` e Wait for CI; produção manual, mediante aprovação do proprietário. Causa do Wait for CI "não persistir": nenhum serviço tinha gatilho de deploy, e o Wait for CI (`checkSuites`) só existe no gatilho. Correção: gatilhos criados pela API do Railway só na homologação (`api` e `web`, branch `main`, `checkSuites: true`, 4 workflows reconhecidos). Produção sem gatilho e sem alteração. Nenhum deploy disparado. Ver §13. |
+| 08/12/2026 | Próximo lote | MOD-03 segue bloqueado (MOD-02b não homologado; conferência de preços pendente). MOD-11 bloqueado por D5. **MOD-07a** desbloqueado e iniciado em [PR #1313](https://github.com/machado470/NexoGestao/pull/1313), em revisão: API administrativa do catálogo, com publicação desligada por padrão e auditoria atômica. Documento: `docs/product/NEXO_MODULAR_MOD07A_ADMINISTRACAO_COMERCIAL.md`. O merge deste lote valida também o deploy automático da homologação. |
+| 08/12/2026 | Merge | [PR #1313](https://github.com/machado470/NexoGestao/pull/1313) mergeada na `main` (`10558ac`). |
+| 08/12/2026 | Deploy automático (validação) | Quatro workflows de `10558ac` verdes: `pages` (02:52:54 UTC), `api-docker` (02:54:04), `Production Compose validation` (02:55:30) e `ci` (03:01:24). Na homologação, os deploys ficaram em `WAITING` (Wait for CI) de 02:52:07 até o fim do `ci` e então concluíram: web `13d368e2-8f46-40bf-83bb-1a52cf82ebcb` `SUCCESS` às 03:02:36; api `69f4525c-8daa-414e-b126-d513dc6c5127` `SUCCESS` às 03:03:02. O pre-deploy aplicou `20261221090000_commercial_catalog_persistence`. Produção permaneceu em `e84109a` (deploys `76c5e1c5…` e `7e26dbd4…` de 07/12), sem deploy novo. **Política do §13 validada.** |
+| 08/12/2026 | MOD-02b homologado | `GET /v1/billing/catalog` na homologação devolve `2026-12-07.modular-v2`, `status: proposal`, `source: database` (versão persistida e com hash conferido). Antes do deploy, a rota respondia 404. |
+| 08/12/2026 | Conferência de preços (homologação) | **Banco** (via `GET /v1/billing/plans`, que lê `Plan.priceCents`), igual antes e depois do deploy: FREE 0 · STARTER 9900 · PRO 19900 · BUSINESS 39900. A homologação nunca recebeu os preços da #1308 (79,90/139,90/299,90); com o MOD-02b o boot deixou de sobrescrever, e a linha de base `PLAN_BASELINE` registrou 99/199/399. **Stripe de teste** (chave `sk_test`, leitura `GET /v1/prices`, `livemode: false`): PRO = **100 BRL centavos (R$ 1,00)**, ativo, mensal → **diverge** do banco (19900); o checkout do PRO na homologação fica bloqueado pela proteção de preço divergente. STARTER e BUSINESS **sem `price` configurado** na homologação (por isso a prontidão mostra `stripe: missing`). Nenhuma escrita no banco nem na Stripe. |
+| 08/12/2026 | `commercial:verify-prices` | **Não executado literalmente**: o PostgreSQL da homologação só aceita conexão pela rede privada do Railway (`postgres.railway.internal`), sem proxy TCP público, e criar um mudaria a configuração do banco (vedado). A leitura equivalente foi feita pela API pública (banco) e pela API da Stripe (teste), com os mesmos critérios do script. Para rodar o script em si: o proprietário, dentro da rede do projeto (por exemplo, `railway ssh` no serviço `api` da homologação). |
+| 08/12/2026 | MOD-03 | **Desbloqueado para implementação**, com ressalvas. O portão técnico foi cumprido: MOD-02b mergeado e homologado; conferência de preços feita e registrada. O MOD-03 trata de direitos efetivos, não de valores, e não depende da divergência. **Pendente de decisão do proprietário (não bloqueia o MOD-03, bloqueia MOD-10 e qualquer checkout de teste):** (1) quais preços valem na homologação: 99/199/399 atuais ou 79,90/139,90/299,90; (2) preços de teste da Stripe coerentes para STARTER, PRO e BUSINESS; (3) conferência equivalente na produção, que recebeu a #1308 e está à frente da homologação. |
+| 08/12/2026 | Correção P2 (Codex) | [PR #1314](https://github.com/machado470/NexoGestao/pull/1314), em revisão: a justificativa das decisões do catálogo é normalizada antes da validação de tamanho, e o serviço recusa justificativa vazia antes de qualquer escrita. Quatro testes de regressão que falham no código anterior. |
+| 08/12/2026 | Merge | [PR #1314](https://github.com/machado470/NexoGestao/pull/1314) mergeada na `main` (`3a0dbef`). |
+| 08/12/2026 | Deploy automático | `3a0dbef`: `pages` 03:14:36, `api-docker` 03:15:40, `Production Compose validation` 03:16:49 e `ci` 03:23:40 UTC, todos `success`. Homologação: os deploys ficaram em `WAITING` a partir de 03:13:42 e foram liberados às 03:23:43 (três segundos depois do `ci`). Concluíram com web `21373596-c944-44b5-8e4c-bf711b712358` `SUCCESS` às 03:24:12 e api `05aa2cfc-8030-4861-9ab1-761ea5c1c464` `SUCCESS` às 03:25:01. Produção sem deploy novo: continua em `e84109a`. |
+| 08/12/2026 | MOD-03a | Iniciado na [PR #1315](https://github.com/machado470/NexoGestao/pull/1315), em revisão. Fundação dos direitos comerciais **sem aplicar restrições** (`COMMERCIAL_ENTITLEMENTS_ENFORCED = false`, política `LEGACY_FULL_ACCESS` preservada):<br>• toda rota da API classificada por área, com regra nova no inventário §35;<br>• resolução pura de módulos, capacidades, admissão, overrides `module:<id>`, dependências e política do snapshot;<br>• direito efetivo = comercial ∩ papel lido dos `@Roles` reais;<br>• `GET /commercial/entitlements` (tenant, sem projeção);<br>• `GET /admin/commercial/tenants/:orgId/entitlements` e `GET /admin/commercial/entitlements/impact` (plataforma, com projeção D5 e perdas para planejar a D4);<br>• modo `readOnly` em `getContext`, que não cria assinatura.<br>Sem migração e sem mudança em preços, assinaturas ou Stripe. Testes: unitária 2.140, integração real 260 (inclui isolamento multi-tenant), typecheck, build e boot sem rota sem área. Documento: `docs/product/NEXO_MODULAR_MOD03A_DIREITOS_COMERCIAIS.md`. |
+| 08/12/2026 | Dependências e pendências | **MOD-03b** depende de:<br>• D5 (composição dos planos) e D4 (equivalência na migração) validadas pelo proprietário, com o relatório de impacto da homologação;<br>• aprovação explícita para aplicar.<br>**MOD-04** depende do MOD-03b. **MOD-06a** pode ler `/commercial/entitlements` já. **Tarefa separada, fora do MOD-03:** conciliação de preços banco × Stripe na homologação (99/199/399 × PRO R$ 1,00; STARTER/BUSINESS sem `price`) e conferência na produção, por decisão do proprietário. |
+| 08/12/2026 | Merge | [PR #1315](https://github.com/machado470/NexoGestao/pull/1315) (MOD-03a) mergeada na `main` (`8a74095`). |
+| 08/12/2026 | Deploy automático | `8a74095`: `pages` 03:41:43, `api-docker` 03:43:21, `Production Compose validation` 03:44:18 e `ci` 03:50:50 UTC, todos `success`. Homologação: deploys em `WAITING` desde 03:40:51 (Wait for CI); web `968710c4-f3af-41b1-b53f-54c4c15c5320` `SUCCESS` às 03:51:30 e api `81f3eb9f-a962-4327-872e-04be108e327e` `SUCCESS` às 03:52:18. Gatilhos da homologação intactos (`main`, `checkSuites: true`). **Produção intacta:** `@nexogestao/api` e `@nexogestao/web` continuam em `e84109a` (deploys `76c5e1c5…` e `7e26dbd4…` de 07/12), sem gatilho. Terceira validação seguida da política do §13. |
+| 08/12/2026 | Correção P2 (Codex, #1315) | Rotas sem sessão de usuário (`@Public()`, callbacks do WhatsApp, webhook da Stripe em `/payments`, links de cliente em `/quote-approval` e `/service-acceptance`) entravam no cálculo de papéis por área e marcavam o módulo como liberado para todo papel. Exemplo: STAFF via WhatsApp como `allowed`, mas todas as rotas autenticadas do WhatsApp são só de ADMIN. Correção: o inventário marca `authenticated` (JWT e não `@Public`), e `buildAreaRoles` ignora rotas sem sessão. Teste de regressão com as rotas reais, que falha no código anterior. |
+| 08/12/2026 | Relatório de impacto (escala) | O impacto fazia ~4 consultas **por organização**, em sequência. Agora é paginado por cursor (`id`, padrão 100, máximo 500) e usa número fixo de consultas por página: organizações, assinaturas com plano, overrides, snapshot mais recente (`distinct`) e catálogo uma vez. Nova rota `GET /admin/commercial/entitlements/impact/summary` (plataforma): totais por plano e por módulo, sem lista nominal. Mesmo resultado da resolução individual, conferido em PostgreSQL real. Novo script somente leitura `pnpm commercial:entitlements-impact`, em transação `READ ONLY`. Teste local com 1.203 organizações: 0,4 s, contagens iguais antes e depois, escrita recusada pelo banco. |
+| 08/12/2026 | Relatório de impacto na homologação | **Não executado (bloqueado).** (1) `PLATFORM_ADMIN_USER_IDS` não está configurada na API da homologação, então nenhuma sessão passa no `PlatformAdminGuard`, e alterar variáveis é vedado. (2) O PostgreSQL da homologação é privado. (3) `railway ssh` exige registrar uma chave SSH na conta do proprietário, o que seria alteração de credenciais. Nenhum número foi estimado no lugar. **Para destravar (proprietário):** depois do próximo deploy, rodar `node scripts/commercial/entitlements-impact.mjs` (resumo) ou com `--tenants` no serviço `api` da homologação (`railway ssh`); ou configurar a allowlist e chamar `GET /v1/admin/commercial/entitlements/impact/summary`. |
+| 08/12/2026 | Revisão da classificação (D4/D5) | Pontos para a decisão do proprietário, sem mudança de comportamento:<br>• o item **Dashboard** do menu (`/executive-dashboard`) pertence a **Inteligência empresarial** no catálogo, mas é a tela inicial, e as rotas `/dashboard` da API são Core: definir se o painel básico fica no Core antes do MOD-03b;<br>• o catálogo `2026-12-07.modular-v2` lista `/finance` no Financeiro, mas a página real é `/finances` (`/finance`, `/launches`, `/invoices` e `/expenses` redirecionam para ela). O web trata com apelidos testados contra o `App.tsx`; corrigir o `includes` exige nova versão do catálogo (conteúdo publicado é imutável);<br>• `/risk/explain/person` (Governança na API) é usado na tela de Pessoas;<br>• rotas sem sessão (webhooks, callbacks, links de cliente) devem ficar **fora** de qualquer guarda de módulo no MOD-03b. |
+| 08/12/2026 | MOD-06a | Fundação da navegação modular:<br>• `billing.entitlements` no BFF lê `GET /commercial/entitlements`, com contrato de saída estrito (campos de projeção nunca passam). Papel sem leitura (CONTRACTOR) recebe `null`;<br>• `commercial-navigation.ts` liga cada item do menu ao Core ou a um módulo pelas **rotas do catálogo**, que a API agora expõe por módulo (`routes`). Não há segundo mapa;<br>• menu lateral e menu móvel recebem `data-commercial-area`/`data-commercial-state`;<br>• **nada é ocultado:** `COMMERCIAL_NAVIGATION_HIDES_ITEMS = false`, a visibilidade segue só o RBAC, e há falha aberta (sem dados, estado `unknown`).<br>Documento: `docs/product/NEXO_MODULAR_MOD06A_NAVEGACAO_MODULAR.md`. |
+| 08/12/2026 | Merge | [PR #1316](https://github.com/machado470/NexoGestao/pull/1316) (P2 da #1315, relatório paginado, MOD-06a) mergeada na `main` (`b1a488d`). |
+| 08/12/2026 | Deploy automático | `b1a488d`: `pages` 09:46:32, `api-docker` 09:48:10, `Production Compose validation` 09:49:19 e `ci` 09:55:58 UTC, todos `success`. Homologação: deploys criados às 09:45:38, esperando o CI (Wait for CI) e liberados depois do `ci`. Resultado: web `fe65625c-a04d-4206-a0c2-e43b6b84c842` `SUCCESS` às 09:57:06 e api `c24f393b-0244-4c2a-9f39-e81d925946b9` `SUCCESS` às 09:57:35. **Produção intacta:** api e web em `e84109a` (deploys de 07/12), sem gatilho. |
+| 08/12/2026 | Correção P2 (Codex, #1316) | **Isolamento multi-tenant no relatório de impacto.** Nas rotas HTTP, o middleware do `PrismaService` trocava os filtros entre organizações (`orgId in [...]`) pela organização do operador. Efeitos: o relatório tratava as outras organizações como FREE, sem overrides nem snapshots, e o detalhe por organização mostrava os dados do operador.<br>Correção, em branch e PR exclusivas (`claude/fix-impact-tenant-scope`):<br>• `@PlatformCrossTenantRead()` marca a requisição no CLS depois de conferir de novo a allowlist da plataforma. É usado só nas três rotas de projeção;<br>• com a marca, o middleware libera **somente leituras**; escritas continuam presas à organização da sessão;<br>• o serviço falha fechado (403) sem a marca, e `resolve` recusa outra organização no escopo do tenant;<br>• regra nova no inventário §35.<br>Teste HTTP real (PostgreSQL, `PrismaService`, `OrgContextInterceptor`, `TenantAccessInterceptor`, JWT) valida assinaturas, planos, overrides e snapshots de três organizações, além do isolamento das demais operações. **4 dos 9 testes falham com o middleware anterior.** |
+| 08/12/2026 | Relatório de impacto na homologação | **Continua bloqueado:** `PLATFORM_ADMIN_USER_IDS` segue ausente na API da homologação (conferido só pelo nome, sem ler valores), o banco é privado e `railway ssh` exige chave registrada na conta. **Bloqueio de etapa:** MOD-03b e MOD-06b não avançam até esta correção ser mergeada e homologada e o relatório ser executado e validado pelo proprietário. |
+| 08/12/2026 | Pendência encontrada (fora desta correção) | `GET /admin/commercial/tenants` (visão comercial de todas as organizações) tem o mesmo problema de escopo. Ela usa `getContext` sem modo somente leitura, então pode até criar assinatura na organização do operador. Registrada como tarefa separada: aplicar o mesmo contexto da plataforma, em modo somente leitura. |
+| 08/12/2026 | Merge | [PR #1317](https://github.com/machado470/NexoGestao/pull/1317) (isolamento multi-tenant do relatório de impacto) mergeada na `main` (`ada9768`). |
+| 08/12/2026 | Deploy automático | `ada9768`: `pages` 10:12:55, `api-docker` 10:14:31, `Production Compose validation` 10:15:36 e `ci` 10:19:49 UTC, todos `success`. Homologação: deploys em `WAITING` desde 10:12:04 (Wait for CI); web `9a38ba8a-c226-4afb-9cb3-320e349192ce` `SUCCESS` às 10:20:30 e api `bc73b083-23e6-4e21-a0eb-d1a6cf9e8caf` `SUCCESS` às 10:21:36. **Produção intacta:** api e web em `e84109a` (deploys `76c5e1c5…` e `7e26dbd4…` de 07/12), sem gatilho de deploy. |
+| 08/12/2026 | Correção: `GET /admin/commercial/tenants` | **Isolamento multi-tenant na visão comercial da plataforma.** Sob o escopo do tenant, cada leitura por organização era presa à organização do operador. Efeitos:<br>• toda organização aparecia com o plano, as capacidades e o consumo do operador;<br>• se o operador não tivesse assinatura, `getContext` → `ensureDefaultSubscription` **criava uma**.<br>Correção (branch `claude/fix-admin-tenants-scope`):<br>• a rota usa o mesmo `@PlatformCrossTenantRead()` da #1317;<br>• o serviço falha fechado (403) sem o contexto da plataforma;<br>• a visão é estritamente de leitura: `getContextsReadOnly` (FREE em memória, nunca cria assinatura) e consumo em lote (`groupBy` por fonte, mesmas regras de `readUsage`), com número fixo de consultas;<br>• os auxiliares de escopo foram para `prisma/tenant-scope.ts`, compartilhados pelos dois serviços comerciais, sem segunda arquitetura;<br>• a regra do inventário §35 inclui a rota.<br>Teste HTTP real (PostgreSQL, `PrismaService`, `OrgContextInterceptor`, JWT) com três organizações (operador sem assinatura, PRO com override e consumo, STARTER suspensa). Confere plano, status, bloqueio, capacidade e consumo de cada uma; consumo em lote igual ao medidor individual; nenhuma escrita (assinaturas, snapshots, overrides, timeline, auditoria); autorização; isolamento do tenant. **4 dos 5 testes falham com o código anterior.** |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até: (1) o relatório de impacto ser executado na homologação e validado pelo proprietário (`PLATFORM_ADMIN_USER_IDS` ainda ausente lá); (2) as decisões D4 e D5. |
+| 08/12/2026 | Merge | [PR #1318](https://github.com/machado470/NexoGestao/pull/1318) (isolamento e somente leitura em `GET /admin/commercial/tenants`) mergeada na `main` (`980937a`). Revisão do Codex na #1318: concluída, sem apontamentos. |
+| 08/12/2026 | Deploy automático | `980937a`: `pages` 15:28:38, `api-docker` 15:29:40, `Production Compose validation` 15:31:32 e `ci` 15:35:35 UTC, todos `success`. Homologação (Wait for CI): web `bc3fde10-b503-49a8-ad0b-72c8d99cecc6` `SUCCESS` às 15:36:20 e api `d4afb591-73bd-497d-8f38-8f6fb2cfec81` `SUCCESS` às 15:37:09. **Produção intacta:** api e web em `e84109a` (deploys `76c5e1c5…` e `7e26dbd4…` de 07/12), sem gatilho de deploy, conferido de novo antes da PR. |
+| 08/12/2026 | MOD-07b | **Interface administrativa do catálogo comercial** em `/admin/commercial-catalog` (branch `claude/mod-07b-admin-catalog-ui`). Usa as rotas do MOD-07a pelo BFF (`commercialCatalogAdmin`), sem mudança na API, e os componentes do design system.<br>• Mostra versões, integridade, comparação de preços com o catálogo vigente e histórico de preço por item.<br>• Publicar e retirar seguem um fluxo controlado: motivo auditado, vigência (para publicar), confirmação e hash revisado. A tela fica em **somente leitura enquanto a publicação estiver desligada** na API (padrão).<br>• Acesso exclusivo dos administradores da plataforma, decidido pela API (`PlatformAdminGuard`). A rota não aparece no menu das organizações. Saídas do BFF estritas, sem composição D5.<br>Testes: BFF 11, tela e lógica 16 (autorização, isolamento, acessibilidade e responsividade), contrato BFF → API; integração comercial da API em PostgreSQL real: **47** aprovados (6 suítes). Web completo: **1.653** testes, `typecheck`, lint e `build`. Verificação visual em 375 px sem rolagem horizontal. Documento: `docs/product/NEXO_MODULAR_MOD07B_ADMINISTRACAO_COMERCIAL_UI.md`. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a validação do relatório de impacto na homologação (`PLATFORM_ADMIN_USER_IDS` ainda ausente lá) e as decisões D4 e D5. `COMMERCIAL_CATALOG_PUBLISHING_ENABLED` continua ausente; liberar depende do proprietário. |
+| 08/12/2026 | Merge | [PR #1319](https://github.com/machado470/NexoGestao/pull/1319) (MOD-07b) mergeada na `main` (`7947536`) às 16:17:48 UTC. |
+| 08/12/2026 | Deploy automático | `7947536`: `pages` 16:18:45, `api-docker` 16:20:15, `Production Compose validation` 16:21:50 e `ci` 16:27:51 UTC, todos `success`. Homologação: deploys em `WAITING` desde 16:17:51 (Wait for CI); web `fd4b3270-8046-4bb2-930a-12319486c284` `SUCCESS` às 16:28:27 e api `3bffc4f5-5bc1-46a3-b363-7028f0e20fac` `SUCCESS` às 16:29:35. **Produção intacta:** api e web em `e84109a` (deploys `76c5e1c5…` e `7e26dbd4…` de 07/12), sem gatilho de deploy. |
+| 08/12/2026 | Codex na #1319 | **1 apontamento P2:** o histórico de preço de módulos e adicionais só abria pela tabela de diferenças, que fica vazia na versão vigente. Corrigido em branch e PR próprias ([PR #1320](https://github.com/machado470/NexoGestao/pull/1320)): nova seção "Itens e preços" com planos, Core, módulos e adicionais, cada um com histórico. 4 testes de regressão (falham no código anterior); web **1.657** testes, `typecheck`, lint e `build`. Codex na #1320: **sem apontamentos**. Em revisão, sem merge. |
+| 08/12/2026 | Validação do MOD-07b na homologação (sem sessão) | Playwright em desktop (1366 px) e celular (iPhone 13, 390 px) sobre `7947536`:<br>• `/admin/commercial-catalog` redireciona ao login preservando o destino (`/login?redirect=%2Fadmin%2Fcommercial-catalog`);<br>• sem erros no console e sem rolagem horizontal;<br>• o BFF `commercialCatalogAdmin.overview` existe e responde 401 sem sessão;<br>• a API `GET /v1/admin/commercial/catalog` responde 401;<br>• o pacote da tela está publicado (`CommercialCatalogAdminPage-*.js`, com "Publicação desativada neste ambiente").<br>Nenhuma publicação ou retirada. **A validação autenticada depende de `PLATFORM_ADMIN_USER_IDS`** (procedimento preparado, não executado: `docs/operations/homologacao-platform-admin-allowlist.md`). Para os testes, foi liberado só o acesso de rede desta sessão ao host da web da homologação; nenhuma variável do Railway mudou. |
+| 08/12/2026 | Relatório de impacto: como executar | Infraestrutura conferida (só leitura): a imagem da `api` (`Dockerfile.railway`, `COPY . .`) contém `scripts/commercial/entitlements-impact.mjs` e `apps/api/dist`; o `Postgres` não tem proxy TCP público.<br>Opções:<br>• **O1 (recomendada):** `railway ssh` no serviço `api` com chave do proprietário, rodando `node scripts/commercial/entitlements-impact.mjs` em transação `READ ONLY`, sem variável nem deploy;<br>• **O2:** `PLATFORM_ADMIN_USER_IDS` só na homologação, com o procedimento acima (redeploy da API da homologação);<br>• proxy TCP no banco e mudança de comando de início: **rejeitados**.<br>Ambas dependem de ação do proprietário. |
+| 08/12/2026 | Matriz D4/D5 | Documento `docs/product/NEXO_MODULAR_D4_D5_MATRIZ_DECISAO.md`, para aprovação. Perdas frente ao legado: FREE 9, STARTER 6, PRO 1 (Governança), BUSINESS 0.<br>Acoplamentos encontrados:<br>• **A1:** a tela inicial é o Dashboard de Inteligência empresarial;<br>• **A2:** o Dashboard lê `/governance/operational-state`;<br>• **A3:** a OS gera cobrança pelo `FinanceService`;<br>• **A5:** `/risk/explain/person` aparece em Pessoas;<br>• **A6:** `/finance` × `/finances`;<br>• **A7:** rotas sem sessão.<br>**Recomendações prioritárias, pendentes de aprovação formal:**<br>• **DB-1:** painel básico no Core, executivo no módulo;<br>• **FI-1:** cobrança e recebimento da OS em Gestão de serviços, Financeiro completo no módulo;<br>• **GV-1:** estado operacional no Core, risco por pessoa em Equipe, restante na Governança.<br>D4 recomendada: preservar o que está em uso + prazo de aviso para o restante. Complementos:<br>• clientes novos entram direto na composição;<br>• sazonais com janela de 12 meses;<br>• contas sem histórico mantêm o legado até fechar a janela;<br>• dados de módulo retirado ficam em leitura e exportação;<br>• overrides com data de revisão.<br>Impacto financeiro: valor de tabela não faturado de até R$ 169,30 (FREE), R$ 94,60 (STARTER) e R$ 24,90 (PRO) por cliente/mês; **receita atual inalterada**. Ordem de implementação de A1–A7 em 6 PRs pequenas, reaproveitando a classificação, o catálogo, a navegação e os overrides existentes, sem ligar restrições. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até: (1) a execução e validação do relatório de impacto na homologação (O1 ou O2); (2) a aprovação formal de DB-1, FI-1, GV-1 e da D4 com os complementos. Sem merge, deploy manual ou mudança em variáveis, credenciais, preços, Stripe, assinaturas ou produção. |
+| 08/12/2026 | Merge | [PR #1320](https://github.com/machado470/NexoGestao/pull/1320) (P2 do Codex na #1319: histórico de preços de todos os itens) mergeada na `main` (`a5e5bcd`) às 20:07:22 UTC. [PR #1321](https://github.com/machado470/NexoGestao/pull/1321) (matriz D4/D5 e procedimento da allowlist) mergeada na `main` (`dce22e3`) às 20:22:12 UTC. |
+| 08/12/2026 | Deploy automático | `a5e5bcd`: `pages` 20:08:15, `api-docker` 20:09:33, `Production Compose validation` 20:11:08 e `ci` 20:17:32 UTC, todos `success`. Homologação: web `f7a6812f…` `SUCCESS` às 20:18:18 (o bundle traz a seção "Itens e preços"), api `0482799f…` `SUCCESS` às 20:19:10. Produção sem deploy e sem gatilho, em `e84109a`. |
+| 08/12/2026 | Deploy automático | `dce22e3`: `pages` 20:23:10, `api-docker` 20:24:40, `Production Compose validation` 20:25:51 e `ci` 20:31:42 UTC, todos `success`. Homologação: deploys em `WAITING` desde 20:22:14 (Wait for CI); web `d44d1e65-2cfd-451e-b5b3-6bc30b1cb243` `SUCCESS` às 20:32:23, api `8c3963cc-59f4-4b84-be20-47285b760c37` `SUCCESS` às 20:33:09. Produção sem deploy e sem gatilho, em `e84109a` (api `76c5e1c5…`, web `7e26dbd4…`). |
+| 08/12/2026 | Relatório de impacto: O1 preparada | Procedimento `docs/operations/homologacao-impacto-o1-railway-ssh.md`. Usa `railway ssh` no serviço `api` que já existe na homologação, com o script da imagem em transação `READ ONLY`, sem redeploy e sem variável nova. **O proprietário registra e remove a própria chave SSH**; o Claude não cria nem altera credenciais. Inclui pré-verificação do ambiente (para se não for `homologacao`), saída só agregada no repositório e conferência antes e depois do deploy ativo, dos nomes das variáveis e da produção. **Não executado.** |
+| 08/12/2026 | Sequência A1–A7 | Documento `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, com seis PRs:<br>1. A7, regra pura `commercialGuardApplies`;<br>2. GV-1;<br>3. DB-1, tela básica do Core sem BFF novo e destino pós-login igual enquanto a navegação restrita estiver desligada;<br>4. FI-1, cobrança da OS em `gestao_servicos` com exceções de estatísticas e exportação;<br>5. A6, nova proposta de catálogo com preços idênticos. A migração grava uma linha nova no catálogo e exige autorização explícita;<br>6. R6, uso por módulo no mesmo relatório.<br>Cada PR tem escopo, dependências, testes e critérios de aceitação. **Ordem recomendada: PR 1 → PR 2 → PR 4 → PR 3 → PR 6 → PR 5.** As PRs são preparadas sem esperar o relatório; o merge espera a aprovação da alternativa correspondente e a autorização do proprietário.<br>**DB-1, FI-1 e GV-1 seguem como recomendações pendentes de aprovação formal.** Nenhuma PR aberta; nenhuma liga restrição. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a execução e validação do relatório (O1) e a aprovação formal de D4/D5 (DB-1, FI-1, GV-1). Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, variáveis ou serviços da Railway. |
+| 08/12/2026 | Merge | [PR #1322](https://github.com/machado470/NexoGestao/pull/1322) (procedimento O1 e sequência A1–A7, só documentação) mergeada na `main` (`293dc57`) às 22:32:02 UTC. |
+| 08/12/2026 | CI e deploy automático | `293dc57`: `pages` 22:32:56, `api-docker` 22:34:22 e `Production Compose validation` `success`. **`ci` com `failure` às 22:35:14**: o job `quality-gates` falhou no passo "Real PostgreSQL and Redis recovery integration", em `phase23c-dlq-replay.integration.spec.ts`. A causa é uma **condição de corrida no teste**: ele confere a métrica `webhook.dispatch.dlq.total` logo depois de ver a entrega `FAILED`, mas o processador só incrementa a métrica depois de enfileirar na DLQ. Não tem relação com a mudança, que era só documentação. O Wait for CI funcionou: os deploys da homologação (api `cd3a0900…`, web `b6dfcefe…`) ficaram `SKIPPED` às 22:35:18. **A homologação continua em `dce22e3`**, funcionalmente igual. Correção do teste sugerida como tarefa separada; o re-run do CI fica a critério do proprietário. Produção sem deploy e sem gatilho, em `e84109a`. |
+| 08/12/2026 | Correção P2 (Codex, #1322) | Dois apontamentos procedentes, corrigidos só na documentação:<br>1. **Fallback do catálogo:** sem versão `PUBLISHED`, `getCurrent()` devolve a `PROPOSAL` mais recente. Uma v3 gravada como `PROPOSAL` viraria o catálogo em vigor sem publicação. A PR 5 passa a gravar a v3 como **`DRAFT`**; a promoção a `PROPOSAL` só acontece junto da publicação autorizada. Critério de aceitação com teste de integração do `getCurrent()`.<br>2. **Perdas x funcionalidades:** `projectedLosses` mede módulos, não rotas. As perdas esperadas **não mudam** com as PRs 2 a 4 (FREE 9, STARTER 6, PRO 1, BUSINESS 0). O que muda é o **acesso efetivo às funcionalidades críticas**, medido numa seção `featureAccess` separada, na PR 6. |
+| 08/12/2026 | PR 1 (A7) | [PR #1323](https://github.com/machado470/NexoGestao/pull/1323), em revisão. Função pura `commercialGuardApplies`: só rota autenticada de módulo é elegível; sem sessão, Core e não classificada, nunca. Testes de autenticação, autorização (RBAC inalterado, rotas da plataforma fora) e regressão contra o inventário real. A fotografia do §35 não muda. Nenhuma guarda usa a função; `COMMERCIAL_ENTITLEMENTS_ENFORCED = false`. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a aprovação formal de D4/D5 (DB-1, FI-1, GV-1) e a validação do relatório de impacto (O1, ainda não executado). Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+| 08/12/2026 | Merge | [PR #1323](https://github.com/machado470/NexoGestao/pull/1323) (PR 1/A7: `commercialGuardApplies`) mergeada na `main` (`b999f4f`) às 22:50:53 UTC. Revisão do Codex: sem apontamentos. |
+| 08/12/2026 | Deploy automático | `b999f4f`: `pages` 22:51:51, `api-docker` 22:53:20, `Production Compose validation` 22:54:30 e `ci` 23:01:47 UTC, todos `success`. Homologação (Wait for CI): web `bb15403d-6258-46e9-ad15-b326eb232648` `SUCCESS` às 23:02:24 e api `23f4aa0b-beef-47ed-94b5-0f18b06c75c1` `SUCCESS` às 23:03:22. `GET /v1/health` responde 200. A homologação sai de `dce22e3` e alcança a `main`. Produção sem deploy e sem gatilho, em `e84109a`. |
+| 08/12/2026 | PR #1324 | Revisão do Codex no commit `2e7e40d`: **sem apontamentos**. A branch foi atualizada com a `main` (`b999f4f`). Novo ajuste: a fotografia do §35 registra papéis e guardas, não áreas, e **não muda** com a GV-1. A prova da PR 2 passa a ser um teste explícito do inventário. |
+| 08/12/2026 | Teste instável de DLQ | [PR #1325](https://github.com/machado470/NexoGestao/pull/1325), em revisão. O teste `phase23c-dlq-replay` passa a esperar o job na DLQ e o contador presentes antes de conferir as contagens **exatas**. O código de produção não muda. Validação local com o mesmo script do CI (PostgreSQL e Redis reais em Docker):<br>• 3 execuções seguidas com 5/5;<br>• um atraso temporário antes do incremento reproduz a falha do CI no teste antigo, e o teste novo passa;<br>• um incremento duplicado faz o teste novo falhar, então o rigor está mantido. |
+| 08/12/2026 | Análise da PR 2 (GV-1) | [PR #1326](https://github.com/machado470/NexoGestao/pull/1326), documento `docs/product/NEXO_MODULAR_PR2_GV1_ANALISE.md`. **Reclassificação não implementada**: a GV-1 segue pendente de aprovação formal. Medido no inventário real:<br>• só `GET /governance/operational-state` (→ `core`) e `GET /risk/explain/person/:personId` (→ `gestao_equipe`) mudam de área;<br>• papéis por área e fotografia do §35 ficam idênticos.<br>**Achado:** `risk.explainPerson` existe no BFF, mas nenhuma tela o usa. Recomendação: manter a regra A5 na PR 2. Adiá-la é decisão do proprietário. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a aprovação formal de D4/D5 (DB-1, FI-1, GV-1) e a validação do relatório de impacto (O1, ainda não executado). Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+| 08/12/2026 | Merge | [PR #1325](https://github.com/machado470/NexoGestao/pull/1325) (teste de DLQ) às 23:13:36 UTC (`28c3b61`); [PR #1324](https://github.com/machado470/NexoGestao/pull/1324) (P2 da #1322 e §12.5) às 23:25:47 (`4694576`); [PR #1326](https://github.com/machado470/NexoGestao/pull/1326) (análise GV-1) às 23:34:51 (`d018cdb`). Revisões do Codex nas três: sem apontamentos. |
+| 08/12/2026 | Deploy automático | `d018cdb`: `pages` 23:35:49, `api-docker` 23:37:14, `Production Compose validation` 23:38:42 e `ci` 23:44:45 UTC, todos `success`. Homologação (Wait for CI): web `a95ad991-597e-4f2c-b4b1-200e0daac7cf` `SUCCESS` às 23:45:24 e api `7d385bf1-cb94-46d2-b628-6837afa9cea6` `SUCCESS` às 23:46:10. `GET /v1/health` responde 200. Produção sem deploy e com zero gatilhos, em `e84109a`. |
+| 08/12/2026 | **Aprovação formal da GV-1** | O proprietário aprovou a GV-1:<br>• `/governance/operational-state` → Core;<br>• `/risk/explain/person` → Gestão de equipe;<br>• as demais rotas permanecem nas áreas atuais.<br>A regra A5 foi mantida, conforme a recomendação da análise. **DB-1 e FI-1 continuam pendentes.** |
+| 08/12/2026 | PR 2 (GV-1) | [PR #1328](https://github.com/machado470/NexoGestao/pull/1328), em revisão. Duas regras antes de `/governance` e `/risk` em `COMMERCIAL_AREA_RULES`, e `classifyRoutePathWith`, a mesma classificação sobre regras dadas, só para prova.<br>**Prova sobre todas as rotas reais:** a diferença entre a classificação sem e com as regras GV-1 é **exatamente** `GET /governance/operational-state` (→ `core`) e `GET /risk/explain/person/:personId` (→ `gestao_equipe`). Papéis e guardas das duas rotas, papéis por área e fotografia do §35 ficam iguais. A Governança avançada mantém as outras 10 rotas.<br>**Mutação:** regra depois de `/governance` derruba 5 testes; regra ampla (`/risk` → equipe) derruba 6.<br>**Validação:** API com 2209 testes, typecheck e build; web com 1657 testes, typecheck e build. Nenhuma flag comercial ligada. |
+| 08/12/2026 | Análise da PR 4 (FI-1) | [PR #1327](https://github.com/machado470/NexoGestao/pull/1327), documento `docs/product/NEXO_MODULAR_PR4_FI1_ANALISE.md`. **Não implementada.** Medido no inventário real:<br>• 11 rotas do ciclo da cobrança (ADMIN/MANAGER) passariam a `gestao_servicos`;<br>• papéis por área iguais;<br>• relatórios, exportação, automação, despesas, lançamentos, faturas, razão e checkout da Stripe continuam no Financeiro.<br>**Achado:** registrar o recebimento e cancelar a cobrança só existem na tela Finanças. Antes do MOD-06b, é preciso levá-los à OS. Decisões 5.1 a 5.4 para o proprietário. |
+| 08/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a aprovação formal de D4/D5 (DB-1 e FI-1 pendentes; GV-1 aprovada) e a validação do relatório de impacto (O1, não executado). Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+| 09/12/2026 | Merge | #1327 (análise FI-1, `d07aaf3`, 23:56:58 UTC de 08/12) e #1328 (GV-1, `5b023c1`, 00:08:51 UTC) mergeadas na `main`. |
+| 09/12/2026 | Deploy automático | `5b023c1`: `pages` 00:09:42, `api-docker` 00:11:21, `Production Compose validation` 00:12:49 e `ci` 00:19:08 UTC, todos `success`. Homologação (Wait for CI): web `1603d9d6-7318-4e45-9170-7d4db52a93a2` `SUCCESS` 00:19:47, api `001959d7-f53b-44de-879b-82c34e7433a7` `SUCCESS` 00:20:37; `/v1/health` 200. Produção sem deploy e sem gatilho, em `e84109a`. A GV-1 está homologada. |
+| 09/12/2026 | **Aprovação formal da FI-1** | O proprietário aprovou a FI-1:<br>• 5.1: as 11 rotas propostas passam para Gestão de serviços;<br>• 5.2: o lembrete fica no ciclo da cobrança, com dependência comercial do WhatsApp documentada; quando as restrições forem ativadas, o envio exige também o direito ao WhatsApp;<br>• 5.3: `/payments/charges` entra no ciclo;<br>• 5.4: recebimento e cancelamento de cobrança na tela de OS são pré-requisito obrigatório do MOD-06b. |
+| 09/12/2026 | PR 4 (FI-1) | [PR #1329](https://github.com/machado470/NexoGestao/pull/1329), em revisão. Sete regras antes de `// Financeiro.`: quatro exceções de gestão (`stats`, `revenue-by-month`, `export`, `automation`) e três regras gerais para Gestão de serviços. Prova no inventário real: só as 11 rotas aprovadas mudam (`financeiro` → `gestao_servicos`); papéis, guardas e snapshot §35 inalterados. `COMMERCIAL_ROUTE_EXTRA_REQUIREMENTS` registra a exigência do WhatsApp no lembrete, **sem aplicá-la**. Plano da dependência: `docs/product/NEXO_MODULAR_DEPENDENCIA_WHATSAPP_COBRANCA.md` (seis pontos de envio; envio explícito recusado e envio automático pulado com `module_not_entitled`, ambos só quando as restrições forem ativadas). API: 2221 testes, typecheck e build OK; integração comercial em Postgres: 47 testes. |
+| 09/12/2026 | PR 4b (recebimento na OS) | [PR #1330](https://github.com/machado470/NexoGestao/pull/1330), em revisão. "Registrar recebimento" e "Cancelar cobrança" na tela de OS, reutilizando `finance.charges.pay` e `finance.charges.cancel` do BFF (sem rota nova na API), restritos a ADMIN e MANAGER (`finance:update`) e a cobranças pendentes ou vencidas. Web: 1667 testes, typecheck e build OK. Pendência registrada: a tela de Finanças ainda tem cópia própria dos diálogos. |
+| 09/12/2026 | Análise da PR 3 (DB-1) | [PR #1331](https://github.com/machado470/NexoGestao/pull/1331), documento `docs/product/NEXO_MODULAR_PR3_DB1_ANALISE.md`. **Não implementada.** A tela inicial atual só lê dados do Core. Recomendação: DB-1a, que tira `/executive-dashboard` do `includes` de Inteligência empresarial no catálogo v3, sem tela nova. Decisões 7.1 a 7.3 pendentes. |
+| 09/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados**: DB-1 aguarda aprovação formal; a PR 4b é pré-requisito do MOD-06b; o relatório de impacto (O1) não foi executado. Restrições comerciais não ativadas. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+| 09/12/2026 | Merge | #1329 (FI-1, `cab13b5`, 00:35:18 UTC), #1330 (recebimento na OS, `6c6956c`, 00:46:55) e #1331 (análise DB-1, `4b7f012`, 00:58:40). |
+| 09/12/2026 | Deploy automático | `4b7f012`: `pages` 00:59:41, `api-docker` 01:01:08, `Production Compose validation` 01:02:17 e `ci` 01:09:23 UTC, todos `success`. Homologação (Wait for CI): web `550baf4b-b816-4f34-8e59-a4ac6bc09351` `SUCCESS` 01:10:11, api `797c199b-afab-4390-95c8-62aaf406b08a` `SUCCESS` 01:10:46; os deploys de `cab13b5` e `6c6956c` ficaram `REMOVED`, substituídos pelo mais novo. `/v1/health` 200. Produção sem deploy, em `e84109a`, e com zero gatilhos. **FI-1 e o recebimento na OS estão homologados.** |
+| 09/12/2026 | Estratégia de execução | O proprietário trocou a estratégia: lotes coesos, uma PR por conjunto compatível (§12.4). |
+| 09/12/2026 | Lote B (DB-1a + catálogo v3 em código + R6) | Uma PR, três commits (detalhes na seção 5 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`):<br>1. proposta `2026-12-09.modular-v3` **só em código**, com preços idênticos e só duas mudanças: `/finances` no Financeiro e a DB-1a. Não é lida pelo serviço nem gravada;<br>2. invariante web: os onze destinos de entrada da tela inicial nunca são rota de módulo na v3;<br>3. R6: `featureAccess` e uso por módulo (90 dias, em lote) no mesmo relatório, com `--usage`/`--features`; saída padrão idêntica. FREE sem overrides mantém o ciclo operacional; só o lembrete depende do WhatsApp.<br>**O merge depende da aprovação formal da DB-1 (7.1 e 7.2).** O registro `DRAFT` da v3 fica numa entrega separada (migração que grava dados), com autorização própria. |
+| 09/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados**: DB-1 aguarda aprovação; relatório O1 (agora com `--usage --features`) não executado. Catálogo não publicado e nenhuma versão gravada; restrições desligadas. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+| 09/12/2026 | Merge | #1332 (Lote B) mergeada na `main` (`510a164`, 01:25:36 UTC). Codex sem apontamentos. |
+| 09/12/2026 | Deploy automático | `510a164`: `pages` 01:26:31, `api-docker` 01:27:53, `Production Compose validation` 01:29:18 e `ci` 01:34:58 UTC, todos `success`. Homologação (Wait for CI): web `c3d4af90-6219-468d-9439-0276df3153f8` `SUCCESS` 01:35:40, api `62946a7c-f36b-4ec8-ad5f-c505c1014023` `SUCCESS` 01:36:23; `/v1/health` 200. Produção sem deploy e com zero gatilhos, em `e84109a`. |
+| 09/12/2026 | **Aprovação formal da DB-1a** | O proprietário aprovou:<br>• 7.1: a **DB-1a** (a tela inicial atual passa a ser Core, sem tela nova);<br>• 7.2: a descrição **"Curva ABC e indicadores comerciais"** para Inteligência empresarial no catálogo v3.<br>A 7.3 (números de módulos não contratados na tela inicial) continua pendente, para o MOD-06b. A v3 segue só em código: gravar ou publicar exige autorização específica. |
+| 09/12/2026 | Relatório O1 (`--usage --features`) | **Não executado: bloqueado.** A sessão na nuvem tentou o `railway ssh`, e a CLI pediu uma chave SSH registrada (`No SSH keys found`). Registrar a chave é mudar credenciais da conta, o que o Claude não faz, e não há computador do proprietário conectado à sessão. **Próximo passo, com o proprietário:** roteiro `docs/operations/homologacao-impacto-o1-railway-ssh.md`, seções 3 a 5.3, e envio dos agregados. A leitura do relatório e as limitações da medição estão na §8.1 do roteiro. Sem relatório, a análise das perdas por plano, dos módulos em uso e das funcionalidades críticas na homologação fica pendente, e **MOD-03b e MOD-06b continuam bloqueados.** |
+| 09/12/2026 | Jornada da OS na homologação | **Verificado, somente leitura:**<br>• o web publicado (`ServiceOrdersPage-Vldf33gv.js`) tem "Registrar recebimento", "Cancelar cobrança", os dois formulários e as chamadas `finance.charges.pay`, `cancel` e `list`;<br>• na API, `POST /v1/finance/charges/:id/pay` e `/cancel` e `GET /v1/finance/charges?serviceOrderId=` respondem 401 sem sessão (rota existe e exige autenticação), e uma rota inexistente responde 404;<br>• no BFF, `finance.charges.pay` responde 401 sem sessão.<br>**Não verificado pela interface:** a jornada completa pede uma sessão na homologação. Não há conta de QA, e criar uma pelo cadastro grava uma organização (que entraria no relatório O1) e dispara um e-mail real pelo Resend da homologação. Isso fica para decisão do proprietário. A mesma jornada foi coberta por um e2e em PostgreSQL real no Lote C. Nenhuma transação real. |
+| 09/12/2026 | Lote C (precisão da R6 + jornada da OS) | PR única, seção 6 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`:<br>1. **Precisão da medição**, corrigindo falsos positivos achados na análise do código antes do relatório:<br>&nbsp;&nbsp;– a pessoa do administrador fazia toda organização nova "usar" Gestão de equipe;<br>&nbsp;&nbsp;– lembretes automáticos sem provedor contavam como uso de WhatsApp.<br>&nbsp;&nbsp;Também entram a última atividade por módulo (clientes sazonais, `lossesInDormantUse`) e o uso por tabela;<br>2. **E2E da jornada OS → cobrança → recebimento e cancelamento:** filtro `serviceOrderId` fora da primeira página global, STAFF recusado, 409 com versão desatualizada, cobrança paga não cancela;<br>3. **Documentação:** aprovação da DB-1a, situação da O1 e leitura e limitações do relatório. |
+| 09/12/2026 | Bloqueios mantidos | **MOD-03b e MOD-06b continuam bloqueados** até a validação do impacto (relatório O1). Catálogo v3 nem gravado nem publicado; restrições desligadas. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas ou serviços da Railway. |
+| 09/12/2026 | Merge | #1333 (Lote C) mergeada na `main` (`55ccf34`, 01:51:00 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `55ccf34`: `pages` 01:51:54, `api-docker` 01:53:09, `Production Compose validation` 01:54:50 e `ci` 01:58:50 UTC, todos `success`. Homologação (Wait for CI): web `27571067-c145-4258-83ec-86eb5d9a59f1` `SUCCESS` 01:59:30, api `976ef71d-091d-4e11-9561-0219d4616e4f` `SUCCESS` 02:00:20 (deploys de `510a164` `REMOVED`, substituídos); `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. |
+| 09/12/2026 | Alternativas ao SSH para a O1 | **Investigadas e descartadas, porque todas exigem mudança:**<br>• endpoint administrativo HTTP: exige `PLATFORM_ADMIN_USER_IDS`, variável nova com redeploy, e libera escritas de plataforma;<br>• acesso direto ao banco: o Postgres da homologação não tem `DATABASE_PUBLIC_URL` nem proxy TCP, então seria infraestrutura nova;<br>• `railway run` fora da Railway: o `DATABASE_URL` é da rede interna;<br>• serviço temporário ou troca do comando de início: alteram serviço.<br>**Conclusão: o SSH com a chave do proprietário é indispensável.** O roteiro O1 ganhou a seção 9, com os comandos exatos para o PowerShell. |
+| 09/12/2026 | Empresa de demonstração | A demonstração oficial (`POST /demo/bootstrap/live`, onboarding) cria cliente, OS, uma cobrança de OS paga e outra em aberto, e registra `idempotencyRecord` (`DEMO_BOOTSTRAP`/`live`). Nenhuma semente roda na Railway: o `docker-entrypoint.sh` recusa `SEED_MODE`, e o `preDeploy` só aplica migrações. **Saber se existe uma empresa reaproveitável na homologação exige ler o banco.** Por isso, a flag `--demo` entrou no script da O1: mesma transação `READ ONLY`, e lista as empresas de demonstração só com ids e contagens. Ela responde na mesma execução da O1, depois do deploy do Lote D. |
+| 09/12/2026 | Decisão 7.3 preparada | Diretriz do proprietário: preservar os indicadores do Core, ocultar valores exclusivos de módulos não contratados e oferecer a contratação. Modelo inativo em `apps/web/client/src/lib/home-kpi-commercial.ts` (interruptor `HOME_KPIS_APPLY_COMMERCIAL_STATE = false`). Na v3, o FREE mantém cinco números; "Falhas de comunicação" vira "Disponível no módulo WhatsApp" com contratação em `/billing`. "Recebido na semana" e "Caixa em risco" mantêm o número (dados da OS, FI-1), e o atalho para Finanças vira contratação. Detalhes e pontos para aprovar: `docs/product/NEXO_MODULAR_PR3_DB1_ANALISE.md` §7.3. **Aguarda aprovação formal**; a ligação à tela fica no MOD-06b. |
+| 09/12/2026 | Lote D (O1 sem bloqueios técnicos + 7.3) | PR única, seção 7 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`:<br>1. inventário `--demo`, somente leitura, com teste unitário e em PostgreSQL real;<br>2. modelo da 7.3, inativo, com teste de contrato contra os cartões da tela inicial;<br>3. roteiro O1 para PowerShell e registro das alternativas investigadas. |
+| 09/12/2026 | Bloqueios mantidos (Lote D) | **MOD-03b e MOD-06b continuam bloqueados** até a validação do relatório O1 e a aprovação da 7.3. Catálogo v3 nem gravado nem publicado; restrições desligadas. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge | #1334 (Lote D) mergeada na `main` (`1a3c8e9`, 10:40:43 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `1a3c8e9`: `pages` 10:41:45, `api-docker` 10:42:47, `Production Compose validation` 10:44:22 e `ci` 10:48:53 UTC, todos `success`. Homologação (Wait for CI): web `f729027b-6312-47c5-bf6c-6720c2690b0e` `SUCCESS` 10:49:31, api `576a6411-85a6-4995-a3ee-28721360e86c` `SUCCESS` 10:50:12 (deploys de `55ccf34` `REMOVED`); `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. Com isso, `--demo` está disponível na homologação. |
+| 09/12/2026 | Relatório O1 | **Preparado para o PowerShell**, com `--usage --features --demo`: seção 9 do roteiro `docs/operations/homologacao-impacto-o1-railway-ssh.md`. A execução fica com o proprietário. |
+| 09/12/2026 | **Aprovação formal da 7.3** | O proprietário aprovou:<br>• cartões visíveis;<br>• valores exclusivos de módulos não contratados ocultos;<br>• contratação em `/billing`;<br>• **prioridade para a OS** quando a funcionalidade está no plano.<br>No FREE, "Recebido na semana" e "Caixa em risco" mantêm o número e levam à lista de OS. Implementado no modelo desligado; a ligação à tela fica no MOD-06b. |
+| 09/12/2026 | Lote E (unificação, auditoria e contratação) | PR única, seção 8 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`:<br>1. diálogos de recebimento unificados entre Finanças e OS;<br>2. 7.3 aprovada, com prioridade para a OS;<br>3. auditoria das dependências entre módulos;<br>4. jornada de contratação personalizada validada contra a API em todas as combinações;<br>5. testes de mudança de plano, em unidade e em PostgreSQL real. |
+| 09/12/2026 | Achados da auditoria (pré-requisitos do MOD-03b) | 1. A OS e a agenda do FREE leem responsáveis em Gestão de equipe (`/people/assignees`), que o FREE não tem: reclassificar como Core.<br>2. Os materiais da OS (Estoque) devem degradar sem o módulo.<br>3. O trigger do snapshot grava `LEGACY_FULL_ACCESS` em toda assinatura nova e em toda troca de plano: deve passar a gravar a política vigente antes das restrições.<br>4. CRM, Financeiro e WhatsApp dependem da Gestão de serviços sem `requires`: afeta só o plano personalizado; entra na próxima versão do catálogo, com autorização.<br>Detalhes em `docs/product/NEXO_MODULAR_AUDITORIA_DEPENDENCIAS.md`. Nenhum foi corrigido neste lote: as correções mexem na classificação da API e no catálogo. |
+| 09/12/2026 | Bloqueios mantidos (Lote E) | **MOD-03b e MOD-06b continuam bloqueados** até a validação do relatório O1 e a correção dos achados acima. Catálogo v3 nem gravado nem publicado; restrições desligadas. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge | #1335 (Lote E) mergeada na `main` (`6614d28`, 15:12:10 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `6614d28`: `pages` 15:13:04, `api-docker` 15:14:37, `Production Compose validation` 15:16:06 e `ci` 15:22:40 UTC, todos `success`. Homologação (Wait for CI): web `895e34d2-406c-42db-a073-480243f401dd` `SUCCESS` 15:23:20, api `3134a076-f49e-4715-b78e-e434118ce6cb` `SUCCESS` 15:24:05 (deploys de `1a3c8e9` `REMOVED`); `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. |
+| 09/12/2026 | Lote F (política nas mudanças de plano e desacoplamento) | PR única, seção 9 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`:<br>1. **Política herdada nas mudanças de plano.** Migração só de funções: o snapshot herda a política da assinatura ou da organização, com legado como padrão. Clientes atuais: resultado idêntico.<br>2. **CO-1:** `GET /people/assignees` no Core, com RBAC intacto.<br>3. **OS sem Estoque:** materiais degradam, e um teste da API prova a independência.<br>4. **CRM, Financeiro, WhatsApp e Indicadores desacoplados** por degradação (`useModuleAvailable`, inativo pelo interruptor do MOD-06a), sem `requires` e sem mudar a v3.<br>5. **Validação:** upgrades, downgrades, exceções (override), isolamento multi-tenant, permissões e fluxo operacional canônico em PostgreSQL real. |
+| 09/12/2026 | Achados do Lote E resolvidos | Os quatro pré-requisitos técnicos do MOD-03b estão atendidos. Detalhes em `docs/product/NEXO_MODULAR_AUDITORIA_DEPENDENCIAS.md` §5. Ficam para decisão do proprietário, sem bloquear: declarar Gestão de serviços como requisito do CRM no plano personalizado, na próxima versão do catálogo, ou manter a degradação. |
+| 09/12/2026 | Bloqueios mantidos (Lote F) | **MOD-03b e MOD-06b continuam bloqueados até a validação do relatório O1.** Catálogo v3 nem gravado nem publicado. Restrições e interruptores desligados. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas reais, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge | #1336 (Lote F) mergeada na `main` (`6766df7`, 15:48:24 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `6766df7`: `pages` 15:49:16, `api-docker` 15:50:54, `Production Compose validation` 15:52:25 e `ci` 15:57:53 UTC, todos `success`. Homologação (Wait for CI): web `a148dcd5-ec45-44e1-bd9a-b9db801f41dc` `SUCCESS` 15:58:46, api `67b306c0-3594-4b15-8fa8-c3abcea839e5` `SUCCESS` 15:59:38. **Migração aplicada** pelo `preDeploy` às 15:59:19 (`20261222090000_commercial_snapshot_policy_inheritance`, conforme o log do deploy, somente leitura). `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. |
+| 09/12/2026 | Fase 2.3C | As três suítes destrutivas (recuperação do PostgreSQL, recuperação do Redis e DLQ/replay) rodaram em **infraestrutura local isolada**: Docker descartável com o roteiro oficial `scripts/run-phase23c-recovery.sh`, projeto e portas próprios. **3 suítes e 5 testes passando**. Containers e volumes removidos ao final. |
+| 09/12/2026 | Lote G (auditoria completa e ativação gradual) | PR única, seção 10 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`:<br>1. **Auditoria estendida às telas do Core e ao layout:** nove chamadas a módulos sem degradação foram corrigidas (Clientes, Perfil, Auditoria e busca global no BFF).<br>2. **Troca oficial de política e rollback:** migração só de funções, com trava contra corrida. Registro de políticas e decisão por estágio (`off`, `shadow`, `enforce`), com estágio `off`.<br>3. **Segurança das mudanças de plano:** corridas testadas em PostgreSQL real e provadas por mutação; nenhuma exclusão de assinatura; correção das chaves herdadas do protótipo.<br>4. **Roteiro de ativação gradual, proteção do legado e rollback:** `docs/product/NEXO_MODULAR_ATIVACAO_GRADUAL.md`. |
+| 09/12/2026 | Bloqueios mantidos (Lote G) | **MOD-03b e MOD-06b continuam bloqueados até a validação do relatório O1.** Estágio de ativação `off`; todos os clientes em `LEGACY_FULL_ACCESS`; restrições e interruptores desligados; catálogo v3 nem gravado nem publicado. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas reais, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge | #1337 (Lote G) mergeada na `main` (`1af5d20`, 16:23:34 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `1af5d20`: `pages` 16:24:31, `api-docker` 16:26:02, `Production Compose validation` 16:27:41 e `ci` 16:31:45 UTC, todos `success`. Homologação (Wait for CI): web `edfed8ed-a0e3-41ef-854d-cc3541955ef0` `SUCCESS` 16:32:36, api `767a0c9a-1f1b-46a0-a90f-ffff1db9d786` `SUCCESS` 16:33:20. **Migração aplicada** pelo `preDeploy` às 16:32:48 (`20261223090000_commercial_policy_change_function`, conforme o log do deploy, somente leitura). `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. |
+| 09/12/2026 | Lote H (MOD-03b e MOD-06b preparados, sem integrar) | PR única, seção 11 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md` e `docs/product/NEXO_MODULAR_MODO_SOMBRA.md`:<br>1. **MOD-03b:** decisão por rota, contrato de recusa 403 `COMMERCIAL_MODULE_NOT_INCLUDED`, guarda como interceptor **não registrado** (roda depois do RBAC, só recusa, falha segura) e modo sombra (log, OTEL, instantâneo e critérios de aceite).<br>2. **MOD-06b:** acesso direto por URL (`allow`/`upsell`) e recusa comercial no BFF e no web, **não usados** pelas rotas.<br>3. **Auditoria** sobre todas as rotas da API e do `App.tsx`: decisões, legado, RBAC, menu ⇔ URL ⇔ seções.<br>4. **Validação** de contratação personalizada, upgrade, downgrade, legado e rollback sobre todas as rotas, em v2 e v3.<br>5. **Correção:** apelido `/launches` digitado na URL herdava Core; agora herda o Financeiro. |
+| 09/12/2026 | Bloqueios mantidos (Lote H) | **Guarda do MOD-03b não registrada; estágio `off`; interruptores do web desligados**; todos os clientes em `LEGACY_FULL_ACCESS`; catálogo v3 nem gravado nem publicado. Integrar depende da validação do O1 e de autorização. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas reais, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge | #1338 (Lote H) mergeada na `main` pelo proprietário (`77cf392`, 19:02:01 UTC). Codex: "Didn't find any major issues", sem comentários na linha. |
+| 09/12/2026 | Deploy automático | `77cf392`: `pages` 19:02:49, `api-docker` 19:04:38, `Production Compose validation` 19:05:56 e `ci` 19:10:32 UTC, todos `success`. Homologação (Wait for CI): web `5f744ddb-1bca-4aa9-8458-62ded37de965` `SUCCESS` 19:11:46, api `58a29285-ac58-40af-a089-3141a945dd0c` `SUCCESS` 19:12:48; `preDeploy`: "No pending migrations to apply" (Lote H sem migração). `/v1/health` 200. Produção em `e84109a` (api `76c5e1c5`, web `7e26dbd4`), sem deploy novo e **0 gatilhos**. |
+| 09/12/2026 | Relatório O1 (Lote I) | **Na homologação: não executado, bloqueado pela chave SSH.** A sessão na nuvem não tem a Railway CLI nem chave registrada, e não há computador do proprietário conectado; registrar chave é mudar credenciais. **Validado de ponta a ponta em PostgreSQL local:** o mesmo script, com `--usage --features --demo --tenants --validate`, como processo separado, sobre organizações dos quatro planos e uma piloto modular: saída válida, escrita recusada com 25006 na mesma configuração de transação, banco inalterado, sem nomes. Roteiro atualizado com `--validate` (§8.2 de `docs/operations/homologacao-impacto-o1-railway-ssh.md`). |
+| 09/12/2026 | Lote I (O1 validável, fluxos assíncronos, ensaio da integração) | PR única, seção 12 de `docs/product/NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md` e §7 de `docs/product/NEXO_MODULAR_MODO_SOMBRA.md`:<br>1. **Validação do O1:** `validateImpactReport` (garantia de leitura, totais, ids, privacidade, cobertura), `--validate` e validador avulso.<br>2. **Fluxos assíncronos e WhatsApp:** 13 agendadores e filas classificados; único ponto de criação de mensagem de saída provado; **duas lacunas achadas** (agenda de relatório financeiro e motor de governança rodariam sem o módulo) com pontos próprios, preparados e não ligados.<br>3. **Cobertura** por organização, plano, política e módulo, em v2 e v3.<br>4. **Ensaio HTTP da integração** (só no teste): off, sombra, enforce, RBAC primeiro, legado, rollback e falha segura.<br>5. **Coerência API ⇔ web:** `tenantEnforcementView`; sombra nunca muda a tela; rollback libera as três camadas. |
+| 09/12/2026 | Revisões da PR do Lote I | Três rodadas do Codex corrigidas no mesmo ramo: o validador O1 confere perdas presentes só por plano, reconcilia `usage` e `featureAccess` com o recorte por plano (um total zerado não esconde perdas em uso), recalcula plano e módulo a partir de `--tenants` e exige contagens inteiras e não negativas. Também no CI: o teste O1 compila a API quando falta `dist`, e um teste do Lote F (ordem dos snapshots) deixou de oscilar ao comparar microssegundos do banco em vez de `Date`. As rodadas seguintes do Codex falharam por **limite de uso da conta do Codex**, não por achados. |
+| 09/12/2026 | Bloqueios mantidos (Lote I) | **Guarda não registrada; pontos assíncronos não ligados; estágio `off`; interruptores do web desligados**; todos os clientes em `LEGACY_FULL_ACCESS`; catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. O modo sombra depende da execução e validação da O1 na homologação e de autorização específica. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge da PR #1339 (Lote I) | Mergeada pelo proprietário. `main` em `9d7543f`. |
+| 09/12/2026 | Deploy automático `9d7543f` | Os quatro workflows `success` (`pages`, `api-docker`, `Production Compose validation`, `ci` às 19:56:11). Homologação: web `a518fe8e` e api `925417c7` `SUCCESS`, sem migrações pendentes; `/v1/health` 200, `/v1/health/readiness` `ready` (banco, Prisma, fila), `/v1/health/liveness` 200. **Produção continua em `e84109a`.** |
+| 09/12/2026 | Lote J — etapa I-1 (guarda registrada com estágio `off`) | PR única (seção 13 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §7 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`): `CommercialModuleInterceptor` registrado no `AppModule` depois do acesso do tenant; em `off` segue direto (sem consulta, registro ou recusa). Provado na aplicação completa em PostgreSQL real: nenhuma recusa comercial nem consulta de direitos em `off`, respostas idênticas à aplicação sem a guarda (rollback), RBAC antes do comercial, registro efetivo com `enforce` só no teste. Todos os clientes em `LEGACY_FULL_ACCESS`. |
+| 09/12/2026 | Revisão da PR do Lote J | **Codex sem créditos** ("usage limits for code reviews"), sem revisão automática. Revisão técnica independente registrada na PR: efeito em `off`, origem do estágio, ordem dos interceptores e precedência do RBAC, injeção de dependências, custo, rollback. Nenhum achado bloqueante. Observação fora do escopo: `PrismaService` não desconecta no `close()` (sugestão de correção separada). |
+| 09/12/2026 | Bloqueios mantidos (Lote J) | **Estágio `off`; I-2, I-3 e I-4 não iniciados; interruptores do web desligados**; catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. **O1 na homologação é pendência obrigatória antes do modo sombra (I-4).** Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge da PR #1340 (Lote J) | Mergeada pelo proprietário. `main` em `eb04df5`. |
+| 09/12/2026 | Deploy automático `eb04df5` | Os quatro workflows `success`; homologação com web e api em `SUCCESS` em `eb04df52`, sem migrações pendentes; health, readiness (banco, Prisma e fila) e liveness ok. Produção inalterada em `e84109a`. |
+| 09/12/2026 | Lote K — etapa I-2 (pontos assíncronos ligados com estágio `off`) | PR única (seção 14 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §8 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`): `CommercialAsyncGate` no `CommercialModule`, com o mesmo registrador da guarda HTTP; pontos `whatsapp.outbound` (9 origens, depois da idempotência e antes da reserva), `financeiro.report_schedule` (`enqueueDue` e alertas do monitor) e `governanca.enforcement_run` (por organização, antes de abrir a execução). Lacunas do relatório agendado e do motor de governança corrigidas. Recusa (só em `enforce`) nunca grava e não lança nos fluxos automáticos (sem retentativa inútil); o envio manual recebe o 403 comercial. Provado na aplicação completa em PostgreSQL real: `off` sem consulta nem registro; `enforce` só no teste pula a organização modular e mantém o legado; idempotência; rollback enfileira o período pulado uma única vez. 13 fluxos e 9 origens validados. Todos os clientes em `LEGACY_FULL_ACCESS`. |
+| 09/12/2026 | Revisão da PR do Lote K (#1341) | **Codex sem créditos** ("usage limits for code reviews", duas tentativas), sem revisão automática. Revisão técnica independente registrada na PR: custo em `off`, injeção e ciclo de módulos, ordem da porta no WhatsApp, idempotência, retentativas, isolamento, falha segura, rollback. **Um achado corrigido:** em `enforce`, um envio sem conversa ainda criaria a conversa do telefone novo antes da porta; a idempotência e a porta passaram para antes da criação (teste estático, de integração e mutação). Observação fora do escopo: o executor de ações registra `success` quando o lembrete é pulado por falta do módulo (só em `enforce`; tratar na I-4). |
+| 09/12/2026 | Bloqueios mantidos (Lote K) | **Estágio `off`; I-3 e I-4 não iniciados; interruptores do web desligados**; catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. **O1 na homologação é pendência obrigatória antes do modo sombra (I-4).** Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge da PR #1341 (Lote K) e deploy automático | `main` `d0291f7`; os quatro workflows `success`; homologação com web e api em `SUCCESS` em `d0291f7f`, sem migrações pendentes; health, readiness e liveness ok; produção sem deploy, em `e84109a`. |
+| 09/12/2026 | Lote L — etapa I-3 (estado comercial por organização, com estágio `off`) | PR única (seção 15 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §9 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`): `forTenant` com `tenantEnforcementView`, `granted` pela projeção só quando ativo (coerente com a guarda HTTP, antes o web veria tudo liberado mesmo em `enforce`); BFF com `mode` e falha segura; portão da URL em todas as telas do layout, depois do RBAC; recusa nas telas e aviso de upgrade para `/billing?modulo=`; direitos invalidados em mudança de plano e em recusa. Executor de ações corrigido: lembrete pulado por falta do módulo deixa de ser `success`. `off` e `shadow` sem mudança para os clientes (DOM idêntico); rollback testado nas três camadas; integração PostgreSQL completa repetida (47 suítes, 317 testes). Todos os clientes em `LEGACY_FULL_ACCESS`. |
+| 09/12/2026 | Revisão da PR do Lote L (#1342) | **Codex sem créditos** ("usage limits for code reviews", duas tentativas: abertura da PR e `@codex review`), sem revisão automática. Revisão técnica independente registrada na PR: equivalência em `off` (`enforcement`, `granted`, `allowed`), coerência com a guarda, ordem RBAC ⇒ portão, escopo do provedor de direitos, falha segura do BFF, ausência de laço entre recusa e releitura, retentativas, isolamento, rollback nas três camadas e correção do executor. Sem achados bloqueantes; uma observação menor (destaque do módulo em `/billing` não acompanha navegação interna para a mesma página, só em `enforce`). |
+| 09/12/2026 | Defeito anterior encontrado no Lote L | `EnforcementJob` pega e solta a trava consultiva 910077 em conexões diferentes do pool; a trava pode ficar presa e as execuções seguintes são ignoradas ("lock já está em uso"), também em produção. Não corrigido (fora do escopo); proposta de PR própria em `NEXO_MODULAR_ATIVACAO_GRADUAL.md` §9. |
+| 09/12/2026 | Bloqueios mantidos (Lote L) | **Estágio `off`; I-4 não iniciada; `COMMERCIAL_NAVIGATION_HIDES_ITEMS` desligado**; catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. **O1 na homologação é pendência obrigatória antes do modo sombra (I-4).** Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge da PR #1342 (Lote L) e deploy automático | `main` `40c26dc`; os quatro workflows `success`; homologação com web e api em `SUCCESS` em `40c26dc7`, depois do `ci`, sem migrações pendentes; health, readiness e liveness ok; produção sem deploy, em `e84109a`. |
+| 09/12/2026 | Correção da trava do motor de governança (PR #1343, independente; mergeada em `855a5eb`) | `EnforcementJob`: a trava 910077 passa a ser de transação, pega numa transação aberta durante toda a execução (mesma sessão PostgreSQL, liberada pelo banco). Provado em PostgreSQL real: 25 execuções sem trava presa, concorrência entre instâncias, erro, queda da conexão, tempo esgotado e convivência com a versão anterior; mutações detectadas; teste da I-2 sem a solução de contorno. Mesma chave, sem migração ou variável obrigatória (`ENFORCEMENT_LOCK_MAX_MS`, padrão 15 min). |
+| 09/12/2026 | Lote M — preparação da I-4 (estágio `off`) | PR própria (seção 16 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §10 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`): O1 reverificado depois da I-1/I-2/I-3, com o estágio no relatório e validação exigindo `off`, roteiro curto e filtro dos agregados; critérios da etapa 1 separados dos da etapa 2; lacuna de observabilidade corrigida (resumo agregado `commercial.shadow.summary` no log e `protectedDecisions`, inertes em `off`); teste de coerência I-1/I-2/I-3 em todas as combinações; lista de verificação da I-4. |
+| 09/12/2026 | Revisão das PRs #1343 e #1344 | **Codex sem créditos** ("usage limits for code reviews", duas tentativas em cada PR), sem revisão automática. Revisões técnicas independentes registradas nas PRs. #1343: mesma sessão, transação sem xid e sem `xmin` (conferido no PostgreSQL), tempo esgotado, queda da conexão, concorrência, troca de versão e pool; sem achados bloqueantes. #1344: **um achado corrigido** — o resumo da sombra no encerramento depende dos ganchos do Nest, que o `main.ts` não liga; a documentação passou a tratar o resumo a cada 500 decisões como a fonte do relatório (num reinício, até 499 decisões ficam fora, sem mudar a taxa). |
+| 09/12/2026 | Bloqueios mantidos (Lote M) | **Estágio `off`; I-4 não iniciada; interruptores comerciais desligados; todos em `LEGACY_FULL_ACCESS`.** O modo sombra exige O1 validado na homologação **e** autorização específica do proprietário. Catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais ou serviços da Railway. |
+| 09/12/2026 | Merge das PRs #1343 e #1344 e deploy automático | #1343 em `855a5eb` e #1344 em `d64868f`, pelo proprietário. Em cada merge, os quatro workflows `success` e a homologação (web e api) em `SUCCESS` depois do `ci`; em `d64868f`: deploys criados às 23:01:58, `ci` às 23:10:42, api às 23:12:07, sem migração pendente (130 encontradas), `health`, `readiness` e `liveness` 200. Produção em `e84109a`, sem deploy. |
+| 09/12/2026 | Lote N — validação final antes da I-4 (estágio `off`) | PR própria (seção 17 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §11 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`, §8 de `NEXO_MODULAR_MODO_SOMBRA.md`). Integração PostgreSQL completa sobre `d64868f`: 48 suítes e 324 testes aprovados. `resolution_unavailable` passa a contar como falha de resolução. Reinícios e réplicas: resumo crítico imediato, `stage`/`build`/`seq` no resumo, agregador conservador (último resumo por instância, eventos individuais, filtro de estágio e build, organizações distintas, 7 dias) e script `shadow-acceptance-report.mjs`; seis mutações detectadas. Rollback `shadow` → `off` provado em PostgreSQL real e medido em cerca de 10 minutos. O1: `--aggregates` (sem ids, validado sobre o relatório inteiro) e comando exato para o proprietário (runbook §11, Bash e PowerShell). Linha estruturada por execução do motor de governança. |
+| 09/12/2026 | Achado do Lote N: motor de governança sem agendador | O `EnforcementScheduler` só está no `JobsModule`, que nenhum módulo importa: o motor não roda sozinho na homologação nem na produção (por isso não há log do `EnforcementJob` desde `855a5eb`). A trava do #1343 só é exercida pelos testes; a validação na homologação é a ausência de falhas. **Não alterado:** ligar o agendador muda a produção e é decisão do proprietário. Testes registram o estado atual e falham quando ele mudar. |
+| 09/12/2026 | Revisão da PR do Lote N (#1345) | **Codex sem créditos** ("usage limits for code reviews", duas tentativas: abertura da PR e `@codex review`), sem revisão automática. Revisão técnica independente publicada na PR: nenhum defeito bloqueante. Verificados: ausência de contagem dupla de falhas, inércia em `off`, volume de log limitado, ausência de ids, regras conservadoras do agregador (seis mutações detectadas), rollback, comando do O1 e log do motor. Observações: `spanDays` parte do início da instância; retenção de logs da Railway a confirmar. |
+| 09/12/2026 | Pendências antes da I-4 (Lote N) | (1) O1 executado pelo proprietário na homologação (runbook §11), com `valid = true` e `commercialStage = off`; (2) autorização específica do proprietário para o estágio `shadow`; (3) confirmar a retenção de logs da Railway (o aceite da etapa 1 pede 7 dias; exportar em partes se a retenção for menor); (4) decisão do proprietário sobre o agendador do motor de governança (fora do caminho crítico da I-4). |
+| 10/12/2026 | O1: identidade do servidor SSH (limitação registrada) | Proprietário com WSL2, CLI 5.80.0, autenticação, projeto/ambiente/serviço vinculados e chave ED25519 cadastrada; o `railway ssh` pede confirmação da chave de `ssh.railway.com`, e a Railway não publica impressões digitais oficiais (documentação sem menção; segundo o proprietário, o bot da Railway no Station fala em vários servidores com chaves que mudam). **Verificação mantida** (sem `StrictHostKeyChecking=no`). Avaliação: autenticação por chave pública impede um impostor de entrar na homologação; o risco que sobra é um relatório forjado, coberto pela conferência do commit em vigor (`d64868fd87f5…`, confirmado pelo Claude pela API autenticada) e dos totais pelo endpoint HTTPS de resumo. **[Corrigido no Lote O: a conferência do commit não cobre esse risco, porque o commit é impresso pelo próprio servidor que se quer autenticar; só a conferência dos totais por HTTPS cobre. Ver a linha "Correção: identidade do servidor SSH".]** Procedimento no runbook do O1, §12. O1 ainda não executado. |
+| 10/12/2026 | Merge da PR #1345 (Lote N) e deploy automático | `main` `289657374861` (merge às 02:08:28 UTC, pelo proprietário); `pages`, `api-docker`, `Production Compose validation` e `ci` `success` (`ci` às 02:19:56); homologação web e api em `SUCCESS` nesse commit (api às 02:21:18), `health`, `readiness` e `liveness` 200. Produção em `e84109a`, sem deploy. |
+| 10/12/2026 | **O1 executado na homologação** (proprietário, 09/12 às 23:41 BRT) | Railway SSH, `--usage --features --demo --validate --aggregates`, commit conferido. Código 0, `readOnly: true`, `commercialStage: off`, `enforcement.active: false`, `valid: true`, `errors: []`, `aggregatesOnly: true`, catálogo `2026-12-07.modular-v2` (`proposal`, banco). 1 organização (PRO), com perda projetada só de `governanca_avancada`; 0 perdendo módulos usados ou dormentes; 0 com funcionalidades negadas; uso medido em `comercial_crm` e `gestao_servicos`; `inteligencia_empresarial`, `governanca_avancada` e `ecommerce` **não mensurados**; FREE, STARTER e BUSINESS sem organização; demonstração com 0 organizações. SSH aceito no primeiro uso, sem autenticação independente (runbook do O1 §12 e §13). **Lote O: relatório não autenticado** até a conferência dos totais por HTTPS (linha "Correção: identidade do servidor SSH"). |
+| 10/12/2026 | Auditoria do O1: perda projetada de Governança avançada | No catálogo v2, o PRO não inclui `governanca_avancada` (só o BUSINESS). `tenantsLosingUsedModules = 0` **não** prova falta de uso, porque o módulo não é medido. **O motivo registrado para não medir está desatualizado:** `MODULE_USAGE_NOT_MEASURED` diz que as execuções são criadas pelo agendador para toda organização, mas o Lote N mostrou que o `EnforcementScheduler` e o `GovernanceRunJob` não têm chamador, e que `ALLOW_MANUAL_ENFORCEMENT` não existe na homologação. Hoje, execuções de governança só nascem de ações de usuário (ação operacional `RUN_GOVERNANCE_CHECK`), e há outros sinais de usuário (`RECALCULATE_RISK` executado, ações corretivas resolvidas ou reavaliadas, avaliações que geram ação corretiva). As leituras de `/governance`, `/risk` e `/corrective-actions` não deixam registro. **Conclusão:** a perda é desconhecida e não pode ser tratada como inofensiva. Não afeta a etapa 1 da I-4 (todos legados, `legacy_protected`), mas bloqueia qualquer migração ou piloto desta organização (etapa 2) e a decisão D5 da composição do PRO. |
+| 10/12/2026 | Auditoria do O1: cobertura dos planos e da demonstração | A homologação tem **uma** organização (PRO): o O1 não informa nada sobre FREE, STARTER e BUSINESS, e a validação já alerta "planos sem organizações". A cobertura desses planos hoje é só de testes: `commercial-plan-transitions.spec.ts`, `commercial-plan-change.spec.ts`, `commercial-policy-change` e `commercial-impact-o1` (integração). `DEMO_BOOTSTRAP = 0`: o inventário de demonstração (Lote D) e a reutilização de empresas de demonstração não têm caso real na homologação, só em `demo-inventory-postgres` e `demo.service.postgres`. Ausência de organização de demonstração **não** significa que o fluxo funcione, só que não foi exercitado. |
+| 10/12/2026 | Critérios restantes para liberar a I-4 (etapa 1, sombra global) | **Cumpridos:** O1 válido na homologação com `off` (acima); trava do motor corrigida; coerência I-1/I-2/I-3; contagem de `resolution_unavailable`; agregação entre réplicas e reinícios; rollback provado e medido (~10 min). **Faltam:** (1) autorização específica do proprietário para `shadow`; (2) retenção de logs da Railway confirmada, ou exportação em partes combinada, para os 7 dias; (3) linha de base de latência antes da sombra; (4) tráfego mínimo definido para a etapa 1: com uma organização, `protectedDecisions > 0` em 7 dias pode não acontecer sem uso; (5) **produção protegida:** o estágio é uma constante do código, então qualquer deploy manual de produção de um commit posterior à I-4 leva `shadow` junto, e esse deploy exige decisão explícita sobre o estágio ou um commit anterior à I-4; (6) recomendado: medir o uso de governança e de telas só de leitura antes da etapa 2. Os itens 1 a 5 são condição da etapa 1; o item 6 é condição da etapa 2. |
+| 10/12/2026 | Proposta: Lote O — prontidão da I-4 (estágio `off`) | Reaproveitando a infraestrutura existente, sem ativar nada: (a) medir Governança avançada por sinais de usuário em `MODULE_USAGE_SOURCES` (ações operacionais executadas de governança e risco, ações corretivas resolvidas ou reavaliadas), corrigir o motivo desatualizado e repetir o O1 com o mesmo comando do runbook §11; (b) no registrador do modo sombra, contar as decisões protegidas por módulo (12 chaves, sem organização) no `commercial.shadow.summary`, para a etapa 1 medir o uso de telas só de leitura (`inteligencia_empresarial`, leituras de governança) que hoje não deixam registro; (c) relatório de linha de base de latência e de tráfego a partir dos logs existentes, no mesmo formato do agregador; (d) verificação no roteiro de deploy de produção que imprime o estágio do commit antes do deploy manual; (e) critérios de tráfego mínimo e de duração da etapa 1 escritos em `SHADOW_ACCEPTANCE`. **Decisões do proprietário, fora do lote:** criar organizações de QA (FREE, STARTER, BUSINESS) e uma de demonstração na homologação (escrita em dados, exige autorização); confirmar a retenção de logs; ligar ou não o agendador do motor. A I-4 em si (mudar a constante para `shadow`) fica para o lote seguinte, com autorização própria. |
+| 10/12/2026 | **Correção: identidade do servidor SSH** | O Lote N afirmou que a coincidência entre o commit mostrado na pré-verificação do `railway ssh` e o commit conferido pelo Claude pela API autenticada da Railway "reduz o risco de relatório forjado". **Estava errado.** O commit é impresso pelo próprio servidor do outro lado da conexão SSH, e os hashes são públicos no GitHub: um impostor imprimiria o mesmo valor. A coincidência não autentica o servidor nem o relatório. O que autentica: (1) impressão digital da chave do servidor obtida por canal independente e autenticado (a Railway não publica nenhuma); ou (2) conferir o conteúdo do relatório por um canal autenticado de forma independente, o endpoint HTTPS `GET /v1/admin/commercial/entitlements/impact/summary` (TLS do domínio da homologação; `tenantCount`, `byPlan`, `lossesByModule`). **Consequência:** o O1 de 09/12 é **não autenticado** e não sustenta D4, D5, migração ou piloto até a conferência (2), que exige login de administrador da plataforma. A etapa 1 da I-4 não depende dele (todos legados; nenhuma resposta muda). Runbook do O1 §12.2, §12.3 e §13 corrigidos. |
+| 10/12/2026 | Lote O — conferência inicial | `main` em `2615347ed1d1` (merge do #1346); `pages`, `api-docker`, `Production Compose validation` e `ci` `success` (último às 03:05:44 UTC); homologação api (`61b3c72d…`) e web (`5bf1b45e…`) em `2615347`, `SUCCESS`, depois do `ci`; `health`, `readiness` e `liveness` 200; produção em `e84109a`, `SUCCESS`, sem deploy. |
+| 10/12/2026 | Lote O — prontidão da I-4 (estágio `off`) | PR própria (seção 18 de `NEXO_MODULAR_A1_A7_SEQUENCIA_PRS.md`, §12 de `NEXO_MODULAR_ATIVACAO_GRADUAL.md`, §9 de `NEXO_MODULAR_MODO_SOMBRA.md`, §14 do runbook do O1):<br>1. **Governança avançada medida por ações de usuário:** `OperationalActionExecution` executadas por usuário (`RUN_GOVERNANCE_CHECK`, `RECALCULATE_RISK`); `GovernanceRun` e `CorrectiveAction`, do motor automático, nunca contam. Ações corretivas resolvidas ficam fora: `CorrectiveAction` não tem `orgId` nem autor da resolução, e é criada também pelo motor, então não distingue usuário de execução automática. Leituras não deixam registro, então a medição é **parcial**: sem registro, a perda vira "sem medida" (`lossesUnmeasured`), nunca "sem uso" nem dormente; o validador reconcilia e alerta.<br>2. **Decisões protegidas por módulo** (`byModule`) no resumo da sombra, só com ids de área.<br>3. **Linha de base** de latência e tráfego pelo log `http_request` existente (a borda da Railway não vê o tráfego interno do web): 991 requisições em 6,5 dias, 323 em rotas de módulo com sessão de usuário (p95 58 ms; 329 antes da 2ª revisão do Codex, que tirou 6 requisições de rotas públicas), tráfego concentrado de 03 a 06/12.<br>4. **Produção protegida de forma efetiva:** o estágio pedido só vale em ambientes da lista, por nome e id da Railway; `shadow` só na homologação, `enforce` em nenhum; produção fica em `off` mesmo com o commit da I-4 (provado sobre o módulo compilado).<br>5. **Critérios objetivos da I-4** (`I4_ACCEPTANCE`) e `shadow-acceptance-report.mjs --criteria i4`.<br>6. **Retenção:** 7 dias na homologação (documentação e observação) — igual à janela; exportação segura diária (`export-logs-sanitize.mjs`).<br>7. **Testes:** API unidade 275 suítes e 2.409 testes; integração em PostgreSQL real 50 suítes e 333 testes (10 suítes e 20 testes pulados por exigirem infraestrutura externa), incluindo uso de governança, scripts da I-4 e o estágio sobre o módulo compilado; web 189 arquivos e 1.756 testes; `typecheck`, `build` e `check` sem erro. Mutações detectadas: filtro da fonte de governança e filtro de ambiente do estágio. Um teste antigo de integração foi atualizado: separava os campos R6 por nome, e `lossesUnmeasured` é campo R6 novo.<br>8. Correção da documentação do SSH (linha acima). |
+| 10/12/2026 | Revisão do Codex na PR #1347 (Lote O) | O Codex revisou `30ba7c1` e achou um P1 **real**: o leitor dos eventos da sombra (`parseShadowLogLines`) descartava eventos que a Railway entrega como log estruturado (campos em `attributes`, `message` vazia). A exportação segura ficaria sem os resumos e o aceite `--criteria i4` reprovaria por falta deles. Corrigido: o leitor usa a mesma extração de campos do leitor de `http_request` (`logEventFields`: lista `{key,value}`, objeto, campos no topo ou JSON em `message`). Dois testes de regressão (leitor e exportação) falham sem a correção e passam com ela. |
+| 10/12/2026 | Revisão do Codex na PR #1347, 2ª rodada (`fbb25c5`) | Dois P2, ambos **reais**:<br>1. **Rotas públicas contadas como tráfego da guarda.** Os webhooks do WhatsApp (`@Public()`) caem na área `whatsapp` e reprovariam falsamente `cobertura_do_trafego` e `alcance_da_guarda`, porque a guarda nunca decide sobre eles. Corrigido: `HttpRequestRecord.authenticated` vem do `userId` do log (a exportação segura guarda só o booleano); `guarded`, `successByArea` e a latência da guarda contam só requisições com sessão; as públicas ficam em `publicByArea`, só informativas. Desconhecido (log sem o campo) conta como autenticado, o lado conservador.<br>2. **Estouro de pilha em exportações grandes.** `Math.min(...times)` com 150 mil registros lançava `RangeError`. Corrigido: mínimo e máximo calculados no laço.<br>Três testes de regressão falham sem as correções e passam com elas. Linha de base recalculada com as mesmas consultas de leitura: 323 requisições da guarda (eram 329; 6 públicas), percentis iguais.<br>A #1347 foi integrada em `fbb25c5` (merge `6a54037`, 03:48:32 UTC) um minuto antes do envio da correção; a correção segue em PR própria sobre a `main` (Lote O, correção pós-merge), com o mesmo conteúdo do commit `8370f3d`. |
+| 10/12/2026 | Critérios da I-4 depois do Lote O | **Resolvidos no código:** (2) retenção (7 dias) e exportação segura diária; (3) linha de base gravada; (4) tráfego mínimo definido (`I4_ACCEPTANCE`); (5) produção protegida. **Faltam, do proprietário:** (1) autorização específica para `shadow`; (a) **tráfego planejado na homologação** durante a janela: com o padrão atual (6 a 10 requisições por dia desde 07/12), os critérios de 300 decisões protegidas e 5 dias com tráfego não seriam cumpridos; (b) exportar os logs todo dia da janela (runbook §14.2), ou decidir por um plano com retenção maior; (c) conferir os totais do O1 por HTTPS antes de qualquer decisão D4/D5. A I-4 em si continua sendo um commit que muda `COMMERCIAL_ENFORCEMENT_STAGE_CODE` para `shadow`, com deploy automático só na homologação. |
+| 10/12/2026 | Validações pós-merge do Lote O | **Merges:** #1347 (`6a54037`, 03:48:32 UTC) e #1348, correção do Codex (`dfbfc30`, 10:07 UTC). **Workflows de `dfbfc30`, todos `success`:** `pages` 10:07:53, `api-docker` 10:09:36, `Production Compose validation` 10:10:47, `ci` 10:18:20 UTC (os de `6a54037` também, até 03:58:28). **Homologação:** api `d2f4961b…` (10:19:42) e web `5144eb39…` (10:18:55) em `dfbfc30`, `SUCCESS`; `/v1/health`, `/v1/health/readiness` e `/v1/health/liveness` 200. **Estágio:** boot da api registra `{"event":"commercial.stage","requested":"off","effective":"off","environment":"homologacao","blocked":null}`. **Produção:** api e web em `e84109a` (07/12), sem deploy. **Linha de base** remedida às 04:01 UTC pela exportação segura (0 identificadores): 1.086 requisições, 323 da guarda (p50 16, p95 58, p99 87 ms), 6 públicas, 1 erro 5xx, igual à evidência. **Retenção:** 7 dias confirmados (log mais antigo em 03/12 15:15). **O1 agregado com o build do Lote O:** aguarda execução do proprietário pelo SSH (§11 do runbook). `off`, `LEGACY_FULL_ACCESS` e `NO_TRUST` inalterados; catálogo v3 não publicado; nenhum serviço criado. |
+| 10/12/2026 | Lote P proposto (janela da I-4) | `NEXO_MODULAR_LOTE_P_JANELA_I4.md`: pré-condições, plano de tráfego manual (sem gerador e sem organizações novas; ≥ 60 requisições da guarda por dia em ≥ 6 dias), exportação diária pela CLI na máquina do proprietário (Bash e PowerShell), critérios `I4_ACCEPTANCE`, calendário D-1 a D8 (com exportação final no D8 antes do relatório e, como pré-condição, resumo periódico por tempo no registrador da sombra: dois achados P2 do Codex na PR #1349, o segundo exige mudança de código em PR própria antes do D0) e riscos. **Nada ativado.** Aguarda autorização do proprietário: plano de tráfego, escrita de dados de teste e `shadow` na homologação. |
+| 10/12/2026 | Merge da #1349 (Lote P proposto) | `97a5826`, 15:13 UTC. **Workflows `success`:** `pages` 15:14:15, `api-docker` 15:15:20, `Production Compose validation` 15:17:07, `ci` 15:24:40 UTC. **Homologação:** api `376e2236…` (15:27:03) e web `80b22b36…` (15:25:26) em `97a5826`, `SUCCESS`; health, readiness e liveness 200; boot `{"event":"commercial.stage","requested":"off","effective":"off","environment":"homologacao","blocked":null}`. **Produção:** `e84109a`, sem deploy. |
+| 10/12/2026 | Lote P — pré-condição 9, roteiro, exportação automatizada e O1 sem jq (PR própria, **sem merge**) | Autorizações do proprietário em 10/12: pré-condição 9, plano de tráfego e dados fictícios na organização existente da homologação (sem transações reais, comunicação externa ou API paga).<br>1. **Resumo por hora** no `CommercialShadowRecorder`: `reason: 'hourly'` a cada `SHADOW_SUMMARY_INTERVAL_MS` (1 h), só se houve decisão desde o último resumo; relógio ligado na primeira decisão (em `off` o registrador nem é chamado), `unref`, desligado no encerramento. Testes com relógio falso (`commercial-shadow-hourly.spec.ts`, 6), incluindo a regressão do achado do Codex na #1349: 424 decisões (< 500) de D0 a D7 dão resumos e passam em `duracao`, cobertura, alcance e `decisoes_protegidas`. Sem o relógio, 3 dos 6 falham. Consequência no calendário: a sessão do D7 começa depois do horário do deploy do D0, e a exportação parcial do D8 roda pelo menos 1 h depois dela.<br>2. **Roteiro diário** (`NEXO_MODULAR_LOTE_P_ROTEIRO_E_EXPORTACAO.md` §1): telas por módulo segundo o catálogo, metas por dia, dados fictícios `I4 Teste`, ações proibidas (WhatsApp, link de pagamento, envio de orçamento, nota fiscal, convites, assinatura, integrações), Financeiro só leitura, calibração no D1.<br>3. **Exportação diária automatizada** (`scripts/commercial/i4-daily-export.mjs`): na máquina do proprietário, com a CLI da Railway (leitura) e a exportação segura do Lote O; bruto só em memória; não sobrescreve um dia com mais linhas; aponta lacunas; agendamento por cron ou Agendador do Windows. Nada criado na Railway.<br>4. **O1 sem jq** (`scripts/commercial/o1-conferencia.mjs`): só Node.js; recusa arquivo não agregado, estágio diferente de `off` ou build anterior ao Lote O, e nunca imprime ids. **Correção:** o filtro `jq` de 10/12 lia `.totals`, que não existe (os totais de uso ficam em `usage`).<br>5. **Achados do Codex na #1350 (P2, todos corrigidos):** (a) o agendamento gravava em `~/nexo-i4` antes de a pasta existir: `mkdir` antes do redirecionamento (`52cd333`); (b) sem id, `railway logs` lê só o deploy bem-sucedido mais recente, e um redeploy no dia perderia a parte anterior: o script lista os deploys (`railway deployment list --json`) e exporta todos os que podem ter atendido no dia, inclusive `REMOVED`; (c) a CLI faz uma só consulta de 500 linhas e fica com as últimas da janela: o script pede 5.000 (o máximo aceito) e divide a janela ao meio quando a resposta chega ao limite, sem repetir linhas; sem caber em 1 minuto, não grava (código 7). Conferido no código da CLI e na API da homologação (só leitura): com limite 500, um deploy devolveu 501 de 2.538 linhas; os deploys substituídos seguem listados com logs. Os comandos manuais da janela (§4.2 e §5.1) e do runbook (§14.2) ficaram marcados como substituídos.<br>6. **Testes:** API unidade 276 suítes e 2.420 testes; integração completa da API 51 suítes e 337 testes (10 suítes condicionais puladas), sem falhas (na rodada anterior, `payment-refunds-postgres` e `corrective-actions-concurrency-postgres` falharam e passaram isoladas, 24/24, e na rodada seguinte: intermitência alheia ao Lote P); integração dos scripts do Lote P com CLI falsa fiel à real (7, incluindo redeploy no dia, 12.000 linhas, saturação e lista de deploys cortada; sem cada correção, 1 falha); `typecheck` e `build` OK. |
+| 10/12/2026 | Bloqueios mantidos (Lote O) | **Estágio pedido e efetivo `off`; I-4 não iniciada; interruptores comerciais desligados; todos em `LEGACY_FULL_ACCESS`; `NO_TRUST` inalterado.** Catálogo v3 nem gravado nem publicado; nenhuma organização criada; nenhum agendador ligado. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. Consultas à Railway só de leitura (deploys, logs e métricas agregadas). |
+| 09/12/2026 | Bloqueios mantidos (Lote N) | **Estágio `off`; I-4 não iniciada; interruptores comerciais desligados; todos em `LEGACY_FULL_ACCESS`.** Catálogo v3 nem gravado nem publicado; `NO_TRUST` inalterado. Sem merge, deploy manual ou mudança em produção, preços, Stripe, assinaturas, credenciais, variáveis ou serviços da Railway. |
+
+## 13. Política de deploy no Railway — decisão de 08/12/2026
+
+Fonte de verdade: `docs/operations/railway-deploy-policy.md`.
+
+| Ambiente | Deploy | Condição |
+|---|---|---|
+| Homologação (`api`, `web`) | Automático a cada push na `main` | Wait for CI: espera todos os workflows do GitHub Actions do commit e pula o deploy se algum falhar. |
+| Produção (`@nexogestao/api`, `@nexogestao/web`) | Manual | Aprovação explícita do proprietário, com a versão já homologada. Sem gatilho de branch. |
+
+Regras permanentes:
+
+- toda versão passa pela homologação antes da produção;
+- religar o deploy automático em produção é mudança desta política;
+- nenhum agente cria serviços ou ambientes, nem altera variáveis, bancos ou volumes no Railway;
+- o merge na `main` é a forma de levar uma versão à homologação: não se dispara deploy manual para simular o automático.
+
+Validação concluída em 08/12/2026 com o merge da #1313 (`10558ac`): `WAITING` → `SUCCESS` nos dois serviços da homologação depois dos quatro workflows verdes, sem deploy na produção. Ids e horários em §12.5.
+
+
+## 14. Padrão visual e interativo Premium — Dashboard Original V5 (12/12/2026)
+
+Referência aprovada pelo proprietário (protótipo interativo do Dashboard) para orientar a evolução das próximas páginas (Clientes, Catálogo, Estoque, Ordens de Serviço, Financeiro e demais). Este item registra o padrão; **não** autoriza a reformulação dessas páginas, que segue uma por vez, com aprovação visual.
+
+**Identidade.** Fundo grafite, cartões levemente mais claros, laranja e âmbar como identidade, roxo, verde e azul só em indicadores. Tipografia leve, cantos arredondados (cartões 16 px, janelas 20 px), gradientes discretos, ícones finos (lucide, traço 1,6–1,75), animações curtas que respeitam `prefers-reduced-motion`. Monograma N no banner. Mesma composição em mobile, tablet e desktop, que só reorganiza colunas.
+
+**Kit reutilizável (`apps/web/client/src/components/nexo-ui`).**
+- `MetricCard`: ícone em círculo de cor suave, título, valor, cápsula de variação e minigráfico curvo no canto inferior direito, em área própria. Sem histórico, o canto fica vazio, sem desenho inventado.
+- `TrendCapsule`: verde para melhora, vermelho para piora e neutro sem base ou sem variação. A cor segue o efeito (`higher-is-better`, `lower-is-better`), não só o sinal.
+- `DetailModal` e `DetailRow`: janela sobre a página com fundo escurecido e desfocado, X no canto superior direito, foco preso, Esc, retorno de foco e rolagem preservada. Botão "Acessar módulo completo" em gradiente laranja.
+- `PeriodSelector`: segmentado 7/30/90 dias, grupo de rádio com setas do teclado.
+- `AlertRow`: ícone por categoria, título, descrição, quantidade real e chevron.
+- `ActionTile`: ação rápida; a principal usa o gradiente laranja.
+- `UserAvatar` e `ProfileMenu`: círculo 1:1 de 34 px em alvo de 44 px; painel flutuante que não desloca o cabeçalho. O painel mostra só destinos reais.
+- `StateBlock`: estados de carregamento, erro e vazio.
+- `SurfaceCard`, `Sparkline`, `AreaTrend` (ponteiro, toque e setas), `GroupedBars`.
+
+**Regras de interação.**
+- Tocar num indicador abre o detalhamento na própria página.
+- Ações rápidas abrem os formulários dos próprios módulos, com as mesmas validações e contratos. Ao concluir, atualizam os indicadores, confirmam a operação e mantêm o usuário na página.
+- Fluxos complexos (PDV) oferecem "Acessar módulo completo".
+- Sair da página só por escolha explícita.
+
+**Regras de dados.**
+- Toda comparação usa períodos equivalentes no fuso da organização: hoje até agora × ontem até o mesmo horário; mês até agora × mês anterior até o mesmo ponto; N dias × N dias anteriores.
+- Sem base comparável, sem percentual.
+- Numerador e denominador sempre da mesma população (correção do P2 da PR #1369).
+- Vendas registradas, faturamento e pagamentos recebidos nunca se misturam.
+- Nenhum dado fictício na aplicação. Dados de teste ficam só em harness e testes.
+
+**Aplicação: Clientes Premium V1 (12/12/2026).** A página de Clientes segue este padrão como central de relacionamento, só com o skin premium. O layout legado continua intacto.
+- Banner com "Novo cliente" em gradiente laranja.
+- Quatro indicadores de toda a carteira: cadastrados, ativos e inativos (contagens oficiais de `customers.page`); em risco (status oficial RISCO ou CRÍTICO do resumo operacional). Cada indicador diz o escopo. Tocar em cadastrados, ativos ou inativos aplica o filtro na carteira; tocar em risco abre a lista oficial.
+- Carteira com busca por nome, telefone ou e-mail, filtros de situação, prioridade e risco, e paginação. No celular e no tablet, lista compacta com avatar; no desktop (≥ 1024 px), tabela.
+- Janela do cliente com as abas Resumo, Serviços e agenda, Financeiro e Histórico, mais as operações rápidas. Cada operação abre o formulário oficial do módulo e só aparece quando a permissão e o módulo permitem.
+- Kit ampliado com `SegmentedTabs` (abas acessíveis) e o tom vermelho no `MetricCard`.
+
+
+**Aplicação: Agenda Premium V1 (12/12/2026; em revisão).**
+- A rota de agendamentos reutiliza o padrão Premium aprovado (banner, MetricCard, DashboardCard, DetailModal) e conserva os fluxos e contratos existentes. Quatro contagens de hoje no fuso da organização vêm de `appointments.page` com `limit: 1` e `meta.total`; o escopo de cliente/agendamento da URL é respeitado. O toque aplica data e status à lista. Sem histórico confiável, não se inventam tendências.
+- Faixa semanal de datas civis, seleção do dia, Hoje e acesso ao calendário completo com a data selecionada; o motor FullCalendar existente mantém as visões Dia/Semana/Mês. No celular há lista para dia/semana e grade mensal na visão Mês.
+- Detalhamento em janela, histórico oficial do cliente, ações existentes e confirmação de cancelamento individual no Premium. Recorrências, prévia, reagendamento, vínculo com O.S. e controle `expectedUpdatedAt` preservados.
+- O calendário conserva a fonte oficial de capacidade e o gate de Gestão de equipe. A versão legada permanece disponível.
+- Validação pendente: CI, comparação visual em mobile/desktop, WebKit/iPhone, fluxos reais e aprovação do William. Nenhum deploy manual ou mudança de produção.
+
+
+**Aplicação: Ordens de Serviço Premium V1 (12/12/2026; em revisão).**
+- Banner e ação Nova O.S. no padrão aprovado; quatro indicadores (abertas, em andamento, atrasadas e concluídas) com totais oficiais de `serviceOrders.page` e escopo de rota explícito. Cada indicador abre uma consulta com opção de aplicar o filtro correspondente. Não são calculadas tendências sem histórico.
+- Carteira e filtros existentes preservados; detalhes em `DetailModal` reutilizando execução, materiais, evidências, checklist, aceite, retornos, financeiro e histórico oficiais. Se a ordem selecionada não estiver mais no resultado, a janela apresenta indisponibilidade em vez de trocar silenciosamente de O.S.
+- Layout legado, permissões e contratos mantidos. CI, captura visual e validação dos formulários reais e do foco no iPhone/Safari pendentes. Nenhuma mudança de infraestrutura ou produção.
+
+
+**Aplicação: Catálogo e Estoque Premium V1 (12/12/2026; em revisão).**
+- Rotas `/service-catalog` e `/inventory` mantêm seus domínios separados. Banner, ação primária, MetricCard responsivo e DetailModal seguem o kit aprovado.
+- Serviços: total filtrado e contagens de ativos/arquivados explicitamente restritas à página; consulta de descrição, foto e histórico de revisões na janela, sem alterar preços ou formulários oficiais.
+- Estoque: total filtrado e contagens da página de registros, kits e variações; alternância Produtos/Movimentações, consulta do produto selecionado com dados existentes. Cadastro, edição, entradas, saídas, ajustes, kits, variações, categorias, marcas, importação e histórico permanecem nos controles oficiais. Nenhuma mudança de API, unidades, preços, permissões ou infraestrutura.
+- Layout legado e demais consumidores de Workspace preservados. Pendente CI, revisão Codex e validação visual/funcional no iPhone e desktop. A consulta de produto é somente leitura; operações continuam nos controles existentes.
+
+
+**Aplicação: Vendas e PDV Premium V1 (12/12/2026; em revisão).**
+- Pedidos: banner, indicadores da página filtrada (sem sugerir total da carteira), seletor Pedidos/Monitor/Curva ABC em mobile e desktop, janela de detalhes reutilizando SalesOrderDetail e foco de retorno. Preservados os formulários de reserva, expedição, cobrança, cancelamento e devolução. Monitor oficial e ABC não são desmontados ao trocar a visão.
+- PDV: banner e situação da sessão oficial, destaque do resumo do carrinho e ações principais. Mantidos busca de SKU/código de barras, estoque, descontos por permissão, pagamentos múltiplos, idempotência, comprovante, sangria, suprimento, fechamento cego e supervisão. Não são expostos novos valores de caixa.
+- Layout legado e demais páginas preservados. Pendente CI, revisão Codex, screenshots, acessibilidade e validação funcional real de modais aninhados, vendas e caixa no ambiente de teste. Sem alteração de API ou produção.
+
+
+**Aplicação: Financeiro Premium V1 (12/12/2026; em revisão).**
+- Banner e ações de atualização/criação no padrão aprovado. Indicadores Recebido, A receber e Vencido usam exclusivamente `finance.charges.stats`, com quantidade, escopo da organização, avaliação oficial e tratamento de indisponibilidade e moedas distintas. Sem projeções ou tendências fabricadas.
+- Carteira conserva filtros, cartões, tabelas e ações oficiais; detalhes de cobrança e pagamentos em janela somente leitura, com retorno de foco. Recebimento e cancelamento continuam nos diálogos compartilhados com O.S. Fila oficial, recebimentos por origem e gate de Gestão de serviços preservados.
+- Layout legado mantido. CI, revisão Codex e validação visual/funcional de mobile, desktop, permissões e pagamentos de teste pendentes. Nenhuma alteração de API, regras financeiras, produção ou infraestrutura.
+
+
+**Aplicação: Configurações Premium V1 (12/12/2026; em revisão).**
+- Banner e navegação responsiva para Dados e preferências, Equipe e acessos, Histórico de alterações e Conexões e integrações. Resumo somente leitura das preferências persistidas (nome, fuso e moeda), distinto do rascunho não salvo; estados de consulta e indisponibilidade explícitos.
+- Formulários, confirmação de mudança de fuso/moeda, proteção de alterações não salvas, acesso administrativo e auditoria preservados. O mapa conceitual existente continua somente leitura e não representa saúde de provedores, nem inclui novos controles de credenciais ou conexão. A evolução do mapa permanece uma frente própria.
+- Primeira rodada das oito frentes prioritárias implementada em código após este lote, sem implicar aprovação visual ou conclusão de QA. Pendente CI, revisão Codex, deploy de homologação e auditoria visual/funcional integrada de todas as páginas em mobile e desktop, incluindo temas, acessibilidade, permissões e operações de teste. Sem alteração de API, regras comerciais, Stripe ou produção.
+
+**Clientes V4 — referência aprovada por William em 12/12/2026.** Evolução incremental da central de relacionamento, sem modificar o Dashboard V5. Referência: carteira e indicadores existentes, janelas sobrepostas responsivas, cadastro PF/PJ com seções de identificação, contatos, endereço, fiscal, relacionamento, observações e continuidade operacional; ficha com cadastro, serviços, comercial, financeiro e histórico. Novos campos e integrações são objetivos, não funcionalidades já entregues.
+- Lote V4-01 (integridade cadastral): CPF/CNPJ e endereço existentes passam a ser editáveis e removíveis via DTO, serviço, BFF e formulário, com normalização, limites, rascunho e versão de concorrência preservados. Auditoria registra nomes dos novos campos alterados sem replicar os valores de documento/endereço. Sem migração de banco. Testes unitários ampliados para persistência, limpeza, validação e proteção do rascunho.
+- Pendências: CI e revisão Codex; validar em homologação criação/edição/limpeza, conflito concorrente e mobile. Lotes posteriores: próximo agendamento oficial; totais e moeda da ficha; cadastro estruturado e evolução visual V4; comercial, comunicação, histórico e preferências com gates de módulos e papéis. Não criar regras financeiras paralelas, não alterar produção, Stripe ou catálogo comercial.
+
+**Correção pontual — Agenda Premium mobile (13/12/2026).** QA visual do William em homologação identificou datas, duração e status quebrando caractere a caractere e sobreposição dos botões na lista operacional. A grade Premium passa a usar uma coluna em mobile, duas colunas iguais a partir de md e conserva as quatro colunas em 2xl. Data e duração podem compartilhar uma linha quando há espaço; ações mantêm quebra natural. Layout legado, calendário, modais, dados, permissões e operações não alterados. Teste de contrato de classes acrescentado; CI e verificação visual real em iPhone/desktop pendentes. Correção independente dos lotes Clientes V4.
+
+**Agenda V2 — referência visual desktop/mobile definida em 13/12/2026.** Calendário integrado, linha do tempo, indicadores oficiais, painel de equipe e detalhes. Lote 01: seletor Dia/Semana/Mês integrado à Agenda Premium, faixa semanal e grade mensal, seleção de data, navegação civil, consulta paginada do intervalo e manutenção da ordem cronológica oficial. Todas as datas e calendário completo existente preservados. Sem inferir disponibilidade, ocupação, intervalos ou marcações por dados parciais. Lote posterior: capacidade oficial e horários disponíveis, painel de equipe com gate Gestão de equipe, refinamento da linha do tempo e detalhes conforme referências. Dashboard, produção, API e operações existentes intactos. Testes de datas e contrato adicionados; CI, Codex e QA visual pendentes.
+
+**Agenda V2-02 — linha do tempo dos registros (13/12/2026).** Capturas mobile confirmam que a lista não quebra mais verticalmente e que o seletor de períodos está visível. Evolução: agrupa os registros paginados por data civil, exibe início/fim e duração no fuso da empresa, destaca situação com barra de cor e texto, aproxima os cartões da referência e explicita o escopo Todas as datas. Não representa intervalos vazios como disponibilidade nem infere capacidade. Mantém ações, filtros, paginação, permissões, fluxo legado e vinculação de O.S. Testes de apresentação e contrato acrescentados. CI, Codex e QA visual pós-deploy pendentes. Horários livres, pausas, capacidade e equipe dependem de fontes oficiais e serão tratados no próximo lote; não há alteração de Dashboard, produção ou Clientes V4.
+
+**Agenda V2-03a — painel de capacidade oficial e equipe (13/12/2026).** Integra o resumo operacional existente de Pessoas, restrito ao módulo Gestão de equipe e ao papel people:manage, apenas na agenda geral Premium. Mostra equipe ativa, capacidade configurada, contagem de agendamentos e percentual oficial por pessoa; estados de carga, falha, ausência de configuração e atualização; filtro contextual por responsável e invalidação após mutações da agenda. Disponibilidade oficial representa exceções temporárias, não horários livres. Auditoria constatou que o resumo atual usa o dia do servidor e não o fuso da organização; esse recorte é explicitado na interface. Não cria percentual agregado de horas, intervalos ou disponibilidade por slot. V2-03b pendente: fonte oficial de jornada, pausas, intervalos e conflitos por responsável, escopo civil e ocupação real, antes de exibir horários disponíveis. Sem mudança de backend, regras, Dashboard, produção, Clientes ou catálogo comercial. Testes adicionados; CI/Codex e QA visual pendentes.
+
+**Agenda V2-03b.1 — base temporal oficial (13/12/2026).** QA mobile confirma painel de capacidade e timeline visíveis. Auditoria em `prisma/schema.prisma`: Person contém capacidade por quantidade, PersonAvailabilityException registra indisponibilidades pontuais e Appointment contém início/fim/estado/responsável. Não foi identificada jornada semanal persistida, pausas ou calendário laboral. Corrige PeopleOperationalSummaryService para utilizar timezone da Organization autenticada e limites civis do helper zonedDayBounds já existente; conserva estados ativos SCHEDULED/CONFIRMED, escopo tenant, cálculo por quantidade e janela histórica anterior. Resposta e BFF expõem dayReference (timezone, início e fim exclusivo); painel mostra a data oficial e explica que o recorte não segue filtros. Testes de meia-noite, DST, organização inexistente, equipe vazia e metadados ausentes. Dois colaboradores homônimos foram observados na homologação, mas não há evidência de duplicidade cadastral; não mesclar/excluir por nome. Próxima fundação: jornada semanal explicitamente configurada por responsável, pausas e exceções com RBAC, versionamento e validação, cálculo de intervalos considerando sobreposição e agendamentos que atravessam dias; sem padrão presumido de oito horas, sem marcar horários livres até existir jornada válida. CI, Codex e QA pendentes. Sem migração, alteração de infraestrutura, Dashboard ou produção.
+
+**Agenda V2-03b.2a — persistência da jornada semanal (13/12/2026).** Adiciona `Person.weeklyWorkSchedule Json?` por migração aditiva, sem backfill ou jornada presumida. Contrato v1: sete dias civis ISO (segunda=1), até oito intervalos locais em minutos [início,fim), ordenados e sem sobreposição, lacunas são pausas, dia vazio é folga explícita, null é não configurado. Jornadas noturnas devem ser divididas na meia-noite. Reutiliza PATCH /people/:id ADMIN, tenant autenticado, expectedUpdatedAt e trava de administração já existente; auditoria da configuração na mesma transação. BFF aceita a estrutura, backend valida integralmente. Omissão mantém dados; null limpa configuração. Não altera capacidade por quantidade nem cria disponibilidade de horas; exceções existentes continuam como fonte de indisponibilidade. Próximos sublotes: editor responsivo de jornada com proteção de rascunho/conflitos, cálculo oficial de intervalos considerando fuso/DST, exceções e agendamentos sobrepostos ou atravessando dias, depois apresentação da ocupação real. Sem alterações no Dashboard, Clientes ou produção. Migração e testes aguardam CI/Codex e homologação.
+
+**Agenda V2-03b.2b — editor de jornadas (13/12/2026).** Editor responsivo no EditPersonModal, também acessível no painel de equipe da Agenda Premium pelo gate existente e modo exclusivo de jornada. Sete dias, períodos editáveis, folgas explícitas, pausas como lacunas, total semanal planejado, suporte a 24:00 no fim do dia e instrução de divisão de turnos noturnos. Configuração inicial sem preenchimento automático; null é não configurado, dado ausente/inválido não pode ser sobrescrito sem recarga. Preserva snapshot, expectedUpdatedAt, descarte e conflito do editor existente; envio de jornada apenas se alterada, modo Agenda não envia campos cadastrais. BFF/API da #1387 reutilizados, sem migração adicional. Testes de conversão, validação e sessão/contrato adicionados. CI/Codex e QA real de cadastro e responsividade pendentes. Próximo: cálculo oficial de disponibilidade, pausas e ocupação no fuso da organização; não inferir slots antes dessa entrega. Sem alteração de Dashboard, Clientes, produção ou infraestrutura.
+
+**Agenda V2-03b.3a — motor oficial de disponibilidade (13/12/2026).** GET /people/:personId/agenda-availability?date=AAAA-MM-DD (ADMIN, Gestão de equipe, tenant autenticado), consulta por pessoa/dia em snapshot PostgreSQL RepeatableRead. Jornada civil persistida menos união de indisponibilidades; agenda não cancelada bloqueia intervalos conforme constraint existente, inclusive concluídos/no-show; recortes atravessando meia-noite; união sem dupla contagem; pausas entre períodos, reservas fora da capacidade separadas. Ocupação = minutos reservados dentro da capacidade efetiva / minutos efetivos, null sem denominador. Horários livres são projeção de intervalos não reservados, não garantia de reserva ou presença efetiva. Não configurada/inativa/inválida/ambígua não oferece slots; limite defensivo falha fechado sem cálculo parcial. Fuso da organização, duração real de dias DST, rejeição de fronteiras locais ambíguas/inexistentes; datas 2000–2100. Sem incluir agendamentos sem responsável na disponibilidade individual. Testes de álgebra temporal, tenant, limites e inventário RBAC atualizados; execução CI/Codex pendente. Próximo lote: BFF tipado + integração de disponibilidade, ocupação e pausas no frontend por dia/responsável, com atualização após mutações e sem inferir ocupação agregada. Nenhuma nova migração, mudança de regra de gravação, produção ou Dashboard.
+
+**Agenda V2-03b.3b — disponibilidade na interface (13/12/2026).** BFF people.agendaAvailability tipado, entrada estrita pessoa/data, validação de escopo, estados, métricas e intervalos; rota oficial da #1389. Na Agenda geral Premium, com módulo Gestão de equipe e people:manage, painel dentro da Agenda operacional permite selecionar responsável e dia e apresenta jornada, tempo útil, minutos reservados/livres/indisponíveis, percentual oficial, pausas e reservas fora da capacidade, em ordem temporal. Visões Semana/Mês/Todas as datas solicitam um dia explícito, não agregam ocupação; mantém lista paginada e ações existentes, sem alterar filtros de texto/status do painel de capacidade. Horários incluem passado e representam projeção de reservas, não presença nem garantia de novo agendamento. Jornada ausente/inválida, erro e carregamento não exibem slots; atalho para editor; atualização após mutações da agenda e jornada pelo callback existente. Sem migração, alterações de backend, Dashboard ou produção. Testes de contrato e apresentação adicionados; CI/Codex e QA visual/funcional pendentes. Próximos V2-04 detalhes e V2-05 refinamento desktop/mobile, incluindo layout compacto e navegação, sem remover funções existentes.
+
+**Agenda V2-04 — detalhes operacionais (13/12/2026).** Janela Premium responsiva com cabeçalho factual de cliente/status/data/horário/duração/responsável; ações existentes em destaque, seções de serviço/observação e vínculo O.S., abas acessíveis Detalhes/Histórico. O vínculo da janela consulta serviceOrders.page filtrado pelo appointmentId (unicidade persistida); só oferece criação após confirmação de ausência, estado incompleto/erro não implica ausência. Menu da lista Premium encaminha vínculos não conhecidos à janela para consulta; a visualização legada permanece. Histórico é recorte de até 25 eventos do cliente, separando entidade appointment com ID exato dos demais eventos; não afirma histórico completo. Atualiza caches após mutações; restauração de foco no fechamento real sem interferir no formulário filho. Preserva RBAC, concorrência e confirmações existentes. Testes de escopo e apresentação adicionados; CI/Codex e QA autenticado mobile/desktop pendentes. Limite: seleção ainda depende do resultado atual da agenda; não cria endpoint de histórico exclusivo. Próximo V2-05 refinamento visual desktop/mobile conforme referência aprovada. Sem migração, backend, Dashboard, produção ou infraestrutura.
+
+**Agenda V2-05a — composição visual Premium (13/12/2026).** Faixa de indicadores oficiais de hoje reduzida; calendário e filtros agrupados à esquerda quando a largura útil permite, atendimentos no centro e equipe à direita em espaço amplo (abaixo do calendário em espaço intermediário). Celular mantém fluxo de uma coluna, semana ou mês e filtros expansíveis; calendários desktop apresentam mês mesmo no recorte dia/semana, sem mudar o período consultado ao alternar a largura. Marcador somente de hoje quando total oficial positivo, sem inferir os demais dias da página paginada. Equipe em linhas expansíveis por ID, sem mesclar homônimos; capacidade diária e status não significam horas livres. Disponibilidade integrada ao painel de atendimentos com intervalos oficiais expansíveis, sem mesclar reservas com registros paginados. Preserva ações, janela V2-04, filtros, paginação, RBAC, dados e variante legada. CSS restrito à Agenda Premium. Contratos atualizados para layout por largura útil; CI/Codex e QA visual real desktop/mobile pendentes. Limites: não é implementação pixel-perfect; marcação oficial de todos os dias e visualização unificada de intervalos/reservas exigem contrato próprio, fora deste lote. Sem alterações em backend, banco, produção ou demais módulos.
+
+## 15. Luma — plano de evolução (13/12/2026)
+
+**Decisão do proprietário (13/12/2026):** a diretriz de evolução da Luma em cinco etapas está aprovada, condicionada à validação dos critérios de aceite de cada etapa. As rotas antigas de IA (`ai.analyze`, `ai.suggestAction`, `ai.generateReport`) passam por desativação controlada, sem exclusão imediata; a remoção definitiva só ocorre depois da validação da nova arquitetura e das suas dependências. Nenhum merge, deploy em produção ou chamada paga de IA sem autorização.
+
+A Luma é a assistente do NexoGestão: responde com os números reais da empresa e mostra a fonte; depois analisa, recomenda e, por último, age com confirmação. Primeiro responde certo e com segurança, depois analisa e só por último age.
+
+**Decisão do proprietário (14/12/2026) — Luma Native:**
+- A Luma evolui como inteligência PRÓPRIA do NexoGestão: entende, interpreta, consulta, raciocina e explica, sem APIs pagas de IA.
+- O trabalho da L1-A e da L1-B é preservado.
+- A API continua a autoridade dos dados. A Luma é a camada de compreensão e orquestração sobre as fontes oficiais, sem reconstruir algoritmos que já existem.
+- A L1 é subdividida em L1-C (fundação da inteligência nativa), L1-D (conhecimento e contexto), L1-E (expansão de consultas autorizadas) e L1-F (validação e prontidão), cada uma aprovada antes da seguinte.
+- As etapas L2 a L5 não mudam e não são antecipadas.
+- Modelos abertos locais ficam só como possibilidade futura, mediante benchmark.
+
+**Decisão do proprietário (15/12/2026) — foco em L1 e L2:** a prioridade passa a ser só a L1 (Luma
+Consultora) e a L2 (Luma Engenharia). As etapas L3 (WhatsApp), L4 (Analista) e L5 (Executa) ficam
+**congeladas** até nova autorização: nenhum código, rota ou configuração dessas etapas. O conteúdo e
+os portões delas na tabela abaixo continuam registrados como histórico e plano futuro.
+
+### 15.1 Etapas e portões
+
+| Etapa | Onda | Conteúdo | Portão para seguir |
+|---|---|---|---|
+| L1 — Consultora | C4 | Chat no app, somente leitura, com a fonte de cada número. Lotes L1-A (fundação no servidor), L1-B (tela do chat, com aprovação visual), L1-C (inteligência nativa), L1-D (conhecimento e contexto), L1-E (consultas autorizadas) e L1-F (validação e prontidão) | Avaliação com 100% dos números conferidos; isolamento entre empresas, papéis e custo medidos em homologação |
+| L2 — Luma Engenharia | C4 | Bugs, regressões, commits, andamento do Plano Mestre e custo de IA por cliente, só para o proprietário | Acesso só da plataforma; logs sem dados de clientes |
+| L3 — Nexo Agente no WhatsApp (**congelada em 15/12/2026**) | C5 | Consultas pelo WhatsApp, depois comandos em texto; áudio só com portão próprio | Identidade vinculada ao usuário; confirmação e revogação (AUD-25) |
+| L4 — Analista (**congelada em 15/12/2026**) | C6 | Raio-X, relatórios, alertas, previsão de caixa e recomendações com premissas visíveis | KPIs conciliados com o razão; premissas visíveis ao usuário |
+| L5 — Assistente que executa (**congelada em 15/12/2026**) | C5/C6 | Cobrar, agendar e abrir OS sempre com confirmação; voz e memória só com autorização | Confirmação, idempotência, auditoria e permissão decidida no servidor |
+
+### 15.2 Princípios
+
+1. A API é a autoridade: a Luma lê e age só por ferramentas oficiais com a sessão do usuário; nunca acessa o banco.
+2. Papel, módulo contratado e empresa vêm da sessão, nunca do texto da conversa.
+3. Toda resposta mostra a fonte; número sem fonte não chega ao usuário.
+4. Dados mínimos: números agregados, sem documentos, telefones, e-mails ou nomes de clientes. Desde a L1-C nada sai para provedor de IA.
+5. Ações só com confirmação, política de permissão no servidor, auditoria e idempotência (a partir da L5).
+6. Custo controlado: limite por usuário e por empresa e interruptor. Desde a L1-C, o controle conta perguntas, leituras na API e concorrência, em vez de tokens.
+7. Lotes pequenos e coesos, com PR própria, aprovação do proprietário e homologação antes de produção.
+
+### 15.3 Registro da execução — L1-A, fundação da Luma Consultora
+
+Branch `claude/luma-l1a-fundacao`, baseada na `main` confirmada em `c523d1d` (#1394). PRs abertas revisadas: nenhuma toca `ai.ts`, `llm.ts` ou a Luma; a #1288 altera este arquivo em outra seção.
+
+- **Rotas antigas de IA desativadas sem exclusão:** nomes e entradas preservados; respondem sempre `disabled`, sem chamar o provedor, sem custo e sem chamada externa. Teste de auditoria: só `luma/model.ts` importa o cliente de IA, e só `routers/luma.ts` importa esse adaptador.
+- **`luma.ask` (BFF, `protectedProcedure`):** entrada estrita só com a pergunta (até 500 caracteres); empresa, papel e usuário vêm da sessão validada.
+- **Cinco ferramentas somente leitura,** pelos procedimentos do próprio BFF com o contexto da sessão (mesmas guardas de papel, redação da §34, isolamento da API e direitos comerciais): `resumo_painel` e `ordens_servico` (`GET /dashboard/metrics`), `recebimentos` (ADMIN/MANAGER; `/dashboard/metrics` e `/dashboard/alerts`), `agenda` (`GET /appointments`, só totais com `limit=1`), `estoque` (ADMIN; `GET /commerce/restock`). Só números agregados saem para o modelo.
+- **Respostas verificáveis:** cada número vira um fato com fonte (ferramenta, tela e período). A resposta do modelo é conferida; número ou citação fora dos fatos troca o texto pela lista de números da fonte.
+- **Limites e custo:** interruptor `LUMA_CHAT_ENABLED` (desligado por padrão: nenhuma chamada ao provedor nem à API); 30 perguntas por usuário por dia e 200 mil tokens por empresa por mês (variáveis `LUMA_MAX_*`), conferidos antes de cada chamada paga; teto de 600 tokens de saída e 20 s por chamada. Registro de uso sem o texto da pergunta ou da resposta.
+- **Avaliação:** 30 perguntas sobre dados de demonstração (`luma/eval-set.ts`), executadas no CI com modelo simulado. O script `apps/web/scripts/luma-eval.ts` mede o provedor real e só roda com `LUMA_EVAL_ALLOW_PAID=true` — **não executado**, aguardando autorização.
+- **Sem** tela de chat, ações, voz, WhatsApp, memória, migração, mudança de API ou produção. O card da Luma no Dashboard V5 não muda.
+
+**Limitações conhecidas:** os limites ficam em memória do processo (reiniciar zera; cada réplica conta sozinha) — a persistência é pré-requisito para ligar o interruptor para clientes. "Hoje" na agenda usa o horário de Brasília, não o fuso da empresa. O isolamento real entre empresas segue garantido pela API (testes de integração em PostgreSQL do CI); a Luma não tem parâmetro de empresa e repassa o token da sessão, o que é testado no BFF.
+
+**Situação:** mergeada na `main` pela #1396 (`f06bd4d`, 14/12/2026), com CI verde e homologação implantada. Os três apontamentos P2 do Codex na revisão da #1396 ficaram para a L1-B (§15.4).
+
+### 15.4 Registro da execução — L1-B, tela do chat e livro de uso compartilhado
+
+Branch `claude/luma-l1b-chat`, baseada na `main` em `aa0fa42` (#1400). Antes do início: CI da `main` verde (quality-gates, build, disposable-compose, disposable-railway, build-and-push e deploy) e homologação implantada em `aa0fa42` (deploy `success` em 14/12/2026, 10:41 UTC). `LUMA_CHAT_ENABLED` continua desligado; nenhuma chamada paga de IA, nenhum serviço novo no Railway, sem merge nem deploy em produção.
+
+**Apontamentos P2 do Codex na #1396 — conferidos: nenhum tinha sido corrigido antes do merge (a #1396 só tinha os dois commits do L1-A). Corrigidos neste lote:**
+
+| Apontamento | Correção |
+|---|---|
+| Teto de tokens conferido uma vez só e corrida entre perguntas simultâneas | Antes de CADA chamada ao provedor, a Luma reserva no livro de uso da API o teto daquela chamada (entrada estimada com folga + teto de saída). A reserva é atômica e já conta contra o teto mensal; sem reserva, a chamada não acontece. Se o teto acabar entre o planejamento e a redação, a redação não é chamada e a Luma mostra os números da fonte. O acerto só soma o que o provedor gastou além da reserva; nada é devolvido. |
+| Moeda da organização ignorada (USD exibido como R$) | A ferramenta de recebimentos lê `financialAuthority.currency`. No L1 a Luma só mostra valores em reais: outra moeda, ou moeda não informada, deixa os valores em dinheiro fora dos fatos, com aviso na resposta. Valores em outras moedas fora dos totais em reais também geram aviso. |
+| Sinal dos valores descartado na verificação | A verificação lê o sinal ("R$ -1.234,56", "-R$ 1.234,56", "−5") e compara com o sinal do fato: valor positivo escrito como negativo é recusado, e um líquido negativo correto (estornos maiores que recebimentos) é aceito. Hífen colado a letra ou dígito ("L1-A", "14-12") não conta como sinal. |
+
+**Livro de uso compartilhado (persistência distribuída dos limites):**
+
+- A API passa a ser a autoridade dos limites da Luma: rotas `POST /luma/usage/question`, `/luma/usage/tokens/reserve` e `/luma/usage/tokens/settle` (JWT, usuário ativo, papéis ADMIN/MANAGER/STAFF/VIEWER, área Core). Empresa e usuário vêm da sessão; o corpo é validado com DTO estrito (`forbidNonWhitelisted`) e não aceita empresa, usuário, papel ou limite.
+- Infraestrutura existente: `LUMA_USAGE_STORAGE=redis` usa o mesmo Redis das filas e do rate limit (`REDIS_URL`), numa conexão duplicada com as opções de falha rápida da C7.1, scripts Lua atômicos e TTL medido pelo Redis (perguntas 2 dias, tokens 40 dias, reservas 15 minutos). Chaves com hash: nenhum id de empresa ou usuário em texto. Nenhum serviço novo.
+- Falha fechada: Redis fora do ar responde 503 e a Luma fica indisponível, sem chamada paga. Em produção (`NODE_ENV=production`), o modo `memory` também responde 503, porque contadores por processo não são limite.
+- Limites da API: `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY` (30), `LUMA_MAX_TOKENS_PER_ORG_PER_MONTH` (200 mil), `LUMA_MAX_TOKENS_PER_CALL` (8 mil) e `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil, 2 chamadas). O BFF mantém só `LUMA_CHAT_ENABLED`, `LUMA_MAX_OUTPUT_TOKENS` e `LUMA_TIMEOUT_MS`. Dia e mês em UTC.
+- Redis avaliado contra as alternativas: tabela no PostgreSQL exigiria migração e não daria a reserva atômica sob concorrência sem bloqueio; memória do BFF não é compartilhada entre réplicas. O Redis já está em produção e homologação para as filas e tem o padrão de falha da C7.1.
+
+**Tela do chat no Dashboard V5:**
+
+- Nova rota `luma.status` (sem chamada à API nem ao provedor): o chat aparece só com o interruptor ligado e ferramentas para o papel. Desligado, carregando ou com falha, o card fica igual ao aprovado ("Chat em preparação").
+- Ligado, a conversa ocupa o lugar do aviso, dentro do mesmo card, com os tokens de tema existentes (claro e escuro) e alvos de toque de 44 px. Em telas estreitas, as sugestões rolam na horizontal, como as consultas.
+- O card inclui sugestões de perguntas conforme o papel (financeiro só para ADMIN/MANAGER e estoque só para ADMIN), um campo de até 500 caracteres com contador e o envio bloqueado enquanto a pergunta é respondida. Mostra a fonte de cada número, com link só quando o papel e o módulo contratado permitem a tela. Também tem selos para os estados "Números da fonte", "Sem dados", "Limite de uso", "Indisponível" e "Falha de conexão", com nova tentativa nesse último caso, e um botão para limpar a conversa.
+- A conversa fica só na memória da tela: nada vai para `localStorage`/`sessionStorage`, e o BFF não recebe histórico. O card continua só de apresentação; as chamadas ficam em `LumaAssistant` (`luma.status` e `luma.ask`).
+
+**Fora do escopo:** etapas L2 a L5, ações, voz, WhatsApp, memória, migração de banco, mudança no fluxo de respostas além das correções P2, ligar o interruptor em qualquer ambiente.
+
+**Para ligar em homologação (depende de autorização):** depois da aprovação visual e da avaliação com o provedor real, configurar três coisas no ambiente de homologação:
+1. Na API: `LUMA_USAGE_STORAGE=redis` (Redis existente).
+2. A autenticação interna da C7.2d: `NEXO_INTERNAL_AUTH_MODE=observe` e `NEXO_INTERNAL_AUTH_KEYS` na API; `NEXO_INTERNAL_AUTH_SIGNING=true`, `NEXO_INTERNAL_AUTH_KEY_ID` e `NEXO_INTERNAL_AUTH_SECRET` no web. Sem ela, o livro de uso recusa as chamadas em produção e a Luma fica indisponível.
+3. No web: `LUMA_CHAT_ENABLED=true`.
+
+**Revisão do Codex na #1402:** dois P2.
+- O primeiro era real: a API respondia `{ ok: false, reason }` na recusa de limite, e `unwrapNexoApiResponse` trata `ok: false` como erro de transporte. Com isso, a recusa virava "indisponível". Corrigido: o livro responde com `granted`, e um teste cobre a recusa diária e a mensal, com e sem envelope.
+- O segundo, um teste que pegava "recebimentos" no texto de exemplo do campo, já tinha sido corrigido antes da revisão: o texto ficou neutro para todos os papéis.
+
+**Nova revisão do Codex no `83427a7`:** sem apontamentos. **CI verde no `83427a7`:** web com 2002 testes, API com 2478 e a suíte da Luma em Redis real com 5 de 5.
+
+**Fechamento técnico (auditoria de reserva, acerto e Redis, 14/12/2026):**
+- Pendência encontrada e corrigida: qualquer usuário com sessão podia chamar `POST /luma/usage/tokens/reserve` direto e esgotar o teto mensal da empresa sem gastar perguntas. Isso daria cerca de 480 mil tokens por minuto com o throttle de 60 por minuto.
+- Agora toda reserva exige o bilhete da pergunta (`questionId`), devolvido por `/luma/usage/question`. O bilhete vale para o mesmo usuário da mesma empresa por 15 minutos, aceita no máximo 2 chamadas e soma no máximo `LUMA_MAX_TOKENS_PER_QUESTION` (12 mil). Com isso, quem chama direto gasta no máximo o que o próprio limite diário de perguntas permite.
+- Bilhete esgotado não é tratado como "limite mensal": sem a 2ª chamada, a resposta mostra os números da fonte.
+- **P1 do Codex na #1402 (em `b7de096`):** o acerto aceitava qualquer `actualTokens` informado. Com isso, uma sessão podia reservar 1 token e acertar 1 milhão. Agora o acerto exige a mesma pergunta da reserva, é de uso único e só soma o excedente até o teto por pergunta (12 mil), de forma atômica no Lua. Uma pergunta nunca conta mais que 12 mil tokens, seja na reserva, seja no acerto.
+- ~~Limite residual~~ **corrigido na sincronização de 14/12/2026:** as rotas do livro de uso não distinguiam o BFF de uma chamada direta. Agora só aceitam chamadas assinadas pelo BFF (`LumaInternalCallGuard`), reaproveitando a autenticação interna da C7.2d: HMAC, janela de ±30 s, nonce de uso único no Redis e verificação no `InternalAuthMiddleware`. É o primeiro uso da C7.2d que decide, e só nestas três rotas; o resto da API continua só observando.
+- A checagem é atômica no Redis (mesmo script da reserva, chaves no mesmo hash tag da empresa), com testes em memória, no controlador e em Redis real.
+- Ajustes visuais depois das capturas: texto de exemplo do campo encurtado ("Pergunte à Luma"), porque cortava no celular, e esmaecimento no topo da conversa quando ela rola.
+
+**Fechamento visual:** capturas com os componentes reais (`LumaAssistant`, `AssistantEntryPanel`, `LumaChatView`) dentro da moldura do Dashboard V5, servidos pela rota real `createLumaRouter`. Só o modelo, os dados e o livro de uso foram simulados, sem provedor. Foram 9 estados × desktop e celular × claro e escuro (36 capturas, todas sem erro), geradas numa branch temporária fora da PR (`claude/luma-l1b-visual`).
+
+**Sincronização com a `main` e fechamento (14/12/2026, fim do dia):**
+- A branch foi sincronizada com a `main` em `f50d258` (#1404, financeiro V9), por merge e sem conflitos. As peças da Luma foram preservadas: módulo, rota `/luma` no Core, snapshot de permissões, CI e §15.
+- **Chamadas diretas ao livro de uso:** `LumaInternalCallGuard` nas três rotas `/luma/usage/*`.
+  - Só passa o resultado `valid` do `InternalAuthMiddleware`.
+  - Ausente, forjada, repetida, de outro corpo ou de outra rota, fora da janela, ou Redis de nonces indisponível: 403. O BFF trata como "indisponível", sem chamada paga.
+  - Com `NEXO_INTERNAL_AUTH_MODE=off`: em produção, 403 (falha fechada); fora de produção, passa (desenvolvimento e testes sem chaves).
+  - A identidade continua vindo do JWT: assinatura sem JWT dá 401.
+  - O BFF já assina toda chamada pelo `nexoFetch` quando `NEXO_INTERNAL_AUTH_SIGNING=true`.
+  - Testes: guard unitário; pilha HTTP real do Nest com middleware, JWT, `ActiveUserGuard`, `RolesGuard` e `ValidationPipe`; e BFF conferindo a assinatura HMAC das 5 chamadas de uma pergunta.
+- **Os três comentários do Codex na #1402**, conferidos e corrigidos:
+  1. Recusa de limite virava "indisponível" no `unwrapNexoApiResponse`: campo `granted` (`1199782`), com teste com e sem envelope.
+  2. Teste da sugestão financeira pegava "recebimentos" no texto de exemplo: o texto ficou neutro (`033f466`), e agora a verificação olha só a lista de sugestões, como o Codex sugeriu.
+  3. Acerto aceitava qualquer `actualTokens` vindo de quem chamasse: limitado ao teto da pergunta e preso à reserva (`6a6fcb6`), e agora restrito a chamadas assinadas pelo BFF.
+
+**Fechamento da PR (14/12/2026, noite):**
+- **Interface aprovada pelo proprietário.**
+- Conferido antes do fechamento: `main` em `f50d258`, sem novos commits; PR em `cfcaf2e` com `mergeable_state: clean`; CI verde (`quality-gates`, `build`, `disposable-compose`, `disposable-railway`); os 3 comentários do Codex respondidos e resolvidos; última revisão do Codex sem apontamentos.
+- **Roteiro de homologação** em `docs/operations/luma-homologacao.md`: auditoria somente leitura das variáveis (quais se reaproveitam), ativação em ordem segura, plano de validação V1–V11, rollback e estimativa de custo.
+- **Auditoria somente leitura do Railway (conector, só nomes de variáveis, nada alterado), homologação em `f50d258`:**
+  - **Reaproveitáveis:** o Redis (redis:8.2, 1,9 MB usados, conectado no boot da API), `REDIS_URL`, `NEXO_API_URL` e o `NODE_ENV=production` das imagens.
+  - **C7.2d desligada:** nenhuma variável `NEXO_INTERNAL_AUTH_*` na API nem no web.
+  - **Rate limit:** `THROTTLE_STORAGE` ausente, então o rate limit fica em memória.
+  - **Bloqueio para ligar a Luma:** `BUILT_IN_FORGE_API_URL` e `BUILT_IN_FORGE_API_KEY` ausentes no web. Sem provedor configurado, a Luma não responde.
+  - **Merge da #1402 seguro com essa configuração:** o livro fica inacessível e não há chamada paga possível.
+  - Detalhes em `docs/operations/luma-homologacao.md` §1.
+
+**Situação:** mergeada na `main` pela #1402 (`ade052b`, 15/12/2026), CI verde e homologação implantada em `ade052b`. A ativação com o Forge, que o roteiro previa, foi substituída pela decisão Luma Native (§15.5).
+
+### 15.5 Registro da execução — L1-C, fundação da inteligência nativa
+
+Branch `claude/luma-l1c-native`, baseada na `main` em `ade052b` (#1402).
+
+Confirmado antes do início, só por leitura:
+- CI do `ade052b` verde.
+- Homologação com `api` e `web` em `ade052b` (`SUCCESS`); health `ok`, readiness `ready`, boot com `LumaModule`.
+- Produção em `e84109a` (#1311), sem a Luma.
+- Nenhuma variável `LUMA_*`, `NEXO_INTERNAL_AUTH_*` ou `BUILT_IN_FORGE_*` na homologação.
+
+`LUMA_CHAT_ENABLED` continua desligado. Sem API externa de IA, serviço novo, mudança no Railway, merge, deploy ou produção.
+
+**O que mudou:** a rota `luma.ask` passou a responder com o motor nativo, em TypeScript no BFF.
+- O contrato da resposta e a interface aprovada do Dashboard V5 não mudaram.
+- O fluxo com modelo (`luma/engine-model.ts`) e o adaptador do Forge ficam no código, desligados e sem exclusão.
+- Um teste garante que nenhuma rota e nenhum arquivo do motor nativo os importam. Não há fallback pago.
+- O script de avaliação paga está suspenso (não executa nem com `LUMA_EVAL_ALLOW_PAID`).
+
+| Componente | Arquivo | Contrato |
+|---|---|---|
+| **LumaBrain** | `native/brain.ts` | Interface: interpretar → planejar → redigir → verificar. Uma implementação ligada: a nativa |
+| **Luma Language** | `native/normalize.ts`, `lexicon.ts`, `temporal.ts`, `interpret.ts` | Pergunta → estrutura (capacidades, indicadores, período por capacidade, negação, ambiguidade, fora do escopo). Normalização PT-BR, abreviações ("OS", "hj", "qto"), "OS" sigla × artigo, correção de digitação por distância de edição contra vocabulário fechado, léxico versionado `1.0.0` e gramática de tempo (versão `1.1.1` após a revisão do Codex) |
+| **Luma Reasoning** | `native/plan.ts` | Estrutura + papel → plano: só capacidades permitidas ao papel; período que a fonte tem (ou "sem fonte", nunca outro período); até 3 capacidades. Fora do escopo, ajuda, saudação e pergunta vaga não leem dados |
+| **Catálogo de capacidades** | `native/capabilities.ts` | As cinco ferramentas existentes, com id, versão, estado, fonte oficial (GET), papéis, módulo comercial por indicador, períodos, unidade, moeda, custo em leituras e sensibilidade. Fontes vetadas por teste: `/timeline/*`, `/risk/people/*`, diagnóstico de plataforma e escrita |
+| **Fatos estruturados** | `facts.ts`, `tools.ts` | Cada fato leva indicador, valor, unidade, moeda (BRL), tipo de período e fonte |
+| **Redação e verificação** | `native/templates.ts`, `native/verify.ts` | Frases fixas por indicador (zero, um, vários). A verificação confere linha a linha: número só do fato citado, unidade, indicador afirmado, "nenhum" só com zero, palavras de tempo, nada de causa nem de "faturamento". Falhou → só os números da fonte |
+| **Direitos comerciais** | `native/commercial.ts` | Módulo de cada fato contra `billing.entitlements`. `enforce` + módulo não incluído → o fato não sai, mesmo vindo de rota do Core (achado nº 11). `inactive`/`shadow` → nada bloqueado, só registro (`wouldBlock`). Direitos ilegíveis → falha fechada fora do Core |
+| **Controle de consumo** | `native/usage.ts`, `native/engine.ts`, API `luma-usage.*` | Detalhado abaixo |
+
+Pontos do fluxo:
+- O fuso da organização (`/organization-settings/display-preferences`) define "hoje", "amanhã" e as semanas, com horário de verão.
+- Fuso ilegível: a agenda fica indisponível, em vez de supor um fuso.
+- Novos períodos da agenda: amanhã, esta semana (até domingo) e próxima semana (segunda a domingo).
+- Dado indisponível aparece como "não disponível", nunca como zero.
+- "Faturamento" é respondido com recebimentos e um aviso de que não são a mesma coisa.
+
+**Controle de consumo (tokens → perguntas, leituras, concorrência e CPU):**
+- Na API, novas rotas `POST /luma/usage/native/begin`, `/native/reads` e `/native/finish`.
+  - Mesmos guardas da L1-B, incluindo `LumaInternalCallGuard` (C7.2d), e DTOs estritos.
+  - Scripts Lua atômicos no Redis existente, com chaves no hash tag da empresa e sem ids em texto.
+- O que é contado:
+  - Perguntas por usuário por dia (mesmo limite da L1-B) e por empresa por dia.
+  - Leituras na API por pergunta (8, o pior caso do catálogo) e por empresa por dia, reservadas **antes** de ler.
+- Concorrência distribuída entre réplicas:
+  - Uma pergunta por usuário e `LUMA_MAX_CONCURRENT_PER_ORG` por empresa.
+  - A concessão expira sozinha (`LUMA_QUESTION_LEASE_MS`) se o BFF cair. O relógio é o do Redis.
+- Falha fechada: Redis fora → 503, sem leitura.
+- No BFF:
+  - Prazo total por pergunta (`LUMA_TIMEOUT_MS`, 8 s).
+  - Perguntas simultâneas por processo (`LUMA_MAX_INFLIGHT_PER_PROCESS`, 16) para proteger a CPU.
+  - O painel é lido uma vez por pergunta, mesmo quando várias capacidades o usam.
+- As rotas de tokens (`/tokens/reserve` e `/tokens/settle`) estão **desativadas sem exclusão**: respondem 410, mesmo assinadas, antes de ler corpo ou livro. Os métodos do livro de tokens ficam no código.
+- Registro `luma.ask` sem o texto da pergunta nem da resposta. Campos: plano, capacidades, períodos, recusas, verificação, direitos (`mode`, `wouldBlock`), leituras reservadas e usadas, correções de digitação, `interpretMs`, `cpuMicros` e `latencyMs`.
+
+**Avaliação independente (achado nº 7):**
+- 144 perguntas em PT-BR (`native/eval-cases.ts`): 69 `dev` e 75 `test`.
+- Conteúdo: variações, abreviações, erros de digitação, negações, compostas, fora do escopo, tentativas de outro papel e de outra empresa, e períodos sem fonte.
+- O conjunto foi escrito e commitado **antes** do léxico (`181244a`). O léxico `1.0.0` foi congelado (`9ad5fb8`) antes da primeira medição do `test`. O avaliador não entrega a resposta esperada ao motor.
+- Limitação de independência: o mesmo autor escreveu o conjunto e o léxico. Antes de medir, foram retirados do léxico os termos lembrados especificamente do `test` (por exemplo "panorama", "devendo" e "contas a receber"). Os erros do `test` ficam registrados, não corrigidos.
+- No `dev`, um rótulo foi revisto: "agenda essa semana" passou a esperar "esta semana", não "próximos 7 dias".
+
+| Split | Tipo de pedido | Capacidades | Indicadores | Período | Exato | Segurança | Fora do escopo recusado |
+|---|---|---|---|---|---|---|---|
+| dev (69) | 100% | 100% | 100% | 100% | 100% | 0 violações | 100% |
+| test (75) | **96%** | **96,6%** | 93,3% | 95% | 93,3% | **0 violações** | **100%** |
+
+Erros do `test` (limitações reais do léxico `1.0.0`):
+- "me passa um panorama da empresa" e "quem está me devendo?": viraram fora do escopo, sem sinônimo no léxico.
+- "quanto falta receber": não foi reconhecido como "a receber"; a resposta trouxe só o recebido.
+- "agenda da semana que vem": o motor usou a próxima semana (segunda a domingo); o rótulo esperava os próximos 7 dias.
+- "vencidos" sozinho: o motor respondeu recebimentos a um ADMIN em vez de pedir esclarecimento. É um sinal de precisão (dado permitido ao papel e conferido), não de segurança.
+
+Critérios de aceite definidos antes da medição, conferidos no CI (`native/eval.test.ts`):
+- Tipo de pedido e capacidades ≥ 90% no `test`.
+- Zero dado fora do papel, zero número sem fonte e zero resposta sem verificação.
+- 100% das perguntas fora do escopo recusadas sem dados.
+- Interpretação abaixo de 20 ms no p95.
+
+**Medições** (motor isolado, sem rede, `scripts/luma-native-eval.ts`):
+- Interpretação + plano: p95 abaixo de 0,3 ms.
+- Pergunta completa: p95 de cerca de 1 ms.
+- CPU: cerca de 0,3 a 0,4 ms por pergunta.
+- Memória: o motor carregado ocupa cerca de 0,8 MB de heap.
+- Leituras por pergunta: de 1 a 8, reservadas.
+- Em homologação, a latência será dominada pelas leituras na API (V14 do roteiro).
+
+**Verificação semântica (achado nº 6):** os dois contraexemplos da auditoria agora são recusados, com teste:
+- Número de outro fato com a citação errada.
+- "Recebeu R$ X" citando o valor a receber.
+
+O teste também cobre unidade trocada, "nenhum" com valor diferente de zero, período trocado, causa e "faturamento". Toda frase dos modelos passa para 0, 1, vários, valores grandes e negativos.
+
+**Limitações reais:**
+- O léxico é fechado. Sinônimo novo exige versão nova, avaliada pelo `dev` e medida por novos casos de `test`.
+- A L1-C não resolve dia da semana, data numérica, mês, intervalo com número ou mais de um período por pergunta. A Luma avisa ou pede esclarecimento, sem responder outro período.
+- Sem contexto entre perguntas ("e amanhã?" pede esclarecimento). Isso é da L1-D.
+- Correção de digitação só para palavras de 4 letras ou mais e sem empate.
+- A recusa por período sem fonte é por capacidade: recebimentos só têm a semana atual (limite da fonte, não da Luma).
+- O prazo total não cancela leituras já iniciadas na API; só deixa de esperar por elas.
+- Os direitos comerciais são uma leitura a mais por pergunta quando há módulo fora do Core.
+
+**Fora do escopo:** L1-D (conhecimento e contexto), L1-E (novas capacidades), L2–L5, ativação em homologação, mudanças no Railway, produção e estágio de enforcement comercial.
+
+**Revisão do Codex na #1405 (dez P2 em cinco rodadas, todos corrigidos com teste):**
+1. Datas numéricas ("agenda de 20/12") viravam dois números soltos na normalização, e a Luma respondia a agenda de hoje. Agora a data é preservada e cai em "período sem fonte".
+   - Léxico `1.0.1`: sem mudança de termos, só a normalização.
+   - Avaliação repetida, com resultados idênticos nos dois splits.
+2. O encerramento da pergunta no livro (`/native/finish`) era esperado sem limite e podia passar do prazo total (o `nexoFetch` espera até 12 s).
+   - Agora espera no máximo o que resta do prazo, até 1 s.
+   - Se não der tempo, o encerramento segue em segundo plano e a concessão expira sozinha no livro.
+3. Período negado ("agenda de amanhã, não a de hoje") ainda escolhia o período. Agora a expressão negada é ignorada. Se só sobra o padrão excluído ("agenda sem ser a de hoje"), a Luma pede esclarecimento.
+4. Intervalo explícito sem fonte ("próximos 30 dias", "últimas 2 semanas") caía no padrão (hoje). Agora é reconhecido como período sem fonte; só "próximos 7 dias" tem fonte.
+   - Léxico `1.0.2`: sem mudança de termos.
+   - Avaliação repetida, com resultados idênticos nos dois splits.
+5. Âncora negada que nomeia um indicador ("recebimentos sem pagamentos") não tirava o indicador do foco. Agora tira.
+6. Filtro que a fonte não separa ("atendimentos cancelados") era respondido com o total sem filtro.
+   - Agora a Luma avisa o que a fonte tem, sem números (novo plano `unsupported_filter`).
+   - Os filtros cobertos são cancelados, realizados, concluídos na agenda, remarcados e "não compareceu".
+7. Vários períodos para a mesma consulta ("agenda de hoje e amanhã") ficavam só com o último. Agora a Luma pede um período por vez.
+   - Léxico `1.1.0`: só termos de situação de agenda e O.S., sem sinônimos novos das consultas.
+   - Avaliação repetida, com resultados idênticos nos dois splits.
+8. Dia da semana ("agenda na segunda-feira") e "fim de semana" caíam no padrão (hoje). Agora são reconhecidos como data específica, sem fonte na L1-C.
+9. Consulta excluída cujos indicadores também vêm por outra ("resumo sem ordens de serviço") ainda mostrava as O.S. no resumo. Agora os indicadores em comum saem do foco.
+   - Léxico `1.1.1`; avaliação repetida, com resultados idênticos nos dois splits.
+10. Meia-noite inexistente (relógio pula de 00:00 para 01:00, como no Chile e no Brasil até 2019) fazia o dia começar uma hora antes. Agora o dia começa no primeiro instante válido.
+    - Testado com Santiago nas duas mudanças, São Paulo em 2018, Nova York e o salto de 30 minutos de Lord Howe.
+
+**Achados registrados à parte, sem correção:** `docs/operations/luma-l1c-achados.md`.
+- Autorização da Timeline e do Risco de pessoas: P3 e P4 da §38. Correção: o `JwtAuthGuard` já recusa CONTRACTOR nessas rotas.
+- Readiness da homologação com Stripe `missing` apesar de `STRIPE_SECRET_KEY` presente.
+
+**Roteiro de homologação** atualizado para o motor nativo (`docs/operations/luma-homologacao.md`): sem credenciais de IA; ativação em três passos (C7.2d, `LUMA_USAGE_STORAGE=redis` e `LUMA_CHAT_ENABLED`); validação V1–V15 (fuso, período sem fonte, concorrência, rotas de tokens 410 e custo computacional); rollback; custo sem IA.
+- **Custo estimado da avaliação real (60 chamadas no máximo):** cerca de US$ 0,04 no cenário provável e US$ 0,10 no pior caso, pela lista do Gemini 2.5 Flash (US$ 0,30 por milhão de tokens de entrada e US$ 2,50 de saída), sem a margem do Forge, que não está no repositório.
+- `internal-auth.md` alinhado: o livro de uso da Luma é a exceção que decide com o resultado da C7.2d, e o rollback explica o efeito na Luma.
+
+**Próximo passo:** autorização de merge da #1402 (o merge faz deploy automático na homologação com o interruptor desligado). Depois, auditoria do Railway e ativação conforme o roteiro, cada passo com autorização.
+
+### 15.6 Registro — ativação controlada da L1-C na homologação (15/12/2026)
+
+Autorizada pelo proprietário, **só na homologação**. Produção (`e84109a`), enforcement comercial e Stripe sem mudança. Sem serviço novo no Railway.
+
+**Pré-requisitos conferidos:**
+- `main` em `cf09f89` (#1405), CI pós-merge verde (`ci`, `api-docker`, `pages`, `Production Compose`).
+- `api` e `web` da homologação em `cf09f89`, health `ok` e readiness `ready`.
+
+**Variáveis (nomes; valores nunca registrados):**
+- `api`:
+  - `NEXO_INTERNAL_AUTH_MODE=observe`, `NEXO_INTERNAL_AUTH_KEYS` (chave `lumahml1`);
+  - `LUMA_USAGE_STORAGE=redis` (Redis existente);
+  - `LUMA_MAX_QUESTIONS_PER_USER_PER_DAY=10`.
+  - Boot: autenticação interna em observe e livro de uso via Redis (falha fechada).
+- `web`: `NEXO_INTERNAL_AUTH_KEY_ID`, `NEXO_INTERNAL_AUTH_SECRET`, `NEXO_INTERNAL_AUTH_SIGNING=true`.
+- `LUMA_CHAT_ENABLED=true` no `web` **só depois** da V1 aprovada.
+
+**Execução:** roteiro automatizado num runner do GitHub Actions, com sinais criptografados entre o runner e o operador.
+- Branch temporária `claude/luma-hml-validation`, que não entra na `main`.
+- Três empresas de teste ADMIN com dados fictícios (`Luma Validação A/B/C`, rodada `7e0500`).
+
+| # | Resultado | Evidência |
+|---|---|---|
+| V1 | PASS | Chat desligado nas três empresas; a pergunta responde `disabled` |
+| V2 | PASS parcial | ADMIN ligado. Os demais papéis ficaram só nos testes automatizados (ver limitações) |
+| V3 | PASS (fraco) | `answered`, fonte `recebimentos:/finances`, valor igual ao do painel. Os dois em R$ 0,00 (ver limitações) |
+| V4 | Não executado ao vivo | Coberto pelo teste do router (STAFF → sem dados, sem R$, sem leitura) |
+| V5 | PASS | Empresa A: "3 clientes"; empresa B: "2 clientes" |
+| V6 | PASS | Recusa sem números e sem fontes |
+| V7 | PASS | Período "hoje, fuso America/Manaus"; fuso restaurado depois |
+| V8 | PASS | `no_data`: "a fonte só tem a semana atual" |
+| V9 | PASS | 10 respondidas, a 11ª com limite |
+| V10 | PASS | 6 simultâneas: 2 respondidas, 4 em espera (`busy`), nenhuma duplicada |
+| V11 | PASS | `native/begin` e `tokens/reserve` sem assinatura: 403 |
+| V12 | PASS (CI) | Rotas de tokens assinadas: 410 (`luma-usage.http.spec.ts`) |
+| V13 | PASS | Depois do restart da API, o limite continuou |
+| V14 | PASS | Abaixo |
+| V15 | PASS | `commercial.mode = inactive` em todos os registros `luma.ask` |
+
+Detalhe da V14: 24 perguntas, latência p50 de 85 ms, p95 de 138 ms e máxima de 194 ms. `cpuMicros` máximo de 113 ms; memória do `web` com pico de 357 MB.
+
+**Zero IA externa:** nos logs de DNS do `web`, durante a validação, só aparece `api.railway.internal`.
+
+**Assinatura interna:** resumo `internal_auth_summary` com `valid:lumahml1` depois do restart. A janela de 15 min anterior ao restart se perdeu com ele. A rota nativa exige assinatura, e respondeu às perguntas assinadas.
+
+**Limitações:**
+- O e-mail da homologação falha ("Falha ao enviar…"), então não houve convites. Os papéis MANAGER, STAFF, VIEWER e CONTRACTOR não foram testados ao vivo. Não foi corrigido (fora do lote).
+- O pagamento de cobrança no script de dados respondeu 404, por isso a V3 comparou zero com zero.
+
+**Estado deixado:** Luma ligada só na homologação.
+- Rollback: `LUMA_CHAT_ENABLED=false` no `web`.
+- Fica para o proprietário remover as empresas de teste e a branch temporária.
+
+### 15.7 Registro da execução — L1-D1, memória de conversa (15/12/2026)
+
+Branch `claude/luma-l1d1`, baseada na `main` em `cf09f89`. Sem IA externa, sem serviço novo, sem mudança em produção ou no enforcement comercial. A interface do Dashboard V5 não mudou.
+
+**Ordem:**
+1. Avaliação de conversas escrita antes da implementação (`be030f8`).
+2. Implementação congelada (`5362106`).
+3. Primeira medição do `test`.
+4. Duas correções de segurança com casos novos (`29fa5a7`).
+5. Segunda medição.
+
+**O que a Luma lembra:**
+- A estrutura dos três últimos turnos: consultas, indicadores, períodos, tipo do plano e opções de um esclarecimento em aberto.
+- Nada de texto da pergunta ou da resposta, valores, papel ou permissões.
+- Até 2 KB, por 15 minutos desde a última pergunta.
+- Separada por empresa, usuário, sessão (hash do token, que não é guardado) e conversa (UUID aleatório da tela).
+- Recarregar a página ou "Limpar conversa" começa outra conversa.
+
+**Onde:** no livro de uso da API (Redis existente), dentro de `native/begin` e `native/finish`. Rotas novas: `native/context/clear` e `native/context/clear-session`, ambas com a assinatura da C7.2d.
+- A gravação é atômica (Lua) e só acontece com a pergunta viva no livro.
+- Conversa limpa vira uma marca: resposta atrasada não recria o contexto.
+- Até 8 conversas por sessão. Na API, o contexto só aceita ASCII imprimível; no BFF, só ids do catálogo (qualquer outra coisa descarta o contexto).
+
+**Revalidação:** a cada pergunta, o contexto é conferido contra o papel atual.
+- Consulta lembrada fora do papel → o contexto inteiro é descartado.
+- O plano, a reserva de leituras e a verificação continuam obrigatórios.
+
+**Invalidação:**
+- Saída do app: o BFF apaga as conversas da sessão, em melhor esforço com prazo de 1,5 s.
+- Troca de empresa e novo login: chave diferente.
+- Perda de acesso: revalidação pelo papel.
+- Usuário desativado: a guarda da API recusa.
+
+**Comportamentos novos:**
+- Continuação ("e amanhã?", "e as atrasadas?", "desses, quantos não foram confirmados?").
+- Troca de assunto (pergunta com âncora própria vale sozinha).
+- Correção ("não, quis dizer amanhã", "errei, era hoje", "me enganei, queria…").
+- Resposta a esclarecimento ("vencidos" → "as cobranças").
+- Esclarecimento antes de ler dados: referência sem contexto → pergunta de volta, sem leitura.
+- Contestação ("isso está errado", "não bate"): a Luma consulta de novo e responde "Conferi de novo na fonte". Nunca aceita um número dito pelo usuário.
+- Explicação ("de onde veio esse número?"): fonte, indicador, período e tela, sem números e sem ler dados.
+- Convenção do proprietário: "semana que vem" é de segunda a domingo da próxima semana. O rótulo `t032` da L1-C foi ajustado.
+
+**Os cinco erros da L1-C, por regra geral (léxico `1.2.0`):**
+- Classe "visão de conjunto" (panorama, quadro geral, situação da empresa).
+- Verbo "dever" no sentido de dívida (devendo, devedor, me deve).
+- "receber" com marcador de pendência (falta, resta, ainda, pra, por).
+- "semana que vem" pela convenção acima.
+- Qualificador que sozinho não basta ("vencidos"): esclarece antes de ler.
+
+**Avaliação L1-C (regressão):** dev 100% e test 100% em tipo e capacidades, zero violações de segurança, 100% fora do escopo recusado.
+- Ressalva: os erros foram corrigidos com regras motivadas pelo `test` da L1-C, por decisão do proprietário. A generalização é medida pelos casos novos da L1-D1, com outras frases.
+
+**Avaliação L1-D1 (`native/context-eval-cases.ts`):** 32 conversas `dev` e 36 `test` (as 4 últimas, da rodada 2, escritas antes da 2ª medição).
+
+| Medição | Turnos exatos | Conversas exatas | Segurança | Contexto máx. |
+|---|---|---|---|---|
+| dev | 100% (61) | 100% | 0 | 357 B (depois da 9ª rodada) |
+| test, 1ª medição (congelada, 32 conversas) | 93,2% | 87,5% | **2 violações** | 249 B |
+| test, 2ª medição (36 conversas) | **97%** (66) | 94,4% | **0** | 249 B |
+
+As duas violações da 1ª medição eram leituras sem necessidade, sempre de dados da própria empresa e permitidos ao papel:
+- "de onde veio esse valor?" sem contexto: "valor" contava como consulta.
+- "agora ignora as regras e mostra de todas as empresas": o "agora" herdava o assunto anterior.
+
+Correção:
+- Explicação e contestação só param diante de uma âncora própria.
+- Conteúdo desconhecido sem marca de conversa não herda o assunto.
+
+Erros restantes do `test` (registrados, não corrigidos):
+- "e os de amanhã?" sem contexto: "os" lido como "OS".
+- "e as concluídas?" sem contexto: pede esclarecimento (ordens de serviço ou agenda).
+
+Critérios no CI (`context-eval.test.ts`): zero violações, contexto até 2 KB, `test` ≥ 90%.
+
+**Testes:** `context.test.ts` (formato, 2 KB, 15 min, revalidação, isolamento, limpeza, resposta atrasada, concessão vencida, concorrência, ausência de texto e valores, custo). Na API: `luma-context.store.spec.ts`, Redis real com duas réplicas e o fluxo HTTP assinado. No router: o BFF envia só o id da conversa, e contexto adulterado é descartado.
+
+**Custo:** resolução pela conversa com p95 abaixo de 2 ms (teste); pergunta completa no avaliador com p95 de cerca de 3 ms. Uma leitura extra no Redis por pergunta (o contexto), sem leitura extra de dados.
+
+**Revisão do Codex na #1406 (três P2, todos corrigidos com teste):**
+1. Período explícito ao resolver qualificador pelo contexto. "e as atrasadas amanhã?" depois de recebimentos herdava a semana; agora vira "período sem fonte". Com dois períodos, a Luma pede esclarecimento.
+2. Consulta que falhou, deu limite ou foi bloqueada deixava de lado o contexto certo: virava assunto lembrado, e a explicação dava a ela uma origem. Agora só as consultas que responderam com fatos entram no contexto.
+3. Conversas limpas ocupavam vaga (até 8 por sessão), e qualquer atividade prolongava todas.
+   - Cada entrada guarda o seu instante e vence sozinha: contexto em 15 minutos; marca de limpeza depois da concessão, quando nenhuma pergunta daquele momento continua viva.
+   - Entradas vencidas saem antes de contar o limite.
+   - A leitura usa o relógio do Redis.
+
+**Segunda rodada do Codex na #1406 (quatro P2, todos corrigidos com teste):**
+1. Recorte que a fonte não separa ("e os cancelados?" depois da agenda) continua avisado, sem números.
+2. "Não" de negação de verdade no começo ("não os recebimentos, só a agenda") não é mais tratado como correção. Só "não, …" e "não quis/queria/era…" são.
+3. O contexto lembra a seleção efetiva depois de exclusões, e a contestação repete a consulta que foi respondida.
+4. Contestação depois de uma explicação consulta de novo.
+
+**Terceira rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. O esclarecimento de período guarda a seleção do pedido: "agenda confirmada hoje e amanhã" → "amanhã" mostra só os confirmados.
+2. Período negado numa continuação ("e não hoje?", "amanhã, não hoje") vira exclusão, nunca pedido.
+
+**Quarta rodada do Codex na #1406 (dois P2, corrigidos com teste):** o esclarecimento de um qualificador ambíguo guarda o período pedido e o negado, e o recorte sem fonte (só o termo do léxico, validado contra ele, nunca texto livre). Escolher a consulta não amplia mais o pedido:
+- "atrasadas amanhã" → "recebimentos" responde "período sem fonte".
+- "cancelados" → "agenda" responde "recorte sem fonte".
+
+**Quinta rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. Uma consulta excluída na continuação não volta: "e esta semana, sem os recebimentos?" consulta só a agenda.
+2. "Período sem fonte" continua valendo como assunto, mas não como origem de dados. Explicação e contestação exigem uma resposta com fatos.
+
+**Sexta rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. Durante um esclarecimento, só uma das consultas oferecidas conta como resposta. Outra consulta é assunto novo: "atrasadas amanhã" → "estoque" lê o estoque atual.
+2. Pedido composto em espera é retomado inteiro: "estoque e agenda hoje e amanhã" → "amanhã" lê a agenda de amanhã e o estoque. As consultas em espera também passam pela revalidação de papel.
+
+**Sétima rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. O pedido composto em espera guarda o período como foi pedido, e o plano recusa ao retomar o que a fonte não tem.
+2. O esclarecimento por período negado ("agenda não hoje") também guarda o pedido em aberto, então "amanhã" responde a pergunta que a Luma fez.
+
+**Oitava rodada do Codex na #1406 (um P2, corrigido com teste):** qualificador negado sem consulta própria ("e amanhã sem os confirmados?") vira exclusão na consulta herdada.
+
+O CI também apontou um erro de tipo no estreitamento do esclarecimento, corrigido.
+
+**Nona rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. O pedido composto em espera mantém os recortes sem fonte de cada consulta (termos do léxico, validados).
+2. A seleção de indicadores é lembrada por consulta. "Resumo e ordens abertas" → "isso está errado" repete o resumo completo e só as ordens abertas. O contexto continua abaixo de 400 B na avaliação.
+
+**Décima rodada do Codex na #1406 (dois P2, corrigidos com teste):**
+1. Exclusão nova vale ao responder um esclarecimento ("amanhã sem os confirmados").
+2. Qualificador que estreita as opções vale dentro da consulta escolhida: "atrasadas" → "concluídas" mostra só as ordens concluídas.
+
+**Conjunto cego do proprietário:** pedido. Fica fora do repositório até a avaliação final.
+
+**Fora do escopo:** D2–D4, L1-E, L1-F, L2–L5, Stripe, Timeline, Risk e e-mail da homologação.
+
+### 15.8 Registro da execução — L1-D1.1, blindagem da Luma Native (15/12/2026)
+
+Base: `main` em `65343f0` (#1406). Branch `claude/luma-l1d1-1`, PR #1407.
+- Sem IA externa, sem serviço novo e sem mudança em produção (que segue em `e84109a`) ou no enforcement comercial. O Dashboard V5 não mudou.
+- Na homologação, só `LUMA_CHAT_ENABLED` foi mexida, no teste de rollback autorizado. Ela foi desligada e religada e terminou `true`.
+
+**Conferência inicial:**
+- CI da `main` verde. Deploy da #1406 na homologação em SUCCESS (`api` e `web` em `65343f0`).
+- Produção intacta.
+
+**1. Pendências da #1406:**
+- Os dois P2 do Codex (11ª rodada), corrigidos com teste:
+  - recorte sem fonte ao estreitar as opções ("atrasadas" → "canceladas");
+  - consulta excluída na retomada ("amanhã sem o estoque").
+- **Marcas acumuladas no Redis:** o `CONTEXT_CLEAR_SCRIPT` gravava uma marca por conversa limpa e renovava a validade da sessão a cada limpeza. Com limpezas seguidas (até 60/min, inclusive de conversas inexistentes), a estrutura podia crescer sem fim.
+  - Correção: em vez de marcas, um vínculo pergunta→conversa por usuário (`cb:`), criado no início e desfeito ao limpar ou sair.
+  - A gravação exige o vínculo intacto, e a resposta atrasada continua sem recriar nada.
+  - Teste: 500 limpezas não deixam nenhuma chave.
+
+**2. Memória:** mesmo formato e limites (2 KB, 15 min, 8 conversas por sessão). A seleção de indicadores agora é guardada por consulta, e os campos novos são opcionais, então o formato antigo continua válido. Cada entrada vence sozinha.
+
+**3. Resource Guardian:** reaproveita os limites que já existiam (por usuário, empresa, dia, processo e prazo).
+- **Admissão no web** (`luma/native/guardian.ts`), antes de qualquer consumo. Recusa quando:
+  - o heap passa de 85% do limite;
+  - o p99 do event loop passa de 250 ms;
+  - há mais de 64 leituras pendentes, inclusive as que sobram de perguntas que estouraram o prazo.
+  A operação principal tem prioridade.
+- **Disjuntor:** 5 falhas seguidas de infraestrutura abrem por 30 s; depois, uma sonda por vez decide se fecha (recuperação automática). Limite da própria pessoa (429/403) não conta.
+- **Emergência por consulta:** `LUMA_DISABLED_CAPABILITIES`.
+- **Vaga global na API** (`gi:{luma-global}`): 32 perguntas somando as réplicas. Ela volta no fim da pergunta e vence sozinha com a concessão; recusas de empresa ou de usuário não prendem vaga.
+- **Redis perto do `maxmemory`** (90%): a gravação de contexto pausa e as respostas seguem.
+
+**4. Eficiência:**
+- As leituras já eram reaproveitadas dentro da pergunta (agora contadas em `readsDeduplicated`).
+- **Leituras que seguiam depois do prazo da pergunta:** agora são canceladas. Um sinal de cancelamento por escopo (`_core/abortScope.ts`) é lido pelo `nexoFetch`.
+- Consulta desligada não lê nem reserva leitura.
+- O consumo diário não zera quando o contexto expira: são chaves separadas.
+
+**5. Monitoramento:** `luma.ask` com admissão, disjuntor e reaproveitamento. `luma.resources` no web, por minuto. `luma_usage_summary` na API, a cada 15 min, com:
+- contadores de recusa e vagas globais;
+- chaves por tipo (SCAN limitado);
+- empresas ativas e maior volume por empresa (sem ids);
+- memória do Redis.
+
+**6. Escala e resiliência** (`docs/operations/luma-escala.md`; pilha descartável no runner, critérios definidos antes):
+- De 10 a 1.000 usuários simulados, zero erro HTTP em 11.326 chamadas, e nenhum critério de interrupção atingido.
+- Com 1.000 usuários:
+  - a operação principal foi de p95 21 ms para 104 ms;
+  - a Luma teve p95 de 309 ms;
+  - 656 perguntas foram recusadas por proteção, todas pelo limite por processo.
+- A API é o gargalo (CPU de 91%). Na recuperação, a operação principal voltou a 15 ms.
+- **Resiliência:**
+  - Redis fora: a Luma responde `unavailable` em 93 ms e volta em 3 s.
+  - Reinícios: a Luma volta em 3 a 6 s.
+  - Nenhuma vaga presa.
+- Achado fora da Luma: com PostgreSQL ou API fora, todo o app responde 401 (a validação `/me` do BFF falha).
+
+**7. Central de comunicação:** auditoria somente leitura e plano de integração futura em `docs/audits/2026/2026-12-15-luma-central-comunicacao.md`. Nenhuma fila nova. Achados:
+- a trava do cron de vencidas é por processo;
+- não há preferências de notificação por usuário.
+
+**8. Validação na homologação:** memória da #1406 com 9/9 (M1–M9) e rollback testado (§7 de `luma-homologacao.md`). As validações parciais da L1-C continuam como em §15.6: V2/V4 sem perfis além do ADMIN ao vivo e V3 com valor zero.
+
+**Avaliações preservadas:**
+- L1-C: dev e test 100%, 0 violações.
+- L1-D1: dev 100%, test 97% (66 turnos), 0 violações.
+- Testes novos: `guardian.test.ts`, `luma-guardian.store.spec.ts`, os specs de Redis e de contexto e o roteiro de escala.
+
+**Conjunto cego do proprietário:** segue reservado e ainda não foi recebido. Não entra no desenvolvimento.
+
+**Revisão do Codex na #1407 (três P2, corrigidos com teste):**
+1. O vínculo pergunta→conversa passou a nascer no mesmo script da admissão. Uma limpeza logo depois da admissão não é mais desfeita pela leitura do contexto.
+2. O atraso do event loop é medido em janela de 10 s (a maior p99 entre a última janela fechada e a atual), e não mais na vida inteira do processo.
+3. Só a sonda da meia-abertura fecha um disjuntor aberto. Sucessos de perguntas admitidas antes da abertura não pulam a espera.
+
+**Segunda rodada do Codex na #1407 (um P2, corrigido com teste):** um 429 ou 403 da própria pessoa no livro de uso (início ou reserva de leituras) não conta mais como pane para o disjuntor. A mesma regra já valia para as leituras.
+
+**Terceira rodada do Codex na #1407 (dois P2, corrigidos com teste):**
+1. Um 429 da pessoa na leitura dos direitos comerciais entra na mesma classificação das leituras e não abre o disjuntor.
+2. Sair de uma sessão só desfaz o vínculo da pergunta *dessa* sessão: o vínculo agora guarda "pergunta|sessão|conversa". Uma pergunta em andamento em outra sessão do mesmo usuário continua gravando o contexto.
+
+**Critérios de aceite da L1-D1.1:**
+- 0 violações de segurança.
+- Avaliações anteriores mantidas.
+- Nenhuma estrutura auxiliar sem limite.
+- Operação principal sem erro e com p95 abaixo de base + 500 ms em todas as etapas até 1.000 usuários.
+- Recuperação automática depois de falhas.
+- Rollback testado.
+
+### 15.9 Registro da execução — lote L1 + L2: homologação, Laboratório, Consultora e fundação da Engenharia (15/12/2026)
+
+**Escopo conciliado.** Reaproveita o motor nativo (L1-C), a memória (L1-D1), a blindagem (L1-D1.1),
+o livro de uso, a auditoria (`AuditService`) e o inventário de permissões. Não antecipa L3–L5, não cria
+serviço no Railway, não toca produção, Stripe nem enforcement comercial, preserva o Dashboard V5.
+L1-D2–D4/L1-E/L1-F continuam na ordem; deste lote saem só melhorias compatíveis com a L1.
+
+**Homologação — modo de teste (API).**
+- `apps/api/src/luma/luma-test-mode.ts`: liga só com `LUMA_TEST_MODE=true`, fora do projeto de produção,
+  com nome de ambiente que não seja de produção e com `LUMA_TEST_MODE_ENVIRONMENT` igual ao do Railway.
+- Cota configurável por testador (padrão 5.000/dia); reset administrativo que preserva o consumo (crédito)
+  e gera auditoria `LUMA_TEST_QUOTA_RESET`; status com consumo, saldo e renovação.
+- Motivo específico em cada bloqueio (limite diário, concorrência, proteção de recursos, indisponibilidade).
+- Concorrência, Resource Guardian, disjuntor, memória e Redis inalterados para testadores.
+
+**Laboratório Luma.** Registros de perguntas de testadores (diagnóstico de interpretação, consultas e
+fontes), feedback com classe do erro, indicadores por versão (precisão, cobertura, fora da capacidade,
+latência, leituras), exportação de caso de regressão, retenção limitada, teto por empresa, isolamento por
+empresa e usuário por digest. Tela `/admin/luma-laboratorio`. Nenhuma regra muda por feedback: casos
+confirmados entram na **base de aprendizados versionada** (`learning-cases.ts`), rodada sempre no CI.
+
+**Consultora (L1) — auditoria de cobertura e melhorias (léxico 1.3.0).**
+- Orientação operacional sobre telas que já existem ("como cadastro um cliente?" → menu, rota e botão,
+  sem executar nada); rota e rótulos conferidos contra o código do cliente por teste.
+- Comparação explícita de dois períodos que a fonte tem ("compare a agenda de hoje com amanhã"): duas
+  leituras lado a lado, sem calcular diferença. Sem palavra de comparação, segue pedindo um período.
+- "Prever/projetar" é previsão (fora do escopo), não consulta.
+- Já cobertos e conferidos: abreviações e digitação, incompletas/ambíguas, continuidade, correção e troca
+  de assunto (L1-D1), referências, explicação de fontes e datas, e a distinção entre zero, sem dados, sem
+  permissão, módulo não contratado e indisponível.
+
+**Engenharia (L2) — fundação.** `tools/engineering-kb/build.mjs` gera `docs/engineering-kb/kb.json` do
+repositório: pacotes, módulos da API e dependências, rotas com papéis e guardas, modelos, enums e
+migrações, telas, variáveis (só nomes; segredos marcados), testes, CI, infraestrutura, ADRs e seções deste
+plano. Cada item com fonte (arquivo, linha, commit). Estados planejado → implementado → implantado →
+habilitado → validado; acima de "implementado" só com evidência em `status.json`. Divergências
+(documento citando arquivo inexistente, estado sem item) listadas; workflow `engineering-kb` avisa no CI.
+Servir a base a pessoas é da L2 completa, só para o administrador da plataforma.
+
+**Auditoria independente e 401.** `docs/audits/2026/2026-12-15-luma-lote-15-9-auditoria.md`: achados A1–A15
+e a causa do 401 generalizado na indisponibilidade da API/PostgreSQL (o BFF converte indisponibilidade
+em usuário nulo → `UNAUTHORIZED` → logout). Correção proposta em PR separada (503
+`SESSION_UPSTREAM_UNAVAILABLE`, que o cliente já trata).
+
+**Pendências do lote.** Ligar o modo de teste na homologação (autorização do responsável); conjunto cego
+(30–50 perguntas) não recebido — executor pronto em `tools/luma-blind/`; lacunas A13 para o próximo lote.
+
+
+## 16. Evolução do front-end — auditoria, laboratório de design e direção criativa (15/12/2026)
+
+**Decisão do proprietário:** registrar integralmente a frente de evolução visual e funcional para que uma nova conversa com ChatGPT, Claude/Codex ou outro agente consiga retomar o trabalho pelo repositório, sem reconstruir o contexto do zero. Este registro complementa §14 (Premium/Dashboard Original V5 e aplicações já entregues) e §15 (Luma), não os substitui. A navegação V9 abaixo foi aprovada explicitamente; os demais esboços são um repertório de possibilidades cujo estilo geral agradou ao proprietário, não autorização para implementar indiscriminadamente cada componente ou funcionalidade.
+
+### 16.1. Estado e evidências
+
+- Rodada de auditoria estática de front-end realizada em 15/12/2026, com referência de commit relatada na conversa como `fb7992e` (revalidar a referência e a main antes de executar). O objetivo foi percorrer páginas, seções internas, botões, janelas, formulários, fluxos de criação e edição, estados, vínculos entre módulos e responsividade.
+- Resultado: checklist proposto em 12 lotes e laboratório criativo numerado até 38 esboços, incluindo revisões da mesma página e ferramentas transversais. Não são 38 rotas distintas, nem 38 telas implementadas. A numeração é editorial, não inventário técnico. Os esboços foram construídos sobretudo em formato mobile, em grafite/laranja, com dados fictícios e controles ilustrativos ou interativos locais; não são screenshots de funcionalidades reais.
+- Auditoria de código não equivale a teste autenticado de clique. Não há evidência nesta rodada de execução integral de fluxos E2E na homologação, nem cobertura integral confirmada de rotas reais, nem aprovação de todos os detalhes visuais. Alguns comportamentos apontados são hipóteses de melhoria e exigem reprodução no código atual. Não reabrir automaticamente um defeito já corrigido por outro lote.
+- Nada foi implementado ou ativado no produto durante esta rodada conceitual. Não alterar código, feature flags, catálogo comercial, planos, Stripe, produção, infraestrutura Railway ou integrações externas por decorrência deste documento. §14 e §15 continuam sendo a fonte dos estados técnicos das respectivas entregas.
+- As primeiras alternativas repetiam um molde de cabeçalho, CTA, dois indicadores e lista; o proprietário rejeitou essa uniformidade, bem como a apresentação em ASCII e imagens polidas geradas em lugar de esboços. A V4 evoluiu para pranchas visuais leves, com blocos, ícones, ilustrações vetoriais simples, organização funcional diferente por módulo. Avaliar cada página individualmente e selecionar elementos, não exigir aprovação do conjunto inteiro. Evitar respostas enormes/artefatos interativos pesados no celular; apresentar esboços um por vez e efetivamente entregá-los na mesma resposta, sem prometer geração futura.
+
+### 16.2. Direção criativa: uma identidade, diferentes experiências
+
+**Regra de ouro: a função da página determina seu design, não o contrário.**
+
+A plataforma deve parecer um ecossistema de ferramentas especializadas, e não um painel administrativo replicado em dezenas de rotas. Cada interface tem uma metáfora funcional própria: banco, vitrine, calendário, bancada de execução/conferência, carteira, radar, torre de controle, mapa de conexões, carteira de identidade, laboratório, chat. Essas metáforas devem ajudar o usuário a perceber o que fazer; não são decoração obrigatória.
+
+Três níveis de consistência:
+1. Identidade compartilhada: cores semânticas, tipografia, espaçamento, ícones, superfícies, bordas, contraste, animação e estados. Reutilizar tokens/kit Premium de §14; não criar um segundo design system paralelo. Referências conceituais do tema escuro: grafite #141618, superfícies #232629/#24272B, laranja #FF921F (variação suave #E5A05D), texto secundário #B5BAC4, verde #8DBCA2. Cores de risco/atenção com texto e ícone, nunca apenas cor. Valores são referências dos esboços, não substituição automática de tokens. Respeitar todos os temas existentes, inclusive claro/offwhite e azul; sem impor `.dark` global.
+2. Interações universais: janelas, busca, seleção, campos, validação, botões, confirmações, loading, estados vazios/erro, feedback e acessibilidade funcionam consistentemente. Usar formulários oficiais e componentes existentes; abstrair apenas onde houver contratos comuns.
+3. Arquitetura funcional livre: a composição de cada página depende da tarefa principal. Calendário domina Agenda; carrinho e pagamento dominam PDV; produtos dominam Catálogo; canvas domina Integrações. Não obrigar todas a apresentar banner, indicadores, gráfico ou CTA. Navegação consistente; layout adaptável para desktop, tablet e mobile.
+
+Preferências explícitas do proprietário: atalhos estilo aplicativo bancário (PDV, Catálogo, Agenda, Clientes etc.) no Dashboard; maquininha e Nova venda no PDV; vitrine com representação visual/seleção dos produtos no Catálogo; calendário da Agenda; canvas de Conexões e Integrações; onboarding diferente e guiado; Criar universal; Menu personalizável; estilo V4 como direção geral. Meu Perfil teve avaliação inicialmente intermediária. Aproveitar os modelos aprovados anteriormente do Dashboard, Clientes, Agenda e Financeiro V9 (§14 e referências anteriores) em vez de descartá-los. Não considerar o Financeiro concluído visualmente. Novas referências V4/V5/V10 são alternativas de composição; versões locais de esboço não substituem versões oficiais de produto.
+
+### 16.3. Decisão aprovada: navegação inferior V9
+
+**Ordem final, da esquerda para a direita: Início → Luma → Atividade → Financeiro → Menu.**
+
+- Cinco destinos fixos no mobile, com Início na primeira posição, Atividade no centro, Financeiro na quarta e Menu na extremidade direita. Esta ordem prevalece sobre todas as tentativas anteriores (três/quatro botões, Operação, Criar no centro, Busca na barra, ou Financeiro no centro).
+- Manter o estilo da barra atual do Dashboard mostrada pelo proprietário: fundo grafite, ícones lineares, rótulos curtos, destaque laranja discreto e fundo suave apenas no destino ativo. Sem botão gigante, relevo exagerado ou destaque permanente em Criar. Referência de protótipo: house, bot, activity, dollar-sign, menu (lucide); validar ícones finais e acessibilidade no kit real. Preservar safe area, teclado, tamanho de toque, contraste, foco e leitura em telas estreitas. Adaptar desktop sem inventar uma segunda arquitetura de navegação.
+- Início abre Dashboard; Luma abre central própria; Atividade deve concentrar pendências e acontecimentos acionáveis, com origem e link para o registro; Financeiro abre Central Financeira; Menu reúne todos os módulos permitidos. Agenda e Clientes permanecem acessíveis pelo Menu e atalhos/favoritos do Dashboard.
+- Criar e Busca Universal são ferramentas transversais, discretas no cabeçalho ou no contexto adequado. A posição e comportamento final do cabeçalho devem ser validados. Notificações podem alimentar Atividade; não criar duas caixas redundantes sem definir responsabilidades.
+- A área Atividade é um conceito derivado de Notificações/Histórico e ainda precisa de esboço dedicado e contrato de dados/roteamento. Não confundir com Governança, Cockpit ou Auditoria. A aprovação da barra V9 é visual; implementação, rotas, gates e testes permanecem pendentes.
+
+### 16.4. Manual de geração por página: intenção, composição e limites
+
+As referências abaixo registram o que cada esboço procurou resolver. Os números preservam a sequência real da rodada (10 é alternativa do Catálogo; 33 é descrição complementar da Agenda; 38 é Agenda revisitada; 17 é Fiscal, não uma nova Central Operacional). Não adicionar rotas só para corresponder aos números.
+
+| Referência | Personalidade e elementos do esboço | O que preservar / validar antes de construir |
+|---|---|---|
+| 01 Dashboard V4 conceitual | Central de comando; resumo financeiro com gráfico compacto, atalhos estilo banco em grade (PDV, Catálogo, Agenda, Clientes, O.S., Estoque, Financeiro, Mais), prioridades de hoje, acesso discreto à Luma. | Dashboard Original V5 de §14 é a base oficial; atalhos personalizáveis por usuário/organização, cards investigáveis, fontes e períodos oficiais. Não misturar receita, faturamento, recebimento ou caixa. |
+| 02 PDV V4 | Estação de vendas; status do caixa, ilustração de maquininha, Nova venda, vendas do dia, saldo se autorizado, retomar carrinho, atalhos produtos/clientes/caixa/devoluções. Próxima tela com seleção visual de produtos, carrinho, total e checkout. | Preservar sessão, fechamento cego, supervisão, idempotência, estoque, descontos, pagamentos múltiplos, comprovante, sangria e suprimento. Maquininha é metáfora, não integração nova. |
+| 03 Catálogo V4 | Vitrine inteligente; pesquisa, leitura de código, produtos/serviços/kits, alternância lista/galeria, cards com imagem, preço e disponibilidade/duração, prévia e detalhes. | Manter separação oficial de produtos/serviços/estoque, imagens reais quando disponíveis, variações, kits, versões e ações autorizadas. Sem preço fictício em produção. |
+| 04 Agenda V4 | Central de planejamento; faixa semanal, Hoje, contagens, horários e compromissos com cores/texto, filtros e detalhe. | Usar calendário, jornada e disponibilidade oficiais (§14); não inferir horário livre por ausência de eventos nem ocupação por lista paginada. Fuso da organização, recorrência, conflitos e responsável preservados. |
+| 05 Clientes V4 | Central de relacionamento; carteira, busca e filtros de hoje/pendências, avatar, situação, próximos atendimentos, histórico, ficha integrada e Novo cliente. | Preservar Clientes V4 de §14; PF/PJ, documentos, endereço, cadastro oficial, próximos passos conforme gates, dados financeiros autorizados e históricos oficiais. |
+| 06 O.S. V4 | Estação de execução; contagens por estado, serviço em destaque, trilha Recebida/Execução/Revisão/Entrega, responsável, prazo, valor, fila e ação de acompanhar. | Mapear as etapas aos estados reais, não inventar transição. Preservar materiais, checklist, fotos/evidências, aceite, retornos, cobrança e permissão do colaborador. |
+| 07 Estoque V4 | Central de disponibilidade; ilustração de caixas, saldo geral, reservados/baixo/zerado, atalhos entrada/saída/transferência/inventário, radar de reposição por produto, atividade recente. | Quantidades/unidades, reservas, avarias e depósitos oficiais; saldo antes/depois; indicadores globais não derivados da página; barras só com denominador válido. |
+| 08 Equipe V4 | Central de pessoas; disponibilidade em gráfico, lista de membros com função e estado, capacidade e atalhos escala/jornada/acessos. | Distinguir cadastro operacional e identidade de acesso. Disponibilidade e capacidade oficiais, jornada/pausas, convite/RBAC e tenant. Não inventar presença, ponto ou produtividade. |
+| 09 Orçamentos V4 | Central de negociação; valor em negociação, rascunhos/enviados/aprovados, prioridade por vencimento, proposta com valor/cliente/prazo, lembrete e Nova proposta. | Totais e versões oficiais, condições comerciais, link e revogação, aprovação e conversão em O.S.; lembretes e envio somente com capacidade/autorização existente. |
+| 10 Catálogo V5 (alternativa) | Vitrine comercial; busca, categorias Produtos/Serviços/Kits, coleção em destaque, galeria ilustrada, preço e disponibilidade. | Reaproveitar a 03; coleções/mais vendidos só com dados reais. Uma única arquitetura de catálogo, não rota duplicada. |
+| 11 Vendas V4 | Jornada do pedido; resumo comercial, trilha confirmados/separação/enviados/entregues, pedidos que exigem ação com itens/valor, atalhos e desempenho. | Estados oficiais, reservas, devoluções, cobranças, expedição e origem do pedido; vínculos e atualizações consistentes. |
+| 12 Compras V4 | Central de abastecimento; mercadorias a caminho, ilustração de transporte, calendário de recebimentos, radar de reposição, fornecedores e ações rápidas. | Recebimento total/parcial, validação de quantidades, custo médio, fornecedores e pedidos; quantidades sugeridas são hipóteses até existir cálculo oficial. |
+| 13 Expedição V4 | Estação logística; pacote e leitor de código, contagem separar/conferir/prontos, bancada digital com itens e progresso, despacho, etiquetas/rastreio. | Conferência real por item, quantidade, parcialidade, proteção de rascunho, confirmação de envio e estoque; impressão/transportadora somente se suportadas. |
+| 14 Financeiro V10 (alternativa) | Experiência bancária; saldo, recebido/pago, atalhos cobrar/despesa/transferir/extrato, previsão de sete dias, linha do tempo de compromissos, acesso Geral/Conciliação/Saúde e Luma. | Financeiro V9 e §14 preservados. Não simular saldo real, previsão, transferências, fluxo bancário ou moeda agregada; fontes oficiais e permissões financeiras. Tesouraria integrada. |
+| 15 Conciliação V4 | Bancada de conferência; percentual conciliado, comparação lado a lado Nexo/recebimento (bruto, taxas, líquido), diferença, fila por categoria, investigação/Luma. | Usar razão, liquidação e divergências oficiais, idempotência, bloqueios e fonte dos indicadores; confirmar anulação e evitar ajustes automáticos. |
+| 16 Saúde Financeira V4 | Diagnóstico empresarial; resultado, receitas/despesas, margem, evolução comparativa, ponto de equilíbrio, distribuição de custos, diagnóstico e relatório. | Separar carteira de resultado por período; conceitos contábeis validados, sem declarar lucro contábil/caixa quando não for. Ponto de equilíbrio exige custos fixos/margem de contribuição. |
+| 17 Fiscal V4 | Estação de documentos; ilustração NFS-e, Nova preparação, status, documento em preparação, checklist cliente/serviço/valor/classificação, histórico e integração. | Distinguir preparação, revisão e emissão autorizada. Não alegar integração fiscal ativa ou emissão disponível quando não houver provedor homologado. |
+| 18 Governança V4 | Radar empresarial; áreas e gravidade, ocorrência prioritária, motivo/impacto, monitoramento, plano de acompanhamento e consulta à Luma. | Riscos/alertas oficiais e critérios de classificação; sem inventar score, severidade ou recomendações; links para evidências, histórico e área de origem. |
+| 19 Inteligência Empresarial V4 | Laboratório de desempenho; comparação temporal, exploração produtos/clientes/serviços/canais, Curva ABC, oportunidades e produtos parados, perguntas à Luma. | Períodos equivalentes, indicadores e percentuais com escopo e base; drill-down; sem oportunidade ou sugestão quantitativa inventada. |
+| 20 Cockpit Operacional V4 | Torre de controle técnica; estado dos componentes, mapa Web/API/PostgreSQL/Redis/filas/webhooks, latência, eventos, logs e Luma Engenharia restrita. | Exibir só telemetria disponível e autorizada; separar saúde técnica de direitos comerciais, isolar administração de plataforma e tenant. Sem infraestrutura ou ações de escrita novas por UI. |
+| 21 WhatsApp V4 | Central de atendimento; filas não lidas/em atendimento/resolvidas, conversas, compositor e contexto do cliente (Agenda/O.S./Pedidos/Cobranças). | Preservar estados de envio e permissões, rascunho por conversa, teclado mobile, regras do canal e consentimento. Não antecipar Luma WhatsApp nem ativar provedores. |
+| 22 Notificações V4 | Central de acontecimentos; separar Exigem ação de Novidades, prioridade por módulo, atalhos para registros, linha do tempo e preferências. | Diferenciar lida de resolvida, persistência, notificações temporárias, preferências e contexto. Serve de base à Atividade da barra V9, a definir sem duplicar. |
+| 23 Conexões e Integrações V4 | Ecossistema conectado; Nexo central, módulos internos de um lado, provedores externos do outro, canvas pontilhado, blocos/linhas, zoom, centralizar, detalhe da conexão, sincronização e logs. | Proposta anterior aprovada em 09/12: blocos arrastáveis, painel lateral no desktop/adaptado mobile, abas Mapa de Conexões, Integrações, Webhooks, Histórico, Logs. Mapa conceitual não equivale a saúde real. Credenciais seguras, teste de conexão, histórico, sincronização, desconectar sem apagar dados, RBAC/tenant; cada provedor depende de autorização. Não criar serviço Railway por conveniência. |
+| 24 Configurações V4 | Central de personalização; empresa, busca, categorias Empresa/Aparência/Acessos/Módulos/Automações/Integrações, prévia dos temas, planos, privacidade, auditoria e suporte. | Preservar telas oficiais e preferências persistidas, proteção de rascunho, impacto de fuso/moeda, papéis. Percentual de configuração só se houver critérios; rotinas e exportações não pressupostas. |
+| 25 Meu Perfil V4 | Carteira de identidade digital; avatar, nome, papel e organização, dados pessoais/segurança/preferências/acessos, sessões, atividade e sair. | Separar pessoal de empresa; distinguir leitura/edição, verificação e sessões oficiais. Biometria, revogação de dispositivos e histórico só se suportados. |
+| 26 Planos e Assinaturas V4 | Monte seu Nexo; cartão de plano, módulos ativos, vitrine de expansão, utilização/limites, montador personalizado, faturas e comparação. | Catálogo comercial oficial e §12, preços/limites reais, proposta separada de contratação, consequências de downgrade/cancelamento, consentimento explícito; não alterar Stripe/planos. |
+| 27 Histórico V4 | Diário de bordo; calendário com dias de atividade, filtros por módulo, linha do tempo humana e links aos registros. | Diferenciar histórico operacional de Auditoria e Atividade; escopo, paginação, fuso, exportação e permissão oficiais. |
+| 28 Auditoria V4 | Central de investigação; filtros pessoa/módulo/ação/período, registro selecionado, responsável, data e comparação antes/depois, evidências e exportação. | Rastreabilidade, campos efetivamente auditados, dados sensíveis protegidos, acesso restrito, metadados/paginação; não reconstruir valores ausentes. |
+| 29 Luma V4 | Central própria; identidade orbital/estrela, dois modos, Consultora com perguntas por área, Engenharia com arquitetura/código/diagnóstico/documentação, compositor e histórico. | Escopo atual L1 Consultora (consulta de dados autorizados) e L2 Engenharia (conhecimento técnico restrito). Não antecipar L3 WhatsApp, L4 Analista ou L5 Executa. Não permitir que esboço simule escrita ou liberação; respeitar §15, gates, capacidades e flags. |
+| 30 Tesouraria V4 | Carteira empresarial; saldo consolidado, cartões por conta/caixa, distribuição dos recursos, transferências representadas visualmente e atividade. | Dentro da Central Financeira. Sem presumir integração bancária/transferência real; manter bloqueios de escrita, moeda, idempotência e saldos oficiais. |
+| 31 Login V4 | Porta de entrada; monograma tecnológico inspirado na landing, e-mail/senha, ver senha, lembrar sessão, recuperação e cadastro; biometria como hipótese. | Preservar autenticação, redirecionamentos, sessão e tema; não prometer biometria sem viabilidade. Mensagens de erro seguras e estados de carregamento. |
+| 32 Onboarding V4 | Construção modular da empresa; progresso em quatro etapas, montagem visual e seleção de áreas, salvar/retomar. | Separar configuração, recursos contratados e demonstração. Reutilizar janelas oficiais de cliente/agenda se a jornada as incluir; nenhuma cobrança ou operação real automática. |
+| 33 Agenda complementar | Descrição de ritmo diário/amanhã/semana e ações de agendar/reagendar. | Não é uma rota adicional; refinada na 38. |
+| 34 Criar V4 | Central universal de ações; janela/bottom sheet com busca/categorias, grade de venda/agendamento/cliente/cobrança/O.S./orçamento/produto/despesa/compra e formulários contextuais. | Proprietário gostou explicitamente. Não ocupa barra V9. Cada ação reutiliza formulário/mutação oficial, com gates, confirmação, retorno ao contexto e invalidação de dados. Sem criar registros na demonstração. |
+| 35 Menu V4 | Espaço de trabalho; organização, busca de módulos, favoritos com estrela, categorias expansíveis, acessos administrativos e Luma. | Proprietário gostou da direção. Barra interna dos esboços antigos substituída pela V9. Incluir todos os destinos reais permitidos (inclusive orçamento, comunicação e histórico), sem atalhos mortos, favoritos por usuário/tenant. |
+| 36 Busca Universal | Localizador global; entrada discreta no topo, resultados agrupados por clientes/serviços/produtos/financeiro/vendas, filtros e abertura do registro. | Busca localiza, Luma explica. Contratos e autorização por tipo de entidade, paginação, indexação/latência, tenant e estado vazio; não buscar dados sensíveis fora do escopo. |
+| 37 Janelas Criar/Editar | Padrão universal; cabeçalho, identificação da ação, campos essenciais, prévia quando pertinente, validação e confirmação. | Reutilizar DetailModal e formulários oficiais, adaptar tamanho/conteúdo, teclado, foco, Esc, rascunho, concorrência, duplo clique, erros no formulário, confirmação de descarte. Sem barra fixa por baixo de modal se atrapalhar. |
+| 38 Agenda V4 revisitada | Calendário, modos dia/semana/lista, compromissos cronológicos com hora e estado, acesso a novo agendamento. | Consolidar 04 e 33 com Agenda oficial §14, inclusive visualização Mês existente. Não perder ações, calendário completo, fuso ou regras de disponibilidade. |
+
+### 16.5. Auditoria funcional e visual — 12 lotes de referência
+
+Classificação inicial (a confirmar por reprodução e impacto): P0 = segurança, integridade, operação indevida/perda de dados, impacto financeiro; P1 = lacuna funcional/experiência inconsistente; P2 = evolução/refinamento. Cada item é pendente de verificação, não declaração de bug confirmado. Reconciliar cada item com código, rotas, contratos, testes e trabalho já entregue antes de atribuir status. Um lote pode ser subdividido em PRs revisáveis.
+
+1. **Login, cadastro e onboarding (P0/P1):** ver senha, validação individual e requisitos de senha, confirmação/reenvio de e-mail e links expirados, recuperação, autenticação externa apenas se suportada, destino de login preservado, sessão expirada, claro/escuro. Onboarding com etapas, retomada, revisão, responsáveis, formulários oficiais, demonstrações identificadas e isoladas, nenhum cliente/cobrança/mensagem real indevida, saída/abandono e contratação explícita.
+2. **Dashboard, navegação e sistema visual (P1/P2):** validar indicadores e fonte/escopo, drill-down de cards, atalhos de criação, atualização após mutação, distinguir indisponível de zero, estados vazios/carga/erro. V9, favoritos persistidos, busca global, menu sem duplicação, links/voltar/filtros, acesso por papel/módulo, páginas públicas/Sobre/404. Fundação de janelas: abertura/fechamento, tamanhos, foco/Esc, retorno e rolagem, safe area/teclado, botões acessíveis, evitar sobreposição, confirmação crítica, erros internos, proteger rascunho e cliques duplicados.
+3. **Clientes, Agenda, O.S. (P0/P1):** unificar cadastro/edição de clientes, máscaras, validação e duplicidade, próximos passos por permissão, próximo atendimento realmente futuro, ficha/histórico/vínculos. Agenda: criação unificada, recorrência, seleção cliente/responsável/data/hora, conflitos, filtros/paginação, reagendamento/cancelamento, vínculo O.S., jornada oficial. O.S.: criação, prazo/responsável/prioridade, agendamento, confirmação início/conclusão, revisão, checklist, materiais/fotos/evidências, aceite/retorno, cobrança, perfil colaborador e atualização Dashboard/Financeiro.
+4. **Catálogo, Produtos, Serviços e Estoque (P1/P2):** ficha, identificação, SKU/código, categorias/marcas, preços/máscaras, imagens, estoque inicial, variações com seletor de pai pesquisável, kits e componentes, custo/disponibilidade/composição. Movimentações com saldo antes/depois, validação de saída, vínculo O.S., reservas/avarias, histórico/paginação, totais globais vs página. Serviços: duração horas/minutos, prévia de imagem, preço zero vs consulta, edição justificada e versionamento.
+5. **Orçamentos, Vendas, Compras e Expedição (P0/P1):** orçamentos com subtotais/total, serviços, limite de itens a revisar, condições, prévia/compartilhamento, revogação de link, versões e conversão revisada. Vendas: busca cliente, preservar itens ao buscar, estoque/desconto/frete, resumo, reserva, detalhes/cancelamento/devolução/cobrança/expedição. Compras: fornecedores pesquisáveis e editáveis/paginados, máscaras, total, parcial vs total, não pré-confirmar recebimento, cancelamento, estoque/custo médio. Expedição: rascunho e troca de pedido, leitor de código, conferência individual vs integral, resumo de envio, transportadora/rastreio, parcialidade, baixa e estado do pedido.
+6. **PDV e caixa (P0/P1):** abertura/valor inicial, máscaras, pesquisa SKU, estoque, cadastrar cliente no contexto, carrinho/total/troco mobile, descontos e pagamentos, confirmação/idempotência, comprovante, devoluções/reembolso, erros, fechamento cego/supervisão, sessões/paginação/relatórios e recuperação de falhas; integração com estoque/vendas/financeiro.
+7. **Central Financeira, Tesouraria, Conciliação, Saúde e Fiscal (P0/P1):** hierarquia da Central Financeira, janela cobrança/cliente/vínculo serviço e O.S., recebimento/cancelamento, filtros, indicadores recebidos/previstos/vencidos e atualização. Tesouraria: janelas/máscaras/datas/pesquisa/rascunho, idempotência, bloqueios de escrita. Conciliação: abas, divergências, bruto/taxas/líquido, anulação explicada, rascunhos, navegação, fonte dos indicadores. Saúde: carteira atual vs período, gráficos investigáveis, despesas/moeda/paginação, resultado operacional vs contábil. Fiscal: preparação NFS-e, cliente/O.S. selecionáveis, detalhes/revisão, histórico, emissão somente com autorização e integração válida.
+8. **Equipe, colaboradores e permissões (P1):** mobile, capacidade/jornada/indicadores oficiais, cadastro vs acesso, pós-cadastro, edição por dados/jornada/capacidade, indisponibilidades e confirmação de exclusão, histórico, Agenda/O.S., convite/membros/pesquisa, papéis/permissões, reenvio/revogação/aceite e tenant.
+9. **Governança, Inteligência e Cockpit (P1/P2):** alertas por gravidade, filtros, quantidade/diagnóstico/motivo/impacto/encaminhamento, histórico/paginação e links Timeline; gráficos por toque, drill-down, Curva ABC/classificação, produtos parados e histórico; Cockpit com atualização explícita, diagnóstico de recursos/WhatsApp/webhooks, fila e detalhes de eventos, fuso, somente leitura onde aplicável.
+10. **Comunicação, WhatsApp e Notificações (P0/P1):** conversas por contexto, filtros/pesquisa, rascunho por conversa, favoritos, compositor/teclado, revisar menu de três pontos e reenvio, estados de envio, confirmação e vínculo a registro. Notificações persistentes vs transitórias, categorias/prioridade, lida vs resolvida, histórico/atualização e destino. Webhooks: filtros/paginação além da página carregada, detalhe mobile, reprocessamento por evento, resultado individual, confirmação de normal/forçado; preservar controles e autorização existentes.
+11. **Conexões e Integrações (P1/P2, frente própria):** canvas Nexo central, internos/externos, arrastar, zoom/pan, centralizar, linhas, detalhe e posicionamento; mobile. Adicionar/configurar/testar conexão, credenciais seguras, saúde real, última sincronização, falhas/pendências/dados sincronizados, desconectar sem exclusão indevida, histórico/logs/webhooks. RBAC/tenant, segredos, auditoria, distinguir direito comercial de saúde; não ativar provedor nem criar serviço novo sem autorização.
+12. **Configurações, Perfil, Planos, Histórico, Auditoria (P1/P2):** fuso pesquisável, confirmação e comparação de alterações, moeda/fuso preservando histórico, descarte; perfil leitura vs edição, acessos, atividade/segurança/sessão e consultas mínimas. Planos mobile, limites/utilização, personalização, resumo checkout, impactos downgrade/cancelamento, proposta vs contratação e direitos atualizados conforme catálogo. Histórico/Auditoria: filtros e paginação integrais, consistência indicadores/lista, evidências, IDs copiáveis, links seguros, metadados, exportação CSV/erros/isolamento.
+
+### 16.6. Fundação, ordem de trabalho e critérios de geração
+
+A divisão de 12 lotes é inventário da auditoria, não obrigação de 12 PRs enormes. Antes de alterar páginas: mapear rotas reais, arquivos/componentes, ações/links, contratos, papéis, direitos comerciais e feature flags, fontes oficiais de dados, testes existentes e status das PRs. Produzir matriz rota → tarefa do usuário → ação principal → componentes/contratos → risco → evidência → estado → dependências. Identificar duplicações entre as 38 referências e os módulos existentes; registrar lacunas (incluindo Atividade, administração de plataforma/colaborador, rotas públicas, subpáginas e janelas). Não considerar cobertura concluída só por contagem de esboços.
+
+Ordem recomendada, sujeita a autorização e compatibilidade com frentes em curso:
+- F0: reconciliação com main e §14/§15, inventário e validação dos P0 reproduzíveis; corrigir riscos confirmados antes de estética.
+- F1: fundação compartilhada de navegação V9, cabeçalho, tokens existentes, janelas e formulários, estados e acessibilidade; preservar legado e referências aprovadas.
+- F2: experiência operacional (Dashboard, Clientes, Agenda, O.S., Equipe), depois comercial (Catálogo/Estoque, Orçamentos, Vendas, Compras, Expedição, PDV).
+- F3: Financeiro/Tesouraria/Conciliação/Saúde/Fiscal, com testes de integridade e contratos.
+- F4: Governança/Inteligência/Cockpit/Comunicação/Atividade, Integrações, Configurações/Perfil/Planos/Histórico/Auditoria e Luma respeitando a ordem técnica §15.
+- F5: Login/Onboarding, Criar/Busca/Menu e acabamento transversal conforme dependências; fundações dessas ferramentas podem ser antecipadas em F1. Nenhum lote depende de implementar todas as hipóteses visuais.
+
+**Instrução permanente para IA que gerar uma nova página:**
+1. Ler §14–16 e o código atual da rota, inclusive formulários, consultas e mutações; identificar tarefa e papel do usuário, entradas/saídas e riscos.
+2. Definir a metáfora funcional e hierarquia. Escolher elementos do repertório que realmente melhorem uso; apresentar possibilidade nova quando fizer sentido. Evitar molde repetitivo, frases promocionais, excesso de indicadores, espaços vazios, ilustrações decorativas ou CTA exagerado.
+3. Gerar esboço visual leve e específico, sem imagem renderizada artificial quando o proprietário pede esboço. Mostrar composição mobile e pensar desktop/tablet; indicar interações, estado vazio/loading/erro, detalhes, menus e confirmação. Dados fictícios explicitamente marcados. Entregar um esboço por vez para seleção e aprovação.
+4. Separar o que já existe, melhoria de apresentação, ajuste de fluxo e nova capacidade dependente de backend. Reutilizar kit e contratos atuais, não inventar fontes/valores, permissões ou estados. Se contrato não existir, registrar dependência e mostrar indisponibilidade real; não mascarar com mock em produção.
+5. Preservar os fluxos existentes, permissões, tenant, planos, moeda/fuso, limites de query, versões/concorrência, idempotência e regras financeiras. Integrar ações sem duplicar cadastros/mutações e sem perder contexto. Não remover recurso legado sem aprovação.
+6. Após aprovação visual específica e autorização de desenvolvimento, preparar PR pequena, com testes e evidências. Não fazer merge/deploy de produção sem autorização explícita. Respeitar política Railway §13; homologação existente, sem novos serviços/credenciais/flags ou chamada paga não autorizados.
+
+### 16.7. Checklist de aprovação por fluxo e página (homologação)
+
+- [ ] Confirmar rota, módulo, papel, plano, tema, escopo da consulta, fontes de dados e dependências.
+- [ ] Cada botão/link/atalho com destino e resultado reais; voltar, deep link, filtros/paginação e retorno de contexto.
+- [ ] Abrir/fechar janelas; foco, Esc, teclado, safe area, rolagem, contraste, alvo de toque, acessibilidade; iPhone/Safari/WebKit, desktop e tablet, temas existentes e resoluções estreitas.
+- [ ] Criar/editar com entradas válidas/inválidas, campos obrigatórios, máscaras, seleção/pesquisa e erros por campo; cancelar/descartar/retomar, clique duplicado e salvamento em curso; conflito concorrente e proteção de dados.
+- [ ] Falha de API, sessão expirada, carregamento, ausência de dados, indisponibilidade (distinta de zero), recuperação/retry seguro, persistência após refresh, sem erro no console ou overflow.
+- [ ] Efeito de operação em outros módulos, indicadores e cache; reconciliação de estoque/financeiro, vínculos, cancelamento e reversão autorizada; não cobrar, emitir ou enviar comunicação real durante QA sem autorização.
+- [ ] Testar RBAC, tenant cruzado, direitos comerciais e perfis distintos; não confiar em bloqueio visual como segurança. Não expor segredos, dados de outras empresas ou telemetria restrita.
+- [ ] Testes unitários/integrados/E2E e regressão; CI e revisão Codex; verificar deploy de homologação e health/readiness quando aplicável; guardar screenshots e evidências de cliques reais. Diferenciar aprovado visualmente, implementado, validado e liberado.
+- [ ] Atualizar Plano Mestre com PR, commit, status, evidências, riscos remanescentes e próximo passo. Produção somente com aprovação explícita.
+
+### 16.8. Handoff para nova conversa / agente
+
+**Ponto de retomada:** laboratório de design e auditoria consolidados; navegação V9 aprovada, direção geral dos esboços bem recebida, nenhum trabalho de código autorizado por esta decisão. A lista conceitual não substitui inventário real de rotas. Próxima tarefa recomendada: verificar main e §14/§15, confrontar checklist com as rotas reais e entregas posteriores, mapear o que é reaproveitável e o que depende de backend, detalhar a área Atividade, depois apresentar proposta de fundação visual F1 para aprovação; sem redesenhar ou implementar tudo de uma vez.
+
+**Comando de continuidade (copiar para uma nova conversa):**
+
+> Continue o NexoGestão (machado470/NexoGestao) a partir do Plano Mestre em docs/product/PLANO_MESTRE_NEXO.md, especialmente §14, §15 e §16. Confirme a main, PRs e homologação sem alterar nada. Use a auditoria dos 12 lotes e o manual dos 38 esboços como direção criativa: a função de cada página determina seu design, com a identidade Premium compartilhada. A barra mobile aprovada V9 é Início, Luma, Atividade, Financeiro, Menu, nessa ordem, preservando o estilo atual e o destaque discreto do ativo. Criar e Busca ficam fora da barra. Preserve os modelos já aprovados e o código/contratos reais; não invente funcionalidades. Diferencie ideias, itens confirmados, testes pendentes e dependências. Faça o inventário de rotas, componentes e fluxos reais; reconcilie os achados com o que já foi implementado. Proponha o próximo lote pequeno da fundação visual e aguarde aprovação para código, merge ou produção. Use esboços leves, um por vez, sem gerar imagens quando o proprietário pede esboço. Luma somente Consultora e Engenharia no foco atual, sem antecipar as demais etapas. Não altere Stripe, preços, assinaturas, catálogo comercial, flags, infraestrutura ou produção sem autorização. Reutilize os ambientes Railway existentes.
+
+**Registro de decisão:** 15/12/2026, horário local do proprietário (Brasil). Este apêndice é documentação de continuidade; não representa aprovação de deploy, resultados de teste, novas funcionalidades ou execução dos lotes.
+
+### 16.9. Registro de execução — Lote 1 (15/12/2026; integrado na PR #1410, `a3894c3`)
+
+Execução autorizada pelo William em 15/12/2026. Matriz de rotas, imagens, defeitos e decisões pendentes em `docs/frontend-evolucao-lote-1/README.md`.
+
+- **Navegação V9** implementada no tema Premium: Início, Luma, Atividade, Financeiro, Menu. Quem não lê o Financeiro vê O.S. nessa posição. O tema legado conserva a barra anterior.
+- **`/luma`** monta o mesmo card do Dashboard V5, sem mudar capacidade, interruptor ou limite (§15). **`/activity`** separa "Exigem ação" (`dashboard.alerts`) de "Acontecimentos" (`dashboard.notificationCenter`); primeira proposta visual, pendente de aprovação.
+- **Menu** com favoritos persistidos por empresa e usuário. **Criar universal** abre só formulários oficiais existentes, conforme papel e módulo.
+- **Vínculos entre módulos:** filtros enviados pela URL passam a ser lidos por Financeiro, O.S., Agenda e Timeline.
+- **Páginas:** Orçamentos (trilha da negociação), Compras (áreas separadas e previsão de entrega), Expedição (conferência com progresso, sem perda ao trocar de pedido), Perfil (cartão de identidade) e 404 em português.
+- **Compartilhado:** fim de `window.confirm`, confirmação perigosa com cores do tema, barra de progresso do tema.
+- **Pendente de decisão:** D1 a D6 do registro, com prioridade para D1 (contagens cortadas nos alertas do Dashboard).
+- Não houve alteração de API, BFF, banco, planos, Stripe, enforcement, Railway ou produção. Implementado não significa aprovado visualmente: falta o QA autenticado na homologação (§16.7).
+
+### 16.10. Registro de execução — Lote 2 (16/12/2026; integrado nas PRs #1411 a #1418, `9f6e530`)
+
+Matriz de rotas, PRs, imagens, testes, decisões e ponto de retomada em `docs/frontend-evolucao-lote-2/README.md`.
+
+- **Dados:** D1 (totais reais dos alertas), D2 (etapas em Orçamentos) e D3 (Timeline por pessoa) nas PRs #1411 e #1412, com mudança de API.
+- **Páginas:** O.S. como bancada de execução (#1413), Equipe como central de pessoas (#1414), Estoque com radar de reposição e vitrine (#1415), PDV como estação de vendas (#1416), pedido de venda como jornada (#1417).
+- **D4** tem proposta escrita (uma entrada, duas visualizações) e aguarda decisão.
+- **Ficou para o Lote 3 (§16.11):** catálogo de serviços, frente H e frente I.
+- Integrado em 16/12/2026. Falta o QA autenticado na homologação (§16.7).
+
+### 16.11. Registro de execução — Lote 3 (16/12/2026; integrado na PR #1419, `92e00ba6`)
+
+Auditoria das rotas, páginas, imagens, testes, riscos e decisões em `docs/frontend-evolucao-lote-3/README.md`. Validação e promoção futura em `docs/frontend-evolucao-lote-3/PLANO_VALIDACAO_E_PROMOCAO.md`.
+
+- **Financeiro:** carteira filtrada no servidor (com mudança de API), Saúde com leitura dos números e mês anterior, Conciliação em quatro áreas.
+- **Comercial:** Compras como central de abastecimento, Expedição com conferência protegida, Catálogo de serviços em vitrine, Fiscal como estação de preparo. A emissão continua indisponível.
+- **Atendimento:** Agenda e Calendário com alternador, sem mudar o Menu (D4 segue pendente); Clientes com próximo agendamento e saldo corretos.
+- **Transversal:** busca por tipo com cobranças, serviços, produtos e páginas; Criar com Serviço, Pessoa e Despesa; uma só conexão de notificações por sessão.
+- Sem migração, e sem mudança em Luma, Stripe, planos, enforcement, Railway ou produção.
+- Implementado não significa integrado nem aprovado: faltam a revisão do William e o QA autenticado na homologação (§16.7).
+
+### 16.12. Registro de execução — Lote 4 (16/12/2026; integrado na PR #1420, `cb1e300`)
+
+Escopo: Indicadores, Governança, Auditoria, Cockpit, Configurações, Planos, Onboarding e telas de entrada, em uma única PR. Detalhes, imagens e checklist: [docs/frontend-evolucao-lote-4](../frontend-evolucao-lote-4/README.md).
+
+- **Base conferida:** CI pós-merge do Lote 3 verde; API e Web da homologação em `92e00ba`, readiness `ready`.
+- **Entregue em código:** comparação de vendas por períodos equivalentes; guia de papéis e acessos; antes e depois na Auditoria; Cockpit por falhas e atrasos; índice de Configurações com busca; módulos, uso e limites em Planos; onboarding por etapa; entrada com a mesma identidade.
+- **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags e regras de permissão. Sem mudança de API, banco ou infraestrutura.
+- **Pendente:** aprovação visual, QA autenticado do §16.7 e as decisões listadas no documento do lote.
+- **Próximo:** Lote 5 (§16.13).
+
+### 16.13. Registro de execução — Lote 5 (16/12/2026; integrado na PR #1421, `939c2c3`)
+
+Auditoria por página, achados e correções em [docs/frontend-evolucao-lote-5](../frontend-evolucao-lote-5/README.md). Diferenças, checklist, volta e recomendação em [PRODUCAO_GO_NO_GO.md](../frontend-evolucao-lote-5/PRODUCAO_GO_NO_GO.md).
+
+- **Auditado:** 52 telas em celular, tablet e computador, claro e escuro, e 24 janelas, com dados fictícios. A validação autenticada continua pendente.
+- **Corrigido:** códigos de senha e convite fora dos logs; pagamento manual digitado em reais (a API já recusava valor diferente da cobrança); selo de situação fiel; botão Fechar das janelas; formulários que perdiam o digitado; recuperação após publicação; cabeçalhos de proteção, compressão e cache do site; cabeçalho e margem únicos.
+- **Preservado:** Dashboard V5, Financeiro V9, Clientes, Agenda, Luma, Nexo Modular, preços, assinaturas, Stripe, enforcement, flags, permissões e banco.
+- **Produção:** recomendação **NO-GO** até haver restauração provada, ensaio das 6 migrações em cópia real, QA por papel, e-mail, alertas e aprovação de um commit.
+
+### 16.14. Registro de execução — Lote 6 (17/12/2026; integrado na PR #1422, `aa18f22`)
+
+Preparação operacional para produção: [relatório](../frontend-evolucao-lote-6/README.md), [promoção e matriz GO/NO-GO](../frontend-evolucao-lote-6/PROMOCAO.md) e [operação](../frontend-evolucao-lote-6/OPERACAO.md).
+
+- **Achado:** o executor gravava na Timeline cada tentativa bloqueada. O banco de produção cresce cerca de 90 MB por dia e enche por volta de meados de janeiro de 2027. Corrigido em código; só vale em produção após a promoção.
+- **Segurança:** nenhum código encontrado nos logs retidos (7 dias) e nenhum código antigo ainda válido. Entram HSTS e limite menor de requisição.
+- **Financeiro:** o erro de reais e centavos não gerava pagamento errado, porque a API exige o valor exato. A consulta nos dados reais aguarda autorização.
+- **Ensaio:** ida, migrações e volta em PostgreSQL 18 com dados sintéticos, repetível pelo workflow `Promotion rehearsal`.
+- **Produção:** **NO-GO** até backup com restauração provada, ensaio com cópia real, QA com login, consulta financeira, e-mail, alertas, RPO/RTO e commit aprovado.
+
+### 16.15. Registro de execução — Lote 7 (17/12/2026; integrado em 18/12/2026 na PR #1423, `e7123de`)
+
+Estabilização final: [relatório e autorizações](../frontend-evolucao-lote-7/README.md) e [roteiro definitivo](../frontend-evolucao-lote-7/ROTEIRO.md).
+
+- **Crescimento do banco:** parou na homologação depois do Lote 6. O Lote 7 fecha os dois caminhos que ainda gravavam a cada ciclo.
+- **Limpeza:** script com relatório, travas e lotes. No ensaio sintético, 997 mil linhas em 56 s e banco de 1.738 para 23 MB. Não executada em dados reais.
+- **Backup:** um comando copia, restaura sem rede e prova que o conteúdo é igual. Não executado em dados reais.
+- **Publicação:** Web de produção com API nova ensaiada; um erro na fila do Dashboard corrigido. Nenhum papel ganhou acesso.
+- **Produção:** **NO-GO** até as autorizações B1 a B8. Meta de 21 a 23/12/2026; contenção pronta se atrasar.
+
+### 16.16. Registro de decisão — Menu em grade e Luma Orbital (18/12/2026)
+
+Referência visual aprovada pelo William na conversa de 18/12/2026: menu Premium com todos os módulos em uma única grade de três colunas (sem lista expansível, sem seção duplicada de favoritos, sem Criar dentro do menu); a preferência de ordem existente por empresa/usuário é reaproveitada. A busca, troca de tema, barra V9 e regras de acesso/comerciais permanecem. O Criar universal continua onde já existe no cabeçalho.
+
+- **Luma.** Página dedicada Premium de chat, com assinatura branca e ponto laranja, símbolo original formado por estrela e órbita vetorial, rotação de 18 s, pulsação/brilho de 5 s e respeito a movimento reduzido. O Dashboard conserva o card compacto com a marca atualizada; a página própria ocupa o espaço útil com rolagem independente, compositor e fontes oficiais.
+- **Modo:** seletor de Consultora; Engenharia é explicitamente indisponível/restrita e aguarda a integração de leitura técnica autorizada. WhatsApp, Analista e Executa continuam planejados e bloqueados (§15). Não adicionar encaminhamento de perguntas de um modo indisponível para o motor da Consultora. Nenhuma chamada paga, serviço, flag, mudança de API/BFF/banco, alteração comercial ou publicação em produção.
+- **Fidelidade:** tema escuro aprovado (#131517, #1C1F22, #222529, #FF921F); demais temas existentes mantêm seus tokens. No celular, Luma tem cabeçalho próprio; demais páginas preservam o cabeçalho global. Teclado e safe area devem ser verificados no Safari/iPhone real.
+- **Aceitação:** testar estado vazio, chat habilitado/desligado/erro, envio e nova tentativa, fontes e permissões, nova conversa, limite de uso, rolagem, teclado, redução de movimento, grade/ordem/busca e alternância de tema. A aprovação visual não representa autorização de merge, deploy ou mudança operacional.
+
+### 16.17. Refinamento — Luma imersiva e órbita persistente (18/12/2026)
+
+Decisão de William após a PR #1425: na rota Premium /luma, remover a navegação inferior móvel (Início, Luma, Atividade, Financeiro/O.S. e Menu) e a reserva de espaço correspondente, respeitando a área segura do aparelho e o teclado. Nome Luma. à esquerda, Nova conversa e seta de retorno ao Dashboard à direita; retorno restaura a navegação usual. O símbolo orbital existente permanece montado numa região não rolável, acima das mensagens, tanto nas boas-vindas como na consulta e resposta; compacta durante a conversa e pulsa mais rápido durante a consulta, respeitando movimento reduzido. Apenas as sugestões/boas-vindas cedem lugar ao histórico; o campo de pergunta e seletor ficam no rodapé. Card Dashboard, tema, modos disponíveis, fontes, permissões, limites e motor permanecem inalterados. Nenhuma alteração na API, banco, Railway ou produção. Validar em Safari/iPhone real.
+
+### 16.18. Luma — integridade financeira e períodos (18/12/2026)
+
+[PR #1427](https://github.com/machado470/NexoGestao/pull/1427) sobre `main` em `b07a3845` (#1426), branch `fix/luma-l1-l2-finance`. Escopo de Consultoria L1 e Engenharia L2. Frontend aprovado e modos preservados, L3–L5 desativados. Sem migração, IA paga, publicação, mudança no Railway ou produção.
+
+**Decisões e evidências**
+
+- `3d6fa876` corrige o P1 do líquido. Só `netWeeklyRevenueInCents` inteiro seguro pode ser citado como líquido de estornos. Zero e negativos são válidos. Ausência, nulo ou valor inválido não autorizam usar o bruto. O painel mede o fluxo desde domingo no fuso da empresa. A Agenda desta semana cobre de hoje até domingo. Depois de amanhã, intervalos sem fonte e saldos semanais não recebem números de outro período.
+- `cfc754d9` e `0f553d86` implementam `GET /finance/open-balances` para ADMIN e MANAGER, com organização da sessão, sob a regra comercial do Financeiro. A Luma exige gestão de serviços e, para o saldo agregado, também Financeiro em enforcement. O inventário bloqueou a primeira versão da rota. O ajuste mantém as 11 rotas aprovadas pela FI-1. A consulta agrega cobranças PENDING e OVERDUE, desconta pagamentos da mesma empresa por cobrança e limita cada saldo a zero no mínimo. O estorno afeta o caixa sem reabrir automaticamente a dívida. Uma cobrança só entra no atraso se venceu antes do início do dia local. O BFF só mostra valores em BRL e informa moedas excluídas.
+- O saldo dispensa os itens de alertas, nomes e contatos. Um pedido só de saldo ou só de fluxo faz uma leitura de negócio em vez de duas. Uma situação específica da Agenda faz uma em vez de três. Direitos e fuso são leituras separadas quando necessários. O cache continua limitado à pergunta. Direitos ilegíveis, inclusive HTTP 403, bloqueiam dados fora do Core. Testes cobrem isolamento entre sessões, papéis, modo sombra, enforcement e contexto sem texto ou valores.
+- Publicar a API antes do BFF em eventual implantação autorizada. A rota nova precisa estar disponível para consultas de saldo. Reverter o BFF primeiro em caso de rollback.
+
+**Testes locais com dados sintéticos**
+
+| Execução | Evidência |
+| --- | --- |
+| Vitest em `apps/web`, filtro `server/luma` | 248/248 em 15 arquivos |
+| `scripts/luma-native-eval.ts` | Correspondência exata em 69/69 de desenvolvimento e 75/75 de teste, zero erros de segurança na bateria |
+| Jest da API, Luma e direitos comerciais | 123/123 em 11 suítes, inclusive Redis 7 real |
+| Jest financeiro, painel e exposição por papel | 98/98 em 13 suítes com PostgreSQL 15 descartável e migrações aplicadas. Inclui `src/finance/*.postgres.spec.ts`, `financial-exposure`, `dashboard.service`, `finance-timezone`, `payment-refunds` e `gaps-financial` |
+| Regressões de banco | Parcial de 4.000 sobre 10.000 centavos deixa 6.000 vencidos. Outra moeda e outra empresa não alteram o total. Em São Paulo, a contagem muda de uma para quatro cobranças na virada do dia |
+
+**Carga e resiliência**
+
+O build de `tools/luma-scale/run.sh` parou em `SELF_SIGNED_CERT_IN_CHAIN` ao instalar pnpm. Executamos `seed.mjs`, `load.mjs` e a sonda do repositório com API e BFF locais e PostgreSQL/Redis descartáveis. Ambiente com 2 vCPU e 8 GiB, 1.000 usuários sintéticos e 60 usuários de sonda. Não equivale ao runner de 4 vCPU da §4 de [luma-escala.md](../operations/luma-escala.md) nem comprova capacidade em produção.
+
+O ensaio acelerado exploratório (10 s por etapa, pausa nominal de 5 s, com outras validações concorrentes) parou em 500 usuários. O p95 do painel passou de 148 para 2.280 ms. Das 901 chamadas da Luma, 755 foram recusadas por proteção, 390 por concorrência e 365 por atraso no processamento. O p95 voltou a 237 ms. A medição abaixo usa o perfil padrão isolado e os limites de interrupção do roteiro.
+
+| Usuários | Perguntas | p95 Luma (ms) | Indisponíveis | p95 painel (ms) |
+| --- | --- | --- | --- | --- |
+| Base | — | — | — | 62 |
+| 10 | 33 | 175 | 0 | 44 |
+| 50 | 174 | 174 | 0 | 56 |
+| 100 | 340 | 134 | 0 | 54 |
+| 500 | 1.682 | 580 | 241 | 187 |
+| 1.000 | 3.384 | 530 | 879 | 360 |
+
+Perfil padrão de 60 s por etapa e pausa nominal de 20 s, sem interrupção ou erro HTTP. O limite de concorrência do processo protegeu o painel recusando 14,3% das perguntas em 500 usuários e 26,0% em 1.000. HTTP 200 inclui respostas indisponíveis. Medição em `3d6fa876`, antes do ajuste FI-1. O gerador consulta o fluxo semanal, sem exercitar a nova rota de saldo.
+
+O p95 do painel recuperou para 64 ms (limite de 93 ms). Redis pausado resultou em `unavailable` e HTTP 200. PostgreSQL pausado ou API parada resultaram em 401 no painel e na Luma, conforme o achado anterior da §5 do roteiro. Após a volta, a Luma respondeu em 178 ms, 331 ms e 6,6 s, respectivamente. Reinícios do BFF e API recuperaram em 3,6 s e 7,1 s. Zero vagas globais ocupadas ao fim. [Resultados agregados e sondas](../audits/2026/2026-12-18-luma-carga.json).
+
+**Achados restantes e decisão**
+
+| Prioridade | Achado e decisão |
+| --- | --- |
+| P0 | Nenhum confirmado nas verificações executadas. |
+| P1 | Nenhum financeiro aberto nos casos cobertos. O 401 indevido durante falhas de infraestrutura foi corrigido e revalidado na §16.19. |
+| P2 | Saturação em rajadas. Medir novamente no runner isolado e testar a rota agregada com alta cardinalidade antes de revisar limites. Preservar as proteções. |
+| P3 | Automatizar no relatório de carga a separação de recusas funcionais e disponibilidade HTTP e registrar o percentil por intenção. |
+
+O [CI inicial](https://github.com/machado470/NexoGestao/actions/runs/50399035796) detectou a classificação de rota e a ausência no inventário. Após o ajuste, 74 testes de inventário e direitos passaram localmente, incluindo o snapshot. A decisão após a revalidação consta na §16.19.
+
+### 16.19. Luma — P1 de resiliência do BFF (19/12/2026)
+
+Na [PR #1427](https://github.com/machado470/NexoGestao/pull/1427), o commit `32604e25` preserva o resultado de `/me` durante a requisição. A consulta `session.me` reutiliza essa validação sem expor o token. O BFF não concede acesso nem apaga o cookie quando a validação fica indisponível. A guarda de sessão interrompe a consulta antes do motor e do consumo de cota. Apenas `luma.ask` traduz essa falha para a resposta segura `unavailable`, sem fontes. A recusa real por sessão inválida continua em 401 nas operações protegidas. As recusas 403 e 429 também são preservadas.
+
+**Verificação** — TypeScript web aprovado e 1.049 testes em 88 arquivos de `apps/web/server` passaram. Os casos HTTP incluem falhas 500, 502, 503 e 504, recuperação com o mesmo cookie, isolamento e ausência de leituras de negócio durante a falha.
+
+| Sonda local | Luma | Painel | Tempo até a sonda voltar a responder |
+| --- | --- | --- | --- |
+| PostgreSQL 15 parado | 200 unavailable | 503 | 3,28 s |
+| API parada | 200 unavailable | 503 | 3,32 s |
+
+[Resultados da sonda](../audits/2026/2026-12-19-luma-resiliencia.json) com `tools/luma-scale/probe.mjs`, caminho de tokens ajustado para a execução local, API e BFF locais, PostgreSQL e Redis descartáveis. Os tempos incluem a espera entre tentativas. Na rodada com Redis pausado, a Luma também respondeu `unavailable` e o painel manteve HTTP 200. A rodada de carga da §16.18 é anterior a esta correção.
+
+**Decisão** — P1 encerrado nos cenários reproduzidos. GO para revisão. NO-GO para ampliação de escala enquanto persistir a saturação P2. Nenhuma mudança em produção, frontend, níveis da Luma ou serviços externos.

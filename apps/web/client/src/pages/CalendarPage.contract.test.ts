@@ -12,7 +12,7 @@ describe("CalendarPage official temporal-exploration contract", () => {
       "Filtrar por texto",
       "Grade do calendário",
       "Detalhe do evento selecionado",
-      "Disponibilidade e capacidade oficiais",
+      "Disponibilidade e capacidade",
       "Indicadores factuais",
       "Evidências e navegação contextual",
     ];
@@ -55,7 +55,7 @@ describe("CalendarPage official temporal-exploration contract", () => {
       "dailyAppointmentCapacity",
     ].forEach(field => expect(source).toContain(field));
     expect(source).toContain(
-      "Capacidade e disponibilidade indisponíveis na fonte oficial"
+      "Capacidade e disponibilidade indisponíveis no momento"
     );
     expect(source).not.toMatch(/dailyAppointmentCapacity\s*-/);
     expect(source).not.toMatch(
@@ -83,7 +83,7 @@ describe("CalendarPage official temporal-exploration contract", () => {
       "Abrir O.S.",
       "Abrir cliente",
       "Ver Agendamentos",
-      "Abrir Timeline oficial",
+      "Abrir Timeline",
     ].forEach(action => expect(source).toContain(action));
   });
 

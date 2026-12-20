@@ -16,6 +16,7 @@ const mockPrisma = {
     findMany: jest.fn(),
   },
   serviceOrder: {
+    aggregate: jest.fn(),
     count: jest.fn(),
     findMany: jest.fn(),
   },
@@ -30,6 +31,7 @@ const mockPrisma = {
     findMany: jest.fn(),
   },
   appointment: {
+    count: jest.fn(),
     findMany: jest.fn(),
   },
   correctiveAction: {
@@ -70,7 +72,9 @@ describe('DashboardService', () => {
     mockPrisma.serviceOrder.findMany.mockResolvedValue([])
     mockPrisma.payment.aggregate.mockResolvedValue({ _sum: { amountCents: 0 } })
     mockPrisma.payment.count.mockResolvedValue(0)
-    mockPrisma.charge.aggregate.mockResolvedValue({ _sum: { amountCents: 0 } })
+    mockPrisma.serviceOrder.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { amountCents: null } })
+    mockPrisma.appointment.count.mockResolvedValue(0)
+    mockPrisma.charge.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { amountCents: 0 } })
     mockPrisma.charge.count.mockResolvedValue(0)
     mockPrisma.charge.findMany.mockResolvedValue([])
     mockPrisma.appointment.findMany.mockResolvedValue([])
@@ -133,12 +137,12 @@ describe('DashboardService', () => {
 
     it('deve calcular comparação real contra a janela equivalente da semana anterior', async () => {
       // §30: received amounts come from the financial authority; the current week answers 15000, the previous 10000.
-      const now = Date.now()
+      const receipts = new Map([['2026-11-29T00:00:00.000Z', 15000n], ['2026-11-22T00:00:00.000Z', 10000n]])
       mockPrisma.$queryRaw.mockImplementation(async (sql: any) => {
         if (!(sql?.strings ?? []).join(' ').includes('GROUP BY 1, 2, 3')) return [{ amountCents: 0n }]
         const [gte] = (sql.values ?? []).filter((v: unknown) => v instanceof Date)
-        if (!gte) return []
-        const received = now - gte.getTime() <= 8 * 24 * 3600 * 1000 ? 15000n : 10000n
+        const received = gte && receipts.get(gte.toISOString())
+        if (received === undefined) return []
         return [{ month: '', origin: 'CHARGES', currency: 'BRL', received, refunded: 0n }]
       })
       mockPrisma.serviceOrder.count
@@ -159,8 +163,11 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce(2)
         .mockResolvedValueOnce(1)
 
-      const result = await service.getMetrics('org-1')
-      mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
+      jest.useFakeTimers({ now: new Date('2026-12-05T12:00:00.000Z') })
+      const result = await service.getMetrics('org-1').finally(() => {
+        jest.useRealTimers()
+        mockPrisma.$queryRaw.mockReset().mockResolvedValue([{ amountCents: 0n }])
+      })
 
       expect(result.comparison).toEqual({
         revenueReceivedPct: 50,
@@ -348,6 +355,7 @@ describe('DashboardService', () => {
       const overdueOrders = [
         { id: '1', title: 'OS Atrasada', scheduledFor: new Date('2024-01-01'), status: 'OPEN', createdAt: new Date('2024-01-01'), finishedAt: null, customer: { id: 'c1', name: 'Cliente 1' } },
       ]
+      mockPrisma.serviceOrder.count.mockResolvedValue(1)
       mockPrisma.serviceOrder.findMany.mockResolvedValue(overdueOrders)
       mockPrisma.charge.findMany.mockResolvedValue([])
       mockPrisma.appointment.findMany.mockResolvedValue([])
@@ -357,6 +365,47 @@ describe('DashboardService', () => {
 
       expect(result.overdueOrders.count).toBe(1)
       expect(result.overdueOrders.items).toHaveLength(1)
+    })
+  })
+
+  describe('getAlerts: totais reais', () => {
+    it('conta toda a população, não a amostra, com o mesmo filtro e a mesma empresa', async () => {
+      const customer = { id: 'c1', name: 'Cliente 1' }
+      mockPrisma.charge.findMany.mockResolvedValue(
+        Array.from({ length: 10 }, (_, i) => ({ id: `ch-${i}`, amountCents: 100, customer })),
+      )
+      mockPrisma.charge.aggregate.mockResolvedValue({ _count: { _all: 40 }, _sum: { amountCents: 123_400 } })
+      mockPrisma.serviceOrder.count.mockResolvedValue(17)
+      mockPrisma.serviceOrder.aggregate.mockResolvedValue({ _count: { _all: 12 }, _sum: { amountCents: 9_900 } })
+      mockPrisma.customer.count.mockResolvedValue(25)
+      mockPrisma.appointment.count.mockResolvedValueOnce(14).mockResolvedValueOnce(8)
+      mockPrisma.whatsAppMessage.count.mockResolvedValue(5)
+      mockPrisma.whatsAppConversation.count.mockResolvedValue(3)
+
+      const result = await service.getAlerts('org-1')
+
+      expect(result.overdueCharges).toMatchObject({ count: 40, totalAmountCents: 123_400 })
+      expect(result.overdueCharges.items).toHaveLength(10)
+      expect(result.operationalQueue).toHaveLength(2)
+      expect(result.overdueOrders.count).toBe(17)
+      expect(result.doneOrdersWithoutCharge).toMatchObject({ count: 12, totalAmountCents: 9_900 })
+      expect(result.customersWithPending.count).toBe(25)
+      expect(result.todayServices.count).toBe(14)
+      expect(result.operationalQueueTotals).toEqual({
+        OVERDUE_SERVICE_ORDER: 17,
+        OVERDUE_CHARGE: 40,
+        FAILED_MESSAGE: 5,
+        CUSTOMER_AWAITING_RESPONSE: 3,
+        UNCONFIRMED_APPOINTMENT: 8,
+      })
+      const sample = mockPrisma.charge.findMany.mock.calls[0][0]
+      const total = mockPrisma.charge.aggregate.mock.calls[0][0]
+      expect(total.where).toEqual(sample.where)
+      expect(total.where.orgId).toBe('org-1')
+      expect(total).not.toHaveProperty('take')
+      expect(mockPrisma.appointment.count.mock.calls.map(([args]) => args.where)).toEqual(
+        mockPrisma.appointment.findMany.mock.calls.map(([args]) => args.where),
+      )
     })
   })
 

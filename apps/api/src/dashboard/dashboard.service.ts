@@ -2,12 +2,14 @@ import { BILLABLE_TREATMENTS } from '../common/billing-treatment'
 import { monthIn, safeTimeZone, weekStartsIn, dayBoundsIn } from '../common/finance/receipt-ledger'
 import { receiptsAuthority, receiptsAuthorityByMonth, organizationCurrency } from '../common/finance/receipts-authority'
 import { Injectable } from '@nestjs/common'
+import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { MemoryCacheService } from '../common/cache/memory-cache.service'
 import { GovernanceReadService } from '../governance/governance-read.service'
 import type { ExecutivePipelineContract, ExecutivePipelineStage } from './executive-pipeline.contract'
 
 import { readDashboardHistory, type DashboardHistoryDays } from './dashboard-history'
+import { readKpiComparison, readPerformance, type PerformanceDays } from './dashboard-comparisons'
 
 const CACHE_TTL_METRICS = 300_000 // 5 minutos
 const CACHE_TTL_CHARTS = 900_000 // 15 minutos
@@ -16,6 +18,14 @@ function calculatePercentageChange(current: number, previous: number) {
   if (previous === 0) return null
 
   return Number((((current - previous) / previous) * 100).toFixed(1))
+}
+
+function formatCents(cents: number, currency: string | null | undefined) {
+  try {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: currency || 'BRL' }).format(cents / 100)
+  } catch {
+    return 'Valor'
+  }
 }
 
 @Injectable()
@@ -284,6 +294,41 @@ export class DashboardService {
     const todayEnd = new Date(today.end.getTime() - 1)
     const unconfirmedAppointmentWindowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000)
 
+    // Os mesmos filtros servem à amostra (take) e ao total: a contagem exibida nunca é o tamanho da amostra.
+    const overdueOrdersWhere = {
+      orgId,
+      status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] },
+      dueDate: { lt: now },
+    } satisfies Prisma.ServiceOrderWhereInput
+    const overdueChargesWhere = {
+      orgId,
+      status: { in: ['PENDING', 'OVERDUE'] },
+      dueDate: { lt: now },
+    } satisfies Prisma.ChargeWhereInput
+    const todayAppointmentsWhere = {
+      orgId,
+      startsAt: { gte: todayStart, lte: todayEnd },
+      status: { in: ['SCHEDULED', 'CONFIRMED'] },
+    } satisfies Prisma.AppointmentWhereInput
+    const customersWithPendingWhere = {
+      orgId,
+      active: true,
+      charges: { some: { status: { in: ['PENDING', 'OVERDUE'] } } },
+    } satisfies Prisma.CustomerWhereInput
+    const doneOrdersWithoutChargeWhere = {
+      orgId,
+      status: 'DONE',
+      billingTreatment: { in: [...BILLABLE_TREATMENTS] },
+      charges: { none: {} },
+    } satisfies Prisma.ServiceOrderWhereInput
+    const failedMessagesWhere = { orgId, status: 'FAILED' } satisfies Prisma.WhatsAppMessageWhereInput
+    const awaitingResponseWhere = { orgId, status: 'WAITING_OPERATOR' } satisfies Prisma.WhatsAppConversationWhereInput
+    const unconfirmedAppointmentsWhere = {
+      orgId,
+      status: 'SCHEDULED',
+      startsAt: { gte: now, lte: unconfirmedAppointmentWindowEnd },
+    } satisfies Prisma.AppointmentWhereInput
+
     const [
       overdueOrders,
       overdueCharges,
@@ -293,13 +338,17 @@ export class DashboardService {
       failedMessages,
       awaitingResponseConversations,
       unconfirmedAppointments,
+      overdueOrdersTotal,
+      overdueChargesTotal,
+      todayAppointmentsTotal,
+      customersWithPendingTotal,
+      doneOrdersWithoutChargeTotal,
+      failedMessagesTotal,
+      awaitingResponseTotal,
+      unconfirmedAppointmentsTotal,
     ] = await Promise.all([
       this.prisma.serviceOrder.findMany({
-        where: {
-          orgId,
-          status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] },
-          dueDate: { lt: now },
-        },
+        where: overdueOrdersWhere,
         select: {
           id: true,
           title: true,
@@ -311,14 +360,11 @@ export class DashboardService {
         take: 10,
       }),
       this.prisma.charge.findMany({
-        where: {
-          orgId,
-          status: { in: ['PENDING', 'OVERDUE'] },
-          dueDate: { lt: now },
-        },
+        where: overdueChargesWhere,
         select: {
           id: true,
           amountCents: true,
+          currency: true,
           dueDate: true,
           status: true,
           customer: { select: { id: true, name: true } },
@@ -328,11 +374,7 @@ export class DashboardService {
         take: 10,
       }),
       this.prisma.appointment.findMany({
-        where: {
-          orgId,
-          startsAt: { gte: todayStart, lte: todayEnd },
-          status: { in: ['SCHEDULED', 'CONFIRMED'] },
-        },
+        where: todayAppointmentsWhere,
         select: {
           id: true,
           startsAt: true,
@@ -345,15 +387,7 @@ export class DashboardService {
         take: 10,
       }),
       this.prisma.customer.findMany({
-        where: {
-          orgId,
-          active: true,
-          charges: {
-            some: {
-              status: { in: ['PENDING', 'OVERDUE'] },
-            },
-          },
-        },
+        where: customersWithPendingWhere,
         select: {
           id: true,
           name: true,
@@ -366,14 +400,7 @@ export class DashboardService {
         take: 10,
       }),
       this.prisma.serviceOrder.findMany({
-        where: {
-          orgId,
-          status: 'DONE',
-          billingTreatment: { in: [...BILLABLE_TREATMENTS] },
-          charges: {
-            none: {},
-          },
-        },
+        where: doneOrdersWithoutChargeWhere,
         select: {
           id: true,
           title: true,
@@ -387,7 +414,7 @@ export class DashboardService {
         take: 10,
       }),
       this.prisma.whatsAppMessage.findMany({
-        where: { orgId, status: 'FAILED' },
+        where: failedMessagesWhere,
         select: {
           id: true,
           errorMessage: true,
@@ -399,7 +426,7 @@ export class DashboardService {
         take: 2,
       }),
       this.prisma.whatsAppConversation.findMany({
-        where: { orgId, status: 'WAITING_OPERATOR' },
+        where: awaitingResponseWhere,
         select: {
           id: true,
           title: true,
@@ -417,11 +444,7 @@ export class DashboardService {
         take: 6,
       }),
       this.prisma.appointment.findMany({
-        where: {
-          orgId,
-          status: 'SCHEDULED',
-          startsAt: { gte: now, lte: unconfirmedAppointmentWindowEnd },
-        },
+        where: unconfirmedAppointmentsWhere,
         select: {
           id: true,
           startsAt: true,
@@ -431,6 +454,14 @@ export class DashboardService {
         orderBy: { startsAt: 'asc' },
         take: 6,
       }),
+      this.prisma.serviceOrder.count({ where: overdueOrdersWhere }),
+      this.prisma.charge.aggregate({ where: overdueChargesWhere, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.appointment.count({ where: todayAppointmentsWhere }),
+      this.prisma.customer.count({ where: customersWithPendingWhere }),
+      this.prisma.serviceOrder.aggregate({ where: doneOrdersWithoutChargeWhere, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.whatsAppMessage.count({ where: failedMessagesWhere }),
+      this.prisma.whatsAppConversation.count({ where: awaitingResponseWhere }),
+      this.prisma.appointment.count({ where: unconfirmedAppointmentsWhere }),
     ])
 
     const operationalQueue = [
@@ -445,7 +476,7 @@ export class DashboardService {
         id: charge.id,
         type: 'OVERDUE_CHARGE',
         title: charge.customer.name,
-        context: `${charge.amountCents} centavos pendentes`,
+        context: `${formatCents(charge.amountCents, charge.currency)} em cobrança vencida`,
         chargeId: charge.id,
         amountCents: charge.amountCents,
       })),
@@ -483,20 +514,25 @@ export class DashboardService {
 
     return {
       operationalQueue,
+      // A fila é uma amostra (2 por tipo, 6 no total); estes são os totais reais de cada tipo.
+      operationalQueueTotals: {
+        OVERDUE_SERVICE_ORDER: overdueOrdersTotal,
+        OVERDUE_CHARGE: overdueChargesTotal._count._all,
+        FAILED_MESSAGE: failedMessagesTotal,
+        CUSTOMER_AWAITING_RESPONSE: awaitingResponseTotal,
+        UNCONFIRMED_APPOINTMENT: unconfirmedAppointmentsTotal,
+      },
       overdueOrders: {
-        count: overdueOrders.length,
+        count: overdueOrdersTotal,
         items: overdueOrders,
       },
       overdueCharges: {
-        count: overdueCharges.length,
-        totalAmountCents: overdueCharges.reduce(
-          (sum, c) => sum + (c.amountCents ?? 0),
-          0,
-        ),
-        items: overdueCharges,
+        count: overdueChargesTotal._count._all,
+        totalAmountCents: overdueChargesTotal._sum.amountCents ?? 0,
+        items: overdueCharges.map(({ currency: _currency, ...charge }) => charge),
       },
       todayServices: {
-        count: todayAppointments.length,
+        count: todayAppointmentsTotal,
         items: todayAppointments.map((appointment) => ({
           id: appointment.id,
           startsAt: appointment.startsAt,
@@ -510,7 +546,7 @@ export class DashboardService {
         })),
       },
       customersWithPending: {
-        count: customersWithPending.length,
+        count: customersWithPendingTotal,
         items: customersWithPending.map((customer) => ({
           id: customer.id,
           name: customer.name,
@@ -523,11 +559,8 @@ export class DashboardService {
         })),
       },
       doneOrdersWithoutCharge: {
-        count: doneOrdersWithoutCharge.length,
-        totalAmountCents: doneOrdersWithoutCharge.reduce(
-          (sum, order) => sum + (order.amountCents ?? 0),
-          0,
-        ),
+        count: doneOrdersWithoutChargeTotal._count._all,
+        totalAmountCents: doneOrdersWithoutChargeTotal._sum.amountCents ?? 0,
         items: doneOrdersWithoutCharge.map((order) => {
           const referenceDate = order.finishedAt ?? order.createdAt
           const diffMs = now.getTime() - referenceDate.getTime()
@@ -591,6 +624,16 @@ export class DashboardService {
         netRevenue: (m?.netCents ?? 0) / 100,
       }
     })
+  }
+
+  /** V5 — month-to-date comparisons (customers, service orders) in the organization timezone. */
+  async getKpiComparison(orgId: string) {
+    return readKpiComparison(this.prisma, orgId)
+  }
+
+  /** V5 — payments registered per civil day vs. the previous equivalent window. Finance roles only (controller). */
+  async getPerformance(orgId: string, days: PerformanceDays) {
+    return readPerformance(this.prisma, orgId, days)
   }
 
   async getCustomerGrowth(orgId: string) {
