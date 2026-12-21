@@ -83,7 +83,7 @@ export class LumaBatchExecutor {
     const entry = LUMA_BATCH_ROUTES[pathname]
     const instance = this.moduleRef.get(entry.controller, { strict: false }) as Record<string, (...args: unknown[]) => unknown>
     const factory = { exchangeKeyForValue: (type: number, data: unknown, args: unknown[]) =>
-      this.paramsFactory.exchangeKeyForValue(type, data as never, { req: args[0], res: args[1], next: args[2] }) }
+      this.paramsFactory.exchangeKeyForValue(type, data as never, { req: args[0] as never, res: args[1] as never, next: args[2] as never }) }
     const moduleKey = this.moduleKeyOf(entry.controller)
     const creator = Object.create(this.contexts) as ExternalContextCreator & Record<string, unknown>
     creator.getContextModuleKey = () => moduleKey
