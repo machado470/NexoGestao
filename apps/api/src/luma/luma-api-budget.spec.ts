@@ -46,12 +46,19 @@ describe('P2.5-B — orçamento de concorrência da Luma na API', () => {
     late()
   })
 
-  it('admissão nova é recusada com fila, teto atingido ou event loop atrasado', async () => {
+  it('admissão nova só é recusada com pressão real: fila além do teto ou event loop atrasado', async () => {
     const budget = new LumaApiBudget(opts(1, 1000))
     expect(budget.shouldShedAdmission()).toBe(false)
     const held = await budget.acquire()
+    // Teto ocupado sem fila não é pressão.
+    expect(budget.shouldShedAdmission()).toBe(false)
+    const w1 = budget.acquire()
+    expect(budget.shouldShedAdmission()).toBe(false)
+    const w2 = budget.acquire()
     expect(budget.shouldShedAdmission()).toBe(true)
     held()
+    ;(await w1)()
+    ;(await w2)()
     budget.setLag(80)
     expect(budget.shouldShedAdmission()).toBe(true)
     budget.setLag(10)

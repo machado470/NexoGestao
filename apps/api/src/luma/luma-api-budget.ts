@@ -8,7 +8,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks'
  *
  * Classes:
  * - `admission` (POST /v1/luma/usage/native/begin): recusada logo, antes de consumir cota, quando há
- *   pressão (fila de trabalho, teto atingido ou event loop atrasado). Decisão no controller.
+ *   pressão real (event loop atrasado ou fila de trabalho além do teto). Decisão no controller.
  * - `work` (POST /v1/luma/usage/native/reads e leituras marcadas `x-luma-traffic: 1` pelo BFF):
  *   esperam vaga até `queueMs` e então seguem mesmo assim. Nunca são recusadas: a proteção é atraso,
  *   não falha, para não abrir novo modo de erro depois da admissão.
@@ -46,9 +46,13 @@ export class LumaApiBudget {
     return { inflight: this.inflight, waiting: this.queue.length, limit: this.options.maxInFlight, lagMs: Math.round(this.lagMs) }
   }
 
-  /** Admissão nova só entra sem fila, abaixo do teto e com o event loop saudável. */
+  /**
+   * Admissão nova é recusada só com pressão real: event loop atrasado ou fila de trabalho maior que o
+   * próprio teto. Teto ocupado sem fila não é pressão (P2.5, 1ª rodada: recusava a 33% de CPU).
+   * O teto de trabalho continua valendo: o excedente espera, e o painel não disputa com ele.
+   */
   shouldShedAdmission() {
-    const shed = this.queue.length > 0 || this.inflight >= this.options.maxInFlight || this.lagMs > this.options.lagCutMs
+    const shed = this.queue.length > this.options.maxInFlight || this.lagMs > this.options.lagCutMs
     if (shed) this.shed++
     return shed
   }
