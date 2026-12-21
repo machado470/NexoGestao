@@ -23,6 +23,11 @@ on:
         type: choice
         options: [official, reduced]
         default: official
+      variant:
+        description: "P2.5: opções da candidata (none, a, ab, abc)"
+        type: choice
+        options: [none, a, ab, abc]
+        default: none
       sustained:
         description: "Incluir ensaios de 5 min com 1.000 usuários"
         type: boolean
@@ -89,6 +94,7 @@ jobs:
           REF: ${{ inputs.reference }}
           CAND: ${{ inputs.candidate }}
           PROFILE: ${{ inputs.load_profile }}
+          VARIANT: ${{ inputs.variant }}
           SUSTAINED: ${{ inputs.sustained && '1' || '0' }}
         run: bash tools/luma-scale/run-p24.sh
       - name: Resumo

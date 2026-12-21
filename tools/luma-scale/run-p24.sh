@@ -16,6 +16,14 @@
 set -uo pipefail
 : "${REF:?}" "${CAND:?}" "${RESULT_DIR:?}"
 PROFILE="${PROFILE:-official}"
+# P2.5: variantes da candidata (opções só na pilha descartável). Referência sempre com os padrões.
+case "${VARIANT:-none}" in
+  none) CAND_API_ENV="${CAND_API_ENV:-}"; CAND_WEB_ENV="${CAND_WEB_ENV:-}" ;;
+  a) CAND_API_ENV=""; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
+  ab) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
+  abc) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true LUMA_GATE_MODE=v2" ;;
+  *) echo "VARIANT inválida: $VARIANT" >&2; exit 2 ;;
+esac
 root="$(pwd)"; tools="$root/tools/luma-scale"; out="$RESULT_DIR"; mkdir -p "$out/diagnostics"
 log="$out/run.log"; status="$out/status.tsv"; : > "$status"
 say() { echo "[$(date -u +%FT%T.%3NZ)] $*" | tee -a "$log"; }
@@ -117,7 +125,12 @@ run_once() { # $1 rótulo, $2 sha, resto: ambiente extra da carga
   docker exec -i p2db psql -q -U nexo_scale -d nexo_scale -v ON_ERROR_STOP=1 < "$w/seed.sql" >> "$w/seed.log" 2>&1 \
     || { mark "$label" seed 1; return 1; }
   local common=(NODE_ENV=development JWT_SECRET=$JWT LUMA_CHAT_ENABLED=true LUMA_INGRESS_ENABLED=true LUMA_REPLICAS=2)
-  ( cd "$dir/apps/api" && start_group "$w/api.log" env "${common[@]}" PORT=3000 API_PORT=3000 DATABASE_URL="$DB_URL" \
+  local api_extra=() web_extra=()
+  case "$label" in
+    b*|sustained-b) read -r -a api_extra <<< "${CAND_API_ENV:-}"; read -r -a web_extra <<< "${CAND_WEB_ENV:-}" ;;
+  esac
+  say "variante $label: api=[${api_extra[*]:-}] web=[${web_extra[*]:-}]"
+  ( cd "$dir/apps/api" && start_group "$w/api.log" env "${common[@]}" "${api_extra[@]}" PORT=3000 API_PORT=3000 DATABASE_URL="$DB_URL" \
     REDIS_URL="$REDIS_URL_LOCAL" LUMA_USAGE_STORAGE=redis WHATSAPP_PROVIDER=disabled STRIPE_ENABLED=false \
     FRONTEND_URL=http://127.0.0.1:3010 CORS_ORIGINS=http://127.0.0.1:3010 THROTTLE_STORAGE=memory \
     LUMA_MAX_QUESTIONS_PER_USER_PER_DAY=500 LUMA_MAX_QUESTIONS_PER_ORG_PER_DAY=50000 LUMA_MAX_READS_PER_ORG_PER_DAY=500000 \
@@ -129,7 +142,7 @@ run_once() { # $1 rótulo, $2 sha, resto: ambiente extra da carga
   local bff port
   for bff in web:3010 web2:3011; do
     port="${bff#*:}"
-    ( cd "$dir/apps/web" && start_group "$w/${bff%%:*}.log" env "${common[@]}" PORT="$port" \
+    ( cd "$dir/apps/web" && start_group "$w/${bff%%:*}.log" env "${common[@]}" "${web_extra[@]}" PORT="$port" \
       NEXO_API_URL=http://127.0.0.1:3000/v1 NEXO_INTERNAL_AUTH_KEY_ID=scale1 NEXO_INTERNAL_AUTH_SECRET="$key" \
       NEXO_INTERNAL_AUTH_SIGNING=true METRICS="$w/${bff%%:*}.metrics" NODE_OPTIONS="--require=$tools/sample.cjs" \
       taskset -c "$app_cpus" node dist/index.js; echo "${groups[-1]}" > "$w/.${bff%%:*}.pgid" )
@@ -168,7 +181,7 @@ run_once() { # $1 rótulo, $2 sha, resto: ambiente extra da carga
 failed=0
 build "$REF" || { say "falha ao compilar $REF"; mark build "$REF" 1; exit 1; }
 build "$CAND" || { say "falha ao compilar $CAND"; mark build "$CAND" 1; exit 1; }
-echo "ordem: a1=$REF b1=$CAND b2=$CAND a2=$REF perfil=$PROFILE" > "$out/order.txt"
+echo "ordem: a1=$REF b1=$CAND b2=$CAND a2=$REF perfil=$PROFILE variante=${VARIANT:-none} api=[$CAND_API_ENV] web=[$CAND_WEB_ENV]" > "$out/order.txt"
 run_once a1 "$REF" || failed=1
 run_once b1 "$CAND" || failed=1
 run_once b2 "$CAND" || failed=1
