@@ -33,7 +33,7 @@ import {
   type LumaContextResolution,
   type LumaContextTurn,
 } from "./context";
-import type { LumaNativeUsage } from "./usage";
+import type { LumaNativeUsage, LumaReadsGrant, LumaReadsInclude } from "./usage";
 import { LumaGuardian, readLumaGuardianConfig, type LumaAdmissionRefusal } from "./guardian";
 import { runWithAbortSignal } from "../../_core/abortScope";
 import type { LumaIndicatorId } from "./types";
@@ -319,6 +319,11 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
         throw error;
       });
       if (!begun.ok) {
+        if (begun.reason === "api_pressure") {
+          // P2.5-B: a API recusou antes de contar a pergunta (sem consumo de cota).
+          guardian.note("api.pressure");
+          return finish({ status: "unavailable", text: LUMA_MESSAGES.saturated, sources: [], reason: "resource_protection" });
+        }
         if (begun.reason === "ingress_cancelled") {
           guardian.note("ingress.cancelled");
           return finish({ status: "unavailable", text: LUMA_MESSAGES.unavailable, sources: [], reason: "resource_protection" });
@@ -400,10 +405,16 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
 
     // Leituras reservadas antes de ler (pior caso).
     const needed = enabledSteps.length ? readsFor(enabledSteps, !!deps.reader.appointmentCounts) : 0;
+    const needsEntitlements = enabledSteps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+    const wantsTimeZone = enabledSteps.some((s) => s.capability.needsTimeZone) && !!deps.reader.organizationTimeZone;
+    // P2.5-A: as leituras de controle já estão em `needed`; a API pode devolvê-las na própria reserva.
+    const include: LumaReadsInclude[] = [...(needsEntitlements ? ["entitlements" as const] : []), ...(wantsTimeZone ? ["timeZone" as const] : [])];
+    let composite: LumaReadsGrant | null = null;
     try {
       if (needed > 0) {
-        const granted = await withDeadline(deps.usage.reads(questionId, needed), deadline);
+        const granted = await withDeadline(deps.usage.reads(questionId, needed, include), deadline);
         if (!granted.ok) return finish({ status: "limit", text: LUMA_MESSAGES.readsLimit, sources: [], reason: "reads_limit" });
+        composite = granted;
       }
       trace.readsReserved = needed;
     } catch (error) {
@@ -415,9 +426,12 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
       enabledSteps.some(step => step.capability.id === "recebimentos"));
     /** Erros das leituras de controle (direitos comerciais), para o disjuntor. */
     const controlErrors: string[] = [];
-    const needsEntitlements = enabledSteps.some((s) => s.capability.module !== "core" || s.capability.indicators.some((i) => i.module !== "core"));
+    const compositeEntitlements = composite?.entitlements;
+    const compositeTimeZone = composite?.timeZone;
     const [entitlements, timeZone] = await runWithAbortSignal(abort.signal, () => Promise.all([
-      needsEntitlements
+      needsEntitlements && compositeEntitlements !== undefined
+        ? Promise.resolve(compositeEntitlements === null ? ("error" as const) : compositeEntitlements)
+        : needsEntitlements
         ? withDeadline(deps.entitlements(), deadline).then(
             (e) => e,
             (error: unknown) => {
@@ -428,11 +442,16 @@ export async function askLumaNative(question: string, deps: LumaNativeDeps): Pro
             },
           )
         : Promise.resolve("not_needed" as const),
-      enabledSteps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
+      wantsTimeZone && compositeTimeZone !== undefined
+        ? Promise.resolve(compositeTimeZone !== null && isValidTimeZone(compositeTimeZone) ? compositeTimeZone : null)
+        : enabledSteps.some((s) => s.capability.needsTimeZone) && memo.reader.organizationTimeZone
         ? withDeadline(memo.reader.organizationTimeZone(), deadline).then((tz) => (isValidTimeZone(tz) ? tz : null), () => null)
         : Promise.resolve(null),
     ]));
     if (needsEntitlements) trace.readsUsed += 1;
+    // A leitura do fuso pela reserva composta conta como a do leitor memorizado contaria.
+    if (wantsTimeZone && compositeTimeZone !== undefined) trace.readsUsed += 1;
+    if (needsEntitlements && compositeEntitlements === null) controlErrors.push("error");
     const view = commercialView(entitlements);
 
     const results: LumaStepResult[] = await runWithAbortSignal(abort.signal, () => Promise.all(

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import type IORedis from 'ioredis'
 import { PrismaModule } from '../prisma/prisma.module'
 import { AuditModule } from '../audit/audit.module'
+import { CommercialModule } from '../commercial/commercial.module'
 import { LumaLabController } from './luma-lab.controller'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
 import { QUEUE_CONNECTION } from '../queue/queue.constants'
@@ -14,7 +15,7 @@ import { LumaInternalCallGuard } from './luma-internal-call.guard'
  * Em modo redis, o livro duplica a conexão global das filas (QueueModule é @Global).
  */
 @Module({
-  imports: [PrismaModule, AuditModule],
+  imports: [PrismaModule, AuditModule, CommercialModule],
   controllers: [LumaUsageController, LumaLabController],
   providers: [
     ActiveUserGuard,

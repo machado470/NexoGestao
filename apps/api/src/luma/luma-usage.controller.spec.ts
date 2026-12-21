@@ -74,4 +74,59 @@ describe('LumaUsageController', () => {
     await expect(store.reserveTokens('org-a', 'u1', q, 100)).resolves.toMatchObject({ granted: true })
     await expect(store.reserveTokens('org-a', 'u2', q, 10)).resolves.toEqual({ granted: false, reason: 'question_invalid' })
   })
+
+  describe('P2.5-A — reserva com leituras de controle', () => {
+    const entitlementsValue = { enforcement: { active: true, mode: 'enforce' }, policy: { key: 'x' }, modules: [
+      { id: 'core', allowed: true, routes: ['/a'], name: 'Core' }, { id: 'finance', allowed: false, routes: ['/b'], name: 'Fin' }] }
+    const build = (forTenant: jest.Mock, findUnique: jest.Mock) => {
+      const store = new LumaUsageStore(readLumaUsageConfig({ NODE_ENV: 'test' }))
+      const controller = new LumaUsageController(store, { forTenant } as any, { organization: { findUnique } } as any)
+      return { store, controller }
+    }
+
+    it('só depois da reserva concedida, com a mesma sessão e o papel dela; resposta resumida', async () => {
+      const forTenant = jest.fn().mockResolvedValue(entitlementsValue)
+      const findUnique = jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' })
+      const { store, controller } = build(forTenant, findUnique)
+      const begun: any = await store.nativeBegin('org-a', 'u1')
+      const reply = await controller.nativeReads('org-a', { userId: 'u1', role: 'MANAGER' }, { questionId: begun.questionId, count: 3, include: ['entitlements', 'timeZone'] } as LumaNativeReadsDto)
+      expect(reply).toEqual({ granted: true, entitlements: { enforcement: { active: true, mode: 'enforce' },
+        modules: [{ id: 'core', allowed: true }, { id: 'finance', allowed: false }] }, timeZone: 'America/Sao_Paulo' })
+      expect(forTenant).toHaveBeenCalledWith('org-a', 'MANAGER')
+      expect(findUnique).toHaveBeenCalledWith({ where: { id: 'org-a' }, select: { timezone: true } })
+    })
+
+    it('reserva negada não lê nada; falha numa leitura de controle volta null (falha fechada no BFF)', async () => {
+      const forTenant = jest.fn().mockRejectedValue(new Error('500'))
+      const findUnique = jest.fn().mockResolvedValue(null)
+      const { store, controller } = build(forTenant, findUnique)
+      const denied = await controller.nativeReads('org-a', { userId: 'u1' }, { questionId: Q, count: 1, include: ['entitlements'] } as LumaNativeReadsDto)
+      expect(denied).toMatchObject({ granted: false })
+      expect(forTenant).not.toHaveBeenCalled()
+      const begun: any = await store.nativeBegin('org-a', 'u1')
+      await expect(controller.nativeReads('org-a', { userId: 'u1' }, { questionId: begun.questionId, count: 2, include: ['entitlements', 'timeZone'] } as LumaNativeReadsDto))
+        .resolves.toEqual({ granted: true, entitlements: null, timeZone: null })
+    })
+
+    it('sem include, resposta idêntica à anterior; include inválido é recusado pelo pipe', async () => {
+      const forTenant = jest.fn()
+      const { store, controller } = build(forTenant, jest.fn())
+      const begun: any = await store.nativeBegin('org-a', 'u1')
+      await expect(controller.nativeReads('org-a', { userId: 'u1' }, { questionId: begun.questionId, count: 1 } as LumaNativeReadsDto)).resolves.toEqual({ granted: true })
+      expect(forTenant).not.toHaveBeenCalled()
+      await expect(validate(LumaNativeReadsDto, { questionId: Q, count: 1, include: ['orgId'] })).rejects.toBeInstanceOf(BadRequestException)
+      await expect(validate(LumaNativeReadsDto, { questionId: Q, count: 1, include: ['entitlements', 'timeZone', 'entitlements'] })).rejects.toBeInstanceOf(BadRequestException)
+    })
+  })
+
+  describe('P2.5-B — begin sob pressão', () => {
+    afterEach(() => { delete process.env.LUMA_API_BUDGET_ENABLED })
+    it('opção desligada: begin igual ao anterior, sem campo de pressão', async () => {
+      const { controller } = make()
+      const reply: any = await controller.nativeBegin('org-a', { userId: 'u1' })
+      expect(reply.granted).toBe(true)
+      expect(reply).not.toHaveProperty('pressure')
+    })
+  })
 })
+

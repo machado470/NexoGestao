@@ -11,6 +11,11 @@ export function runWithAbortSignal<T>(signal: AbortSignal, run: () => T): T {
   return scope.run(signal, run);
 }
 
+/** P2.5-B: o escopo só é aberto pelo motor da Luma; dentro dele, as leituras são tráfego da Luma. */
+export function isLumaTrafficScope(): boolean {
+  return scope.getStore() !== undefined;
+}
+
 export function scopedAbortSignal(): AbortSignal | undefined {
   return scope.getStore();
 }

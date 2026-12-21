@@ -465,3 +465,69 @@ describe("motor nativo: P2.4, concessão tardia", () => {
   });
 });
 
+describe("motor nativo: P2.5, reserva composta e pressão da API", () => {
+  /** Livro em memória que devolve as leituras de controle na reserva, como a API com include. */
+  function compositeUsage(extra: { entitlements?: LumaEntitlements | null; timeZone?: string | null }) {
+    const base = new MemoryLumaNativeUsage(undefined, () => NOW).for("org-a", "user-a");
+    const seen: Array<{ count: number; include?: string[] }> = [];
+    const usage: LumaNativeUsage = {
+      begin: () => base.begin(),
+      reads: async (questionId, count, include) => {
+        seen.push({ count, include });
+        const granted = await base.reads(questionId, count);
+        if (!granted.ok) return granted;
+        return { ok: true,
+          ...(include?.includes("entitlements") && extra.entitlements !== undefined ? { entitlements: extra.entitlements as never } : {}),
+          ...(include?.includes("timeZone") && extra.timeZone !== undefined ? { timeZone: extra.timeZone } : {}) };
+      },
+      finish: (questionId, context) => base.finish(questionId, context),
+    };
+    return { usage, seen };
+  }
+
+  it("usa direitos e fuso da reserva sem chamá-los de novo; contagem de leituras idêntica", async () => {
+    const plain = await askLumaNative("estoque e agenda de hoje", deps({ reader: countingReader() }));
+    const reader = countingReader();
+    let entitlementCalls = 0;
+    const { usage, seen } = compositeUsage({ entitlements: allowAll, timeZone: "America/Sao_Paulo" });
+    const composed = await askLumaNative("estoque e agenda de hoje", deps({ reader, usage, entitlements: async () => (entitlementCalls++, allowAll) }));
+    expect(entitlementCalls).toBe(0);
+    expect(reader.calls).not.toContain("tz");
+    expect(seen[0].include).toEqual(["entitlements", "timeZone"]);
+    expect(seen[0].count).toBe(plain.trace.readsReserved);
+    expect(composed.trace.readsUsed).toBe(plain.trace.readsUsed);
+    expect(composed.answer.text).toBe(plain.answer.text);
+  });
+
+  it("direitos que falharam na reserva: falha fechada fora do Core, como antes", async () => {
+    const reader = countingReader();
+    const { usage } = compositeUsage({ entitlements: null });
+    const { answer } = await askLumaNative("estoque e quantos clientes", deps({ reader, usage, entitlements: async () => allowAll }));
+    expect(reader.calls).not.toContain("restock");
+    expect(answer.text).toContain("Reposição de estoque: não consegui consultar os dados agora.");
+  });
+
+  it("API anterior (sem campos na reserva): volta às leituras separadas", async () => {
+    const reader = countingReader();
+    let entitlementCalls = 0;
+    const { usage } = compositeUsage({});
+    await askLumaNative("estoque e agenda de hoje", deps({ reader, usage, entitlements: async () => (entitlementCalls++, allowAll) }));
+    expect(entitlementCalls).toBe(1);
+    expect(reader.calls).toContain("tz");
+  });
+
+  it("begin recusado por pressão da API: indisponível por proteção, sem ler nem encerrar nada", async () => {
+    const reader = countingReader();
+    let finished = 0;
+    const usage: LumaNativeUsage = {
+      begin: async () => ({ ok: false, reason: "api_pressure" }),
+      reads: async () => ({ ok: true }),
+      finish: async () => { finished++; },
+    };
+    const { answer } = await askLumaNative("agenda de hoje", deps({ reader, usage }));
+    expect(answer).toMatchObject({ status: "unavailable", reason: "resource_protection" });
+    expect(reader.calls).toEqual([]);
+    expect(finished).toBe(0);
+  });
+});
+

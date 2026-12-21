@@ -14,8 +14,16 @@
  * prazo total (`LUMA_TIMEOUT_MS`).
  */
 
-export type LumaBeginDenial = "user_daily_limit" | "organization_daily_limit" | "busy_user" | "busy_organization" | "busy_global" | "ingress_cancelled";
+export type LumaBeginDenial = "user_daily_limit" | "organization_daily_limit" | "busy_user" | "busy_organization" | "busy_global" | "ingress_cancelled" | "api_pressure";
 export type LumaReadsDenial = "question_reads" | "organization_daily_reads" | "question_invalid";
+/** P2.5-A — leituras de controle que a API devolve na própria reserva (já contadas em `count`). */
+export type LumaReadsInclude = "entitlements" | "timeZone";
+export type LumaReadsGrant = {
+  ok: true;
+  /** undefined = não veio (API anterior ou não pedido); null = falhou (falha fechada). */
+  entitlements?: { enforcement: { active: boolean; mode: "inactive" | "shadow" | "enforce" }; modules: Array<{ id: string; allowed: boolean }> } | null;
+  timeZone?: string | null;
+};
 
 export type LumaNativeUsage = {
   /**
@@ -24,7 +32,7 @@ export type LumaNativeUsage = {
    */
   begin(): Promise<{ ok: true; questionId: string; context?: string | null; lab?: boolean } | { ok: false; reason: LumaBeginDenial }>;
   /** Reserva leituras da pergunta, antes de ler. */
-  reads(questionId: string, count: number): Promise<{ ok: true } | { ok: false; reason: LumaReadsDenial }>;
+  reads(questionId: string, count: number, include?: LumaReadsInclude[]): Promise<LumaReadsGrant | { ok: false; reason: LumaReadsDenial }>;
   /**
    * Encerra a pergunta e libera a concorrência. Falha aqui não muda a resposta (a concessão expira).
    * L1-D1: `context` guarda o novo contexto, só se a pergunta ainda estava viva e a conversa não foi limpa.

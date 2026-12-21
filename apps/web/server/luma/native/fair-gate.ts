@@ -19,12 +19,18 @@ export type GateDecision = "accepted" | "full" | "expired" | "cancelled" | "dupl
 export type GateResult = { decision: GateDecision; waitMs: number; release?: () => void };
 type ResponseEvents = Pick<ServerResponse, "once" | "removeListener" | "destroyed" | "writableEnded">;
 type Waiter = { key: string; org: string; finish: (decision: GateDecision) => void };
-export type GateOptions = { start: number; max: number; perOrg: number; capacity: number };
-export type GateSignals = { loopP99Ms: number; apiP95Ms: number | null };
+export type GateOptions = { start: number; max: number; perOrg: number; capacity: number; mode?: "v1" | "v2" };
+export type ApiPressure = { inflight: number; waiting: number; limit: number; lagMs: number };
+export type GateSignals = { loopP99Ms: number; apiP95Ms: number | null; apiPressure?: ApiPressure | null };
 
 const keyOf = (token: string) => createHash("sha256").update(`luma-gate:${token}`).digest("hex");
 
 export const GATE_THRESHOLDS = { loopCutMs: 100, apiCutMs: 250, loopGrowMs: 50, apiGrowMs: 150 } as const;
+/**
+ * P2.5-C (v2): a pressão da API é o sinal principal; o event loop do BFF vira proteção secundária
+ * (limiar mais alto). Recusa antecipada pela vazão observada, com folga sobre o prazo restante.
+ */
+export const GATE_V2 = { apiLagCutMs: 60, bffLoopCutMs: 200, apiCutMs: 250, estimateSlack: 1.5 } as const;
 
 export class LumaFairGate {
   private limit: number;
@@ -37,6 +43,11 @@ export class LumaFairGate {
   private holdEwmaMs = 0;
   private peakLimit: number;
   private peakOrgActive = 0;
+  /** v2: admissões na janela atual e vazão suavizada (admissões por segundo). */
+  private admittedInTick = 0;
+  private throughputPerSec = 0;
+  private slowStart = true;
+  private readonly mode: "v1" | "v2";
   private readonly max: number;
   private readonly perOrg: number;
 
@@ -44,6 +55,7 @@ export class LumaFairGate {
     this.max = Math.max(1, options.max);
     this.perOrg = Math.max(1, Math.min(4, options.perOrg));
     this.limit = Math.max(1, Math.min(options.start, this.max));
+    this.mode = options.mode ?? "v1";
     this.peakLimit = this.limit;
   }
 
@@ -57,6 +69,11 @@ export class LumaFairGate {
 
   /** Espera estimada para entrar no fim da fila desta empresa (0 enquanto não houver amostra). */
   private estimateMs(org: string) {
+    if (this.mode === "v2") {
+      // Vazão real de admissões; sem amostra, ninguém é recusado por estimativa.
+      if (!this.throughputPerSec) return 0;
+      return ((this.waitingCount + 1) / this.throughputPerSec) * 1000 / GATE_V2.estimateSlack;
+    }
     if (!this.holdEwmaMs) return 0;
     const global = Math.ceil((this.waitingCount + 1) / this.limit);
     const own = Math.ceil(((this.queues.get(org)?.length ?? 0) + 1) / this.perOrg);
@@ -65,6 +82,7 @@ export class LumaFairGate {
 
   private admit(org: string, res: ResponseEvents) {
     this.active++;
+    this.admittedInTick++;
     const count = this.orgActive(org) + 1;
     this.activeByOrg.set(org, count);
     this.peakOrgActive = Math.max(this.peakOrgActive, count);
@@ -161,6 +179,7 @@ export class LumaFairGate {
 
   /** Aumento aditivo, corte multiplicativo. Só cresce quando há demanda represada. */
   adjust(signals: GateSignals) {
+    if (this.mode === "v2") return this.adjustV2(signals);
     const t = GATE_THRESHOLDS;
     const api = signals.apiP95Ms;
     if (signals.loopP99Ms > t.loopCutMs || (api !== null && api > t.apiCutMs)) {
@@ -174,9 +193,33 @@ export class LumaFairGate {
     return this.limit;
   }
 
+  /**
+   * v2 — corte pela metade com pressão na API (atraso do loop, fila do orçamento ou P95 de begin/reads)
+   * ou, como proteção secundária, com o event loop do BFF muito atrasado. Sem pressão e com demanda,
+   * dobra até o primeiro corte (partida rápida) e depois sobe de um em um. Teto inalterado.
+   */
+  private adjustV2(signals: GateSignals) {
+    const sample = this.admittedInTick;
+    this.admittedInTick = 0;
+    this.throughputPerSec = this.throughputPerSec ? this.throughputPerSec * 0.6 + sample * 0.4 : sample;
+    const p = signals.apiPressure ?? null;
+    const apiPressed = (p !== null && (p.lagMs > GATE_V2.apiLagCutMs || p.waiting > 0))
+      || (signals.apiP95Ms !== null && signals.apiP95Ms > GATE_V2.apiCutMs);
+    if (apiPressed || signals.loopP99Ms > GATE_V2.bffLoopCutMs) {
+      this.limit = Math.max(1, Math.floor(this.limit / 2));
+      this.slowStart = false;
+    } else if ((this.waitingCount > 0 || this.active >= this.limit) && this.limit < this.max) {
+      this.limit = Math.min(this.max, this.slowStart ? this.limit * 2 : this.limit + 1);
+      this.peakLimit = Math.max(this.peakLimit, this.limit);
+      this.drain();
+    }
+    return this.limit;
+  }
+
   snapshot() {
     return { limit: this.limit, max: this.max, active: this.active, waiting: this.waitingCount,
-      holdEwmaMs: Math.round(this.holdEwmaMs), peakLimit: this.peakLimit, peakOrgActive: this.peakOrgActive };
+      holdEwmaMs: Math.round(this.holdEwmaMs), peakLimit: this.peakLimit, peakOrgActive: this.peakOrgActive,
+      ...(this.mode === "v2" ? { mode: "v2" as const, throughputPerSec: Math.round(this.throughputPerSec * 10) / 10 } : {}) };
   }
 
   /** Só para testes. */
@@ -195,7 +238,9 @@ export function lumaGateOptions(env: NodeJS.ProcessEnv, maxInFlightPerProcess: n
   const global = positiveInt(env.LUMA_MAX_CONCURRENT_GLOBAL, 32, 500);
   const replicas = positiveInt(env.LUMA_REPLICAS, 1, 64);
   const perOrg = positiveInt(env.LUMA_MAX_CONCURRENT_PER_ORG, 4, 4);
-  return { start: 6, max: Math.min(maxInFlightPerProcess, Math.ceil(global / replicas)), perOrg, capacity: 192 };
+  return { start: 6, max: Math.min(maxInFlightPerProcess, Math.ceil(global / replicas)), perOrg, capacity: 192,
+    // P2.5-C: v2 só com LUMA_GATE_MODE=v2 (padrão continua v1).
+    ...(env.LUMA_GATE_MODE === "v2" ? { mode: "v2" as const } : {}) };
 }
 
 /** Amostras de latência de begin/reads da última janela (BFF → API). */
@@ -203,6 +248,15 @@ const apiSamples: number[] = [];
 export function recordLumaApiLatency(ms: number) {
   if (apiSamples.length < 4096) apiSamples.push(ms);
 }
+/** P2.5-B: última pressão informada pela API no begin; vale por 2 s. */
+let lastPressure: { at: number; value: ApiPressure } | null = null;
+export function recordLumaApiPressure(value: ApiPressure) {
+  lastPressure = { at: Date.now(), value };
+}
+function takeApiPressure(): ApiPressure | null {
+  return lastPressure && Date.now() - lastPressure.at <= 2000 ? lastPressure.value : null;
+}
+
 function takeApiP95() {
   if (!apiSamples.length) return null;
   const sorted = apiSamples.splice(0).sort((a, b) => a - b);
@@ -219,7 +273,7 @@ export function lumaFairGate(maxInFlightPerProcess: number): LumaFairGate {
   setInterval(() => {
     const loopP99Ms = loop.percentile(99) / 1e6;
     loop.reset();
-    gate.adjust({ loopP99Ms, apiP95Ms: takeApiP95() });
+    gate.adjust({ loopP99Ms, apiP95Ms: takeApiP95(), apiPressure: takeApiPressure() });
   }, 1000).unref();
   shared = gate;
   return gate;
