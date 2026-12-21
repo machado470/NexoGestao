@@ -23,7 +23,7 @@ describe('P2.6 — admissão firme da Luma na API', () => {
     expect(a.pressure().inflight).toBe(0)
     a.tryReserve(); a.confirm('u:q2', 0)
     a.tryReserve(); a.confirm('u:q3', 500)
-    a.sweep(999)
+    a.sweep(1000)
     expect(a.pressure().inflight).toBe(1)
     a.sweep(1500)
     expect(a.pressure().inflight).toBe(0)
