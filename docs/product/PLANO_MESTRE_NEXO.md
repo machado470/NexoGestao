@@ -2656,3 +2656,4 @@ incluindo a espera de três segundos entre tentativas.
 - capacidade de API por pergunta ainda alta (as 4 a 5 chamadas restantes por pergunta);
 - medir no host da P2.3 para reduzir a variância;
 - decidir se a A1 entra ligada em homologação, como ganho de eficiência isolado.
+- **Revisão Codex da #1432 (3 achados, corrigidos com teste):** vaga do orçamento devolvida quando a requisição desconecta na espera; reserva repetida sem `include` quando a API anterior recusa com 400 (validação, antes de reservar); vazão da etapa B v2 zerada em janelas sem demanda. São casos de borda, fora do caminho medido sob carga contínua; os resultados acima continuam válidos, mas essas correções não foram ensaiadas sob carga.
