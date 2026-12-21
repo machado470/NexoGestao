@@ -1,13 +1,32 @@
 # L1-D1.1 — teste de escala e resiliência da Luma em pilha Compose DESCARTÁVEL no runner.
-# Roda só em push para a branch temporária de execução; não publica nem implanta nada.
+# Perfil P1: push para a branch temporária de execução. Perfil P2.4: execução manual (workflow_dispatch),
+# protocolo A/B/B/A com dois BFFs. Nenhum perfil publica, implanta ou toca em ambientes reais.
 name: luma-scale
 on:
   push:
     branches: [claude/luma-scale-run]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Perfil (p1 ou p24)"
+        type: choice
+        options: [p24, p1]
+        default: p24
+      reference:
+        description: "SHA de referência (A)"
+        default: f187d427
+      candidate:
+        description: "SHA candidato (B)"
+        default: def2084
+      sustained:
+        description: "Incluir ensaios de 5 min com 1.000 usuários"
+        type: boolean
+        default: true
 permissions:
   contents: write
 jobs:
   scale:
+    if: github.event_name == 'push' || inputs.profile == 'p1'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -45,3 +64,41 @@ jobs:
           name: luma-scale-result
           path: ${{ runner.temp }}/luma-scale-result
           retention-days: 14
+
+  scale-p24:
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'p24'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: P2.4 A/B/B/A (pilha descartável, dois BFFs)
+        env:
+          RESULT_DIR: ${{ runner.temp }}/luma-scale-p24
+          REF: ${{ inputs.reference }}
+          CAND: ${{ inputs.candidate }}
+          SUSTAINED: ${{ inputs.sustained && '1' || '0' }}
+        run: bash tools/luma-scale/run-p24.sh
+      - name: Resumo
+        if: always()
+        env:
+          RESULT_DIR: ${{ runner.temp }}/luma-scale-p24
+        run: |
+          { echo "## Luma P2.4"; cat "$RESULT_DIR/order.txt" "$RESULT_DIR/host.txt" 2>/dev/null; echo '```'; cat "$RESULT_DIR/compare.txt" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luma-scale-p24
+          path: |
+            ${{ runner.temp }}/luma-scale-p24/*.json
+            ${{ runner.temp }}/luma-scale-p24/*.txt
+            ${{ runner.temp }}/luma-scale-p24/*/*.log
+            ${{ runner.temp }}/luma-scale-p24/*/*.metrics*
+          retention-days: 14
+

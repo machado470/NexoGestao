@@ -2577,3 +2577,12 @@ incluindo a espera de três segundos entre tentativas.
 - **Estado.** Pendente de ensaio. Nenhuma medição nova; escalabilidade não
   comprovada. **NO-GO para ativação** até cumprir os critérios em todas as
   execuções. Rollback: desligar a opção nos BFFs, drenar, depois na API.
+- **Execução no runner (pendente).** `luma-scale.yml` ganhou o perfil `p24`
+  por `workflow_dispatch` (manual), com `tools/luma-scale/run-p24.sh`: dois
+  BFFs em loopback, API, PostgreSQL e Redis descartáveis, ordem A (`f187d427`),
+  B (`def2084`), B, A, ensaios opcionais de 5 min, `report.mjs` por rodada,
+  `compare.mjs`, `session-check.mjs` e artifacts por 14 dias. O perfil P1
+  (push em `claude/luma-scale-run`) segue igual. Nenhum ambiente real é tocado.
+  O runner padrão tem dois núcleos: aplicação e gerador dividem as CPUs, e
+  isso é registrado em `host.txt`. Resultado não comparável ao host da P2.3
+  sem nova referência; a própria rodada traz a referência A.
