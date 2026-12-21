@@ -189,10 +189,17 @@ describe("entrada limitada da Luma", () => {
     };
     const held = Array.from({length: 6}, () => new EventEmitter());
     const extra = new EventEmitter();
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      Response.json({ user: { id: "u", orgId: "o", role: "VIEWER" } }));
+    // P2.4: a vaga da etapa A cobre só a validação da sessão. As seis primeiras validações ficam presas.
+    const gates: Array<() => void> = [];
+    let calls = 0;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      calls += 1;
+      if (calls <= 6) await new Promise<void>(resolve => gates.push(resolve));
+      return Response.json({ user: { id: "u", orgId: "o", role: "VIEWER" } });
+    });
+    const heldCtx = held.map((res, i) => createContext({ req: ask("held-" + i), res } as any));
     try {
-      await Promise.all(held.map((res,i) => createContext({ req: ask("held-" + i), res } as any)));
+      while (gates.length < 6) await new Promise(r => setTimeout(r, 1));
       const pending = createContext({ req: ask("wait"), res: extra } as any);
       const ctx = await createContext({ req: ask("wait"), res: new EventEmitter() } as any);
       expect(ctx.user).toBeNull();
@@ -202,10 +209,14 @@ describe("entrada limitada da Luma", () => {
       const panel = await createContext({ req: makeReq("panel"), res: makeRes() } as any);
       expect(panel.user?.validated).toBe(true);
       fetchMock.mockResolvedValueOnce(Response.json({}, {status: 401}));
-      held[0].emit("finish");
+      // Fim da validação, sem fim da resposta: a vaga volta e a espera valida a própria sessão.
+      gates[0]();
+      expect((await heldCtx[0]).user?.validated).toBe(true);
       expect((await pending).user).toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(8);
     } finally {
+      for (const release of gates) release();
+      await Promise.all(heldCtx);
       for (const res of [...held, extra]) res.emit("close");
       fetchMock.mockRestore();
       vi.unstubAllEnvs();

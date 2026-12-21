@@ -15,11 +15,16 @@ const samples = Object.fromEntries(sources.map(key =>
   [key, read(key.endsWith(".sessions") ? key : key + ".metrics").trim().split("\n").map(line => line.split(" ").map(Number))]));
 const events = [];
 const ingress = [];
+const gate = [];
+const invalid = [];
 for (const bff of bffs) for (const match of read(bff + ".log").matchAll(/^\[([\dT.:Z-]+)\] .*?luma\.(?:ask|ingress)\n(\{[\s\S]*?^\})/gm)) {
   const event = JSON.parse(match[2]);
-  if (["accepted", "expired", "duplicate", "full", "cancelled"].includes(event.decision)) {
-    ingress.push({ at: Date.parse(match[1]), decision: event.decision, waitMs: event.waitMs, bff });
+  // P2.4: etapa A (antes do /me) e B (fila justa antes do begin). Registros antigos não têm etapa: A.
+  if (["accepted", "expired", "duplicate", "full", "cancelled", "estimated"].includes(event.decision)) {
+    ingress.push({ at: Date.parse(match[1]), decision: event.decision, waitMs: event.waitMs, bff, stage: event.stage ?? "A" });
   }
+  if (event.decision === "released") gate.push({ at: Date.parse(match[1]), holdMs: event.holdMs, limit: event.limit, peakOrgActive: event.peakOrgActive, bff });
+  if (event.decision === "invalid_credential") invalid.push({ at: Date.parse(match[1]), bff });
   if (event.event === "luma.ask") events.push({ at: Date.parse(match[1]), ...event, bff });
 }
 const tools = ["agenda","recebimentos","resumo_painel","ordens_servico","estoque"];
@@ -56,17 +61,33 @@ for (const stage of result.stages) {
           ...percentiles(completed.map(e => e.latencyMs)) },
         waitedMs: percentiles(decisions.filter(e => e.decision === "accepted").map(e => e.waitMs)),
         ingress: Object.fromEntries(bffs.map(bff => [bff, Object.fromEntries(
-          ["accepted", "full", "expired", "duplicate", "cancelled"].map(decision =>
+          ["accepted", "full", "expired", "duplicate", "cancelled", "estimated"].map(decision =>
             [decision, decisions.filter(e => e.bff === bff && e.decision === decision).length]))])),
       };
     });
   }
   const rejected = waiting.filter(e => e.decision !== "accepted");
+  const held = gate.filter(e => inside(e.at));
+  // Por etapa e por minuto (o primeiro minuto concentra a chegada inicial).
+  stage.ingressByStage = Object.fromEntries(["A", "B"].map(name => {
+    const list = waiting.filter(e => e.stage === name);
+    const minutes = [];
+    for (const e of list) {
+      const m = Math.floor((e.at - stage.started) / 60000);
+      minutes[m] ??= { accepted: 0, refused: 0 };
+      minutes[m][e.decision === "accepted" ? "accepted" : "refused"]++;
+    }
+    return [name, { decisions: Object.fromEntries(["accepted", "full", "expired", "duplicate", "cancelled", "estimated"].map(d =>
+      [d, list.filter(e => e.decision === d).length])), minutes: Array.from(minutes, m => m ?? { accepted: 0, refused: 0 }) }];
+  }));
+  stage.gate = { meanHoldMs: held.length ? Math.round(held.reduce((a, e) => a + e.holdMs, 0) / held.length) : null,
+    peakLimit: Math.max(0, ...held.map(e => e.limit ?? 0)), peakOrgActive: Math.max(0, ...held.map(e => e.peakOrgActive ?? 0)),
+    invalidCredential: invalid.filter(e => inside(e.at)).length };
   stage.ingress = {
     admittedAfterWait: waiting.length - rejected.length,
     waitMs: percentiles(waiting.filter(e => e.decision === "accepted").map(e => e.waitMs)),
     refused: rejected.length,
-    reasons: Object.fromEntries(["expired", "duplicate", "full", "cancelled"].map(key =>
+    reasons: Object.fromEntries(["expired", "duplicate", "full", "cancelled", "estimated"].map(key =>
       [key, rejected.filter(e => e.decision === key).length])),
   };
   for (const bff of bffs) {

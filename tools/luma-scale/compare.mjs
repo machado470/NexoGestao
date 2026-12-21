@@ -13,6 +13,7 @@ function validate(run) {
   assert.equal(run.config.STAGE_MS, 60000);
   assert.equal(run.config.THINK_MS, 20000);
   assert.equal(run.config.PROBE_USERS, 60);
+  assert.equal(run.config.LOAD_START_MS, undefined, "Espalhamento de diagnóstico (LOAD_START_MS) não vale como critério");
   assert.ok(Number.isInteger(run.config.seed));
   assert.deepEqual(run.stages.map(s => s.stage), ["baseline", ...users.map(n => "luma_" + n), "recovery"]);
   for (const stage of run.stages) {

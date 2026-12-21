@@ -425,12 +425,22 @@ export async function createContext(
       const size = Number(req.headers["content-length"]);
       const small = size > 0 && size <= 4096 && !req.headers["content-encoding"];
       const maxWait = small ? Math.min(3000, Math.floor(config.timeoutMs / 2)) : 0;
-      const result = await lumaIngress.enter(res, token, maxWait);
-      if (result.waitMs || result.decision !== "accepted") ingressLog.info("luma.ingress", result);
+      const { release, ...result } = await lumaIngress.enter(res, token, maxWait, req.socket?.remoteAddress ?? "");
+      if (result.waitMs || result.decision !== "accepted") ingressLog.info("luma.ingress", { stage: "A", ...result });
       if (result.decision !== "accepted" || res.destroyed) {
+        release?.();
         return { req, res, user: null, sessionCheck: "unavailable", lumaOverloaded: true };
       }
-      const session = await resolveSession(req);
+      // P2.4: a etapa A protege só a validação da sessão; o motor tem a etapa B e os próprios limites.
+      let session: Awaited<ReturnType<typeof resolveSession>>;
+      try {
+        session = await resolveSession(req);
+      } finally {
+        release?.();
+      }
+      if (session.sessionCheck !== "resolved" || !session.user) {
+        ingressLog.info("luma.ingress", { stage: "A", decision: "invalid_credential", sessionCheck: session.sessionCheck });
+      }
       if (res.destroyed) return { req, res, user: null, sessionCheck: "unavailable" };
       return { req, res, lumaWaitMs: result.waitMs, ...session };
     }

@@ -445,3 +445,23 @@ describe("admissão e prazos sob carga", () => {
     expect(lumaInFlight()).toBe(0);
   });
 });
+
+describe("motor nativo: P2.4, concessão tardia", () => {
+  it("concessão do begin que chega depois do prazo é devolvida e nada é lido", async () => {
+    const reader = countingReader();
+    const finished: string[] = [];
+    let grant: (value: Awaited<ReturnType<LumaNativeUsage["begin"]>>) => void = () => undefined;
+    const usage: LumaNativeUsage = {
+      begin: () => new Promise((resolve) => { grant = resolve; }),
+      reads: async () => ({ ok: true }),
+      finish: async (questionId) => { finished.push(questionId); },
+    };
+    const { answer } = await askLumaNative("agenda de hoje", deps({ reader, usage, config: { enabled: true, timeoutMs: 30, maxInFlightPerProcess: 16 } }));
+    expect(answer.status).toBe("unavailable");
+    grant({ ok: true, questionId: "late-1" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(finished).toEqual(["late-1"]);
+    expect(reader.calls).toEqual([]);
+  });
+});
+

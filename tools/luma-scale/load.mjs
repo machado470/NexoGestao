@@ -13,6 +13,8 @@ const tokens = JSON.parse(readFileSync(process.env.TOKENS ?? "/work/tokens.json"
 const STAGES = (process.env.STAGES ?? "10,50,100,500,1000").split(",").map(Number);
 const STAGE_MS = Number(process.env.STAGE_MS ?? 60_000);
 const THINK_MS = Number(process.env.THINK_MS ?? 20_000);
+// Espalhamento da primeira pergunta. O critério oficial usa 5.000 ms; outros valores só para diagnóstico.
+const START_MS = Number(process.env.LOAD_START_MS ?? 5_000);
 const PROBE_USERS = Number(process.env.PROBE_USERS ?? 60);
 const PROBE_EVERY_MS = 7_000; // abaixo de 10 req/min por usuário (limite padrão da API)
 const out = process.env.OUT ?? "/work/load-result.json";
@@ -83,7 +85,7 @@ async function lumaLoop(stop, b, users) {
     tokens.luma.slice(0, users).map(async ({ token }, i) => {
       const random = randomFor(i);
       const conversationId = randomUUID();
-      await sleep(random() * Math.min(THINK_MS, 5_000));
+      await sleep(random() * Math.min(THINK_MS, START_MS));
       let k = i;
       while (!stop.done) {
         const intent = intents[k % QUESTIONS.length];
@@ -143,7 +145,7 @@ async function stage(name, users, ms) {
   return s;
 }
 
-const results = { startedAt: new Date().toISOString(), config: { replicas: second ? 2 : 1, seed: Number(process.env.LOAD_SEED) || undefined, STAGES, STAGE_MS, THINK_MS, PROBE_USERS }, stages: [], stopped: null };
+const results = { startedAt: new Date().toISOString(), config: { replicas: second ? 2 : 1, seed: Number(process.env.LOAD_SEED) || undefined, STAGES, STAGE_MS, THINK_MS, PROBE_USERS, ...(START_MS !== 5_000 ? { LOAD_START_MS: START_MS } : {}) }, stages: [], stopped: null };
 const base = await stage("baseline", 0, 45_000);
 results.stages.push(base);
 for (const users of STAGES) {

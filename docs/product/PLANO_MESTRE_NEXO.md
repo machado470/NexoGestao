@@ -2562,3 +2562,18 @@ incluindo a espera de três segundos entre tentativas.
   a configuração padrão. O P2.3 não altera a execução dos servidores.
   Para reverter o lote, retirar as ferramentas e a documentação deste
   incremento. A reversão da admissão experimental segue o §16.23.
+
+### 16.25. Luma L1/L2 — P2.4, admissão em duas etapas (20/12/2026)
+
+- **Diagnóstico (P2.3, A1).** As 507 recusas com 1.000 usuários vieram da
+  fila de entrada; a vaga local ficava presa até o fim da resposta e só 12
+  das 32 vagas globais podiam ser usadas.
+- **Mudança.** Etapa A devolve a vaga após o /me; nova etapa B, justa entre
+  empresas, antes do begin, com teto derivado dos limites existentes,
+  concorrência adaptativa e recusa antecipada. Tudo atrás de
+  `LUMA_INGRESS_ENABLED`, desligada. Motor, cotas, scripts Lua, autenticação,
+  RBAC, disjuntor e frontend sem alteração. L3–L5 seguem desativados.
+- **Protocolo e critérios.** Ver `docs/operations/luma-escala.md`, P2.4.
+- **Estado.** Pendente de ensaio. Nenhuma medição nova; escalabilidade não
+  comprovada. **NO-GO para ativação** até cumprir os critérios em todas as
+  execuções. Rollback: desligar a opção nos BFFs, drenar, depois na API.
