@@ -1,0 +1,1067 @@
+{
+  "date": "2026-12-21",
+  "phase": "P2.5",
+  "reference": "6d3b421 (main, P2.4 com LUMA_INGRESS_ENABLED=true)",
+  "candidate": "perf/luma-p25 (7a4c68c na 1ª rodada; 4b8723e4 na 2ª)",
+  "protocol": "A/B/B/A oficial + 2 sustentados por execução, dois BFFs, semente 1427, runner GitHub ubuntu-latest",
+  "runs": {
+    "a": 50841044349,
+    "ab": 50841075799,
+    "abc_shed_v1": 50841107409,
+    "abc_r1": 50853182900,
+    "abc_r2": 50853213294
+  },
+  "variants": {
+    "a": "LUMA_COMPOSITE_READS=true",
+    "ab": "+ LUMA_API_BUDGET_ENABLED=true",
+    "abc": "+ LUMA_GATE_MODE=v2"
+  },
+  "executor": "falhas=0 nas 5 execuções; sessão equivalente e oito recusas em 30/30 rodadas",
+  "compare": {
+    "a": {
+      "reference": {
+        "recoveryRatios": [
+          0.9,
+          0.89
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              131,
+              106
+            ],
+            "mainP95": [
+              27,
+              27
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              74,
+              65
+            ],
+            "mainP95": [
+              30,
+              29
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              87,
+              186
+            ],
+            "mainP95": [
+              38,
+              49
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              14.1,
+              15.85
+            ],
+            "worstPct": 15.85,
+            "withinTarget": false,
+            "lumaP95": [
+              2800,
+              2118
+            ],
+            "mainP95": [
+              229,
+              180
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              27.03,
+              25.07
+            ],
+            "worstPct": 27.03,
+            "withinTarget": false,
+            "lumaP95": [
+              1616,
+              1274
+            ],
+            "mainP95": [
+              232,
+              194
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "recoveryRatios": [
+          0.4,
+          0.61
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              167,
+              243
+            ],
+            "mainP95": [
+              29,
+              32
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              79,
+              66
+            ],
+            "mainP95": [
+              33,
+              30
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              78,
+              72
+            ],
+            "mainP95": [
+              35,
+              29
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              17.47,
+              16.15
+            ],
+            "worstPct": 17.47,
+            "withinTarget": false,
+            "lumaP95": [
+              2621,
+              2044
+            ],
+            "mainP95": [
+              154,
+              190
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              24.97,
+              25.46
+            ],
+            "worstPct": 25.46,
+            "withinTarget": false,
+            "lumaP95": [
+              1233,
+              1242
+            ],
+            "mainP95": [
+              192,
+              211
+            ]
+          }
+        ]
+      }
+    },
+    "ab": {
+      "reference": {
+        "recoveryRatios": [
+          0.72,
+          0.84
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              102,
+              114
+            ],
+            "mainP95": [
+              28,
+              29
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              74,
+              58
+            ],
+            "mainP95": [
+              29,
+              28
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              129,
+              161
+            ],
+            "mainP95": [
+              46,
+              36
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              5.77,
+              11.68
+            ],
+            "worstPct": 11.68,
+            "withinTarget": false,
+            "lumaP95": [
+              2388,
+              2675
+            ],
+            "mainP95": [
+              177,
+              186
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              23.52,
+              22.73
+            ],
+            "worstPct": 23.52,
+            "withinTarget": false,
+            "lumaP95": [
+              2335,
+              1975
+            ],
+            "mainP95": [
+              223,
+              193
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "recoveryRatios": [
+          0.5,
+          0.5
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              186,
+              185
+            ],
+            "mainP95": [
+              27,
+              27
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              94,
+              58
+            ],
+            "mainP95": [
+              30,
+              27
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              61,
+              65
+            ],
+            "mainP95": [
+              27,
+              30
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              17.64,
+              13.08
+            ],
+            "worstPct": 17.64,
+            "withinTarget": false,
+            "lumaP95": [
+              1213,
+              1687
+            ],
+            "mainP95": [
+              178,
+              185
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              20.73,
+              25.22
+            ],
+            "worstPct": 25.22,
+            "withinTarget": false,
+            "lumaP95": [
+              2355,
+              2632
+            ],
+            "mainP95": [
+              208,
+              182
+            ]
+          }
+        ]
+      }
+    },
+    "abc_shed_v1": {
+      "reference": {
+        "recoveryRatios": [
+          0.69,
+          0.84
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              72,
+              74
+            ],
+            "mainP95": [
+              18,
+              17
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              37,
+              48
+            ],
+            "mainP95": [
+              17,
+              17
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              48,
+              49
+            ],
+            "mainP95": [
+              18,
+              20
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              1251,
+              173
+            ],
+            "mainP95": [
+              103,
+              48
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              17.23,
+              11.37
+            ],
+            "worstPct": 17.23,
+            "withinTarget": false,
+            "lumaP95": [
+              2357,
+              2318
+            ],
+            "mainP95": [
+              182,
+              133
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "recoveryRatios": [
+          0.75,
+          0.75
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              70,
+              67
+            ],
+            "mainP95": [
+              18,
+              19
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              42,
+              37
+            ],
+            "mainP95": [
+              18,
+              17
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              39,
+              34
+            ],
+            "mainP95": [
+              18,
+              16
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              4.39,
+              1.46
+            ],
+            "worstPct": 4.39,
+            "withinTarget": true,
+            "lumaP95": [
+              341,
+              237
+            ],
+            "mainP95": [
+              96,
+              76
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              13.04,
+              13.92
+            ],
+            "worstPct": 13.92,
+            "withinTarget": false,
+            "lumaP95": [
+              2697,
+              1905
+            ],
+            "mainP95": [
+              150,
+              111
+            ]
+          }
+        ]
+      }
+    },
+    "abc_r1": {
+      "reference": {
+        "recoveryRatios": [
+          0.86,
+          0.96
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              97,
+              105
+            ],
+            "mainP95": [
+              22,
+              25
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              69,
+              67
+            ],
+            "mainP95": [
+              27,
+              26
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              85,
+              67
+            ],
+            "mainP95": [
+              34,
+              25
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              10.02,
+              8.87
+            ],
+            "worstPct": 10.02,
+            "withinTarget": false,
+            "lumaP95": [
+              2598,
+              2670
+            ],
+            "mainP95": [
+              176,
+              158
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              25.22,
+              17.03
+            ],
+            "worstPct": 25.22,
+            "withinTarget": false,
+            "lumaP95": [
+              1105,
+              2419
+            ],
+            "mainP95": [
+              199,
+              200
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "recoveryRatios": [
+          0.65,
+          0.66
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              103,
+              87
+            ],
+            "mainP95": [
+              25,
+              24
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              64,
+              66
+            ],
+            "mainP95": [
+              23,
+              29
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              91,
+              66
+            ],
+            "mainP95": [
+              28,
+              27
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              11.4,
+              10.23
+            ],
+            "worstPct": 11.4,
+            "withinTarget": false,
+            "lumaP95": [
+              895,
+              1678
+            ],
+            "mainP95": [
+              175,
+              93
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              24.7,
+              24.93
+            ],
+            "worstPct": 24.93,
+            "withinTarget": false,
+            "lumaP95": [
+              1538,
+              1656
+            ],
+            "mainP95": [
+              159,
+              198
+            ]
+          }
+        ]
+      }
+    },
+    "abc_r2": {
+      "reference": {
+        "recoveryRatios": [
+          0.76,
+          1.14
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              106,
+              84
+            ],
+            "mainP95": [
+              22,
+              23
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              65,
+              60
+            ],
+            "mainP95": [
+              23,
+              24
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              67,
+              140
+            ],
+            "mainP95": [
+              30,
+              41
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              1.96,
+              12.14
+            ],
+            "worstPct": 12.14,
+            "withinTarget": false,
+            "lumaP95": [
+              2471,
+              2469
+            ],
+            "mainP95": [
+              136,
+              198
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              20.76,
+              22.02
+            ],
+            "worstPct": 22.02,
+            "withinTarget": false,
+            "lumaP95": [
+              2307,
+              1867
+            ],
+            "mainP95": [
+              162,
+              175
+            ]
+          }
+        ]
+      },
+      "candidate": {
+        "recoveryRatios": [
+          0.76,
+          0.66
+        ],
+        "recoveryWithinTarget": true,
+        "stages": [
+          {
+            "users": 10,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              84,
+              81
+            ],
+            "mainP95": [
+              22,
+              21
+            ]
+          },
+          {
+            "users": 50,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              60,
+              53
+            ],
+            "mainP95": [
+              26,
+              22
+            ]
+          },
+          {
+            "users": 100,
+            "unavailablePct": [
+              0,
+              0
+            ],
+            "worstPct": 0,
+            "withinTarget": true,
+            "lumaP95": [
+              62,
+              53
+            ],
+            "mainP95": [
+              24,
+              22
+            ]
+          },
+          {
+            "users": 500,
+            "unavailablePct": [
+              9.03,
+              13
+            ],
+            "worstPct": 13,
+            "withinTarget": false,
+            "lumaP95": [
+              1317,
+              726
+            ],
+            "mainP95": [
+              114,
+              133
+            ]
+          },
+          {
+            "users": 1000,
+            "unavailablePct": [
+              22.31,
+              21.59
+            ],
+            "worstPct": 22.31,
+            "withinTarget": false,
+            "lumaP95": [
+              2321,
+              2950
+            ],
+            "mainP95": [
+              208,
+              97
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "sustained1000": {
+    "a": {
+      "ref": {
+        "cpu": 87.56,
+        "unav": 771,
+        "main": 161
+      },
+      "cand": {
+        "cpu": 76.84,
+        "unav": 798,
+        "main": 122
+      }
+    },
+    "ab": {
+      "ref": {
+        "cpu": 81.77,
+        "unav": 874,
+        "main": 135
+      },
+      "cand": {
+        "cpu": 79.94,
+        "unav": 921,
+        "main": 130
+      }
+    },
+    "abc_shed_v1": {
+      "ref": {
+        "cpu": 52.24,
+        "unav": 425,
+        "main": 35
+      },
+      "cand": {
+        "cpu": 49.09,
+        "unav": 494,
+        "main": 38
+      }
+    },
+    "abc_r1": {
+      "ref": {
+        "cpu": 76.61,
+        "unav": 757,
+        "main": 94
+      },
+      "cand": {
+        "cpu": 73.91,
+        "unav": 684,
+        "main": 89
+      }
+    },
+    "abc_r2": {
+      "ref": {
+        "cpu": 67.04,
+        "unav": 600,
+        "main": 73
+      },
+      "cand": {
+        "cpu": 64.73,
+        "unav": 530,
+        "main": 73
+      }
+    }
+  },
+  "callsRemoved": {
+    "note": "rodada a1 (ref) vs b1 (cand) de cada execução",
+    "entitlements": [
+      2509,
+      2669,
+      2888,
+      2593,
+      2772
+    ],
+    "displayPreferences": [
+      499,
+      533,
+      569,
+      517,
+      552
+    ],
+    "candidate": "0 em todas"
+  },
+  "referenceVariance": {
+    "unavailable1000Pct": {
+      "min": 11.37,
+      "max": 27.03
+    },
+    "unavailable500Pct": {
+      "min": 0,
+      "max": 15.85
+    },
+    "mainP95At1000Ms": {
+      "min": 133,
+      "max": 232
+    }
+  },
+  "verdict": "NO-GO"
+}
