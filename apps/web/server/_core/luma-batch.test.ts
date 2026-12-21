@@ -40,6 +40,14 @@ describe("P2.6-R1 — lote de leituras da Luma no BFF", () => {
     expect(results.map((r: any) => r.data.path.replace(/^.*\/v1|^.*:\d+/, ""))).toEqual(["/dashboard/metrics", "/appointments?summary=counts"]);
   });
 
+  it("leitura isolada vai direto (lote só com 2 ou mais)", async () => {
+    vi.stubEnv("LUMA_BATCH_READS", "true");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, data: { ok: 1 } }));
+    await inScope(() => nexoFetch(ctx, "/dashboard/metrics", { method: "GET" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/dashboard/metrics");
+  });
+
   it("opção desligada, fora do escopo do motor, escrita ou rota fora da lista: sem lote", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, data: {} }));
     await inScope(() => nexoFetch(ctx, "/dashboard/metrics", { method: "GET" }));
@@ -62,5 +70,18 @@ describe("P2.6-R1 — lote de leituras da Luma no BFF", () => {
     });
     await inScope(() => Promise.all(Array.from({ length: 10 }, () => nexoFetch(ctx, "/dashboard/metrics", { method: "GET" }))));
     expect(sizes).toEqual([8, 2]);
+  });
+
+  it("restante de 1 item depois de um lote cheio também vai direto", async () => {
+    vi.stubEnv("LUMA_BATCH_READS", "true");
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
+      calls.push(String(input));
+      if (String(input).includes("/native/batch")) return Response.json({ results: JSON.parse(String(init?.body)).paths.map(() => ({ status: 200, body: {} })) });
+      return Response.json({ success: true, data: {} });
+    });
+    await inScope(() => Promise.all(Array.from({ length: 9 }, () => nexoFetch(ctx, "/dashboard/metrics", { method: "GET" }))));
+    expect(calls.filter((u) => u.includes("/native/batch"))).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 });

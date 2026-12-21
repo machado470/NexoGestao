@@ -355,6 +355,8 @@ async function flushLumaBatch(signal: AbortSignal, source: unknown, items: LumaB
     const chunk = items.slice(start, start + LUMA_BATCH_MAX);
     // Fora do escopo do lote (o POST nunca é agrupado), mas com o mesmo sinal de prazo da pergunta.
     const individually = () => chunk.forEach((item) => requestNexo(source, item.path, { method: "GET", signal }).then(item.resolve, item.reject));
+    // Uma leitura só: chamada direta. O lote de 1 item custa o pipeline externo e o interno (P2.6, 1ª rodada).
+    if (chunk.length === 1) { individually(); continue; }
     let raw: unknown;
     try {
       raw = await requestNexo(source, "/luma/usage/native/batch", { method: "POST", body: JSON.stringify({ paths: chunk.map((i) => i.path) }), signal });
