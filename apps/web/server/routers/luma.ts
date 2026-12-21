@@ -135,7 +135,7 @@ export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitle
  */
 /** P2.5-B: pressão da API (só com o orçamento ligado na API). */
 const apiPressure = z.object({ inflight: z.number().int().nonnegative(), waiting: z.number().int().nonnegative(),
-  limit: z.number().int().positive(), lagMs: z.number().nonnegative() }).strict().optional();
+  limit: z.number().int().positive(), lagMs: z.number().nonnegative(), pressured: z.boolean().optional() }).strict().optional();
 const beginReply = z.union([
   z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional(), lab: z.literal(true).optional(), pressure: apiPressure }).strict(),
   z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global", "ingress_cancelled", "api_pressure"]), pressure: apiPressure }).strict(),

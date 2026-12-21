@@ -1,4 +1,4 @@
-import { lumaApiBudget } from './luma/luma-api-budget'
+import { essentialLatencyMiddleware, lumaApiAdmission } from './luma/luma-api-admission'
 import { startTracing } from './tracing'
 import { NestFactory } from '@nestjs/core'
 import { ValidationPipe, Logger } from '@nestjs/common'
@@ -60,9 +60,8 @@ async function bootstrap() {
       }),
     )
 
-    // P2.5-B: orçamento de concorrência da Luma (desligado por padrão); rotas essenciais passam direto.
-    const lumaBudget = lumaApiBudget()
-    if (lumaBudget) app.use(lumaBudget.middleware())
+    // P2.6: admissão firme da Luma (desligada por padrão). O middleware só mede as rotas essenciais.
+    if (lumaApiAdmission()) app.use(essentialLatencyMiddleware())
 
     app.useGlobalInterceptors(new ApiResponseInterceptor())
     app.useGlobalFilters(new ApiExceptionFilter())

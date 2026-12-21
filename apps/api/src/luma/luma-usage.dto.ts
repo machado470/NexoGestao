@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator'
 
 /** Reserva do teto de tokens de uma chamada. O limite superior fino vem de LUMA_MAX_TOKENS_PER_CALL. */
 export class LumaReserveTokensDto {
@@ -144,4 +144,14 @@ export class LumaLabListDto {
 
 export class LumaLabCaseDto {
   @IsString() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/) id!: string
+}
+
+/** P2.6-R1 — lote de leituras GET da Luma (lista fechada de rotas, conferida no executor). */
+export class LumaNativeBatchDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(8)
+  @IsString({ each: true })
+  @MaxLength(512, { each: true })
+  paths!: string[]
 }

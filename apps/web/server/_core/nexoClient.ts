@@ -3,6 +3,7 @@ import cookie from "cookie";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
 import { scopedAbortSignal, isLumaTrafficScope } from "./abortScope";
+import { unwrapNexoApiResponse } from "./nexoEnvelope";
 
 const NEXO_API_URL = resolveNexoApiUrl();
 const NEXO_TOKEN_COOKIE = "nexo_token";
@@ -214,6 +215,8 @@ async function requestNexo<T>(
   if (!token && requireAuth) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Não autenticado" });
   }
+  // P2.6-R1 (LUMA_BATCH_READS, desligado): leituras GET do motor da Luma saem em lote.
+  if (requireAuth && batchableLumaRead(path, init)) return enqueueLumaRead<T>(source, path);
   const timeoutMs =
     Number.isFinite(NEXO_FETCH_TIMEOUT_MS) && NEXO_FETCH_TIMEOUT_MS > 0
       ? NEXO_FETCH_TIMEOUT_MS
@@ -309,6 +312,77 @@ async function requestNexo<T>(
   }
 
   return body as T;
+}
+
+/**
+ * P2.6-R1 — lote de leituras da Luma. Só dentro do escopo do motor, só GET sem corpo e só rotas da
+ * lista fechada (a mesma da API). Leituras disparadas no mesmo ciclo do event loop viram uma chamada
+ * `POST /luma/usage/native/batch`; cada item volta com o status e o corpo que a rota HTTP daria, e
+ * erros são mapeados exatamente como numa chamada separada. API sem a rota (404/400): cada item é
+ * refeito separadamente, sem lote.
+ */
+const LUMA_BATCH_PATHS = new Set(["/dashboard/metrics", "/finance/open-balances", "/appointments", "/commerce/restock",
+  "/organization-settings/display-preferences"]);
+const LUMA_BATCH_MAX = 8;
+type LumaBatchItem = { path: string; resolve: (value: unknown) => void; reject: (error: unknown) => void };
+const lumaBatches = new WeakMap<AbortSignal, { source: unknown; items: LumaBatchItem[] }>();
+
+function batchableLumaRead(path: string, init: RequestInit): boolean {
+  if (process.env.LUMA_BATCH_READS !== "true" || !isLumaTrafficScope()) return false;
+  if ((init.method ?? "GET").toUpperCase() !== "GET" || init.body !== undefined || init.signal) return false;
+  return LUMA_BATCH_PATHS.has(path.split("?")[0]);
+}
+
+function enqueueLumaRead<T>(source: unknown, path: string): Promise<T> {
+  const signal = scopedAbortSignal()!;
+  return new Promise<T>((resolve, reject) => {
+    let batch = lumaBatches.get(signal);
+    if (!batch) {
+      batch = { source, items: [] };
+      lumaBatches.set(signal, batch);
+      setImmediate(() => {
+        const current = lumaBatches.get(signal);
+        lumaBatches.delete(signal);
+        if (current) void flushLumaBatch(signal, current.source, current.items);
+      });
+    }
+    batch.items.push({ path, resolve: resolve as (value: unknown) => void, reject });
+  });
+}
+
+async function flushLumaBatch(signal: AbortSignal, source: unknown, items: LumaBatchItem[]) {
+  for (let start = 0; start < items.length; start += LUMA_BATCH_MAX) {
+    const chunk = items.slice(start, start + LUMA_BATCH_MAX);
+    // Fora do escopo do lote (o POST nunca é agrupado), mas com o mesmo sinal de prazo da pergunta.
+    const individually = () => chunk.forEach((item) => requestNexo(source, item.path, { method: "GET", signal }).then(item.resolve, item.reject));
+    let raw: unknown;
+    try {
+      raw = await requestNexo(source, "/luma/usage/native/batch", { method: "POST", body: JSON.stringify({ paths: chunk.map((i) => i.path) }), signal });
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === "NOT_FOUND" || code === "BAD_REQUEST") { individually(); continue; }
+      chunk.forEach((item) => item.reject(error));
+      continue;
+    }
+    let results: unknown;
+    try {
+      results = unwrapNexoApiResponse<{ results?: unknown }>(raw)?.results;
+    } catch (error) {
+      chunk.forEach((item) => item.reject(error));
+      continue;
+    }
+    if (!Array.isArray(results) || results.length !== chunk.length) {
+      chunk.forEach((item) => item.reject(new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Lote da Luma inválido" })));
+      continue;
+    }
+    chunk.forEach((item, index) => {
+      const result = results[index] as { status?: unknown; body?: unknown; retryAfter?: unknown };
+      const status = typeof result?.status === "number" ? result.status : 500;
+      if (status >= 200 && status < 300) return item.resolve(result.body);
+      const retryAfterSeconds = status === 429 || status === 503 ? parseRetryAfterSeconds(result?.retryAfter) : undefined;
+      item.reject(mapNexoHttpErrorToTrpcError(new NexoHttpError(status, result?.body ?? null, retryAfterSeconds)));
+    });
+  }
 }
 
 export async function nexoFetch<T>(

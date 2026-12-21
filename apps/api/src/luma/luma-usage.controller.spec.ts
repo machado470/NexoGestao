@@ -119,14 +119,27 @@ describe('LumaUsageController', () => {
     })
   })
 
-  describe('P2.5-B — begin sob pressão', () => {
-    afterEach(() => { delete process.env.LUMA_API_BUDGET_ENABLED })
+  describe('P2.6 — admissão firme no begin', () => {
+    afterEach(() => { delete process.env.LUMA_API_ADMISSION_ENABLED })
     it('opção desligada: begin igual ao anterior, sem campo de pressão', async () => {
       const { controller } = make()
       const reply: any = await controller.nativeBegin('org-a', { userId: 'u1' })
       expect(reply.granted).toBe(true)
       expect(reply).not.toHaveProperty('pressure')
     })
+    it('opção ligada: a vaga é da pergunta até o finish, que sempre a devolve', async () => {
+      process.env.LUMA_API_ADMISSION_ENABLED = 'true'
+      const { controller } = make()
+      const first: any = await controller.nativeBegin('org-a', { userId: 'u1' })
+      expect(first).toMatchObject({ granted: true, pressure: { inflight: 1 } })
+      // Concessão negada pelo livro (mesmo usuário ocupado) devolve a reserva.
+      const busy: any = await controller.nativeBegin('org-a', { userId: 'u1' })
+      expect(busy).toMatchObject({ granted: false, pressure: { inflight: 1 } })
+      // Finish de outro usuário com o mesmo bilhete não libera a vaga alheia.
+      await controller.nativeFinish('org-a', { userId: 'u2' }, { questionId: first.questionId } as LumaNativeFinishDto).catch(() => undefined)
+      await controller.nativeFinish('org-a', { userId: 'u1' }, { questionId: first.questionId } as LumaNativeFinishDto)
+      const again: any = await controller.nativeBegin('org-a', { userId: 'u3' })
+      expect(again).toMatchObject({ granted: true, pressure: { inflight: 1 } })
+    })
   })
 })
-
