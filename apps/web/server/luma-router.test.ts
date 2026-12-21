@@ -80,6 +80,8 @@ function mockApi(
     /** §15.9: begin marca testador; respostas do Laboratório. */
     lab?: boolean;
     labForbidden?: boolean;
+    /** P2.5: API anterior recusa `include` (400 na validação, antes de reservar). */
+    rejectInclude?: boolean;
   } = {},
 ) {
   const seen: Array<{ token: string; path: string; method: string; body: string; internal?: string }> = [];
@@ -91,6 +93,9 @@ function mockApi(
     const org = API[token];
     if (!org) return new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 });
     if (url.pathname.includes("/luma/usage/")) {
+      if (options.rejectInclude && url.pathname.endsWith("/native/reads") && String(init?.body ?? "").includes('"include"')) {
+        return new Response(JSON.stringify({ message: ["property include should not exist"] }), { status: 400 });
+      }
       if (options.usageDown) return new Response(JSON.stringify({ message: "Controle de uso da Luma indisponível." }), { status: 503 });
       const reply = (body: unknown) => new Response(JSON.stringify(options.envelope ? { success: true, data: body } : body), { status: 200 });
       if (url.pathname.endsWith("/native/begin")) {
@@ -532,6 +537,24 @@ describe("luma (BFF) — P2.4, etapa B da admissão experimental", () => {
     expect(answer).toMatchObject({ status: "unavailable", reason: "resource_protection" });
     expect(seen).toEqual([]);
     expect(lumaGateSnapshot()).toMatchObject({ active: 0, waiting: 0 });
+  });
+});
+
+describe("luma (BFF) — P2.5, reserva composta com API anterior", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  it("400 por include desconhecido: repete a reserva sem include e lê direitos separadamente", async () => {
+    vi.stubEnv("LUMA_COMPOSITE_READS", "true");
+    const seen = mockApi({ rejectInclude: true });
+    const answer = await enabledRouter().createCaller(ctx(session("token-a", "org-a", "ADMIN"))).ask({ question: "estoque e resumo do painel" });
+    expect(answer.status).not.toBe("unavailable");
+    const reads = seen.filter((s) => s.path.endsWith("/native/reads"));
+    expect(reads).toHaveLength(2);
+    expect(reads[0].body).toContain('"include"');
+    expect(reads[1].body).not.toContain('"include"');
+    expect(seen.some((s) => s.path.endsWith("/commercial/entitlements"))).toBe(true);
   });
 });
 

@@ -83,6 +83,20 @@ describe('P2.5-B — orçamento de concorrência da Luma na API', () => {
     expect(budget.pressure().inflight).toBe(0)
   })
 
+  it('quem desconecta enquanto espera devolve a vaga e não segue adiante', async () => {
+    const budget = new LumaApiBudget(opts(1, 1000))
+    const held = await budget.acquire()
+    const listeners: Array<[string, () => void]> = []
+    const res = { once: (event: string, fn: () => void) => { listeners.push([event, fn]) } }
+    const next = jest.fn()
+    budget.middleware()({ method: 'POST', url: '/v1/luma/usage/native/reads', headers: {} }, res, next)
+    for (const [event, fn] of listeners) if (event === 'close') fn()
+    held()
+    await new Promise(r => setImmediate(r))
+    expect(next).not.toHaveBeenCalled()
+    expect(budget.pressure()).toMatchObject({ inflight: 0, waiting: 0 })
+  })
+
   it('padrões conservadores e limites máximos', () => {
     expect(lumaApiBudgetOptions({})).toEqual({ maxInFlight: 8, queueMs: 1000, lagCutMs: 60, maxWaiting: 512 })
     expect(lumaApiBudgetOptions({ LUMA_API_MAX_INFLIGHT: '999' }).maxInFlight).toBe(64)

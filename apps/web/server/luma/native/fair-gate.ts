@@ -201,7 +201,9 @@ export class LumaFairGate {
   private adjustV2(signals: GateSignals) {
     const sample = this.admittedInTick;
     this.admittedInTick = 0;
-    this.throughputPerSec = this.throughputPerSec ? this.throughputPerSec * 0.6 + sample * 0.4 : sample;
+    // Janela sem demanda não mede capacidade: volta ao "sem amostra" em vez de decair até quase zero.
+    if (sample === 0 && this.waitingCount === 0) this.throughputPerSec = 0;
+    else this.throughputPerSec = this.throughputPerSec ? this.throughputPerSec * 0.6 + sample * 0.4 : sample;
     const p = signals.apiPressure ?? null;
     const apiPressed = (p !== null && (p.lagMs > GATE_V2.apiLagCutMs || p.waiting > 0))
       || (signals.apiP95Ms !== null && signals.apiP95Ms > GATE_V2.apiCutMs);

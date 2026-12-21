@@ -146,6 +146,16 @@ describe("P2.5-C — etapa B v2 (LUMA_GATE_MODE=v2)", () => {
     expect((await waiting).decision).toBe("accepted");
   });
 
+  it("janelas ociosas não viram capacidade baixa: sem demanda, volta a não recusar por estimativa", () => {
+    const gate = v2(1, 1);
+    const first = gate.enter(channel(), "a", "A", 1000) as GateResult;
+    first.release!();
+    gate.adjust(healthy);
+    for (let i = 0; i < 30; i++) gate.adjust(healthy);
+    expect((gate.enter(channel(), "b", "B", 4000) as GateResult).decision).toBe("accepted");
+    expect(gate.enter(channel(), "c", "C", 4000)).toBeInstanceOf(Promise);
+  });
+
   it("modo padrão continua v1", () => {
     expect(lumaGateOptions({}, 16)).not.toHaveProperty("mode");
     expect(lumaGateOptions({ LUMA_GATE_MODE: "v2" }, 16).mode).toBe("v2");

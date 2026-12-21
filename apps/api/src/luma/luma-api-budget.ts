@@ -96,7 +96,11 @@ export class LumaApiBudget {
   middleware() {
     return (req: { method: string; url: string; headers: Record<string, unknown> }, res: { once: (event: string, fn: () => void) => void }, next: () => void) => {
       if (lumaTrafficClass(req.method, req.url, req.headers['x-luma-traffic']) !== 'work') return next()
+      // Desconexão durante a espera: a vaga obtida volta na hora e a requisição já fechada não segue.
+      let closed = false
+      res.once('close', () => { closed = true })
       void this.acquire().then(release => {
+        if (closed) return release()
         res.once('finish', release)
         res.once('close', release)
         next()

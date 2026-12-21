@@ -172,8 +172,16 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
     reads: async (questionId, count, include) => {
       const sent = performance.now();
       // P2.5-A (LUMA_COMPOSITE_READS, desligado): leituras de controle na mesma requisição da reserva.
-      const composite = process.env.LUMA_COMPOSITE_READS === "true" && include?.length ? { include } : {};
-      const raw = await post("/luma/usage/native/reads", { questionId, count, ...composite });
+      let composite: { include?: typeof include } = process.env.LUMA_COMPOSITE_READS === "true" && include?.length ? { include } : {};
+      let raw: unknown;
+      try {
+        raw = await post("/luma/usage/native/reads", { questionId, count, ...composite });
+      } catch (error) {
+        // API anterior recusa `include` na validação (400, antes de reservar): repete sem ele.
+        if (!("include" in composite) || (error as { code?: string })?.code !== "BAD_REQUEST") throw error;
+        composite = {};
+        raw = await post("/luma/usage/native/reads", { questionId, count });
+      }
       recordLumaApiLatency(performance.now() - sent);
       const reply = readsReply.parse(raw);
       if (!reply.granted) return { ok: false, reason: reply.reason };
