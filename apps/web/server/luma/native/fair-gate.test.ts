@@ -104,3 +104,61 @@ describe("P2.4 — etapa B da Luma (depois do /me, antes do begin)", () => {
     expect(lumaGateOptions({}, 16).max).toBe(16);
   });
 });
+
+describe("P2.5-C — etapa B v2 (LUMA_GATE_MODE=v2)", () => {
+  const v2 = (start: number, max: number) => new LumaFairGate({ start, max, perOrg: 4, capacity: 192, mode: "v2" });
+  const healthy = { loopP99Ms: 10, apiP95Ms: 20, apiPressure: { inflight: 1, waiting: 0, limit: 8, lagMs: 5 } };
+
+  it("partida rápida: dobra com demanda até o primeiro corte; depois sobe de um em um", async () => {
+    const gate = v2(2, 16);
+    for (const t of ["a", "b"]) gate.enter(channel(), t, t.toUpperCase(), 1000);
+    gate.enter(channel(), "c", "C", 1000);
+    expect(gate.adjust(healthy)).toBe(4);
+    gate.enter(channel(), "d", "D", 1000);
+    gate.enter(channel(), "e", "E", 1000);
+    expect(gate.adjust(healthy)).toBe(8);
+    expect(gate.adjust({ ...healthy, apiPressure: { ...healthy.apiPressure, lagMs: 80 } })).toBe(4);
+    for (const t of ["f", "g", "h"]) gate.enter(channel(), t, t.toUpperCase(), 1000);
+    expect(gate.adjust(healthy)).toBe(5);
+  });
+
+  it("a pressão da API manda; o loop do BFF só corta acima de 200 ms (proteção secundária)", () => {
+    const gate = v2(8, 16);
+    expect(gate.adjust({ ...healthy, loopP99Ms: 150 })).toBe(8);
+    expect(gate.adjust({ ...healthy, loopP99Ms: 250 })).toBe(4);
+    expect(gate.adjust({ ...healthy, apiPressure: { ...healthy.apiPressure, waiting: 3 } })).toBe(2);
+    expect(gate.adjust({ ...healthy, apiP95Ms: 400 })).toBe(1);
+    expect(gate.adjust({ loopP99Ms: 10, apiP95Ms: null, apiPressure: null })).toBe(1);
+  });
+
+  it("sem amostra de vazão não recusa por estimativa; com vazão, só acima do prazo com folga", async () => {
+    const gate = v2(1, 1);
+    const held = gate.enter(channel(), "a", "A", 1000) as GateResult;
+    const queued = gate.enter(channel(), "b", "B", 50);
+    expect(queued).toBeInstanceOf(Promise);
+    expect((await queued).decision).toBe("expired");
+    gate.adjust(healthy); // registra 1 admissão no segundo (vazão ~1/s)
+    // 1 na fila → espera estimada ~1,3 s com folga: recusa com 500 ms restantes, aceita com 3 s.
+    const waiting = gate.enter(channel(), "c", "C", 3000);
+    expect(waiting).toBeInstanceOf(Promise);
+    expect(gate.enter(channel(), "d", "D", 500)).toEqual({ decision: "estimated", waitMs: 0 });
+    held.release!();
+    expect((await waiting).decision).toBe("accepted");
+  });
+
+  it("janelas ociosas não viram capacidade baixa: sem demanda, volta a não recusar por estimativa", () => {
+    const gate = v2(1, 1);
+    const first = gate.enter(channel(), "a", "A", 1000) as GateResult;
+    first.release!();
+    gate.adjust(healthy);
+    for (let i = 0; i < 30; i++) gate.adjust(healthy);
+    expect((gate.enter(channel(), "b", "B", 4000) as GateResult).decision).toBe("accepted");
+    expect(gate.enter(channel(), "c", "C", 4000)).toBeInstanceOf(Promise);
+  });
+
+  it("modo padrão continua v1", () => {
+    expect(lumaGateOptions({}, 16)).not.toHaveProperty("mode");
+    expect(lumaGateOptions({ LUMA_GATE_MODE: "v2" }, 16).mode).toBe("v2");
+  });
+});
+

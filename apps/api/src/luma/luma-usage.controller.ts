@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, GoneException, HttpCode, Post, Req, UseGuards } from '@nestjs/common'
+import { BadRequestException, Body, Controller, ForbiddenException, GoneException, HttpCode, Optional, Post, Req, UseGuards } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
@@ -9,9 +9,12 @@ import { User } from '../auth/decorators/user.decorator'
 import { MINUTE_MS } from '../common/throttling/throttling'
 import { LumaUsageStore, lumaSessionDigest, type LumaConversationRef } from './luma-usage.store'
 import { LumaInternalCallGuard } from './luma-internal-call.guard'
+import { lumaApiBudget } from './luma-api-budget'
+import { CommercialEntitlementsService } from '../common/commercial/commercial-entitlements.service'
+import { PrismaService } from '../prisma/prisma.service'
 import { LumaContextClearDto, LumaNativeBeginDto, LumaNativeFinishDto, LumaNativeReadsDto, LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
 
-type SessionUser = { userId?: string; sub?: string; id?: string } | null
+type SessionUser = { userId?: string; sub?: string; id?: string; role?: string } | null
 
 /**
  * L1-C (Luma Native): a Luma não chama provedor de IA, então as rotas de tokens ficam DESATIVADAS,
@@ -48,7 +51,11 @@ const conversationOf = (req: RequestWithHeaders, conversationId: unknown): LumaC
 @Controller('luma/usage')
 @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard, LumaInternalCallGuard)
 export class LumaUsageController {
-  constructor(private readonly store: LumaUsageStore) {}
+  constructor(
+    private readonly store: LumaUsageStore,
+    @Optional() private readonly entitlements?: CommercialEntitlementsService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   /** Conta uma pergunta do usuário no dia (UTC). */
   @Post('question')
@@ -111,12 +118,21 @@ export class LumaUsageController {
   nativeBegin(@Org() orgId: string | null, @User() user: SessionUser, @Body() body?: LumaNativeBeginDto, @Req() req?: RequestWithHeaders) {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
+    // P2.5-B: com o orçamento ligado e pressão na API, recusa antes de contar a pergunta (sem consumo).
+    const budget = lumaApiBudget()
+    if (budget?.shouldShedAdmission()) return { granted: false, reason: 'api_pressure', pressure: budget.pressure() }
+    return this.beginGranted(orgId, userId, body, req, budget)
+  }
+
+  private async beginGranted(orgId: string, userId: string, body: LumaNativeBeginDto | undefined, req: RequestWithHeaders | undefined, budget: ReturnType<typeof lumaApiBudget>) {
     // L1-D1: com conversa, devolve também o contexto guardado (ou null).
-    if (body?.ingress === 'queued') {
-      return this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId), true)
-    }
-    if (body?.conversationId !== undefined) return this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
-    return this.store.nativeBegin(orgId, userId)
+    const reply = body?.ingress === 'queued'
+      ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId), true)
+      : body?.conversationId !== undefined
+        ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
+        : await this.store.nativeBegin(orgId, userId)
+    // P2.5-B: sinal de pressão para a etapa B do BFF (só com o orçamento ligado).
+    return budget ? { ...reply, pressure: budget.pressure() } : reply
   }
 
   /** L1-C — reserva leituras na API para a pergunta, antes de ler (teto por pergunta e por empresa no dia). */
@@ -131,7 +147,31 @@ export class LumaUsageController {
     if (typeof body?.questionId !== 'string' || !Number.isSafeInteger(count) || count < 1 || count > this.store.config.maxReadsPerQuestion) {
       throw new BadRequestException('Leituras inválidas')
     }
-    return this.store.nativeReads(orgId, userId, body.questionId, count)
+    const include = Array.isArray(body.include) ? body.include : []
+    if (!include.length) return this.store.nativeReads(orgId, userId, body.questionId, count)
+    return this.readsWithControl(orgId, userId, user?.role, body.questionId, count, include)
+  }
+
+  private async readsWithControl(orgId: string, userId: string, role: string | undefined, questionId: string, count: number, include: Array<'entitlements' | 'timeZone'>) {
+    const reply = await this.store.nativeReads(orgId, userId, questionId, count)
+    if (!reply.granted) return reply
+    // P2.5-A: leituras de controle na mesma requisição, já reservadas em `count` e com a mesma sessão
+    // validada (sem cache). Falha numa delas volta como ausente e o BFF falha fechado como antes.
+    const [entitlements, timeZone] = await Promise.all([
+      include.includes('entitlements') && this.entitlements
+        ? this.entitlements.forTenant(orgId, role).then(
+            value => ({ enforcement: value.enforcement, modules: value.modules.map(m => ({ id: m.id, allowed: m.allowed })) }),
+            () => null)
+        : Promise.resolve(undefined),
+      include.includes('timeZone') && this.prisma
+        ? this.prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } }).then(o => o?.timezone ?? null, () => null)
+        : Promise.resolve(undefined),
+    ])
+    return {
+      ...reply,
+      ...(entitlements !== undefined ? { entitlements } : {}),
+      ...(timeZone !== undefined ? { timeZone } : {}),
+    }
   }
 
   /** L1-C — encerra a pergunta e libera a concorrência. Pergunta de outro usuário: nada muda. */

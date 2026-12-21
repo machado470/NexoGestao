@@ -2608,3 +2608,61 @@ incluindo a espera de três segundos entre tentativas.
   3. PostgreSQL não limita: as consultas mais pesadas custam de 0,03 a 0,27 ms em média, com no máximo 2 conexões ativas. As validações de sessão persistida (User e Person a cada chamada BFF→API) são as consultas mais frequentes.
 - **Conclusão.** Neste ambiente, afinar a etapa B para recusar menos admitiria mais trabalho na API e pioraria o painel, que já viola o critério de +20%. Os dois critérios conflitam enquanto o custo de API por pergunta e a divisão de CPU continuarem iguais. **NO-GO**: a P2.4 não deve ser ativada e a capacidade de 1.000 usuários não está comprovada. A fila segue desligada em todos os ambientes reais.
 - **Pendências para a decisão da P2.5** (não iniciada): reduzir o custo de API por pergunta (por exemplo, a revalidação de sessão a cada chamada), avaliar a recusa antecipada e a subida do teto só junto com uma proteção explícita do painel, e repetir o protocolo no host da P2.3 para comparar ambientes.
+
+### 16.26. Luma L1/L2 — P2.5: eficiência da API, proteção do sistema principal e admissão adaptativa (21/12/2026)
+
+**Escopo aprovado:** A1, A2, B1, B2, C1, C2 e D. A3 (tirar o `/me` do caminho da pergunta) ficou fora. Tudo atrás de opções desligadas por padrão; nenhuma ativação em ambiente real.
+
+**Decisões e implementação**
+- **A1 + A2, reserva composta (`LUMA_COMPOSITE_READS`, BFF).** `POST /luma/usage/native/reads` aceita `include: ["entitlements","timeZone"]`.
+  - Só depois da reserva concedida, com a mesma sessão validada e o papel dela (`forTenant(orgId, role)`), e sem cache.
+  - Direitos comerciais vêm resumidos (`enforcement` + `{id, allowed}`), em vez da resposta completa com rotas.
+  - As duas leituras já estavam contadas em `count`, então a reserva antes da leitura e a contagem de leituras continuam idênticas.
+  - Falha numa delas volta `null` e o BFF falha fechado, como antes. Com a API anterior, o BFF volta às chamadas separadas.
+- **B1, orçamento da Luma na API (`LUMA_API_BUDGET_ENABLED`, API).**
+  - No máximo 8 chamadas de trabalho da Luma em andamento por processo (`reads` e leituras marcadas `x-luma-traffic: 1`). O excedente espera até 1 s e então segue: trabalho nunca é recusado.
+  - `finish`, cancelamento e limpeza de contexto ficam fora do orçamento.
+  - Painel, financeiro, agenda, estoque e O.S. sem a marca nunca entram na fila.
+  - O BFF só marca leituras feitas dentro do escopo do motor. Forjar a marca só restringe quem forja; escrita marcada é ignorada.
+  - O `begin` é recusado antes de contar a pergunta (`api_pressure`, sem consumo de cota) quando há pressão. Na 1ª rodada, pressão incluía o teto ocupado; na 2ª, só fila maior que o teto ou event loop acima de 60 ms.
+- **B2, sinal de pressão.** O `begin` devolve `{inflight, waiting, limit, lagMs}`, que alimenta a etapa B.
+- **C1 + C2, etapa B v2 (`LUMA_GATE_MODE=v2`, BFF).**
+  - Recusa antecipada pela vazão real de admissões, com folga de 1,5×.
+  - Partida rápida (dobra até o primeiro corte) e corte pela metade com pressão da API.
+  - O event loop do BFF virou proteção secundária: corta só acima de 200 ms.
+  - Teto inalterado (16, 32, 4). A v1 continua o padrão.
+
+**Validação**
+- **Testes:** unitários do orçamento (classificação, ordem, sem admissão a mais, trabalho nunca recusado, finish fora), da reserva composta (só após a concessão, papel da sessão, falha fechada, pipe recusa `include` inválido), do motor (contagem de leituras idêntica, falha fechada, API anterior, recusa por pressão sem leitura e sem `finish`) e da marca do tráfego. CI verde.
+- **Ensaios oficiais no runner** (A = main `6d3b421`, todas com a fila da P2.4 ligada nos dois lados; 5 execuções, 30 rodadas, `falhas=0`, sessão equivalente e oito recusas em todas): variantes `a`, `ab`, `abc` na 1ª rodada e `abc` duas vezes na 2ª. Evidências em `docs/audits/2026/2026-12-21-luma-p25.json`.
+
+**Resultados**
+- **Comprovado:** a reserva composta eliminou 100% das chamadas de direitos comerciais (2.509 a 2.888 por rodada de referência) e de fuso horário (499 a 569), cerca de 2 chamadas a menos por pergunta com leitura. A CPU média da API no sustentado de 5 min com 1.000 usuários caiu nas 5 comparações: −12,2%, −2,2%, −6,0%, −3,5% e −3,4%.
+- **Não comprovado:**
+  - A disponibilidade com 1.000 usuários ficou no mesmo patamar da referência em todas as execuções (ex.: `abc` da 2ª rodada: referência 25,22/17,03% e 20,76/22,02%; candidata 24,70/24,93% e 22,31/21,59%).
+  - Com 500 usuários a candidata piorou: na 1ª rodada `abc`, 4,39/1,46% contra 0/0%.
+  - Sustentado acima de 2% nos dois lados (candidata de 3,23% a 6,03%).
+  - O P95 do painel teve melhora inconsistente: −24% numa execução e neutro nas demais.
+- **Causa das reprovações, medida:**
+  - O orçamento recusou admissões sem pressão real. Na 1ª rodada, cerca de 54 recusas com 500 usuários, com CPU da API em 33% e loop em 30 ms.
+  - Nos runners mais lentos, o loop da API passa de 60 ms já com 500 usuários. Isso dispara a recusa por pressão e o corte da etapa B, e as recusas antecipadas voltaram (421 e 644).
+  - A etapa B v2 em si eliminou as recusas antecipadas quando não houve corte (549 → 9).
+- **Variância do ambiente, medida:** a referência, com o mesmo código e a mesma semente, variou de 11,37% a 27,03% com 1.000 usuários, de 0% a 15,85% com 500, e o painel de 133 a 232 ms. Isso limita a precisão de efeitos pequenos, mas não explica as reprovações, já que A e B rodam no mesmo runner.
+
+**Conclusão: NO-GO.** Nenhum critério de aprovação foi cumprido para 500 ou 1.000 usuários, e a capacidade de 1.000 usuários não está comprovada. A redução de chamadas (A1/A2) é real, mas pequena demais para mudar a disponibilidade. O orçamento e a etapa B v2 não mostraram proteção mensurável do painel com ganho de disponibilidade. Todas as opções seguem desligadas e nada foi ativado.
+
+**Pendências** (sem iniciar a P2.6):
+- os limiares de pressão (60 ms) estão mais restritos que o próprio critério de aprovação (loop da API P99 ≤ 100 ms) e precisam ser recalibrados com medição;
+- capacidade de API por pergunta ainda alta (as 4 a 5 chamadas restantes por pergunta);
+- medir no host da P2.3 para reduzir a variância;
+- decidir se a A1 entra ligada em homologação, como ganho de eficiência isolado.
+- **Revisão Codex da #1432 (3 achados, corrigidos com teste):** vaga do orçamento devolvida quando a requisição desconecta na espera; reserva repetida sem `include` quando a API anterior recusa com 400 (validação, antes de reservar); vazão da etapa B v2 zerada em janelas sem demanda. São casos de borda, fora do caminho medido sob carga contínua; os resultados acima continuam válidos, mas essas correções não foram ensaiadas sob carga.
+- **Reensaio do commit final `a50ede8`** (runs 50881452379, 50881481761, 50881510964; `falhas=0`, 18/18 sessões equivalentes):
+  - **Opções desligadas (`none`):** equivalente à main. 1.000 usuários: referência 25,27/24,42%, candidata 25,13/23,14%. A chamada de direitos comerciais continua igual.
+  - **Só A1 (`a`):**
+    - 500 usuários: referência 5,43/5,42%, candidata 2,87/2,32%;
+    - 1.000 usuários: referência 23,81/22,93%, candidata 22,18/21,24%;
+    - sustentado: CPU da API 81,3% → 71,1% (−12,6%), indisponibilidade 5,25% → 4,75%, P95 do painel 136 → 83 ms.
+  - **P2.5 completa (`abc`):** pior que a referência no sustentado (CPU +6,7%, indisponibilidade 4,55% → 5,17%, painel 62 → 83 ms) e com 500 usuários (0,3/0% → 0,54/1,37%).
+- **B1 é teto suave (comprovado por simulação com a classe real):** sob demanda de 1,5× a capacidade, pico de 13 chamadas simultâneas e 76% passando acima do teto depois de 1 s; a 3×, pico de 26 e 94%. Sob sobrecarga sustentada o orçamento vira um atraso de 1 s, não um limite; o limite efetivo é o das perguntas (≤ 32 globais). Não protege a API como pretendido e deve ser redesenhado na P2.6.
+- **A1 isolada:** redução determinística de cerca de 2 chamadas por pergunta e queda de CPU repetida nas duas execuções isoladas (−12,2% e −12,6%), com disponibilidade igual ou um pouco melhor e sem efeito de segurança novo. Ainda assim, não cumpre nenhum critério sozinha. É candidata a ativação controlada em homologação mediante decisão do proprietário. **NO-GO da P2.5 mantido.**

@@ -1,3 +1,4 @@
+import { lumaApiBudget } from './luma/luma-api-budget'
 import { startTracing } from './tracing'
 import { NestFactory } from '@nestjs/core'
 import { ValidationPipe, Logger } from '@nestjs/common'
@@ -58,6 +59,10 @@ async function bootstrap() {
         crossOriginEmbedderPolicy: false,
       }),
     )
+
+    // P2.5-B: orçamento de concorrência da Luma (desligado por padrão); rotas essenciais passam direto.
+    const lumaBudget = lumaApiBudget()
+    if (lumaBudget) app.use(lumaBudget.middleware())
 
     app.useGlobalInterceptors(new ApiResponseInterceptor())
     app.useGlobalFilters(new ApiExceptionFilter())

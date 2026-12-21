@@ -375,3 +375,9 @@ do upload.
 **Resultado oficial P2.4 (21/12/2026): NO-GO.** Ver PLANO_MESTRE §16.25.1 e
 `docs/audits/2026/2026-12-21-luma-p24.json`. Perfil `reduced` disponível para
 validar o executor (`load_profile=reduced`).
+
+**P2.5 (21/12/2026): NO-GO.** Opções `LUMA_COMPOSITE_READS` (BFF), `LUMA_API_BUDGET_ENABLED`
+(API, com `LUMA_API_MAX_INFLIGHT`, `LUMA_API_QUEUE_MS`, `LUMA_API_LAG_CUT_MS`) e
+`LUMA_GATE_MODE=v2` (BFF), todas desligadas. O executor aceita `variant=a|ab|abc`.
+Rollback: remover as variáveis. Ver PLANO_MESTRE §16.26 e
+`docs/audits/2026/2026-12-21-luma-p25.json`.

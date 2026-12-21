@@ -11,7 +11,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, protectedWithSessionFallback, router } from "../_core/trpc";
 import { lumaIngress } from "../luma/native/ingress";
-import { cancelLumaGate, lumaFairGate, recordLumaApiLatency } from "../luma/native/fair-gate";
+import { cancelLumaGate, lumaFairGate, recordLumaApiLatency, recordLumaApiPressure } from "../luma/native/fair-gate";
 import { createLogger } from "../_core/logger";
 import type { TrpcContext } from "../_core/context";
 import { nexoFetch } from "../_core/nexoClient";
@@ -133,12 +133,21 @@ export function lumaEntitlementsFor(ctx: TrpcContext): () => Promise<LumaEntitle
  * Respostas do livro de uso nativo. O campo é `granted` (não `ok`): `unwrapNexoApiResponse` trata
  * qualquer `ok: false` como erro de transporte, e uma recusa de limite não é erro (P2 do Codex na #1402).
  */
+/** P2.5-B: pressão da API (só com o orçamento ligado na API). */
+const apiPressure = z.object({ inflight: z.number().int().nonnegative(), waiting: z.number().int().nonnegative(),
+  limit: z.number().int().positive(), lagMs: z.number().nonnegative() }).strict().optional();
 const beginReply = z.union([
-  z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional(), lab: z.literal(true).optional() }).strict(),
-  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global", "ingress_cancelled"]) }).strict(),
+  z.object({ granted: z.literal(true), questionId: z.string().min(1).max(100), context: z.string().max(2048).nullable().optional(), lab: z.literal(true).optional(), pressure: apiPressure }).strict(),
+  z.object({ granted: z.literal(false), reason: z.enum(["user_daily_limit", "organization_daily_limit", "busy_user", "busy_organization", "busy_global", "ingress_cancelled", "api_pressure"]), pressure: apiPressure }).strict(),
 ]);
+/** P2.5-A: direitos resumidos e fuso horário na própria reserva (null = falhou, falha fechada). */
+const compositeEntitlements = z.object({
+  enforcement: z.object({ active: z.boolean(), mode: z.enum(["inactive", "shadow", "enforce"]) }).strict()
+    .transform(({ active, mode }) => ({ active: active && mode === "enforce", mode })),
+  modules: z.array(z.object({ id: z.string(), allowed: z.boolean() }).strict()).max(200),
+}).strict().nullable().optional();
 const readsReply = z.union([
-  z.object({ granted: z.literal(true) }).strict(),
+  z.object({ granted: z.literal(true), entitlements: compositeEntitlements, timeZone: z.string().max(64).nullable().optional() }).strict(),
   z.object({ granted: z.literal(false), reason: z.enum(["question_reads", "organization_daily_reads", "question_invalid"]) }).strict(),
 ]);
 
@@ -154,17 +163,32 @@ export function lumaNativeUsageFor(ctx: TrpcContext, conversationId?: string): L
       const raw = await post("/luma/usage/native/begin", conversationId ? { conversationId, ...(ctx.lumaWaitMs ? { ingress: "queued" } : {}) } : {});
       recordLumaApiLatency(performance.now() - sent);
       const reply = beginReply.parse(raw);
+      if (reply.pressure) recordLumaApiPressure(reply.pressure);
       if (!reply.granted) return { ok: false, reason: reply.reason };
       // L1-D1: com conversa, o contexto guardado (ou null) volta junto; sem conversa, fica de fora.
       const lab = reply.lab === true ? { lab: true } : {};
       return conversationId ? { ok: true, questionId: reply.questionId, context: reply.context ?? null, ...lab } : { ok: true, questionId: reply.questionId, ...lab };
     },
-    reads: async (questionId, count) => {
+    reads: async (questionId, count, include) => {
       const sent = performance.now();
-      const raw = await post("/luma/usage/native/reads", { questionId, count });
+      // P2.5-A (LUMA_COMPOSITE_READS, desligado): leituras de controle na mesma requisição da reserva.
+      let composite: { include?: typeof include } = process.env.LUMA_COMPOSITE_READS === "true" && include?.length ? { include } : {};
+      let raw: unknown;
+      try {
+        raw = await post("/luma/usage/native/reads", { questionId, count, ...composite });
+      } catch (error) {
+        // API anterior recusa `include` na validação (400, antes de reservar): repete sem ele.
+        if (!("include" in composite) || (error as { code?: string })?.code !== "BAD_REQUEST") throw error;
+        composite = {};
+        raw = await post("/luma/usage/native/reads", { questionId, count });
+      }
       recordLumaApiLatency(performance.now() - sent);
       const reply = readsReply.parse(raw);
-      return reply.granted ? { ok: true } : { ok: false, reason: reply.reason };
+      if (!reply.granted) return { ok: false, reason: reply.reason };
+      if (!("include" in composite)) return { ok: true };
+      return { ok: true,
+        ...(reply.entitlements !== undefined ? { entitlements: reply.entitlements } : {}),
+        ...(reply.timeZone !== undefined ? { timeZone: reply.timeZone } : {}) };
     },
     finish: async (questionId, context) => {
       await post("/luma/usage/native/finish", context !== undefined && conversationId ? { questionId, conversationId, context } : { questionId });

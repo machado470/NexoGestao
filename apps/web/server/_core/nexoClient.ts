@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import cookie from "cookie";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
-import { scopedAbortSignal } from "./abortScope";
+import { scopedAbortSignal, isLumaTrafficScope } from "./abortScope";
 
 const NEXO_API_URL = resolveNexoApiUrl();
 const NEXO_TOKEN_COOKIE = "nexo_token";
@@ -258,6 +258,8 @@ async function requestNexo<T>(
           "content-type": "application/json",
           ...(requestId ? { "x-request-id": String(requestId) } : {}),
           ...(correlationId ? { "x-correlation-id": String(correlationId) } : {}),
+          // P2.5-B: leitura feita pelo motor da Luma entra no orçamento da API (só restringe quem marca).
+          ...(isLumaTrafficScope() ? { "x-luma-traffic": "1" } : {}),
           ...((init?.headers as Record<string, string> | undefined) || {}),
         },
         { method: init?.method ?? "GET", url, body: init?.body },

@@ -44,6 +44,16 @@ export class LumaNativeReadsDto {
   @Min(1)
   @Max(20)
   count!: number
+
+  /**
+   * P2.5-A — leituras de controle devolvidas na mesma requisição, só depois da reserva concedida e já
+   * contadas em `count` pelo BFF: direitos comerciais (resumidos) e fuso horário da organização.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @IsIn(['entitlements', 'timeZone'], { each: true })
+  include?: Array<'entitlements' | 'timeZone'>
 }
 
 /** L1-C — fim da pergunta do motor nativo. L1-D1: pode guardar o contexto da conversa. */
