@@ -371,3 +371,7 @@ migração, chave nova ou script novo no Redis.
 `luma-scale-p24` (a1/b1/b2/a2 e sustentados em JSON, `compare.txt`,
 `order.txt`, `host.txt`, logs e métricas). Tokens e seed são apagados antes
 do upload.
+
+**Resultado oficial P2.4 (21/12/2026): NO-GO.** Ver PLANO_MESTRE §16.25.1 e
+`docs/audits/2026/2026-12-21-luma-p24.json`. Perfil `reduced` disponível para
+validar o executor (`load_profile=reduced`).
