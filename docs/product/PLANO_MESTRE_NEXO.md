@@ -2657,3 +2657,12 @@ incluindo a espera de três segundos entre tentativas.
 - medir no host da P2.3 para reduzir a variância;
 - decidir se a A1 entra ligada em homologação, como ganho de eficiência isolado.
 - **Revisão Codex da #1432 (3 achados, corrigidos com teste):** vaga do orçamento devolvida quando a requisição desconecta na espera; reserva repetida sem `include` quando a API anterior recusa com 400 (validação, antes de reservar); vazão da etapa B v2 zerada em janelas sem demanda. São casos de borda, fora do caminho medido sob carga contínua; os resultados acima continuam válidos, mas essas correções não foram ensaiadas sob carga.
+- **Reensaio do commit final `a50ede8`** (runs 50881452379, 50881481761, 50881510964; `falhas=0`, 18/18 sessões equivalentes):
+  - **Opções desligadas (`none`):** equivalente à main. 1.000 usuários: referência 25,27/24,42%, candidata 25,13/23,14%. A chamada de direitos comerciais continua igual.
+  - **Só A1 (`a`):**
+    - 500 usuários: referência 5,43/5,42%, candidata 2,87/2,32%;
+    - 1.000 usuários: referência 23,81/22,93%, candidata 22,18/21,24%;
+    - sustentado: CPU da API 81,3% → 71,1% (−12,6%), indisponibilidade 5,25% → 4,75%, P95 do painel 136 → 83 ms.
+  - **P2.5 completa (`abc`):** pior que a referência no sustentado (CPU +6,7%, indisponibilidade 4,55% → 5,17%, painel 62 → 83 ms) e com 500 usuários (0,3/0% → 0,54/1,37%).
+- **B1 é teto suave (comprovado por simulação com a classe real):** sob demanda de 1,5× a capacidade, pico de 13 chamadas simultâneas e 76% passando acima do teto depois de 1 s; a 3×, pico de 26 e 94%. Sob sobrecarga sustentada o orçamento vira um atraso de 1 s, não um limite; o limite efetivo é o das perguntas (≤ 32 globais). Não protege a API como pretendido e deve ser redesenhado na P2.6.
+- **A1 isolada:** redução determinística de cerca de 2 chamadas por pergunta e queda de CPU repetida nas duas execuções isoladas (−12,2% e −12,6%), com disponibilidade igual ou um pouco melhor e sem efeito de segurança novo. Ainda assim, não cumpre nenhum critério sozinha. É candidata a ativação controlada em homologação mediante decisão do proprietário. **NO-GO da P2.5 mantido.**
