@@ -35,6 +35,7 @@ REDIS_URL_LOCAL="redis://:$REDIS_PASSWORD@127.0.0.1:56379"
 JWT=disposable-scale-jwt-secret-at-least-32-characters
 key="$(openssl rand -hex 32)"
 groups=()
+created_trees=() # só as árvores criadas por esta execução são removidas no fim
 
 start_group() { # $1 arquivo de log, resto: comando. Novo grupo de processos; registra o PGID.
   local file="$1"; shift
@@ -42,7 +43,8 @@ start_group() { # $1 arquivo de log, resto: comando. Novo grupo de processos; re
   groups+=("$!")
 }
 
-ports_free() { ! ss -ltn 2>/dev/null | grep -qE '127\.0\.0\.1:(3000|3010|3011|55439|56379)\b|\*:(3000|3010|3011)\b|:::(3000|3010|3011)\b'; }
+# Qualquer escuta nas portas da pilha (127.0.0.1, 0.0.0.0, *, ::) conta como ocupada; a API escuta em 0.0.0.0.
+ports_free() { ! ss -Hltn 2>/dev/null | awk '{print $4}' | grep -qE ':(3000|3010|3011|55439|56379)$'; }
 
 stop_stack() {
   local pg
@@ -66,7 +68,7 @@ final() {
   stop_stack || true
   { date -u; free -m; docker ps -a; ps -eo pid,pgid,rss,etime,cmd --sort=-rss | head -25; dmesg 2>/dev/null | tail -40; } \
     > "$out/diagnostics/final.txt" 2>&1
-  for dir in "$root"/../tree-*; do [ -d "$dir" ] && git worktree remove --force "$dir" >/dev/null 2>&1; done
+  for dir in "${created_trees[@]:-}"; do [ -n "$dir" ] && git worktree remove --force "$dir" >/dev/null 2>&1; done
 }
 trap final EXIT
 trap 'say "sinal recebido (INT/TERM/HUP)"; exit 130' INT TERM HUP
@@ -88,9 +90,11 @@ bff_up() { curl -s -o /dev/null "http://127.0.0.1:$1/"; }
 
 build() { # $1 sha → árvore compilada em $root/../tree-$1
   local dir="$root/../tree-$1"
-  [ -f "$dir/apps/web/dist/index.js" ] && [ -f "$dir/apps/api/dist/main.js" ] && return 0
+  local t; for t in "${created_trees[@]:-}"; do [ "$t" = "$dir" ] && return 0; done
+  if [ -e "$dir" ]; then say "$dir já existe e não foi criada por esta execução; não será usada nem removida"; return 1; fi
   say "compilando $1"
-  git worktree add --force --detach "$dir" "$1" >> "$log" 2>&1 || return 1
+  git worktree add --detach "$dir" "$1" >> "$log" 2>&1 || return 1
+  created_trees+=("$dir")
   ( cd "$dir" && corepack enable && pnpm install --frozen-lockfile \
     && pnpm --dir apps/api exec prisma generate --schema ../../prisma/schema.prisma \
     && pnpm --dir apps/api run build && pnpm --dir apps/web run build ) > "$out/diagnostics/build-$1.log" 2>&1
