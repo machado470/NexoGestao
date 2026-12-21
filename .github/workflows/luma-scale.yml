@@ -97,6 +97,13 @@ jobs:
           RESULT_DIR: ${{ runner.temp }}/luma-scale-p24
         run: |
           { echo "## Luma P2.4"; cat "$RESULT_DIR/order.txt" "$RESULT_DIR/host.txt" 2>/dev/null; echo '```'; cat "$RESULT_DIR/status.tsv" 2>/dev/null; tail -30 "$RESULT_DIR/run.log" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Cópia compacta no log do job (agregados apenas; sem tokens, IDs ou texto livre).
+          for f in "$RESULT_DIR"/*.json; do [ -f "$f" ] && echo "P24JSON $(basename "$f") $(jq -c . "$f")"; done
+          for d in "$RESULT_DIR"/*/; do n=$(basename "$d")
+            [ -f "$d/session-check.log" ] && echo "P24SESSION $n $(tr '\n' ' ' < "$d/session-check.log" | cut -c1-400)"
+            [ -f "$d/pg-top.txt" ] && sed "s/^/P24PG $n /" "$d/pg-top.txt" | head -8
+            [ -f "$d/load.stderr" ] && grep -E "Maximum resident|Exit status|Elapsed" "$d/load.stderr" | sed "s/^/P24GEN $n /"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
