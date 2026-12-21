@@ -99,9 +99,11 @@ export class LumaBatchExecutor {
     const parsed = parseBatchPath(path)
     if (!parsed) return { status: 400, body: { ok: false, error: { code: 'LUMA_BATCH_ROUTE', message: 'Rota fora do lote da Luma.' } } }
     const url = `/v1${path}`
+    // Propriedades próprias (Express 5 expõe `query` como getter no protótipo; atribuir falharia).
     const sub = Object.create(req) as Record<string, unknown>
-    Object.assign(sub, { method: 'GET', url, originalUrl: url, query: parsed.query, params: {}, body: undefined,
-      user: undefined, route: { path: `/v1${parsed.pathname}` } })
+    const own = { method: 'GET', url, originalUrl: url, query: parsed.query, params: {}, body: undefined,
+      user: undefined, route: { path: `/v1${parsed.pathname}` } }
+    for (const [key, value] of Object.entries(own)) Object.defineProperty(sub, key, { value, writable: true, enumerable: true, configurable: true })
     const res = new CapturedResponse()
     try {
       const value = await this.handlerFor(parsed.pathname)(sub, res, () => undefined)

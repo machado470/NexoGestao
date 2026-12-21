@@ -371,6 +371,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "POST /luma/lab/records/feedback | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/lab/records/list | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/lab/records/regression-case | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
+  "POST /luma/usage/native/batch | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/native/begin | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/native/context/clear | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
   "POST /luma/usage/native/context/clear-session | ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
