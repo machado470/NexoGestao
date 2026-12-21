@@ -365,3 +365,9 @@ API ≤ 1,2× a inicial até 2 min após a recuperação. Interrupção pelo §2
 **Rollback.** Desligar `LUMA_INGRESS_ENABLED` nos BFFs, esperar as filas
 esvaziarem (no máximo 3 s) e reiniciar; depois desligar na API. Não há
 migração, chave nova ou script novo no Redis.
+
+**Execução manual no runner.** Actions → luma-scale → Run workflow, perfil
+`p24`, SHAs de referência e candidata e ensaio sustentado. Saídas em
+`luma-scale-p24` (a1/b1/b2/a2 e sustentados em JSON, `compare.txt`,
+`order.txt`, `host.txt`, logs e métricas). Tokens e seed são apagados antes
+do upload.
