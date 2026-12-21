@@ -2586,3 +2586,25 @@ incluindo a espera de três segundos entre tentativas.
   O runner padrão tem dois núcleos: aplicação e gerador dividem as CPUs, e
   isso é registrado em `host.txt`. Resultado não comparável ao host da P2.3
   sem nova referência; a própria rodada traz a referência A.
+
+#### 16.25.1. Executor P2.4.1 e resultado oficial (21/12/2026)
+
+- **Executor.** `run-p24.sh` reescrito:
+  - cada serviço roda em grupo de processos próprio e o encerramento mata o grupo inteiro (antes, o `node` sobrevivia ao `kill` do subshell e podia manter as portas 3000, 3010 e 3011 ocupadas);
+  - toda espera tem prazo e falhas ficam registradas por rodada em `status.tsv`, `run.log` e `diagnostics/`, com o código e o sinal do gerador e `/usr/bin/time`;
+  - `session-check.mjs` usa a árvore compilada (`LUMA_API_DIR`) e a URL local sem parâmetros;
+  - perfil `reduced` para validar o executor;
+  - agregados também no log do job.
+- **Interrupção da A1 no WSL.** Causa não determinada. Não se reproduziu no runner: rodadas reduzida e oficial completas, gerador sempre com código 0 e no máximo 143 MiB. Candidatos plausíveis, não comprovados: processos órfãos e esperas sem prazo do executor anterior, ou encerramento da sessão WSL. O executor novo registra sinal, código e estado final. As correções locais do WSL não estão no GitHub e precisam ser comparadas com esta versão.
+- **Execução oficial** (Actions run 50775761109, 4 núcleos, aplicação em 0–1 e gerador em 2–3, semente 1427, `f187d427` contra `def2084`, A/B/B/A mais dois ensaios de 5 min): `falhas=0`, `compare.mjs` ok e sessões equivalentes nas 6 rodadas. Evidências em `docs/audits/2026/2026-12-21-luma-p24.json`.
+  - **1.000 usuários:** referência com 16,83% e 18,51% de indisponibilidade; candidata com 23,98% e 26,20%.
+  - **500 usuários:** referência com 3,44% e 7,92%; candidata com 10,77% e 5,53%.
+  - **Até 100 usuários:** 0% nas duas.
+  - **P95 do painel com 1.000 usuários:** referência com 110 e 123 ms; candidata com 236 e 229 ms (+90%).
+  - **Sustentado 5 min:** referência com 4,53%, candidata com 5,29% (critério: < 2%). Todas as recusas da candidata caíram no primeiro minuto.
+- **Gargalos comprovados.**
+  1. A etapa A deixou de recusar (0 contra 556), mas 765 das 803 recusas da candidata foram recusas antecipadas (`estimated`) na etapa B. O teto adaptativo chegou no máximo a 9 de 16, e as vagas globais a 9 de 32.
+  2. Admitir mais perguntas (1.266 contra 551 no patamar) levou a CPU média da API de 54% para 66%, o begin de P95 43 para 66 ms e o `/me?view=luma` de 20 para 39 ms. O painel, que divide os mesmos dois núcleos, piorou cerca de 90%.
+  3. PostgreSQL não limita: as consultas mais pesadas custam de 0,03 a 0,27 ms em média, com no máximo 2 conexões ativas. As validações de sessão persistida (User e Person a cada chamada BFF→API) são as consultas mais frequentes.
+- **Conclusão.** Neste ambiente, afinar a etapa B para recusar menos admitiria mais trabalho na API e pioraria o painel, que já viola o critério de +20%. Os dois critérios conflitam enquanto o custo de API por pergunta e a divisão de CPU continuarem iguais. **NO-GO**: a P2.4 não deve ser ativada e a capacidade de 1.000 usuários não está comprovada. A fila segue desligada em todos os ambientes reais.
+- **Pendências para a decisão da P2.5** (não iniciada): reduzir o custo de API por pergunta (por exemplo, a revalidação de sessão a cada chamada), avaliar a recusa antecipada e a subida do teto só junto com uma proteção explícita do painel, e repetir o protocolo no host da P2.3 para comparar ambientes.

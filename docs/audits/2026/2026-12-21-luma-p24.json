@@ -1,0 +1,984 @@
+{
+  "date": "2026-12-21",
+  "profile": "P2.4 oficial A/B/B/A, dois BFFs, runner GitHub ubuntu-latest (pilha descartável)",
+  "workflowRun": 50775761109,
+  "reference": "f187d427",
+  "candidate": "def2084",
+  "seed": 1427,
+  "executor": {
+    "falhas": 0,
+    "sessionCheck": "6/6 rodadas: sessão equivalente e oito recusas, transação revertida",
+    "generatorExit": "0 em todas; RSS máx. ~140 MiB"
+  },
+  "compare": {
+    "reference": {
+      "recoveryRatios": [
+        0.69,
+        0.46
+      ],
+      "recoveryWithinTarget": true,
+      "stages": [
+        {
+          "users": 10,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            114,
+            185
+          ],
+          "mainP95": [
+            32,
+            26
+          ]
+        },
+        {
+          "users": 50,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            96,
+            70
+          ],
+          "mainP95": [
+            29,
+            28
+          ]
+        },
+        {
+          "users": 100,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            75,
+            68
+          ],
+          "mainP95": [
+            29,
+            29
+          ]
+        },
+        {
+          "users": 500,
+          "unavailablePct": [
+            3.44,
+            7.92
+          ],
+          "worstPct": 7.92,
+          "withinTarget": false,
+          "lumaP95": [
+            3105,
+            3177
+          ],
+          "mainP95": [
+            126,
+            139
+          ]
+        },
+        {
+          "users": 1000,
+          "unavailablePct": [
+            16.83,
+            18.51
+          ],
+          "worstPct": 18.51,
+          "withinTarget": false,
+          "lumaP95": [
+            3079,
+            3080
+          ],
+          "mainP95": [
+            110,
+            123
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "recoveryRatios": [
+        0.55,
+        0.5
+      ],
+      "recoveryWithinTarget": true,
+      "stages": [
+        {
+          "users": 10,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            149,
+            101
+          ],
+          "mainP95": [
+            31,
+            25
+          ]
+        },
+        {
+          "users": 50,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            63,
+            103
+          ],
+          "mainP95": [
+            27,
+            35
+          ]
+        },
+        {
+          "users": 100,
+          "unavailablePct": [
+            0,
+            0
+          ],
+          "worstPct": 0,
+          "withinTarget": true,
+          "lumaP95": [
+            82,
+            69
+          ],
+          "mainP95": [
+            29,
+            29
+          ]
+        },
+        {
+          "users": 500,
+          "unavailablePct": [
+            10.77,
+            5.53
+          ],
+          "worstPct": 10.77,
+          "withinTarget": false,
+          "lumaP95": [
+            2745,
+            2357
+          ],
+          "mainP95": [
+            192,
+            164
+          ]
+        },
+        {
+          "users": 1000,
+          "unavailablePct": [
+            23.98,
+            26.2
+          ],
+          "worstPct": 26.2,
+          "withinTarget": false,
+          "lumaP95": [
+            1979,
+            1766
+          ],
+          "mainP95": [
+            236,
+            229
+          ]
+        }
+      ]
+    }
+  },
+  "runs": {
+    "a1": [
+      {
+        "stage": "luma_500",
+        "status": {
+          "no_data": 342,
+          "answered": 1258,
+          "unavailable": 57
+        },
+        "lumaP95": 3105,
+        "mainP95": 126,
+        "ingress": {
+          "expired": 57,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 0
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 431,
+            "full": 0,
+            "expired": 57,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 0,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          }
+        },
+        "gate": {
+          "meanHoldMs": null,
+          "peakLimit": 0,
+          "peakOrgActive": 0,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 1,
+          "redisKiB": 4454,
+          "globalSlots": 8,
+          "redisKeys": 10527
+        },
+        "api": {
+          "cpuMeanPct": 54.54,
+          "cpuPeakPct": 129,
+          "rssPeakMiB": 421,
+          "loopP99PeakMs": 34,
+          "loopMaxMs": 40
+        },
+        "web": {
+          "cpuMeanPct": 8.38,
+          "cpuPeakPct": 37,
+          "rssPeakMiB": 233,
+          "loopP99PeakMs": 30,
+          "loopMaxMs": 43,
+          "questions": 827,
+          "refused": 30
+        },
+        "web2": {
+          "cpuMeanPct": 8.09,
+          "cpuPeakPct": 34,
+          "rssPeakMiB": 280,
+          "loopP99PeakMs": 39,
+          "loopMaxMs": 51,
+          "questions": 830,
+          "refused": 27
+        }
+      },
+      {
+        "stage": "luma_1000",
+        "status": {
+          "answered": 2178,
+          "no_data": 570,
+          "unavailable": 556
+        },
+        "lumaP95": 3079,
+        "mainP95": 110,
+        "ingress": {
+          "expired": 332,
+          "duplicate": 0,
+          "full": 224,
+          "cancelled": 0,
+          "estimated": 0
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 551,
+            "full": 224,
+            "expired": 332,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 0,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          }
+        },
+        "gate": {
+          "meanHoldMs": null,
+          "peakLimit": 0,
+          "peakOrgActive": 0,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 1,
+          "redisKiB": 6459,
+          "globalSlots": 8,
+          "redisKeys": 18456
+        },
+        "api": {
+          "cpuMeanPct": 53.67,
+          "cpuPeakPct": 119,
+          "rssPeakMiB": 422,
+          "loopP99PeakMs": 32,
+          "loopMaxMs": 58
+        },
+        "web": {
+          "cpuMeanPct": 13.6,
+          "cpuPeakPct": 49,
+          "rssPeakMiB": 289,
+          "loopP99PeakMs": 31,
+          "loopMaxMs": 39,
+          "questions": 1650,
+          "refused": 281
+        },
+        "web2": {
+          "cpuMeanPct": 13.8,
+          "cpuPeakPct": 52,
+          "rssPeakMiB": 209,
+          "loopP99PeakMs": 29,
+          "loopMaxMs": 33,
+          "questions": 1654,
+          "refused": 275
+        }
+      }
+    ],
+    "b1": [
+      {
+        "stage": "luma_500",
+        "status": {
+          "no_data": 317,
+          "answered": 1183,
+          "unavailable": 181
+        },
+        "lumaP95": 2745,
+        "mainP95": 192,
+        "ingress": {
+          "expired": 47,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 134
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 9,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 305,
+            "full": 0,
+            "expired": 47,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 134
+          }
+        },
+        "gate": {
+          "meanHoldMs": 88,
+          "peakLimit": 9,
+          "peakOrgActive": 2,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 8,
+          "pgActive": 1,
+          "redisKiB": 4422,
+          "globalSlots": 11,
+          "redisKeys": 10074
+        },
+        "api": {
+          "cpuMeanPct": 44.28,
+          "cpuPeakPct": 119,
+          "rssPeakMiB": 242,
+          "loopP99PeakMs": 73,
+          "loopMaxMs": 73
+        },
+        "web": {
+          "cpuMeanPct": 7.83,
+          "cpuPeakPct": 38,
+          "rssPeakMiB": 275,
+          "loopP99PeakMs": 32,
+          "loopMaxMs": 41,
+          "questions": 833,
+          "refused": 88
+        },
+        "web2": {
+          "cpuMeanPct": 7.53,
+          "cpuPeakPct": 34,
+          "rssPeakMiB": 259,
+          "loopP99PeakMs": 30,
+          "loopMaxMs": 37,
+          "questions": 848,
+          "refused": 93
+        }
+      },
+      {
+        "stage": "luma_1000",
+        "status": {
+          "answered": 2045,
+          "no_data": 501,
+          "unavailable": 803
+        },
+        "lumaP95": 1979,
+        "mainP95": 236,
+        "ingress": {
+          "expired": 38,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 765
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 956,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 310,
+            "full": 0,
+            "expired": 38,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 765
+          }
+        },
+        "gate": {
+          "meanHoldMs": 108,
+          "peakLimit": 9,
+          "peakOrgActive": 2,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 8,
+          "pgActive": 2,
+          "redisKiB": 6365,
+          "globalSlots": 9,
+          "redisKeys": 18190
+        },
+        "api": {
+          "cpuMeanPct": 66.23,
+          "cpuPeakPct": 127,
+          "rssPeakMiB": 247,
+          "loopP99PeakMs": 66,
+          "loopMaxMs": 66
+        },
+        "web": {
+          "cpuMeanPct": 13.34,
+          "cpuPeakPct": 49,
+          "rssPeakMiB": 274,
+          "loopP99PeakMs": 106,
+          "loopMaxMs": 106,
+          "questions": 1671,
+          "refused": 451
+        },
+        "web2": {
+          "cpuMeanPct": 13.3,
+          "cpuPeakPct": 57,
+          "rssPeakMiB": 283,
+          "loopP99PeakMs": 52,
+          "loopMaxMs": 61,
+          "questions": 1678,
+          "refused": 352
+        }
+      }
+    ],
+    "b2": [
+      {
+        "stage": "luma_500",
+        "status": {
+          "answered": 1247,
+          "no_data": 343,
+          "unavailable": 93
+        },
+        "lumaP95": 2357,
+        "mainP95": 164,
+        "ingress": {
+          "expired": 18,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 75
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 9,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 392,
+            "full": 0,
+            "expired": 18,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 75
+          }
+        },
+        "gate": {
+          "meanHoldMs": 98,
+          "peakLimit": 11,
+          "peakOrgActive": 2,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 2,
+          "redisKiB": 4465,
+          "globalSlots": 14,
+          "redisKeys": 10529
+        },
+        "api": {
+          "cpuMeanPct": 37.46,
+          "cpuPeakPct": 104,
+          "rssPeakMiB": 418,
+          "loopP99PeakMs": 41,
+          "loopMaxMs": 42
+        },
+        "web": {
+          "cpuMeanPct": 8.4,
+          "cpuPeakPct": 40,
+          "rssPeakMiB": 289,
+          "loopP99PeakMs": 43,
+          "loopMaxMs": 44,
+          "questions": 838,
+          "refused": 51
+        },
+        "web2": {
+          "cpuMeanPct": 8.12,
+          "cpuPeakPct": 33,
+          "rssPeakMiB": 269,
+          "loopP99PeakMs": 36,
+          "loopMaxMs": 59,
+          "questions": 845,
+          "refused": 42
+        }
+      },
+      {
+        "stage": "luma_1000",
+        "status": {
+          "answered": 1984,
+          "no_data": 478,
+          "unavailable": 874
+        },
+        "lumaP95": 1766,
+        "mainP95": 229,
+        "ingress": {
+          "expired": 14,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 860
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 983,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 530,
+            "full": 0,
+            "expired": 14,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 860
+          }
+        },
+        "gate": {
+          "meanHoldMs": 139,
+          "peakLimit": 11,
+          "peakOrgActive": 2,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 2,
+          "redisKiB": 6344,
+          "globalSlots": 14,
+          "redisKeys": 17847
+        },
+        "api": {
+          "cpuMeanPct": 69.63,
+          "cpuPeakPct": 126,
+          "rssPeakMiB": 423,
+          "loopP99PeakMs": 61,
+          "loopMaxMs": 74
+        },
+        "web": {
+          "cpuMeanPct": 13.51,
+          "cpuPeakPct": 54,
+          "rssPeakMiB": 250,
+          "loopP99PeakMs": 41,
+          "loopMaxMs": 63,
+          "questions": 1670,
+          "refused": 458
+        },
+        "web2": {
+          "cpuMeanPct": 13.58,
+          "cpuPeakPct": 54,
+          "rssPeakMiB": 279,
+          "loopP99PeakMs": 58,
+          "loopMaxMs": 97,
+          "questions": 1666,
+          "refused": 416
+        }
+      }
+    ],
+    "a2": [
+      {
+        "stage": "luma_500",
+        "status": {
+          "no_data": 323,
+          "answered": 1200,
+          "unavailable": 131
+        },
+        "lumaP95": 3177,
+        "mainP95": 139,
+        "ingress": {
+          "expired": 131,
+          "duplicate": 0,
+          "full": 0,
+          "cancelled": 0,
+          "estimated": 0
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 356,
+            "full": 0,
+            "expired": 131,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 0,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          }
+        },
+        "gate": {
+          "meanHoldMs": null,
+          "peakLimit": 0,
+          "peakOrgActive": 0,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 2,
+          "redisKiB": 4413,
+          "globalSlots": 11,
+          "redisKeys": 10055
+        },
+        "api": {
+          "cpuMeanPct": 52.9,
+          "cpuPeakPct": 133,
+          "rssPeakMiB": 417,
+          "loopP99PeakMs": 38,
+          "loopMaxMs": 105
+        },
+        "web": {
+          "cpuMeanPct": 8.81,
+          "cpuPeakPct": 34,
+          "rssPeakMiB": 187,
+          "loopP99PeakMs": 28,
+          "loopMaxMs": 45,
+          "questions": 826,
+          "refused": 71
+        },
+        "web2": {
+          "cpuMeanPct": 8.3,
+          "cpuPeakPct": 28,
+          "rssPeakMiB": 175,
+          "loopP99PeakMs": 30,
+          "loopMaxMs": 41,
+          "questions": 828,
+          "refused": 60
+        }
+      },
+      {
+        "stage": "luma_1000",
+        "status": {
+          "answered": 2139,
+          "no_data": 555,
+          "unavailable": 612
+        },
+        "lumaP95": 3080,
+        "mainP95": 123,
+        "ingress": {
+          "expired": 393,
+          "duplicate": 0,
+          "full": 219,
+          "cancelled": 0,
+          "estimated": 0
+        },
+        "ingressByStage": {
+          "A": {
+            "accepted": 550,
+            "full": 219,
+            "expired": 393,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          },
+          "B": {
+            "accepted": 0,
+            "full": 0,
+            "expired": 0,
+            "duplicate": 0,
+            "cancelled": 0,
+            "estimated": 0
+          }
+        },
+        "gate": {
+          "meanHoldMs": null,
+          "peakLimit": 0,
+          "peakOrgActive": 0,
+          "invalidCredential": 0
+        },
+        "peaks": {
+          "pgConnections": 7,
+          "pgActive": 2,
+          "redisKiB": 6509,
+          "globalSlots": 11,
+          "redisKeys": 18166
+        },
+        "api": {
+          "cpuMeanPct": 55.07,
+          "cpuPeakPct": 127,
+          "rssPeakMiB": 419,
+          "loopP99PeakMs": 33,
+          "loopMaxMs": 49
+        },
+        "web": {
+          "cpuMeanPct": 13.42,
+          "cpuPeakPct": 49,
+          "rssPeakMiB": 281,
+          "loopP99PeakMs": 69,
+          "loopMaxMs": 99,
+          "questions": 1652,
+          "refused": 308
+        },
+        "web2": {
+          "cpuMeanPct": 13.3,
+          "cpuPeakPct": 48,
+          "rssPeakMiB": 279,
+          "loopP99PeakMs": 78,
+          "loopMaxMs": 138,
+          "questions": 1654,
+          "refused": 304
+        }
+      }
+    ]
+  },
+  "sustained": {
+    "reference": {
+      "status": {
+        "no_data": 3427,
+        "answered": 11120,
+        "unavailable": 690
+      },
+      "mainP95": 108
+    },
+    "candidate": {
+      "status": {
+        "answered": 11066,
+        "no_data": 3411,
+        "unavailable": 808
+      },
+      "mainP95": 123,
+      "stageBMinutes": [
+        {
+          "accepted": 306,
+          "refused": 808
+        },
+        {
+          "accepted": 98,
+          "refused": 0
+        },
+        {
+          "accepted": 47,
+          "refused": 0
+        },
+        {
+          "accepted": 0,
+          "refused": 0
+        },
+        {
+          "accepted": 32,
+          "refused": 0
+        }
+      ]
+    }
+  },
+  "routesMs": {
+    "a1": {
+      "GET /v1/me": {
+        "count": 3334,
+        "mean": 8.22,
+        "p50": 5,
+        "p95": 25,
+        "p99": 44
+      },
+      "GET /v1/me?view=luma": {
+        "count": 4891,
+        "mean": 7.12,
+        "p50": 5,
+        "p95": 20,
+        "p99": 31
+      },
+      "GET /v1/commercial/entitlements": {
+        "count": 2804,
+        "mean": 18.33,
+        "p50": 13,
+        "p95": 48,
+        "p99": 74
+      },
+      "GET /v1/dashboard/metrics": {
+        "count": 3649,
+        "mean": 10.15,
+        "p50": 4,
+        "p95": 31,
+        "p99": 111
+      },
+      "GET /v1/dashboard/metrics?view=operations": {
+        "count": 1844,
+        "mean": 12.75,
+        "p50": 8,
+        "p95": 36,
+        "p99": 60
+      },
+      "GET /v1/appointments": {
+        "count": 547,
+        "mean": 10.23,
+        "p50": 7,
+        "p95": 28,
+        "p99": 47
+      },
+      "GET /v1/organization-settings/display-preferences": {
+        "count": 547,
+        "mean": 15.87,
+        "p50": 12,
+        "p95": 38,
+        "p99": 58
+      },
+      "POST /v1/luma/usage/native/begin": {
+        "count": 4891,
+        "mean": 14.85,
+        "p50": 9,
+        "p95": 43,
+        "p99": 67
+      },
+      "POST /v1/luma/usage/native/reads": {
+        "count": 2804,
+        "mean": 12.43,
+        "p50": 8,
+        "p95": 35,
+        "p99": 57
+      },
+      "POST /v1/luma/usage/native/finish": {
+        "count": 4891,
+        "mean": 14.71,
+        "p50": 9,
+        "p95": 42,
+        "p99": 68
+      }
+    },
+    "b1": {
+      "GET /v1/me": {
+        "count": 3337,
+        "mean": 9.26,
+        "p50": 5,
+        "p95": 31,
+        "p99": 69
+      },
+      "GET /v1/me?view=luma": {
+        "count": 5573,
+        "mean": 12.79,
+        "p50": 6,
+        "p95": 39,
+        "p99": 67
+      },
+      "GET /v1/commercial/entitlements": {
+        "count": 2603,
+        "mean": 21.39,
+        "p50": 13,
+        "p95": 72,
+        "p99": 111
+      },
+      "GET /v1/dashboard/metrics": {
+        "count": 3642,
+        "mean": 11.95,
+        "p50": 4,
+        "p95": 42,
+        "p99": 124
+      },
+      "GET /v1/dashboard/metrics?view=operations": {
+        "count": 1693,
+        "mean": 14.68,
+        "p50": 8,
+        "p95": 52,
+        "p99": 82
+      },
+      "GET /v1/appointments": {
+        "count": 518,
+        "mean": 12.15,
+        "p50": 7,
+        "p95": 41,
+        "p99": 54
+      },
+      "GET /v1/organization-settings/display-preferences": {
+        "count": 518,
+        "mean": 19.05,
+        "p50": 12,
+        "p95": 58,
+        "p99": 100
+      },
+      "POST /v1/luma/usage/native/begin": {
+        "count": 4589,
+        "mean": 18.09,
+        "p50": 9,
+        "p95": 66,
+        "p99": 105
+      },
+      "POST /v1/luma/usage/native/reads": {
+        "count": 2603,
+        "mean": 14.44,
+        "p50": 7,
+        "p95": 51,
+        "p99": 86
+      },
+      "POST /v1/luma/usage/native/finish": {
+        "count": 4589,
+        "mean": 17.53,
+        "p50": 9,
+        "p95": 66,
+        "p99": 103
+      }
+    }
+  },
+  "verdict": "NO-GO"
+}
