@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { createRequire } from "node:module";
-const require = createRequire(new URL("../../apps/api/package.json", import.meta.url));
+import { pathToFileURL } from "node:url";
+// LUMA_API_DIR aponta a árvore compilada do ensaio (worktree); sem ela, a do próprio checkout.
+const apiDir = process.env.LUMA_API_DIR ? pathToFileURL(process.env.LUMA_API_DIR.replace(/\/?$/, "/")) : new URL("../../apps/api/", import.meta.url);
+const require = createRequire(new URL("package.json", apiDir));
 const { PrismaClient } = require("@prisma/client");
 const { validatePersistedSession } = require("./dist/auth/persisted-session.js");
 assert.ok(URL.canParse(process.env.DATABASE_URL), "URL da pilha local inválida");
