@@ -77,8 +77,9 @@ describe("BillingPage golden-standard contract", () => {
     expect(source).toContain("entitlementsForModule.isSuccess && !entitlementsForModule.isFetching && !entitlementsForModule.isError");
     expect(source).toContain("moduleRights.modules.map");
     expect(source).toContain("moduleRights.enforcement.active");
-    expect(source).toContain("moduleRights.policy.key");
-    expect(source).toContain("Direitos concedidos não comprovam contratação individual");
+    // F2 · Lote 4: a chave interna da política não aparece mais para o cliente.
+    expect(source).not.toContain("Política: {moduleRights.policy.key}");
+    expect(source).toContain("Módulos liberados para a sua empresa no plano atual.");
     expect(source).toContain("Plano indisponível agora");
     expect(source).toContain("module.roleAllowed");
     expect(source).toContain("<PersonalizedPlan />");
