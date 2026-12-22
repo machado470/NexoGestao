@@ -98,7 +98,9 @@ for (const [engineName, engine] of engines) {
   for (const [name, route, key] of ctaChecks) {
     const s = await open(browser, { width: 1440, height: 900, route });
     if (!s) continue;
-    const btn = key ? s.page.locator(`[data-empty-cta="${key}"]`).first() : s.page.locator('[role="status"]').getByRole("button", { name: "Nova cobrança" }).first();
+    const btn = key ? s.page.locator(`[data-empty-cta="${key}"]`).first() : s.page.locator('section:has-text("Nenhuma cobrança ainda")').getByRole("button", { name: "Nova cobrança" }).first();
+    await btn.scrollIntoViewIfNeeded().catch(() => {});
+    if (!key) await s.page.screenshot({ path: `${OUT}/l3-financeiro-carteira-vazia.jpg`, type: "jpeg", quality: 72 });
     const present = await btn.isVisible().catch(() => false);
     let dialog = null;
     if (present) {
