@@ -1,0 +1,1210 @@
+[
+ {
+  "file": "luma-390-boas-vindas",
+  "viewport": 390,
+  "area": {
+   "x": 0,
+   "w": 390,
+   "h": 844,
+   "visible": true
+  },
+  "workspace": {
+   "x": 4,
+   "w": 382,
+   "h": 816,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 22,
+   "w": 346,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": false,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-390-conversa",
+  "viewport": 390,
+  "area": {
+   "x": 0,
+   "w": 390,
+   "h": 844,
+   "visible": true
+  },
+  "workspace": {
+   "x": 4,
+   "w": 382,
+   "h": 816,
+   "visible": true
+  },
+  "thread": {
+   "x": 22,
+   "w": 346,
+   "h": 502,
+   "visible": true
+  },
+  "composer": {
+   "x": 22,
+   "w": 346,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 157,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 206,
+    "visible": true
+   },
+   {
+    "x": 150,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 334,
+    "visible": true
+   }
+  ],
+  "threadShare": 89,
+  "overflowX": false,
+  "bottomNav": false,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-390-gaveta",
+  "viewport": 390,
+  "area": {
+   "x": 0,
+   "w": 390,
+   "h": 844,
+   "visible": true
+  },
+  "workspace": {
+   "x": 4,
+   "w": 382,
+   "h": 816,
+   "visible": true
+  },
+  "thread": {
+   "x": 22,
+   "w": 346,
+   "h": 502,
+   "visible": true
+  },
+  "composer": {
+   "x": 22,
+   "w": 346,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 39,
+   "w": 351,
+   "h": 844,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 157,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 206,
+    "visible": true
+   },
+   {
+    "x": 150,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 334,
+    "visible": true
+   }
+  ],
+  "threadShare": 89,
+  "overflowX": false,
+  "bottomNav": false,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-390-gaveta-esc",
+  "focusIn": "Fechar contexto da conversa",
+  "focusBack": "Abrir contexto da conversa",
+  "drawerClosedByEscape": true
+ },
+ {
+  "file": "luma-768-boas-vindas",
+  "viewport": 768,
+  "area": {
+   "x": 88,
+   "w": 680,
+   "h": 959,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 660,
+   "h": 947,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 112,
+   "w": 612,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-768-conversa",
+  "viewport": 768,
+  "area": {
+   "x": 88,
+   "w": 680,
+   "h": 959,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 660,
+   "h": 947,
+   "visible": true
+  },
+  "thread": {
+   "x": 112,
+   "w": 612,
+   "h": 646,
+   "visible": true
+  },
+  "composer": {
+   "x": 112,
+   "w": 612,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 513,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 506,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 357,
+    "h": 290,
+    "visible": true
+   }
+  ],
+  "threadShare": 90,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-768-gaveta",
+  "viewport": 768,
+  "area": {
+   "x": 88,
+   "w": 680,
+   "h": 959,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 660,
+   "h": 947,
+   "visible": true
+  },
+  "thread": {
+   "x": 112,
+   "w": 612,
+   "h": 646,
+   "visible": true
+  },
+  "composer": {
+   "x": 112,
+   "w": 612,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 416,
+   "w": 352,
+   "h": 1024,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 513,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 506,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 357,
+    "h": 290,
+    "visible": true
+   }
+  ],
+  "threadShare": 90,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-768-gaveta-esc",
+  "focusIn": "Fechar contexto da conversa",
+  "focusBack": "Abrir contexto da conversa",
+  "drawerClosedByEscape": true
+ },
+ {
+  "file": "luma-1024-boas-vindas",
+  "viewport": 1024,
+  "area": {
+   "x": 88,
+   "w": 936,
+   "h": 703,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 916,
+   "h": 691,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 178,
+   "w": 736,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1024-conversa",
+  "viewport": 1024,
+  "area": {
+   "x": 88,
+   "w": 936,
+   "h": 703,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 916,
+   "h": 691,
+   "visible": true
+  },
+  "thread": {
+   "x": 112,
+   "w": 868,
+   "h": 390,
+   "visible": true
+  },
+  "composer": {
+   "x": 112,
+   "w": 868,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 769,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 762,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 357,
+    "h": 290,
+    "visible": true
+   }
+  ],
+  "threadShare": 93,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-1024-gaveta",
+  "viewport": 1024,
+  "area": {
+   "x": 88,
+   "w": 936,
+   "h": 703,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 916,
+   "h": 691,
+   "visible": true
+  },
+  "thread": {
+   "x": 112,
+   "w": 868,
+   "h": 390,
+   "visible": true
+  },
+  "composer": {
+   "x": 112,
+   "w": 868,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 672,
+   "w": 352,
+   "h": 768,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 769,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 762,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 112,
+    "w": 357,
+    "h": 290,
+    "visible": true
+   }
+  ],
+  "threadShare": 93,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1024-gaveta-esc",
+  "focusIn": "Fechar contexto da conversa",
+  "focusBack": "Abrir contexto da conversa",
+  "drawerClosedByEscape": true
+ },
+ {
+  "file": "luma-1280-boas-vindas",
+  "viewport": 1280,
+  "area": {
+   "x": 88,
+   "w": 1192,
+   "h": 735,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1172,
+   "h": 723,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 306,
+   "w": 736,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1280-conversa",
+  "viewport": 1280,
+  "area": {
+   "x": 88,
+   "w": 1192,
+   "h": 735,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1172,
+   "h": 723,
+   "visible": true
+  },
+  "thread": {
+   "x": 120,
+   "w": 764,
+   "h": 418,
+   "visible": true
+  },
+  "composer": {
+   "x": 120,
+   "w": 764,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 908,
+   "w": 320,
+   "h": 623,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 673,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 666,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 357,
+    "h": 163,
+    "visible": true
+   }
+  ],
+  "threadShare": 64,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-1280-contexto-recolhido",
+  "viewport": 1280,
+  "area": {
+   "x": 88,
+   "w": 1192,
+   "h": 735,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1172,
+   "h": 723,
+   "visible": true
+  },
+  "thread": {
+   "x": 120,
+   "w": 1108,
+   "h": 418,
+   "visible": true
+  },
+  "composer": {
+   "x": 120,
+   "w": 1108,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 1017,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 1010,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 357,
+    "h": 234,
+    "visible": true
+   }
+  ],
+  "threadShare": 93,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1280-reabrir",
+  "reopenVisible": true
+ },
+ {
+  "file": "luma-1440-boas-vindas",
+  "viewport": 1440,
+  "area": {
+   "x": 88,
+   "w": 1352,
+   "h": 835,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1332,
+   "h": 823,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 386,
+   "w": 736,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1440-conversa",
+  "viewport": 1440,
+  "area": {
+   "x": 88,
+   "w": 1352,
+   "h": 835,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1332,
+   "h": 823,
+   "visible": true
+  },
+  "thread": {
+   "x": 120,
+   "w": 924,
+   "h": 518,
+   "visible": true
+  },
+  "composer": {
+   "x": 120,
+   "w": 924,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 1068,
+   "w": 320,
+   "h": 723,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 833,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 826,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 357,
+    "h": 163,
+    "visible": true
+   }
+  ],
+  "threadShare": 68,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-1440-contexto-recolhido",
+  "viewport": 1440,
+  "area": {
+   "x": 88,
+   "w": 1352,
+   "h": 835,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1332,
+   "h": 823,
+   "visible": true
+  },
+  "thread": {
+   "x": 178,
+   "w": 1152,
+   "h": 518,
+   "visible": true
+  },
+  "composer": {
+   "x": 178,
+   "w": 1152,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 1119,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 178,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 1112,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 178,
+    "w": 357,
+    "h": 234,
+    "visible": true
+   }
+  ],
+  "threadShare": 85,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1440-reabrir",
+  "reopenVisible": true
+ },
+ {
+  "file": "luma-1920-boas-vindas",
+  "viewport": 1920,
+  "area": {
+   "x": 88,
+   "w": 1832,
+   "h": 1015,
+   "visible": true
+  },
+  "workspace": {
+   "x": 226,
+   "w": 1536,
+   "h": 1003,
+   "visible": true
+  },
+  "thread": null,
+  "composer": {
+   "x": 626,
+   "w": 736,
+   "h": 129,
+   "visible": true
+  },
+  "aside": null,
+  "asideInsideConversationColumn": null,
+  "bubbles": [],
+  "threadShare": null,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1920-conversa",
+  "viewport": 1920,
+  "area": {
+   "x": 88,
+   "w": 1832,
+   "h": 1015,
+   "visible": true
+  },
+  "workspace": {
+   "x": 226,
+   "w": 1536,
+   "h": 1003,
+   "visible": true
+  },
+  "thread": {
+   "x": 258,
+   "w": 1128,
+   "h": 698,
+   "visible": true
+  },
+  "composer": {
+   "x": 258,
+   "w": 1128,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 1410,
+   "w": 320,
+   "h": 903,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 1175,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 258,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 1168,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 258,
+    "w": 357,
+    "h": 163,
+    "visible": true
+   }
+  ],
+  "threadShare": 62,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 1 0.572549 0.121569 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-1920-contexto-recolhido",
+  "viewport": 1920,
+  "area": {
+   "x": 88,
+   "w": 1832,
+   "h": 1015,
+   "visible": true
+  },
+  "workspace": {
+   "x": 226,
+   "w": 1536,
+   "h": 1003,
+   "visible": true
+  },
+  "thread": {
+   "x": 418,
+   "w": 1152,
+   "h": 698,
+   "visible": true
+  },
+  "composer": {
+   "x": 418,
+   "w": 1152,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 1359,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 418,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 1352,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 418,
+    "w": 357,
+    "h": 234,
+    "visible": true
+   }
+  ],
+  "threadShare": 63,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "none"
+ },
+ {
+  "file": "luma-1920-reabrir",
+  "reopenVisible": true
+ },
+ {
+  "file": "luma-claro-390-conversa",
+  "viewport": 390,
+  "area": {
+   "x": 0,
+   "w": 390,
+   "h": 844,
+   "visible": true
+  },
+  "workspace": {
+   "x": 4,
+   "w": 382,
+   "h": 816,
+   "visible": true
+  },
+  "thread": {
+   "x": 22,
+   "w": 346,
+   "h": 502,
+   "visible": true
+  },
+  "composer": {
+   "x": 22,
+   "w": 346,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 0,
+   "w": 0,
+   "h": 0,
+   "visible": false
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 157,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 206,
+    "visible": true
+   },
+   {
+    "x": 150,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 22,
+    "w": 318,
+    "h": 334,
+    "visible": true
+   }
+  ],
+  "threadShare": 89,
+  "overflowX": false,
+  "bottomNav": false,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 0.658824 0.294118 0.0313726 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ },
+ {
+  "file": "luma-claro-1440-conversa",
+  "viewport": 1440,
+  "area": {
+   "x": 88,
+   "w": 1352,
+   "h": 835,
+   "visible": true
+  },
+  "workspace": {
+   "x": 88,
+   "w": 1332,
+   "h": 823,
+   "visible": true
+  },
+  "thread": {
+   "x": 120,
+   "w": 924,
+   "h": 518,
+   "visible": true
+  },
+  "composer": {
+   "x": 120,
+   "w": 924,
+   "h": 129,
+   "visible": true
+  },
+  "aside": {
+   "x": 1068,
+   "w": 320,
+   "h": 723,
+   "visible": true
+  },
+  "asideInsideConversationColumn": false,
+  "bubbles": [
+   {
+    "x": 833,
+    "w": 211,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 394,
+    "h": 162,
+    "visible": true
+   },
+   {
+    "x": 826,
+    "w": 218,
+    "h": 36,
+    "visible": true
+   },
+   {
+    "x": 120,
+    "w": 357,
+    "h": 163,
+    "visible": true
+   }
+  ],
+  "threadShare": 68,
+  "overflowX": false,
+  "bottomNav": true,
+  "focusOutline": {
+   "outlineStyle": "none",
+   "outlineWidth": "0px"
+  },
+  "composerFocus": "color(srgb 0.658824 0.294118 0.0313726 / 0.24) 0px 0px 0px 3px",
+  "errors": []
+ }
+]
