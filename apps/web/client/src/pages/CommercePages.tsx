@@ -15,13 +15,16 @@ import {
   Columns3,
   LayoutGrid,
   Rows3,
-  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert,
+  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert, ScanBarcode,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { can } from "@/lib/rbac";
 import { DetailModal, MetricCard, ModuleBanner } from "@/components/nexo-ui";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { ProductShowcaseCard } from "@/components/inventory/ProductShowcaseCard";
 import { OrderPicker } from "@/components/inventory/OrderPicker";
 import { StockRadar } from "@/components/inventory/StockRadar";
+import { CatalogSwitch } from "@/components/inventory/CatalogSwitch";
 import { radarTotals, stockPreview, type RadarKey } from "@/lib/stock-radar";
 import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceComparison } from "./FinanceComparison";
@@ -381,6 +384,10 @@ function readHiddenCatalogColumns(): CatalogColumn[] {
 
 export function InventoryPage() {
   const premiumSkin = isPremiumSkinEnabled();
+  const { role } = useAuth();
+  const canSell = Boolean(role && can(role, "pos:operate"));
+  // Ação pedida pela reposição: abre o produto ou a entrada assim que ele aparecer na lista filtrada.
+  const [pendingAction, setPendingAction] = useState<{ id: string; sku: string; action: "detail" | "entry" } | null>(null);
   const [inventoryView, setInventoryView] = useState<"radar" | "products" | "movements">("products");
   const [radarView, setRadarView] = useState<RadarKey>("restock");
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -574,6 +581,21 @@ export function InventoryPage() {
       order: "",
     });
   };
+  useEffect(() => {
+    if (!pendingAction || products.isFetching) return;
+    const target = products.data?.items.find(item => item.id === pendingAction.id);
+    // Espera a lista filtrada pelo SKU antes de desistir.
+    if (!target && query !== pendingAction.sku) return;
+    setPendingAction(null);
+    if (!target) return;
+    if (pendingAction.action === "entry" && target.kind !== "PARENT" && target.kind !== "KIT") beginMove(target, "IN");
+    else { detailOrigin.current = null; setDetailId(target.id); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAction, products.data, products.isFetching, query]);
+  const sellable = (p: Product) => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT");
+  const sellLink = (p: Product, className?: string) => canSell && sellable(p) ? (
+    <Button asChild variant="outline" className={className}><Link href={`/pos?q=${encodeURIComponent(p.sku)}`}><ScanBarcode aria-hidden="true" className="mr-2 h-4 w-4" />Vender no PDV</Link></Button>
+  ) : null;
   const movementOptions = [
     // O saldo mais recente da lista vale mais que o do momento em que a janela abriu.
     ...(selectedProduct ? [products.data?.items.find(p => p.id === selectedProduct.id) ?? selectedProduct] : []),
@@ -692,6 +714,7 @@ export function InventoryPage() {
         </div>
       }
     >
+      {premiumSkin ? <CatalogSwitch current="products" /> : null}
       {notice ? (
         <p role="status" className={muted}>
           {notice}
@@ -703,9 +726,9 @@ export function InventoryPage() {
         </section>
       ) : null}
       {premiumSkin && <div role="group" aria-label="Visualização do estoque" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">{([{ key: "radar", label: "Reposição" }, { key: "products", label: "Produtos" }, { key: "movements", label: "Movimentos" }] as const).map(view => <button key={view.key} id={`inventory-${view.key}-tab`} type="button" aria-pressed={inventoryView === view.key} onClick={() => setInventoryView(view.key)} className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", inventoryView === view.key ? "nexo-brand-action" : "text-[var(--text-secondary)]")}>{view.label}</button>)}</div>}
-      {premiumSkin ? <div hidden={inventoryView !== "radar"}><StockRadar query={radar} view={radarView} onViewChange={setRadarView} onOpenProduct={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setInventoryView("products"); }} /></div> : null}
+      {premiumSkin ? <div hidden={inventoryView !== "radar"}><StockRadar query={radar} view={radarView} onViewChange={setRadarView} onOpenProduct={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setInventoryView("products"); setPendingAction({ id: item.productId, sku: item.sku, action: "detail" }); }} onEntry={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setPendingAction({ id: item.productId, sku: item.sku, action: "entry" }); }} /></div> : null}
       <div hidden={premiumSkin && inventoryView !== "products"}>
-      <AppFiltersBar className="[&>label]:w-full">
+      <AppFiltersBar className={cn("[&>label]:w-full", premiumSkin && "grid items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
         <Field
           type="search"
           label="Buscar por nome, SKU ou código de barras"
@@ -775,21 +798,42 @@ export function InventoryPage() {
           </div>
           <ReadState query={products}>
             {products.data?.items.length === 0 ? (
-              <AppEmptyState
-                title="Nenhum produto encontrado"
-                description="Cadastre cada variação com um SKU próprio. Registre a primeira entrada para formar o saldo."
-              />
+              search || categoryFilter !== "all" ? (
+                <AppEmptyState
+                  title="Nenhum produto encontrado"
+                  description="Nenhum produto corresponde à busca ou à categoria escolhida."
+                  action={<Button variant="outline" className="min-h-11" data-empty-cta="inventory-filter" onClick={() => { setSearch(""); setCategoryFilter("all"); setPage(1); }}>Limpar filtros</Button>}
+                />
+              ) : (
+                <div data-inventory-empty="first-use">
+                  <AppEmptyState
+                    title="Cadastre o primeiro produto"
+                    description="Cada produto ou variação tem um SKU próprio. Depois do cadastro, registre a entrada para formar o saldo; o produto passa a aparecer no PDV. Para trazer vários de uma vez, use Organizar catálogo › Importar CSV."
+                    action={<Button className={cn("min-h-11", premiumSkin && "nexo-brand-action")} data-empty-cta="inventory" onClick={() => productForm.start()}><Plus aria-hidden="true" className="mr-2 h-4 w-4" />Novo produto</Button>}
+                  />
+                </div>
+              )
             ) : (
               <div className={gallery ? "grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3 @min-[60rem]:grid-cols-4" : "grid gap-3 @min-[34rem]:grid-cols-2 @min-[52rem]:grid-cols-3"}>
                 {products.data?.items.map(p => gallery ? (
-                  <ProductShowcaseCard
-                    key={p.id}
-                    product={p}
-                    price={p.kind === "PARENT" || p.kind === "RAW_MATERIAL" ? null : money(p.saleCents, p.currency)}
-                    showStock={value => `${stockQuantity(value, p.rawMaterialUnit)}${p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}`}
-                    category={p.categoryId ? categoryNames.get(p.categoryId) : undefined}
-                    onOpen={trigger => { detailOrigin.current = trigger; setDetailId(p.id); }}
-                  />
+                  <div key={p.id} className="flex min-w-0 flex-col gap-2">
+                    <ProductShowcaseCard
+                      product={p}
+                      price={p.kind === "PARENT" || p.kind === "RAW_MATERIAL" ? null : money(p.saleCents, p.currency)}
+                      showStock={value => `${stockQuantity(value, p.rawMaterialUnit)}${p.rawMaterialUnit ? ` ${materialUnitLabels[p.rawMaterialUnit]}` : ""}`}
+                      category={p.categoryId ? categoryNames.get(p.categoryId) : undefined}
+                      onOpen={trigger => { detailOrigin.current = trigger; setDetailId(p.id); }}
+                    />
+                    {/* Ações rápidas: a entrada abre direto o formulário; vender leva ao PDV já filtrado. */}
+                    {p.kind !== "PARENT" && (p.kind !== "KIT" || (canSell && sellable(p) && (p.availableKits ?? 0) > 0)) ? (
+                      <div className="grid min-w-0 grid-cols-2 gap-1.5">
+                        {p.kind !== "KIT" ? <Button variant="outline" size="sm" className="min-h-11 px-2" data-quick-entry aria-label={`Registrar entrada de ${p.name}`} onClick={() => beginMove(p, "IN")}><ArrowDownToLine aria-hidden="true" className="h-4 w-4" />Entrada</Button> : null}
+                        {canSell && sellable(p) && (p.kind === "KIT" ? (p.availableKits ?? 0) > 0 : p.onHand - p.reservedQuantity > 0) ? (
+                          <Button asChild variant="outline" size="sm" className={cn("min-h-11 px-2", p.kind === "KIT" && "col-span-2")}><Link href={`/pos?q=${encodeURIComponent(p.sku)}`} aria-label={`Vender ${p.name} no PDV`}><ScanBarcode aria-hidden="true" className="h-4 w-4" />Vender</Link></Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 ) : (
                   <article key={p.id} className={cn(panel, "space-y-3", premiumSkin && "flex flex-col")}>
                     {(p.imagePreviewUrl || (p.imageUrl && !catalogPhotoReference(p.imageUrl))) ? (
@@ -970,7 +1014,7 @@ export function InventoryPage() {
       </div>
       {premiumSkin && <>
         <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailProduct?.name ?? "Detalhes do produto"} description="Informações do produto e estoque" icon={<Package />} size="lg">
-          {detailProduct ? <div className="space-y-3"><p className={muted}>SKU: {detailProduct.sku} · {detailProduct.active === false ? "Inativo" : "Ativo"}</p>{(detailProduct.imagePreviewUrl || (detailProduct.imageUrl && !catalogPhotoReference(detailProduct.imageUrl))) && <img src={detailProduct.imagePreviewUrl ?? detailProduct.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-xl object-contain" />}<p className={muted}>{detailProduct.kind === "KIT" ? "Kit" : detailProduct.kind === "PARENT" ? "Produto pai" : detailProduct.kind === "RAW_MATERIAL" ? "Matéria-prima" : detailProduct.variant || "Produto simples"}</p>{detailProduct.shortDescription && <p className="break-words">{detailProduct.shortDescription}</p>}{detailProduct.kind === "KIT" ? <p>Disponíveis: {detailProduct.availableKits ?? "Indisponível"}</p> : detailProduct.kind !== "PARENT" && <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className={muted}>Disponível para uso</dt><dd>{stockQuantity(detailProduct.onHand - detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Saldo físico</dt><dd>{stockQuantity(detailProduct.onHand, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Reservado</dt><dd>{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Avariado</dt><dd>{stockQuantity(detailProduct.damagedQuantity, detailProduct.rawMaterialUnit)}</dd></div></dl>}{detailProduct.rawMaterialUnit && <p className={muted}>Unidade: {materialUnitLabels[detailProduct.rawMaterialUnit]}</p>}{detailProduct.kind !== "PARENT" && detailProduct.kind !== "RAW_MATERIAL" && <p>Preço de venda: {money(detailProduct.saleCents, detailProduct.currency)}</p>}{detailProduct.kind === "KIT" && (detailProduct.components ?? []).length ? <ul aria-label="Composição do kit" className="grid gap-1 text-sm">{detailProduct.components!.map(component => <li key={component.sku} className="break-words">{component.quantity} × {component.sku} · {component.name}</li>)}</ul> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && <p className={muted}>Estoque mínimo: {stockQuantity(detailProduct.minQuantity, detailProduct.rawMaterialUnit)} · Endereço: {detailProduct.binLocation ?? "não informado"}</p>}<section aria-label="Operações do produto" className="border-t border-[var(--border-subtle)] pt-4"><h3 className="mb-3 font-semibold">Operações</h3>{productOperations(detailProduct)}</section></div> : products.isFetching ? <AppPageLoadingState description="Consultando produto..." /> : <AppEmptyState title="Produto indisponível agora" description="Feche a janela e consulte novamente." />}
+          {detailProduct ? <div className="space-y-3"><p className={muted}>SKU: {detailProduct.sku} · {detailProduct.active === false ? "Inativo" : "Ativo"}</p>{(detailProduct.imagePreviewUrl || (detailProduct.imageUrl && !catalogPhotoReference(detailProduct.imageUrl))) && <img src={detailProduct.imagePreviewUrl ?? detailProduct.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-xl object-contain" />}<p className={muted}>{detailProduct.kind === "KIT" ? "Kit" : detailProduct.kind === "PARENT" ? "Produto pai" : detailProduct.kind === "RAW_MATERIAL" ? "Matéria-prima" : detailProduct.variant || "Produto simples"}</p>{detailProduct.shortDescription && <p className="break-words">{detailProduct.shortDescription}</p>}{detailProduct.kind === "KIT" ? <p>Disponíveis: {detailProduct.availableKits ?? "Indisponível"}</p> : detailProduct.kind !== "PARENT" && <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className={muted}>Disponível para uso</dt><dd>{stockQuantity(detailProduct.onHand - detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Saldo físico</dt><dd>{stockQuantity(detailProduct.onHand, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Reservado</dt><dd>{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Avariado</dt><dd>{stockQuantity(detailProduct.damagedQuantity, detailProduct.rawMaterialUnit)}</dd></div></dl>}{detailProduct.rawMaterialUnit && <p className={muted}>Unidade: {materialUnitLabels[detailProduct.rawMaterialUnit]}</p>}{detailProduct.kind !== "PARENT" && detailProduct.kind !== "RAW_MATERIAL" && <p>Preço de venda: {money(detailProduct.saleCents, detailProduct.currency)}</p>}{detailProduct.kind === "KIT" && (detailProduct.components ?? []).length ? <ul aria-label="Composição do kit" className="grid gap-1 text-sm">{detailProduct.components!.map(component => <li key={component.sku} className="break-words">{component.quantity} × {component.sku} · {component.name}</li>)}</ul> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && <p className={muted}>Estoque mínimo: {stockQuantity(detailProduct.minQuantity, detailProduct.rawMaterialUnit)} · Endereço: {detailProduct.binLocation ?? "não informado"}</p>}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && detailProduct.active !== false && detailProduct.onHand - detailProduct.reservedQuantity < detailProduct.minQuantity ? <p role="status" data-low-stock className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-sm">{detailProduct.onHand - detailProduct.reservedQuantity <= 0 ? "Sem saldo livre." : "Abaixo do estoque mínimo."} Registre a entrada quando a reposição chegar.</p> : null}<section aria-label="Operações do produto" className="border-t border-[var(--border-subtle)] pt-4"><h3 className="mb-3 font-semibold">Operações</h3>{productOperations(detailProduct)}{sellLink(detailProduct, "mt-2 min-h-11") ? <div className="mt-2">{sellLink(detailProduct, "min-h-11")}</div> : null}</section></div> : products.isFetching ? <AppPageLoadingState description="Consultando produto..." /> : <AppEmptyState title="Produto indisponível agora" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
 

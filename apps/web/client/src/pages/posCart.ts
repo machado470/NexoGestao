@@ -19,6 +19,12 @@ export function addToCart(cart: CartLine[], product: Omit<CartLine, "quantity">)
   return [...cart, { ...product, quantity: 1 }];
 }
 
+/** Desconto em centavos para um percentual do subtotal (atalho do supervisor; a API valida o valor final). */
+export function discountForPercent(subtotalCents: number, percent: number): number {
+  if (!Number.isFinite(percent) || percent <= 0) return 0;
+  return Math.min(subtotalCents, Math.round((subtotalCents * Math.min(percent, 100)) / 100));
+}
+
 export function cartTotals(cart: CartLine[], discountCents: number) {
   const subtotalCents = cart.reduce((n, l) => n + l.priceCents * l.quantity, 0);
   return { subtotalCents, discountCents, totalCents: Math.max(0, subtotalCents - discountCents) };

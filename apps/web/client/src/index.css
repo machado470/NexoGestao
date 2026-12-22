@@ -4543,3 +4543,28 @@ html {
     .app-root .nexo-topbar[data-mobile-unified="true"] { padding-block: 0.25rem; }
   }
 }
+
+/* F2 · Lote 5 — PDV: resumo fixo da venda no celular e no tablet (acima da barra inferior). */
+@layer components {
+  .pos-mobile-summary {
+    position: sticky;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    z-index: 20;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border: 1px solid var(--accent-primary);
+    border-radius: 1rem;
+    background: var(--surface-elevated);
+    padding: 0.625rem 0.75rem 0.625rem 1rem;
+    box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
+  }
+  @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 1023px) {
+    .pos-mobile-summary { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  }
+  @media (pointer: coarse) and (max-height: 500px) and (max-width: 1023px) {
+    .pos-mobile-summary { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+  }
+}

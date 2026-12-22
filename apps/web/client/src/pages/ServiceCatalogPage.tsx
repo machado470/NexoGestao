@@ -1,3 +1,4 @@
+import { CatalogSwitch } from "@/components/inventory/CatalogSwitch";
 import { prepareEvidencePhoto } from "@/lib/evidence-photo";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Plus, BriefcaseBusiness, CircleCheck, Archive } from "lucide-react";
@@ -372,6 +373,7 @@ export default function ServiceCatalogPage() {
           )
         }
       />}
+      {premiumSkin ? <CatalogSwitch current="services" /> : null}
       <p className={muted}>
         Preços são referências. Este cadastro não altera O.S., estoque ou
         cobranças.
