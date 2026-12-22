@@ -195,6 +195,18 @@ describe("Luma — experiência dedicada Premium", () => {
     expect(view({ workspace: {}, messages, pending: true })).toContain("Luma está consultando os dados");
   });
 
+  it("mostra contexto apenas na página dedicada e apenas com fontes da resposta mais recente", () => {
+    const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    const desktop = view({ workspace: {}, messages });
+    expect(desktop).toContain('aria-label="Contexto da conversa"');
+    expect(desktop).toContain("Dados citados na resposta mais recente.");
+    expect(desktop).toContain('aria-label="Abrir contexto da conversa"');
+    expect(view({ messages })).not.toContain('aria-label="Contexto da conversa"');
+    const noSources: LumaChatMessage = { id: "l3", from: "luma", status: "no_data", text: "Sem dados.", sources: [] };
+    expect(view({ workspace: {}, messages: [...messages, noSources] })).not.toContain('aria-label="Contexto da conversa"');
+    expect(view({ workspace: {}, messages, canOpenRoute: () => false })).not.toContain('href="/finances"');
+  });
+
   it("preserva o mesmo símbolo orbital fora da área rolável em boas-vindas, consulta e resposta", () => {
     const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
     for (const [props, state] of [
