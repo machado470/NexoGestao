@@ -353,7 +353,7 @@ export default function CreateCustomerModal({
         {createdCustomer ? (
           <section className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--success)_26%,var(--border))] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface-base))] p-4">
             <p className="text-sm font-semibold text-[var(--modal-section-text)]">
-              Cliente criado com sucesso
+              Cliente cadastrado.
             </p>
             <p className="text-sm text-[var(--modal-section-muted)]">
               <strong>{createdCustomer.name}</strong> já está pronto para seguir

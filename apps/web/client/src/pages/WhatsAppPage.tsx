@@ -649,7 +649,7 @@ function buildTemplateText(template: string, context?: WhatsAppContext | null) {
     return `Olá ${customerName}, atualizando sua ordem de serviço: status ${presentationStatusLabel(context?.activeServiceOrder?.status, "em andamento")}.`;
   }
   if (template === "Confirmação de pagamento") {
-    return `Olá ${customerName}, pagamento confirmado com sucesso.`;
+    return `Olá ${customerName}, seu pagamento foi confirmado. Obrigado!`;
   }
   if (template === "Mensagem livre") {
     return `Olá ${customerName}, tudo bem?`;

@@ -391,7 +391,7 @@ export default function CreateServiceOrderModal({
       {createdServiceOrder ? (
         <AppSectionCard variant="success" className="space-y-3">
           <h3 className="text-sm font-semibold text-[var(--modal-section-text)]">
-            Ordem de serviço criada com sucesso
+            Ordem de serviço criada.
           </h3>
           <p className="text-sm text-[var(--modal-section-muted)]">
             <strong>{createdServiceOrder.title}</strong> já está registrada no
