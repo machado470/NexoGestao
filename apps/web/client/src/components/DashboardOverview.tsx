@@ -103,7 +103,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
           </div>
           <div className="border-t border-[var(--border-subtle)] pt-3">
             <h3 className="text-sm font-semibold">Produtos em destaque por receita</h3>
-            {data.abc.top.length ? <ul className="mt-2 divide-y divide-[var(--border-subtle)]">{data.abc.top.slice(0, 3).map((product, index) => <li key={product.productId} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="min-w-0 break-words">{index + 1}. {product.name}</span><strong className="shrink-0 tabular-nums">{money(product.value, data.currency)}</strong></li>)}</ul> : <p className="py-3 text-xs text-[var(--text-secondary)]">Sem classificação ABC disponível.</p>}
+            {data.abc.top.length ? <ul className="mt-2 divide-y divide-[var(--border-subtle)]">{data.abc.top.slice(0, 3).map((product, index) => <li key={product.productId} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="min-w-0 break-words">{index + 1}. {product.name}</span><strong className="shrink-0 tabular-nums">{money(product.value, data.currency)}</strong></li>)}</ul> : <p className="py-3 text-xs text-[var(--text-secondary)]">Ainda não há vendas suficientes para destacar produtos.</p>}
           </div>
           <details className="text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer py-2">Sobre estes dados</summary><p>Distribuição por integração ainda indisponível. {data.excludedOtherCurrencyOrders > 0 ? "Pedidos em outras moedas foram excluídos." : ""}</p></details>
           <Link href="/commercial-insights" className={detailLink}>Explorar análise completa →</Link>

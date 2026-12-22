@@ -1235,9 +1235,9 @@ export default function CustomersPage() {
       ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers)
       : customersOperationalSummaryQuery.error ? "Indisponível" : "…";
     const indicators: PortfolioIndicator[] = [
-      { key: "registered", label: "Clientes cadastrados", value: totalOf(portfolioTotalQuery), note: "toda a carteira" },
-      { key: "active", label: "Clientes ativos", value: totalOf(portfolioActiveQuery), note: "toda a carteira" },
-      { key: "inactive", label: "Clientes inativos", value: totalOf(portfolioInactiveQuery), note: "toda a carteira" },
+      { key: "registered", label: "Clientes cadastrados", value: totalOf(portfolioTotalQuery) },
+      { key: "active", label: "Clientes ativos", value: totalOf(portfolioActiveQuery) },
+      { key: "inactive", label: "Clientes inativos", value: totalOf(portfolioInactiveQuery) },
       { key: "risk", label: "Clientes em risco", value: portfolioRiskValue, note: "risco ou crítico" },
     ];
     const statusBadges = (profile: (typeof operationalProfiles)[number]) => (
@@ -1302,7 +1302,7 @@ export default function CustomersPage() {
         reason: detailSummary?.interventionReason ?? detailSummary?.riskSignal ?? "Justificativa operacional indisponível",
         signal: detailSummary?.riskSignal ?? "Sinal operacional indisponível",
         risk: detailSummary ? `${presentationLabel(detailSummary.riskState)} · nota ${detailSummary.riskScore}` : "indisponível",
-        evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo operacional oficial não está disponível para este cliente.",
+        evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo deste cliente não está disponível agora.",
         canRun: Boolean(detailSummary?.recommendedActionLabel),
         onRun: runDetailAction,
       },
@@ -1408,7 +1408,7 @@ export default function CustomersPage() {
             hasFilters={hasFilters}
             resultLabel={resultLabel}
             loading={isLoading}
-            error={hasBlockingError ? customersQuery.error?.message ?? "Falha ao carregar clientes." : null}
+            error={hasBlockingError ? customersQuery.error?.message ?? "Não foi possível carregar os clientes." : null}
             onRetry={() => void customersQuery.refetch()}
             emptyAll={customers.length === 0 && !hasFilters}
             canCreate={canCreateCustomer}
@@ -1419,7 +1419,7 @@ export default function CustomersPage() {
             onPageChange={setCurrentPage}
             notices={unavailableAuxiliaryData.length > 0 ? (
               <p role="status" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                Leitura operacional parcial: {unavailableAuxiliaryData.map(source => source.label).join(", ")} não puderam ser consultados. Estado operacional e risco seguem o resumo oficial.{" "}
+                Leitura operacional parcial: {unavailableAuxiliaryData.map(source => source.label).join(", ")} não puderam ser consultados. Situação operacional e risco seguem o resumo do cliente.{" "}
                 <button type="button" className="font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline" onClick={() => void Promise.all(unavailableAuxiliaryData.map(source => source.query.refetch()))}>Tentar novamente</button>
               </p>
             ) : null}
@@ -1551,7 +1551,7 @@ export default function CustomersPage() {
         </AppAlert>
       ) : null}
 
-      {(isServiceOrdersUnavailable || isAppointmentsUnavailable || isChargesUnavailable) && !hasBlockingError ? <p role="status" className="text-sm text-[var(--text-muted)]">O contexto relacionado pode estar parcial ou indisponível. Consulte os módulos do cliente para acessar todo o histórico; ausência neste recorte não confirma ausência de registros.</p> : null}
+      {(isServiceOrdersUnavailable || isAppointmentsUnavailable || isChargesUnavailable) && !hasBlockingError ? <p role="status" className="text-sm text-[var(--text-muted)]">O contexto relacionado pode estar parcial ou indisponível. Consulte os módulos do cliente para acessar todo o histórico; ausência neste período não confirma ausência de registros.</p> : null}
       <AppFiltersBar
         aria-label="Filtros de apresentação"
         className={cn(
@@ -1586,14 +1586,14 @@ export default function CustomersPage() {
           className="h-11 min-w-0 md:h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base text-[var(--text-primary)] md:text-sm"
         >
           <option value="all">Todas as prioridades</option>
-          {(["P0", "P1", "P2", "P3"] as const).map(priority => (
+          {([["P0", "Agir agora"], ["P1", "Resolver hoje"], ["P2", "Acompanhar"], ["P3", "Sem urgência"]] as const).map(([priority, label]) => (
             <option key={priority} value={priority}>
-              Prioridade oficial {priority}
+              {label}
             </option>
           ))}
         </select>
         <label className="sr-only" htmlFor="customer-risk-filter">
-          Filtrar pelo risco oficial
+          Filtrar pelo risco
         </label>
         <select
           id="customer-risk-filter"
@@ -1603,7 +1603,7 @@ export default function CustomersPage() {
           }
           className="h-11 min-w-0 md:h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base text-[var(--text-primary)] md:text-sm"
         >
-          <option value="all">Todos os riscos oficiais</option>
+          <option value="all">Todos os riscos</option>
           <option value="NORMAL">Normal</option>
           <option value="WARNING">Atenção</option>
           <option value="RESTRICTED">Restrito</option>
@@ -1672,7 +1672,7 @@ export default function CustomersPage() {
           ) : hasBlockingError ? (
             <AppPageErrorState
               description={
-                customersQuery.error?.message ?? "Falha ao carregar clientes."
+                customersQuery.error?.message ?? "Não foi possível carregar os clientes."
               }
               actionLabel="Tentar novamente"
               onAction={() => void customersQuery.refetch()}
@@ -2280,7 +2280,7 @@ export default function CustomersPage() {
                         ? `Avaliação oficial em ${formatDateTime(
                             selectedOperationalSummary.evaluatedAt
                           )}.`
-                        : "O resumo operacional oficial não está disponível para este cliente."}
+                        : "O resumo deste cliente não está disponível agora."}
                     </p>
                   </div>
 
@@ -2367,8 +2367,8 @@ export default function CustomersPage() {
                   />
                 ) : (
                   <NexoEvidenceTimeline
-                    title="Últimos eventos oficiais"
-                    subtitle="Prova operacional do cliente e histórico oficial ligado ao cliente."
+                    title="Últimos eventos"
+                    subtitle="Prova operacional do cliente e histórico ligado ao cliente."
                     events={customerOfficialTimelineEvents}
                     fullTimelineLabel="Abrir Timeline do cliente"
                     onFullTimeline={() =>

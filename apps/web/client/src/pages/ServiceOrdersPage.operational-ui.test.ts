@@ -31,7 +31,7 @@ describe("ServiceOrdersPage golden-standard composition", () => {
     expect(page).toContain("<AppPageErrorState");
     expect(page).toContain("<AppPageEmptyState");
     expect(page).toContain("Nenhuma ordem de serviço");
-    expect(page).toContain("Falha ao carregar ordens de serviço.");
+    expect(page).toContain("Não foi possível carregar as ordens de serviço.");
   });
 
   it("preserves partial auxiliary failures without hiding the valid queue", () => {

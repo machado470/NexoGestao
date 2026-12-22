@@ -79,7 +79,7 @@ describe("BillingPage golden-standard contract", () => {
     expect(source).toContain("moduleRights.enforcement.active");
     expect(source).toContain("moduleRights.policy.key");
     expect(source).toContain("Direitos concedidos não comprovam contratação individual");
-    expect(source).toContain("Direitos comerciais indisponíveis");
+    expect(source).toContain("Plano indisponível agora");
     expect(source).toContain("module.roleAllowed");
     expect(source).toContain("<PersonalizedPlan />");
   });

@@ -99,7 +99,7 @@ export function AgendaDateStrip({ today, selected, timezone, view, onView, onMov
           ))}
         </div>
       )}
-      {hasTodayAppointments && <p className="text-xs text-[var(--text-muted)]">• Hoje tem agendamentos no recorte consultado.</p>}
+      {hasTodayAppointments && <p className="text-xs text-[var(--text-muted)]">• Hoje tem agendamentos no período exibido.</p>}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0">
         <button type="button" aria-pressed={!selected} onClick={() => onSelect("")} className="min-h-10 text-sm font-medium text-[var(--text-secondary)]">Todas as datas</button>
         <button type="button" onClick={onCalendar} className="min-h-10 text-sm font-semibold text-[var(--nx-brand-text,var(--accent-primary))]">Calendário completo →</button>

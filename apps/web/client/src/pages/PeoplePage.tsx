@@ -159,7 +159,7 @@ const availabilityLabels: Record<AvailabilityStatus, string> = {
 
 const capacityLabels: Record<CapacityStatus, string> = {
   UNDER_CAPACITY: "Dentro da capacidade",
-  AT_CAPACITY: "No limite oficial",
+  AT_CAPACITY: "No limite da capacidade",
   OVER_CAPACITY: "Acima da capacidade",
 };
 
@@ -447,7 +447,7 @@ export default function PeoplePage() {
                   <AppPageLoadingState description="Carregando indisponibilidades..." />
                 ) : exceptionsQuery.error && !exceptionsQuery.isFetching ? (
                   <AppPageErrorState
-                    description="Indisponibilidades indisponíveis; o estado oficial da pessoa permanece visível."
+                    description="Não foi possível carregar as ausências; a situação da pessoa continua visível."
                     actionLabel="Tentar novamente"
                     onAction={() => void exceptionsQuery.refetch()}
                   />
@@ -520,15 +520,12 @@ export default function PeoplePage() {
               tone="neutral"
             />
             {premiumSkin && summaryQuery.isFetching ? (
-              <AppStatusBadge label="Consultando resumo operacional" tone="neutral" />
+              <AppStatusBadge label="Consultando a equipe" tone="neutral" />
             ) : (premiumSkin ? teamSummaryReady : Boolean(summaryQuery.data)) ? (
-              <AppStatusBadge
-                label="Resumo operacional atualizado"
-                tone="success"
-              />
+              null
             ) : (
               <AppStatusBadge
-                label="Resumo operacional indisponível"
+                label="Resumo da equipe indisponível"
                 tone="warning"
               />
             )}
@@ -590,7 +587,7 @@ export default function PeoplePage() {
             onValueChange={value =>
               setAvailabilityFilter(value as AvailabilityFilter)
             }
-            ariaLabel="Filtrar por disponibilidade oficial"
+            ariaLabel="Filtrar por disponibilidade"
             options={[
               { value: "all", label: "Toda disponibilidade" },
               ...Object.entries(availabilityLabels).map(([value, label]) => ({
@@ -607,7 +604,7 @@ export default function PeoplePage() {
             onValueChange={value =>
               setPriorityFilter(value as PriorityFilter)
             }
-            ariaLabel="Filtrar por prioridade oficial"
+            ariaLabel="Filtrar por prioridade"
             options={[
               { value: "all", label: "Todas as prioridades" },
               { value: "P0", label: "Prioridade P0" },
@@ -631,7 +628,7 @@ export default function PeoplePage() {
       <div className={cn("grid min-w-0 grid-cols-1 gap-4", !premiumSkin && "xl:grid-cols-12")}>
         <AppSectionBlock
           title="Equipe operacional"
-          subtitle={premiumSkin ? "Carga atual comparada à capacidade planejada de cada pessoa." : "Pessoas na ordem oficial, com disponibilidade, capacidade, contexto e recomendação."}
+          subtitle={premiumSkin ? "Carga atual comparada à capacidade planejada de cada pessoa." : "Pessoas em ordem de prioridade, com disponibilidade, capacidade, contexto e recomendação."}
           className={cn("min-w-0", premiumSkin ? "col-span-full" : "xl:col-span-7", mobile.listClass)}
           compact
         >
@@ -639,7 +636,7 @@ export default function PeoplePage() {
             <AppPageLoadingState description="Carregando equipe..." />
           ) : summaryQuery.error && !summaryQuery.isFetching ? (
             <AppPageErrorState
-              description="O resumo operacional da equipe está indisponível; nenhuma normalidade foi inferida."
+              description="O resumo da equipe está indisponível agora; não é possível confirmar se está tudo em dia."
               actionLabel="Tentar novamente"
               onAction={refresh}
             />
@@ -812,7 +809,7 @@ export default function PeoplePage() {
 
         {premiumSkin ? null : <AppContextWorkspace
           title="Detalhe da pessoa"
-          subtitle="Contexto oficial e fatos relacionados à pessoa selecionada."
+          subtitle="Contexto e fatos relacionados à pessoa selecionada."
           className={cn("min-w-0 xl:col-span-5", mobile.detailClass)}
         >
           {!selectedPerson ? (
@@ -920,7 +917,7 @@ export default function PeoplePage() {
                 className="space-y-3 p-4"
                 data-testid="people-official-recommendation"
               >
-                <p className="nexo-overline">Recomendação oficial</p>
+                <p className="nexo-overline">Recomendação</p>
                 <h3 className="text-base font-semibold">
                   {selectedPerson.recommendedActionLabel ??
                     "Recomendação indisponível"}
@@ -1014,7 +1011,7 @@ export default function PeoplePage() {
           <AppPageLoadingState description="Carregando Timeline..." />
         ) : timelineQuery.error ? (
           <AppPageErrorState
-            description="A Timeline está indisponível. Equipe, detalhe e recomendações oficiais permanecem acessíveis."
+            description="O histórico está indisponível agora. Equipe, detalhes e recomendações continuam acessíveis."
             actionLabel="Tentar Timeline novamente"
             onAction={() => void timelineQuery.refetch()}
           />

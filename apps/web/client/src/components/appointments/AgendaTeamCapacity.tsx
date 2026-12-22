@@ -40,13 +40,13 @@ export function presentAgendaCapacity(person: AgendaCapacityPerson) {
 export type AgendaDayReference = { timezone: string; from: string; toExclusive: string };
 
 export function agendaCapacityDayLabel(reference?: AgendaDayReference) {
-  if (!reference) return "Dia de referência não informado pela fonte oficial.";
+  if (!reference) return "Data de referência não informada.";
   try {
     return new Intl.DateTimeFormat("pt-BR", {
       timeZone: reference.timezone, day: "2-digit", month: "2-digit", year: "numeric",
     }).format(new Date(reference.from)) + " · " + reference.timezone;
   } catch {
-    return "Dia de referência inválido na fonte oficial.";
+    return "Data de referência inválida.";
   }
 }
 
@@ -69,7 +69,7 @@ export function AgendaTeamCapacity({ people, dayReference, loading, failed, onRe
       {!loading && !failed && <p className="mt-2 text-xs text-[var(--text-muted)]">Dia do resumo: {agendaCapacityDayLabel(dayReference)}. Independente dos filtros da agenda.</p>}
       {loading ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Atualizando capacidade e disponibilidade...</p>
       : failed ? <div role="status" className="mt-3 space-y-2"><p className="text-sm text-[var(--text-secondary)]">Resumo indisponível. A agenda continua funcionando.</p><Button type="button" variant="outline" onClick={onRetry}>Tentar novamente</Button></div>
-      : active.length === 0 ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Nenhum integrante ativo no resumo oficial.</p>
+      : active.length === 0 ? <p role="status" className="mt-3 text-sm text-[var(--text-secondary)]">Nenhum integrante ativo no momento.</p>
       : <div className="mt-3 grid min-w-0 gap-2">
         {active.map(person => {
           const capacity = presentAgendaCapacity(person);

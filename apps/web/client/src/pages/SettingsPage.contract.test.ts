@@ -88,7 +88,7 @@ describe("SettingsPage golden-standard contract", () => {
     expect(settingsPageSource).toContain('id="settings-name"');
     expect(settingsPageSource).toContain('htmlFor="settings-timezone"');
     expect(settingsPageSource).toContain('id="settings-timezone"');
-    expect(settingsPageSource).toContain('ariaLabel="Moeda operacional"');
+    expect(settingsPageSource).toContain('ariaLabel="Moeda da empresa"');
     expect(settingsPageSource).toContain("<AppFieldGroup>");
     expect(settingsPageSource).toContain("flex flex-wrap justify-end");
   });

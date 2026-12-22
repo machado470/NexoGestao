@@ -207,7 +207,7 @@ export default function ProfilePage() {
 
       <AppSectionBlock
         title="Identidade"
-        subtitle="Confira os dados da sua conta. Estas informações são somente leitura."
+        subtitle="Confira os dados da sua conta. Estas informações não podem ser editadas aqui."
       >
         {meQuery.isLoading ? (
           <AppPageLoadingState
@@ -268,7 +268,7 @@ export default function ProfilePage() {
       </AppSectionBlock>
 
       <AppSectionBlock
-        title="Contexto operacional oficial"
+        title="Contexto operacional"
         subtitle="Resumo da sua atividade e orientação para a próxima ação."
       >
         {!teamAvailable ? (
@@ -286,7 +286,7 @@ export default function ProfilePage() {
         ) : operationalQuery.isError ? (
           <AppPageErrorState
             title="Contexto operacional indisponível"
-            description="A identidade permanece disponível, mas o resumo de People não respondeu ou não está autorizado para esta conta. Nenhuma condição saudável foi presumida."
+            description="Seus dados de conta continuam disponíveis, mas o resumo da equipe não pôde ser consultado para esta conta."
             actionLabel="Tentar novamente"
             onAction={() => void operationalQuery.refetch()}
           />

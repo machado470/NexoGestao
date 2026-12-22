@@ -261,7 +261,7 @@ export default function CreateServiceOrderModal({
           },
         });
         notify.successPersistent(
-          "O.S. criada com sucesso",
+          "O.S. criada.",
           canReadFinance ? "Próximo passo: gerar a cobrança para transformar execução em receita." : "Abra a O.S. para acompanhar a execução do serviço.",
           {
             label: canReadFinance ? "Ir para Financeiro" : "Ver O.S.",
@@ -279,7 +279,7 @@ export default function CreateServiceOrderModal({
       onError: error => {
         toast.error(error.message || "Erro ao criar ordem de serviço");
         notify.error(
-          "Falha ao criar O.S.",
+          "Não foi possível criar a O.S.",
           "Revise os dados preservados no formulário. Se a resposta foi interrompida, confira a lista antes de repetir."
         );
       },

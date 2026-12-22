@@ -44,7 +44,7 @@ describe("FinancesPage authoritative finance contract", () => {
     expect(source).toContain('"Atraso não calculado"');
     expect(source).toContain('"Não classificada"');
     expect(source).toContain('"Não informado"');
-    expect(source).toContain('"Sem recomendação oficial"');
+    expect(source).toContain('"Sem recomendação"');
     expect(source).toContain("Sua sessão continua válida");
     expect(source).toContain("Indicadores indisponíveis");
     expect(source).toContain("Fila indisponível");

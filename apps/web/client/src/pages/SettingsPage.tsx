@@ -348,7 +348,7 @@ export default function SettingsPage() {
                       </AppField>
 
                       <AppField
-                        label="Moeda operacional"
+                        label="Moeda da empresa"
                         htmlFor="settings-currency"
                         hint="Define a moeda de referência para novos registros. Cobranças existentes mantêm a moeda em que foram registradas."
                       >
@@ -364,14 +364,14 @@ export default function SettingsPage() {
                             updateMutation.reset();
                           }}
                           options={currencyOptions}
-                          ariaLabel="Moeda operacional"
+                          ariaLabel="Moeda da empresa"
                         />
                       </AppField>
 
                       <AppField
-                        label="Identificador da organização"
+                        label="Código da empresa"
                         htmlFor="settings-slug"
-                        hint="Informação somente leitura."
+                        hint="Este campo não pode ser alterado."
                       >
                         <AppInput
                           id="settings-slug"
@@ -396,7 +396,7 @@ export default function SettingsPage() {
                     <AppFormActions className="justify-between border-t border-[var(--border-subtle)] pt-4">
                       <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-muted)]">
                         <Building2 className="size-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{settings.slug}</span>
+                        <span className="truncate">As alterações valem para toda a empresa.</span>
                       </div>
                       <div className="account-form-buttons flex flex-wrap justify-end gap-2">
                         <Button

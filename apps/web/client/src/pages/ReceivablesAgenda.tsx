@@ -15,8 +15,8 @@ export function agendaReceivables<T extends AgendaCharge>(charges: readonly T[])
 export function ReceivablesAgenda({charges, timezone, onOpen}: {charges: readonly AgendaCharge[]; timezone?: string; onOpen: (id: string) => void}) {
   const rows = agendaReceivables(charges);
   return <section aria-label="Agenda de recebíveis" className="min-w-0 space-y-2">
-    <p className="text-sm text-[var(--text-muted)]">Vencimentos oficiais das cobranças abertas neste recorte. Não é previsão de caixa nem inclui contas a pagar.</p>
-    {!rows.length && <p role="status">Nenhum recebível aberto neste recorte.</p>}
+    <p className="text-sm text-[var(--text-muted)]">Vencimentos das cobranças abertas neste período. Não é previsão de caixa nem inclui contas a pagar.</p>
+    {!rows.length && <p role="status">Nenhum recebível aberto neste período.</p>}
     {rows.map(c => <article key={String(c.id)} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] p-3">
       <div className="min-w-0 flex-1"><p className="break-words font-semibold">{String(c.customer?.name || "Cliente não informado")}</p><p className="text-sm text-[var(--text-muted)]">{formatOrganizationDate(typeof c.dueDate === "string" || c.dueDate instanceof Date ? c.dueDate : null, timezone, "Vencimento não informado", {dateStyle:"short"})} · {c.status === "OVERDUE" ? "Vencida" : "Pendente"}</p><p className="break-words font-medium tabular-nums">{formatRecordedMoney(c.balanceCents,c.currency)}</p></div>
       <Button variant="outline" onClick={() => onOpen(String(c.id))}>Consultar</Button>

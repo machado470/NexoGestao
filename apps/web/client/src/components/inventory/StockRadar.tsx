@@ -30,7 +30,7 @@ export function StockRadar({ query, view, onViewChange, onOpenProduct }: {
   const items = query.data.items.filter(current.match);
   return (
     <section aria-label="Radar de estoque" className="min-w-0 space-y-4">
-      <div role="group" aria-label="Recorte do radar" className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
+      <div role="group" aria-label="Período do radar" className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
         {radarViews.map(item => (
           <button key={item.key} type="button" aria-pressed={view === item.key} onClick={() => { onViewChange(item.key); setLimit(PAGE); }}
             className={cn("flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]", view === item.key ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)] bg-[var(--surface-primary)]")}>

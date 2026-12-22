@@ -26,7 +26,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain("Decisão operacional indisponível");
     expect(source).toContain("Estado operacional indisponível");
     expect(source).toContain(
-      "O resumo operacional oficial não está disponível para este cliente."
+      "O resumo deste cliente não está disponível agora."
     );
   });
 

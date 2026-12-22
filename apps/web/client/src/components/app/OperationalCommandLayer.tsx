@@ -429,7 +429,7 @@ function getEvidenceTimelineIcon(type: string) {
 }
 
 export function NexoEvidenceTimeline({
-  title = "Últimos eventos oficiais",
+  title = "Últimos eventos",
   subtitle = "Prova operacional recente usada para sustentar a leitura transversal.",
   events,
   fullTimelineLabel = "Abrir Timeline completa",

@@ -221,7 +221,7 @@ export default function ServiceOrdersPage() {
   const premiumSkin = isPremiumSkinEnabled();
   const { timezone } = useOrganizationLocale();
   const formatDate = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
-  const getOperationalDateLabel = (value: unknown) => formatDate(value, "Sem data oficial");
+  const getOperationalDateLabel = (value: unknown) => formatDate(value, "Sem data definida");
 
   const { role } = useAuth();
   const canCreateOrder = Boolean(role && can(role, "orders:create"));
@@ -821,7 +821,7 @@ export default function ServiceOrdersPage() {
   async function handleStart(orderId: string) {
     if (!capabilities.start) {
       setActionFeedback(
-        "Ação indisponível: endpoint de iniciar não disponível."
+        "Não foi possível iniciar a O.S. agora. Atualize a página e tente novamente."
       );
       return;
     }
@@ -831,7 +831,7 @@ export default function ServiceOrdersPage() {
       setActionFeedback("Iniciando O.S...");
       await startExecutionMutation.mutateAsync({ serviceOrderId: orderId });
       actionConfirmed = true;
-      setActionFeedback("O.S. iniciada com sucesso.");
+      setActionFeedback("O.S. iniciada.");
       toast.success("O.S. iniciada.");
       await refreshEverything(orderId, true);
     } catch (error) {
@@ -855,7 +855,7 @@ export default function ServiceOrdersPage() {
   async function handleComplete(orderId: string) {
     if (!capabilities.complete) {
       setActionFeedback(
-        "Ação indisponível: endpoint de concluir não disponível."
+        "Não foi possível concluir a O.S. agora. Atualize a página e tente novamente."
       );
       return;
     }
@@ -928,7 +928,7 @@ export default function ServiceOrdersPage() {
   function runPrimaryAction(item: NonNullable<typeof selectedOrder>, trigger?: HTMLElement) {
     if (!item.nextAction) {
       setActionFeedback(
-        "Decisão operacional indisponível; nenhuma ação foi inferida."
+        "Não foi possível consultar a próxima ação desta O.S."
       );
       return;
     }
@@ -970,7 +970,7 @@ export default function ServiceOrdersPage() {
   async function handleGenerateCharge(orderId: string) {
     if (!capabilities.generateCharge) {
       setActionFeedback(
-        "Ação indisponível: endpoint de cobrança não disponível."
+        "Não foi possível gerar a cobrança agora. Atualize a página e tente novamente."
       );
       return;
     }
@@ -980,7 +980,7 @@ export default function ServiceOrdersPage() {
       setActionFeedback("Gerando cobrança...");
       await generateChargeMutation.mutateAsync({ id: orderId });
       actionConfirmed = true;
-      setActionFeedback("Cobrança gerada com sucesso.");
+      setActionFeedback("Cobrança gerada.");
       toast.success("Cobrança gerada.");
       await refreshEverything(orderId, true);
     } catch (error) {
@@ -1053,7 +1053,7 @@ export default function ServiceOrdersPage() {
       return "Cobrar indisponível: outra ação está em andamento";
     if (order.hasCharge) return "Cobrar indisponível: cobrança já vinculada";
     if (order.nextAction?.type !== "charge")
-      return "Cobrar indisponível: decisão oficial não autoriza gerar cobrança";
+      return "Ainda não é possível gerar a cobrança desta O.S.";
     return "Gerar cobrança";
   }
 
@@ -1427,7 +1427,7 @@ export default function ServiceOrdersPage() {
                     Timeline
                   </h3>
                   {timelineQuery.isLoading ? (
-                    <AppPageLoadingState description="Carregando histórico oficial..." />
+                    <AppPageLoadingState description="Carregando histórico..." />
                   ) : timelineQuery.error ? (
                     <AppPageErrorState
                       description="Timeline indisponível. Os fatos e ações da O.S. permanecem disponíveis."
@@ -1441,7 +1441,7 @@ export default function ServiceOrdersPage() {
                     />
                   ) : (
                     <EntityTimelineCard
-                      title="Histórico oficial da O.S."
+                      title="Histórico da O.S."
                       subtitle="Evidências cronológicas retornadas pela Timeline."
                       events={serviceOrderTimelineEvents}
                       fullTimelineLabel="Abrir Timeline da O.S."
@@ -1482,7 +1482,7 @@ export default function ServiceOrdersPage() {
       <div className="hidden md:block">
       <AppOperationalHeader
         title="Ordens de Serviço"
-        description="Execute, acompanhe e conecte cada O.S. ao cliente, responsável e cobrança oficiais."
+        description="Execute e acompanhe cada O.S. com cliente, responsável e cobrança."
         density="compact"
         primaryAction={
           <Button
@@ -1505,7 +1505,7 @@ export default function ServiceOrdersPage() {
       {premiumSkin ? (
         <section aria-label="Indicadores das ordens de serviço" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
           {pageMetrics.map(metric => <MetricCard key={metric.filter} label={metric.label} value={metricValue(metric.query)} tone={metric.tone} icon={metric.icon}
-            note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Recorte" : "Carteira total"} onOpen={() => setMetricFilter(metric.filter)} />)}
+            note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Filtrado" : undefined} onOpen={() => setMetricFilter(metric.filter)} />)}
         </section>
       ) : null}
 
@@ -1688,7 +1688,7 @@ export default function ServiceOrdersPage() {
               <AppPageErrorState
                 description={
                   serviceOrdersQuery.error?.message ??
-                  "Falha ao carregar ordens de serviço."
+                  "Não foi possível carregar as ordens de serviço."
                 }
                 actionLabel="Tentar novamente"
                 onAction={() => void refreshEverything()}
@@ -1895,11 +1895,11 @@ export default function ServiceOrdersPage() {
 
       {premiumSkin && (
         <>
-          <DetailModal open={Boolean(chosenMetric)} onOpenChange={open => { if (!open) setMetricFilter(null); }} title={chosenMetric?.label ?? "Indicador"} description="Total oficial de ordens de serviço" icon={chosenMetric?.icon}>
-            {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric.query)}</strong><p className="text-sm text-[var(--text-secondary)]">{urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Total no recorte desta rota." : "Total da carteira, em todas as páginas."}</p>{chosenMetric.query.isError && <Button variant="outline" onClick={() => void chosenMetric.query.refetch()}>Tentar novamente</Button>}<Button className="w-full" onClick={() => applyMetric(chosenMetric.filter)}>Consultar ordens</Button></div>}
+          <DetailModal open={Boolean(chosenMetric)} onOpenChange={open => { if (!open) setMetricFilter(null); }} title={chosenMetric?.label ?? "Indicador"} description="Total de ordens de serviço" icon={chosenMetric?.icon}>
+            {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric.query)}</strong><p className="text-sm text-[var(--text-secondary)]">{urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Total com os filtros atuais." : "Total da carteira, em todas as páginas."}</p>{chosenMetric.query.isError && <Button variant="outline" onClick={() => void chosenMetric.query.refetch()}>Tentar novamente</Button>}<Button className="w-full" onClick={() => applyMetric(chosenMetric.filter)}>Consultar ordens</Button></div>}
           </DetailModal>
-          <DetailModal open={Boolean(detailId && !openCreate && !editingId)} onOpenChange={open => { if (!open) { orderDetailClosingRef.current = true; setDetailId(null); } }} onCloseAutoFocus={restoreOrderDetailFocus} title="Detalhes da O.S." description="Execução, materiais, evidências, cobrança e histórico oficial" icon={<ClipboardList />} size="lg">
-            {detailMatches ? orderDetail : isLoading ? <AppPageLoadingState description="Carregando ordem de serviço..." /> : hasBlockingError ? <AppPageErrorState description="Não foi possível consultar a O.S." actionLabel="Tentar novamente" onAction={() => void refreshEverything()} /> : <AppPageEmptyState title="O.S. indisponível nesta consulta" description="A ordem selecionada não está disponível no resultado atual. Feche esta janela e consulte novamente." />}
+          <DetailModal open={Boolean(detailId && !openCreate && !editingId)} onOpenChange={open => { if (!open) { orderDetailClosingRef.current = true; setDetailId(null); } }} onCloseAutoFocus={restoreOrderDetailFocus} title="Detalhes da O.S." description="Execução, materiais, evidências, cobrança e histórico" icon={<ClipboardList />} size="lg">
+            {detailMatches ? orderDetail : isLoading ? <AppPageLoadingState description="Carregando ordem de serviço..." /> : hasBlockingError ? <AppPageErrorState description="Não foi possível consultar a O.S." actionLabel="Tentar novamente" onAction={() => void refreshEverything()} /> : <AppPageEmptyState title="O.S. indisponível agora" description="A ordem selecionada não está disponível no resultado atual. Feche esta janela e consulte novamente." />}
           </DetailModal>
         </>
       )}

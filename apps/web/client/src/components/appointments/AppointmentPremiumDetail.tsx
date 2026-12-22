@@ -75,15 +75,15 @@ export function AppointmentPremiumDetail({ id, customerName, status, date, time,
     </div>
     <div id={ids.panelId("history")} role="tabpanel" aria-labelledby={ids.tabId("history")} hidden={tab !== "history"} tabIndex={0} className="min-w-0 space-y-4">
       <h4 className="flex items-center gap-2 text-sm font-semibold"><History aria-hidden="true" className="size-4 text-[var(--nx-brand-text,var(--accent-primary))]"/>Histórico recente</h4>
-      <p className="text-xs text-[var(--text-secondary)]">Recorte dos últimos 25 eventos consultados no histórico do cliente. Não representa o histórico completo do agendamento.</p>
+      <p className="text-xs text-[var(--text-secondary)]">Mostrando os 25 eventos mais recentes do cliente. O histórico completo do agendamento pode ter mais registros.</p>
       {historyState === "loading" ? <AppPageLoadingState description="Carregando histórico..." /> : historyState === "error" ? <AppPageErrorState description="Histórico indisponível." actionLabel="Tentar novamente" onAction={onRetryHistory}/> : <>
         <section aria-label="Eventos vinculados ao agendamento" className="space-y-2">
           <h5 className="text-sm font-semibold">Deste agendamento</h5>
-          {direct.length ? <HistoryList events={direct} formatDate={formatDate}/> : <p className="text-sm text-[var(--text-secondary)]">Nenhum evento deste agendamento no recorte consultado.</p>}
+          {direct.length ? <HistoryList events={direct} formatDate={formatDate}/> : <p className="text-sm text-[var(--text-secondary)]">Nenhum evento deste agendamento no período exibido.</p>}
         </section>
         <details className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Outros eventos do cliente ({context.length})</summary>
-          {context.length ? <HistoryList events={context} formatDate={formatDate}/> : <p className="text-sm text-[var(--text-secondary)]">Nenhum outro evento no recorte.</p>}
+          {context.length ? <HistoryList events={context} formatDate={formatDate}/> : <p className="text-sm text-[var(--text-secondary)]">Nenhum outro evento no período exibido.</p>}
         </details>
       </>}
     </div>

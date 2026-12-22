@@ -19,7 +19,7 @@ const internalNodes = [
   { id: "sales", name: "Vendas", route: "/sales-orders", Icon: ShoppingCart, description: "Pedidos de venda e acompanhamento comercial." },
   { id: "finance", name: "Financeiro", route: "/finances", Icon: Wallet, description: "Cobranças e recebimentos." },
   { id: "people", name: "Equipe", route: "/people", Icon: Users, description: "Pessoas, disponibilidade e capacidade." },
-  { id: "governance", name: "Governança", route: "/governance", Icon: ShieldCheck, description: "Estado operacional e decisões oficiais." },
+  { id: "governance", name: "Governança", route: "/governance", Icon: ShieldCheck, description: "Situação operacional e decisões recomendadas." },
 ] as const;
 
 const externalNodes = [
@@ -51,7 +51,7 @@ export function ConnectionsMap() {
   const selected = selectedInternal ?? selectedExternal;
   const selectedStatus = selectedInternal
     ? connectionEntitlementLabel(selectedInternal.route, entitlements)
-    : selectedExternal ? "Estado do provedor não verificado neste mapa" : "Centro conceitual do sistema";
+    : selectedExternal ? "A situação de cada provedor é acompanhada na própria integração" : "Centro conceitual do sistema";
   const renderNode = (node: (typeof internalNodes)[number] | (typeof externalNodes)[number], status: string) => (
     <button key={node.id} type="button" aria-pressed={selectedId === node.id}
       onClick={() => setSelectedId(node.id)}
@@ -88,11 +88,11 @@ export function ConnectionsMap() {
               </div>
               <div className="min-w-0 space-y-2">
                 <h3 className="text-sm font-semibold">Integrações externas</h3>
-                <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-1">{externalNodes.map(node => renderNode(node, "Estado não verificado"))}</div>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-1">{externalNodes.map(node => renderNode(node, "Situação acompanhada na integração"))}</div>
               </div>
             </div>
           )}
-          {view === "integrations" && <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-4">{externalNodes.map(node => renderNode(node, "Estado não verificado"))}</div>}
+          {view === "integrations" && <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-4">{externalNodes.map(node => renderNode(node, "Situação acompanhada na integração"))}</div>}
           <AppInfoCard className="min-w-0 space-y-3 p-4">
             <p className="text-xs font-medium text-[var(--text-muted)]">Detalhes da seleção</p>
             <h3 className="break-words text-lg font-semibold">{selected?.name ?? "NexoGestão"}</h3>

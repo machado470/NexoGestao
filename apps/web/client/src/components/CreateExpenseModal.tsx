@@ -116,7 +116,7 @@ export default function CreateExpenseModal({ open, onClose, onCreated }: Props) 
 
   const createMutation = trpc.expenses.createExpense.useMutation({
     onSuccess: () => {
-      toast.success("Despesa criada com sucesso.");
+      toast.success("Despesa registrada.");
       setFormData(DEFAULT_FORM);
       onCreated?.();
       onClose();

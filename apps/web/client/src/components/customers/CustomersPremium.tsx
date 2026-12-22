@@ -291,14 +291,14 @@ export function CustomerWallet({
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-2 md:contents">
           <label className="min-w-0">
-            <span className="sr-only">Filtrar pela prioridade oficial</span>
+            <span className="sr-only">Filtrar pela prioridade</span>
             <select id="customer-priority-filter" value={priorityFilter} onChange={event => onPriorityFilter(event.target.value)} className={cn(pillSelect, "w-full")}>
               <option value="all">Prioridade</option>
               {(["P0", "P1", "P2", "P3"] as const).map(priority => <option key={priority} value={priority}>Prioridade {priority}</option>)}
             </select>
           </label>
           <label className="min-w-0">
-            <span className="sr-only">Filtrar pelo risco oficial</span>
+            <span className="sr-only">Filtrar pelo risco</span>
             <select id="customer-risk-filter" value={riskFilter} onChange={event => onRiskFilter(event.target.value)} className={cn(pillSelect, "w-full")}>
               <option value="all">Risco</option>
               <option value="NORMAL">Normal</option>
@@ -564,9 +564,9 @@ export function CustomerDetailWindow({
             ) : detail.history.error ? (
               <StateBlock kind="error" title="Histórico indisponível" description="Os dados e as ações do cliente permanecem acessíveis." action={{ label: "Tentar novamente", onClick: detail.history.onRetry }} />
             ) : detail.history.events.length === 0 ? (
-              <StateBlock kind="empty" title="Sem eventos no histórico" description="Nenhum evento oficial foi retornado para este cliente." />
+              <StateBlock kind="empty" title="Sem eventos no histórico" description="Nenhum evento registrado para este cliente." />
             ) : (
-              <ol aria-label="Últimos eventos oficiais" className="relative space-y-3 border-l border-[var(--border-subtle)] pl-4">
+              <ol aria-label="Últimos eventos" className="relative space-y-3 border-l border-[var(--border-subtle)] pl-4">
                 {detail.history.events.map(event => (
                   <li key={event.id} className="relative">
                     <span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-[var(--accent-primary)] ring-4 ring-[var(--surface-primary)]" />
@@ -604,15 +604,15 @@ export function RiskCustomersWindow({
   onOpenCustomer: (id: string) => void;
 }) {
   return (
-    <DetailModal open={open} onOpenChange={value => { if (!value) onClose(); }} title="Clientes em risco" description="Clientes com estado operacional oficial em risco ou crítico." icon={<ShieldAlert />} color="var(--danger)" size="lg">
-      <p className="text-sm text-[var(--text-secondary)]">Estado operacional oficial <strong>RISCO</strong> ou <strong>CRÍTICO</strong> em toda a carteira.</p>
+    <DetailModal open={open} onOpenChange={value => { if (!value) onClose(); }} title="Clientes em risco" description="Clientes em risco ou em situação crítica." icon={<ShieldAlert />} color="var(--danger)" size="lg">
+      <p className="text-sm text-[var(--text-secondary)]">Situação operacional <strong>RISCO</strong> ou <strong>CRÍTICO</strong> em toda a carteira.</p>
       <div className="mt-3">
         {loading ? (
           <StateBlock kind="loading" title="Carregando clientes em risco" />
         ) : error ? (
           <StateBlock kind="error" title="Resumo de risco indisponível" action={{ label: "Tentar novamente", onClick: onRetry }} />
         ) : customers.length === 0 ? (
-          <StateBlock kind="empty" title="Nenhum cliente em risco" description="Nenhum cliente está em risco ou crítico na avaliação oficial." />
+          <StateBlock kind="empty" title="Nenhum cliente em risco" description="Nenhum cliente está em risco ou crítico na avaliação." />
         ) : (
           <ul aria-label="Clientes em risco" className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2">
             {customers.map(customer => (

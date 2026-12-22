@@ -49,7 +49,7 @@ export function TreasurySourceReview({timezone}:{timezone?:string}) {
   const current=data?.[tab];
   return <section className="min-w-0 space-y-3 border-t border-[var(--border-subtle)] pt-3" aria-label="Conferência das origens financeiras">
     <h3 className="font-semibold">Origens financeiras</h3>
-    <p className={muted}>Consulta dos documentos oficiais, sem somar novamente receitas ou despesas. Valores não representam saldo bancário; não há lançamento automático.</p>
+    <p className={muted}>Consulta dos documentos, sem somar novamente receitas ou despesas. Valores não representam saldo bancário; não há lançamento automático.</p>
     <div role="group" aria-label="Tipo de documento" className="grid grid-cols-2 gap-2">
       <Button variant={tab==="receipts"?"default":"outline"} aria-pressed={tab==="receipts"} onClick={()=>setTab("receipts")}>Recebimentos e PDV</Button>
       <Button variant={tab==="expenses"?"default":"outline"} aria-pressed={tab==="expenses"} onClick={()=>setTab("expenses")}>Despesas</Button>

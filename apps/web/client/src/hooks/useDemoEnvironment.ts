@@ -44,7 +44,7 @@ export function useDemoEnvironment() {
       return data;
     } catch (error: any) {
       const message = String(
-        error?.message || "Falha ao gerar ambiente de demonstração."
+        error?.message || "Não foi possível gerar o ambiente de demonstração."
       );
       const isConnectivityIssue =
         message.includes("NEXO_API_URL") ||

@@ -100,10 +100,11 @@ describe("Clientes Premium V1 — page wiring", () => {
     expect(pageSource).toContain('<AppPageShell className="customers-page mobile-module-page');
   });
 
-  it("counts the whole portfolio from the official list contract and labels the scope", () => {
+  it("counts the whole portfolio from the official list contract without repeating the scope label", () => {
     expect(premiumBranch).toContain('label: "Clientes cadastrados"');
     expect(premiumBranch).toContain('label: "Clientes em risco"');
-    expect(premiumBranch).toContain("toda a carteira");
+    // F2 · Lote 4: os três totais são sempre da carteira inteira; a legenda repetida saiu (P3-4).
+    expect(premiumBranch).not.toContain('note: "toda a carteira"');
     expect(pageSource).toContain('trpc.customers.page.useQuery({ page: 1, limit: 1, active: "active" }');
     expect(pageSource).toContain('trpc.customers.page.useQuery({ page: 1, limit: 1, active: "inactive" }');
     // Risk list = official operational status only.

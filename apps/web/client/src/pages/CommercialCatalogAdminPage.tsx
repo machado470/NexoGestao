@@ -63,7 +63,7 @@ export function PublishingNotice({ publishingEnabled }: { publishingEnabled: boo
         <p className="text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
           {publishingEnabled
             ? "Cada decisão exige o hash da versão revisada e um motivo, registrados na auditoria. Assinaturas, preços dos planos e a Stripe não são alterados."
-            : "Somente leitura. Publicar e retirar dependem de COMMERCIAL_CATALOG_PUBLISHING_ENABLED=true na API, com aprovação do proprietário."}
+            : "Apenas consulta. Publicar e retirar dependem de COMMERCIAL_CATALOG_PUBLISHING_ENABLED=true na API, com aprovação do proprietário."}
         </p>
       </div>
     </AppSectionCard>

@@ -49,7 +49,7 @@ function normalizeErrorMessage(error: unknown): string {
     normalized.includes("service_unavailable") ||
     normalized.includes("timeout ao chamar nexo api")
   ) {
-    return "O NexoGestão está fora do ar no momento. Aguarde um pouco e tente de novo.";
+    return "O NexoGestão está fora do ar no momento. Aguarde um pouco e tente novamente.";
   }
 
   if (normalized.includes("conta não ativada")) {
@@ -85,7 +85,7 @@ function normalizeOAuthError(errorCode: string): string | null {
   }
 
   if (normalized === "google_oauth_callback_failed") {
-    return "Falha ao finalizar login com Google. Tente novamente.";
+    return "Não foi possível entrar com o Google. Tente novamente.";
   }
 
   return null;

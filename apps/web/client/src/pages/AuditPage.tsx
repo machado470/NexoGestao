@@ -342,12 +342,12 @@ export default function AuditPage() {
             <Button type="button" variant="neutral" disabled={exportMutation.isPending} onClick={() => void exportFilteredEvents()}>
               <Download />{exportMutation.isPending ? "Exportando…" : "Exportar registros em CSV"}
             </Button>
-            <span className="text-sm text-[var(--text-muted)]">O CSV usa os filtros aplicados e apresenta datas e horários em UTC. Para exportar mais de 5.000 registros, divida o período em recortes menores.</span>
+            <span className="text-sm text-[var(--text-muted)]">O CSV usa os filtros aplicados e apresenta datas e horários em UTC. Para exportar mais de 5.000 registros, divida o período em intervalos menores.</span>
           </div>
         ) : null}
         {exportMutation.error ? <p role="alert" className="mb-3 text-sm text-[var(--danger)]">{exportMutation.error.message}</p> : null}
         {listLoading ? <AppLoadingState label="Carregando registros de auditoria..." /> : listFailed ? <p role="status">Registros indisponíveis. Tente novamente acima.</p> : getAuditEmptyState(events, listLoading) ? (
-          <AppEmptyState title={hasFilters ? "Nenhum registro corresponde aos filtros" : "Nenhum registro de auditoria"} description={hasFilters ? "Revise ou limpe os filtros para ampliar o recorte." : "Ainda não há fatos registrados para esta organização."} action={hasFilters ? <Button type="button" variant="neutral" onClick={clearFilters}>Limpar filtros</Button> : undefined} />
+          <AppEmptyState title={hasFilters ? "Nenhum registro corresponde aos filtros" : "Nenhum registro de auditoria"} description={hasFilters ? "Revise ou limpe os filtros para ver mais resultados." : "Ainda não há fatos registrados para esta organização."} action={hasFilters ? <Button type="button" variant="neutral" onClick={clearFilters}>Limpar filtros</Button> : undefined} />
         ) : (
           <>
             {premiumSkin ? (
@@ -411,7 +411,7 @@ export default function AuditPage() {
         )}
       </AppSectionBlock>
 
-      <BaseModal open={Boolean(selectedEvent)} onOpenChange={open => { if (!open) setSelectedEvent(null); }} size="lg" title="Evidência do registro" description="Dados oficiais disponíveis no registro selecionado." footer={<Button type="button" variant="neutral" onClick={() => setSelectedEvent(null)}>Fechar</Button>}>
+      <BaseModal open={Boolean(selectedEvent)} onOpenChange={open => { if (!open) setSelectedEvent(null); }} size="lg" title="Evidência do registro" description="Dados disponíveis no registro selecionado." footer={<Button type="button" variant="neutral" onClick={() => setSelectedEvent(null)}>Fechar</Button>}>
         {selectedEvent ? <div className="space-y-5 text-sm">
           <dl className="grid gap-4 sm:grid-cols-2">
             {[["Evento", presentationLabel(selectedEvent.action)], ["Data e hora", formatDateTime(selectedEvent.createdAt)], ["Ator", selectedEvent.actorName || selectedEvent.actorPersonId || selectedEvent.actorUserId || "Sistema"], ["Entidade", presentationLabel(selectedEvent.entityType)], ["ID da entidade", selectedEvent.entityId || "—"], ["ID do registro", selectedEvent.id], ["Organização", selectedEvent.orgId], ["Contexto", selectedEvent.context || "—"]].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-[var(--text-muted)]">{label}</dt><dd className="mt-1 break-words text-[var(--text-primary)]">{value}</dd></div>)}

@@ -120,10 +120,10 @@ describe("Financeiro sem Gestão de serviços: a carteira degrada e o restante c
     expect(html).toContain("Carteira de cobranças no módulo Gestão de serviços");
     expect(html).toContain("Ver planos");
     expect(html).toContain("Resumo financeiro");
-    expect(html).toContain("Fila operacional oficial");
+    expect(html).toContain("Cobranças que pedem atenção");
     expect(html).not.toContain("Nova cobrança");
     expect(html).not.toContain("Cobrança selecionada");
-    expect(html).not.toContain("Carregando carteira oficial");
+    expect(html).not.toContain("Carregando cobranças");
   });
 
   it("com o módulo concedido, a tela é a de hoje", () => {

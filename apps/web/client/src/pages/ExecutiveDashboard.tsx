@@ -262,7 +262,7 @@ export default function ExecutiveDashboard() {
         ? "Indisponível"
         : formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0),
       context: alertsQuery.isError
-        ? "O contrato oficial de alertas não respondeu; nenhum zero foi presumido."
+        ? "Não foi possível consultar os alertas agora. Os números não foram zerados; tente atualizar."
         : overdueCharges > 0
           ? `${formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0)} vencidos exigem cobrança. ${overdueChargesTrend}.`
           : `Sem carteira vencida retornada. ${overdueChargesTrend}.`,
@@ -530,7 +530,7 @@ export default function ExecutiveDashboard() {
             ) : kpisQuery.isError ? (
               <AppPageErrorState
                 title="KPIs indisponíveis"
-                description="O contrato oficial de indicadores não pôde ser consultado. Nenhum valor zero foi fabricado."
+                description="Não foi possível consultar os indicadores. Para não mostrar números incorretos, os valores ficaram ocultos."
                 onAction={() => void kpisQuery.refetch()}
               />
             ) : (

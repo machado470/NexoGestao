@@ -561,8 +561,8 @@ export default function AppointmentsPage() {
       }
       setSuccessMessage(
         editing
-          ? reschedulingFollowing ? "Próximas visitas reagendadas." : "Agendamento atualizado com sucesso."
-          : recurring ? "Série de agendamentos criada." : "Agendamento criado com sucesso."
+          ? reschedulingFollowing ? "Próximas visitas reagendadas." : "Agendamento atualizado."
+          : recurring ? "Série de agendamentos criada." : "Agendamento criado."
       );
       setOpenModal(false);
       setEditing(null);
@@ -573,7 +573,7 @@ export default function AppointmentsPage() {
         utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Agendamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao salvar agendamento.");
+      toast.error(error?.message ?? "Não foi possível salvar o agendamento.");
     } finally {
       savingAppointment.current = false;
     }
@@ -600,7 +600,7 @@ export default function AppointmentsPage() {
           : "Agendamento cancelado."
       );
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao atualizar status.");
+      toast.error(error?.message ?? "Não foi possível atualizar a situação.");
     }
   }
 
@@ -622,7 +622,7 @@ export default function AppointmentsPage() {
         utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Cancelamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao cancelar as visitas da série.");
+      toast.error(error?.message ?? "Não foi possível cancelar as visitas da série.");
     }
   }
 
@@ -844,7 +844,7 @@ export default function AppointmentsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs leading-tight text-[var(--text-secondary)] [overflow-wrap:anywhere]">{metric.label}</span>
                     <strong className={cn("mt-1 block break-words font-bold leading-tight tabular-nums", value === "Indisponível" ? "text-xs" : "text-xl")}>{value}</strong>
-                    <span className="block text-[10px] text-[var(--text-muted)]">{routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}</span>
+                    <span className="block text-[10px] text-[var(--text-muted)]">{routeCustomerId || routeAppointmentId ? "Hoje · filtrado" : "Hoje"}</span>
                   </span>
                 </button>;
               })}
@@ -1214,7 +1214,7 @@ export default function AppointmentsPage() {
           {!premiumSkin && filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
             className={`${mobile.detailClass} mobile-flat-section`}
             title="Detalhe e evidências"
-            subtitle="Fatos do agendamento em foco e histórico oficial relacionado."
+            subtitle="Fatos do agendamento em foco e histórico relacionado."
             compact
           >
             {detailContent}
@@ -1250,7 +1250,7 @@ export default function AppointmentsPage() {
 
         {premiumSkin && (
           <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={open => { if (!open) detailClosingRef.current = true; setPremiumDetailOpen(open); }} onCloseAutoFocus={restoreAppointmentDetailFocus} title="Detalhes do agendamento" description="Horários, ações, ordem vinculada e histórico recente" icon={<CalendarDays />} size="lg">
-            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível nesta consulta" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
+            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível agora" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
               <AppointmentPremiumDetail key={selected.id} id={selected.id} customerName={selected.customerName} status={statusPresentation(selected.item.status)}
                 date={agendaTimelineDay(dateValue(selected.item.startsAt))} time={agendaTimelineTime(selected.item.startsAt, selected.item.endsAt, timezone) ?? "Horário não informado"}
                 duration={durationLabel(selected.item.startsAt, selected.item.endsAt)} responsible={selected.responsibleName} title={selected.item.title} notes={selected.item.notes}
@@ -1531,7 +1531,7 @@ export default function AppointmentsPage() {
         isOpen={openServiceOrderModal && canCreateOrder}
         onClose={() => setOpenServiceOrderModal(false)}
         onSuccess={() => {
-          setSuccessMessage("O.S. criada com sucesso.");
+          setSuccessMessage("O.S. criada.");
           void Promise.allSettled([utils.serviceOrders.list.invalidate(), utils.serviceOrders.page.invalidate(), utils.timeline.listByCustomer.invalidate()]);
         }}
         customers={customers.map(item => ({

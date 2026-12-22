@@ -30,7 +30,7 @@ describe("WhatsApp golden-standard workspace", () => {
     expect(source).toContain("priorityReason");
     expect(source).toContain("governanceSignal?.communicationFailure");
     expect(source).toContain("presentOfficialWhatsAppActions");
-    expect(source).toContain("Sem recomendação oficial");
+    expect(source).toContain("Sem recomendação");
     expect(source).not.toContain('item?.priority === "NORMAL"');
   });
 

@@ -161,7 +161,7 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
           {recordQuery.isError ? retry("Não foi possível consultar a jornada.", recordQuery.refetch)
             : !record ? <p role="status" className={muted}>Consultando jornada...</p>
             : schedule === undefined ? <p className={muted}>Jornada não recebida ou inválida. Revise a configuração.</p>
-            : schedule === null ? <p className={muted}>Jornada não configurada. Nenhum horário é presumido.</p>
+            : schedule === null ? <p className={muted}>Jornada não configurada. Defina os horários para mostrar a disponibilidade.</p>
             : <dl className={list}>{schedule.map(item => <div key={item.weekday} className="flex min-w-0 justify-between gap-3 py-2 text-sm"><dt className="shrink-0 text-[var(--text-secondary)]">{weekdayLabels[item.weekday - 1].replace("-feira", "")}</dt><dd className={cn("min-w-0 text-right font-medium tabular-nums", !item.intervals.length && "font-normal text-[var(--text-muted)]")}>{dayScheduleLabel(item)}</dd></div>)}</dl>}
         </Section>
         {absences}

@@ -326,10 +326,11 @@ const appPriorityTone: Record<
 };
 
 const appPriorityLabel: Record<AppPriorityLevel, string> = {
-  P0: "P0 · agir agora",
-  P1: "P1 · resolver hoje",
-  P2: "P2 · acompanhar",
-  P3: "P3 · informativo",
+  // F2 · Lote 4: sem códigos internos (P0…P3) na tela; a cor e o texto já dizem a urgência.
+  P0: "Agir agora",
+  P1: "Resolver hoje",
+  P2: "Acompanhar",
+  P3: "Sem urgência",
 };
 
 export function AppPriorityBadge({
@@ -341,6 +342,8 @@ export function AppPriorityBadge({
   label?: string;
   className?: string;
 }) {
+  // "Sem urgência" é o estado normal: não vira selo (evita "NORMAL · ATIVO · SEM URGÊNCIA" em toda linha).
+  if (priority === "P3" && label === appPriorityLabel.P3) return null;
   return (
     <AppStatusBadge
       label={label}

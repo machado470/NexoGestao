@@ -573,7 +573,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       }
 
       toast.error(
-        error instanceof Error ? error.message : "Falha ao encerrar sessão."
+        error instanceof Error ? error.message : "Não foi possível sair da conta."
       );
     }
   };

@@ -367,7 +367,7 @@ export default function TimelinePage() {
       >
         {invalidScope ? (
           <AppPageEmptyState
-            title="Recorte indisponível"
+            title="Período indisponível"
             description="Abra o histórico a partir de um cliente ou de uma ordem de serviço."
           />
         ) : query.isLoading || (query.isFetching && query.isError) ? (

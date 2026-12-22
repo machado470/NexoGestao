@@ -87,7 +87,7 @@ describe("GovernancePage passive operational authority contract", () => {
     expect(source).toContain("minmax(0,1fr)");
     expect(source).toContain("break-words");
     expect(source).toContain("break-all");
-    expect(source).toContain('aria-label="Sinais operacionais oficiais"');
+    expect(source).toContain('aria-label="Sinais operacionais"');
     expect(source).toContain("aria-label={`Abrir destino oficial:");
   });
 });
