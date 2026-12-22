@@ -99,10 +99,11 @@ await step("api:dados", async () => {
 await capture("l6-1440-pedidos", { width: 1440, height: 900, route: "/sales-orders" });
 await capture("l6-390-pedidos", { width: 390, height: 844, route: "/sales-orders" }, async (p) => { await p.evaluate(() => window.scrollTo(0, 520)); await p.waitForTimeout(400); });
 await capture("l6-claro-1440-pedidos", { width: 1440, height: 900, theme: "light", route: "/sales-orders" });
+await capture("l6-1440-pedido-parcial", { width: 1440, height: 900, route: "/sales-orders" }, async (p) => {
+  await p.locator("li").filter({ hasText: "Aberto" }).filter({ hasText: "2 itens" }).getByRole("button", { name: "Ver detalhes" }).first().click(); await p.waitForTimeout(1800);
+});
 await capture("l6-1440-pedido-enviado", { width: 1440, height: 900, route: "/sales-orders" }, async (p) => {
-  await p.getByRole("button", { name: /Expedido/ }).first().click().catch(() => {});
-  await p.waitForTimeout(1200);
-  await p.getByRole("button", { name: "Ver detalhes" }).first().click(); await p.waitForTimeout(1500);
+  await p.locator("li").filter({ hasText: "Expedido" }).getByRole("button", { name: "Ver detalhes" }).first().click(); await p.waitForTimeout(1800);
 });
 await step("pedidos:separar-pela-lista", async () => {
   const s = await open({ width: 1440, height: 900, route: "/sales-orders" });
@@ -110,7 +111,7 @@ await step("pedidos:separar-pela-lista", async () => {
   const direct = s.page.locator(`[data-order-next] a`).first();
   if (await direct.count()) { await direct.click(); clicks += 1; }
   else {
-    await s.page.getByRole("button", { name: "Ver detalhes" }).first().click(); clicks += 1; await s.page.waitForTimeout(1200);
+    await s.page.locator("li").filter({ hasText: "Aberto" }).filter({ hasText: "2 itens" }).getByRole("button", { name: "Ver detalhes" }).first().click(); clicks += 1; await s.page.waitForTimeout(1500);
     await s.page.getByRole("link", { name: "Separar parcialmente" }).click(); clicks += 1;
     await s.page.waitForTimeout(1500);
     const sep = s.page.getByRole("button", { name: /^Separar$|Continuar separação/ }).first();
