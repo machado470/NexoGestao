@@ -64,9 +64,10 @@ export function MetricCard({
         className
       )}
     >
-      <span className="flex min-w-0 items-center gap-2.5">
+      {/* F2 · Lote 3: abaixo de 380 px o ícone sobe e o rótulo ganha a largura toda — nada de palavra partida ("andament/o"). */}
+      <span className="flex min-w-0 items-center gap-2.5 max-[379px]:flex-col max-[379px]:items-start max-[379px]:gap-1.5">
         <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full [&_svg]:size-[18px] [&_svg]:stroke-[1.7]" style={{ color, backgroundColor: `color-mix(in srgb, ${color} 17%, transparent)` }}>{icon}</span>
-        <span className="min-w-0 text-[13px] leading-tight text-[var(--text-secondary)] [overflow-wrap:anywhere] sm:text-sm">{label}</span>
+        <span className="min-w-0 text-[13px] leading-tight text-[var(--text-secondary)] [overflow-wrap:break-word] [hyphens:auto] sm:text-sm">{label}</span>
       </span>
       <strong className={cn("mt-2 block min-w-0 font-bold leading-none tracking-tight tabular-nums text-[var(--text-primary)] break-normal", long ? "text-[19px] min-[380px]:text-[21px] sm:text-2xl" : "text-[26px] min-[380px]:text-[28px]")}>
         {value}
