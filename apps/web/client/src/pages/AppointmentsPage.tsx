@@ -727,7 +727,7 @@ export default function AppointmentsPage() {
                 <ResponsiveDetails title="Histórico do agendamento">
                 <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
                   <h3 className="font-semibold text-[var(--text-primary)]">
-                    Evidências oficiais
+                    Evidências
                   </h3>
                   {timelineQuery.isLoading ? (
                     <AppPageLoadingState description="Carregando evidências..." />

@@ -742,7 +742,7 @@ export default function PeoplePage() {
                             "Justificativa operacional indisponível"}
                         </p>
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          Capacidade oficial: O.S.{" "}
+                          Capacidade: O.S.{" "}
                           {formatOfficialNumber(
                             person.dailyServiceOrderCapacity,
                             "/dia"
@@ -888,7 +888,7 @@ export default function PeoplePage() {
                   </div>
                   <div>
                     <dt className="text-xs text-[var(--text-muted)]">
-                      Carga oficial
+                      Carga
                     </dt>
                     <dd>{loadLabels[selectedPerson.loadStatus]}</dd>
                   </div>
@@ -959,7 +959,7 @@ export default function PeoplePage() {
                   )}
                 </p>
                 <p className="text-sm">
-                  Taxa de conclusão oficial:{" "}
+                  Taxa de conclusão:{" "}
                   {formatOfficialNumber(
                     selectedPerson.serviceOrders?.completionRatePct,
                     "%"

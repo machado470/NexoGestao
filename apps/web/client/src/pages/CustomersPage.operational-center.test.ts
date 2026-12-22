@@ -78,7 +78,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain('aria-label="Indicadores da carteira"');
     expect(source).toContain("Total do resultado filtrado");
     expect(source).toContain("Nesta página");
-    expect(source).toContain("Resumo operacional oficial da página");
+    expect(source).toContain("Resumo da carteira de clientes");
     expect(source).toContain("customersOperationalSummaryQuery.isSuccess");
     expect(source).toContain("!customersOperationalSummaryQuery.isFetching");
     expect(source).toContain("customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers");

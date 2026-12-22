@@ -100,7 +100,7 @@ export function ReportScheduleSection({ isAdmin }: { isAdmin: boolean }) {
     <section aria-labelledby="report-schedule" className={`${panel} space-y-3`}>
       <h2 id="report-schedule" className="text-lg font-semibold">Relatório financeiro automático</h2>
       <p className={muted}>
-        Resumo do período pela fonte oficial dos recebimentos, alertas de liquidação e reembolso e situação do razão, entregue como
+        Resumo do período a partir dos recebimentos registrados, alertas de liquidação e reembolso e situação do razão, entregue como
         notificação no app aos administradores e gerentes escolhidos. Horários no fuso da empresa ({s?.timeZone ?? timezone}).
       </p>
       {schedule.isLoading ? <p role="status">Carregando…</p> : null}

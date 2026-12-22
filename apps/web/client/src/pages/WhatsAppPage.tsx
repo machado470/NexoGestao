@@ -738,14 +738,14 @@ const ConversationRow = memo(function ConversationRow({
             ) : null}
           </div>
           <p className="truncate text-[10px] text-[var(--text-muted)]">
-            Prioridade oficial: {getPriorityLabel(conversation.priority)}
+            Prioridade: {getPriorityLabel(conversation.priority)}
             {conversation.responsibleName
               ? ` · ${conversation.responsibleName}`
               : " · Sem responsável"}
           </p>
           {conversation.governanceSignal?.communicationFailure ? (
             <p className="truncate text-[10px] font-medium text-[var(--danger)]">
-              Falha de comunicação oficial
+              Falha de comunicação
               {conversation.priorityReason
                 ? ` · ${conversation.priorityReason}`
                 : ""}
@@ -1263,7 +1263,7 @@ function ExecutionChatColumn({
             </Button>
           ) : (
             <span className="font-medium text-app-muted">
-              Sem recomendação oficial
+              Sem recomendação
             </span>
           )}
           {governanceAlert ? (
@@ -1564,7 +1564,7 @@ function OperationalContextColumn({
 
           <OperationalInnerCard className="border-[var(--app-border)]/30 bg-app-card/20">
             <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--text-muted)]">
-              Inteligência oficial
+              Inteligência
             </p>
             {context?.intelligence ? (
               <dl className="mt-2 space-y-1 text-[11px]">
@@ -2749,7 +2749,7 @@ export default function WhatsAppPage() {
               ))}
             </select>
             <label htmlFor="whatsapp-priority-filter" className="sr-only">
-              Filtrar por prioridade oficial
+              Filtrar por prioridade
             </label>
             <select
               id="whatsapp-priority-filter"
@@ -2767,7 +2767,7 @@ export default function WhatsAppPage() {
               <option value="LOW">Baixa</option>
             </select>
             <label htmlFor="whatsapp-responsible-filter" className="sr-only">
-              Filtrar por responsável oficial
+              Filtrar por responsável
             </label>
             <select
               id="whatsapp-responsible-filter"

@@ -648,7 +648,7 @@ export default function CalendarPage() {
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-4 text-sm text-[var(--text-secondary)]"
                 >
                   Capacidade e disponibilidade indisponíveis no momento para
-                  este recorte.
+                  este período.
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">

@@ -492,8 +492,8 @@ export function NexoEvidenceTimeline({
         </ol>
       ) : (
         <div className="rounded-xl border border-[var(--border-subtle)]/70 bg-[var(--surface-primary)]/45 p-3 text-sm leading-5 text-[var(--text-secondary)]">
-          Nenhum evento oficial foi retornado nesta leitura. O Nexo não cria
-          histórico fictício; abra a Timeline para investigar a trilha completa.
+          Nenhum evento registrado até agora. Para ver todo o histórico,
+          abra o histórico completo.
         </div>
       )}
       {onFullTimeline ? (

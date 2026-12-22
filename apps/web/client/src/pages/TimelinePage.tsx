@@ -240,7 +240,7 @@ export default function TimelinePage() {
 
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page evidence-mobile-page">
-      {premiumSkin ? null : <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste recorte` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />}
+      {premiumSkin ? null : <MobileModuleHeader title="Timeline" description="Histórico dos acontecimentos da operação." context={query.isSuccess ? `${filteredEvents.length} ${filteredEvents.length === 1 ? "evento" : "eventos"} neste período` : undefined} onRefresh={invalidScope ? undefined : () => void query.refetch()} />}
       <div className={premiumSkin ? undefined : "hidden md:block"}>
       <AppOperationalHeader
         title="Timeline"

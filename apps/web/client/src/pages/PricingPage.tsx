@@ -199,7 +199,7 @@ export default function PricingPage() {
               Catálogo comercial indisponível
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-300">
-              Não conseguimos carregar os planos oficiais neste momento. Tente novamente ou fale com nossa equipe.
+              Não conseguimos carregar os planos neste momento. Tente novamente ou fale com nossa equipe.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button type="button" disabled={plansQuery.isFetching} onClick={() => void plansQuery.refetch()} className="rounded-xl border border-orange-500/50 px-5 py-3 font-semibold text-orange-300 disabled:opacity-50">{plansQuery.isFetching ? "Carregando..." : "Tentar novamente"}</button>

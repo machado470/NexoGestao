@@ -250,7 +250,7 @@ export default function GovernancePage() {
               </div>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">
-                  Disponibilidade oficial
+                  Disponibilidade
                 </dt>
                 <dd className="break-words font-medium text-[var(--text-primary)]">
                   {presentationLabel(stateQuery.data.availability)}
@@ -309,7 +309,7 @@ export default function GovernancePage() {
                 className="mt-4 h-auto min-h-11 max-w-full whitespace-normal break-words"
                 disabled={!canOpenNextAction}
                 onClick={() => destination === "/governance" ? refresh() : navigate(nextAction.routeHint)}
-                aria-label={`Abrir destino oficial: ${nextAction.title}`}
+                aria-label={`Abrir destino: ${nextAction.title}`}
               >
                 {canOpenNextAction ? destination === "/governance" ? "Atualizar fontes" : "Ver próximo passo" : "Destino restrito ao seu perfil"}
                 <ArrowRight className="ml-2 size-4" aria-hidden="true" />
@@ -346,7 +346,7 @@ export default function GovernancePage() {
                 {scoreQuery.data.level ?? "Sem classificação"}
               </p>
               <p className="text-sm text-[var(--text-secondary)]">
-                Nota oficial: {scoreQuery.data.score ?? "Não informada"}/100 ·{" "}
+                Nota: {scoreQuery.data.score ?? "Não informada"}/100 ·{" "}
                 {sourceLabel(scoreQuery.data.source)}
               </p>
               <dl className="mt-4 divide-y divide-[var(--border-subtle)]">
