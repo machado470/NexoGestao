@@ -114,7 +114,7 @@ export default function ResetPasswordPage() {
       {done ? (
         <div className="space-y-4">
           <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
-            Senha redefinida com sucesso.
+            Senha redefinida.
           </div>
           <Button
             className="w-full bg-orange-700 text-white hover:bg-orange-800"
