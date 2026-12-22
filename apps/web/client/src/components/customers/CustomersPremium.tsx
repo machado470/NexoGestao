@@ -37,7 +37,7 @@ export type PortfolioIndicator = {
   key: "registered" | "active" | "inactive" | "risk";
   label: string;
   value: string;
-  note: string;
+  note?: string;
 };
 
 export type CustomerRow = {
