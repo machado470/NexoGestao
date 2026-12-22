@@ -109,7 +109,7 @@ describe("PeoplePage golden-standard contract", () => {
     expect(source).toContain("timelineQuery.error");
     expect(source).toContain("Tentar Timeline novamente");
     expect(source).toContain(
-      "Equipe, detalhe e recomendações oficiais permanecem acessíveis."
+      "Equipe, detalhes e recomendações continuam acessíveis."
     );
     expect(source).toContain("Timeline sem eventos");
   });
@@ -118,7 +118,7 @@ describe("PeoplePage golden-standard contract", () => {
     expect(source).toContain("AppPageLoadingState");
     expect(source).toContain("AppPageErrorState");
     expect(source).toContain("AppPageEmptyState");
-    expect(source).toContain("nenhuma normalidade foi inferida");
+    expect(source).toContain("não é possível confirmar se está tudo em dia");
   });
 
   it("keeps creation, editing and availability contracts unchanged", () => {

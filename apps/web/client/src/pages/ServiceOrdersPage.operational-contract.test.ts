@@ -42,7 +42,7 @@ describe("ServiceOrders official operational contract guardrail", () => {
   });
 
   it("renders explicit unavailability instead of manufacturing a decision", () => {
-    expect(page).toContain("Decisão operacional indisponível");
+    expect(page).toContain("Não foi possível consultar a próxima ação desta O.S.");
     expect(page).toContain("nenhuma ação foi inferida");
     expect(page).toContain(
       "operationalStatus: operationalDecision?.operationalStatus ?? null"

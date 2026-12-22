@@ -112,13 +112,13 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toMatch(
       /const pageLoading =[\s\S]*kpisQuery\.isLoading &&[\s\S]*operationalStateQuery\.isLoading/
     );
-    expect(source).toContain("nenhum zero foi presumido");
+    expect(source).toContain("Os números não foram zerados");
   });
 
   it("degrades independent official contracts without manufacturing empty success", () => {
     expect(source).toContain("Carregando KPIs operacionais");
     expect(source).toContain("KPIs indisponíveis");
-    expect(source).toContain("Nenhum valor zero foi fabricado");
+    expect(source).toContain("Para não mostrar números incorretos, os valores ficaram ocultos.");
   });
 
   it("renders permission-aware shortcuts in the empty dashboard", () => {

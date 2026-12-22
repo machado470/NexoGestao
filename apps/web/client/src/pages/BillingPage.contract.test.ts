@@ -16,7 +16,7 @@ describe("BillingPage golden-standard contract", () => {
   });
 
   it("keeps Billing explicitly separate from operational Finance", () => {
-    expect(source).toContain("Plano e assinatura da organização");
+    expect(source).toContain("Plano e assinatura da sua empresa");
     expect(source).not.toMatch(/\bCharge\b|\bPayment\b|trpc\.finance|financeiro operacional/i);
   });
 
@@ -67,7 +67,7 @@ describe("BillingPage golden-standard contract", () => {
   it("confirms the supported immediate cancellation and refetches afterward", () => {
     expect(source).toContain("trpc.billing.cancel.useMutation");
     expect(source).toContain("Cancelar assinatura agora?");
-    expect(source).toContain("cancelamento imediato");
+    expect(source).toContain("O cancelamento é imediato");
     expect(source).toContain("utils.billing.status.invalidate()");
   });
 
