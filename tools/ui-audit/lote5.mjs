@@ -100,6 +100,18 @@ await capture("l5-1440-estoque-galeria", { width: 1440, height: 900, route: "/in
 await capture("l5-1440-estoque-reposicao", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByRole("button", { name: "Reposição", exact: true }).click(); await p.waitForTimeout(800); });
 await capture("l5-1440-estoque-detalhe", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByRole("button", { name: /Fone Bluetooth/ }).first().click(); await p.waitForTimeout(800); });
 await capture("l5-390-estoque", { width: 390, height: 844, route: "/inventory" });
+const toCards = async (p) => { await p.locator('[aria-label="Produtos em estoque"]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector('[aria-label="Produtos em estoque"]')?.scrollIntoView({ block: "start" })); await p.waitForTimeout(600); };
+await capture("l5-1440-estoque-cartoes", { width: 1440, height: 900, route: "/inventory" }, toCards);
+await capture("l5-390-estoque-cartoes", { width: 390, height: 844, route: "/inventory" }, toCards);
+await step("estoque:altura-ate-produtos", async () => {
+  const out = {};
+  for (const [w, h] of [[390, 844], [768, 1024], [1440, 900]]) {
+    const s = await open({ width: w, height: h, route: "/inventory" });
+    out[w] = await s.page.evaluate(() => Math.round((document.querySelector('[aria-label="Produtos em estoque"] button, [aria-label="Produtos em estoque"] article')?.getBoundingClientRect().top ?? -1) + scrollY));
+    await s.ctx.close();
+  }
+  return { firstProductTop: out };
+});
 await capture("l5-768-estoque", { width: 768, height: 1024, route: "/inventory" });
 await capture("l5-claro-1440-estoque", { width: 1440, height: 900, theme: "light", route: "/inventory" });
 await capture("l5-1440-estoque-filtro-vazio", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByLabel(/Buscar por nome, SKU/).fill("zzz-sem-resultado"); await p.waitForTimeout(1500); });
@@ -177,6 +189,32 @@ await capture("l5-claro-1440-pdv", { width: 1440, height: 900, theme: "light", r
 
 // Produto sem saldo no PDV: o que o operador pode fazer.
 await capture("l5-1440-pdv-sem-saldo", { width: 1440, height: 900, route: "/pos" }, async (p) => { const s = p.locator('form[role="search"] input').first(); await s.fill("capa"); await s.press("Enter"); await p.waitForTimeout(1500); });
+
+// Reposição → entrada direta e cartão → PDV (quando existirem).
+await step("estoque:reposicao-entrada", async () => {
+  const s = await open({ width: 1440, height: 900, route: "/inventory" });
+  await s.page.getByRole("button", { name: "Reposição", exact: true }).click(); await s.page.waitForTimeout(800);
+  const btn = s.page.locator('[aria-label^="Registrar entrada de"]').first();
+  if (!(await btn.count())) { await s.ctx.close(); return { available: false }; }
+  await btn.click(); await s.page.waitForTimeout(2000);
+  const dialog = s.page.getByRole("dialog").last();
+  const open_ = await dialog.count();
+  const product = open_ ? (await dialog.innerText()).match(/[A-Z]{3,}-[A-Z0-9-]+ · [^\n]+/)?.[0] ?? null : null;
+  await shot(s.page, "l5-1440-reposicao-entrada");
+  await s.ctx.close();
+  return { available: true, dialog: Boolean(open_), product };
+});
+await step("estoque:vender-no-pdv", async () => {
+  const s = await open({ width: 1440, height: 900, route: "/inventory" });
+  const link = s.page.locator('[aria-label^="Vender "]').first();
+  if (!(await link.count())) { await s.ctx.close(); return { available: false }; }
+  await link.click(); await s.page.waitForTimeout(2500);
+  const url = s.page.url().replace(BASE, "");
+  const m = await measure(s.page);
+  await shot(s.page, "l5-1440-estoque-para-pdv");
+  await s.ctx.close();
+  return { available: true, url, productButtons: m.productButtons };
+});
 
 // 5. Perfis.
 await step("pdv:staff", async () => {
