@@ -120,7 +120,7 @@ export function OrganizationAccessSection() {
       {query.isLoading ? (
         <AppPageLoadingState
           title="Carregando acessos"
-          description="Consultando os membros da organização."
+          description="Consultando os membros da empresa."
         />
       ) : !members ||
         !Array.isArray(members.users) ||
@@ -139,7 +139,7 @@ export function OrganizationAccessSection() {
           {members.users.length === 0 ? (
             <p>Nenhum membro cadastrado.</p>
           ) : (
-            <ul className="space-y-2" aria-label="Membros da organização">
+            <ul className="space-y-2" aria-label="Membros da empresa">
               {members.users.map(member => {
                 const invitation = members.invitations?.find(
                   item => item.id === member.id
