@@ -244,6 +244,8 @@ describe("Luma — experiência dedicada Premium", () => {
     expect(css).toContain(".app-root .luma-composer .luma-question:focus-visible");
     expect(css).toContain("@media (min-width: 1280px)");
     expect(css).toContain("max-width: 96rem");
+    // Faixa de leitura em telas largas: a pergunta não fica longe da resposta.
+    expect(css).toMatch(/\.luma-thread > li \{ max-width: 60rem; margin-inline: auto; \}/);
     const html = view({ workspace: {} });
     expect(html).toContain("luma-question");
     expect(html).not.toMatch(/luma-question[^"]*focus-visible:outline-2/);

@@ -14,16 +14,12 @@ import {
 import {
   Activity,
   Bell,
-  Bot,
   BookOpen,
   Briefcase,
-  Building2,
-  Calendar,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Package,
   ReceiptText,
   CreditCard,
   DollarSign,
@@ -43,10 +39,16 @@ import {
   User,
   Users,
   X,
-  ShoppingCart,
   Truck,
+  CalendarClock,
+  ScanBarcode,
+  ShoppingBag,
+  Warehouse,
+  PackagePlus,
+  ScrollText,
+  Contact,
+  Sparkles,
   ChartNoAxesColumn,
-  PackageOpen,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -118,7 +120,7 @@ interface MainLayoutProps {
 
 // In-memory only (not persisted): survives the per-route MainLayout remount,
 // resets on reload.
-let rememberedPushSidebarExpanded = false;
+let rememberedPushSidebarCollapsed = false;
 
 function useViewportSidebarMode(): SidebarMode {
   const [mode, setMode] = useState<SidebarMode>(() =>
@@ -223,12 +225,12 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   const isMobile = useIsMobile();
   const viewportSidebarMode = useViewportSidebarMode();
-  // Starts collapsed on load; only in push mode (>=1280px) an expanded sidebar
-  // is kept across navigation. Nothing is restored across reloads.
+  // Push (>= 1280 px) starts expanded; a manual collapse is kept across navigation
+  // in memory only. Overlay and mobile start collapsed. Nothing survives a reload.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     resolveInitialSidebarCollapsed(
       typeof window === "undefined" ? "overlay" : resolveSidebarMode(window.innerWidth),
-      rememberedPushSidebarExpanded
+      rememberedPushSidebarCollapsed
     )
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -262,6 +264,7 @@ export function MainLayout({ children }: MainLayoutProps) {
     };
   }, []);
 
+  // F2 · Lote 2: grupos Operação, Comercial, Financeiro e Gestão; um ícone diferente por destino.
   const sections: MenuSection[] = [
     {
       id: "operacao",
@@ -277,7 +280,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           id: "luma",
           label: "Luma",
           route: "/luma",
-          icon: Bot,
+          icon: Sparkles,
         },
         {
           id: "activity",
@@ -296,14 +299,15 @@ export function MainLayout({ children }: MainLayoutProps) {
           id: "appointments",
           label: "Agendamentos",
           route: "/appointments",
-          icon: Calendar,
+          icon: CalendarClock,
           permissions: ["appointments:read"],
         },
         {
-          id: "quotes", label: "Orçamentos", route: "/quotes", icon: ClipboardList, permissions: ["catalog:read"],
-        },
-        {
-          id: "service-catalog", label: "Catálogo de serviços", route: "/service-catalog", icon: BookOpen, permissions: ["catalog:read"],
+          id: "calendar",
+          label: "Calendário",
+          route: "/calendar",
+          icon: CalendarDays,
+          permissions: ["appointments:read"],
         },
         {
           id: "service-orders",
@@ -312,11 +316,47 @@ export function MainLayout({ children }: MainLayoutProps) {
           icon: Briefcase,
           permissions: ["orders:read"],
         },
+        {
+          id: "quotes", label: "Orçamentos", route: "/quotes", icon: ClipboardList, permissions: ["catalog:read"],
+        },
+        {
+          id: "service-catalog", label: "Catálogo de serviços", route: "/service-catalog", icon: BookOpen, permissions: ["catalog:read"],
+        },
+        {
+          id: "whatsapp",
+          label: "WhatsApp",
+          route: "/whatsapp",
+          icon: MessageCircle,
+        },
       ],
     },
     {
-      id: "controle",
-      label: "Controle",
+      id: "comercial",
+      label: "Comercial",
+      items: [
+        {
+          id: "pos", label: "PDV (caixa)", route: "/pos", icon: ScanBarcode, permissions: ["pos:operate"],
+        },
+        {
+          id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingBag, permissions: ["inventory:manage"],
+        },
+        {
+          id: "picking", label: "Separação e envio", route: "/picking", icon: Truck, permissions: ["inventory:manage"],
+        },
+        {
+          id: "purchases", label: "Compras", route: "/purchases", icon: PackagePlus, permissions: ["inventory:manage"],
+        },
+        {
+          id: "inventory", label: "Estoque", route: "/inventory", icon: Warehouse, permissions: ["inventory:manage"],
+        },
+        {
+          id: "commercial-insights", label: "Indicadores comerciais", route: "/commercial-insights", icon: ChartNoAxesColumn, permissions: ["inventory:manage"],
+        },
+      ],
+    },
+    {
+      id: "financeiro",
+      label: "Financeiro",
       items: [
         {
           id: "finances",
@@ -326,51 +366,27 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["finance:read"],
         },
         {
-          id: "inventory", label: "Estoque", route: "/inventory", icon: Package, permissions: ["inventory:manage"],
-        },
-        {
-          id: "pos", label: "PDV (caixa)", route: "/pos", icon: ShoppingCart, permissions: ["pos:operate"],
-        },
-        {
-          id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingCart, permissions: ["inventory:manage"],
-        },
-        {
-          id: "picking", label: "Separação e envio", route: "/picking", icon: PackageOpen, permissions: ["inventory:manage"],
-        },
-        {
-          id: "purchases", label: "Compras", route: "/purchases", icon: Truck, permissions: ["inventory:manage"],
-        },
-        {
-          id: "commercial-insights", label: "Indicadores comerciais", route: "/commercial-insights", icon: ChartNoAxesColumn, permissions: ["inventory:manage"],
-        },
-        {
           id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
         },
         {
-          id: "whatsapp",
-          label: "WhatsApp",
-          route: "/whatsapp",
-          icon: MessageCircle,
-        },
-        {
-          id: "timeline",
-          label: "Timeline",
-          route: "/timeline",
-          icon: History,
-          permissions: ["reports:read"],
+          id: "billing",
+          label: "Planos",
+          route: "/billing",
+          icon: CreditCard,
+          permissions: ["settings:manage"],
         },
       ],
     },
     {
-      id: "inteligencia",
-      label: "Inteligência",
+      id: "gestao",
+      label: "Gestão",
       items: [
         {
-          id: "calendar",
-          label: "Calendário",
-          route: "/calendar",
-          icon: CalendarDays,
-          permissions: ["appointments:read"],
+          id: "people",
+          label: "Pessoas",
+          route: "/people",
+          icon: Contact,
+          permissions: ["people:manage"],
         },
         {
           id: "governance",
@@ -380,30 +396,17 @@ export function MainLayout({ children }: MainLayoutProps) {
           permissions: ["governance:read"],
         },
         {
-          id: "people",
-          label: "Pessoas",
-          route: "/people",
-          icon: Building2,
-          permissions: ["people:manage"],
-        },
-      ],
-    },
-    {
-      id: "sistema",
-      label: "Sistema",
-      items: [
-        {
-          id: "billing",
-          label: "Planos",
-          route: "/billing",
-          icon: CreditCard,
-          permissions: ["settings:manage"],
+          id: "timeline",
+          label: "Timeline",
+          route: "/timeline",
+          icon: History,
+          permissions: ["reports:read"],
         },
         {
           id: "audit",
           label: "Auditoria",
           route: "/audit",
-          icon: ClipboardList,
+          icon: ScrollText,
           requiredRoles: ["ADMIN"],
         },
         {
@@ -492,7 +495,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   const sidebarLayout = resolveSidebarLayout(sidebarMode, sidebarCollapsed, premiumSkin);
   const desktopSidebarWidth = sidebarLayout.sidebarWidth;
   const isDesktopCollapsedSidebar = sidebarCollapsed && !isMobile;
-  const dashboardMobile = isMobile && premiumSkin && location.split(/[?#]/)[0] === "/executive-dashboard";
+  // F2 · Lote 2: um único cabeçalho mobile (o do Dashboard V5 aprovado) em todas as páginas.
+  const dashboardRoute = location.split(/[?#]/)[0] === "/executive-dashboard";
+  const mobileUnifiedHeader = isMobile && premiumSkin;
 
   useEffect(() => {
     if (!isMobile) return;
@@ -503,8 +508,34 @@ export function MainLayout({ children }: MainLayoutProps) {
   useEffect(() => setCreateOpen(false), [location]);
 
   useEffect(() => {
-    rememberedPushSidebarExpanded = sidebarMode === "push" && !sidebarCollapsed;
+    if (sidebarMode === "push") rememberedPushSidebarCollapsed = sidebarCollapsed;
   }, [sidebarMode, sidebarCollapsed]);
+
+  // Ao cruzar 1280 px redimensionando a janela, a barra assume o padrão da nova faixa.
+  const previousSidebarMode = useRef(sidebarMode);
+  useEffect(() => {
+    if (previousSidebarMode.current === sidebarMode) return;
+    previousSidebarMode.current = sidebarMode;
+    setSidebarCollapsed(resolveInitialSidebarCollapsed(sidebarMode, rememberedPushSidebarCollapsed));
+  }, [sidebarMode]);
+
+  // Indicação de rolagem da navegação: esmaece as bordas quando há itens acima ou abaixo.
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const [sidebarNavScroll, setSidebarNavScroll] = useState({ top: false, bottom: false });
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+    const update = () => {
+      const top = nav.scrollTop > 2;
+      const bottom = nav.scrollTop + nav.clientHeight < nav.scrollHeight - 2;
+      setSidebarNavScroll(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(nav);
+    return () => { nav.removeEventListener("scroll", update); observer?.disconnect(); };
+  }, [sidebarCollapsed, isMobile, mobileMenuOpen]);
 
   useEffect(() => {
     if (!sidebarLayout.collapseOnNavigate) return;
@@ -630,8 +661,8 @@ export function MainLayout({ children }: MainLayoutProps) {
                     {...resolveSidebarToggleA11y(sidebarCollapsed)}
                     className={`rounded-lg border border-[var(--border)] text-[var(--text-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/35 ${
                       isDesktopCollapsedSidebar
-                        ? "absolute right-0 top-1/2 -translate-y-1/2 p-1"
-                        : "p-1.5"
+                        ? "nexo-sidebar-toggle absolute right-0 top-1/2 grid size-8 -translate-y-1/2 place-items-center"
+                        : "nexo-sidebar-toggle grid size-8 place-items-center"
                     }`}
                   >
                     {sidebarCollapsed ? (
@@ -653,9 +684,12 @@ export function MainLayout({ children }: MainLayoutProps) {
             </div>
 
             <nav
+              ref={sidebarNavRef}
               id={SIDEBAR_NAV_ID}
               aria-label="Navegação principal"
-              className={cn("min-h-0 flex-1 overflow-y-auto px-2.5 py-3", premiumSkin && "py-4")}
+              data-scroll-top={sidebarNavScroll.top || undefined}
+              data-scroll-bottom={sidebarNavScroll.bottom || undefined}
+              className={cn("nexo-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2.5 py-3", premiumSkin && "py-4")}
             >
               <div className={premiumSkin ? "space-y-4" : "space-y-5"}>
                 {visibleSections.map(section => (
@@ -664,7 +698,10 @@ export function MainLayout({ children }: MainLayoutProps) {
                       <p className={cn("px-2 text-[10px] font-semibold uppercase text-[var(--text-muted)]", premiumSkin ? "tracking-[0.12em]" : "tracking-[0.24em]")}>
                         {section.label}
                       </p>
-                    ) : null}
+                    ) : (
+                      // Recolhida: um traço separa os grupos, sem texto cortado.
+                      <div role="separator" aria-label={section.label} className="nexo-sidebar-group-rule mx-auto h-px w-8 bg-[var(--border)] first:hidden" />
+                    )}
                     <div className="space-y-1">
                       {section.items.map(item => {
                         const active = isRouteActive(location, item.route);
@@ -748,12 +785,12 @@ export function MainLayout({ children }: MainLayoutProps) {
                 : undefined
             }
           >
-            {!(isLumaRoute && isMobile) ? <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-dashboard-mobile={dashboardMobile || undefined}>
+            {!(isLumaRoute && isMobile) ? <header className="nexo-topbar z-20 nexo-state-transition" data-mobile-header={isMobile || undefined} data-mobile-unified={mobileUnifiedHeader || undefined} data-dashboard-route={(mobileUnifiedHeader && dashboardRoute) || undefined}>
               {/* Dashboard Original: the greeting lives in the page (MobileHome), below this single header row. */}
               <div className="nexo-topbar-grid">
                 <div className="nexo-topbar-content-grid">
                   <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
-                    {dashboardMobile ? <>
+                    {mobileUnifiedHeader ? <>
                       <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-[var(--text-primary)]" aria-label="Abrir menu" onClick={() => setMobileMenuOpen(true)}><Menu className="size-5" /></button>
                       <button type="button" className="nexo-topbar-control nexo-dashboard-search min-w-0 flex-1" aria-label="Buscar no Nexo" onClick={() => setMobileSearchOpen(true)}><Search className="size-[18px] shrink-0" /><span className="min-w-0 truncate text-sm">Buscar no Nexo...</span></button>
                     </> : isMobile ? <>
@@ -765,16 +802,16 @@ export function MainLayout({ children }: MainLayoutProps) {
                   <div className="flex items-center justify-end gap-1.5 md:gap-2">
                     {/* O Dashboard V5 já tem as próprias ações rápidas: o cabeçalho aprovado dele não muda. */}
                     {canCreate && !isRouteActive(location, "/executive-dashboard") ? (
-                      <button type="button" className="nexo-topbar-control" aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
+                      <button type="button" className={cn("nexo-topbar-control", mobileUnifiedHeader && "nexo-dashboard-icon-control")} aria-label="Criar" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}><Plus className="h-5 w-5" /></button>
                     ) : null}
                     <DropdownMenu open={notificationMenuOpen} onOpenChange={setNotificationMenuOpen}>
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          className={cn("nexo-topbar-control relative", dashboardMobile && "nexo-dashboard-icon-control")}
+                          className={cn("nexo-topbar-control relative", mobileUnifiedHeader && "nexo-dashboard-icon-control")}
                           aria-label="Notificações"
                         >
-                          <Bell className={dashboardMobile ? "size-5" : "h-4 w-4"} />
+                          <Bell className={mobileUnifiedHeader ? "size-5" : "h-4 w-4"} />
                           {(unreadCount ?? 0) + (isMobile ? localNotificationCount : 0) > 0 ? (
                             <span className="nexo-notification-count absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--text-primary)]">
                               {Math.min((unreadCount ?? 0) + (isMobile ? localNotificationCount : 0), 9)}

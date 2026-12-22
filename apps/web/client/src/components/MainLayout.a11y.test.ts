@@ -32,10 +32,11 @@ describe("MainLayout navigation accessibility guardrails", () => {
       /<button\s+type="button"\s+tabIndex=\{-1\}\s+aria-hidden="true"\s+className="fixed inset-0 z-30/
     );
   });
-  it("keeps the premium mobile dashboard header as one row (menu, search, notifications, profile) with the greeting in the page", () => {
+  it("uses the approved V5 mobile header (menu, search, notifications, profile) on every premium page, with the greeting in the Dashboard page", () => {
     const css = readFileSync("client/src/index.css", "utf8");
     const home = readFileSync("client/src/components/dashboard/DashboardCommandCenter.tsx", "utf8");
-    expect(source).toContain('data-dashboard-mobile={dashboardMobile || undefined}');
+    expect(source).toContain('data-mobile-unified={mobileUnifiedHeader || undefined}');
+    expect(source).toContain('const mobileUnifiedHeader = isMobile && premiumSkin;');
     expect(source).toContain("nexo-dashboard-search");
     expect(source).toContain('aria-label="Abrir menu"');
     expect(source).toContain('aria-label="Notificações"');
@@ -46,9 +47,28 @@ describe("MainLayout navigation accessibility guardrails", () => {
     // Dashboard Original: the greeting scrolls with the page instead of growing the sticky header.
     expect(source).not.toContain("nexo-dashboard-greeting");
     expect(home).toContain("nexo-dashboard-greeting");
-    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\]\s*\{[^}]*flex-direction:\s*row;/);
-    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\] \.nexo-topbar-grid\s*\{[^}]*width:\s*100%;/);
-    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\] \.nexo-dashboard-search\s*\{[^}]*min-width:\s*0;/);
-    expect(css).toMatch(/\.nexo-topbar\[data-dashboard-mobile="true"\] \.nexo-dashboard-icon-control\s*\{[^}]*width:\s*44px;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-mobile-unified="true"\]\s*\{[^}]*flex-direction:\s*row;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-mobile-unified="true"\] \.nexo-topbar-grid\s*\{[^}]*width:\s*100%;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-mobile-unified="true"\] \.nexo-dashboard-search\s*\{[^}]*min-width:\s*0;/);
+    expect(css).toMatch(/\.nexo-topbar\[data-mobile-unified="true"\] \.nexo-dashboard-icon-control\s*\{[^}]*width:\s*44px;/);
+  });
+
+  it("F2 · Lote 2: groups Operação, Comercial, Financeiro e Gestão with one distinct icon per destination", () => {
+    const block = source.slice(source.indexOf("const sections: MenuSection[] = ["), source.indexOf("const visibleSections"));
+    const groups = [...block.matchAll(/^ {6}label: "([^"]+)",$/gm)].map(match => match[1]);
+    expect(groups).toEqual(["Operação", "Comercial", "Financeiro", "Gestão"]);
+    const icons = [...block.matchAll(/icon: (\w+)/g)].map(match => match[1]);
+    expect(icons.length).toBeGreaterThanOrEqual(26);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(block).toMatch(/id: "pos"[^}]*icon: ScanBarcode/);
+    expect(block).toMatch(/id: "sales-orders"[^}]*icon: ShoppingBag/);
+  });
+
+  it("F2 · Lote 2: sidebar nav signals hidden items and keeps the toggle visible", () => {
+    const css = readFileSync("client/src/index.css", "utf8");
+    expect(source).toContain("data-scroll-bottom={sidebarNavScroll.bottom || undefined}");
+    expect(css).toContain(".nexo-sidebar-nav[data-scroll-bottom]");
+    expect(source).toContain("nexo-sidebar-toggle");
+    expect(source).toContain('role="separator" aria-label={section.label}');
   });
 });

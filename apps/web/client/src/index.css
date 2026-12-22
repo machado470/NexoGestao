@@ -4119,24 +4119,24 @@ html {
    away instead of growing the sticky header. Other routes keep the shared geometry. */
 @layer components {
   @media (max-width: 767px) {
-    .app-root .nexo-topbar[data-dashboard-mobile="true"] {
+    .app-root .nexo-topbar[data-mobile-unified="true"] {
       display: flex;
       flex-direction: row;
       align-items: center;
       min-height: 0;
       padding: 0.625rem 0.75rem;
     }
-    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-topbar-grid {
+    .app-root .nexo-topbar[data-mobile-unified="true"] .nexo-topbar-grid {
       width: 100%;
       min-width: 0;
       min-height: 0;
       padding: 0;
     }
-    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-topbar-content-grid {
+    .app-root .nexo-topbar[data-mobile-unified="true"] .nexo-topbar-content-grid {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 0.25rem;
     }
-    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-dashboard-search {
+    .app-root .nexo-topbar[data-mobile-unified="true"] .nexo-dashboard-search {
       width: auto;
       min-width: 0;
       height: 44px;
@@ -4148,7 +4148,7 @@ html {
       background: var(--surface-elevated);
       color: var(--text-secondary);
     }
-    .app-root .nexo-topbar[data-dashboard-mobile="true"] .nexo-dashboard-icon-control {
+    .app-root .nexo-topbar[data-mobile-unified="true"] .nexo-dashboard-icon-control {
       width: 44px;
       min-width: 44px;
       height: 44px;
@@ -4425,6 +4425,11 @@ html {
     border-color: transparent;
     box-shadow: none;
   }
+  /* F2 · Lote 2: em telas largas as mensagens seguem uma faixa de leitura de 60rem dentro da
+     coluna, para a pergunta (à direita) não ficar longe da resposta (à esquerda). */
+  @media (min-width: 1280px) {
+    .luma-thread > li { max-width: 60rem; margin-inline: auto; }
+  }
   .luma-workspace[data-luma-state="welcome"] .luma-composer,
   .luma-workspace[data-luma-state="welcome"] .luma-privacy-note {
     width: 100%;
@@ -4496,5 +4501,29 @@ html {
   @media (max-height: 480px) {
     .luma-workspace .luma-hero-logo { width: 36px; height: 36px; }
     .luma-welcome { padding-block: .25rem; }
+  }
+}
+
+/* F2 · Lote 2 — navegação lateral: indicação de rolagem e controle de expansão visível. */
+@layer components {
+  .app-root .nexo-sidebar-nav[data-scroll-bottom] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
+  }
+  .app-root .nexo-sidebar-nav[data-scroll-top] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+  }
+  .app-root .nexo-sidebar-nav[data-scroll-top][data-scroll-bottom] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+  }
+  .app-root .nexo-sidebar-toggle {
+    color: var(--text-secondary);
+    background: var(--surface-elevated, transparent);
+  }
+  .app-root .nexo-sidebar-toggle:hover {
+    color: var(--nx-brand-text, var(--accent-primary));
+    border-color: var(--nx-brand-text, var(--accent-primary));
   }
 }
