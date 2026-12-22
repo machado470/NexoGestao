@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const BASE = process.env.BASE ?? "http://127.0.0.1:3010";
 const OUT = process.env.OUT ?? "out";
 mkdirSync(OUT, { recursive: true });
-const tokens = JSON.parse(readFileSync(process.env.TOKENS, "utf8"));
+const rawTokens = JSON.parse(readFileSync(process.env.TOKENS, "utf8"));
+const tokens = Array.isArray(rawTokens) ? rawTokens : [...(rawTokens.luma ?? []), ...(rawTokens.probe ?? [])];
 const tokenOf = (role) => tokens.find((t) => t.role === role)?.token;
 
 const INTERNAL = ["/executive-dashboard", "/luma", "/activity", "/finances", "/financial-ledger", "/financial-health", "/fiscal",
