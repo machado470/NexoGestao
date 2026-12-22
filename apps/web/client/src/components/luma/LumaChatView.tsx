@@ -92,6 +92,9 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
   // Gaveta (< 1280 px) e coluna lateral (≥ 1280 px) são estados separados: abrir a gaveta no tablet
   // não muda a preferência do desktop, e vice-versa.
   const [contextOpen, setContextOpen] = useState(false);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const drawerOpenerRef = useRef<HTMLElement | null>(null);
+  const openDrawer = (event: { currentTarget: HTMLElement }) => { drawerOpenerRef.current = event.currentTarget; setContextOpen(true); };
   // Vale só durante a visita: a Luma não grava nada no navegador (contrato do painel de entrada).
   const [contextDocked, setContextDocked] = useState(true);
   const toggleDocked = () => setContextDocked((value) => !value);
@@ -101,11 +104,16 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
   const question = normalizeQuestion(draft);
   const remaining = LUMA_QUESTION_MAX_LENGTH - draft.length;
 
+  // Gaveta acessível: foco entra no botão Fechar ao abrir, Esc fecha, e o foco volta a quem abriu.
   useEffect(() => {
     if (!contextOpen) return;
+    drawerCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setContextOpen(false); };
     globalThis.addEventListener?.("keydown", onKey);
-    return () => globalThis.removeEventListener?.("keydown", onKey);
+    return () => {
+      globalThis.removeEventListener?.("keydown", onKey);
+      drawerOpenerRef.current?.focus();
+    };
   }, [contextOpen]);
 
   useEffect(() => {
@@ -161,7 +169,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
                           </p>
                         ) : null}
                         {isLatestWithContext ? (
-                          <button type="button" onClick={() => setContextOpen(true)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] xl:hidden" aria-label="Abrir contexto da conversa" aria-controls="luma-context" aria-expanded={contextOpen}>
+                          <button type="button" onClick={openDrawer} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] xl:hidden" aria-label="Abrir contexto da conversa" aria-controls="luma-context" aria-expanded={contextOpen}>
                             <PanelRightOpen aria-hidden="true" className="size-4" /> Contexto da conversa
                           </button>
                         ) : null}
@@ -303,12 +311,14 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
       <aside
         id="luma-context"
         aria-label="Contexto da conversa"
+        role={contextOpen ? "dialog" : undefined}
+        aria-modal={contextOpen || undefined}
         data-luma-context-panel=""
         className={`luma-context ${contextOpen ? "flex" : "hidden"} ${contextDocked ? "xl:flex" : "xl:hidden"} fixed inset-y-0 right-0 z-50 w-[min(90vw,22rem)] flex-col overflow-y-auto overscroll-contain border-l border-[var(--border-subtle)] bg-[var(--surface-base)] p-4 shadow-2xl xl:static xl:z-auto xl:my-3 xl:w-80 xl:shrink-0 xl:rounded-2xl xl:border xl:shadow-none`}
       >
         <div className="mb-1 flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Contexto da conversa</h2>
-          <button type="button" onClick={() => setContextOpen(false)} aria-label="Fechar contexto da conversa" className="grid size-11 place-items-center rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--ring)] xl:hidden"><X aria-hidden="true" className="size-5" /></button>
+          <button ref={drawerCloseRef} type="button" onClick={() => setContextOpen(false)} aria-label="Fechar contexto da conversa" className="grid size-11 place-items-center rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--ring)] xl:hidden"><X aria-hidden="true" className="size-5" /></button>
           <button type="button" onClick={toggleDocked} aria-label="Recolher contexto da conversa" className="hidden size-9 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] xl:grid"><PanelRightClose aria-hidden="true" className="size-4" /></button>
         </div>
         <p className="mb-3 text-xs text-[var(--text-muted)]">Dados citados na resposta mais recente.</p>
