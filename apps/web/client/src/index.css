@@ -4570,4 +4570,8 @@ html {
   @media (pointer: coarse) and (max-height: 500px) and (max-width: 1023px) {
     .pos-mobile-summary { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
   }
+  /* F2 · Lote 6 — de 1024 px em diante o resumo fica sob a coluna "Venda atual", sem cobrir os produtos. */
+  @media (min-width: 1024px) {
+    .pos-mobile-summary { left: auto; right: 1.5rem; width: min(24rem, 34vw); }
+  }
 }

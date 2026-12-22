@@ -35,7 +35,7 @@ describe("F2 · Lote 5 — PDV", () => {
   });
 
   it("keeps the total and the way to payment reachable on phones and tablets", () => {
-    expect(pos).toContain('data-pos-summary className="pos-mobile-summary lg:hidden"');
+    expect(pos).toContain('data-pos-summary className="pos-mobile-summary"');
     expect(pos).toContain('id="pos-current-sale"');
     // Fixo na tela e escondido quando "Finalizar" já aparece.
     expect(pos).toContain("{cart.length && !finishVisible ? (");

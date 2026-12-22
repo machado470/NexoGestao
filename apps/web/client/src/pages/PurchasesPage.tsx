@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { CircleCheck, PackageCheck, PackageOpen, Plus, Truck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
@@ -451,21 +452,44 @@ export function PurchasesPage() {
   );
   const lines: LineDraft[] = JSON.parse(form.values.lines);
   const draft = purchaseDraftTotal(lines);
-  const startPurchase = (context: { supplier?: string; line?: LineDraft } = {}) => {
+  const startPurchase = (context: { supplier?: string; line?: LineDraft; lines?: LineDraft[] } = {}) => {
     setSupplierSearch("");
     setProductSearch("");
-    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify([context.line ?? emptyLine]) });
+    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify(context.lines?.length ? context.lines : [context.line ?? emptyLine]) });
   };
-  const buySuggestion = (item: Restock["items"][number]) => {
+  // F2 · Lote 6: o fornecedor da sugestão só é preenchido quando o nome corresponde a um único cadastro; senão, a pessoa escolhe.
+  const supplierFor = (name: string | null) => {
+    if (!name) return "";
+    const matches = supplierList.filter(supplier => supplier.name === name);
+    return matches.length === 1 ? matches[0].id : "";
+  };
+  const suggestionLine = (item: Restock["items"][number]): LineDraft => {
+    const known = seenProducts.get(item.productId);
+    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
+    return { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) };
+  };
+  const buySuggestions = (items: Restock["items"]) => {
     if (!hasSuppliers) {
       setView("suppliers");
       setNotice("Cadastre um fornecedor para registrar a primeira compra.");
       return;
     }
-    const known = seenProducts.get(item.productId);
-    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
-    startPurchase({ line: { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) } });
+    const names = [...new Set(items.map(item => item.supplierName))];
+    startPurchase({ supplier: names.length === 1 ? supplierFor(names[0]) : "", lines: items.map(suggestionLine) });
   };
+  const buySuggestion = (item: Restock["items"][number]) => buySuggestions([item]);
+  // F2 · Lote 6: a Reposição do Estoque abre Compras com a sugestão do produto (?buy=). Mesma leitura da seção de reposição.
+  const routeBuy = new URLSearchParams(useSearch()).get("buy");
+  const restockForRoute = trpc.commerce.restock.useQuery({ windowDays: 30, reviewDays: 7 }, { ...transientReadOptions, enabled: Boolean(routeBuy) });
+  const [, navigateTo] = useLocation();
+  useEffect(() => {
+    if (!routeBuy || !restockForRoute.data || !suppliers.isSuccess) return;
+    const item = restockForRoute.data.items.find(entry => entry.productId === routeBuy && entry.suggestedQuantity > 0);
+    navigateTo("/purchases", { replace: true });
+    if (item) buySuggestion(item);
+    else setNotice("Esse produto não tem sugestão de compra agora. Monte a compra manualmente, se precisar.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeBuy, restockForRoute.data, suppliers.isSuccess]);
   const chosenSupplier = seenSuppliers.get(form.values.supplier);
   const setLines = (next: LineDraft[]) => form.edit("lines", JSON.stringify(next));
   const update = (index: number, patch: Partial<LineDraft>) => {
@@ -503,7 +527,7 @@ export function PurchasesPage() {
         </p>
       ) : null}
       {premiumSkin ? <SegmentedTabs tabs={purchaseViews} value={view} onChange={setView} label="Áreas de Compras" ids={viewIds} /> : null}
-      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} /></div>
+      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} onBuyMany={buySuggestions} /></div>
       <div className="min-w-0" {...panelProps("suppliers")}>
         <SuppliersSection
           currency={currency}

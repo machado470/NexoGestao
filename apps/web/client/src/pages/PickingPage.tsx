@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, ScanLine, Minus, PackageOpen, Plus, TriangleAlert } from "lucide-react";
+import { useSearch } from "wouter";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -210,7 +211,19 @@ export function PickingPage() {
   const pendingUnits = orders.reduce((n, order) => n + order.lines.reduce((sum, line) => sum + line.pending, 0), 0);
   const partial = orders.filter(order => order.partiallyShipped).length;
   const [notice, setNotice] = useState("");
-  const [search, setSearch] = useState("");
+  // F2 · Lote 6: Pedidos de venda abre a separação de um pedido (?order=) e o Estoque abre a fila filtrada pelo SKU (?q=).
+  const params = new URLSearchParams(useSearch());
+  const routeOrder = params.get("order");
+  const [search, setSearch] = useState(() => params.get("q")?.trim().slice(0, 120) ?? "");
+  const routed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!routeOrder || routed.current === routeOrder || !queue.data) return;
+    routed.current = routeOrder;
+    if (!queue.data.some(order => order.id === routeOrder)) { setNotice("Esse pedido não está mais na fila: já foi enviado ou cancelado."); return; }
+    setActive(routeOrder);
+    setOpened(previous => (previous.includes(routeOrder) ? previous : [...previous, routeOrder]));
+    requestAnimationFrame(() => document.getElementById(`picking-order-${routeOrder}`)?.scrollIntoView({ block: "start" }));
+  }, [routeOrder, queue.data]);
   const shown = premiumSkin ? orders.filter(order => opened.includes(order.id) || matchesQueue(order, search)) : orders;
   // Conferência em andamento só existe nesta tela: sair pede confirmação.
   const [drafts, setDrafts] = useState<readonly string[]>([]);
@@ -255,7 +268,7 @@ export function PickingPage() {
             {shown.map(order => {
               const pending = order.lines.reduce((n, l) => n + l.pending, 0);
               return (
-                <li key={order.id} className={cn(panel, "space-y-2", premiumSkin && active === order.id && "border-[var(--accent-primary)]")}>
+                <li key={order.id} id={`picking-order-${order.id}`} className={cn(panel, "space-y-2 scroll-mt-20", premiumSkin && active === order.id && "border-[var(--accent-primary)]")}>
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h2 className="break-words font-semibold">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>

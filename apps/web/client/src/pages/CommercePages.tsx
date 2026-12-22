@@ -68,7 +68,7 @@ import {
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { SalesJourney } from "@/components/sales/SalesJourney";
-import { salesJourney } from "@/lib/sales-journey";
+import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
@@ -148,7 +148,7 @@ export function Workspace({
   station,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   inventoryPremium?: boolean;
@@ -168,7 +168,9 @@ export function Workspace({
       {hideCommerceNav && location === "/financial-health" && <FinanceAreaNavigation current="/financial-health" />}
       {!hideCommerceNav && <nav
         aria-label="Estoque, pedidos, separação, compras, indicadores e fiscal"
-        className={cn("flex gap-2", stationed ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap")}
+        // F2 · Lote 6: nas páginas com banner (Estoque, Pedidos e estações) os módulos ficam em uma linha rolável no celular.
+        data-commerce-nav={hero ? "strip" : undefined}
+        className={cn("flex gap-2", hero ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap")}
       >
         {[
           ["/inventory", "Estoque"],
@@ -182,7 +184,7 @@ export function Workspace({
             key={href}
             href={href}
             aria-current={location === href ? "page" : undefined}
-            ref={stationed && location === href ? keepInView : undefined}
+            ref={hero && location === href ? keepInView : undefined}
             className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-[var(--border-subtle)] px-3 text-sm hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] aria-[current=page]:border-[var(--accent-primary)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--nx-brand-text,var(--accent-primary))]"
           >
             {label}
@@ -689,9 +691,11 @@ export function InventoryPage() {
     <Workspace
       inventoryPremium={premiumSkin}
       title={premiumSkin ? "Estoque e catálogo" : "Estoque"}
-      description="Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."
+      description={premiumSkin
+        ? <span data-mobile-hidden className="hidden sm:inline">Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional.</span>
+        : "Peças e produtos por SKU, variação e código de barras. Entradas e saídas ficam registradas por profissional."}
       action={
-        <div className="flex flex-wrap gap-2">
+        <div className={premiumSkin ? "grid w-full grid-cols-2 items-start gap-2 sm:flex sm:w-auto sm:flex-wrap [&>details[open]]:col-span-2" : "flex flex-wrap gap-2"}>
           {premiumSkin ? (
             <ResponsiveDetails title="Organizar catálogo" controls>
               <div className="flex flex-wrap gap-2">
@@ -1026,7 +1030,7 @@ export function InventoryPage() {
       </div>
       {premiumSkin && <>
         <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailProduct?.name ?? "Detalhes do produto"} description="Informações do produto e estoque" icon={<Package />} size="lg">
-          {detailProduct ? <div className="space-y-3"><p className={muted}>SKU: {detailProduct.sku} · {detailProduct.active === false ? "Inativo" : "Ativo"}</p>{(detailProduct.imagePreviewUrl || (detailProduct.imageUrl && !catalogPhotoReference(detailProduct.imageUrl))) && <img src={detailProduct.imagePreviewUrl ?? detailProduct.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-xl object-contain" />}<p className={muted}>{detailProduct.kind === "KIT" ? "Kit" : detailProduct.kind === "PARENT" ? "Produto pai" : detailProduct.kind === "RAW_MATERIAL" ? "Matéria-prima" : detailProduct.variant || "Produto simples"}</p>{detailProduct.shortDescription && <p className="break-words">{detailProduct.shortDescription}</p>}{detailProduct.kind === "KIT" ? <p>Disponíveis: {detailProduct.availableKits ?? "Indisponível"}</p> : detailProduct.kind !== "PARENT" && <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className={muted}>Disponível para uso</dt><dd>{stockQuantity(detailProduct.onHand - detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Saldo físico</dt><dd>{stockQuantity(detailProduct.onHand, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Reservado</dt><dd>{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Avariado</dt><dd>{stockQuantity(detailProduct.damagedQuantity, detailProduct.rawMaterialUnit)}</dd></div></dl>}{detailProduct.rawMaterialUnit && <p className={muted}>Unidade: {materialUnitLabels[detailProduct.rawMaterialUnit]}</p>}{detailProduct.kind !== "PARENT" && detailProduct.kind !== "RAW_MATERIAL" && <p>Preço de venda: {money(detailProduct.saleCents, detailProduct.currency)}</p>}{detailProduct.kind === "KIT" && (detailProduct.components ?? []).length ? <ul aria-label="Composição do kit" className="grid gap-1 text-sm">{detailProduct.components!.map(component => <li key={component.sku} className="break-words">{component.quantity} × {component.sku} · {component.name}</li>)}</ul> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && <p className={muted}>Estoque mínimo: {stockQuantity(detailProduct.minQuantity, detailProduct.rawMaterialUnit)} · Endereço: {detailProduct.binLocation ?? "não informado"}</p>}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && detailProduct.active !== false && detailProduct.onHand - detailProduct.reservedQuantity < detailProduct.minQuantity ? <p role="status" data-low-stock className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-sm">{detailProduct.onHand - detailProduct.reservedQuantity <= 0 ? "Sem saldo livre." : "Abaixo do estoque mínimo."} Registre a entrada quando a reposição chegar.</p> : null}<section aria-label="Operações do produto" className="border-t border-[var(--border-subtle)] pt-4"><h3 className="mb-3 font-semibold">Operações</h3>{productOperations(detailProduct)}{sellLink(detailProduct, "mt-2 min-h-11") ? <div className="mt-2">{sellLink(detailProduct, "min-h-11")}</div> : null}</section></div> : products.isFetching ? <AppPageLoadingState description="Consultando produto..." /> : <AppEmptyState title="Produto indisponível agora" description="Feche a janela e consulte novamente." />}
+          {detailProduct ? <div className="space-y-3"><p className={muted}>SKU: {detailProduct.sku} · {detailProduct.active === false ? "Inativo" : "Ativo"}</p>{(detailProduct.imagePreviewUrl || (detailProduct.imageUrl && !catalogPhotoReference(detailProduct.imageUrl))) && <img src={detailProduct.imagePreviewUrl ?? detailProduct.imageUrl ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-xl object-contain" />}<p className={muted}>{detailProduct.kind === "KIT" ? "Kit" : detailProduct.kind === "PARENT" ? "Produto pai" : detailProduct.kind === "RAW_MATERIAL" ? "Matéria-prima" : detailProduct.variant || "Produto simples"}</p>{detailProduct.shortDescription && <p className="break-words">{detailProduct.shortDescription}</p>}{detailProduct.kind === "KIT" ? <p>Disponíveis: {detailProduct.availableKits ?? "Indisponível"}</p> : detailProduct.kind !== "PARENT" && <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className={muted}>Disponível para uso</dt><dd>{stockQuantity(detailProduct.onHand - detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Saldo físico</dt><dd>{stockQuantity(detailProduct.onHand, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Reservado</dt><dd>{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)}</dd></div><div><dt className={muted}>Avariado</dt><dd>{stockQuantity(detailProduct.damagedQuantity, detailProduct.rawMaterialUnit)}</dd></div></dl>}{detailProduct.rawMaterialUnit && <p className={muted}>Unidade: {materialUnitLabels[detailProduct.rawMaterialUnit]}</p>}{detailProduct.kind !== "PARENT" && detailProduct.kind !== "RAW_MATERIAL" && <p>Preço de venda: {money(detailProduct.saleCents, detailProduct.currency)}</p>}{detailProduct.kind === "KIT" && (detailProduct.components ?? []).length ? <ul aria-label="Composição do kit" className="grid gap-1 text-sm">{detailProduct.components!.map(component => <li key={component.sku} className="break-words">{component.quantity} × {component.sku} · {component.name}</li>)}</ul> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && <p className={muted}>Estoque mínimo: {stockQuantity(detailProduct.minQuantity, detailProduct.rawMaterialUnit)} · Endereço: {detailProduct.binLocation ?? "não informado"}</p>}{detailProduct.reservedQuantity > 0 ? <p data-reserved-link className="text-sm">{stockQuantity(detailProduct.reservedQuantity, detailProduct.rawMaterialUnit)} reservada(s) para pedidos de venda ou O.S. · <Link href={`/picking?q=${encodeURIComponent(detailProduct.sku)}`} className="font-semibold text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline">Ver pedidos a enviar</Link></p> : null}{detailProduct.kind !== "KIT" && detailProduct.kind !== "PARENT" && detailProduct.active !== false && detailProduct.onHand - detailProduct.reservedQuantity < detailProduct.minQuantity ? <p role="status" data-low-stock className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 p-3 text-sm">{detailProduct.onHand - detailProduct.reservedQuantity <= 0 ? "Sem saldo livre." : "Abaixo do estoque mínimo."} Registre a entrada quando a reposição chegar.</p> : null}<section aria-label="Operações do produto" className="border-t border-[var(--border-subtle)] pt-4"><h3 className="mb-3 font-semibold">Operações</h3>{productOperations(detailProduct)}{sellLink(detailProduct, "mt-2 min-h-11") ? <div className="mt-2">{sellLink(detailProduct, "min-h-11")}</div> : null}</section></div> : products.isFetching ? <AppPageLoadingState description="Consultando produto..." /> : <AppEmptyState title="Produto indisponível agora" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
 
@@ -1717,6 +1721,7 @@ function SalesOrderDetail({
   };
   const premiumSkin = isPremiumSkinEnabled();
   const journey = premiumSkin && order ? salesJourney(order) : null;
+  const next = premiumSkin && order ? salesNextStep(order) : null;
   const openActions = order ? (
     <>
           {order.status === "OPEN" ? (
@@ -1746,7 +1751,7 @@ function SalesOrderDetail({
                 <Button disabled={busy} onClick={() => setConfirming(true)}>
                   {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
                 </Button>
-                <Link href="/picking" className="inline-flex min-h-11 items-center px-2 text-sm underline">
+                <Link href={`/picking?order=${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm underline">
                   Separar parcialmente
                 </Link>
                 {order.lines.some(line => line.shippedQuantity > 0) ? (
@@ -1783,6 +1788,14 @@ function SalesOrderDetail({
                 <strong className="text-2xl font-bold tabular-nums">{money(order.totalCents, order.currency)}</strong>
               </div>
               {journey ? <SalesJourney steps={journey} /> : <p className="font-semibold text-[var(--danger)]">Pedido cancelado</p>}
+              {next ? (
+                <div data-next-step={next.kind} role="note" className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm", next.kind === "overdue" ? "border-[var(--danger)]" : next.kind === "done" ? "border-[var(--border-subtle)]" : "border-[var(--accent-primary)] bg-[var(--accent-soft)]")}>
+                  <span className="min-w-0"><strong className="block">Próxima ação: {next.label.toLocaleLowerCase("pt-BR")}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
+                  {next.kind === "pick" || next.kind === "ship-rest" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Abrir na separação</Link></Button>
+                    : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href="/finances">Abrir o Financeiro</Link></Button>
+                    : next.kind === "charge" ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => chargeForm.start()}>Gerar cobrança</Button> : null}
+                </div>
+              ) : null}
               {openActions}
             </div>
           ) : null}
@@ -2338,12 +2351,16 @@ export function SalesOrdersPage() {
     undefined,
     transientReadOptions
   );
+  // F2 · Lote 6: a fila de separação (leitura que já existe) diz quanto falta enviar de cada pedido aberto.
+  const pickingQueue = trpc.commerce.pickingQueue.useQuery(undefined, { ...transientReadOptions, enabled: isPremiumSkinEnabled() });
+  const pendingByOrder = new Map((pickingQueue.data ?? []).map(entry => [entry.id, { units: entry.lines.reduce((n, line) => n + line.pending, 0), partial: entry.partiallyShipped }]));
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
   const refresh = () => {
     void utils.commerce.salesOrders.invalidate();
     void utils.commerce.salesAbc.invalidate();
     void utils.commerce.products.invalidate();
+    void utils.commerce.pickingQueue.invalidate();
   };
   const sellable = (products.data?.items ?? []).filter(
     p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT")
@@ -2517,6 +2534,12 @@ export function SalesOrdersPage() {
                 <strong className={cn("block text-xl", premiumSkin && "break-words tabular-nums")}>
                   {money(order.totalCents, order.currency)}
                 </strong>
+                {premiumSkin && order.status === "OPEN" && pendingByOrder.get(order.id)?.units ? (
+                  <div data-order-next="ship" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
+                    <span className="min-w-0"><strong>{pendingByOrder.get(order.id)!.partial ? "Enviar o restante" : "Separar e enviar"}</strong> · {pendingByOrder.get(order.id)!.units} un. reservada(s)</span>
+                    <Button asChild size="sm" className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Separar</Link></Button>
+                  </div>
+                ) : null}
                 <Button
                   variant="outline"
                   aria-expanded={!premiumSkin ? expanded === order.id : undefined}

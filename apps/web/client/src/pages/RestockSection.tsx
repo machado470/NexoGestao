@@ -22,12 +22,18 @@ const statusTone: Record<Restock["items"][number]["status"], string> = {
 };
 
 /** ECOM-18 — sugestão de reposição explicável. Somente leitura: nenhuma compra é criada automaticamente. */
-export function RestockSection({ onBuy }: { onBuy?: (item: Restock["items"][number]) => void }) {
+export function RestockSection({ onBuy, onBuyMany }: { onBuy?: (item: Restock["items"][number]) => void; onBuyMany?: (items: Restock["items"]) => void }) {
   const [windowDays, setWindowDays] = useState(30);
   const restock = trpc.commerce.restock.useQuery({ windowDays, reviewDays: 7 }, transientReadOptions);
   const data = restock.data;
   const actionable = data?.items.filter(i => i.suggestedQuantity > 0) ?? [];
   const rest = data?.items.filter(i => i.suggestedQuantity === 0) ?? [];
+  // F2 · Lote 6: sugestões do mesmo fornecedor viram uma compra só (a pessoa revisa e confirma no formulário).
+  const bySupplier = [...actionable.reduce((groups, item) => {
+    if (!item.supplierName) return groups;
+    groups.set(item.supplierName, [...(groups.get(item.supplierName) ?? []), item]);
+    return groups;
+  }, new Map<string, Restock["items"]>())].filter(([, items]) => items.length > 1);
   return (
     <section aria-labelledby="restock-title" className={`${panel} space-y-3`}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -55,6 +61,15 @@ export function RestockSection({ onBuy }: { onBuy?: (item: Restock["items"][numb
       <ReadState query={restock}>
         {data ? (
           <>
+            {onBuyMany && bySupplier.length ? (
+              <div role="group" aria-label="Compras por fornecedor" data-restock-groups className="flex min-w-0 flex-wrap gap-2">
+                {bySupplier.map(([supplier, items]) => (
+                  <Button key={supplier} className="nexo-brand-action min-h-11" onClick={() => onBuyMany(items)}>
+                    Comprar {items.length} itens de {supplier}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             {actionable.length === 0 ? (
               <p className="text-sm">Nenhum produto precisa de reposição pelas regras atuais.</p>
             ) : (

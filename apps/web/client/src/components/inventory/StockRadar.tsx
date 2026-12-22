@@ -59,7 +59,13 @@ export function StockRadar({ query, view, onViewChange, onOpenProduct, onEntry }
                   </p>
                 </div>
                 <div className="flex min-w-0 items-center justify-between gap-3 md:flex-col md:items-end">
-                  {item.suggestedQuantity > 0 ? <p className="text-sm text-[var(--text-secondary)]">Comprar <strong className="text-lg tabular-nums text-[var(--text-primary)]">{item.suggestedQuantity}</strong></p> : <span />}
+                  {item.suggestedQuantity > 0 ? (
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="text-sm text-[var(--text-secondary)]">Comprar <strong className="text-lg tabular-nums text-[var(--text-primary)]">{item.suggestedQuantity}</strong></span>
+                      {/* F2 · Lote 6: leva a sugestão direto para uma compra em Compras (nada é criado sem confirmar). */}
+                      <Button type="button" variant="outline" className="min-h-11" aria-label={`Montar compra de ${item.name}`} onClick={() => navigate(`/purchases?buy=${item.productId}`)}>Montar compra</Button>
+                    </span>
+                  ) : <span />}
                   <span className="flex flex-wrap justify-end gap-2">
                     {onEntry && item.status !== "OK" && item.status !== "NO_DEMAND" ? <Button type="button" className="nexo-brand-action min-h-11" aria-label={`Registrar entrada de ${item.name}`} onClick={() => onEntry(item)}>Registrar entrada</Button> : null}
                     <Button type="button" variant="outline" className="min-h-11" aria-label={`Ver ${item.name}`} onClick={() => onOpenProduct(item)}>Ver produto</Button>

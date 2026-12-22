@@ -312,6 +312,8 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
   if (premiumSkin) {
     const units = cart.reduce((sum, line) => sum + line.quantity, 0);
     const list = products.data ?? [];
+    const saleStatus = !cart.length ? "Aguardando produtos" : !autoMethod && !splitting ? "Escolha a forma de pagamento" : settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : settled.error ?? (settled.changeCents ? `Troco ${money(settled.changeCents)}` : "Pronto para finalizar");
+    const canFinish = !sell.isPending && cart.length > 0 && !settled.error;
     const catalogEmpty = !search && products.isSuccess && !products.isFetching && list.length === 0;
     const goToPayment = () => {
       const target = document.getElementById("pos-current-sale");
@@ -382,7 +384,7 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
             units={units}
             totalCents={totals.totalCents}
             tone={!cart.length ? "idle" : settled.error ? "pending" : "ready"}
-            status={!cart.length ? "Aguardando produtos" : !autoMethod && !splitting ? "Escolha a forma de pagamento" : settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : settled.error ?? (settled.changeCents ? `Troco ${money(settled.changeCents)}` : "Pronto para finalizar")}
+            status={saleStatus}
             method={autoMethod}
             onMethod={next => { setAutoMethod(next); setSplitting(false); setPayments([{ method: next, amount: "", tendered: "" }]); }}
             cashReceived={payments[0]?.tendered ?? ""}
@@ -399,14 +401,19 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
           <p className={muted}>O valor é recebido por você na maquininha, no Pix ou em dinheiro: aqui fica o registro. O estoque baixa na hora e não há emissão de nota fiscal.</p>
         </section>
       </div>
-        {/* Resumo fixo na tela (celular e tablet); some com a aba Caixa, que esconde a área de venda. */}
+        {/* Resumo fixo sempre que "Finalizar" estiver fora da tela (celular, tablet e 1024 px); some com a aba Caixa.
+            Com o pagamento completo, o próprio resumo finaliza, com as mesmas travas do botão principal. */}
         {cart.length && !finishVisible ? (
-          <div data-pos-summary className="pos-mobile-summary lg:hidden">
+          <div data-pos-summary className="pos-mobile-summary">
             <span className="min-w-0">
-              <span className="block text-xs text-[var(--text-secondary)] tabular-nums">{units} {units === 1 ? "item" : "itens"}</span>
+              <span className="block truncate text-xs text-[var(--text-secondary)] tabular-nums">{units} {units === 1 ? "item" : "itens"} · {saleStatus}</span>
               <strong className="block truncate text-lg tabular-nums">{money(totals.totalCents)}</strong>
             </span>
-            <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" onClick={goToPayment}>Ir para pagamento</Button>
+            {canFinish ? (
+              <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" onClick={() => void finish()}><CircleCheck aria-hidden="true" className="size-4" />Finalizar venda</Button>
+            ) : (
+              <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" disabled={sell.isPending} onClick={goToPayment}>{sell.isPending ? "Finalizando…" : "Ir para pagamento"}</Button>
+            )}
           </div>
         ) : null}
       </>
