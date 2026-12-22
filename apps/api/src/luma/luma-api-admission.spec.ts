@@ -1,4 +1,4 @@
-import { LumaApiAdmission, isEssentialRequest, lumaAdmissionOptions } from './luma-api-admission'
+import { LumaApiAdmission, isEssentialRequest, lumaAdmissionAllowed, lumaAdmissionOptions } from './luma-api-admission'
 
 const options = (max = 4) => ({ max, min: 1, leaseMs: 1000, loopCutMs: 100, loopOkMs: 50, essentialFactor: 1.2, essentialFallbackMs: 250 })
 const ok = { loopP99Ms: 10, essentialP95Ms: 40 }
@@ -67,6 +67,12 @@ describe('P2.6 — admissão firme da Luma na API', () => {
     for (const url of ['/v1/dashboard/metrics', '/v1/finance/open-balances', '/v1/appointments', '/v1/service-orders'])
       expect(isEssentialRequest('GET', url, undefined)).toBe(true)
     expect(isEssentialRequest('GET', '/v1/health', undefined)).toBe(false)
+  })
+
+  it('mais de uma réplica da API: admissão desligada (a vaga não ficaria presa noutra réplica)', () => {
+    expect(lumaAdmissionAllowed({})).toBe(true)
+    expect(lumaAdmissionAllowed({ LUMA_API_REPLICAS: '1' })).toBe(true)
+    expect(lumaAdmissionAllowed({ LUMA_API_REPLICAS: '2' })).toBe(false)
   })
 
   it('teto dividido entre réplicas da API (não multiplica o limite global)', () => {

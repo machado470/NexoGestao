@@ -8,22 +8,34 @@ import { pathToFileURL } from "node:url";
 
 const pct = (part, total) => (total ? Math.round((part / total) * 10000) / 100 : 0);
 
+/**
+ * Mesmas validações do comparador oficial, por patamar: resposta HTTP não-200 (Luma ou painel) ou
+ * resultado fora de respondida/sem dados/indisponível/limite invalida o patamar. Recusa por limite
+ * existente (ex.: `busy_organization`) conta como recusa, não como sucesso.
+ */
 export function stageRows(run, registered) {
+  assert.equal(run.stopped ?? null, null, "Etapa interrompida");
+  const panelOk = (s) => s.main?.requests > 0 && s.main.http?.[200] === s.main.requests;
   return run.stages.filter((s) => /^luma_\d+$/.test(s.stage)).map((s) => {
     const minutes = (s.seconds || 60) / 60;
+    const requests = s.luma?.requests ?? 0;
     const st = s.luma?.status ?? {};
     const served = (st.answered ?? 0) + (st.no_data ?? 0);
+    const refused = (st.unavailable ?? 0) + (st.limit ?? 0);
+    const valid = panelOk(s) && requests >= (s.lumaUsers ?? 0) && s.luma?.http?.[200] === requests
+      && served + refused === requests && (st.unavailable ?? 0) === (s.reasons?.resource_protection ?? 0);
     return {
       users: Number(s.stage.slice(5)),
       registeredUsers: registered,
       simultaneousUsers: s.lumaUsers ?? Number(s.stage.slice(5)),
       questionsInFlightPeak: s.peaks?.globalSlots ?? null,
-      questionsPerMinute: Math.round((s.luma?.requests ?? 0) / minutes),
+      questionsPerMinute: Math.round(requests / minutes),
       servedPerMinute: Math.round(served / minutes),
-      unavailablePct: pct(st.unavailable ?? 0, s.luma?.requests ?? 0),
+      unavailablePct: pct(refused, requests),
+      limitRefusals: st.limit ?? 0,
+      valid,
       mainP95: s.main?.p95 ?? null,
       apiLoopP99PeakMs: s.api?.loopP99PeakMs ?? null,
-      httpErrors: s.luma?.errorRate ?? 0,
     };
   });
 }
@@ -46,8 +58,8 @@ export function capacity(runs, registered = 1000) {
   const ref = [rows[0], rows[3]];
   const cand = [rows[1], rows[2]];
   const refMain = rows[0].map((r, i) => (r.mainP95 + rows[3][i].mainP95) / 2);
-  const noRefusal = (r) => r.unavailablePct === 0 && r.httpErrors === 0 && (r.apiLoopP99PeakMs ?? 0) <= 100;
-  const under10 = (r) => r.unavailablePct < 10 && r.httpErrors === 0;
+  const noRefusal = (r) => r.valid && r.unavailablePct === 0 && (r.apiLoopP99PeakMs ?? 0) <= 100;
+  const under10 = (r) => r.valid && r.unavailablePct < 10;
   const mainOk = (r, i) => r.mainP95 <= refMain[i] * 1.2;
   return {
     stages: rows[0].map((r) => r.users),

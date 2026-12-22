@@ -155,9 +155,26 @@ function p95(values: number[]) {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)]
 }
 
-/** Instância do processo; só existe com a opção ligada. */
+let multiReplicaWarned = false
+/**
+ * Com mais de uma réplica da API sem roteamento do `finish` para a réplica dona da vaga, a vaga só
+ * voltaria pela expiração. Até haver liberação coordenada, a admissão se desliga sozinha (com aviso)
+ * nesse cenário; o teto global no Redis continua valendo entre réplicas.
+ */
+export function lumaAdmissionAllowed(env: NodeJS.ProcessEnv): boolean {
+  return positiveInt(env.LUMA_API_REPLICAS, 1, 64) === 1
+}
+
+/** Instância do processo; só existe com a opção ligada e uma réplica da API. */
 export function lumaApiAdmission(): LumaApiAdmission | null {
   if (!lumaApiAdmissionEnabled()) return null
+  if (!lumaAdmissionAllowed(process.env)) {
+    if (!multiReplicaWarned) {
+      multiReplicaWarned = true
+      console.warn('[luma] LUMA_API_ADMISSION_ENABLED ignorada: LUMA_API_REPLICAS > 1 sem liberação coordenada entre réplicas')
+    }
+    return null
+  }
   if (shared) return shared
   const admission = new LumaApiAdmission(lumaAdmissionOptions(process.env))
   const loop = monitorEventLoopDelay({ resolution: 20 })

@@ -2720,3 +2720,7 @@ incluindo a espera de três segundos entre tentativas.
 **Rollback:** remover `LUMA_BATCH_READS`, `LUMA_API_ADMISSION_ENABLED` e `LUMA_GATE_MODE` (nenhuma está ligada em ambiente real) e `LUMA_COMPOSITE_READS` do web da homologação. Não há migração nem mudança de dados.
 
 **Limitações:** o runner compartilhado tem variância alta; não houve ensaio no host da P2.3; a A1 na homologação ainda não teve uso real; liberação por reinício e expiração foi coberta por testes, não por falha provocada sob carga.
+- **Revisão Codex da #1433 (2 achados, corrigidos com teste):**
+  - a admissão firme se desliga sozinha, com aviso, quando `LUMA_API_REPLICAS > 1`, porque sem roteamento do `finish` para a réplica dona a vaga só voltaria pela expiração; o teto global no Redis continua valendo entre réplicas;
+  - `capacity.mjs` invalida o patamar com resposta não-200 (Luma ou painel) ou resultado fora do esperado, e conta a recusa por limite existente (`busy_organization`) como recusa.
+  - A capacidade recalculada das 4 execuções com essas validações é idêntica à reportada.
