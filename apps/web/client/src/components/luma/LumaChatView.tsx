@@ -27,23 +27,6 @@ export type LumaChatViewProps = {
   workspace?: { name?: string | null };
 };
 
-/** Preferência leve, por aparelho: recolher o contexto no desktop. Falha de storage não quebra nada. */
-const CONTEXT_PREF_KEY = "nexo:luma-context-docked:v1";
-function readContextDocked(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(CONTEXT_PREF_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-function writeContextDocked(value: boolean) {
-  try {
-    globalThis.localStorage?.setItem(CONTEXT_PREF_KEY, value ? "1" : "0");
-  } catch {
-    /* sem storage: vale só nesta visita */
-  }
-}
-
 const statusTone: Record<string, string> = {
   facts_only: "bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)] text-[var(--nx-brand-text,var(--accent-primary))]",
   no_data: "bg-[var(--surface-elevated)] text-[var(--text-secondary)]",
@@ -109,8 +92,9 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
   // Gaveta (< 1280 px) e coluna lateral (≥ 1280 px) são estados separados: abrir a gaveta no tablet
   // não muda a preferência do desktop, e vice-versa.
   const [contextOpen, setContextOpen] = useState(false);
-  const [contextDocked, setContextDocked] = useState(readContextDocked);
-  const toggleDocked = () => setContextDocked((value) => { writeContextDocked(!value); return !value; });
+  // Vale só durante a visita: a Luma não grava nada no navegador (contrato do painel de entrada).
+  const [contextDocked, setContextDocked] = useState(true);
+  const toggleDocked = () => setContextDocked((value) => !value);
   // Mostrar somente fatos que vieram da resposta atual e passaram pelo controle de acesso do motor.
   const latestLuma = [...messages].reverse().find((message) => message.from === "luma");
   const latestSources = latestLuma?.sources ?? [];
