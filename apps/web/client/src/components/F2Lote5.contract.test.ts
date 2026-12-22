@@ -37,11 +37,12 @@ describe("F2 · Lote 5 — PDV", () => {
   it("keeps the total and the way to payment reachable on phones and tablets", () => {
     expect(pos).toContain('data-pos-summary className="pos-mobile-summary lg:hidden"');
     expect(pos).toContain('id="pos-current-sale"');
-    // Fora da grade (o sticky de um item de grade fica preso à própria linha) e escondido quando "Finalizar" já aparece.
+    // Fixo na tela e escondido quando "Finalizar" já aparece.
     expect(pos).toContain("{cart.length && !finishVisible ? (");
     expect(pos).toContain("new IntersectionObserver(([entry]) => setFinishVisible(entry.isIntersecting))");
     expect(css).toContain(".pos-mobile-summary");
-    expect(css).toMatch(/\.pos-mobile-summary \{ bottom: calc\(80px/);
+    expect(css).toMatch(/\.pos-mobile-summary \{ left: 1rem; bottom: calc\(80px/);
+    expect(css).toContain("position: fixed;\n    left: calc(88px + 1rem);");
   });
 
   it("links an empty or out-of-stock catalog to the inventory only for who can manage it", () => {

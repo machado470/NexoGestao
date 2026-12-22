@@ -4544,12 +4544,15 @@ html {
   }
 }
 
-/* F2 · Lote 5 — PDV: resumo fixo da venda no celular e no tablet (acima da barra inferior). */
+/* F2 · Lote 5 — PDV: resumo fixo da venda no celular e no tablet (acima da barra inferior).
+   position: fixed, e não sticky: a casca do celular tem overflow-x no #root, o que prende o sticky. */
 @layer components {
   .pos-mobile-summary {
-    position: sticky;
-    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    z-index: 20;
+    position: fixed;
+    left: calc(88px + 1rem);
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 25;
     display: flex;
     min-width: 0;
     align-items: center;
@@ -4562,7 +4565,7 @@ html {
     box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
   }
   @media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 1023px) {
-    .pos-mobile-summary { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    .pos-mobile-summary { left: 1rem; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   }
   @media (pointer: coarse) and (max-height: 500px) and (max-width: 1023px) {
     .pos-mobile-summary { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }

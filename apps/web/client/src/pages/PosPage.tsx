@@ -399,7 +399,7 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
           <p className={muted}>O valor é recebido por você na maquininha, no Pix ou em dinheiro: aqui fica o registro. O estoque baixa na hora e não há emissão de nota fiscal.</p>
         </section>
       </div>
-        {/* Fora da grade: o resumo acompanha a rolagem da área de venda inteira. */}
+        {/* Resumo fixo na tela (celular e tablet); some com a aba Caixa, que esconde a área de venda. */}
         {cart.length && !finishVisible ? (
           <div data-pos-summary className="pos-mobile-summary lg:hidden">
             <span className="min-w-0">
