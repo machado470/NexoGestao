@@ -142,7 +142,7 @@ export function OutboxHealthSection() {
         {outbox.error ? (
           <AppPageErrorState
             title="Fila de eventos indisponível"
-            description={outbox.error.message || "Não foi possível consultar a fila de eventos desta organização."}
+            description={outbox.error.message || "Não foi possível consultar a fila de eventos da empresa."}
             onAction={() => void outbox.refetch()}
           />
         ) : null}

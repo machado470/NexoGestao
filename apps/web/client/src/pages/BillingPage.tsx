@@ -212,7 +212,7 @@ export default function BillingPage() {
         </ModuleBanner>
       ) : <AppOperationalHeader
         title="Assinatura e planos"
-        description="Plano e assinatura da organização para utilizar o NexoGestão."
+        description="Plano e assinatura da sua empresa no NexoGestão."
         secondaryActions={
           <Button
             type="button"
@@ -272,7 +272,7 @@ export default function BillingPage() {
         {statusQuery.isLoading ? (
           <AppPageLoadingState
             title="Carregando assinatura"
-            description="Consultando a assinatura da organização autenticada."
+            description="Consultando a assinatura da sua empresa."
           />
         ) : statusQuery.isError ? (
           <AppPageErrorState
@@ -289,7 +289,7 @@ export default function BillingPage() {
         ) : status === "NO_SUBSCRIPTION" ? (
           <AppPageEmptyState
             title="Nenhuma assinatura encontrada"
-            description="O serviço informou que esta organização não possui assinatura. Isso não foi convertido em uma assinatura ativa."
+            description="Sua empresa ainda não tem uma assinatura. Escolha um plano em Planos disponíveis quando quiser contratar."
           />
         ) : (
           <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "grid-cols-2 md:gap-4")}>
@@ -336,7 +336,7 @@ export default function BillingPage() {
 
       {showModuleRights ? (
         <section id="nexo-module-rights" tabIndex={-1} aria-label="Direitos dos módulos" className="min-w-0 scroll-mt-24">
-          <AppSectionBlock title="Direitos dos módulos" subtitle="Consulta comercial da organização. Direitos concedidos não comprovam contratação individual nem disponibilidade operacional.">
+          <AppSectionBlock title="Direitos dos módulos" subtitle="Módulos liberados para a sua empresa no plano atual.">
             {entitlementsForModule.isFetching || entitlementsForModule.isLoading ? (
               <AppPageLoadingState title="Consultando seu plano" />
             ) : entitlementsForModule.isError || !moduleRights ? (

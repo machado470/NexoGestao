@@ -94,7 +94,7 @@ export default function SettingsPage() {
       dispatch({ type: "confirmed", values: confirmed });
       void utils.settings.displayPreferences.invalidate();
       setReviewOpen(false);
-      toast.success("Configurações da organização salvas.");
+      toast.success("Configurações da empresa salvas.");
     },
     onError: error => {
       toast.error(error.message || "Não foi possível salvar as configurações.");
@@ -188,7 +188,7 @@ export default function SettingsPage() {
       <div className="hidden md:block">
         <AppOperationalHeader
           title="Configurações da empresa"
-          description="Defina os dados que orientam o funcionamento desta organização."
+          description="Defina os dados que orientam o funcionamento da sua empresa."
           primaryAction={!teamSection ? (
             <Button
               type="submit"
@@ -270,7 +270,7 @@ export default function SettingsPage() {
                 ) : !settings ? (
                   <AppPageErrorState
                     title="Configurações indisponíveis"
-                    description="A consulta terminou sem dados utilizáveis da organização."
+                    description="Não foi possível carregar os dados da empresa. Tente novamente."
                     actionLabel="Consultar novamente"
                     onAction={() => void settingsQuery.refetch()}
                   />
