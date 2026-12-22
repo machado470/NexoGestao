@@ -17,9 +17,17 @@ set -uo pipefail
 : "${REF:?}" "${CAND:?}" "${RESULT_DIR:?}"
 PROFILE="${PROFILE:-official}"
 # P2.5: variantes da candidata (opções só na pilha descartável). Referência sempre com os padrões.
+REF_API_ENV="${REF_API_ENV:-}"; REF_WEB_ENV="${REF_WEB_ENV:-}"
+P26_A1="LUMA_COMPOSITE_READS=true"
 case "${VARIANT:-none}" in
   none) CAND_API_ENV="${CAND_API_ENV:-}"; CAND_WEB_ENV="${CAND_WEB_ENV:-}" ;;
+  # P2.6: cada evolução isolada (a referência recebe tudo o que vem antes dela).
+  r1) REF_WEB_ENV="$P26_A1"; CAND_API_ENV=""; CAND_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true" ;;
+  adm) REF_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true"; CAND_API_ENV="LUMA_API_ADMISSION_ENABLED=true"; CAND_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true LUMA_GATE_MODE=v2" ;;
+  full) CAND_API_ENV="LUMA_API_ADMISSION_ENABLED=true"; CAND_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true LUMA_GATE_MODE=v2" ;;
   a) CAND_API_ENV=""; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
+  # ab/abc: históricas (P2.5). O B1 (LUMA_API_BUDGET_ENABLED) foi removido na P2.6: em commits atuais a
+  # variável é ignorada; servem só para reproduzir a P2.5 em commits anteriores a ela.
   ab) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
   abc) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true LUMA_GATE_MODE=v2" ;;
   *) echo "VARIANT inválida: $VARIANT" >&2; exit 2 ;;
@@ -34,6 +42,8 @@ cpus=$(nproc); app_cpus="0,1"; gen_cpus="0,1"; [ "$cpus" -ge 3 ] && gen_cpus="2-
 { echo "nproc=$cpus app=$app_cpus gen=$gen_cpus profile=$PROFILE"; free -m; cat /sys/fs/cgroup/cpu.max 2>/dev/null || true; node -v; docker --version; } > "$out/host.txt" 2>&1
 case "$PROFILE" in
   official) load_env=(STAGES=10,50,100,500,1000 STAGE_MS=60000 THINK_MS=20000) ;;
+  # P2.6: capacidade operacional por patamares intermediários (não substitui o perfil oficial).
+  capacity) load_env=(STAGES=100,200,300,400,500,700,1000 STAGE_MS=60000 THINK_MS=20000) ;;
   reduced) load_env=(STAGES=10,50 STAGE_MS=30000 THINK_MS=20000) ;;
   *) echo "PROFILE inválido: $PROFILE" >&2; exit 2 ;;
 esac
@@ -128,6 +138,7 @@ run_once() { # $1 rótulo, $2 sha, resto: ambiente extra da carga
   local api_extra=() web_extra=()
   case "$label" in
     b*|sustained-b) read -r -a api_extra <<< "${CAND_API_ENV:-}"; read -r -a web_extra <<< "${CAND_WEB_ENV:-}" ;;
+    *) read -r -a api_extra <<< "${REF_API_ENV:-}"; read -r -a web_extra <<< "${REF_WEB_ENV:-}" ;;
   esac
   say "variante $label: api=[${api_extra[*]:-}] web=[${web_extra[*]:-}]"
   ( cd "$dir/apps/api" && start_group "$w/api.log" env "${common[@]}" "${api_extra[@]}" PORT=3000 API_PORT=3000 DATABASE_URL="$DB_URL" \
@@ -181,13 +192,20 @@ run_once() { # $1 rótulo, $2 sha, resto: ambiente extra da carga
 failed=0
 build "$REF" || { say "falha ao compilar $REF"; mark build "$REF" 1; exit 1; }
 build "$CAND" || { say "falha ao compilar $CAND"; mark build "$CAND" 1; exit 1; }
-echo "ordem: a1=$REF b1=$CAND b2=$CAND a2=$REF perfil=$PROFILE variante=${VARIANT:-none} api=[$CAND_API_ENV] web=[$CAND_WEB_ENV]" > "$out/order.txt"
+echo "ordem: a1=$REF b1=$CAND b2=$CAND a2=$REF perfil=$PROFILE variante=${VARIANT:-none} ref=[api:$REF_API_ENV web:$REF_WEB_ENV] cand=[api:$CAND_API_ENV web:$CAND_WEB_ENV]" > "$out/order.txt"
 run_once a1 "$REF" || failed=1
 run_once b1 "$CAND" || failed=1
 run_once b2 "$CAND" || failed=1
 [ "${SUSTAINED:-0}" = 1 ] && [ "$PROFILE" = official ] && { run_once sustained-b "$CAND" STAGES=1000 STAGE_MS=300000 || failed=1; }
 run_once a2 "$REF" || failed=1
 [ "${SUSTAINED:-0}" = 1 ] && [ "$PROFILE" = official ] && { run_once sustained-a "$REF" STAGES=1000 STAGE_MS=300000 || failed=1; }
+if [ "$PROFILE" = capacity ]; then
+  if node "$tools/capacity.mjs" "$out/a1.json" "$out/b1.json" "$out/b2.json" "$out/a2.json" > "$out/capacity.json" 2> "$out/capacity.stderr"; then
+    mark capacity all 0
+  else
+    mark capacity all 1; failed=1
+  fi
+fi
 if [ "$PROFILE" = official ]; then
   if node "$tools/compare.mjs" "$out/a1.json" "$out/b1.json" "$out/b2.json" "$out/a2.json" > "$out/compare.json" 2> "$out/compare.stderr"; then
     mark compare all 0

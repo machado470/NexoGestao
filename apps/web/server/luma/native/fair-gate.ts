@@ -20,7 +20,7 @@ export type GateResult = { decision: GateDecision; waitMs: number; release?: () 
 type ResponseEvents = Pick<ServerResponse, "once" | "removeListener" | "destroyed" | "writableEnded">;
 type Waiter = { key: string; org: string; finish: (decision: GateDecision) => void };
 export type GateOptions = { start: number; max: number; perOrg: number; capacity: number; mode?: "v1" | "v2" };
-export type ApiPressure = { inflight: number; waiting: number; limit: number; lagMs: number };
+export type ApiPressure = { inflight: number; waiting: number; limit: number; lagMs: number; pressured?: boolean };
 export type GateSignals = { loopP99Ms: number; apiP95Ms: number | null; apiPressure?: ApiPressure | null };
 
 const keyOf = (token: string) => createHash("sha256").update(`luma-gate:${token}`).digest("hex");
@@ -30,7 +30,8 @@ export const GATE_THRESHOLDS = { loopCutMs: 100, apiCutMs: 250, loopGrowMs: 50, 
  * P2.5-C (v2): a pressão da API é o sinal principal; o event loop do BFF vira proteção secundária
  * (limiar mais alto). Recusa antecipada pela vazão observada, com folga sobre o prazo restante.
  */
-export const GATE_V2 = { apiLagCutMs: 60, bffLoopCutMs: 200, apiCutMs: 250, estimateSlack: 1.5 } as const;
+/** P2.6: a pressão vem da API já com histerese (`pressured`); sem ela, vale o critério oficial (100 ms). */
+export const GATE_V2 = { apiLagCutMs: 100, bffLoopCutMs: 200, apiCutMs: 250, estimateSlack: 1.5 } as const;
 
 export class LumaFairGate {
   private limit: number;
@@ -205,7 +206,7 @@ export class LumaFairGate {
     if (sample === 0 && this.waitingCount === 0) this.throughputPerSec = 0;
     else this.throughputPerSec = this.throughputPerSec ? this.throughputPerSec * 0.6 + sample * 0.4 : sample;
     const p = signals.apiPressure ?? null;
-    const apiPressed = (p !== null && (p.lagMs > GATE_V2.apiLagCutMs || p.waiting > 0))
+    const apiPressed = (p !== null && (p.pressured === undefined ? p.lagMs > GATE_V2.apiLagCutMs || p.waiting > 0 : p.pressured))
       || (signals.apiP95Ms !== null && signals.apiP95Ms > GATE_V2.apiCutMs);
     if (apiPressed || signals.loopP99Ms > GATE_V2.bffLoopCutMs) {
       this.limit = Math.max(1, Math.floor(this.limit / 2));

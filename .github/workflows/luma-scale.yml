@@ -21,12 +21,12 @@ on:
       load_profile:
         description: "Carga do P2.4 (official = critério; reduced = só valida executor e sessões)"
         type: choice
-        options: [official, reduced]
+        options: [official, reduced, capacity]
         default: official
       variant:
         description: "P2.5: opções da candidata (none, a, ab, abc)"
         type: choice
-        options: [none, a, ab, abc]
+        options: [none, a, ab, abc, r1, adm, full]
         default: none
       sustained:
         description: "Incluir ensaios de 5 min com 1.000 usuários"
@@ -110,6 +110,7 @@ jobs:
             [ -f "$d/pg-top.txt" ] && sed "s/^/P24PG $n /" "$d/pg-top.txt" | head -8
             [ -f "$d/load.stderr" ] && grep -E "Maximum resident|Exit status|Elapsed" "$d/load.stderr" | sed "s/^/P24GEN $n /"
           done
+          true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

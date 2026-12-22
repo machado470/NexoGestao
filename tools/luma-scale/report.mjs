@@ -136,7 +136,8 @@ if (sessionTiming) {
   const routes = new Map(["GET /v1/me", "GET /v1/me?view=luma", "GET /v1/commercial/entitlements",
     "GET /v1/dashboard/metrics", "GET /v1/dashboard/metrics?view=operations", "GET /v1/appointments",
     "GET /v1/organization-settings/display-preferences", "POST /v1/luma/usage/native/begin",
-    "POST /v1/luma/usage/native/reads", "POST /v1/luma/usage/native/finish"].map(path => [path, []]));
+    "POST /v1/luma/usage/native/reads", "POST /v1/luma/usage/native/finish", "POST /v1/luma/usage/native/batch",
+    "GET /v1/finance/open-balances", "GET /v1/commerce/restock"].map(path => [path, []]));
   for (const line of read("api.log").split("\n")) {
     if (!line.startsWith('{"event":"http_request"')) continue;
     const { route, latencyMs } = JSON.parse(line);

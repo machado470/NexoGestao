@@ -1,0 +1,2203 @@
+{
+ "date": "2026-12-21",
+ "phase": "P2.6",
+ "reference": "845dd01 (main, P2.5 com opções desligadas, fila da P2.4 ligada nos dois lados)",
+ "variants": {
+  "r1": "ref A1; cand A1 + LUMA_BATCH_READS",
+  "adm": "ref A1+R1; cand + LUMA_API_ADMISSION_ENABLED + LUMA_GATE_MODE=v2",
+  "full": "ref main; cand A1+R1+admissão+v2",
+  "none": "tudo desligado"
+ },
+ "round1": {
+  "candidate": "affc6112",
+  "runs": {
+   "r1_a": {
+    "run": 50912662210,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        12.47,
+        11.62
+       ],
+       "main": [
+        129,
+        120
+       ]
+      },
+      "1000": {
+       "unav": [
+        19.75,
+        24.7
+       ],
+       "main": [
+        216,
+        174
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        8.9,
+        11.78
+       ],
+       "main": [
+        167,
+        134
+       ]
+      },
+      "1000": {
+       "unav": [
+        25.79,
+        24.74
+       ],
+       "main": [
+        223,
+        192
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 5.16,
+      "apiCpu": 81.29,
+      "mainP95": 116,
+      "apiLoopP99": 54
+     },
+     "cand": {
+      "unavPct": 5.01,
+      "apiCpu": 90.71,
+      "mainP95": 143,
+      "apiLoopP99": 56
+     }
+    },
+    "capacity": null
+   },
+   "r1_b": {
+    "run": 50912684374,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        17.67,
+        14.32
+       ],
+       "main": [
+        152,
+        184
+       ]
+      },
+      "1000": {
+       "unav": [
+        25.13,
+        26.43
+       ],
+       "main": [
+        204,
+        204
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        17.56,
+        21.02
+       ],
+       "main": [
+        213,
+        166
+       ]
+      },
+      "1000": {
+       "unav": [
+        26.55,
+        26.95
+       ],
+       "main": [
+        215,
+        188
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 6.11,
+      "apiCpu": 85.59,
+      "mainP95": 166,
+      "apiLoopP99": 67
+     },
+     "cand": {
+      "unavPct": 6.42,
+      "apiCpu": 94.22,
+      "mainP95": 195,
+      "apiLoopP99": 62
+     }
+    },
+    "capacity": null
+   },
+   "adm_a": {
+    "run": 50912706708,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        0,
+        0
+       ],
+       "main": [
+        65,
+        92
+       ]
+      },
+      "1000": {
+       "unav": [
+        9.09,
+        5.11
+       ],
+       "main": [
+        117,
+        117
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        0,
+        0.47
+       ],
+       "main": [
+        61,
+        53
+       ]
+      },
+      "1000": {
+       "unav": [
+        14.01,
+        16.3
+       ],
+       "main": [
+        81,
+        57
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 2.18,
+      "apiCpu": 54.85,
+      "mainP95": 31,
+      "apiLoopP99": 36
+     },
+     "cand": {
+      "unavPct": 3.28,
+      "apiCpu": 60.7,
+      "mainP95": 36,
+      "apiLoopP99": 32
+     }
+    },
+    "capacity": null
+   },
+   "adm_b": {
+    "run": 50912729501,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        10.52,
+        11.63
+       ],
+       "main": [
+        169,
+        160
+       ]
+      },
+      "1000": {
+       "unav": [
+        24.33,
+        24.98
+       ],
+       "main": [
+        186,
+        198
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        10.63,
+        11.48
+       ],
+       "main": [
+        177,
+        172
+       ]
+      },
+      "1000": {
+       "unav": [
+        27.56,
+        26.18
+       ],
+       "main": [
+        163,
+        186
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 5.19,
+      "apiCpu": 77.14,
+      "mainP95": 115,
+      "apiLoopP99": 78
+     },
+     "cand": {
+      "unavPct": 5.91,
+      "apiCpu": 81.53,
+      "mainP95": 110,
+      "apiLoopP99": 49
+     }
+    },
+    "capacity": null
+   },
+   "full_a": {
+    "run": 50912752512,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        2.86,
+        0
+       ],
+       "main": [
+        129,
+        143
+       ]
+      },
+      "1000": {
+       "unav": [
+        16.66,
+        16.42
+       ],
+       "main": [
+        160,
+        132
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        15.23,
+        0.89
+       ],
+       "main": [
+        109,
+        77
+       ]
+      },
+      "1000": {
+       "unav": [
+        22.99,
+        20.7
+       ],
+       "main": [
+        120,
+        63
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 4.04,
+      "apiCpu": 56.99,
+      "mainP95": 48,
+      "apiLoopP99": 35
+     },
+     "cand": {
+      "unavPct": 4.29,
+      "apiCpu": 59.73,
+      "mainP95": 47,
+      "apiLoopP99": 63
+     }
+    },
+    "capacity": null
+   },
+   "full_b": {
+    "run": 50912774844,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        11.21,
+        14.63
+       ],
+       "main": [
+        164,
+        229
+       ]
+      },
+      "1000": {
+       "unav": [
+        26.06,
+        22.89
+       ],
+       "main": [
+        239,
+        229
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        10.51,
+        10.25
+       ],
+       "main": [
+        153,
+        110
+       ]
+      },
+      "1000": {
+       "unav": [
+        26.46,
+        26.76
+       ],
+       "main": [
+        194,
+        165
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 5.17,
+      "apiCpu": 86.06,
+      "mainP95": 134,
+      "apiLoopP99": 57
+     },
+     "cand": {
+      "unavPct": 5.61,
+      "apiCpu": 86.81,
+      "mainP95": 116,
+      "apiLoopP99": 66
+     }
+    },
+    "capacity": null
+   },
+   "capacity_a": {
+    "run": 50912797853,
+    "official": null,
+    "sustained1000": {},
+    "capacity": {
+     "reference": {
+      "noRefusalUsers": 500,
+      "under10PctUsers": 700
+     },
+     "candidate": {
+      "noRefusalUsers": 500,
+      "under10PctUsers": 700
+     },
+     "rows": {
+      "reference": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 0,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 19,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 690,
+         "servedPerMinute": 690,
+         "unavailablePct": 0,
+         "mainP95": 29,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 919,
+         "servedPerMinute": 919,
+         "unavailablePct": 0,
+         "mainP95": 36,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 1152,
+         "servedPerMinute": 1152,
+         "unavailablePct": 0,
+         "mainP95": 67,
+         "apiLoopP99PeakMs": 43,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 20,
+         "questionsPerMinute": 1588,
+         "servedPerMinute": 1588,
+         "unavailablePct": 0,
+         "mainP95": 125,
+         "apiLoopP99PeakMs": 42,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 21,
+         "questionsPerMinute": 2274,
+         "servedPerMinute": 1975,
+         "unavailablePct": 13.13,
+         "mainP95": 111,
+         "apiLoopP99PeakMs": 60,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 24,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 22,
+         "apiLoopP99PeakMs": 15,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 4,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 24,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 918,
+         "servedPerMinute": 918,
+         "unavailablePct": 0,
+         "mainP95": 67,
+         "apiLoopP99PeakMs": 22,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 14,
+         "questionsPerMinute": 1152,
+         "servedPerMinute": 1152,
+         "unavailablePct": 0,
+         "mainP95": 65,
+         "apiLoopP99PeakMs": 28,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 18,
+         "questionsPerMinute": 1585,
+         "servedPerMinute": 1532,
+         "unavailablePct": 3.32,
+         "mainP95": 138,
+         "apiLoopP99PeakMs": 41,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 19,
+         "questionsPerMinute": 2271,
+         "servedPerMinute": 1997,
+         "unavailablePct": 12.08,
+         "mainP95": 127,
+         "apiLoopP99PeakMs": 47,
+         "httpErrors": 0
+        }
+       ]
+      ],
+      "candidate": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 25,
+         "apiLoopP99PeakMs": 14,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 20,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 24,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 4,
+         "questionsPerMinute": 918,
+         "servedPerMinute": 918,
+         "unavailablePct": 0,
+         "mainP95": 36,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 1153,
+         "servedPerMinute": 1153,
+         "unavailablePct": 0,
+         "mainP95": 27,
+         "apiLoopP99PeakMs": 22,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 11,
+         "questionsPerMinute": 1584,
+         "servedPerMinute": 1550,
+         "unavailablePct": 2.17,
+         "mainP95": 80,
+         "apiLoopP99PeakMs": 41,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 6,
+         "questionsPerMinute": 2272,
+         "servedPerMinute": 1925,
+         "unavailablePct": 15.28,
+         "mainP95": 41,
+         "apiLoopP99PeakMs": 24,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 19,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 19,
+         "apiLoopP99PeakMs": 15,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 690,
+         "servedPerMinute": 690,
+         "unavailablePct": 0,
+         "mainP95": 26,
+         "apiLoopP99PeakMs": 20,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 918,
+         "servedPerMinute": 918,
+         "unavailablePct": 0,
+         "mainP95": 42,
+         "apiLoopP99PeakMs": 23,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 6,
+         "questionsPerMinute": 1153,
+         "servedPerMinute": 1153,
+         "unavailablePct": 0,
+         "mainP95": 34,
+         "apiLoopP99PeakMs": 22,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 14,
+         "questionsPerMinute": 1584,
+         "servedPerMinute": 1538,
+         "unavailablePct": 2.89,
+         "mainP95": 51,
+         "apiLoopP99PeakMs": 23,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 2272,
+         "servedPerMinute": 1940,
+         "unavailablePct": 14.63,
+         "mainP95": 54,
+         "apiLoopP99PeakMs": 41,
+         "httpErrors": 0
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "capacity_b": {
+    "run": 50912820264,
+    "official": null,
+    "sustained1000": {},
+    "capacity": {
+     "reference": {
+      "noRefusalUsers": 300,
+      "under10PctUsers": 400
+     },
+     "candidate": {
+      "noRefusalUsers": 300,
+      "under10PctUsers": 500
+     },
+     "rows": {
+      "reference": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 29,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 40,
+         "apiLoopP99PeakMs": 20,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 9,
+         "questionsPerMinute": 689,
+         "servedPerMinute": 689,
+         "unavailablePct": 0,
+         "mainP95": 146,
+         "apiLoopP99PeakMs": 58,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 19,
+         "questionsPerMinute": 905,
+         "servedPerMinute": 832,
+         "unavailablePct": 8.05,
+         "mainP95": 225,
+         "apiLoopP99PeakMs": 58,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 1121,
+         "servedPerMinute": 1008,
+         "unavailablePct": 10.11,
+         "mainP95": 175,
+         "apiLoopP99PeakMs": 52,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 14,
+         "questionsPerMinute": 1573,
+         "servedPerMinute": 1347,
+         "unavailablePct": 14.33,
+         "mainP95": 171,
+         "apiLoopP99PeakMs": 55,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 15,
+         "questionsPerMinute": 2265,
+         "servedPerMinute": 1738,
+         "unavailablePct": 23.27,
+         "mainP95": 201,
+         "apiLoopP99PeakMs": 82,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 39,
+         "apiLoopP99PeakMs": 22,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 0,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 30,
+         "apiLoopP99PeakMs": 19,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 690,
+         "servedPerMinute": 690,
+         "unavailablePct": 0,
+         "mainP95": 63,
+         "apiLoopP99PeakMs": 28,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 18,
+         "questionsPerMinute": 905,
+         "servedPerMinute": 905,
+         "unavailablePct": 0,
+         "mainP95": 174,
+         "apiLoopP99PeakMs": 40,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 19,
+         "questionsPerMinute": 1139,
+         "servedPerMinute": 1137,
+         "unavailablePct": 0.24,
+         "mainP95": 162,
+         "apiLoopP99PeakMs": 34,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 1597,
+         "servedPerMinute": 1349,
+         "unavailablePct": 15.53,
+         "mainP95": 122,
+         "apiLoopP99PeakMs": 41,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 2277,
+         "servedPerMinute": 1810,
+         "unavailablePct": 20.52,
+         "mainP95": 178,
+         "apiLoopP99PeakMs": 53,
+         "httpErrors": 0
+        }
+       ]
+      ],
+      "candidate": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 39,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 39,
+         "apiLoopP99PeakMs": 19,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 693,
+         "servedPerMinute": 693,
+         "unavailablePct": 0,
+         "mainP95": 65,
+         "apiLoopP99PeakMs": 29,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 889,
+         "servedPerMinute": 835,
+         "unavailablePct": 6.15,
+         "mainP95": 67,
+         "apiLoopP99PeakMs": 31,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 6,
+         "questionsPerMinute": 1143,
+         "servedPerMinute": 1079,
+         "unavailablePct": 5.55,
+         "mainP95": 60,
+         "apiLoopP99PeakMs": 33,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 1589,
+         "servedPerMinute": 1318,
+         "unavailablePct": 17.06,
+         "mainP95": 101,
+         "apiLoopP99PeakMs": 36,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 2271,
+         "servedPerMinute": 1791,
+         "unavailablePct": 21.16,
+         "mainP95": 134,
+         "apiLoopP99PeakMs": 38,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 28,
+         "apiLoopP99PeakMs": 19,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 28,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 690,
+         "servedPerMinute": 690,
+         "unavailablePct": 0,
+         "mainP95": 52,
+         "apiLoopP99PeakMs": 25,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 902,
+         "servedPerMinute": 901,
+         "unavailablePct": 0.07,
+         "mainP95": 63,
+         "apiLoopP99PeakMs": 27,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 1135,
+         "servedPerMinute": 1038,
+         "unavailablePct": 8.61,
+         "mainP95": 90,
+         "apiLoopP99PeakMs": 39,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 1597,
+         "servedPerMinute": 1296,
+         "unavailablePct": 18.83,
+         "mainP95": 155,
+         "apiLoopP99PeakMs": 53,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 2287,
+         "servedPerMinute": 1791,
+         "unavailablePct": 21.69,
+         "mainP95": 98,
+         "apiLoopP99PeakMs": 38,
+         "httpErrors": 0
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "none": {
+    "run": 50912841426,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        14.61,
+        18.16
+       ],
+       "main": [
+        214,
+        207
+       ]
+      },
+      "1000": {
+       "unav": [
+        27.04,
+        28.22
+       ],
+       "main": [
+        254,
+        286
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        15.49,
+        11.19
+       ],
+       "main": [
+        211,
+        191
+       ]
+      },
+      "1000": {
+       "unav": [
+        27.44,
+        26.82
+       ],
+       "main": [
+        234,
+        279
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 5.72,
+      "apiCpu": 92.43,
+      "mainP95": 239,
+      "apiLoopP99": 89
+     },
+     "cand": {
+      "unavPct": 5.67,
+      "apiCpu": 91.26,
+      "mainP95": 193,
+      "apiLoopP99": 54
+     }
+    },
+    "capacity": null
+   }
+  }
+ },
+ "round2": {
+  "candidate": "e4b3bc29 (lote só com 2+ leituras)",
+  "runs": {
+   "r1_a": {
+    "run": 50926053320,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        0.47,
+        0
+       ],
+       "main": [
+        129,
+        118
+       ]
+      },
+      "1000": {
+       "unav": [
+        18.79,
+        18.05
+       ],
+       "main": [
+        152,
+        170
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        0,
+        0
+       ],
+       "main": [
+        109,
+        117
+       ]
+      },
+      "1000": {
+       "unav": [
+        12.77,
+        19.43
+       ],
+       "main": [
+        187,
+        188
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 3.39,
+      "apiCpu": 64.1,
+      "mainP95": 58,
+      "apiLoopP99": 36
+     },
+     "cand": {
+      "unavPct": 4.16,
+      "apiCpu": 64.82,
+      "mainP95": 58,
+      "apiLoopP99": 38
+     }
+    },
+    "capacity": null
+   },
+   "r1_b": {
+    "run": 50926073562,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        0.12,
+        0
+       ],
+       "main": [
+        137,
+        136
+       ]
+      },
+      "1000": {
+       "unav": [
+        20.96,
+        23.95
+       ],
+       "main": [
+        141,
+        175
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        5.47,
+        7.51
+       ],
+       "main": [
+        130,
+        123
+       ]
+      },
+      "1000": {
+       "unav": [
+        18.84,
+        15.89
+       ],
+       "main": [
+        150,
+        151
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 4.43,
+      "apiCpu": 65.45,
+      "mainP95": 67,
+      "apiLoopP99": 48
+     },
+     "cand": {
+      "unavPct": 4.69,
+      "apiCpu": 66.35,
+      "mainP95": 73,
+      "apiLoopP99": 43
+     }
+    },
+    "capacity": null
+   },
+   "full_a": {
+    "run": 50926093831,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        9.46,
+        14.75
+       ],
+       "main": [
+        169,
+        122
+       ]
+      },
+      "1000": {
+       "unav": [
+        24.67,
+        27.22
+       ],
+       "main": [
+        190,
+        185
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        19.91,
+        10.79
+       ],
+       "main": [
+        101,
+        167
+       ]
+      },
+      "1000": {
+       "unav": [
+        26.09,
+        27.34
+       ],
+       "main": [
+        172,
+        181
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 4.96,
+      "apiCpu": 86.45,
+      "mainP95": 150,
+      "apiLoopP99": 84
+     },
+     "cand": {
+      "unavPct": 6.2,
+      "apiCpu": 82.19,
+      "mainP95": 116,
+      "apiLoopP99": 62
+     }
+    },
+    "capacity": null
+   },
+   "full_b": {
+    "run": 50926113927,
+    "official": {
+     "ref": {
+      "500": {
+       "unav": [
+        0.36,
+        0
+       ],
+       "main": [
+        120,
+        99
+       ]
+      },
+      "1000": {
+       "unav": [
+        18.35,
+        17.68
+       ],
+       "main": [
+        134,
+        238
+       ]
+      }
+     },
+     "cand": {
+      "500": {
+       "unav": [
+        0.83,
+        3.61
+       ],
+       "main": [
+        85,
+        99
+       ]
+      },
+      "1000": {
+       "unav": [
+        19.76,
+        16.26
+       ],
+       "main": [
+        66,
+        72
+       ]
+      }
+     }
+    },
+    "sustained1000": {
+     "ref": {
+      "unavPct": 4.28,
+      "apiCpu": 66.47,
+      "mainP95": 73,
+      "apiLoopP99": 39
+     },
+     "cand": {
+      "unavPct": 4.13,
+      "apiCpu": 54.11,
+      "mainP95": 41,
+      "apiLoopP99": 43
+     }
+    },
+    "capacity": null
+   },
+   "capacity_a": {
+    "run": 50926134976,
+    "official": null,
+    "sustained1000": {},
+    "capacity": {
+     "reference": {
+      "noRefusalUsers": 300,
+      "under10PctUsers": 400
+     },
+     "candidate": {
+      "noRefusalUsers": 200,
+      "under10PctUsers": 200
+     },
+     "rows": {
+      "reference": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 37,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 6,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 56,
+         "apiLoopP99PeakMs": 35,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 15,
+         "questionsPerMinute": 692,
+         "servedPerMinute": 692,
+         "unavailablePct": 0,
+         "mainP95": 131,
+         "apiLoopP99PeakMs": 37,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 14,
+         "questionsPerMinute": 903,
+         "servedPerMinute": 902,
+         "unavailablePct": 0.07,
+         "mainP95": 209,
+         "apiLoopP99PeakMs": 45,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 1135,
+         "servedPerMinute": 1009,
+         "unavailablePct": 11.11,
+         "mainP95": 169,
+         "apiLoopP99PeakMs": 87,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 12,
+         "questionsPerMinute": 1580,
+         "servedPerMinute": 1301,
+         "unavailablePct": 17.68,
+         "mainP95": 200,
+         "apiLoopP99PeakMs": 82,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 11,
+         "questionsPerMinute": 2263,
+         "servedPerMinute": 1753,
+         "unavailablePct": 22.55,
+         "mainP95": 198,
+         "apiLoopP99PeakMs": 58,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 28,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 30,
+         "apiLoopP99PeakMs": 15,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 11,
+         "questionsPerMinute": 688,
+         "servedPerMinute": 688,
+         "unavailablePct": 0,
+         "mainP95": 107,
+         "apiLoopP99PeakMs": 44,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 15,
+         "questionsPerMinute": 904,
+         "servedPerMinute": 847,
+         "unavailablePct": 6.34,
+         "mainP95": 189,
+         "apiLoopP99PeakMs": 71,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 1134,
+         "servedPerMinute": 1055,
+         "unavailablePct": 6.96,
+         "mainP95": 105,
+         "apiLoopP99PeakMs": 52,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 1598,
+         "servedPerMinute": 1292,
+         "unavailablePct": 19.15,
+         "mainP95": 159,
+         "apiLoopP99PeakMs": 69,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 2262,
+         "servedPerMinute": 1749,
+         "unavailablePct": 22.71,
+         "mainP95": 193,
+         "apiLoopP99PeakMs": 116,
+         "httpErrors": 0
+        }
+       ]
+      ],
+      "candidate": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 32,
+         "apiLoopP99PeakMs": 15,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 48,
+         "apiLoopP99PeakMs": 25,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 682,
+         "servedPerMinute": 673,
+         "unavailablePct": 1.09,
+         "mainP95": 181,
+         "apiLoopP99PeakMs": 82,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 8,
+         "questionsPerMinute": 900,
+         "servedPerMinute": 831,
+         "unavailablePct": 7.72,
+         "mainP95": 62,
+         "apiLoopP99PeakMs": 31,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 1137,
+         "servedPerMinute": 962,
+         "unavailablePct": 15.41,
+         "mainP95": 80,
+         "apiLoopP99PeakMs": 30,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 1599,
+         "servedPerMinute": 1240,
+         "unavailablePct": 22.43,
+         "mainP95": 133,
+         "apiLoopP99PeakMs": 90,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 9,
+         "questionsPerMinute": 2275,
+         "servedPerMinute": 1747,
+         "unavailablePct": 23.18,
+         "mainP95": 147,
+         "apiLoopP99PeakMs": 38,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 30,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 34,
+         "apiLoopP99PeakMs": 25,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 689,
+         "servedPerMinute": 689,
+         "unavailablePct": 0,
+         "mainP95": 71,
+         "apiLoopP99PeakMs": 39,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 915,
+         "servedPerMinute": 915,
+         "unavailablePct": 0,
+         "mainP95": 77,
+         "apiLoopP99PeakMs": 34,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 1128,
+         "servedPerMinute": 1054,
+         "unavailablePct": 6.58,
+         "mainP95": 113,
+         "apiLoopP99PeakMs": 60,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 1571,
+         "servedPerMinute": 1331,
+         "unavailablePct": 15.27,
+         "mainP95": 77,
+         "apiLoopP99PeakMs": 48,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 2274,
+         "servedPerMinute": 1802,
+         "unavailablePct": 20.75,
+         "mainP95": 142,
+         "apiLoopP99PeakMs": 44,
+         "httpErrors": 0
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "capacity_b": {
+    "run": 50926155631,
+    "official": null,
+    "sustained1000": {},
+    "capacity": {
+     "reference": {
+      "noRefusalUsers": 500,
+      "under10PctUsers": 700
+     },
+     "candidate": {
+      "noRefusalUsers": 400,
+      "under10PctUsers": 1000
+     },
+     "rows": {
+      "reference": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 20,
+         "apiLoopP99PeakMs": 19,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 24,
+         "apiLoopP99PeakMs": 21,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 4,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 28,
+         "apiLoopP99PeakMs": 18,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 8,
+         "questionsPerMinute": 918,
+         "servedPerMinute": 918,
+         "unavailablePct": 0,
+         "mainP95": 71,
+         "apiLoopP99PeakMs": 27,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 7,
+         "questionsPerMinute": 1152,
+         "servedPerMinute": 1152,
+         "unavailablePct": 0,
+         "mainP95": 55,
+         "apiLoopP99PeakMs": 29,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 14,
+         "questionsPerMinute": 1588,
+         "servedPerMinute": 1588,
+         "unavailablePct": 0,
+         "mainP95": 125,
+         "apiLoopP99PeakMs": 35,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 23,
+         "questionsPerMinute": 2237,
+         "servedPerMinute": 2107,
+         "unavailablePct": 5.81,
+         "mainP95": 150,
+         "apiLoopP99PeakMs": 47,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 0,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 14,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 22,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 920,
+         "servedPerMinute": 920,
+         "unavailablePct": 0,
+         "mainP95": 34,
+         "apiLoopP99PeakMs": 20,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 13,
+         "questionsPerMinute": 1149,
+         "servedPerMinute": 1149,
+         "unavailablePct": 0,
+         "mainP95": 75,
+         "apiLoopP99PeakMs": 49,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 19,
+         "questionsPerMinute": 1587,
+         "servedPerMinute": 1580,
+         "unavailablePct": 0.47,
+         "mainP95": 122,
+         "apiLoopP99PeakMs": 40,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 23,
+         "questionsPerMinute": 2272,
+         "servedPerMinute": 1960,
+         "unavailablePct": 13.74,
+         "mainP95": 119,
+         "apiLoopP99PeakMs": 33,
+         "httpErrors": 0
+        }
+       ]
+      ],
+      "candidate": [
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 0,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 23,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 459,
+         "servedPerMinute": 459,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 14,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 20,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 2,
+         "questionsPerMinute": 918,
+         "servedPerMinute": 918,
+         "unavailablePct": 0,
+         "mainP95": 37,
+         "apiLoopP99PeakMs": 20,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 9,
+         "questionsPerMinute": 1151,
+         "servedPerMinute": 1151,
+         "unavailablePct": 0,
+         "mainP95": 52,
+         "apiLoopP99PeakMs": 22,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 12,
+         "questionsPerMinute": 1586,
+         "servedPerMinute": 1582,
+         "unavailablePct": 0.3,
+         "mainP95": 55,
+         "apiLoopP99PeakMs": 26,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 10,
+         "questionsPerMinute": 2238,
+         "servedPerMinute": 2067,
+         "unavailablePct": 7.63,
+         "mainP95": 67,
+         "apiLoopP99PeakMs": 27,
+         "httpErrors": 0
+        }
+       ],
+       [
+        {
+         "users": 100,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 100,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 231,
+         "servedPerMinute": 231,
+         "unavailablePct": 0,
+         "mainP95": 21,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 200,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 200,
+         "questionsInFlightPeak": 1,
+         "questionsPerMinute": 458,
+         "servedPerMinute": 458,
+         "unavailablePct": 0,
+         "mainP95": 23,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 300,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 300,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 691,
+         "servedPerMinute": 691,
+         "unavailablePct": 0,
+         "mainP95": 28,
+         "apiLoopP99PeakMs": 16,
+         "httpErrors": 0
+        },
+        {
+         "users": 400,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 400,
+         "questionsInFlightPeak": 4,
+         "questionsPerMinute": 919,
+         "servedPerMinute": 919,
+         "unavailablePct": 0,
+         "mainP95": 36,
+         "apiLoopP99PeakMs": 17,
+         "httpErrors": 0
+        },
+        {
+         "users": 500,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 500,
+         "questionsInFlightPeak": 5,
+         "questionsPerMinute": 1149,
+         "servedPerMinute": 1137,
+         "unavailablePct": 1.06,
+         "mainP95": 55,
+         "apiLoopP99PeakMs": 27,
+         "httpErrors": 0
+        },
+        {
+         "users": 700,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 700,
+         "questionsInFlightPeak": 3,
+         "questionsPerMinute": 1582,
+         "servedPerMinute": 1558,
+         "unavailablePct": 1.53,
+         "mainP95": 55,
+         "apiLoopP99PeakMs": 24,
+         "httpErrors": 0
+        },
+        {
+         "users": 1000,
+         "registeredUsers": 1000,
+         "simultaneousUsers": 1000,
+         "questionsInFlightPeak": 11,
+         "questionsPerMinute": 2233,
+         "servedPerMinute": 2082,
+         "unavailablePct": 6.75,
+         "mainP95": 63,
+         "apiLoopP99PeakMs": 23,
+         "httpErrors": 0
+        }
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "note": "r1: nenhum lote formado nesta carga (leituras de uma pergunta não coincidem no mesmo ciclo)"
+ },
+ "executor": "falhas=0 nas 15 execuções; sessão equivalente e oito recusas em todas as rodadas",
+ "capacityProven": {
+  "method": "pior caso entre 4 execuções de capacidade (2 por rodada)",
+  "reference": {
+   "noRefusalUsers": 300,
+   "under10PctUsers": 400
+  },
+  "candidate": {
+   "noRefusalUsers": 200,
+   "under10PctUsers": 200
+  },
+  "candidateBestCase": {
+   "noRefusalUsers": 500,
+   "under10PctUsers": 1000
+  }
+ },
+ "verdict": "NO-GO"
+}

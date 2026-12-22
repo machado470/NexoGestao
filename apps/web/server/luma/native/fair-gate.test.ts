@@ -117,7 +117,7 @@ describe("P2.5-C — etapa B v2 (LUMA_GATE_MODE=v2)", () => {
     gate.enter(channel(), "d", "D", 1000);
     gate.enter(channel(), "e", "E", 1000);
     expect(gate.adjust(healthy)).toBe(8);
-    expect(gate.adjust({ ...healthy, apiPressure: { ...healthy.apiPressure, lagMs: 80 } })).toBe(4);
+    expect(gate.adjust({ ...healthy, apiPressure: { ...healthy.apiPressure, lagMs: 120 } })).toBe(4);
     for (const t of ["f", "g", "h"]) gate.enter(channel(), t, t.toUpperCase(), 1000);
     expect(gate.adjust(healthy)).toBe(5);
   });
@@ -154,6 +154,12 @@ describe("P2.5-C — etapa B v2 (LUMA_GATE_MODE=v2)", () => {
     for (let i = 0; i < 30; i++) gate.adjust(healthy);
     expect((gate.enter(channel(), "b", "B", 4000) as GateResult).decision).toBe("accepted");
     expect(gate.enter(channel(), "c", "C", 4000)).toBeInstanceOf(Promise);
+  });
+
+  it("P2.6: com o estado de pressão da API (histerese lá), ele manda; o atraso isolado não corta", () => {
+    const gate = v2(8, 16);
+    expect(gate.adjust({ ...healthy, apiPressure: { inflight: 4, waiting: 0, limit: 16, lagMs: 140, pressured: false } })).toBe(8);
+    expect(gate.adjust({ ...healthy, apiPressure: { inflight: 4, waiting: 0, limit: 16, lagMs: 20, pressured: true } })).toBe(4);
   });
 
   it("modo padrão continua v1", () => {

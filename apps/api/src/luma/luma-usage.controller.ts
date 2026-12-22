@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, GoneException, HttpCode, Optional, Post, Req, UseGuards } from '@nestjs/common'
+import { ExternalContextCreator, ModuleRef, ModulesContainer } from '@nestjs/core'
 import { Throttle } from '@nestjs/throttler'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
@@ -9,10 +10,11 @@ import { User } from '../auth/decorators/user.decorator'
 import { MINUTE_MS } from '../common/throttling/throttling'
 import { LumaUsageStore, lumaSessionDigest, type LumaConversationRef } from './luma-usage.store'
 import { LumaInternalCallGuard } from './luma-internal-call.guard'
-import { lumaApiBudget } from './luma-api-budget'
+import { lumaApiAdmission } from './luma-api-admission'
+import { LUMA_BATCH_MAX_ITEMS, LumaBatchExecutor } from './luma-batch'
 import { CommercialEntitlementsService } from '../common/commercial/commercial-entitlements.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { LumaContextClearDto, LumaNativeBeginDto, LumaNativeFinishDto, LumaNativeReadsDto, LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
+import { LumaContextClearDto, LumaNativeBatchDto, LumaNativeBeginDto, LumaNativeFinishDto, LumaNativeReadsDto, LumaReserveTokensDto, LumaSettleTokensDto } from './luma-usage.dto'
 
 type SessionUser = { userId?: string; sub?: string; id?: string; role?: string } | null
 
@@ -55,7 +57,35 @@ export class LumaUsageController {
     private readonly store: LumaUsageStore,
     @Optional() private readonly entitlements?: CommercialEntitlementsService,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly contexts?: ExternalContextCreator,
+    @Optional() private readonly modulesContainer?: ModulesContainer,
   ) {}
+
+  private batchExecutor?: LumaBatchExecutor
+
+  /**
+   * P2.6-R1 — leituras da Luma em lote. Cada item passa pelo pipeline completo da própria rota
+   * (sessão revalidada, papel, organização, módulo comercial); só rotas GET da lista fechada.
+   * O lote reduz idas e voltas; a concorrência dos itens é a mesma das chamadas que substitui.
+   */
+  @Post('native/batch')
+  @HttpCode(200)
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  @Throttle({ default: { limit: 120, ttl: MINUTE_MS } })
+  nativeBatch(@Org() orgId: string | null, @User() user: SessionUser, @Body() body: LumaNativeBatchDto, @Req() req?: RequestWithHeaders) {
+    if (!orgId || !sessionUserId(user)) throw new ForbiddenException('Sessão sem organização')
+    const paths = Array.isArray(body?.paths) ? body.paths : []
+    if (!paths.length || paths.length > LUMA_BATCH_MAX_ITEMS) throw new BadRequestException('Lote inválido')
+    if (!this.moduleRef || !this.contexts || !this.modulesContainer) throw new GoneException('Lote da Luma indisponível')
+    this.batchExecutor ??= new LumaBatchExecutor(this.moduleRef, this.contexts, this.modulesContainer)
+    return this.runBatch(paths, req as unknown as Record<string, unknown>)
+  }
+
+  private async runBatch(paths: string[], req: Record<string, unknown>) {
+    // Em paralelo, como as chamadas HTTP separadas que o lote substitui (mesma concorrência).
+    return { results: await Promise.all(paths.map(path => this.batchExecutor!.run(req, path))) }
+  }
 
   /** Conta uma pergunta do usuário no dia (UTC). */
   @Post('question')
@@ -118,21 +148,30 @@ export class LumaUsageController {
   nativeBegin(@Org() orgId: string | null, @User() user: SessionUser, @Body() body?: LumaNativeBeginDto, @Req() req?: RequestWithHeaders) {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
-    // P2.5-B: com o orçamento ligado e pressão na API, recusa antes de contar a pergunta (sem consumo).
-    const budget = lumaApiBudget()
-    if (budget?.shouldShedAdmission()) return { granted: false, reason: 'api_pressure', pressure: budget.pressure() }
-    return this.beginGranted(orgId, userId, body, req, budget)
+    // P2.6: admissão firme. Sem vaga, recusa antes de contar a pergunta (sem consumo de cota).
+    const admission = lumaApiAdmission()
+    if (admission && !admission.tryReserve()) return { granted: false, reason: 'api_pressure', pressure: admission.pressure() }
+    return this.beginGranted(orgId, userId, body, req, admission)
   }
 
-  private async beginGranted(orgId: string, userId: string, body: LumaNativeBeginDto | undefined, req: RequestWithHeaders | undefined, budget: ReturnType<typeof lumaApiBudget>) {
-    // L1-D1: com conversa, devolve também o contexto guardado (ou null).
-    const reply = body?.ingress === 'queued'
-      ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId), true)
-      : body?.conversationId !== undefined
-        ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
-        : await this.store.nativeBegin(orgId, userId)
-    // P2.5-B: sinal de pressão para a etapa B do BFF (só com o orçamento ligado).
-    return budget ? { ...reply, pressure: budget.pressure() } : reply
+  private async beginGranted(orgId: string, userId: string, body: LumaNativeBeginDto | undefined, req: RequestWithHeaders | undefined, admission: ReturnType<typeof lumaApiAdmission>) {
+    let reply: Awaited<ReturnType<LumaUsageStore['nativeBegin']>>
+    try {
+      // L1-D1: com conversa, devolve também o contexto guardado (ou null).
+      reply = body?.ingress === 'queued'
+        ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId), true)
+        : body?.conversationId !== undefined
+          ? await this.store.nativeBegin(orgId, userId, new Date(), conversationOf(req, body.conversationId))
+          : await this.store.nativeBegin(orgId, userId)
+    } catch (error) {
+      admission?.cancel()
+      throw error
+    }
+    if (!admission) return reply
+    if (reply.granted) admission.confirm(`${userId}:${reply.questionId}`)
+    else admission.cancel()
+    // Sinal de pressão para a etapa B do BFF (só com a admissão ligada).
+    return { ...reply, pressure: admission.pressure() }
   }
 
   /** L1-C — reserva leituras na API para a pergunta, antes de ler (teto por pergunta e por empresa no dia). */
@@ -183,6 +222,8 @@ export class LumaUsageController {
     const userId = sessionUserId(user)
     if (!orgId || !userId) throw new ForbiddenException('Sessão sem organização')
     if (typeof body?.questionId !== 'string') throw new BadRequestException('Pergunta inválida')
+    // P2.6: a vaga volta sempre, antes do livro (finish nunca passa por limite). Chave presa ao usuário.
+    lumaApiAdmission()?.release(`${userId}:${body.questionId}`)
     if (typeof body.context === 'string') {
       return this.store.nativeFinish(orgId, userId, body.questionId, new Date(), { conversation: conversationOf(req, body.conversationId), context: body.context })
     }

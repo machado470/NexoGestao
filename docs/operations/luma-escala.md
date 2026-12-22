@@ -381,3 +381,10 @@ validar o executor (`load_profile=reduced`).
 `LUMA_GATE_MODE=v2` (BFF), todas desligadas. O executor aceita `variant=a|ab|abc`.
 Rollback: remover as variáveis. Ver PLANO_MESTRE §16.26 e
 `docs/audits/2026/2026-12-21-luma-p25.json`.
+
+**P2.6 (21/12/2026): NO-GO.** Opções `LUMA_BATCH_READS` (BFF), `LUMA_API_ADMISSION_ENABLED`
+(API, com `LUMA_API_REPLICAS`, `LUMA_LEASE_MS`, `LUMA_API_ESSENTIAL_P95_MS`) e
+`LUMA_GATE_MODE=v2` (BFF), todas desligadas; o B1 da P2.5 (`LUMA_API_BUDGET_ENABLED`) foi
+removido. Executor: `variant=r1|adm|full`, `load_profile=capacity`. Capacidade comprovada da
+configuração atual: 300 usuários simultâneos sem recusas, 400 abaixo de 10% (pior caso).
+Ver PLANO_MESTRE §16.27 e `docs/audits/2026/2026-12-21-luma-p26.json`.
