@@ -151,7 +151,7 @@ jobs:
         env:
           OUT: ${{ runner.temp }}/ui-audit
         run: |
-          [ -d "$OUT/capturas" ] || exit 0
+          [ -n "$(ls -A "$OUT/capturas" 2>/dev/null)" ] || exit 0
           cd "$OUT/capturas"
           git init -q && git checkout -q -b audit/f1-capturas
           git -c user.name=github-actions -c user.email=actions@github.com add -A
