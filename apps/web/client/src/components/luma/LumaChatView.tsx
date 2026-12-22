@@ -1,6 +1,6 @@
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowUp, ArrowUpRight, CalendarDays, ClipboardList, Eraser, LoaderCircle, Package, RotateCcw, Wallet } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarDays, ClipboardList, Eraser, LoaderCircle, Package, RotateCcw, Wallet, PanelRightOpen, X } from "lucide-react";
 import {
   LUMA_QUESTION_MAX_LENGTH,
   LUMA_STATUS_LABEL,
@@ -89,6 +89,9 @@ export function sourceTitle(tool: LumaSource["tool"]): string {
  */
 export function LumaChatView({ messages, pending, draft, suggestions, onDraftChange, onAsk, onRetry, onClear, canOpenRoute, workspace }: LumaChatViewProps) {
   const listRef = useRef<HTMLOListElement>(null);
+  const [contextOpen, setContextOpen] = useState(false);
+  // Mostrar somente fatos que vieram da resposta atual e passaram pelo controle de acesso do motor.
+  const latestSources = [...messages].reverse().find((message) => message.from === "luma")?.sources ?? [];
   const question = normalizeQuestion(draft);
   const remaining = LUMA_QUESTION_MAX_LENGTH - draft.length;
 
@@ -105,6 +108,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
   const content = (
     <div className={workspace ? "luma-chat-full flex min-h-0 min-w-0 flex-1 flex-col" : "mt-2 min-w-0"} data-luma-chat="">
       {messages.length ? (
+        <div className={workspace ? "flex min-h-0 min-w-0 flex-1 gap-4" : undefined}>
         <ol
           ref={listRef}
           aria-label="Conversa com a Luma"
@@ -131,6 +135,11 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
                   </p>
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--text-primary)]">{message.text}</p>
                   <Sources sources={message.sources} canOpenRoute={canOpenRoute} />
+                  {workspace && message === messages[messages.length - 1] && message.sources.length ? (
+                    <button type="button" onClick={() => setContextOpen(true)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--text-secondary)] lg:hidden" aria-label="Abrir contexto da conversa">
+                      <PanelRightOpen aria-hidden="true" className="size-4" /> Contexto da conversa
+                    </button>
+                  ) : null}
                   {message.status === "error" && message.question ? (
                     <button
                       type="button"
@@ -155,6 +164,17 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
             </li>
           ) : null}
         </ol>
+        {workspace && latestSources.length ? (
+          <>
+            {contextOpen ? <button type="button" className="fixed inset-0 z-40 bg-black/70 lg:hidden" onClick={() => setContextOpen(false)} aria-label="Fechar contexto da conversa" /> : null}
+            <aside aria-label="Contexto da conversa" className={`${contextOpen ? "flex" : "hidden"} fixed inset-y-0 right-0 z-50 w-[min(90vw,22rem)] flex-col overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--surface-base)] p-4 shadow-2xl lg:static lg:z-auto lg:flex lg:w-72 lg:shrink-0 lg:rounded-xl lg:border lg:bg-[var(--surface-elevated)] lg:shadow-none`}>
+              <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-base font-semibold">Contexto da conversa</h2><button type="button" onClick={() => setContextOpen(false)} aria-label="Fechar contexto da conversa" className="grid size-11 place-items-center lg:hidden"><X aria-hidden="true" className="size-5" /></button></div>
+              <p className="mb-3 text-xs text-[var(--text-muted)]">Dados citados na resposta mais recente.</p>
+              <Sources sources={latestSources} canOpenRoute={canOpenRoute} />
+            </aside>
+          </>
+        ) : null}
+        </div>
       ) : workspace ? (
         <div className="luma-empty-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="luma-empty-content flex min-h-full min-w-0 flex-col justify-center gap-4">
