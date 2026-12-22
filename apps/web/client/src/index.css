@@ -4425,10 +4425,12 @@ html {
     border-color: transparent;
     box-shadow: none;
   }
-  /* F2 · Lote 2: em telas largas as mensagens seguem uma faixa de leitura de 60rem dentro da
+  /* F2 · Lote 2: em telas largas as mensagens e o compositor seguem uma faixa de leitura de 52rem dentro da
      coluna, para a pergunta (à direita) não ficar longe da resposta (à esquerda). */
   @media (min-width: 1280px) {
-    .luma-thread > li { max-width: 60rem; margin-inline: auto; }
+    .luma-thread > li { max-width: 52rem; margin-inline: auto; }
+    .luma-workspace[data-luma-state="conversation"] .luma-composer,
+    .luma-workspace[data-luma-state="conversation"] .luma-privacy-note { width: 100%; max-width: 52rem; margin-inline: auto; }
   }
   .luma-workspace[data-luma-state="welcome"] .luma-composer,
   .luma-workspace[data-luma-state="welcome"] .luma-privacy-note {
