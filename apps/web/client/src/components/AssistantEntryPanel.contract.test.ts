@@ -42,7 +42,7 @@ describe("Assistant entry presentation boundary", () => {
   });
   it("points to the existing assisted workspace without replacing execution controls", () => {
     expect(panel).toContain('<Link href="/whatsapp">');
-    expect(whatsapp).toContain("Conversas com clientes e ações de cada atendimento..");
+    expect(whatsapp).toContain("Conversas com clientes e ações de cada atendimento.");
     for (const marker of ["requestExecutionMutation", "approveExecutionMutation", "executeExecutionMutation", "cancelExecutionMutation", "pendingApprovalsQuery", "executionHistoryQuery", "channelAvailability.canSend"]) expect(whatsapp).toContain(marker);
   });
 });
