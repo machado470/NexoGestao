@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Activity, Bell, CalendarClock, Check, ChevronRight, CircleDollarSign, History, MessageCircle, MessageSquareWarning, RefreshCw, ShieldAlert, Wrench } from "lucide-react";
+import { Activity, Bell, CalendarClock, Check, CircleCheck, ChevronRight, CircleDollarSign, History, MessageCircle, MessageSquareWarning, RefreshCw, ShieldAlert, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { AppPageShell } from "@/components/app-system";
 import { Button } from "@/components/ui/button";
-import { SegmentedTabs, StateBlock, useSegmentedTabsIds } from "@/components/nexo-ui";
+import { ModuleBanner, SegmentedTabs, StateBlock, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { buildActivityGroups, groupByDay, type ActivityGroup, type ActivitySource } from "@/lib/activity-feed";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { formatOrganizationDate } from "@/lib/organization-locale";
@@ -107,19 +107,29 @@ export default function ActivityPage() {
     { key: "risk", label: "Risco" },
   ];
   const days = groupByDay(feed?.items ?? [], item => formatOrganizationDate(item.occurredAt, timezone, "Data indisponível", { dateStyle: "long" }));
+  // Estado vazio único: só quando as duas leituras deram certo, sem filtro e sem nada a mostrar.
+  const allQuiet = !alertsQuery.isLoading && !alertsQuery.isError && groups.length === 0
+    && !feedQuery.isLoading && !feedQuery.isError && category === "all" && page === 1 && (feed?.items.length ?? 0) === 0;
   const read = (id: string) => { setFailedRead(null); markAsRead.mutate({ id }); };
   const refresh = () => { void Promise.allSettled([alertsQuery.refetch(), feedQuery.refetch()]); };
 
   return (
     <AppPageShell className="operational-mobile-page mobile-module-page min-w-0 gap-5" data-activity="premium">
-      <header className="flex min-w-0 items-center gap-3 px-1 pt-1">
-        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Activity className="size-5 stroke-[1.7]" /></span>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Atividade</h1>
-          <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">O que exige ação e o que aconteceu.</p>
-        </div>
-        <Button variant="outline" size="icon-lg" aria-label="Atualizar atividade" disabled={alertsQuery.isFetching || feedQuery.isFetching} onClick={refresh}><RefreshCw aria-hidden="true" className={cn("size-4", (alertsQuery.isFetching || feedQuery.isFetching) && "animate-spin motion-reduce:animate-none")} /></Button>
-      </header>
+      {/* F2 · Lote 3: o mesmo cabeçalho dos outros módulos (ModuleBanner). */}
+      <ModuleBanner title="Atividade" description="O que exige ação e o que aconteceu." icon={<Activity className="size-5 stroke-[1.7]" />} action={<Button variant="outline" size="icon-lg" aria-label="Atualizar atividade" disabled={alertsQuery.isFetching || feedQuery.isFetching} onClick={refresh}><RefreshCw aria-hidden="true" className={cn("size-4", (alertsQuery.isFetching || feedQuery.isFetching) && "animate-spin motion-reduce:animate-none")} /></Button>} />
+
+      {allQuiet ? (
+        // Tudo vazio e sem erro: um único estado útil no lugar de duas colunas em branco.
+        <section aria-label="Atividade em dia" className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-5 text-center sm:p-8" data-activity-empty="all">
+          <CircleCheck aria-hidden="true" className="mx-auto size-8 text-[var(--success,var(--accent-primary))]" />
+          <h2 className="mt-2 text-base font-semibold">Tudo em dia por aqui</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">Nada exige ação agora e ainda não há acontecimentos registrados. Cobranças vencidas, O.S. atrasadas, conversas e confirmações de agenda aparecem aqui assim que acontecerem.</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => navigate("/executive-dashboard")}>Voltar ao Dashboard</Button>
+            {canVisitMobileRoute(role, "/timeline") ? <Button variant="ghost" className="min-h-11" onClick={() => navigate("/timeline")}>Ver histórico completo</Button> : null}
+          </div>
+        </section>
+      ) : (
 
       <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section aria-labelledby="activity-pending" className="min-w-0">
@@ -134,6 +144,7 @@ export default function ActivityPage() {
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-1">
             <h2 id="activity-feed" className="text-base font-semibold">Acontecimentos</h2>
             {feed && feed.unreadCount > 0 ? <span className="text-xs text-[var(--text-secondary)]">{feed.unreadCount} {feed.unreadCount === 1 ? "não lido" : "não lidos"}</span> : null}
+            {feed && feed.unreadCount > 0 ? <p id="activity-read-hint" className="w-full pt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">Marcar como lido não resolve a pendência de origem.</p> : null}
           </div>
           <SegmentedTabs className="mt-2" tabs={tabs} value={category} onChange={next => { setCategory(next); setPage(1); }} label="Categoria dos acontecimentos" ids={ids} />
           <div role="tabpanel" id={ids.panelId(category)} aria-labelledby={ids.tabId(category)} className="mt-3 min-w-0">
@@ -160,7 +171,7 @@ export default function ActivityPage() {
                             {route || !item.read ? (
                               <div className="flex flex-wrap items-center gap-x-4">
                                 {route ? <button type="button" onClick={() => { if (!item.read) read(item.id); navigate(route); }} className="min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Abrir registro</button> : null}
-                                {item.read ? null : <button type="button" disabled={pending} aria-label={`Marcar como lido: ${item.title}`} onClick={() => read(item.id)} className="inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><Check aria-hidden="true" className="size-4" />{pending ? "Marcando…" : "Marcar como lido"}</button>}
+                                {item.read ? null : <button type="button" disabled={pending} aria-label={`Marcar como lido: ${item.title}`} aria-describedby="activity-read-hint" onClick={() => read(item.id)} className="inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><Check aria-hidden="true" className="size-4" />{pending ? "Marcando…" : "Marcar como lido"}</button>}
                               </div>
                             ) : null}
                             {failedRead === item.id && !item.read ? <p role="alert" className="text-xs text-[var(--danger)]">Não foi possível marcar como lido. Tente novamente.</p> : null}
@@ -179,10 +190,10 @@ export default function ActivityPage() {
               </nav>
             ) : null}
           </div>
-          <p className="mt-3 px-1 text-xs leading-relaxed text-[var(--text-muted)]">Marcar como lido não resolve a pendência de origem.</p>
           {canVisitMobileRoute(role, "/timeline") ? <Link href="/timeline" className="inline-flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><History aria-hidden="true" className="size-4" />Histórico completo da operação</Link> : null}
         </section>
       </div>
+      )}
     </AppPageShell>
   );
 }

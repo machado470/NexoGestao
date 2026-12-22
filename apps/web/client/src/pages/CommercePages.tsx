@@ -2417,10 +2417,20 @@ export function SalesOrdersPage() {
       </AppFiltersBar>
       <ReadState query={orders}>
         {orders.data?.items.length === 0 ? (
-          <AppEmptyState
-            title="Nenhum pedido de venda"
-            description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
-          />
+          // F2 · Lote 3: com filtro de situação é "sem resultado"; sem filtro é primeira utilização, com a ação de registrar.
+          status ? (
+            <AppEmptyState
+              title="Nenhum pedido nesta situação"
+              description="Nenhum pedido de venda corresponde ao filtro escolhido."
+              action={<Button type="button" variant="outline" className="min-h-11" onClick={() => { setStatus(""); setPage(1); }}>Limpar filtro</Button>}
+            />
+          ) : (
+            <AppEmptyState
+              title="Nenhum pedido de venda"
+              description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
+              action={<Button type="button" className="min-h-11" data-empty-cta="sales-order" onClick={() => form.start()}><Plus className="mr-2 h-4 w-4" />Registrar pedido</Button>}
+            />
+          )
         ) : (
           <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
             {orders.data?.items.map(order => (

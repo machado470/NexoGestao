@@ -532,10 +532,20 @@ export default function FinancesPage() {
         ) : portfolioView === "agenda" ? (
           <ReceivablesAgenda charges={visibleCharges} timezone={timezone} onOpen={id => navigate(`/finances?chargeId=${encodeURIComponent(id)}`)} />
         ) : visibleCharges.length === 0 ? (
-          <AppEmptyState
-            title="Nenhuma cobrança encontrada"
-            description="Nenhuma cobrança corresponde aos filtros."
-          />
+          // F2 · Lote 3: carteira vazia de verdade (primeira utilização) ≠ filtro sem resultado.
+          charges.length === 0 && !search.trim() && status === "all" && !customerId ? (
+            <AppEmptyState
+              title="Nenhuma cobrança ainda"
+              description="As cobranças nascem das ordens de serviço concluídas ou podem ser lançadas aqui. Quando houver, elas aparecem nesta carteira com vencimento e situação."
+              action={newChargeAction("min-h-11")}
+            />
+          ) : (
+            <AppEmptyState
+              title="Nenhuma cobrança encontrada"
+              description="Nenhuma cobrança corresponde aos filtros."
+              action={<Button variant="outline" className="min-h-11" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button>}
+            />
+          )
         ) : (
           <>
           <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>

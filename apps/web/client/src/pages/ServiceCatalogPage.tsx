@@ -434,10 +434,19 @@ export default function ServiceCatalogPage() {
             {list.data?.total ?? 0} serviço(s) no resultado
           </p>
           {!list.data?.items.length ? (
-            <AppEmptyState
-              title="Nenhum serviço encontrado"
-              description="Cadastre um serviço ou ajuste os filtros para consultar arquivados."
-            />
+            // F2 · Lote 3: sem busca ativa é primeira utilização (ação de cadastro para quem gerencia o catálogo).
+            search.trim() || state !== "active" ? (
+              <AppEmptyState
+                title="Nenhum serviço encontrado"
+                description="Nenhum serviço corresponde à busca ou ao filtro. Ajuste os filtros para consultar arquivados."
+              />
+            ) : (
+              <AppEmptyState
+                title="Nenhum serviço cadastrado"
+                description={manage ? "Cadastre os serviços que você oferece. Eles aparecem nos orçamentos e nas ordens de serviço." : "Ainda não há serviços no catálogo. O cadastro fica com quem gerencia o catálogo."}
+                action={manage ? <Button className="min-h-11" data-empty-cta="service" disabled={!currency} onClick={() => begin(null)}><Plus className="size-4" />Cadastrar serviço</Button> : undefined}
+              />
+            )
           ) : (
             premiumSkin ? (
             <ul aria-label="Vitrine de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">

@@ -18,7 +18,7 @@ const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  * organization's timezone, with the previous equivalent window. Payments only — sales
  * and invoicing are not mixed in. Finance roles only (the caller decides `enabled`).
  */
-export function PerformanceCard({ enabled }: { enabled: boolean }) {
+export function PerformanceCard({ enabled, onOpenFinance }: { enabled: boolean; onOpenFinance?: () => void }) {
   const [days, setDays] = useState<Days>("30");
   const performance = trpc.dashboard.performance.useQuery({ days }, { enabled, retry: false });
   const data = performance.data;
@@ -35,6 +35,14 @@ export function PerformanceCard({ enabled }: { enabled: boolean }) {
         <StateBlock kind="loading" title="Carregando desempenho" className="mt-3" />
       ) : performance.isError || !data || !currency || !compact ? (
         <StateBlock kind="error" className="mt-3" title="Desempenho indisponível" description="Não foi possível consultar os pagamentos do período." action={{ label: "Tentar novamente", onClick: () => void performance.refetch() }} />
+      ) : data.current.payments === 0 && data.current.totalCents === 0 && data.previous.totalCents === 0 ? (
+        // F2 · Lote 3: sem pagamentos nas duas janelas, um estado curto no lugar do gráfico vazio.
+        // Zero real (consulta ok, nenhum pagamento) — falha de leitura continua no estado de erro acima.
+        <div className="mt-3 flex min-w-0 flex-col gap-1 rounded-xl border border-dashed border-[var(--border-subtle)] p-3" data-performance="empty">
+          <p className="text-sm font-medium">Nenhum pagamento registrado nos últimos {days} dias</p>
+          <p className="text-xs leading-relaxed text-[var(--text-muted)]">Quando um pagamento for registrado em uma cobrança, a evolução diária aparece aqui, comparada ao período anterior.</p>
+          {onOpenFinance ? <button type="button" onClick={onOpenFinance} className="mt-1 self-start min-h-11 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Ver cobranças</button> : null}
+        </div>
       ) : (
         <div className="mt-4 flex min-w-0 flex-col">
           <p className="text-xs text-[var(--text-secondary)]">Pagamentos registrados</p>

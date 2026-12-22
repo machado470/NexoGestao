@@ -1694,10 +1694,17 @@ export default function ServiceOrdersPage() {
                 onAction={() => void refreshEverything()}
               />
             ) : filteredOrders.length === 0 ? (
+              // F2 · Lote 3: primeira utilização ≠ filtro sem resultado; a ação só aparece para quem pode criar.
               <AppPageEmptyState
                 title={enrichedOrders.length === 0 && !hasListFilters ? "Nenhuma ordem de serviço" : "Nenhum resultado para os filtros"}
-                description={enrichedOrders.length === 0 && !hasListFilters ? "Crie a primeira O.S. para iniciar o atendimento." : "Limpe os filtros para ver as ordens."}
-                action={hasListFilters ? <Button variant="outline" onClick={clearListFilters}>Limpar filtros</Button> : undefined}
+                description={enrichedOrders.length === 0 && !hasListFilters
+                  ? canCreateOrder ? "Crie a primeira O.S. para iniciar o atendimento." : "Ainda não há ordens de serviço. Seu perfil consulta as O.S., mas a criação fica com quem tem permissão de abrir atendimentos."
+                  : "Limpe os filtros para ver as ordens."}
+                action={hasListFilters
+                  ? <Button variant="outline" onClick={clearListFilters}>Limpar filtros</Button>
+                  : canCreateOrder && enrichedOrders.length === 0
+                    ? <Button className="min-h-11" data-empty-cta="order" disabled={customersQuery.isError} onClick={event => { createTriggerRef.current = event.currentTarget; setOpenCreate(true); }}><Plus className="size-4" />Nova O.S.</Button>
+                    : undefined}
               />
             ) : (
               <div className="space-y-3">

@@ -143,7 +143,9 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('data-dashboard="original"');
     expect(source).toContain("canVisitMobileRoute(role, \"/pos\")");
     expect(source).toContain("canVisitMobileRoute(role, \"/inventory\")");
-    expect(center).toContain("em um só lugar");
+    // F2 · Lote 3: o banner institucional deu lugar à faixa "Hoje".
+    expect(center).not.toContain("em um só lugar");
+    expect(center).toContain("<TodayStrip");
     expect(center).toContain("nexo-dashboard-greeting");
     expect(center).toContain("<IndicatorWindow");
     expect(center).toContain("<QuickActionWindows");
