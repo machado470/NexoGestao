@@ -127,6 +127,16 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
   const [q, setQ] = useState(routeTerm);
   const [search, setSearch] = useState(routeTerm);
   const [added, setAdded] = useState("");
+  // O resumo fixo do celular some quando o botão de finalizar já está na tela.
+  const finishRef = useRef<HTMLDivElement>(null);
+  const [finishVisible, setFinishVisible] = useState(false);
+  useEffect(() => {
+    const node = finishRef.current;
+    if (!premiumSkin || !node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setFinishVisible(entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [premiumSkin]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState("0,00");
   const [drafts, setPayments] = useState<PaymentDraft[]>([{ method: "CASH", amount: "", tendered: "" }]);
@@ -177,7 +187,7 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
         return;
       }
       setSearch(text);
-      if (premiumSkin) setAdded(found.length ? "Escolha o produto na lista." : "");
+      if (premiumSkin) setAdded(found.length === 1 ? `${found[0].name} está sem saldo para esta venda.` : found.length ? "Escolha o produto na lista." : "");
     } catch (err) {
       setError(errorText(err, "Não foi possível buscar produtos."));
     }
@@ -309,6 +319,7 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
       target?.focus({ preventScroll: true });
     };
     return (
+      <>
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(20rem,1fr)]">
         {guard.confirmation}
         <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
@@ -384,9 +395,12 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
           <Button className="nexo-brand-action min-h-12 w-full rounded-xl text-base" disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
             <CircleCheck aria-hidden="true" className="size-5" />{sell.isPending ? "Finalizando…" : "Finalizar venda"}
           </Button>
+          <div ref={finishRef} aria-hidden="true" />
           <p className={muted}>O valor é recebido por você na maquininha, no Pix ou em dinheiro: aqui fica o registro. O estoque baixa na hora e não há emissão de nota fiscal.</p>
         </section>
-        {cart.length ? (
+      </div>
+        {/* Fora da grade: o resumo acompanha a rolagem da área de venda inteira. */}
+        {cart.length && !finishVisible ? (
           <div data-pos-summary className="pos-mobile-summary lg:hidden">
             <span className="min-w-0">
               <span className="block text-xs text-[var(--text-secondary)] tabular-nums">{units} {units === 1 ? "item" : "itens"}</span>
@@ -395,7 +409,7 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
             <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" onClick={goToPayment}>Ir para pagamento</Button>
           </div>
         ) : null}
-      </div>
+      </>
     );
   }
   return (
