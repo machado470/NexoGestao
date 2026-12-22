@@ -26,6 +26,8 @@ case "${VARIANT:-none}" in
   adm) REF_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true"; CAND_API_ENV="LUMA_API_ADMISSION_ENABLED=true"; CAND_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true LUMA_GATE_MODE=v2" ;;
   full) CAND_API_ENV="LUMA_API_ADMISSION_ENABLED=true"; CAND_WEB_ENV="$P26_A1 LUMA_BATCH_READS=true LUMA_GATE_MODE=v2" ;;
   a) CAND_API_ENV=""; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
+  # ab/abc: históricas (P2.5). O B1 (LUMA_API_BUDGET_ENABLED) foi removido na P2.6: em commits atuais a
+  # variável é ignorada; servem só para reproduzir a P2.5 em commits anteriores a ela.
   ab) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true" ;;
   abc) CAND_API_ENV="LUMA_API_BUDGET_ENABLED=true"; CAND_WEB_ENV="LUMA_COMPOSITE_READS=true LUMA_GATE_MODE=v2" ;;
   *) echo "VARIANT inválida: $VARIANT" >&2; exit 2 ;;

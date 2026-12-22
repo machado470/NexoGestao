@@ -2724,3 +2724,68 @@ incluindo a espera de três segundos entre tentativas.
   - a admissão firme se desliga sozinha, com aviso, quando `LUMA_API_REPLICAS > 1`, porque sem roteamento do `finish` para a réplica dona a vaga só voltaria pela expiração; o teto global no Redis continua valendo entre réplicas;
   - `capacity.mjs` invalida o patamar com resposta não-200 (Luma ou painel) ou resultado fora do esperado, e conta a recusa por limite existente (`busy_organization`) como recusa.
   - A capacidade recalculada das 4 execuções com essas validações é idêntica à reportada.
+
+### 16.28. Encerramento do ciclo de escalabilidade da Luma P2 (21/12/2026)
+
+**Estado:** ciclo P2 **concluído em desenvolvimento**, com **NO-GO para ativar as otimizações experimentais**. Nenhuma delas cumpriu os critérios oficiais para 500 ou 1.000 usuários. A capacidade de 1.000 usuários não está comprovada. A P2.7 não foi iniciada.
+
+**Resultados por etapa**
+
+| Etapa | O que foi feito | Resultado medido | Decisão |
+|---|---|---|---|
+| P2.4 (#1429) | Admissão em duas etapas (A antes do `/me`, B justa por empresa antes do `begin`) | 1.000 usuários: 16,8/18,5% → 24,0/26,2%; painel +90%; etapa B recusou cedo demais (765 de 803 recusas) | NO-GO, fila desligada |
+| P2.4.1 (#1430, #1431) | Perfil P2.4 no runner e executor confiável (grupos de processos, prazos, diagnóstico, limpeza só das próprias árvores) | Execuções reprodutíveis com `falhas=0`; interrupção da A1 no WSL não reproduzida | Concluído |
+| P2.5 (#1432) | A1 reserva composta; B1 orçamento suave; B2 sinal de pressão; C1/C2 etapa B v2 | A1: −2 chamadas por pergunta e CPU da API −12% no sustentado; B1 se revelou teto suave (ultrapassado 76–94% sob sobrecarga); disponibilidade sem ganho | NO-GO; A1 aprovada só para a homologação |
+| P2.6 (#1433) | R1 lote pelo pipeline das rotas; admissão firme com histerese (B1 removido); perfil de capacidade | R1 sem ganho nesta carga; admissão protege o painel com recusas iguais ou maiores; capacidade medida | NO-GO |
+
+**Capacidade comprovada no ambiente de ensaio** (runner GitHub, pior caso entre 4 execuções de capacidade, critérios oficiais por patamar, configuração atual):
+- **300 usuários simultâneos sem recusas**, com o loop da API ≤ 100 ms;
+- **400 usuários simultâneos abaixo de 10%** de indisponibilidade;
+- **cerca de 690 perguntas por minuto** atendidas no patamar de 300 usuários, com 5 a 15 perguntas simultâneas;
+- usuários cadastrados (1.000 por organização de teste, 10 organizações) não equivalem a usuários simultâneos.
+
+**Limitações dos testes e diferenças para a infraestrutura real**
+- O runner tem 4 núcleos compartilhados: aplicação (API, dois BFFs, PostgreSQL, Redis) em 2 e gerador em 2. A variância entre runners é alta: com o mesmo código, a referência fez de 11% a 27% com 1.000 usuários, por isso só se declara o pior caso.
+- Tudo roda em loopback, sem latência de rede, TLS, proxy da Railway nem limites de CPU e memória dos serviços reais. Os números não se transferem diretamente para a homologação ou a produção.
+- A carga é sintética (semente 1427, espera de 20 s entre perguntas, chegada inicial em 0–5 s) e dez organizações de teste.
+- Não houve ensaio no host da P2.3 nem em infraestrutura equivalente à real.
+- A recuperação por reinício, expiração e queda do BFF foi coberta por testes unitários e pela conciliação de vagas ao fim de cada rodada, não por falha provocada sob carga.
+- A A1 na homologação ainda não teve uso real observado.
+
+**Recursos experimentais que devem permanecer desligados**
+
+| Variável | Onde | Efeito | Estado exigido |
+|---|---|---|---|
+| `LUMA_INGRESS_ENABLED` | BFF e API | Fila em duas etapas (P2.4) | Desligada |
+| `LUMA_GATE_MODE=v2` | BFF | Etapa B v2 | Desligada (padrão v1) |
+| `LUMA_BATCH_READS` | BFF | Lote de leituras (R1) | Desligada |
+| `LUMA_API_ADMISSION_ENABLED` | API | Admissão firme | Desligada (desliga sozinha com `LUMA_API_REPLICAS > 1`) |
+| `LUMA_COMPOSITE_READS` | BFF | Reserva composta (A1) | **Ligada só no web da homologação**; desligada na produção |
+
+O B1 (`LUMA_API_BUDGET_ENABLED`) foi removido e não existe mais. Em 21/12, a produção não tinha nenhuma variável da Luma, nem `LUMA_CHAT_ENABLED`.
+
+**Monitoramento** (homologação; na produção, só após decisão do proprietário)
+- Logs do web: `luma.ask` (status, motivo, latência), `luma.ingress` (só com a fila ligada) e erros `BAD_REQUEST` na reserva. O BFF repete sem `include`; um aumento desses erros indica API desatualizada.
+- Métricas da API: P95 das rotas essenciais (painel, financeiro, agenda, O.S.), atraso do event loop (alerta acima de 100 ms) e respostas 5xx.
+- Luma: proporção de `unavailable`/`resource_protection`, `reads_limit`, disjuntor e vagas globais ao fim do dia.
+- Linha de corte para desfazer a A1: qualquer aumento sustentado de 5xx, `usage_unavailable` ou P95 essencial acima de 1,2× o anterior.
+
+**Ativação** (só por decisão registrada do proprietário, um recurso por vez)
+1. API primeiro, sempre na versão que entende o recurso; depois o BFF.
+2. Homologação antes de produção, com observação de uso real.
+3. Rodar o protocolo oficial e o de capacidade no mesmo host, comparando com a referência.
+4. Nunca ligar a admissão firme com mais de uma réplica da API sem liberação coordenada.
+
+**Rollback:** remover a variável do serviço, o que provoca redeploy. A ordem é BFF antes da API. Não há migração nem dado a desfazer. A1 na homologação: remover `LUMA_COMPOSITE_READS` do web.
+
+**Pendências de segurança operacional e recuperação sob carga**
+- Liberação coordenada de vagas entre réplicas da API (hoje a admissão firme se desliga nesse caso).
+- Ensaio de falha provocada sob carga: matar um BFF e reiniciar a API no meio das perguntas, verificando concessões, `finish` e vagas globais.
+- Observação da A1 com uso real na homologação.
+- Ensaio em infraestrutura equivalente à real (mesmos limites de CPU e memória, rede da Railway) ou no host da P2.3.
+
+**Critérios objetivos para retomar a otimização**
+- Necessidade real: uso medido em homologação ou produção perto de 300 usuários simultâneos na Luma, ou exigência comercial registrada acima disso.
+- Ambiente de ensaio estável: variância da referência entre execuções de no máximo 5 pontos percentuais no patamar de 1.000 usuários, ou host dedicado.
+- Hipótese com ganho esperado mensurável antes de implementar, por exemplo redução do custo de API por pergunta comprovada em perfil, ou mais capacidade de processamento na API.
+- Critérios de aprovação inalterados: 1.000 usuários abaixo de 10% em toda execução, 500 usuários com 0%, primeiro minuto abaixo de 10%, sustentado abaixo de 2%, painel até a referência +20%, loop da API P99 ≤ 100 ms, cotas conciliadas e memória ≤ 1,2× a inicial.
