@@ -16,7 +16,7 @@ export function CatalogSwitch({ current }: { current: "services" | "products" })
     { key: "products", label: "Produtos", detail: "estoque e PDV", href: "/inventory", Icon: Package },
   ] as const;
   return (
-    <nav aria-label="Partes do catálogo" data-catalog-switch className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] p-1 sm:inline-grid sm:w-auto sm:justify-self-start">
+    <nav aria-label="Partes do catálogo" data-catalog-switch className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] p-1 sm:w-fit">
       {items.map(({ key, label, detail, href, Icon }) => (
         <Link key={key} href={href} aria-current={current === key ? "page" : undefined}
           className={cn("flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", current === key ? "bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]")}>
