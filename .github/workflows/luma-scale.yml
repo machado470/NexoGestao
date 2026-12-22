@@ -148,6 +148,15 @@ jobs:
           SCRIPT: ${{ inputs.profile == 'ui-nav' && 'nav.mjs' || inputs.profile == 'ui-luma' && 'luma.mjs' || 'capture.mjs' }}
         run: bash tools/ui-audit/run.sh
       # ui-nav: capturas só como artefato do run (expira em 3 dias), sem branch pública.
+      - name: Capturas no log (pacote codificado, sem branch pública)
+        if: always() && inputs.profile == 'ui-nav'
+        run: |
+          d="${{ runner.temp }}/ui-audit/capturas"
+          [ -d "$d" ] || exit 0
+          echo "==CAPTURAS-INICIO=="
+          tar -C "$d" -czf - . | base64 -w 0
+          echo
+          echo "==CAPTURAS-FIM=="
       - name: Capturas como artefato
         if: always() && inputs.profile == 'ui-nav'
         uses: actions/upload-artifact@v4
