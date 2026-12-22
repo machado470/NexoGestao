@@ -59,6 +59,11 @@ describe("F2 · Lote 5 — PDV", () => {
 });
 
 describe("F2 · Lote 5 — Estoque e catálogo", () => {
+  it("keeps the indicators but puts the products first on phones and tablets", () => {
+    expect(inventory).toContain('data-inventory-metrics="compact"');
+    expect(inventory).toContain('className="hidden min-w-0 grid-cols-4 gap-3 lg:grid"');
+  });
+
   it("separates the first product from an empty filter", () => {
     expect(inventory).toContain('data-inventory-empty="first-use"');
     expect(inventory).toContain('data-empty-cta="inventory"');

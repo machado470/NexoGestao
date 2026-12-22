@@ -100,6 +100,18 @@ await capture("l5-1440-estoque-galeria", { width: 1440, height: 900, route: "/in
 await capture("l5-1440-estoque-reposicao", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByRole("button", { name: "Reposição", exact: true }).click(); await p.waitForTimeout(800); });
 await capture("l5-1440-estoque-detalhe", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByRole("button", { name: /Fone Bluetooth/ }).first().click(); await p.waitForTimeout(800); });
 await capture("l5-390-estoque", { width: 390, height: 844, route: "/inventory" });
+const toCards = async (p) => { await p.locator('[aria-label="Produtos em estoque"]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector('[aria-label="Produtos em estoque"]')?.scrollIntoView({ block: "start" })); await p.waitForTimeout(600); };
+await capture("l5-1440-estoque-cartoes", { width: 1440, height: 900, route: "/inventory" }, toCards);
+await capture("l5-390-estoque-cartoes", { width: 390, height: 844, route: "/inventory" }, toCards);
+await step("estoque:altura-ate-produtos", async () => {
+  const out = {};
+  for (const [w, h] of [[390, 844], [768, 1024], [1440, 900]]) {
+    const s = await open({ width: w, height: h, route: "/inventory" });
+    out[w] = await s.page.evaluate(() => Math.round((document.querySelector('[aria-label="Produtos em estoque"] button, [aria-label="Produtos em estoque"] article')?.getBoundingClientRect().top ?? -1) + scrollY));
+    await s.ctx.close();
+  }
+  return { firstProductTop: out };
+});
 await capture("l5-768-estoque", { width: 768, height: 1024, route: "/inventory" });
 await capture("l5-claro-1440-estoque", { width: 1440, height: 900, theme: "light", route: "/inventory" });
 await capture("l5-1440-estoque-filtro-vazio", { width: 1440, height: 900, route: "/inventory" }, async (p) => { await p.getByLabel(/Buscar por nome, SKU/).fill("zzz-sem-resultado"); await p.waitForTimeout(1500); });
