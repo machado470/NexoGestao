@@ -84,11 +84,13 @@ for (const theme of ["dark", "light"]) {
     if (theme === "dark") {
       const drawer = page.getByRole("button", { name: "Abrir contexto da conversa" });
       if (await drawer.isVisible().catch(() => false)) {
-        await drawer.click(); await page.waitForTimeout(400);
+        await drawer.focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+        const focusIn = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
         await page.screenshot({ path: `${OUT}/luma-${tag}-gaveta.jpg`, type: "jpeg", quality: 75 });
         log.push({ file: `luma-${tag}-gaveta`, ...(await measure(page)) });
         await page.keyboard.press("Escape"); await page.waitForTimeout(300);
-        log.push({ file: `luma-${tag}-gaveta-esc`, drawerClosedByEscape: !(await page.locator('aside[aria-label="Contexto da conversa"]').isVisible().catch(() => false)) || w >= 1280 });
+        const focusBack = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+        log.push({ file: `luma-${tag}-gaveta-esc`, focusIn, focusBack, drawerClosedByEscape: !(await page.locator('aside[aria-label="Contexto da conversa"]').isVisible().catch(() => false)) || w >= 1280 });
       }
       const collapse = page.getByRole("button", { name: "Recolher contexto da conversa" });
       if (await collapse.isVisible().catch(() => false)) {
