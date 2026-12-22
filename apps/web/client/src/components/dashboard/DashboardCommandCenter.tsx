@@ -124,7 +124,7 @@ export function DashboardCommandCenter({
         <p className="mt-1 text-[15px] leading-snug text-[var(--text-secondary)]">Acompanhe a operação da sua empresa em tempo real.</p>
       </header>
 
-      {/* F2 · Lote 3: no lugar do banner "Sua operação em um só lugar", o que importa hoje. */}
+      {/* F2 · Lote 3: no lugar do banner institucional, o que importa hoje. */}
       {today ? <TodayStrip items={today.items} loading={today.loading} navigate={navigate} dateLabel={today.dateLabel} /> : null}
 
       {loading ? <p role="status" className="py-2 text-sm text-[var(--text-muted)]">Carregando sua operação…</p> : null}
