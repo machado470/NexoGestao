@@ -241,6 +241,7 @@ describe("Luma — experiência dedicada Premium", () => {
     const block = css.slice(css.indexOf("  .luma-workspace {"), css.indexOf("  .app-root.dark .luma-workspace"));
     expect(block).not.toContain("max-width: 48rem");
     expect(css).toContain(".luma-composer:focus-within");
+    expect(css).toContain(".app-root .luma-composer .luma-question:focus-visible");
     expect(css).toContain("@media (min-width: 1280px)");
     expect(css).toContain("max-width: 96rem");
     const html = view({ workspace: {} });
