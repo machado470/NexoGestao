@@ -23,7 +23,7 @@ describe("CustomersPage operational client center", () => {
   });
 
   it("shows unavailable decision instead of inferring normality", () => {
-    expect(source).toContain("Decisão operacional indisponível");
+    expect(source).toContain("Não foi possível consultar a próxima ação desta O.S.");
     expect(source).toContain("Estado operacional indisponível");
     expect(source).toContain(
       "O resumo deste cliente não está disponível agora."
@@ -241,7 +241,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain("Leitura operacional parcial");
     expect(source).toContain("Clientes carregados, mas");
     expect(source).toContain("Estado operacional e risco");
-    expect(source).toContain("resumo oficial");
+    expect(source).toContain("resumo do cliente");
     expect(source).toContain("unavailableAuxiliaryData");
     expect(source).toContain("hasIncompleteOperationalData");
     expect(source).toContain('label: "cobranças"');

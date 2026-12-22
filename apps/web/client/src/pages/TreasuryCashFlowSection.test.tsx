@@ -28,7 +28,7 @@ describe("V9 cash flow and navigation",()=>{
   });
   it("keeps empty treasury balance unknown rather than an invented zero",()=>{
     const html=renderToStaticMarkup(<CashFlowRecords data={{...data,accountCount:0,balanceCents:null,projection:{...data.projection!,projectedBalanceCents:null}}}/>);
-    expect(html).toContain("não presume saldo bancário zero");
+    expect(html).toContain("isso não significa saldo zero no banco");
   });
   it("recognizes all three finance workspaces without matching unrelated prefixes",()=>{
     for(const path of ["/finances","/financial-health","/financial-ledger?month=2026-12"])expect(isFinanceAreaRoute(path)).toBe(true);

@@ -32,7 +32,7 @@ describe("appointment assignee UI contract", () => {
     expect(appointments).toContain("Detalhe e evidências");
     expect(appointments).not.toContain("Atenção operacional indisponível");
     expect(appointments).not.toContain("Próxima ação indisponível");
-    expect(appointments).toContain("Evidências oficiais");
+    expect(appointments).toContain("Evidências");
     expect(appointments).toContain("Abrir O.S.");
     expect(appointments).toContain("WhatsApp");
     expect(appointments).not.toContain("Google Calendar");
