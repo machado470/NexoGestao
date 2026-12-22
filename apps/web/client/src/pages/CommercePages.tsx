@@ -839,9 +839,9 @@ export function InventoryPage() {
                     {/* Ações rápidas: a entrada abre direto o formulário; vender leva ao PDV já filtrado. */}
                     {p.kind !== "PARENT" && (p.kind !== "KIT" || (canSell && sellable(p) && (p.availableKits ?? 0) > 0)) ? (
                       <div className="grid min-w-0 grid-cols-2 gap-1.5">
-                        {p.kind !== "KIT" ? <Button variant="outline" size="sm" className="min-h-11 px-2" data-quick-entry aria-label={`Registrar entrada de ${p.name}`} onClick={() => beginMove(p, "IN")}><ArrowDownToLine aria-hidden="true" className="h-4 w-4" />Entrada</Button> : null}
+                        {p.kind !== "KIT" ? <Button variant="outline" size="sm" className="min-h-11 whitespace-nowrap px-2 max-[479px]:[&_svg]:hidden" data-quick-entry aria-label={`Registrar entrada de ${p.name}`} onClick={() => beginMove(p, "IN")}><ArrowDownToLine aria-hidden="true" className="h-4 w-4" />Entrada</Button> : null}
                         {canSell && sellable(p) && (p.kind === "KIT" ? (p.availableKits ?? 0) > 0 : p.onHand - p.reservedQuantity > 0) ? (
-                          <Button asChild variant="outline" size="sm" className={cn("min-h-11 px-2", p.kind === "KIT" && "col-span-2")}><Link href={`/pos?q=${encodeURIComponent(p.sku)}`} aria-label={`Vender ${p.name} no PDV`}><ScanBarcode aria-hidden="true" className="h-4 w-4" />Vender</Link></Button>
+                          <Button asChild variant="outline" size="sm" className={cn("min-h-11 whitespace-nowrap px-2 max-[479px]:[&_svg]:hidden", p.kind === "KIT" && "col-span-2")}><Link href={`/pos?q=${encodeURIComponent(p.sku)}`} aria-label={`Vender ${p.name} no PDV`}><ScanBarcode aria-hidden="true" className="h-4 w-4" />Vender</Link></Button>
                         ) : null}
                       </div>
                     ) : null}
