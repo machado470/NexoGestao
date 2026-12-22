@@ -4403,10 +4403,39 @@ html {
     background: var(--luma-bg);
     color: var(--text-primary);
     width: 100%;
-    max-width: 48rem;
+    max-width: none;
     margin-inline: auto;
     padding: 1rem 1.125rem 0;
     overflow: hidden;
+  }
+  /* F2 — Luma responsiva. < 768 px: celular aprovado, sem mudança. 768–1279 px: coluna única que
+     ocupa a largura útil, contexto em gaveta. ≥ 1280 px: conversa fluida + contexto como coluna irmã
+     recolhível; o conjunto para em 96rem para a leitura não se espalhar em telas largas. */
+  .luma-body { gap: 0; }
+  .luma-context { background: var(--luma-bg); border-color: var(--luma-border); }
+  .luma-composer { transition: border-color .15s ease, box-shadow .15s ease; }
+  .luma-composer:focus-within {
+    border-color: var(--luma-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--luma-brand) 24%, transparent);
+  }
+  .luma-workspace[data-luma-state="welcome"] .luma-composer,
+  .luma-workspace[data-luma-state="welcome"] .luma-privacy-note {
+    width: 100%;
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+  @media (min-width: 768px) {
+    .luma-workspace { padding: 1.25rem 1.5rem 0; }
+  }
+  @media (min-width: 1280px) {
+    .luma-workspace { max-width: 96rem; padding: 1.5rem 2rem 0; }
+    .luma-body { gap: 1.5rem; }
+    .luma-context { background: var(--luma-suggestion); }
+    .luma-workspace:not([data-luma-context="docked"]) .luma-main {
+      width: 100%;
+      max-width: 72rem;
+      margin-inline: auto;
+    }
   }
   .app-root.dark .luma-workspace,
   .app-root[data-theme="dark"] .luma-workspace {

@@ -207,6 +207,48 @@ describe("Luma — experiência dedicada Premium", () => {
     expect(view({ workspace: {}, messages, canOpenRoute: () => false })).not.toContain('href="/finances"');
   });
 
+  it("F2: contexto é coluna irmã da conversa, recolhível no desktop e em gaveta abaixo de 1280 px", () => {
+    const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    const html = view({ workspace: {}, messages });
+    // Painel fora da coluna da conversa (antes ficava dentro dos 768 px).
+    expect(html).toContain('data-luma-context="docked"');
+    const mainStart = html.indexOf("data-luma-main");
+    const composerEnd = html.indexOf("luma-privacy-note");
+    const panel = html.indexOf("data-luma-context-panel");
+    expect(mainStart).toBeGreaterThan(-1);
+    expect(panel).toBeGreaterThan(composerEnd);
+    expect(html).toContain("xl:static");
+    expect(html).not.toContain("lg:static");
+    expect(html).toContain('aria-label="Recolher contexto da conversa"');
+    // Sem duplicar: com o painel aberto, as fontes da última resposta somem do balão no desktop.
+    expect(html).toContain('class="xl:hidden" data-luma-inline-sources=""');
+    expect(html).toContain("Fontes desta resposta no painel ao lado.");
+    // Gaveta continua para celular e tablet.
+    expect(html).toContain('aria-controls="luma-context"');
+    expect(html).toContain("xl:hidden");
+  });
+
+  it("F2: respostas antigas mantêm suas fontes; só a mais recente vai para o painel", () => {
+    const older: LumaChatMessage = { ...answer, id: "l1" };
+    const messages: LumaChatMessage[] = [{ id: "u0", from: "user", text: "Antes" }, older, { id: "u1", from: "user", text: "Quanto recebi?" }, answer];
+    const html = view({ workspace: {}, messages });
+    expect(html.match(/data-luma-inline-sources=""/g)).toHaveLength(2);
+    expect(html.match(/class="xl:hidden" data-luma-inline-sources=""/g)).toHaveLength(1);
+  });
+
+  it("F2: largura fluida, foco do compositor no cartão e celular preservado", () => {
+    const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+    const block = css.slice(css.indexOf("  .luma-workspace {"), css.indexOf("  .app-root.dark .luma-workspace"));
+    expect(block).not.toContain("max-width: 48rem");
+    expect(css).toContain(".luma-composer:focus-within");
+    expect(css).toContain("@media (min-width: 1280px)");
+    expect(css).toContain("max-width: 96rem");
+    const html = view({ workspace: {} });
+    expect(html).toContain("luma-question");
+    expect(html).not.toMatch(/luma-question[^"]*focus-visible:outline-2/);
+    expect(html).toContain('data-luma-context="none"');
+  });
+
   it("preserva o mesmo símbolo orbital fora da área rolável em boas-vindas, consulta e resposta", () => {
     const messages: LumaChatMessage[] = [{ id: "u1", from: "user", text: "Quanto recebi?" }, answer];
     for (const [props, state] of [
