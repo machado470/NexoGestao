@@ -10,7 +10,7 @@ on:
       profile:
         description: "Perfil (p1 ou p24)"
         type: choice
-        options: [p24, p1, ui, ui-luma]
+        options: [p24, p1, ui, ui-luma, ui-nav]
         default: p24
       reference:
         description: "SHA de referência (A)"
@@ -130,7 +130,7 @@ jobs:
 
   # F1 — capturas reais das telas para a auditoria de UI/UX (pilha descartável; só leitura).
   ui-audit:
-    if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'ui' || inputs.profile == 'ui-luma')
+    if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'ui' || inputs.profile == 'ui-luma' || inputs.profile == 'ui-nav')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -145,10 +145,19 @@ jobs:
       - name: Capturas
         env:
           OUT: ${{ runner.temp }}/ui-audit
-          SCRIPT: ${{ inputs.profile == 'ui-luma' && 'luma.mjs' || 'capture.mjs' }}
+          SCRIPT: ${{ inputs.profile == 'ui-nav' && 'nav.mjs' || inputs.profile == 'ui-luma' && 'luma.mjs' || 'capture.mjs' }}
         run: bash tools/ui-audit/run.sh
+      # ui-nav: capturas só como artefato do run (expira em 3 dias), sem branch pública.
+      - name: Capturas como artefato
+        if: always() && inputs.profile == 'ui-nav'
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-${{ github.ref_name == 'audit/f2-nav-antes' && 'antes' || 'depois' }}
+          path: ${{ runner.temp }}/ui-audit/capturas
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Publicar capturas na branch audit/f1-capturas
-        if: always()
+        if: always() && inputs.profile != 'ui-nav'
         env:
           OUT: ${{ runner.temp }}/ui-audit
         run: |
