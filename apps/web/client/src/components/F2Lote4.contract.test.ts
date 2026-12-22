@@ -20,9 +20,11 @@ function files(dir: string): string[] {
 
 function visibleTexts(source: string) {
   const found: string[] = [];
-  for (const match of source.matchAll(/"([^"\n]{3,300})"|>([^<>{}\n]{3,300})</g)) {
-    const text = match[1] ?? match[2];
-    if (text.includes(" ")) found.push(text);
+  // Textos entre aspas, entre tags e em template strings; JSX de várias linhas vira um texto só.
+  for (const match of source.matchAll(/"([^"\n]{3,300})"|>([^<>{}]{3,600})<|`([^`]{3,300})`/g)) {
+    const text = (match[1] ?? match[2] ?? match[3]).replace(/\s+/g, " ").trim();
+    // Fora: trechos de código capturados entre "<" e ">" de genéricos e comparações.
+    if (text.includes(" ") && !/^[\w.$-]+$/.test(text) && !/;|=>|\?\.|\bconst\b|mutateAsync/.test(text)) found.push(text);
   }
   return found;
 }

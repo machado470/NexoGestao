@@ -1013,7 +1013,7 @@ export default function CustomersPage() {
     { label: "Clientes encontrados", value: registrationCountsReady ? String(customersQuery.data?.meta.total ?? 0) : "—", context: "Total do resultado filtrado", Icon: Users },
     { label: "Ativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === true).length) : "—", context: "Nesta página", Icon: UserCheck },
     { label: "Inativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === false).length) : "—", context: "Nesta página", Icon: UserMinus },
-    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo operacional oficial da página", Icon: PortfolioRiskIcon },
+    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo da carteira de clientes", Icon: PortfolioRiskIcon },
   ];
 
   const renderAuthoritativeCustomerStatus = (
@@ -1302,7 +1302,7 @@ export default function CustomersPage() {
         reason: detailSummary?.interventionReason ?? detailSummary?.riskSignal ?? "Justificativa operacional indisponível",
         signal: detailSummary?.riskSignal ?? "Sinal operacional indisponível",
         risk: detailSummary ? `${presentationLabel(detailSummary.riskState)} · nota ${detailSummary.riskScore}` : "indisponível",
-        evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo deste cliente não está disponível agora.",
+        evaluatedAt: detailSummary ? `Avaliado em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo deste cliente não está disponível agora.",
         canRun: Boolean(detailSummary?.recommendedActionLabel),
         onRun: runDetailAction,
       },
@@ -1523,7 +1523,7 @@ export default function CustomersPage() {
               Clientes carregados, mas{" "}
               {unavailableAuxiliaryData.map(source => source.label).join(", ")}{" "}
               não puderam ser consultados. Estado operacional e risco continuam
-              sendo apresentados pelo resumo oficial; apenas detalhes auxiliares
+              sendo apresentados pelo resumo do cliente; apenas detalhes auxiliares
               desta página podem ficar incompletos.
             </span>
             <Button
@@ -1575,7 +1575,7 @@ export default function CustomersPage() {
           <ResponsiveDetails title="Filtros e situação cadastral" controls>
             <div className="grid min-w-0 gap-3 md:flex md:flex-wrap md:items-center">
         <label className="sr-only" htmlFor="customer-priority-filter">
-          Filtrar pela prioridade oficial
+          Filtrar pela prioridade
         </label>
         <select
           id="customer-priority-filter"
@@ -2247,7 +2247,7 @@ export default function CustomersPage() {
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                          Motivo oficial
+                          Motivo
                         </p>
                         <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
                           {selectedInterventionReason}
@@ -2261,7 +2261,7 @@ export default function CustomersPage() {
 
                       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                          Decisão oficial
+                          Decisão
                         </p>
                         <p className="mt-1 text-lg font-black text-[var(--text-primary)]">
                           {selectedRecommendedActionLabel}
@@ -2277,7 +2277,7 @@ export default function CustomersPage() {
 
                     <p className="mt-2 text-xs text-[var(--text-muted)]">
                       {selectedOperationalSummary
-                        ? `Avaliação oficial em ${formatDateTime(
+                        ? `Avaliado em ${formatDateTime(
                             selectedOperationalSummary.evaluatedAt
                           )}.`
                         : "O resumo deste cliente não está disponível agora."}

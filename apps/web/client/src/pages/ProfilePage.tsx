@@ -302,7 +302,7 @@ export default function ProfilePage() {
           <AppAlert>
             <AppAlertTitle>Atividade individual indisponível</AppAlertTitle>
             <AppAlertDescription>
-              O resumo oficial não contém dados para a pessoa vinculada à
+              O resumo da equipe não tem dados para a pessoa vinculada à
               sessão.
             </AppAlertDescription>
           </AppAlert>
@@ -376,7 +376,7 @@ export default function ProfilePage() {
                 <AppAlertDescription>
                   <p>{present(operationalProfile.interventionReason)}</p>
                   <p>
-                    Destino oficial:{" "}
+                    Destino:{" "}
                     {present(operationalProfile.recommendedActionTarget)}
                   </p>
                   {operationalProfile.riskSummaryText ? (

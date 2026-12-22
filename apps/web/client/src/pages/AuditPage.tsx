@@ -270,7 +270,7 @@ export default function AuditPage() {
         description="Rastreabilidade administrativa dos fatos e evidências registrados. Esta fonte é independente da Timeline operacional."
         contextChips={<>
           <AppContextChip>{events.length} registro(s) nesta página</AppContextChip>
-          {!summaryQuery.isLoading && !summaryQuery.isError ? <AppContextChip>{summary.total} no recorte oficial</AppContextChip> : null}
+          {!summaryQuery.isLoading && !summaryQuery.isError ? <AppContextChip>{summary.total} no período</AppContextChip> : null}
           {hasFilters ? <AppContextChip tone="accent">Filtros aplicados</AppContextChip> : null}
         </>}
       />

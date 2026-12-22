@@ -359,7 +359,7 @@ export default function FinancesPage() {
           <>
             {chargesAvailable ? (
               <AppStatusBadge
-                label={`${charges.length} cobrança(s) no recorte`}
+                label={`${charges.length} cobrança(s) na lista`}
               />
             ) : null}
             <AppStatusBadge label={`Avaliação: ${date(stats?.evaluatedAt)}`} />
