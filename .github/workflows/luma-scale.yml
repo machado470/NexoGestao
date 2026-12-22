@@ -10,7 +10,7 @@ on:
       profile:
         description: "Perfil (p1 ou p24)"
         type: choice
-        options: [p24, p1, ui]
+        options: [p24, p1, ui, ui-luma]
         default: p24
       reference:
         description: "SHA de referência (A)"
@@ -130,7 +130,7 @@ jobs:
 
   # F1 — capturas reais das telas para a auditoria de UI/UX (pilha descartável; só leitura).
   ui-audit:
-    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'ui'
+    if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'ui' || inputs.profile == 'ui-luma')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -145,6 +145,7 @@ jobs:
       - name: Capturas
         env:
           OUT: ${{ runner.temp }}/ui-audit
+          SCRIPT: ${{ inputs.profile == 'ui-luma' && 'luma.mjs' || 'capture.mjs' }}
         run: bash tools/ui-audit/run.sh
       - name: Publicar capturas na branch audit/f1-capturas
         if: always()
@@ -153,8 +154,9 @@ jobs:
         run: |
           [ -n "$(ls -A "$OUT/capturas" 2>/dev/null)" ] || exit 0
           cd "$OUT/capturas"
-          git init -q && git checkout -q -b audit/f1-capturas
+          dest="${GITHUB_REF_NAME//\//-}-capturas"
+          git init -q && git checkout -q -b "$dest"
           git -c user.name=github-actions -c user.email=actions@github.com add -A
-          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "F1: capturas de ${GITHUB_SHA::8}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" audit/f1-capturas
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "capturas de ${GITHUB_SHA::8}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$dest"
 
