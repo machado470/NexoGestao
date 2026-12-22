@@ -721,9 +721,21 @@ export function InventoryPage() {
         </p>
       ) : null}
       {premiumSkin ? (
-        <section aria-label="Indicadores do catálogo" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
-          {catalogMetrics.map(metric => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} note={metric.note} icon={metric.icon} tone={metric.tone} onOpen={() => openMetric(metric.key)} />)}
-        </section>
+        <>
+          <section aria-label="Indicadores do catálogo" className="hidden min-w-0 grid-cols-4 gap-3 lg:grid">
+            {catalogMetrics.map(metric => <MetricCard key={metric.label} label={metric.label} value={metricValue(metric)} note={metric.note} icon={metric.icon} tone={metric.tone} onOpen={() => openMetric(metric.key)} />)}
+          </section>
+          {/* F2 · Lote 5: no celular e no tablet os indicadores viram uma faixa curta, para os produtos aparecerem antes. */}
+          <section aria-label="Indicadores do catálogo (resumo)" data-inventory-metrics="compact" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:hidden">
+            {catalogMetrics.map(metric => (
+              <button key={metric.key} type="button" onClick={() => openMetric(metric.key)} aria-label={`${metric.label}: ${metricValue(metric)}. ${metric.note}`}
+                className="flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+                <span className="min-w-0 truncate">{metric.key === "products" ? "Produtos" : metric.label}</span>
+                <strong className="text-lg tabular-nums">{metricValue(metric)}</strong>
+              </button>
+            ))}
+          </section>
+        </>
       ) : null}
       {premiumSkin && <div role="group" aria-label="Visualização do estoque" className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">{([{ key: "radar", label: "Reposição" }, { key: "products", label: "Produtos" }, { key: "movements", label: "Movimentos" }] as const).map(view => <button key={view.key} id={`inventory-${view.key}-tab`} type="button" aria-pressed={inventoryView === view.key} onClick={() => setInventoryView(view.key)} className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--ring)]", inventoryView === view.key ? "nexo-brand-action" : "text-[var(--text-secondary)]")}>{view.label}</button>)}</div>}
       {premiumSkin ? <div hidden={inventoryView !== "radar"}><StockRadar query={radar} view={radarView} onViewChange={setRadarView} onOpenProduct={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setInventoryView("products"); setPendingAction({ id: item.productId, sku: item.sku, action: "detail" }); }} onEntry={item => { setCategoryFilter("all"); setSearch(item.sku); setPage(1); setPendingAction({ id: item.productId, sku: item.sku, action: "entry" }); }} /></div> : null}
