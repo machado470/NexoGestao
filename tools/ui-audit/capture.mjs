@@ -43,10 +43,10 @@ async function shot(ctx, route, file, { fullPage = true } = {}) {
   const started = Date.now();
   let status = null;
   try {
-    const res = await page.goto(BASE + route, { waitUntil: "networkidle", timeout: 30000 });
+    const res = await page.goto(BASE + route, { waitUntil: "load", timeout: 30000 });
     status = res?.status() ?? null;
   } catch (e) { errors.push("goto: " + String(e).slice(0, 120)); }
-  await page.waitForTimeout(1500);
+  await page.waitForLoadState("domcontentloaded"); await page.waitForTimeout(3000);
   const metrics = await page.evaluate(() => ({
     url: location.pathname,
     title: document.title,
@@ -63,7 +63,7 @@ async function shot(ctx, route, file, { fullPage = true } = {}) {
 async function lumaConversation(browser, viewport, name) {
   const ctx = await context(browser, viewport, { token: tokenOf("ADMIN") });
   const page = await ctx.newPage();
-  await page.goto(BASE + "/luma", { waitUntil: "networkidle" });
+  await page.goto(BASE + "/luma", { waitUntil: "load" });
   await page.waitForTimeout(1000);
   const box = page.locator("textarea").first();
   try {
