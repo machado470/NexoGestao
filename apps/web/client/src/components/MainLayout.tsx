@@ -684,9 +684,9 @@ export function MainLayout({ children }: MainLayoutProps) {
             </div>
 
             <nav
-              ref={sidebarNavRef}
               id={SIDEBAR_NAV_ID}
               aria-label="Navegação principal"
+              ref={sidebarNavRef}
               data-scroll-top={sidebarNavScroll.top || undefined}
               data-scroll-bottom={sidebarNavScroll.bottom || undefined}
               className={cn("nexo-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2.5 py-3", premiumSkin && "py-4")}
