@@ -4413,10 +4413,17 @@ html {
      recolhível; o conjunto para em 96rem para a leitura não se espalhar em telas largas. */
   .luma-body { gap: 0; }
   .luma-context { background: var(--luma-bg); border-color: var(--luma-border); }
-  .luma-composer { transition: border-color .15s ease, box-shadow .15s ease; }
+  .luma-composer { margin-top: .5rem; transition: border-color .15s ease, box-shadow .15s ease; }
   .luma-composer:focus-within {
     border-color: var(--luma-brand);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--luma-brand) 24%, transparent);
+  }
+  /* O anel de foco é do cartão: o campo interno não desenha o retângulo global de inputs. */
+  .app-root .luma-composer .luma-question:focus,
+  .app-root .luma-composer .luma-question:focus-visible {
+    outline: none;
+    border-color: transparent;
+    box-shadow: none;
   }
   .luma-workspace[data-luma-state="welcome"] .luma-composer,
   .luma-workspace[data-luma-state="welcome"] .luma-privacy-note {
@@ -4428,7 +4435,8 @@ html {
     .luma-workspace { padding: 1.25rem 1.5rem 0; }
   }
   @media (min-width: 1280px) {
-    .luma-workspace { max-width: 96rem; padding: 1.5rem 2rem 0; }
+    /* A sombra preenche as laterais com o mesmo fundo: sem emenda visível quando a tela passa de 96rem. */
+    .luma-workspace { max-width: 96rem; padding: 1.5rem 2rem 0; box-shadow: 0 0 0 100vmax var(--luma-bg); }
     .luma-body { gap: 1.5rem; }
     .luma-context { background: var(--luma-suggestion); }
     .luma-workspace:not([data-luma-context="docked"]) .luma-main {
