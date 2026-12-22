@@ -29,7 +29,8 @@ for _ in $(seq 1 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127
   NEXO_INTERNAL_AUTH_SECRET="$key" NEXO_INTERNAL_AUTH_SIGNING=true nohup node dist/index.js > "$out/web.log" 2>&1 &)
 for _ in $(seq 1 120); do curl -s -o /dev/null http://127.0.0.1:3010/ && break; sleep 1; done
 mkdir -p /tmp/pw && cp tools/ui-audit/*.mjs /tmp/pw/ && cd /tmp/pw && npm init -y >/dev/null && npm i --silent playwright@1.49.1 >/dev/null \
-  && npx playwright install --with-deps chromium >/dev/null 2>&1 && BASE=http://127.0.0.1:3010 TOKENS="$out/tokens.json" OUT="$out/capturas" node "${SCRIPT:-capture.mjs}"
+  && npx playwright install --with-deps chromium >/dev/null 2>&1 && BASE=http://127.0.0.1:3010 TOKENS="$out/tokens.json" OUT="$out/capturas" node "${SCRIPT:-capture.mjs}" \
+  && { [ "${SCRIPT:-}" != "lote3.mjs" ] || { npx playwright install --with-deps webkit >/dev/null 2>&1 && ENGINE=webkit BASE=http://127.0.0.1:3010 TOKENS="$out/tokens.json" OUT="$out/capturas" node lote3.mjs || echo "webkit indisponível"; }; }
 code=$?
 rm -f "$out/tokens.json" "$out/seed.sql"
 exit $code
