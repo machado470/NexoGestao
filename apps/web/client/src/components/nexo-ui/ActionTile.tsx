@@ -31,8 +31,9 @@ export function ActionTile({
       )}
     >
       <Icon aria-hidden="true" className={cn("size-[18px] shrink-0 stroke-[1.6]", !featured && "text-[var(--text-secondary)]")} />
-      <span className={cn("leading-tight", compact ? "" : "min-w-0 flex-1 break-words")}>{label}</span>
-      {compact ? null : <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0", featured ? "opacity-90" : "text-[var(--text-muted)]")} />}
+      <span className={cn("leading-tight", compact ? "" : "min-w-0 flex-1 [overflow-wrap:break-word] [hyphens:auto]")}>{label}</span>
+      {/* F2 · Lote 3: abaixo de 380 px a seta sai para o rótulo caber sem partir palavra ("Consul/tar"). */}
+      {compact ? null : <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 max-[379px]:hidden", featured ? "opacity-90" : "text-[var(--text-muted)]")} />}
     </button>
   );
 }

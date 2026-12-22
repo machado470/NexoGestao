@@ -23,6 +23,12 @@ describe("F2 · Lote 3 — celular em paisagem e textos estreitos", () => {
     expect(card).toContain("max-[379px]:flex-col");
     expect(card).toContain("[overflow-wrap:break-word] [hyphens:auto]");
   });
+
+  it("atalhos (ActionTile) também não partem palavra em 320 px", () => {
+    const tile = read("components/nexo-ui/ActionTile.tsx");
+    expect(tile).not.toContain("min-w-0 flex-1 break-words");
+    expect(tile).toContain("size-3.5 shrink-0 max-[379px]:hidden");
+  });
 });
 
 describe("F2 · Lote 3 — primeira utilização", () => {
