@@ -1261,7 +1261,7 @@ export class FinanceService {
       }
 
     let whatsappFallbackUsed = false
-    await this.sendPaymentConfirmationWhatsApp(charge.id).catch((err) => {
+    await this.sendPaymentConfirmationWhatsApp(charge.id, payment.id).catch((err) => {
       whatsappFallbackUsed = true
       this.metrics.increment('integrationTemporaryFailures')
       this.logCritical({
@@ -1667,7 +1667,11 @@ export class FinanceService {
     })
   }
 
-  async sendPaymentConfirmationWhatsApp(chargeId: string) {
+  /**
+   * F2 · Lote 8: um recibo por pagamento. Pagamento parcial informa o valor recebido e o saldo; o que zera o saldo
+   * informa a quitação. Sem `paymentId` (chamadas antigas), mantém a chave única por cobrança.
+   */
+  async sendPaymentConfirmationWhatsApp(chargeId: string, paymentId?: string) {
     const charge = await this.prisma.charge.findUnique({
       where: { id: chargeId },
       include: { customer: true },
@@ -1676,7 +1680,20 @@ export class FinanceService {
     if (!charge || !charge.customer?.phone) return
 
     const amount = this.formatCurrency(charge.amountCents, charge.currency)
-    const text = `Olá, ${charge.customer.name}! Registramos um pagamento referente à cobrança de ${amount}. Consulte os detalhes do recebimento com a empresa.`
+    let text = `Olá, ${charge.customer.name}! Registramos um pagamento referente à cobrança de ${amount}. Consulte os detalhes do recebimento com a empresa.`
+    if (paymentId) {
+      const [payment, paid] = await Promise.all([
+        this.prisma.payment.findFirst({ where: { id: paymentId, orgId: charge.orgId, chargeId: charge.id }, select: { amountCents: true } }),
+        this.prisma.payment.aggregate({ where: { orgId: charge.orgId, chargeId: charge.id }, _sum: { amountCents: true } }),
+      ])
+      if (payment) {
+        const received = this.formatCurrency(payment.amountCents, charge.currency)
+        const balance = Math.max(0, charge.amountCents - (paid._sum.amountCents ?? 0))
+        text = balance === 0
+          ? `Olá, ${charge.customer.name}! Recebemos ${received}. A cobrança de ${amount} está quitada. Obrigado!`
+          : `Olá, ${charge.customer.name}! Recebemos ${received} referente à cobrança de ${amount}. Saldo em aberto: ${this.formatCurrency(balance, charge.currency)}.`
+      }
+    }
 
     await this.whatsapp.enqueueMessage({
       orgId: charge.orgId,
@@ -1685,11 +1702,13 @@ export class FinanceService {
       entityType: WhatsAppEntityType.CHARGE,
       entityId: charge.id,
       messageType: WhatsAppMessageType.RECEIPT,
-      messageKey: buildDeterministicMessageKey({
-        entityType: WhatsAppEntityType.CHARGE,
-        entityId: charge.id,
-        messageType: WhatsAppMessageType.RECEIPT,
-      }),
+      messageKey: paymentId
+        ? `${buildDeterministicMessageKey({ entityType: WhatsAppEntityType.CHARGE, entityId: charge.id, messageType: WhatsAppMessageType.RECEIPT })}:payment:${paymentId}`
+        : buildDeterministicMessageKey({
+            entityType: WhatsAppEntityType.CHARGE,
+            entityId: charge.id,
+            messageType: WhatsAppMessageType.RECEIPT,
+          }),
       renderedText: text,
     })
   }

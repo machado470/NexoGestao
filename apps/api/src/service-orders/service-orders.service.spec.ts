@@ -175,7 +175,7 @@ describe('ServiceOrdersService appointment linking', () => {
       amountCents: 40000,
       appointmentId,
     }
-    const prisma = {
+    const prisma: any = {
       appointment: {
         findFirst: jest.fn().mockResolvedValue(appointmentStatus ? { status: appointmentStatus } : null),
       },
@@ -185,6 +185,7 @@ describe('ServiceOrdersService appointment linking', () => {
         }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
+      $transaction: jest.fn(async (cb: any) => cb(prisma)),
     }
     const service = new ServiceOrdersService(
       prisma as any, { log: jest.fn() } as any, { log: jest.fn() } as any,

@@ -85,6 +85,8 @@ export class AppointmentsController {
       status: body.status as any,
       notes: body.notes,
       idempotencyKey: body.idempotencyKey ?? idempotencyKeyHeader,
+      allowOutsideAvailability: body.allowOutsideAvailability === true,
+      actorRole: user?.role ?? null,
     })
   }
 
@@ -121,6 +123,7 @@ export class AppointmentsController {
       personId: actorPersonId,
       id,
       data: body as any,
+      actorRole: user?.role ?? null,
     })
   }
 }

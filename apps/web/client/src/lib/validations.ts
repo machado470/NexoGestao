@@ -78,10 +78,11 @@ export const serviceOrderEditSchema = z
     outcomeSummary: z.string().trim().max(4000, "Resumo deve ter no máximo 4000 caracteres").optional().or(z.literal("")),
   })
   .superRefine((data, ctx) => {
-    if (data.status === "CANCELED" && !data.cancellationReason?.trim()) {
+    // F2 · Lote 8: a API passou a gravar o motivo e exige no mínimo 3 caracteres.
+    if (data.status === "CANCELED" && (data.cancellationReason?.trim().length ?? 0) < 3) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Informe o motivo do cancelamento",
+        message: "Informe o motivo do cancelamento (mínimo de 3 caracteres)",
         path: ["cancellationReason"],
       });
     }

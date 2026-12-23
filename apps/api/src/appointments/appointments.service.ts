@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
@@ -20,6 +21,13 @@ import { OutboxService } from '../outbox/outbox.service'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { previewAppointmentSeries } from './appointment-series-preview'
 import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
+import { AVAILABILITY_MESSAGES, evaluateAvailability } from './appointment-availability'
+import { zonedDayBounds } from '../common/zoned-day'
+
+function zonedDayRange(instant: Date, timeZone: string) {
+  const bounds = zonedDayBounds(instant, timeZone)
+  return { start: bounds.start, end: bounds.end }
+}
 
 const DEFAULT_DURATION_MIN = 30
 
@@ -117,11 +125,16 @@ function buildAppointmentIdempotencyKey(input: {
     input.endsAt.toISOString(),
     input.status,
     input.assignedToPersonId ?? 'unassigned',
+    // F2 · Lote 8: janela de 10 minutos. Protege o clique duplo sem impedir remarcar, mais tarde, um horário
+    // que foi cancelado (antes a mesma chave devolvia 400 ou o agendamento cancelado).
+    `w${Math.floor(Date.now() / 600_000)}`,
   ].join(':')
 }
 
 @Injectable()
 export class AppointmentsService {
+  private readonly logger = new Logger(AppointmentsService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly timeline: TimelineService,
@@ -132,6 +145,75 @@ export class AppointmentsService {
     private readonly idempotency: IdempotencyService,
     private readonly outbox: OutboxService,
   ) {}
+
+  /**
+   * F2 · Lote 8: recusa marcar ou remarcar fora da disponibilidade real do responsável (jornada e ausências).
+   * ADMIN e MANAGER podem confirmar a exceção (`allowOutsideAvailability`), que fica registrada na auditoria.
+   */
+  private async checkAvailability(params: {
+    orgId: string
+    personId: string
+    startsAt: Date
+    endsAt: Date
+    allowOutsideAvailability?: boolean
+    actorRole?: string | null
+    excludeAppointmentId?: string
+  }): Promise<string | null> {
+    const [org, person, exceptions] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: params.orgId }, select: { timezone: true } }),
+      this.prisma.person.findFirst({ where: { id: params.personId, orgId: params.orgId }, select: { active: true, weeklyWorkSchedule: true, dailyAppointmentCapacity: true } }),
+      this.prisma.personAvailabilityException.findMany({
+        where: { orgId: params.orgId, personId: params.personId, startsAt: { lt: params.endsAt }, endsAt: { gt: params.startsAt } },
+        select: { startsAt: true, endsAt: true },
+        take: 500,
+      }),
+    ])
+    if (!org || !person) throw new BadRequestException('Responsável inválido para este org')
+    const verdict = evaluateAvailability({
+      timezone: org.timezone,
+      active: person.active,
+      schedule: person.weeklyWorkSchedule,
+      startsAt: params.startsAt,
+      endsAt: params.endsAt,
+      exceptions,
+    })
+    const canOverride = params.actorRole === 'ADMIN' || params.actorRole === 'MANAGER'
+    if (verdict.ok) {
+      // Capacidade diária de visitas (cadastro da pessoa): antes só informativa no resumo da equipe.
+      const capacity = person.dailyAppointmentCapacity
+      if (!capacity || capacity <= 0) return null
+      const day = zonedDayRange(params.startsAt, org.timezone)
+      const booked = await this.prisma.appointment.count({
+        where: {
+          orgId: params.orgId, assignedToPersonId: params.personId, status: { not: 'CANCELED' },
+          startsAt: { gte: day.start, lt: day.end },
+          ...(params.excludeAppointmentId ? { id: { not: params.excludeAppointmentId } } : {}),
+        },
+      })
+      if (booked < capacity) return null
+      if (params.allowOutsideAvailability && canOverride) return 'CAPACITY_REACHED'
+      throw new ConflictException({
+        code: 'APPOINTMENT_CAPACITY_REACHED',
+        message: `O responsável já tem ${booked} visita(s) nesse dia; a capacidade diária é ${capacity}.`,
+        details: { reason: 'CAPACITY_REACHED', booked, capacity, canOverride },
+      })
+    }
+    if (params.allowOutsideAvailability && canOverride && verdict.reason !== 'INACTIVE') return verdict.reason
+    throw new ConflictException({
+      code: 'APPOINTMENT_OUTSIDE_AVAILABILITY',
+      message: AVAILABILITY_MESSAGES[verdict.reason],
+      details: { reason: verdict.reason, canOverride: canOverride && verdict.reason !== 'INACTIVE' },
+    })
+  }
+
+  /** Efeito colateral depois do commit: falha vira log estruturado, nunca erro para o usuário. */
+  private async runSideEffect(event: string, orgId: string, entityId: string, fn: () => Promise<unknown>) {
+    try {
+      await fn()
+    } catch (error: any) {
+      this.logger.warn({ event: `${event}_failed`, orgId, entityId, errorType: error?.name ?? 'Error', errorCode: error?.response?.code ?? error?.code ?? null })
+    }
+  }
 
   private async enqueueAppointmentWorkflow(params: {
     orgId: string
@@ -598,6 +680,8 @@ export class AppointmentsService {
     status?: AppointmentStatus
     notes?: string
     idempotencyKey?: string | null
+    allowOutsideAvailability?: boolean
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.customerId) throw new BadRequestException('customerId é obrigatório')
@@ -637,6 +721,9 @@ export class AppointmentsService {
       })
       if (!responsible) throw new BadRequestException('Responsável inválido para este org')
     }
+    const availabilityOverride = params.assignedToPersonId
+      ? await this.checkAvailability({ orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
+      : null
 
     const idempotencyKey =
       params.idempotencyKey?.trim() ||
@@ -703,7 +790,7 @@ export class AppointmentsService {
         },
       })
 
-      await this.automation.executeTrigger({
+      await this.runSideEffect('appointment_created_automation', params.orgId, created.id, () => this.automation.executeTrigger({
         orgId: params.orgId,
         trigger: 'APPOINTMENT_CREATED',
         payload: {
@@ -714,7 +801,7 @@ export class AppointmentsService {
           status: created.status,
           entityId: created.id,
         },
-      })
+      }))
 
       await this.audit.log({
         orgId: params.orgId,
@@ -732,6 +819,7 @@ export class AppointmentsService {
           endsAt: created.endsAt,
           status: created.status,
           notes: created.notes,
+          ...(availabilityOverride ? { availabilityOverride } : {}),
         },
       })
 
@@ -803,7 +891,9 @@ export class AppointmentsService {
       notes?: string
       assignedToPersonId?: string | null
       expectedUpdatedAt?: string
+      allowOutsideAvailability?: boolean
     }
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.id) throw new BadRequestException('id é obrigatório')
@@ -851,6 +941,19 @@ export class AppointmentsService {
     if (Object.keys(data).length === 0) {
       throw new BadRequestException('Nenhum campo para atualizar')
     }
+
+    // F2 · Lote 8: o intervalo final (valores novos ou atuais) precisa continuar válido no reagendamento.
+    const nextStartsAt: Date = data.startsAt ?? before.startsAt
+    const nextEndsAt: Date = data.endsAt ?? before.endsAt
+    if (nextEndsAt.getTime() <= nextStartsAt.getTime()) {
+      throw new BadRequestException({ code: 'APPOINTMENT_INVALID_INTERVAL', message: 'O término precisa ser depois do início.' })
+    }
+    const nextAssignee = data.assignedToPersonId !== undefined ? data.assignedToPersonId : before.assignedToPersonId
+    const nextStatus: AppointmentStatus = data.status ?? before.status
+    const placementChanged = data.startsAt !== undefined || data.endsAt !== undefined || (data.assignedToPersonId !== undefined && data.assignedToPersonId !== before.assignedToPersonId)
+    const availabilityOverride = nextAssignee && placementChanged && !isTerminalStatus(nextStatus)
+      ? await this.checkAvailability({ orgId: params.orgId, personId: nextAssignee, startsAt: nextStartsAt, endsAt: nextEndsAt, allowOutsideAvailability: params.data.allowOutsideAvailability, actorRole: params.actorRole, excludeAppointmentId: before.id })
+      : null
 
     try {
       const expectedUpdatedAt = parseExpectedUpdatedAt(params.data.expectedUpdatedAt)
@@ -913,14 +1016,15 @@ export class AppointmentsService {
       })
 
       if (data.status && data.status !== before.status) {
-        await this.enqueueAppointmentWorkflow({
+        // F2 · Lote 8: a mudança já foi gravada; WhatsApp ou automação indisponível não devolvem erro.
+        await this.runSideEffect('appointment_whatsapp_enqueue', params.orgId, updated.id, () => this.enqueueAppointmentWorkflow({
           orgId: params.orgId,
           customerId: updated.customerId,
           appointmentId: updated.id,
           status: updated.status,
-        })
+        }))
 
-        await this.automation.executeTrigger({
+        await this.runSideEffect('appointment_status_automation', params.orgId, updated.id, () => this.automation.executeTrigger({
           orgId: params.orgId,
           trigger: 'APPOINTMENT_STATUS_CHANGED',
           payload: {
@@ -932,7 +1036,7 @@ export class AppointmentsService {
             entityId: updated.id,
             beforeStatus: before.status,
           },
-        })
+        }))
       }
 
       await this.audit.log({
@@ -961,6 +1065,7 @@ export class AppointmentsService {
             assignedToPersonId: updated.assignedToPersonId,
           },
           patch: data,
+          ...(availabilityOverride ? { availabilityOverride } : {}),
         },
       })
 

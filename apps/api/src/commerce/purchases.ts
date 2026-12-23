@@ -4,6 +4,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Injectable,
   NotFoundException,
@@ -582,6 +583,56 @@ export class PurchasesService {
     return rows;
   }
 
+  /**
+   * F2 · Lote 8 — regularização das contas a pagar de recebimentos feitos com a tesouraria fechada.
+   * Prévia: recebimentos de compras "a pagar no recebimento" ainda sem obrigação, com as parcelas que seriam
+   * lançadas (vencimentos contados da data original do recebimento). Aplicar só com a escrita da tesouraria
+   * liberada; repetir é seguro (mesma chave por recebimento e parcela, conferida sob trava).
+   */
+  async payablesRegularization(orgId: string, actorUserId: string, input: { apply: boolean }) {
+    if (input.apply && !treasuryWritesReleased()) {
+      throw new ForbiddenException({ code: "TREASURY_RELEASE_CLOSED", message: "A tesouraria está em conferência: a regularização só pode ser aplicada depois da liberação aprovada." });
+    }
+    const pending = await this.db.purchaseReceipt.findMany({
+      where: { orgId, payables: { none: {} }, valueCents: { gt: 0 }, purchaseOrder: { paymentCondition: "ON_RECEIPT", installmentCount: { not: null } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+      select: {
+        id: true, createdAt: true, valueCents: true, purchaseOrderId: true,
+        purchaseOrder: { select: { currency: true, installmentCount: true, firstDueDays: true, intervalDays: true, supplier: { select: { name: true } } } },
+      },
+    });
+    const org = await this.db.organization.findUniqueOrThrow({ where: { id: orgId }, select: { timezone: true } });
+    const items = pending.map((r) => {
+      const terms = { installmentCount: Math.min(r.purchaseOrder.installmentCount!, r.valueCents), firstDueDays: r.purchaseOrder.firstDueDays ?? 0, intervalDays: r.purchaseOrder.intervalDays };
+      const dueDates = receiptDueDates(r.createdAt, org.timezone, terms);
+      return {
+        receiptId: r.id, purchaseOrderId: r.purchaseOrderId, supplierName: r.purchaseOrder.supplier.name, receivedAt: r.createdAt.toISOString(),
+        currency: r.purchaseOrder.currency, valueCents: r.valueCents,
+        installments: treasuryInstallments(r.valueCents, dueDates).map((i) => ({ installmentNumber: i.installmentNumber, amountCents: i.amountCents, dueDate: dueDates[i.installmentNumber - 1] })),
+      };
+    });
+    const summary = { receipts: items.length, totalCents: items.reduce((sum, i) => sum + i.valueCents, 0), releasedTreasury: treasuryWritesReleased() };
+    if (!input.apply) return { mode: "preview" as const, ...summary, items };
+    let created = 0;
+    for (const item of pending) {
+      created += await this.db.$transaction(async (tx) => {
+        // Trava o pedido (mesma ordem do recebimento) para não competir com um recebimento em andamento.
+        const [order] = await tx.$queryRaw<Array<{ currency: string; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null }>>`
+          SELECT currency, "installmentCount", "firstDueDays", "intervalDays" FROM "PurchaseOrder" WHERE id = ${item.purchaseOrderId} AND "orgId" = ${orgId} FOR UPDATE
+        `;
+        if (!order?.installmentCount) return 0;
+        const rows = await this.createReceiptPayables(tx, {
+          orgId, actorUserId, receiptId: item.id, receivedAt: item.createdAt, valueCents: item.valueCents, currency: order.currency,
+          supplierName: item.purchaseOrder.supplier.name,
+          terms: { installmentCount: order.installmentCount, firstDueDays: order.firstDueDays ?? 0, intervalDays: order.intervalDays },
+        });
+        return rows.length ? 1 : 0;
+      });
+    }
+    return { mode: "applied" as const, ...summary, created, items };
+  }
+
   /** Cancela somente ordens sem recebimento; entradas já feitas nunca são desfeitas por cancelamento. */
   async cancel(orgId: string, actorUserId: string, id: string, input: CancelPurchaseDto) {
     const reason = input.reason.trim();
@@ -640,6 +691,14 @@ export class PurchasesController {
     @Body() body: ReceivePurchaseDto,
   ) {
     return this.service.receive(org, this.actor(user), id, body);
+  }
+  /** F2 · Lote 8: prévia da regularização das contas a pagar de recebimentos feitos com a tesouraria fechada. */
+  @Get("purchase-payables/regularization") regularizationPreview(@Org() org: string, @User() user: any) {
+    return this.service.payablesRegularization(org, this.actor(user), { apply: false });
+  }
+  /** Aplica a regularização; recusada enquanto a escrita da tesouraria estiver fechada (portão versionado). */
+  @Post("purchase-payables/regularization") regularizationApply(@Org() org: string, @User() user: any) {
+    return this.service.payablesRegularization(org, this.actor(user), { apply: true });
   }
   @Post("purchase-orders/:id/cancel") cancel(
     @Org() org: string,

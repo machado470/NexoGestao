@@ -101,3 +101,62 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await expect(order({ condition: "ON_RECEIPT", installmentCount: 2, intervalDays: 0 })).rejects.toThrow(/Intervalo/);
   });
 });
+
+/** F2 · Lote 8 — regularização de recebimentos feitos com a tesouraria fechada. */
+(process.env.PURCHASE_PAYABLES_TEST_DATABASE_URL === url ? describe : describe.skip)("Purchase payables regularization with isolated PostgreSQL (F2 · Lote 8)", () => {
+  jest.setTimeout(60000);
+  const db = new PrismaClient({ datasources: { db: { url } } });
+  const service = new PurchasesService(db as any);
+  const org = uuid(), other = uuid(), actor = uuid();
+  let supplier: any, product: any, otherSupplier: any, otherProduct: any;
+  const order = (orgId: string, s: any, p: any, terms?: any) =>
+    service.create(orgId, actor, { entryKey: "po-" + uuid(), expectedCurrency: "BRL", supplierId: s.id, lines: [{ productId: p.id, quantity: 10, unitCostCents: 1000 }], paymentTerms: terms } as any);
+  const receive = (orgId: string, o: any, quantity: number) =>
+    service.receive(orgId, actor, o.id, { entryKey: "rc-" + uuid(), lines: [{ lineId: o.lines[0].id, quantity }] } as any);
+
+  beforeAll(async () => {
+    await db.organization.createMany({ data: [org, other].map((id) => ({ id, name: "Regularização", slug: id, currency: "BRL", timezone: "America/Sao_Paulo" })) });
+    supplier = await db.supplier.create({ data: { orgId: org, name: "Fornecedor R" } });
+    otherSupplier = await db.supplier.create({ data: { orgId: other, name: "Fornecedor S" } });
+    product = await db.inventoryProduct.create({ data: { orgId: org, sku: "R1", name: "R1", currency: "BRL", kind: "SIMPLE" } });
+    otherProduct = await db.inventoryProduct.create({ data: { orgId: other, sku: "R1", name: "R1", currency: "BRL", kind: "SIMPLE" } });
+  });
+
+  afterAll(async () => {
+    released = true;
+    const where = { orgId: { in: [org, other] } };
+    for (const model of ["auditEvent", "treasuryPayable", "stockMovement", "productCostRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "inventoryProduct"])
+      await (db as any)[model].deleteMany({ where });
+    await db.organization.deleteMany({ where: { id: { in: [org, other] } } });
+    await db.$disconnect();
+  });
+
+  it("previews, refuses while closed, applies once released and never duplicates", async () => {
+    released = false;
+    const gated: any = await order(org, supplier, product, { condition: "ON_RECEIPT", installmentCount: 2, firstDueDays: 10, intervalDays: 20 });
+    await receive(org, gated, 4);
+    await receive(org, gated, 6);
+    const prepaid: any = await order(org, supplier, product, { condition: "PREPAID" });
+    await receive(org, prepaid, 10);
+    const foreign: any = await order(other, otherSupplier, otherProduct, { condition: "ON_RECEIPT" });
+    await receive(other, foreign, 10);
+
+    const preview: any = await service.payablesRegularization(org, actor, { apply: false });
+    expect(preview).toMatchObject({ mode: "preview", receipts: 2, totalCents: 10000, releasedTreasury: false });
+    expect(preview.items.map((i: any) => i.installments.map((x: any) => x.amountCents))).toEqual([[2000, 2000], [3000, 3000]]);
+    await expect(service.payablesRegularization(org, actor, { apply: true })).rejects.toMatchObject({ response: expect.objectContaining({ code: "TREASURY_RELEASE_CLOSED" }) });
+    expect(await db.treasuryPayable.count({ where: { orgId: org } })).toBe(0);
+
+    released = true;
+    const applied: any = await service.payablesRegularization(org, actor, { apply: true });
+    expect(applied).toMatchObject({ mode: "applied", created: 2 });
+    const rows = await db.treasuryPayable.findMany({ where: { orgId: org } });
+    expect(rows).toHaveLength(4);
+    expect(rows.reduce((sum, r) => sum + r.amountCents, 0)).toBe(10000);
+    const [again]: any[] = await Promise.all([service.payablesRegularization(org, actor, { apply: true }), service.payablesRegularization(org, actor, { apply: true })]);
+    expect(again.created).toBe(0);
+    expect(await db.treasuryPayable.count({ where: { orgId: org } })).toBe(4);
+    expect(await db.treasuryPayable.count({ where: { orgId: other } })).toBe(0); // outra empresa intocada
+    expect((await service.payablesRegularization(org, actor, { apply: false }) as any).receipts).toBe(0);
+  });
+});

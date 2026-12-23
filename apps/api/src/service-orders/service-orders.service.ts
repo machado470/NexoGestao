@@ -530,6 +530,11 @@ export class ServiceOrdersService {
       appointmentId?: string
       amountCents?: number
       expectedUpdatedAt?: string
+      // F2 · Lote 8: aceitos pelo DTO e enviados pela tela, mas antes ignorados pelo serviço.
+      priority?: number
+      dueDate?: string
+      cancellationReason?: string
+      outcomeSummary?: string
     }
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
@@ -584,6 +589,34 @@ export class ServiceOrdersService {
 
     if (params.data.scheduledFor !== undefined) {
       data.scheduledFor = parseOptionalDate('scheduledFor', params.data.scheduledFor)
+    }
+
+    // F2 · Lote 8: prioridade, prazo, motivo do cancelamento e resumo da conclusão passam a ser gravados.
+    if (params.data.priority !== undefined) {
+      if (!Number.isInteger(params.data.priority) || params.data.priority < 1 || params.data.priority > 5) {
+        throw new BadRequestException('Prioridade deve ser de 1 a 5')
+      }
+      if (params.data.priority !== before.priority) data.priority = params.data.priority
+    }
+    if (params.data.dueDate !== undefined) {
+      const due = parseOptionalDate('dueDate', params.data.dueDate)
+      if ((due?.getTime() ?? null) !== (before.dueDate?.getTime() ?? null)) data.dueDate = due
+    }
+    if (data.status === 'CANCELED') {
+      const reason = normalizeText(params.data.cancellationReason)
+      if (!reason || reason.length < 3) {
+        throw new BadRequestException({ code: 'SERVICE_ORDER_CANCELLATION_REASON_REQUIRED', message: 'Informe o motivo do cancelamento (mínimo de 3 caracteres).' })
+      }
+      data.cancellationReason = reason
+    }
+    if (data.status === 'DONE' && params.data.outcomeSummary !== undefined) {
+      data.outcomeSummary = normalizeText(params.data.outcomeSummary)
+    }
+    // Início e fim reais da execução, antes só gravados pela rota de execução.
+    if (data.status === 'IN_PROGRESS' && !before.startedAt) data.startedAt = new Date()
+    if (data.status === 'DONE') {
+      data.finishedAt = new Date()
+      if (!before.startedAt) data.startedAt = data.finishedAt
     }
 
     if (params.data.appointmentId !== undefined) {
@@ -699,6 +732,8 @@ export class ServiceOrdersService {
         if (!row) {
           throw new NotFoundException('Ordem de serviço não encontrada')
         }
+        // F2 · Lote 8: a visita vinculada em aberto é concluída com a O.S.
+        await this.closeLinkedAppointment(tx, params.orgId, row.appointmentId, 'DONE')
 
         const timelineEvent = await this.timeline.logInTransaction({
           orgId: params.orgId,
@@ -734,18 +769,27 @@ export class ServiceOrdersService {
 
       updated = result.updated
       if (!result.transitioned && doneTransitionIdemRecordId) {
+        // F2 · Lote 8: se a cobrança falhou depois da conclusão, a repetição completa o faturamento (idempotente).
+        await this.ensureDoneCharge(params.orgId, updated, params.updatedBy)
         await this.idempotency.complete(doneTransitionIdemRecordId, updated)
         return updated
       }
       } else {
-        const mutation = await this.prisma.serviceOrder.updateMany({
-          where: {
-            id: params.id,
-            orgId: params.orgId,
-            updatedAt: expectedUpdatedAt,
-            ...(data.appointmentId ? { appointmentId: null, status: before.status } : {}),
-          },
-          data,
+        const mutation = await this.prisma.$transaction(async (tx) => {
+          const changed = await tx.serviceOrder.updateMany({
+            where: {
+              id: params.id,
+              orgId: params.orgId,
+              updatedAt: expectedUpdatedAt,
+              ...(data.appointmentId ? { appointmentId: null, status: before.status } : {}),
+            },
+            data,
+          })
+          // F2 · Lote 8: a O.S. cancelada libera a visita vinculada em aberto (e o horário do responsável).
+          if (changed.count === 1 && data.status === 'CANCELED') {
+            await this.closeLinkedAppointment(tx, params.orgId, before.appointmentId, 'CANCELED')
+          }
+          return changed
         })
         if (mutation.count !== 1) {
           const latest = await this.prisma.serviceOrder.findFirst({
@@ -811,22 +855,10 @@ export class ServiceOrdersService {
         },
       })
 
-      if (isBillableTreatment(updated.billingTreatment) && updated.amountCents && updated.amountCents > 0) {
-        try {
-        await this.finance.ensureChargeForServiceOrderDone({
-          orgId: params.orgId,
-          serviceOrderId: updated.id,
-          customerId: updated.customerId,
-          amountCents: updated.amountCents,
-          actorUserId: params.updatedBy,
-        })
-        } catch (error) {
-          // A concurrent coverage decision may block billing after completion.
-          if (!(error instanceof ReturnBillingBlockedException)) throw error
-        }
-      }
+      await this.ensureDoneCharge(params.orgId, updated, params.updatedBy)
 
-      await this.automation.executeTrigger({
+      // F2 · Lote 8: automações e mensagens não desfazem nem quebram a conclusão já gravada.
+      await this.runSideEffect('service_order_done_automation', params.orgId, updated.id, () => this.automation.executeTrigger({
         orgId: params.orgId,
         trigger: 'SERVICE_ORDER_DONE',
         payload: {
@@ -837,7 +869,7 @@ export class ServiceOrdersService {
           status: updated.status,
           entityId: updated.id,
         },
-      })
+      }))
 
       await this.enqueueServiceOrderDoneMessage({
         orgId: updated.orgId,
@@ -894,6 +926,50 @@ export class ServiceOrdersService {
       }
       if(isQuoteTermsError(error)) throw new BadRequestException(quoteTermsMessage)
       throw error
+    }
+  }
+
+  /** Cobrança da O.S. concluída; idempotente no Financeiro, por isso segura na repetição. */
+  private async ensureDoneCharge(orgId: string, order: any, actorUserId: string | null) {
+    if (!isBillableTreatment(order.billingTreatment) || !order.amountCents || order.amountCents <= 0) return
+    // F2 · Lote 8: a cobrança automática nascia com vencimento "agora" e aparecia vencida logo após a conclusão.
+    // Usa a mesma regra da geração manual: o vencimento da O.S., se ainda futuro, ou três dias a partir de hoje.
+    const now = new Date()
+    const dueDate = resolveDueDateForServiceOrder({
+      amountCents: order.amountCents,
+      dueDate: order.dueDate && new Date(order.dueDate).getTime() > now.getTime() ? new Date(order.dueDate) : null,
+      referenceDate: now,
+    })
+    try {
+      await this.finance.ensureChargeForServiceOrderDone({
+        orgId,
+        serviceOrderId: order.id,
+        customerId: order.customerId,
+        amountCents: order.amountCents,
+        dueDate,
+        actorUserId,
+      })
+    } catch (error) {
+      // A concurrent coverage decision may block billing after completion.
+      if (!(error instanceof ReturnBillingBlockedException)) throw error
+    }
+  }
+
+  /** Visita vinculada ainda aberta acompanha o encerramento da O.S. (mesma transação). */
+  private async closeLinkedAppointment(tx: any, orgId: string, appointmentId: string | null | undefined, status: 'DONE' | 'CANCELED') {
+    if (!appointmentId) return
+    await tx.appointment.updateMany({
+      where: { id: appointmentId, orgId, status: { in: ['SCHEDULED', 'CONFIRMED'] } },
+      data: { status },
+    })
+  }
+
+  /** Efeito colateral depois do commit: falha vira log estruturado, nunca erro para o usuário. */
+  private async runSideEffect(event: string, orgId: string, entityId: string, fn: () => Promise<unknown>) {
+    try {
+      await fn()
+    } catch (error: any) {
+      this.logger.warn({ event: `${event}_failed`, orgId, entityId, errorType: error?.name ?? 'Error', errorCode: error?.response?.code ?? error?.code ?? null })
     }
   }
 

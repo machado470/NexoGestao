@@ -1,0 +1,60 @@
+import { agendaCivilDay, calculateAgendaAvailability } from '../people/agenda-availability'
+
+/**
+ * F2 · Lote 8 — disponibilidade real do responsável ao marcar ou remarcar.
+ * Usa a mesma jornada semanal e as mesmas ausências da leitura de disponibilidade (people/agenda-availability).
+ * - Sem jornada configurada: não restringe (comportamento anterior; a tela avisa que a jornada não está definida).
+ * - Pessoa inativa, ausência registrada ou horário fora da jornada (inclui intervalos): recusa.
+ * Conflito com outra visita do mesmo responsável continua com a restrição do banco (Appointment_no_overlap_per_responsible).
+ */
+export type AvailabilityVerdict =
+  | { ok: true; reason: 'READY' | 'UNCONFIGURED' }
+  | { ok: false; reason: 'INACTIVE' | 'ABSENCE' | 'OFF_HOURS' | 'INVALID_SCHEDULE' | 'AMBIGUOUS_CIVIL_TIME' }
+
+export const AVAILABILITY_MESSAGES: Record<Exclude<AvailabilityVerdict['reason'], 'READY' | 'UNCONFIGURED'>, string> = {
+  INACTIVE: 'O responsável está inativo.',
+  ABSENCE: 'O responsável tem uma ausência registrada nesse horário.',
+  OFF_HOURS: 'O horário está fora da jornada do responsável (inclui intervalos).',
+  INVALID_SCHEDULE: 'A jornada do responsável está inválida. Revise o cadastro da pessoa.',
+  AMBIGUOUS_CIVIL_TIME: 'O horário cai numa mudança de fuso. Escolha outro horário.',
+}
+
+const DAY = 86_400_000
+
+function civilDate(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant)
+}
+
+export function evaluateAvailability(input: {
+  timezone: string
+  active: boolean
+  schedule: unknown
+  startsAt: Date
+  endsAt: Date
+  exceptions: Array<{ startsAt: Date; endsAt: Date }>
+}): AvailabilityVerdict {
+  if (!input.active) return { ok: false, reason: 'INACTIVE' }
+  if (input.schedule === null || input.schedule === undefined) return { ok: true, reason: 'UNCONFIGURED' }
+  const start = input.startsAt.getTime(), end = input.endsAt.getTime()
+  const first = civilDate(input.startsAt, input.timezone)
+  const last = civilDate(new Date(end - 1), input.timezone)
+  let date = first
+  for (let guard = 0; guard < 31; guard++) {
+    const day = agendaCivilDay(date, input.timezone)
+    const result = calculateAgendaAvailability({ day, active: true, schedule: input.schedule, appointments: [], exceptions: input.exceptions })
+    if (result.status === 'UNCONFIGURED') return { ok: true, reason: 'UNCONFIGURED' }
+    if (result.status === 'INVALID_SCHEDULE' || result.status === 'AMBIGUOUS_CIVIL_TIME') return { ok: false, reason: result.status }
+    if (result.status !== 'READY') return { ok: false, reason: 'OFF_HOURS' }
+    const s = Math.max(start, day.start), e = Math.min(end, day.end)
+    if (s < e) {
+      const covered = result.free.some(span => new Date(span.startsAt).getTime() <= s && new Date(span.endsAt).getTime() >= e)
+      if (!covered) {
+        const hitsAbsence = result.unavailable.some(span => new Date(span.startsAt).getTime() < e && new Date(span.endsAt).getTime() > s)
+        return { ok: false, reason: hitsAbsence ? 'ABSENCE' : 'OFF_HOURS' }
+      }
+    }
+    if (date === last) return { ok: true, reason: 'READY' }
+    date = new Date(new Date(`${date}T12:00:00.000Z`).getTime() + DAY).toISOString().slice(0, 10)
+  }
+  return { ok: false, reason: 'OFF_HOURS' } // visita de mais de 31 dias nunca cabe numa jornada
+}

@@ -9,6 +9,8 @@ const appointmentCreateInput = z.object({
   endsAt: z.string().optional(),
   status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]).optional(),
   notes: z.string().optional(),
+  // F2 · Lote 8: exceção de disponibilidade confirmada por gestor (a API confere o papel).
+  allowOutsideAvailability: z.boolean().optional(),
 });
 
 const appointmentSeriesPreviewInput = z.object({
@@ -27,6 +29,7 @@ const appointmentUpdateInput = z.object({
   status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]).optional(),
   notes: z.string().optional(),
   expectedUpdatedAt: z.string().datetime().optional(),
+  allowOutsideAvailability: z.boolean().optional(),
 });
 
 export const appointmentsRouter = router({

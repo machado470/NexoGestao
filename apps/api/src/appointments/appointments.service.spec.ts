@@ -79,7 +79,9 @@ describe('AppointmentsService assignee persistence', () => {
   it('persiste e retorna responsável no create', async () => {
     const prisma: any = {
       customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', name: 'Cliente' }) },
-      person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1' }) },
+      person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: null }) },
+      organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
+      personAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
       appointment: { create: jest.fn().mockResolvedValue(baseAppointment) },
     }
     const service = buildService(prisma)
@@ -214,4 +216,82 @@ describe('AppointmentsService assignee persistence', () => {
     )
   })
 
+})
+
+
+describe('AppointmentsService availability and side effects (F2 · Lote 8)', () => {
+  // Seg–sex 08:00–12:00 e 13:00–18:00 (São Paulo). 2026-05-04 é segunda-feira.
+  const schedule = { version: 1, days: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, intervals: weekday <= 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1080 }] : [] })) }
+  const prismaWith = (overrides: any = {}) => ({
+    customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', name: 'Cliente' }) },
+    person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule }) },
+    organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
+    personAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
+    appointment: { create: jest.fn().mockResolvedValue(baseAppointment) },
+    ...overrides,
+  })
+  const create = (service: any, startsAt: string, endsAt: string, extra: any = {}) => service.create({
+    orgId: 'org-1', createdBy: 'u-1', personId: 'p-1', customerId: 'c-1', assignedToPersonId: 'resp-1', startsAt, endsAt, ...extra,
+  })
+
+  it.each([
+    ['fora da jornada', '2026-05-04T22:00:00Z', '2026-05-04T23:00:00Z', 'OFF_HOURS'],
+    ['no intervalo de almoço', '2026-05-04T15:15:00Z', '2026-05-04T15:45:00Z', 'OFF_HOURS'],
+    ['no domingo', '2026-05-03T13:00:00Z', '2026-05-03T14:00:00Z', 'OFF_HOURS'],
+  ])('recusa marcar %s', async (_label, startsAt, endsAt, reason) => {
+    const prisma = prismaWith()
+    await expect(create(buildService(prisma), startsAt, endsAt)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_OUTSIDE_AVAILABILITY', details: expect.objectContaining({ reason }) }) })
+    expect(prisma.appointment.create).not.toHaveBeenCalled()
+  })
+
+  it('recusa durante ausência e aceita dentro da jornada', async () => {
+    const absent = prismaWith({ personAvailabilityException: { findMany: jest.fn().mockResolvedValue([{ startsAt: new Date('2026-05-04T17:00:00Z'), endsAt: new Date('2026-05-04T19:00:00Z') }]) } })
+    await expect(create(buildService(absent), '2026-05-04T17:30:00Z', '2026-05-04T18:30:00Z')).rejects.toMatchObject({ response: expect.objectContaining({ details: expect.objectContaining({ reason: 'ABSENCE' }) }) })
+    const ok = prismaWith()
+    await expect(create(buildService(ok), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z')).resolves.toBe(baseAppointment)
+  })
+
+  it('aceita a exceção confirmada por MANAGER, mas não por STAFF nem para pessoa inativa', async () => {
+    await expect(create(buildService(prismaWith()), '2026-05-04T22:00:00Z', '2026-05-04T23:00:00Z', { allowOutsideAvailability: true, actorRole: 'STAFF' })).rejects.toMatchObject({ status: 409 })
+    const manager = prismaWith()
+    await expect(create(buildService(manager), '2026-05-04T22:00:00Z', '2026-05-04T23:00:00Z', { allowOutsideAvailability: true, actorRole: 'MANAGER' })).resolves.toBe(baseAppointment)
+    const inactive = prismaWith({ person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: false, weeklyWorkSchedule: schedule }) } })
+    await expect(create(buildService(inactive), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z', { allowOutsideAvailability: true, actorRole: 'ADMIN' })).rejects.toMatchObject({ response: expect.objectContaining({ details: expect.objectContaining({ reason: 'INACTIVE' }) }) })
+  })
+
+  it('sem jornada configurada não restringe (comportamento anterior)', async () => {
+    const prisma = prismaWith({ person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: null }) } })
+    await expect(create(buildService(prisma), '2026-05-04T22:00:00Z', '2026-05-04T23:00:00Z')).resolves.toBe(baseAppointment)
+  })
+
+  it('respeita a capacidade diária de visitas do responsável', async () => {
+    const full = prismaWith({
+      person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 2 }) },
+      appointment: { create: jest.fn().mockResolvedValue(baseAppointment), count: jest.fn().mockResolvedValue(2) },
+    })
+    await expect(create(buildService(full), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_CAPACITY_REACHED' }) })
+    expect(full.appointment.count).toHaveBeenCalledWith({ where: expect.objectContaining({ orgId: 'org-1', assignedToPersonId: 'resp-1', status: { not: 'CANCELED' } }) })
+    full.appointment.count.mockResolvedValue(1)
+    await expect(create(buildService(full), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z')).resolves.toBe(baseAppointment)
+  })
+
+  it('recusa reagendar com término antes do início', async () => {
+    const prisma: any = prismaWith({ appointment: { findFirst: jest.fn().mockResolvedValue(baseAppointment), updateMany: jest.fn() } })
+    await expect(buildService(prisma).update({ orgId: 'org-1', updatedBy: 'u-1', personId: 'p-1', id: 'apt-1', data: { startsAt: '2026-05-01T11:00:00Z', expectedUpdatedAt: '2026-05-01T09:00:00Z' } }))
+      .rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_INVALID_INTERVAL' }) })
+    expect(prisma.appointment.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('confirma a visita mesmo com WhatsApp desativado', async () => {
+    const confirmed = { ...baseAppointment, status: 'CONFIRMED', customer: { id: 'c-1', name: 'Cliente', phone: '11999990000' } }
+    const prisma: any = prismaWith({
+      appointment: { findFirst: jest.fn().mockResolvedValueOnce(baseAppointment).mockResolvedValue(confirmed), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', phone: '11999990000' }) },
+    })
+    const service = buildService(prisma)
+    ;(service as any).whatsapp.queueMessage = jest.fn().mockRejectedValue(Object.assign(new Error('off'), { response: { code: 'WHATSAPP_DISABLED' } }))
+    const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined)
+    await expect(service.update({ orgId: 'org-1', updatedBy: 'u-1', personId: 'p-1', id: 'apt-1', data: { status: 'CONFIRMED', expectedUpdatedAt: '2026-05-01T09:00:00Z' } as any })).resolves.toMatchObject({ status: 'CONFIRMED' })
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'appointment_whatsapp_enqueue_failed', errorCode: 'WHATSAPP_DISABLED' }))
+  })
 })
