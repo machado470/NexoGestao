@@ -37,15 +37,24 @@ export function financeNextActions(input: {
 }): FinanceNextAction[] {
   const list: FinanceNextAction[] = [];
   const money = (value: number, currency?: unknown) => formatRecordedMoney(value, currency ?? input.currency);
+  // F2 · Lote 13 (revisão Codex): valores somados por moeda; moedas diferentes nunca viram um total só.
+  const totals = <T,>(items: T[], amount: (item: T) => number, currency: (item: T) => unknown) => {
+    const groups = new Map<string, number>();
+    for (const item of items) {
+      const code = String(currency(item) ?? input.currency ?? "").toUpperCase();
+      groups.set(code, (groups.get(code) ?? 0) + amount(item));
+    }
+    return Array.from(groups, ([code, value]) => money(value, code || undefined)).join(" + ");
+  };
   if (typeof input.overdue?.count === "number" && input.overdue.count > 0) {
     list.push({ key: "overdue", tone: "danger", title: `${input.overdue.count} ${input.overdue.count === 1 ? "cobrança vencida" : "cobranças vencidas"}`, detail: typeof input.overdue.amountCents === "number" ? `${money(input.overdue.amountCents)} em atraso. Contate o cliente ou registre o pagamento.` : "Contate o cliente ou registre o pagamento.", action: { label: "Ver vencidas", onClick: input.onOverdue } });
   }
   if (input.portfolio) {
     const open = input.portfolio.filter(charge => charge.status === "PENDING" || charge.status === "OVERDUE");
     const soon = open.filter(charge => charge.status === "PENDING" && day(charge.dueDate) >= input.today && day(charge.dueDate) <= input.in7days);
-    if (soon.length) list.push({ key: "due-soon", tone: "warning", title: `${soon.length} ${soon.length === 1 ? "cobrança vence" : "cobranças vencem"} em até 7 dias`, detail: `${money(soon.reduce((n, charge) => n + cents(charge.balanceCents), 0), soon[0].currency)} a receber.`, action: { label: "Ver pendentes", onClick: input.onDueSoon } });
+    if (soon.length) list.push({ key: "due-soon", tone: "warning", title: `${soon.length} ${soon.length === 1 ? "cobrança vence" : "cobranças vencem"} em até 7 dias`, detail: `${totals(soon, charge => cents(charge.balanceCents), charge => charge.currency)} a receber.`, action: { label: "Ver pendentes", onClick: input.onDueSoon } });
     const partial = open.filter(charge => cents(charge.paidAmountCents) > 0 && cents(charge.balanceCents) > 0);
-    if (partial.length) list.push({ key: "partial", tone: "warning", title: `${partial.length} ${partial.length === 1 ? "cobrança paga em parte" : "cobranças pagas em parte"}`, detail: `Falta receber ${money(partial.reduce((n, charge) => n + cents(charge.balanceCents), 0), partial[0].currency)}.`, action: { label: "Ver parciais", onClick: input.onPartial } });
+    if (partial.length) list.push({ key: "partial", tone: "warning", title: `${partial.length} ${partial.length === 1 ? "cobrança paga em parte" : "cobranças pagas em parte"}`, detail: `Falta receber ${totals(partial, charge => cents(charge.balanceCents), charge => charge.currency)}.`, action: { label: "Ver parciais", onClick: input.onPartial } });
   }
   if (input.shippedOrders) {
     const uncharged = input.shippedOrders.filter(order => order.status === "FULFILLED" && order.channel !== "POS" && order.charge === null && Boolean(order.customer));
@@ -55,8 +64,8 @@ export function financeNextActions(input: {
     const late = input.payables.items.filter(payable => payable.balanceCents > 0 && payable.dueDate < input.today);
     const soon = input.payables.items.filter(payable => payable.balanceCents > 0 && payable.dueDate >= input.today && payable.dueDate <= input.in7days);
     const scope = input.payables.complete ? "" : " (primeira página da tesouraria)";
-    if (late.length) list.push({ key: "payables-late", tone: "danger", title: `${late.length} ${late.length === 1 ? "conta a pagar vencida" : "contas a pagar vencidas"}${scope}`, detail: `${money(late.reduce((n, payable) => n + payable.balanceCents, 0), late[0].currency)} em aberto. A baixa é feita na Tesouraria.` });
-    if (soon.length) list.push({ key: "payables-soon", tone: "neutral", title: `${soon.length} ${soon.length === 1 ? "conta a pagar vence" : "contas a pagar vencem"} em até 7 dias${scope}`, detail: `${money(soon.reduce((n, payable) => n + payable.balanceCents, 0), soon[0].currency)} a pagar.` });
+    if (late.length) list.push({ key: "payables-late", tone: "danger", title: `${late.length} ${late.length === 1 ? "conta a pagar vencida" : "contas a pagar vencidas"}${scope}`, detail: `${totals(late, payable => payable.balanceCents, payable => payable.currency)} em aberto. A baixa é feita na Tesouraria.` });
+    if (soon.length) list.push({ key: "payables-soon", tone: "neutral", title: `${soon.length} ${soon.length === 1 ? "conta a pagar vence" : "contas a pagar vencem"} em até 7 dias${scope}`, detail: `${totals(soon, payable => payable.balanceCents, payable => payable.currency)} a pagar.` });
   }
   return list;
 }

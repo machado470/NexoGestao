@@ -238,6 +238,8 @@ const workspaceTimelineSchema = z
 // F2 · Lote 10: vendas do cliente e pendências calculadas pela API (valores vencidos nulos fora do Financeiro).
 const workspaceSalesOrderSchema = z.object({
   id: z.string().uuid(),
+  // F2 · Lote 13: canal da venda (PDV é recebido no caixa, sem cobrança). Opcional: API anterior não envia.
+  channel: z.string().optional(),
   status: z.enum(["OPEN", "FULFILLED", "CANCELED"]),
   currency: z.string(),
   totalCents: z.number().int().nullable(),

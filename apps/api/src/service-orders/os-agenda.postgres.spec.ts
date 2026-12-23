@@ -86,6 +86,8 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await patchVisit(third.id, { status: 'CANCELED' })
     const again: any = await book(tech.id, at('10:30'), at('11:00')) // mesmo horário, mesmo cliente, depois do cancelamento
     expect(again.id).not.toBe(third.id)
+    // F2 · Lote 13 (revisão Codex): repetir a recriação (resposta perdida) recupera a mesma visita, sem criar outra.
+    expect(((await book(tech.id, at('10:30'), at('11:00'))) as any).id).toBe(again.id)
     await expect(patchVisit(again.id, { startsAt: at('14:15'), endsAt: at('14:45') })).rejects.toMatchObject({ response: expect.objectContaining({ details: expect.objectContaining({ reason: 'ABSENCE' }) }) })
     await expect(patchVisit(again.id, { startsAt: at('16:30'), endsAt: at('17:00') })).resolves.toMatchObject({ status: 'SCHEDULED' }) // reagendada sem contar a si mesma na capacidade
   })

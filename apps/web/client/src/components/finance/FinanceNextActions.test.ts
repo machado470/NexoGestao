@@ -23,6 +23,16 @@ describe("próximas ações do financeiro (F2 · Lote 7)", () => {
     expect(keys).toEqual(["due-soon:1 cobrança vence em até 7 dias", "partial:1 cobrança paga em parte"]);
   });
 
+  it("F2 · Lote 13: soma por moeda, sem juntar moedas diferentes num total", () => {
+    const [soon] = financeNextActions({ ...base, portfolio: [
+      { status: "PENDING", dueDate: "2026-12-25T12:00:00.000Z", balanceCents: 10000, paidAmountCents: 0, currency: "BRL" },
+      { status: "PENDING", dueDate: "2026-12-26T12:00:00.000Z", balanceCents: 10000, paidAmountCents: 0, currency: "USD" },
+      { status: "PENDING", dueDate: "2026-12-27T12:00:00.000Z", balanceCents: 5000, paidAmountCents: 0, currency: "brl" },
+    ] });
+    expect(soon.title).toBe("3 cobranças vencem em até 7 dias");
+    expect(soon.detail.replace(/\s/g, " ")).toBe("R$ 150,00 + US$ 100,00 a receber.");
+  });
+
   it("aponta vendas enviadas sem cobrança só com cliente, fora do PDV e com o campo da API", () => {
     const orders = [
       { status: "FULFILLED", channel: "MANUAL", customer: { id: "c" }, charge: null },

@@ -1367,7 +1367,7 @@ export default function CustomersPage() {
         sales: (workspace.salesOrders ?? []).slice(0, 5).map((order: any) => ({
           id: String(order.id),
           when: formatDateTime(order.createdAt),
-          status: order.status === "FULFILLED" ? (order.chargeStatus ? `Entregue · cobrança ${presentationStatusLabel(order.chargeStatus, "registrada").toLowerCase()}` : "Entregue · sem cobrança") : order.status === "CANCELED" ? "Cancelado" : "Aguardando entrega",
+          status: order.status === "FULFILLED" ? (order.chargeStatus ? `Entregue · cobrança ${presentationStatusLabel(order.chargeStatus, "registrada").toLowerCase()}` : order.channel === "POS" ? "Entregue · recebida no caixa" : "Entregue · sem cobrança") : order.status === "CANCELED" ? "Cancelado" : "Aguardando entrega",
           total: typeof order.totalCents === "number" ? formatCurrency(order.totalCents) : "—",
         })),
         attention: customerAttention(workspace.pending),

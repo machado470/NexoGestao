@@ -256,7 +256,7 @@ export class CustomersService {
         where: { orgId, customerId: id },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 20,
-        select: { id: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
+        select: { id: true, channel: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
       })
     type SalesRows = Awaited<ReturnType<typeof loadSalesOrders>>
     const now = new Date()
@@ -308,7 +308,8 @@ export class CustomersService {
       serviceOrdersWithoutResponsible: serviceOrders.filter(o => (o.status === 'OPEN' || o.status === 'ASSIGNED') && !o.assignedToPersonId).length,
       nextAppointmentAt: appointments.filter(a => (a.status === 'SCHEDULED' || a.status === 'CONFIRMED') && a.startsAt > now).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0]?.startsAt ?? null,
       salesAwaitingFulfillment: salesOrders.filter(o => o.status === 'OPEN').length,
-      salesWithoutCharge: salesOrders.filter(o => o.status === 'FULFILLED' && !o.charges.length).length,
+      // F2 · Lote 13 (revisão Codex): venda do PDV é recebida no caixa (PosPayment), sem cobrança; não é pendência.
+      salesWithoutCharge: salesOrders.filter(o => o.status === 'FULFILLED' && o.channel !== 'POS' && !o.charges.length).length,
     }
 
     return {
