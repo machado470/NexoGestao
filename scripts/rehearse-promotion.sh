@@ -217,6 +217,8 @@ probe conferir "$(cat "$work/state.json")" >/dev/null
 start_api candidate ensaio
 probe conferir "$(cat "$work/state.json")" >/dev/null
 probe escrever candidata > "$work/state2.json"
+probe sessao-encerrar candidata > "$work/sessions.json"
+row 'Sessão encerrada individualmente na candidata' 'recusada (401); outra sessão da pessoa e outra empresa seguem válidas'
 row 'Fluxo na candidata' 'lê o que a versão de partida gravou e repete o fluxo'
 before=$(count_blocked); sleep 60; new_growth=$(( $(count_blocked)-before ))
 row 'Eventos de bloqueio em 60 s, candidata' "$new_growth"
@@ -279,6 +281,17 @@ t=$(now); start_api base ensaio; rollback_ms=$(( $(now)-t ))
 probe conferir "$(cat "$work/state.json")" >/dev/null
 probe conferir "$(cat "$work/state2.json")" >/dev/null
 probe escrever volta > /dev/null
+# Volta sem o procedimento: a versão anterior não conhece sessões por aparelho.
+before_sql="$(probe sessao-situacao "$(cat "$work/sessions.json")")"
+sql ensaio < scripts/db/rollback-revoked-sessions.sql > /dev/null
+after_sql="$(probe sessao-situacao "$(cat "$work/sessions.json")")"
+python3 -I - "$before_sql" "$after_sql" <<'PY' || { echo "Procedimento de sessões na volta falhou: antes $before_sql, depois $after_sql" >&2; exit 1; }
+import json, sys
+before, after = (json.loads(v) for v in sys.argv[1:3])
+assert after == {"revoked": 401, "kept": 401, "control": 200}, after
+PY
+row 'Sessão encerrada, depois da volta e sem o procedimento' "$(python3 -c 'import json,sys; print("voltou a valer (200)" if json.loads(sys.argv[1])["revoked"]==200 else "continua recusada")' "$before_sql")"
+row 'Procedimento de sessões na volta (rollback-revoked-sessions.sql)' 'sessão encerrada recusada; demais sessões da pessoa pedem novo login; outras empresas intactas'
 start_web base
 pages > "$work/pages-back.json"
 seen="$(compare_pages "$work/pages-base.json" "$work/pages-back.json")"; row 'Consultas das páginas depois da volta' "$seen"

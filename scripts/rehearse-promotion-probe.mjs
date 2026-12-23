@@ -59,5 +59,32 @@ async function verify(state) {
   await call('GET', `/customers/${state.customerId}`, { token: await login(state.other), expect: [403, 404] })
   return { ok: true }
 }
+// F2 · Lote 13: sessão encerrada individualmente na candidata não pode voltar a valer depois da volta.
+const status = async (token) => (await fetch(`${base}/me`, { headers: { authorization: `Bearer ${token}` } })).status
+async function revokeOne(label) {
+  const run = `${label}-${Date.now()}`
+  const register = async (name) => {
+    const email = `${name}-${run}@example.invalid`
+    await call('POST', '/auth/register', { body: { orgName: `${name} ${run}`, adminName: 'Pessoa Sintética', email, password } })
+    return email
+  }
+  const email = await register('sessoes')
+  const control = await login(await register('controle'))
+  const revoked = await login(email)
+  const kept = await login(email)
+  const listed = await call('GET', '/auth/sessions', { token: kept })
+  const target = (listed.sessions ?? []).find((session) => !session.current)
+  if (!target) throw new Error('sessão a encerrar não encontrada')
+  await call('DELETE', `/auth/sessions/${target.id}`, { token: kept })
+  const seen = { revoked: await status(revoked), kept: await status(kept), control: await status(control) }
+  if (seen.revoked !== 401 || seen.kept !== 200 || seen.control !== 200) throw new Error(`candidata: ${JSON.stringify(seen)}`)
+  return { revoked, kept, control }
+}
+async function check(state) {
+  return { revoked: await status(state.revoked), kept: await status(state.kept), control: await status(state.control) }
+}
 const [mode, value] = process.argv.slice(2)
-console.log(JSON.stringify(mode === 'escrever' ? await write(value) : await verify(JSON.parse(value))))
+const actions = { escrever: () => write(value), conferir: () => verify(JSON.parse(value)),
+  'sessao-encerrar': () => revokeOne(value), 'sessao-situacao': () => check(JSON.parse(value)) }
+if (!actions[mode]) throw new Error(`modo desconhecido: ${mode}`)
+console.log(JSON.stringify(await actions[mode]()))

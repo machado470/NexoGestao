@@ -44,15 +44,15 @@ A publicação é maior que a PR: leva junto tudo o que entrou na `main` desde 0
 O ensaio prova que a versão `e84109a` volta a atender sobre o banco migrado: lê e grava, e as páginas abrem como antes. **As migrações não são desfeitas.** Todas são aditivas, e a versão antiga ignora as colunas e tabelas novas.
 
 1. Railway › API › deploy `76c5e1c5…` › Rollback. Depois, a Web.
-2. Sessões encerradas uma a uma na versão nova voltariam a valer na antiga, que só confere `sessionVersion`, até o token expirar (7 dias). Para não reabri-las, rodar logo depois da volta:
+2. Sessões encerradas uma a uma na versão nova voltariam a valer na antiga, que só confere `sessionVersion`, até o token expirar (7 dias). Logo depois da volta da API, rodar `scripts/db/rollback-revoked-sessions.sql` no banco de produção:
+   - incrementa `sessionVersion` só dos usuários com sessão encerrada e ainda não vencida;
+   - essas pessoas entram de novo;
+   - não altera nenhum outro dado.
 
-   ```sql
-   UPDATE "User" u SET "sessionVersion" = u."sessionVersion" + 1
-   WHERE EXISTS (SELECT 1 FROM "UserSession" s WHERE s."userId" = u.id
-                 AND s."revokedAt" IS NOT NULL AND s."expiresAt" > now());
-   ```
-
-   Isso encerra todas as sessões desses usuários, que entram de novo.
+   **Validado no ensaio de promoção:**
+   - na versão anterior, sem o procedimento, a sessão encerrada voltou a valer (200);
+   - depois do procedimento, ela e as demais sessões da mesma pessoa receberam 401;
+   - a sessão de outra empresa continuou válida.
 3. Na versão antiga, o telefone de cliente volta a não ter conferência de duplicidade no banco (o índice único foi trocado por um comum). Cadastros com o mesmo telefone continuam válidos.
 4. Clientes unificados continuam inativos e apontando para o cliente principal. A versão antiga os mostra como inativos.
 
