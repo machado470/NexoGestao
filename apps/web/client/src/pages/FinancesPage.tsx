@@ -575,7 +575,8 @@ export default function FinancesPage() {
           <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-[var(--text-secondary)]">{visibleCharges.length} de {charges.length} cobranças carregadas</p>
             <span className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant={onlyPartial ? "default" : "outline"} aria-pressed={onlyPartial} className="min-h-11" onClick={() => setOnlyPartial(value => !value)}>Pagas em parte</Button>
+              {/* Só aparece quando há cobrança com pagamento e saldo: a regra atual exige pagamento do valor exato. */}
+              {onlyPartial || charges.some(charge => Number(charge.paidAmountCents ?? 0) > 0 && Number(charge.balanceCents ?? 0) > 0) ? <Button size="sm" variant={onlyPartial ? "default" : "outline"} aria-pressed={onlyPartial} className="min-h-11" onClick={() => setOnlyPartial(value => !value)}>Pagas em parte</Button> : null}
               {search || status !== "all" || onlyPartial ? <Button size="sm" variant="ghost" className="min-h-11" onClick={() => { setSearch(""); setStatus("all"); setOnlyPartial(false); }}>Limpar filtros</Button> : null}
             </span>
           </div>
