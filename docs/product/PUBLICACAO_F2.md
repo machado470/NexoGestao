@@ -71,3 +71,8 @@ Só se a migração ou a aplicação corromperem dados. Nenhum ensaio indicou es
 - Tokens emitidos antes da publicação continuam válidos até expirar (até 7 dias) e não aparecem em Sessões abertas. "Encerrar todas" também os derruba.
 - `UserSession` cresce uma linha por entrada. O relatório de Retenção mostra as sessões encerradas ou vencidas há mais de 90 dias; não há limpeza automática.
 - Microcache no BFF: avaliado e **não implementado**, porque atrasaria a revogação de sessões.
+
+## 7. Pendência do proprietário antes ou depois da publicação
+
+- Excluir a branch pública `audit-f2-l13-regressao-capturas`, com capturas de dados fictícios da regressão do Lote 13. O passo que a criou está desligado. O acesso automatizado não permite excluir branches.
+

@@ -3253,3 +3253,50 @@ Já correto, mantido sem alteração:
 4. Publicar a Web.
 5. Acompanhar por 30 min: 5xx, /v1/me, TimelineEvent, memória e conexões.
 6. Em problema, voltar para `76c5e1c5…` (API, depois Web) e rodar o SQL de sessões.
+
+### 16.37. F2 · Encerramento — revisão final do Codex e prontidão para merge (23/12/2026; PR #1435 fora do rascunho)
+
+Fase de desenvolvimento encerrada com a aprovação do proprietário (23/12, 15:34). A PR saiu do rascunho e passou por nove rodadas de revisão do Codex. Nenhuma funcionalidade nova, nenhuma publicação, nenhum dado real alterado, tesouraria bloqueada.
+
+**Apontamentos: 16, todos procedentes, todos corrigidos e resolvidos.** Cada correção tem teste.
+
+| Rodada | Gravidade | Apontamento | Correção |
+|---|---|---|---|
+| 1 | P1 | O checkout Stripe cobrava o valor integral de uma cobrança já paga em parte | Checkout bloqueado (`CHARGE_PARTIALLY_PAID`); o webhook manda para conciliação, nunca registra acima do saldo |
+| 1 | P1 | O workspace do cliente quebrava a Web antiga durante a publicação | `salesOrders`/`pending` só vêm com `include=relationship`; o ensaio passou a cobrir consultas de detalhe |
+| 1 | P1 | CONTRACTOR recebia 403 nas rotas de segurança da própria conta, e o "Sair" não encerrava a sessão no servidor | As rotas declaram os cinco papéis |
+| 1 | P2 | Com número compartilhado, a mensagem recebida caía na conversa já vinculada a outro cliente | Número ambíguo só reaproveita conversa sem cliente |
+| 2 | P2 | A repetição de um agendamento que ocupou a última vaga devolvia "capacidade atingida" | O replay é tratado antes da disponibilidade |
+| 2 | P2 | Na transferência, uma visita em conflito ocupava a vaga de outra que cabia | Conflitos identificados antes da capacidade |
+| 3 | P2 | O envio para B reaproveitava a conversa de A pelo telefone | Com o cliente conhecido, só conversa do próprio cliente ou sem vínculo |
+| 4 | P2 | Recriar uma visita cancelada gerava uma chave nova a cada tentativa | Chave estável derivada do agendamento cancelado |
+| 4 | P2 | As próximas ações somavam moedas diferentes num total só | Valores agrupados por moeda |
+| 4 | P2 | Vendas do PDV contavam como entregues sem cobrança | O canal entra na leitura; PDV fica fora |
+| 5 | P2 | O Dashboard mostrava o valor integral de cobrança vencida paga em parte | Itens e total pelo saldo |
+| 5 | P2 | O lembrete de pagamento ignorava o valor já recebido | Informa o recebido e o saldo |
+| 6 | P1 | O resumo operacional da própria pessoa mostrava valores financeiros a STAFF e VIEWER | `finance: null` para quem não lê o Financeiro |
+| 6 | P2 | "Nada pendente" aparecia com a carteira incompleta | Cobertura da leitura (`complete`/`partial`/`loading`) |
+| 7 | P2 | Vencidas em outra moeda não geravam ação | Com a carteira completa, vencidas de todas as moedas |
+| 8 | P2 | O resumo financeiro da equipe somava o valor integral | Saldo por cobrança |
+| 9 | — | "Didn't find any major issues" no commit `f0766cf7` | — |
+
+**Validação final (commit `f0766cf7`).**
+- Checks: CI (tipos, integração, unitários da API e da Web, drift), validação do Compose de produção e do Railway descartável, base de conhecimento e ensaio de promoção, todos verdes.
+- A PR não tem conflitos com a `main` (`mergeable_state: clean`) e não tem conversas de revisão abertas.
+- Specs de banco: 88/88.
+
+**Volta com sessões encerradas: validada.**
+- O ensaio de promoção encerra uma sessão na candidata, volta para `e84109a` e aplica `scripts/db/rollback-revoked-sessions.sql`.
+- Sem o procedimento, a sessão encerrada voltou a valer (200).
+- Com ele:
+  - a sessão encerrada é recusada (401);
+  - as demais sessões da mesma pessoa pedem novo login;
+  - a sessão de outra empresa continua válida.
+- O ensaio falha se esse resultado mudar.
+
+**Pendência registrada (proprietário).**
+- Excluir a branch pública `audit-f2-l13-regressao-capturas`. Ela contém capturas com dados fictícios, publicadas por uma execução de regressão do perfil `ui-luma`.
+- O passo de publicação em branch já está desligado na branch de auditoria. O acesso automatizado não permite excluir branches.
+- As branches antigas de capturas não foram tocadas.
+
+**Pronta para autorização do merge.** Depois do merge, a publicação segue `docs/product/PUBLICACAO_F2.md` e o checklist do §16.36, e também depende de autorização.
