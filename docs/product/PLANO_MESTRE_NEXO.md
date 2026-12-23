@@ -3170,3 +3170,86 @@ Já correto, mantido sem alteração:
   - specs de banco: 15 suítes e 87 testes, com sessões, concorrência, isolamento, /me sem senha e relatório por empresa;
   - CI completa na PR;
   - contrato `F2Lote121.contract.test.ts`.
+
+### 16.36. F2 · Lote 13 — Auditoria integrada, estabilização e preparação para publicação (23/12/2026; PR #1435, rascunho)
+
+Último lote de desenvolvimento da PR. Nenhuma funcionalidade nova. Roteiro de publicação, backup, recuperação e volta em `docs/product/PUBLICACAO_F2.md`.
+
+**Escopo da publicação.**
+- Produção: `e84109a` (07/12).
+- Ao publicar, saem juntos 811 commits da `main` ainda não publicados e os 73 da PR, com 9 migrações novas (6 da `main` e 3 da PR).
+- A tesouraria segue bloqueada.
+
+**Defeitos encontrados e corrigidos.**
+1. **Ensaio de promoção vermelho.** Três expectativas desatualizadas, nenhuma falha do produto:
+   - o número de migrações novas estava fixo em 6 e agora é calculado;
+   - o ensaio recusava o pagamento parcial aprovado no Lote 7.1. Agora aceita uma parte, recusa o que passa do saldo e quita o restante, nas duas versões;
+   - a abertura do resumo da equipe para gestor (ajuste aprovado no Lote 9) passou a constar nominalmente. Qualquer outra abertura continua reprovando.
+2. **Compatibilidade entre publicações (alta, corrigida).**
+   - Com a Web antiga e a API nova (os minutos entre publicar uma e outra), `finance.charges.list` respondia 500. O cliente embutido na cobrança trazia `mergedIntoId`/`mergedAt` (Lote 10), e a Web antiga valida com esquema estrito.
+   - Correção: os campos de unificação saem da resposta enquanto são nulos (`CustomerMergeShapeInterceptor`, mesmo princípio do interceptor de O.S.).
+   - O ensaio seguinte passou nas três combinações: Web e API antigas, Web antiga com API nova, e Web e API novas.
+3. **Conferência de sessão do teste de escala.** Exigia igualdade exata e não conhecia a marca `activeVerified` do Lote 12.1. Ajustada; as recusas voltaram a ser testadas na candidata.
+
+**Ensaio de promoção (verde, `e99982c7` sobre `e84109a`, banco de 2 GB com 1 milhão de eventos).**
+- Backup e restauração conferidos em 102 a 111 tabelas.
+- As 9 migrações levaram 51 ms de banco com a versão antiga no ar (0 falhas, pior resposta 5 ms); dados anteriores iguais.
+- A candidata lê o que a versão antiga gravou.
+- Páginas por papel iguais nas três combinações: ADMIN 69/73, MANAGER 41/73, STAFF 26/73, VIEWER 29/73.
+- Limpeza de 997 mil eventos sem falhas na API.
+- Volta para `e84109a` pronta em 2,4 s, lendo e gravando sobre o banco migrado.
+
+**Regressão completa (código `a456178`, pilha limpa por auditoria).**
+- As 15 auditorias dos lotes 3 a 12.1, além de Luma, navegação e captura geral, foram repetidas sobre o código final.
+- Resultado: 0 passos reprovados por regressão, 0 telas com erro de console, 0 respostas 5xx, 0 deadlocks e nenhuma consulta acima de 50 ms em média.
+- Uma etapa do roteiro do Lote 7 foi recusada por regra de negócio já existente na `main` ("cobrança só para O.S. finalizada"). No Lote 7 a criação de O.S. falhava (defeito corrigido no 7.1) e a etapa era pulada; agora a O.S. é criada e a regra vale. É expectativa do roteiro, não regressão.
+- Specs de banco: 15 suítes e 87 testes em cada execução (sessões, concorrência de pagamentos, unificação, compras, equipe, notificações, isolamento).
+- CI completa verde.
+
+**Desempenho e recursos.**
+- Teste de escala P2.4 oficial, main `3b4dd62` (A) contra a PR (B), de 10 a 1.000 usuários, mais 5 min sustentados com 1.000:
+  - 0 erros nos dois;
+  - p95 da aplicação com 1.000 usuários: A 267–270 ms, B 226–231 ms;
+  - sustentado: A 205 ms, B 147 ms;
+  - Luma equivalente (p95 de 1,0 a 2,8 s nos estágios de 500 e 1.000, nos dois).
+- Nas auditorias:
+  - API entre 180 e 218 MB de memória;
+  - Web entre 117 e 156 MB;
+  - Redis com pico de 2,3 MB, sem conexões recusadas nem chaves despejadas;
+  - PostgreSQL com 7 conexões e 99,6–99,7% de leitura em cache.
+- Consultas por requisição: ver §16.35 (/me de 5,1 para 2).
+- Microcache não implementado.
+
+**Segurança.**
+- Tela × API coincidem nos 31 pares conferidos.
+- Isolamento entre empresas conferido nos specs e nas auditorias (empresa B recebe 403/404).
+- Sessões revogam na hora, sem cache.
+- Concorrência com versão ou bloqueio de linha em pagamentos, unificação, compras e encerramento de sessões.
+- Integridade financeira: conferência de pagamentos manuais no backup; a tesouraria segue com escrita bloqueada no código.
+
+**Parecer: GO condicionado**, sem pendência crítica ou alta aberta. Condições:
+- backup provado imediatamente antes;
+- horário fora do pico;
+- API antes da Web;
+- aprovação do proprietário.
+
+**Pendências.**
+
+| Gravidade | Pendência | Tratamento |
+|---|---|---|
+| Média | A execução de regressão do perfil ui-luma publicou capturas sintéticas na branch pública `audit-f2-l13-regressao-capturas`: o workflow antigo faz isso nos perfis `ui` e `ui-luma` | Passo desligado na branch de auditoria. A exclusão da branch é bloqueada pelo acesso automatizado e precisa ser feita pelo proprietário |
+| Média | Escopo grande: 811 commits da `main` vão junto | Coberto pelo ensaio; acompanhar 30 min depois da publicação |
+| Média | Na volta, sessões encerradas uma a uma voltariam a valer na versão antiga | SQL no roteiro (incrementa `sessionVersion` desses usuários) |
+| Baixa | `UserSession` sem limpeza automática | Visível no relatório de Retenção; limpeza depende de decisão |
+| Baixa | Índice de telefone sem `CONCURRENTLY` (347 ms no ensaio) | Publicar fora do pico |
+| Baixa | Tokens anteriores valem até 7 dias, fora da lista de sessões | "Encerrar todas" os derruba |
+| Baixa | O tempo de uma migração apareceu negativo no relatório de backup (relógio do runner) | Cosmético; não afeta a prova |
+| Info | ADMIN recebe 403 em `operations.*` no ensaio | Igual em produção; área da plataforma |
+
+**Checklist de publicação.**
+1. Aprovação final do proprietário e merge da PR #1435.
+2. `production-db.sh check` e `production-db.sh backup`. Guardar SHA-256 e horário.
+3. Publicar a API, que aplica as migrações no pré-deploy, e conferir readiness, login, sessões, clientes e cobrança.
+4. Publicar a Web.
+5. Acompanhar por 30 min: 5xx, /v1/me, TimelineEvent, memória e conexões.
+6. Em problema, voltar para `76c5e1c5…` (API, depois Web) e rodar o SQL de sessões.
