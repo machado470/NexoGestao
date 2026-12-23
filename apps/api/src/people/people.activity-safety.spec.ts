@@ -12,6 +12,7 @@ describe('People activity safety', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       serviceOrder: { count: jest.fn().mockResolvedValue(0) },
+      appointment: { count: jest.fn().mockResolvedValue(0) },
       user: { findFirst: jest.fn().mockResolvedValue({ id: 'admin' }), count: jest.fn().mockResolvedValue(1) },
       auditEvent: { create: jest.fn().mockResolvedValue({}) },
     }
@@ -24,6 +25,12 @@ describe('People activity safety', () => {
     tx.serviceOrder.count.mockResolvedValue(1)
     await expect(route === 'PATCH' ? edit(service) : service.deactivatePerson('person', 'org', 'actor')).rejects.toThrow('serviço ativa')
     expect(tx.serviceOrder.count).toHaveBeenCalledWith({ where: { orgId: 'org', assignedToPersonId: 'person', status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } } })
+    expect(tx.person.updateMany).not.toHaveBeenCalled()
+  })
+  it.each(['PATCH', 'DELETE'])('%s blocks people with future visits (F2 · Lote 9)', async route => {
+    tx.appointment.count.mockResolvedValue(2)
+    await expect(route === 'PATCH' ? edit(service) : service.deactivatePerson('person', 'org', 'actor')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PERSON_HAS_PENDING_RESPONSIBILITIES', details: { activeServiceOrders: 0, futureAppointments: 2 } }) })
+    expect(tx.appointment.count).toHaveBeenCalledWith({ where: expect.objectContaining({ orgId: 'org', assignedToPersonId: 'person', status: { in: ['SCHEDULED', 'CONFIRMED'] } }) })
     expect(tx.person.updateMany).not.toHaveBeenCalled()
   })
   it.each(['PATCH', 'DELETE'])('%s preserves the last usable administrator', async route => {

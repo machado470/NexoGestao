@@ -41,7 +41,7 @@ describe("GovernancePage passive operational authority contract", () => {
     ])
       expect(source).toContain(state);
     expect(source).not.toMatch(/operationalState\s*\?\?\s*["']NORMAL["']/);
-    expect(source).toContain("Nenhum estado foi presumido");
+    expect(source).toContain("Não foi possível consultar a governança agora.");
   });
 
   it("does not implement operational decision logic or reorder signals", () => {
@@ -87,7 +87,7 @@ describe("GovernancePage passive operational authority contract", () => {
     expect(source).toContain("minmax(0,1fr)");
     expect(source).toContain("break-words");
     expect(source).toContain("break-all");
-    expect(source).toContain('aria-label="Sinais operacionais oficiais"');
-    expect(source).toContain("aria-label={`Abrir destino oficial:");
+    expect(source).toContain('aria-label="Sinais operacionais"');
+    expect(source).toContain("aria-label={`Abrir destino:");
   });
 });

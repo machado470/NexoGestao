@@ -80,13 +80,13 @@ export function CustomerWorkspaceModal({ open, customerId, customerName, onOpenC
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <AppStatusBadge label={operationalSummary?.operationalStatus ?? "Indisponível"} />
-                  <AppStatusBadge label={operationalSummary?.riskSignal ?? "Decisão oficial indisponível"} />
+                  <AppStatusBadge label={operationalSummary?.riskSignal ?? "Decisão indisponível"} />
                   <AppStatusBadge label={customer.active === false ? "Inativo" : "Ativo"} />
                 </div>
                 <p className="text-xs text-[var(--text-muted)]">
                   {operationalSummaryQuery.isLoading
-                    ? "Consultando decisão oficial..."
-                    : operationalSummary?.interventionReason ?? "Sem recomendação oficial disponível para este cliente."}
+                    ? "Consultando decisão..."
+                    : operationalSummary?.interventionReason ?? "Sem recomendação disponível para este cliente."}
                 </p>
               </div>
             </AppSectionBlock>
@@ -97,9 +97,9 @@ export function CustomerWorkspaceModal({ open, customerId, customerName, onOpenC
             </AppSectionBlock>
             <AppNextActionCard
               title="Próxima ação do cliente"
-              description={operationalSummary?.interventionReason ?? "A autoridade operacional não forneceu uma recomendação."}
+              description={operationalSummary?.interventionReason ?? "Ainda não há recomendação para este cliente."}
               severity={operationalSummary?.operationalStatus === "CRÍTICO" ? "critical" : operationalSummary?.operationalStatus === "RISCO" ? "high" : "medium"}
-              metadata={operationalSummary ? `Prioridade oficial ${operationalSummary.priority}` : "Decisão oficial indisponível"}
+              metadata={operationalSummary ? `Prioridade: ${({ P0: "agir agora", P1: "resolver hoje", P2: "acompanhar", P3: "sem urgência" } as Record<string, string>)[String(operationalSummary.priority)] ?? "não informada"}` : "Decisão indisponível"}
               action={{
                 label: operationalSummary?.recommendedActionLabel ?? "Abrir clientes",
                 onClick: () => navigate(operationalSummary?.recommendedActionTarget === "FINANCES" ? "/finances" : operationalSummary?.recommendedActionTarget === "SERVICE_ORDERS" ? "/service-orders" : operationalSummary?.recommendedActionTarget === "WHATSAPP" ? `/whatsapp?customerId=${customerId ?? ""}` : operationalSummary?.recommendedActionTarget === "APPOINTMENTS" ? `/appointments?customerId=${customerId ?? ""}` : "/customers"),

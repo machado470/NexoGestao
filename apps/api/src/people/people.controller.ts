@@ -15,10 +15,12 @@ import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
-import { PeopleOperationalSummaryService } from './people-operational-summary.service'
+import { PeopleOperationalSummaryService, presentSummaryForManager } from './people-operational-summary.service'
+import { canReadFinance } from '../auth/finance-roles'
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
+import { ResponsibilityTransferService } from './responsibility-transfer.service'
 
 type CreatePersonDTO = {
   name: string
@@ -34,7 +36,30 @@ export class PeopleController {
     private readonly operationalSummary: PeopleOperationalSummaryService,
     private readonly availabilityExceptions: PersonAvailabilityExceptionsService,
     private readonly agendaAvailability: AgendaAvailabilityService,
+    private readonly transfers: ResponsibilityTransferService,
   ) {}
+
+  /** F2 · Lote 9 — O.S. em aberto e visitas futuras da pessoa, com a disponibilidade do destino (prévia). */
+  @Get(':personId/responsibilities')
+  @Roles('ADMIN')
+  responsibilities(@Param('personId') personId: string, @Org() orgId: string, @Query('targetPersonId') targetPersonId?: string) {
+    return this.transfers.preview(orgId, personId, targetPersonId || null)
+  }
+
+  /** Transfere as responsabilidades para outra pessoa ou para "sem responsável" (triagem). */
+  @Post(':personId/responsibilities/transfer')
+  @Roles('ADMIN')
+  transferResponsibilities(
+    @Param('personId') personId: string,
+    @Org() orgId: string,
+    @User() user: any,
+    @Body() body: { targetPersonId?: string | null; unassignConflicts?: boolean },
+  ) {
+    return this.transfers.transfer({
+      orgId, fromPersonId: personId, targetPersonId: body?.targetPersonId ?? null, unassignConflicts: body?.unassignConflicts === true,
+      actorUserId: user?.userId ?? null, actorPersonId: user?.personId ?? null,
+    })
+  }
 
   /**
    * 👑 ADMIN — lista pessoas ativas da organização
@@ -76,9 +101,32 @@ export class PeopleController {
    * GET /people/operational-summary
    */
   @Get('operational-summary')
-  @Roles('ADMIN')
-  async getOperationalSummary(@Org() orgId: string) {
-    return this.operationalSummary.getSummary(orgId)
+  @Roles('ADMIN', 'MANAGER')
+  async getOperationalSummary(@Org() orgId: string, @User() user: any) {
+    // F2 · Lote 9 (aprovado): gestores leem o resumo operacional, sem dados administrativos ou pessoais.
+    const summary = await this.operationalSummary.getSummary(orgId)
+    return user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
+  }
+
+  /**
+   * F2 · Lote 12 — resumo operacional da própria pessoa (tela Meu perfil). Antes o perfil lia o resumo da equipe,
+   * que operador e leitura não podem ler, e a seção ficava sempre em erro (403). Sem observações administrativas.
+   */
+  @Get('me/operational-summary')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  async getMyOperationalSummary(@Org() orgId: string, @User() user: any) {
+    const personId = user?.personId ?? null
+    if (!personId) return { people: [] }
+    const summary = await this.operationalSummary.getSummary(orgId)
+    const visible = user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
+    // F2 · Lote 13 (revisão Codex): STAFF e VIEWER não leem valores financeiros (§34), nem os das próprias O.S.
+    const ownFinance = canReadFinance(user?.role)
+    return {
+      people: (visible.people ?? [])
+        .filter((person: any) => person.personId === personId)
+        .map((person: any) => (ownFinance ? person : { ...person, finance: null })),
+      dayReference: (visible as any).dayReference,
+    }
   }
 
   /** ADMIN — projeção de horários por pessoa e dia civil; não confirma reservas. */

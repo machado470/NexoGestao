@@ -127,6 +127,12 @@ function ServiceOrderMaterialsSection({ serviceOrderId, status }: {
         </div>
       )}
       {reservations.isSuccess && !reservations.data.length && <p className="text-sm">Nenhuma reserva nesta O.S.</p>}
+      {/* F2 · Lote 8: regra existente (gatilho do banco) explicada antes de concluir. */}
+      {reservations.isSuccess && active && reservations.data.some(item => !item.consumedAt && !item.releasedAt) && (
+        <p className="text-xs text-[var(--text-secondary)]" data-materials-close-note>
+          Peças reservadas sem consumo confirmado voltam ao estoque quando a O.S. for concluída ou cancelada.
+        </p>
+      )}
       {reservations.isSuccess && reservations.data.map(item => {
         const pending = !item.consumedAt && !item.releasedAt;
         return (

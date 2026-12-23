@@ -52,7 +52,7 @@ export default function LumaLabPage() {
       <AppPageErrorState
         title="Laboratório Luma"
         description={forbidden ? "O Laboratório só funciona na homologação, com o modo de teste ligado, para administradores ou testadores autorizados." : "Não foi possível carregar o Laboratório agora."}
-        actionLabel="Tentar de novo"
+        actionLabel="Tentar novamente"
         onAction={() => void list.refetch()}
       />
     );

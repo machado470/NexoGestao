@@ -55,7 +55,7 @@ describe("Operational page guardrails", () => {
     ])
       expect(whatsapp).not.toContain(forbidden);
     expect(whatsapp).toContain("presentOfficialWhatsAppActions");
-    expect(whatsapp).toContain("Sem recomendação oficial");
+    expect(whatsapp).toContain("Sem recomendação");
     expect(whatsapp).not.toMatch(/\borgId\s*:/);
     expect(whatsapp).not.toMatch(/\brole\s*:/);
   });

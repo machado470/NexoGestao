@@ -96,7 +96,7 @@ export function AppBootstrapGuard({
     return (
       <AppStartupFrame>
         <AppPageErrorState
-          title="Falha ao iniciar a aplicação"
+          title="Não foi possível iniciar a aplicação."
           description={reason ?? "Não foi possível concluir o bootstrap inicial."}
           actionLabel="Recarregar aplicação"
           onAction={onReload}

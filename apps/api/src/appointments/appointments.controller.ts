@@ -56,7 +56,7 @@ export class AppointmentsController {
   @Roles('ADMIN', 'MANAGER', 'STAFF')
   createSeries(@Org() orgId: string, @User() user: any, @Body() body: CreateAppointmentSeriesDto) {
     return this.appointments.createSeries(
-      orgId, { userId: user?.userId ?? null, personId: user?.personId ?? null }, body,
+      orgId, { userId: user?.userId ?? null, personId: user?.personId ?? null, role: user?.role ?? null }, body,
       () => this.quotas.validateQuota(orgId, 'CREATE_APPOINTMENT', body.count),
     )
   }
@@ -85,6 +85,8 @@ export class AppointmentsController {
       status: body.status as any,
       notes: body.notes,
       idempotencyKey: body.idempotencyKey ?? idempotencyKeyHeader,
+      allowOutsideAvailability: body.allowOutsideAvailability === true,
+      actorRole: user?.role ?? null,
     })
   }
 
@@ -92,7 +94,7 @@ export class AppointmentsController {
   @Roles('ADMIN', 'MANAGER', 'STAFF')
   rescheduleSeries(@Org() orgId: string, @User() user: any, @Param('id') id: string, @Body() body: RescheduleAppointmentSeriesDto) {
     return this.appointments.rescheduleSeries(
-      orgId, id, { userId: user?.userId ?? null, personId: user?.personId ?? null }, body,
+      orgId, id, { userId: user?.userId ?? null, personId: user?.personId ?? null, role: user?.role ?? null }, body,
     )
   }
 
@@ -100,7 +102,7 @@ export class AppointmentsController {
   @Roles('ADMIN', 'MANAGER', 'STAFF')
   cancelSeries(@Org() orgId: string, @User() user: any, @Param('id') id: string, @Body() body: CancelAppointmentSeriesDto) {
     return this.appointments.cancelSeries(
-      orgId, id, { userId: user?.userId ?? null, personId: user?.personId ?? null }, body.expectedUpdatedAt,
+      orgId, id, { userId: user?.userId ?? null, personId: user?.personId ?? null, role: user?.role ?? null }, body.expectedUpdatedAt,
     )
   }
 
@@ -121,6 +123,7 @@ export class AppointmentsController {
       personId: actorPersonId,
       id,
       data: body as any,
+      actorRole: user?.role ?? null,
     })
   }
 }

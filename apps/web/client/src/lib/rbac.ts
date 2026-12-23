@@ -24,6 +24,7 @@ export type Permission =
   | 'finance:update'
   | 'finance:delete'
   | 'people:manage'
+  | 'people:read'
   | 'governance:read'
   | 'governance:update'
   | 'reports:read'
@@ -50,6 +51,7 @@ const rolePermissions: Record<Role, Permission[]> = {
     'finance:update',
     'finance:delete',
     'people:manage',
+    'people:read',
     'governance:read',
     'governance:update',
     'reports:read',
@@ -72,6 +74,8 @@ const rolePermissions: Record<Role, Permission[]> = {
     'orders:delete',
     'finance:read',
     'finance:update',
+    // F2 · Lote 9 (aprovado em 23/12): gestor lê a Equipe; administrar continua só com people:manage.
+    'people:read',
     'governance:read',
     'reports:read',
     'reports:export',

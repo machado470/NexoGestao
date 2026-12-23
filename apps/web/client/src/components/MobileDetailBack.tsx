@@ -44,7 +44,7 @@ export function MobileDetailState({
           ? "Carregando o registro..."
           : failed
             ? "Não foi possível carregar este registro."
-            : "O registro não está disponível neste recorte. Volte à lista para continuar."}
+            : "Este registro não está disponível agora. Volte à lista para continuar."}
       </p>
       {!loading ? (
         <Button variant="outline" className="mt-3 min-h-11" onClick={onRetry}>

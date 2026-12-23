@@ -1,3 +1,4 @@
+import { CatalogSwitch } from "@/components/inventory/CatalogSwitch";
 import { prepareEvidencePhoto } from "@/lib/evidence-photo";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Plus, BriefcaseBusiness, CircleCheck, Archive } from "lucide-react";
@@ -372,6 +373,7 @@ export default function ServiceCatalogPage() {
           )
         }
       />}
+      {premiumSkin ? <CatalogSwitch current="services" /> : null}
       <p className={muted}>
         Preços são referências. Este cadastro não altera O.S., estoque ou
         cobranças.
@@ -434,10 +436,19 @@ export default function ServiceCatalogPage() {
             {list.data?.total ?? 0} serviço(s) no resultado
           </p>
           {!list.data?.items.length ? (
-            <AppEmptyState
-              title="Nenhum serviço encontrado"
-              description="Cadastre um serviço ou ajuste os filtros para consultar arquivados."
-            />
+            // F2 · Lote 3: sem busca ativa é primeira utilização (ação de cadastro para quem gerencia o catálogo).
+            search.trim() || state !== "active" ? (
+              <AppEmptyState
+                title="Nenhum serviço encontrado"
+                description="Nenhum serviço corresponde à busca ou ao filtro. Ajuste os filtros para consultar arquivados."
+              />
+            ) : (
+              <AppEmptyState
+                title="Nenhum serviço cadastrado"
+                description={manage ? "Cadastre os serviços que você oferece. Eles aparecem nos orçamentos e nas ordens de serviço." : "Ainda não há serviços no catálogo. O cadastro fica com quem gerencia o catálogo."}
+                action={manage ? <Button className="min-h-11" data-empty-cta="service" disabled={!currency} onClick={() => begin(null)}><Plus className="size-4" />Novo serviço</Button> : undefined}
+              />
+            )
           ) : (
             premiumSkin ? (
             <ul aria-label="Vitrine de serviços" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
@@ -532,8 +543,8 @@ export default function ServiceCatalogPage() {
         <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador"} description="Contagem e escopo do catálogo" icon={chosenMetric?.icon}>
           {chosenMetric && <div className="space-y-3"><strong className="block text-3xl font-bold tabular-nums">{metricValue(chosenMetric)}</strong><p className={muted}>{chosenMetric.context === "Total filtrado" ? "Todos os serviços que correspondem à busca e situação atuais." : "Todos os serviços do catálogo nesta situação, sem considerar a busca."}</p>{list.isError && <Button variant="outline" onClick={() => void list.refetch()}>Tentar novamente</Button>}</div>}
         </DetailModal>
-        <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailItem?.name ?? "Detalhes do serviço"} description="Preço de referência, descrição, foto e histórico oficial" icon={<BriefcaseBusiness />} size="lg">
-          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{serviceDuration(detailItem.durationMinutes) ? `${serviceDuration(detailItem.durationMinutes)} de referência` : "Duração não informada"}</p>{manage && <Button className="nexo-brand-action min-h-11 rounded-xl" onClick={() => { setDetailId(null); begin(detailItem); }}>Editar serviço</Button>}{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+        <DetailModal open={Boolean(detailId)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title={detailItem?.name ?? "Detalhes do serviço"} description="Preço de referência, descrição, foto e histórico" icon={<BriefcaseBusiness />} size="lg">
+          {detailItem ? <div className="space-y-3"><p className={muted}>{detailItem.code} · {detailItem.active ? "Ativo" : "Arquivado"}</p><strong className="block text-2xl font-semibold">{price(detailItem)}</strong><p className={muted}>{serviceDuration(detailItem.durationMinutes) ? `${serviceDuration(detailItem.durationMinutes)} de referência` : "Duração não informada"}</p>{manage && <Button className="nexo-brand-action min-h-11 rounded-xl" onClick={() => { setDetailId(null); begin(detailItem); }}>Editar serviço</Button>}{detailItem.description && <p className="whitespace-pre-wrap break-words">{detailItem.description}</p>}{detailItem.hasPhoto && <CatalogPhoto id={detailItem.id} name={detailItem.name} />}<h3 className="font-semibold">Histórico de revisões</h3><History key={detailItem.id} id={detailItem.id} /></div> : list.isFetching ? <AppPageLoadingState description="Consultando serviço..." /> : <AppEmptyState title="Serviço indisponível agora" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
       {guard.confirmation}

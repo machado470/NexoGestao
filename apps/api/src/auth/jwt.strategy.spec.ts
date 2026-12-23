@@ -15,6 +15,8 @@ describe('JwtStrategy persisted session validation', () => {
     await expect(subject().validate(payload)).resolves.toEqual({
       sub: user.id, userId: user.id, orgId: user.orgId, role: user.role,
       personId: user.person.id, sessionVersion: user.sessionVersion, exp: payload.exp,
+      // Lote 12.1: marca a requisição como já validada, para o ActiveUserGuard não repetir a consulta.
+      activeVerified: true,
     })
   })
   it.each([

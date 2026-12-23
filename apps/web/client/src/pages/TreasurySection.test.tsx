@@ -21,7 +21,7 @@ describe("Tesouraria V9 — consulta",()=>{
   it("does not mount the query before explicit expansion",()=>{
     const html=renderToStaticMarkup(<TreasurySection/>);
     expect(html).toContain("Tesouraria");
-    expect(html).toContain("Somente leitura");
+    expect(html).toContain("apenas consulta");
     expect(html).not.toContain("Banco QA");
   });
   it("keeps balances in their own currency and states the declared opening value",()=>{

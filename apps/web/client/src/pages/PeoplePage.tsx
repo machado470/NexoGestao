@@ -10,10 +10,13 @@ import { parseAvailabilityInterval } from "@/lib/availability-input";
 import { useMemo, useReducer, useRef, useState } from "react";
 import { CalendarClock, ChevronRight, Trash2, UserRound, Users, Wrench } from "lucide-react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
+import { can } from "@/lib/rbac";
 import CreatePersonModal from "@/components/CreatePersonModal";
 import EditPersonModal from "@/components/EditPersonModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CapacityMeter, PeopleAvailabilityBoard } from "@/components/people/PeopleBoard";
+import { CapacityMeter, PeopleAvailabilityBoard, TeamAttention } from "@/components/people/PeopleBoard";
+import { ResponsibilityTransfer } from "@/components/people/ResponsibilityTransfer";
 import { PersonWorkspace } from "@/components/people/PersonWorkspace";
 import { DetailModal, UserAvatar } from "@/components/nexo-ui";
 import { teamFunctionLabel } from "@/lib/people-presentation";
@@ -114,6 +117,9 @@ type OperationalPerson = {
   todayAppointmentsCount: number;
   lastActivityAt?: string | null;
   loadStatus: LoadStatus;
+  /** F2 · Lote 9: visitas futuras dentro de uma ausência registrada; inativa com pendências. */
+  appointmentsInAbsenceCount?: number;
+  pendingWhileInactive?: boolean;
   dailyServiceOrderCapacity: number | null;
   dailyAppointmentCapacity: number | null;
   workloadNotes?: string | null;
@@ -159,7 +165,7 @@ const availabilityLabels: Record<AvailabilityStatus, string> = {
 
 const capacityLabels: Record<CapacityStatus, string> = {
   UNDER_CAPACITY: "Dentro da capacidade",
-  AT_CAPACITY: "No limite oficial",
+  AT_CAPACITY: "No limite da capacidade",
   OVER_CAPACITY: "Acima da capacidade",
 };
 
@@ -222,6 +228,8 @@ export default function PeoplePage() {
 
   const [, navigate] = useLocation();
   const { isAuthenticated, isInitializing, role } = useAuth();
+  // F2 · Lote 9 (aprovado): gestor vê a Equipe em leitura; cadastro, jornada, ausências e transferência são do ADMIN.
+  const canManage = Boolean(role && can(role, "people:manage"));
   const utils = trpc.useUtils();
   const mobile = useMobileDetailNavigation();
   const [createOpen, setCreateOpen] = useState(false);
@@ -275,8 +283,11 @@ export default function PeoplePage() {
     trpc.people.createAvailabilityException.useMutation({
       onError: (error, input) => dispatchAvailability({ type: "error", personId: input.personId, message: "Não foi possível registrar a indisponibilidade. " + error.message }),
       onSettled: () => { availabilityPending.current = false; },
-      onSuccess: (_, input) => {
+      onSuccess: (created, input) => {
         dispatchAvailability({ type: "saved", personId: input.personId });
+        // F2 · Lote 9: visitas já marcadas dentro da ausência voltam da API para a equipe remarcar ou transferir.
+        const affected = Array.isArray((created as { affectedAppointments?: unknown[] } | null)?.affectedAppointments) ? (created as { affectedAppointments: unknown[] }).affectedAppointments.length : 0;
+        if (affected) toast.warning(`${affected} visita(s) já marcada(s) caem nessa ausência. Remarque ou transfira em "Transferir responsabilidades".`);
         void Promise.allSettled([
           utils.people.operationalSummary.invalidate(),
           utils.people.agendaAvailability.invalidate({ personId: input.personId }),
@@ -298,7 +309,7 @@ export default function PeoplePage() {
       },
     });
 
-  const payload = normalizeObjectPayload<{ people?: OperationalPerson[] }>(
+  const payload = normalizeObjectPayload<{ people?: OperationalPerson[]; unassigned?: { serviceOrders: number; overdueServiceOrders: number; appointments: number } }>(
     summaryQuery.data
   );
   const people = normalizeArrayPayload<OperationalPerson>(payload?.people);
@@ -447,7 +458,7 @@ export default function PeoplePage() {
                   <AppPageLoadingState description="Carregando indisponibilidades..." />
                 ) : exceptionsQuery.error && !exceptionsQuery.isFetching ? (
                   <AppPageErrorState
-                    description="Indisponibilidades indisponíveis; o estado oficial da pessoa permanece visível."
+                    description="Não foi possível carregar as ausências; a situação da pessoa continua visível."
                     actionLabel="Tentar novamente"
                     onAction={() => void exceptionsQuery.refetch()}
                   />
@@ -504,7 +515,7 @@ export default function PeoplePage() {
         description="Consulte funções na equipe, disponibilidade e capacidade para atribuir atendimentos."
         density="compact"
         primaryAction={
-          <Button onClick={() => setCreateOpen(true)}>Nova pessoa</Button>
+          canManage ? <Button onClick={() => setCreateOpen(true)}>Nova pessoa</Button> : undefined
         }
         secondaryActions={
           role === "ADMIN" ? (
@@ -520,15 +531,12 @@ export default function PeoplePage() {
               tone="neutral"
             />
             {premiumSkin && summaryQuery.isFetching ? (
-              <AppStatusBadge label="Consultando resumo operacional" tone="neutral" />
+              <AppStatusBadge label="Consultando a equipe" tone="neutral" />
             ) : (premiumSkin ? teamSummaryReady : Boolean(summaryQuery.data)) ? (
-              <AppStatusBadge
-                label="Resumo operacional atualizado"
-                tone="success"
-              />
+              null
             ) : (
               <AppStatusBadge
-                label="Resumo operacional indisponível"
+                label="Resumo da equipe indisponível"
                 tone="warning"
               />
             )}
@@ -538,6 +546,9 @@ export default function PeoplePage() {
 
       {premiumSkin ? (
         <PeopleAvailabilityBoard people={people} ready={teamSummaryReady} value={availabilityFilter} onChange={setAvailabilityFilter} />
+      ) : null}
+      {premiumSkin ? (
+        <TeamAttention ready={teamSummaryReady} unassigned={payload?.unassigned} people={people} onNavigate={navigate} onFilterPerson={openPerson} />
       ) : null}
       <AppFiltersBar className="min-w-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
         <div className="min-w-0 flex-1 md:min-w-[16rem]">
@@ -590,7 +601,7 @@ export default function PeoplePage() {
             onValueChange={value =>
               setAvailabilityFilter(value as AvailabilityFilter)
             }
-            ariaLabel="Filtrar por disponibilidade oficial"
+            ariaLabel="Filtrar por disponibilidade"
             options={[
               { value: "all", label: "Toda disponibilidade" },
               ...Object.entries(availabilityLabels).map(([value, label]) => ({
@@ -607,7 +618,7 @@ export default function PeoplePage() {
             onValueChange={value =>
               setPriorityFilter(value as PriorityFilter)
             }
-            ariaLabel="Filtrar por prioridade oficial"
+            ariaLabel="Filtrar por prioridade"
             options={[
               { value: "all", label: "Todas as prioridades" },
               { value: "P0", label: "Prioridade P0" },
@@ -631,7 +642,7 @@ export default function PeoplePage() {
       <div className={cn("grid min-w-0 grid-cols-1 gap-4", !premiumSkin && "xl:grid-cols-12")}>
         <AppSectionBlock
           title="Equipe operacional"
-          subtitle={premiumSkin ? "Carga atual comparada à capacidade planejada de cada pessoa." : "Pessoas na ordem oficial, com disponibilidade, capacidade, contexto e recomendação."}
+          subtitle={premiumSkin ? "Carga atual comparada à capacidade planejada de cada pessoa." : "Pessoas em ordem de prioridade, com disponibilidade, capacidade, contexto e recomendação."}
           className={cn("min-w-0", premiumSkin ? "col-span-full" : "xl:col-span-7", mobile.listClass)}
           compact
         >
@@ -639,7 +650,7 @@ export default function PeoplePage() {
             <AppPageLoadingState description="Carregando equipe..." />
           ) : summaryQuery.error && !summaryQuery.isFetching ? (
             <AppPageErrorState
-              description="O resumo operacional da equipe está indisponível; nenhuma normalidade foi inferida."
+              description="O resumo da equipe está indisponível agora; não é possível confirmar se está tudo em dia."
               actionLabel="Tentar novamente"
               onAction={refresh}
             />
@@ -745,7 +756,7 @@ export default function PeoplePage() {
                             "Justificativa operacional indisponível"}
                         </p>
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          Capacidade oficial: O.S.{" "}
+                          Capacidade: O.S.{" "}
                           {formatOfficialNumber(
                             person.dailyServiceOrderCapacity,
                             "/dia"
@@ -781,10 +792,10 @@ export default function PeoplePage() {
                               tone: "primary",
                               onSelect: () => { setSelectedPersonId(person.personId); mobile.open(); },
                             },
-                            {
+                            ...(canManage ? [{
                               label: "Editar pessoa",
                               onSelect: () => setEditPersonId(person.personId),
-                            },
+                            }] : []),
                             {
                               label: "Abrir agenda",
                               onSelect: () =>
@@ -812,7 +823,7 @@ export default function PeoplePage() {
 
         {premiumSkin ? null : <AppContextWorkspace
           title="Detalhe da pessoa"
-          subtitle="Contexto oficial e fatos relacionados à pessoa selecionada."
+          subtitle="Contexto e fatos relacionados à pessoa selecionada."
           className={cn("min-w-0 xl:col-span-5", mobile.detailClass)}
         >
           {!selectedPerson ? (
@@ -832,13 +843,13 @@ export default function PeoplePage() {
                       {teamFunctionLabel(selectedPerson.role)}
                     </p>
                   </div>
-                  <Button
+                  {canManage ? <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setEditPersonId(selectedPerson.personId)}
                   >
                     Editar pessoa
-                  </Button>
+                  </Button> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <AppOperationalStatusBadge
@@ -891,7 +902,7 @@ export default function PeoplePage() {
                   </div>
                   <div>
                     <dt className="text-xs text-[var(--text-muted)]">
-                      Carga oficial
+                      Carga
                     </dt>
                     <dd>{loadLabels[selectedPerson.loadStatus]}</dd>
                   </div>
@@ -920,7 +931,7 @@ export default function PeoplePage() {
                 className="space-y-3 p-4"
                 data-testid="people-official-recommendation"
               >
-                <p className="nexo-overline">Recomendação oficial</p>
+                <p className="nexo-overline">Recomendação</p>
                 <h3 className="text-base font-semibold">
                   {selectedPerson.recommendedActionLabel ??
                     "Recomendação indisponível"}
@@ -962,7 +973,7 @@ export default function PeoplePage() {
                   )}
                 </p>
                 <p className="text-sm">
-                  Taxa de conclusão oficial:{" "}
+                  Taxa de conclusão:{" "}
                   {formatOfficialNumber(
                     selectedPerson.serviceOrders?.completionRatePct,
                     "%"
@@ -1014,7 +1025,7 @@ export default function PeoplePage() {
           <AppPageLoadingState description="Carregando Timeline..." />
         ) : timelineQuery.error ? (
           <AppPageErrorState
-            description="A Timeline está indisponível. Equipe, detalhe e recomendações oficiais permanecem acessíveis."
+            description="O histórico está indisponível agora. Equipe, detalhes e recomendações continuam acessíveis."
             actionLabel="Tentar Timeline novamente"
             onAction={() => void timelineQuery.refetch()}
           />
@@ -1069,10 +1080,18 @@ export default function PeoplePage() {
               recommendation={selectedPerson.recommendedActionLabel && selectedPerson.recommendedActionTarget ? (
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--accent-soft)] p-4">
                   <p className="min-w-0 flex-1 basis-40 text-sm font-medium">{selectedPerson.interventionReason}</p>
-                  <Button type="button" className="min-h-11" onClick={() => runOfficialRecommendation(selectedPerson, { openPerson: () => setEditPersonId(selectedPerson.personId), navigate })}>{selectedPerson.recommendedActionLabel}</Button>
+                  <Button type="button" className="min-h-11" onClick={() => runOfficialRecommendation(selectedPerson, { openPerson: () => { if (canManage) setEditPersonId(selectedPerson.personId); }, navigate })}>{selectedPerson.recommendedActionLabel}</Button>
                 </div>
               ) : null}
               absences={absenceSections}
+              transfer={role === "ADMIN" ? (
+                <section className="grid min-w-0 gap-2 rounded-2xl border border-[var(--border-subtle)] p-4" aria-label="Transferir responsabilidades">
+                  <h3 className="text-sm font-semibold">Transferir responsabilidades</h3>
+                  <p className="text-xs text-[var(--text-secondary)]">Para desligamento, ausência longa ou redistribuição. As visitas passam pela disponibilidade de quem recebe.</p>
+                  <ResponsibilityTransfer personId={selectedPerson.personId} people={people} />
+                </section>
+              ) : null}
+              canManage={canManage}
               onEdit={() => setEditPersonId(selectedPerson.personId)}
               onEditSchedule={() => { setScheduleOnly(true); setEditPersonId(selectedPerson.personId); }}
             />

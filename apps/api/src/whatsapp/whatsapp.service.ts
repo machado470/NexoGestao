@@ -495,28 +495,36 @@ export class WhatsAppService {
       return { associated: true, orgId, customerId: duplicated.customerId ?? null, messageId: duplicated.id, duplicated: true }
     }
 
-    let customer = await this.prisma.customer.findFirst({
-      where: { orgId, phone },
+    // F2 · Lote 10: o telefone pode ser compartilhado entre cadastros. Só associa quando há um único cliente
+    // ativo com o número; com mais de um, a conversa fica para triagem em vez de escolher alguém ao acaso.
+    const exact = await this.prisma.customer.findMany({
+      where: { orgId, phone, active: true },
       select: { id: true, orgId: true, phone: true },
+      take: 2,
     })
-    if (!customer) {
+    let customer: { id: string; orgId: string; phone: string } | null = exact.length === 1 ? exact[0] : null
+    let ambiguous = exact.length > 1
+    if (!customer && exact.length === 0) {
       // Registration stores digits; providers supply E.164. Ambiguous legacy
       // national/international duplicates must not select an arbitrary person.
       const digits = phone.replace(/\D/g, '')
       const variants = [digits, ...(phone.startsWith('+55') && [12, 13].includes(digits.length) ? [digits.slice(2)] : [])]
       const matches = await this.prisma.customer.findMany({
-        where: { orgId, phone: { in: variants } },
+        where: { orgId, phone: { in: variants }, active: true },
         select: { id: true, orgId: true, phone: true },
         take: 2,
       })
       customer = matches.length === 1 ? matches[0] : null
+      ambiguous = matches.length > 1
     }
 
     const resolution = await this.resolveOperationalContext(orgId, customer?.id ?? null)
+    // F2 · Lote 13 (revisão Codex): com o número compartilhado, a mensagem também não herda a conversa já
+    // vinculada a um dos clientes; vai para uma conversa sem cliente, para triagem.
     const conversation = await this.resolveOrCreateConversation(orgId, customer?.id ?? null, customer?.phone ?? phone, {
       contextType: resolution.contextType,
       contextId: resolution.contextId,
-    })
+    }, { unboundOnly: ambiguous })
 
     const message = await this.prisma.whatsAppMessage.create({
       data: {
@@ -653,17 +661,22 @@ export class WhatsAppService {
     customerId: string | null,
     phone: string,
     context: { contextType?: WhatsAppContextType | WhatsAppEntityType | string; contextId?: string | null },
+    options: { unboundOnly?: boolean } = {},
   ) {
     const normalizedContextType = this.toContextType(context.contextType)
 
     const normalizedPhone = normalizePhone(phone)
 
+    // Número de mais de um cliente: só serve uma conversa ainda sem cliente com o mesmo telefone.
+    const unboundOnly = options.unboundOnly === true && !customerId
     const existing = await this.prisma.whatsAppConversation.findFirst({
-      where: {
+      where: unboundOnly ? { orgId, customerId: null, phone: normalizedPhone ?? phone } : {
         orgId,
+        // F2 · Lote 13 (revisão Codex): com o cliente conhecido, o telefone só reaproveita conversa sem vínculo;
+        // a de outro cliente com o mesmo número (telefone compartilhado, Lote 10) nunca recebe a mensagem.
         OR: [
           customerId ? { customerId } : undefined,
-          normalizedPhone ? { phone: normalizedPhone } : undefined,
+          normalizedPhone ? (customerId ? { phone: normalizedPhone, customerId: null } : { phone: normalizedPhone }) : undefined,
         ].filter(Boolean) as Prisma.WhatsAppConversationWhereInput[],
       },
       orderBy: { updatedAt: 'desc' },

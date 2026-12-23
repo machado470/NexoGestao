@@ -1,4 +1,5 @@
 import { presentationLabel } from "@/lib/presentation-labels";
+import { AccountSecurity } from "@/components/profile/AccountSecurity";
 import { getRoleLabel, normalizeRole } from "@/lib/rbac";
 import { AccountNavigation } from "@/components/AccountNavigation";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -109,7 +110,7 @@ export default function ProfilePage() {
   });
   // Lote G: o resumo operacional da pessoa é da Gestão de equipe; sem o módulo, o perfil segue sem ele.
   const teamAvailable = useModuleAvailable("gestao_equipe");
-  const operationalQuery = trpc.people.operationalSummary.useQuery(undefined, {
+  const operationalQuery = trpc.people.myOperationalSummary.useQuery(undefined, {
     enabled: isAuthenticated && teamAvailable,
     retry: false,
   });
@@ -205,9 +206,18 @@ export default function ProfilePage() {
         </AppSectionBlock>
       ) : null}
 
+      {isAuthenticated ? (
+        <AppSectionBlock
+          title="Segurança da conta"
+          subtitle="Encerre sessões abertas em outros aparelhos ou troque sua senha."
+        >
+          <AccountSecurity onSignedOut={() => window.location.assign("/login")} />
+        </AppSectionBlock>
+      ) : null}
+
       <AppSectionBlock
         title="Identidade"
-        subtitle="Confira os dados da sua conta. Estas informações são somente leitura."
+        subtitle="Confira os dados da sua conta. Estas informações não podem ser editadas aqui."
       >
         {meQuery.isLoading ? (
           <AppPageLoadingState
@@ -268,7 +278,7 @@ export default function ProfilePage() {
       </AppSectionBlock>
 
       <AppSectionBlock
-        title="Contexto operacional oficial"
+        title="Contexto operacional"
         subtitle="Resumo da sua atividade e orientação para a próxima ação."
       >
         {!teamAvailable ? (
@@ -286,7 +296,7 @@ export default function ProfilePage() {
         ) : operationalQuery.isError ? (
           <AppPageErrorState
             title="Contexto operacional indisponível"
-            description="A identidade permanece disponível, mas o resumo de People não respondeu ou não está autorizado para esta conta. Nenhuma condição saudável foi presumida."
+            description="Seus dados de conta continuam disponíveis, mas o resumo da equipe não pôde ser consultado para esta conta."
             actionLabel="Tentar novamente"
             onAction={() => void operationalQuery.refetch()}
           />
@@ -302,7 +312,7 @@ export default function ProfilePage() {
           <AppAlert>
             <AppAlertTitle>Atividade individual indisponível</AppAlertTitle>
             <AppAlertDescription>
-              O resumo oficial não contém dados para a pessoa vinculada à
+              O resumo da equipe não tem dados para a pessoa vinculada à
               sessão.
             </AppAlertDescription>
           </AppAlert>
@@ -376,7 +386,7 @@ export default function ProfilePage() {
                 <AppAlertDescription>
                   <p>{present(operationalProfile.interventionReason)}</p>
                   <p>
-                    Destino oficial:{" "}
+                    Destino:{" "}
                     {present(operationalProfile.recommendedActionTarget)}
                   </p>
                   {operationalProfile.riskSummaryText ? (

@@ -27,6 +27,29 @@ export class MeController {
       return { success: true, data: { user: { id: authUser.sub, orgId, role: authUser.role } } }
     }
 
+    // F2 · Lote 12.1: conta, pessoa e empresa numa consulta só (antes: 3 consultas e o hash da senha lido sem uso).
+    if (authUser?.sub && orgId && typeof (this.prisma as any).$queryRaw === 'function') {
+      const rows = await this.prisma.$queryRaw<Array<{
+        id: string; email: string; role: string; active: boolean; orgId: string
+        personId: string | null; personName: string | null; personEmail: string | null; personRole: string | null; personActive: boolean | null
+        orgName: string | null; orgSlug: string | null; requiresOnboarding: boolean | null
+      }>>`
+        SELECT u.id, u.email, u.role::text AS role, u.active, u."orgId",
+               p.id AS "personId", p.name AS "personName", p.email AS "personEmail", p.role AS "personRole", p.active AS "personActive",
+               o.name AS "orgName", o.slug AS "orgSlug", o."requiresOnboarding"
+        FROM "User" u
+        LEFT JOIN "Person" p ON p."userId" = u.id
+        LEFT JOIN "Organization" o ON o.id = ${orgId}
+        WHERE u.id = ${authUser.sub}
+        LIMIT 1`
+      const row = rows[0]
+      if (row && row.orgId !== orgId) throw new UnauthorizedException('Sessão inválida para esta organização')
+      return this.present(authUser, orgId, row ? {
+        id: row.id, email: row.email, role: row.role, active: row.active, orgId: row.orgId,
+        person: row.personId ? { id: row.personId, name: row.personName, email: row.personEmail, role: row.personRole, active: row.personActive } : null,
+      } : null, row?.orgName != null ? { name: row.orgName, slug: row.orgSlug, requiresOnboarding: Boolean(row.requiresOnboarding) } : null)
+    }
+
     const user = authUser?.sub
       ? await this.prisma.user.findUnique({
           where: { id: authUser.sub },
@@ -59,6 +82,10 @@ export class MeController {
         })
       : null
 
+    return this.present(authUser, orgId, user, org)
+  }
+
+  private present(authUser: any, orgId: string | null, user: any, org: { name: string; slug: string; requiresOnboarding: boolean } | null) {
     const contractor = authUser?.role === 'CONTRACTOR'
     return {
       success: true,

@@ -77,6 +77,19 @@ export class PaymentsService {
   /**
    * Cria uma sessão de checkout no Stripe
    */
+  /** Soma dos pagamentos registrados na cobrança, exceto (opcional) o de uma referência externa. */
+  private async paidCents(orgId: string, chargeId: string, exceptExternalRef?: string): Promise<number> {
+    const result = await this.prisma.payment.aggregate({
+      where: {
+        orgId, chargeId,
+        // `externalRef` nulo também conta: NOT sozinho descartaria os pagamentos manuais (NULL).
+        ...(exceptExternalRef ? { OR: [{ externalRef: null }, { NOT: { externalRef: exceptExternalRef } }] } : {}),
+      },
+      _sum: { amountCents: true },
+    })
+    return result._sum.amountCents ?? 0
+  }
+
   async createCheckoutSession(
     dto: CreateCheckoutSessionDto,
   ): Promise<{ sessionId: string; checkoutUrl: string }> {
@@ -121,6 +134,15 @@ export class PaymentsService {
 
       if (charge.amountCents !== dto.amount) {
         throw new BadRequestException('Valor informado difere da cobrança')
+      }
+
+      // F2 · Lote 13 (revisão Codex): o checkout cobra o valor integral. Com pagamento parcial registrado
+      // (Lote 7.1), o cartão cobraria acima do saldo; até o checkout trabalhar com saldo, fica bloqueado.
+      if (await this.paidCents(dto.orgId, charge.id) > 0) {
+        throw new BadRequestException({
+          code: 'CHARGE_PARTIALLY_PAID',
+          message: 'Cobrança com pagamento parcial registrado: receba o saldo pelo registro manual de pagamento.',
+        })
       }
 
       const session = await this.stripe.checkout.sessions.create({
@@ -239,6 +261,13 @@ export class PaymentsService {
       if (!internalCharge) throw new BadRequestException('Cobrança Stripe não encontrada para esta organização.')
       if (internalCharge.amountCents !== amountCents || internalCharge.currency.toLowerCase() !== currency) {
         throw new ConflictException('Pagamento Stripe diverge do valor ou moeda da cobrança. Conciliação necessária.')
+      }
+      // F2 · Lote 13: checkout aberto antes de um pagamento parcial manual. O cartão já cobrou o valor integral,
+      // acima do saldo: vai para conciliação (mesmo caminho da divergência acima), nunca some sem registro.
+      // A repetição do próprio pagamento Stripe não conta (segue idempotente em payCharge).
+      if (await this.paidCents(orgId, chargeId, externalRef) > 0) {
+        this.logger.error(`Pagamento Stripe integral em cobrança com pagamento parcial. chargeId=${chargeId} externalRef=${externalRef}`)
+        throw new ConflictException('Pagamento Stripe recebido em cobrança com pagamento parcial registrado. Conciliação necessária.')
       }
       await this.finance.payCharge({
         orgId, chargeId, actorUserId: null, method: 'CARD',

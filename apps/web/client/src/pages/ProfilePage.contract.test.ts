@@ -44,12 +44,12 @@ describe("ProfilePage golden-standard contract", () => {
   });
 
   it("reads the official individual context without creating a parallel decision", () => {
-    expect(source).toContain("trpc.people.operationalSummary.useQuery");
+    expect(source).toContain("trpc.people.myOperationalSummary.useQuery");
     expect(source).toContain("person.personId === personId");
     expect(source).toContain("operationalProfile.recommendedActionLabel");
     expect(source).toContain("operationalProfile.interventionReason");
     expect(source).toContain("operationalProfile.recommendedActionTarget");
-    expect(source).toContain("Destino oficial:");
+    expect(source).toContain("Destino:");
     expect(source).toContain("Recomendação não fornecida");
     expect(source).not.toContain("actionPaths");
     expect(source).not.toContain("navigate(");
@@ -78,7 +78,7 @@ describe("ProfilePage golden-standard contract", () => {
     expect(source).toContain("operationalQuery.isError");
     expect(source).toContain("Dados da conta indisponíveis");
     expect(source).toContain("Atividade individual indisponível");
-    expect(source).toContain("Nenhuma condição saudável foi presumida");
+    expect(source).toContain("o resumo da equipe não pôde ser consultado");
   });
 
   it("contains no client-side operational engine, storage or mutable tenant identity", () => {

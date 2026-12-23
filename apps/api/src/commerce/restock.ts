@@ -105,7 +105,7 @@ export class RestockService {
       }),
       this.db.supplierProduct.findMany({
         where: { orgId, leadTimeDays: { not: null }, supplier: { orgId, active: true } },
-        select: { productId: true, leadTimeDays: true, supplier: { select: { name: true } } },
+        select: { productId: true, leadTimeDays: true, supplier: { select: { id: true, name: true } } },
       }),
     ]);
     const out = new Map(consumption.map((c) => [c.productId, c._sum.quantity ?? 0]));
@@ -113,10 +113,10 @@ export class RestockService {
     const open = new Map<string, number>();
     for (const l of openLines) open.set(l.productId, (open.get(l.productId) ?? 0) + l.quantityOrdered - l.quantityReceived);
     // Fastest active supplier with a known lead time.
-    const lead = new Map<string, { days: number; supplier: string }>();
+    const lead = new Map<string, { days: number; supplier: string; supplierId: string }>();
     for (const l of leadTimes) {
       const current = lead.get(l.productId);
-      if (!current || l.leadTimeDays! < current.days) lead.set(l.productId, { days: l.leadTimeDays!, supplier: l.supplier.name });
+      if (!current || l.leadTimeDays! < current.days) lead.set(l.productId, { days: l.leadTimeDays!, supplier: l.supplier.name, supplierId: l.supplier.id });
     }
     const items = products.map((p) => {
       const supplier = lead.get(p.id) ?? null;
@@ -141,6 +141,8 @@ export class RestockService {
         openPurchaseUnits: open.get(p.id) ?? 0,
         leadTimeDays: supplier?.days ?? null,
         supplierName: supplier?.supplier ?? null,
+        // F2 · Lote 6/7: identificador do mesmo fornecedor (mesma empresa, ativo), para a compra não depender do nome.
+        supplierId: supplier?.supplierId ?? null,
         ...result,
       };
     });

@@ -45,7 +45,7 @@ export default function CreateLaunchModal({ open, onClose, onSaved }: Props) {
 
   const createMutation = trpc.launches.create.useMutation({
     onSuccess: () => {
-      toast.success("Lançamento criado com sucesso.");
+      toast.success("Lançamento criado.");
       setFormData(DEFAULT_FORM);
       onSaved();
       onClose();

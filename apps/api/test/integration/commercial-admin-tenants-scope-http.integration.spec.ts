@@ -50,7 +50,7 @@ describeRealIntegration('Visão comercial da plataforma: isolamento multi-tenant
       },
     })
     const user = await prisma.user.findUniqueOrThrow({ where: { id }, include: { person: true } })
-    tokens[id] = auth.createSessionPayload(user).token
+    tokens[id] = (await auth.createSessionPayload(user)).token
   }
   const get = (path: string, userId?: string) => {
     const req = request(app.getHttpServer()).get(path)

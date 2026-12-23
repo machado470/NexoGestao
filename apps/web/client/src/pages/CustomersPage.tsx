@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { CustomerDuplicatesDialog, CustomerDuplicatesTrigger } from "@/components/customers/CustomerDuplicatesDialog";
 import { trpc } from "@/lib/trpc";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import CreateCustomerModal from "@/components/CreateCustomerModal";
@@ -169,6 +170,8 @@ type Workspace = {
   serviceOrders?: ServiceOrder[];
   charges?: Charge[];
   timeline?: Record<string, any>[];
+  salesOrders?: Record<string, any>[];
+  pending?: Record<string, unknown> | null;
   totalSpentCents?: number;
 };
 
@@ -237,6 +240,8 @@ function normalizeWorkspace(input: unknown): Workspace {
     serviceOrders: normalizeArrayPayload(raw.serviceOrders ?? raw.orders),
     charges: normalizeArrayPayload(raw.charges ?? raw.finance),
     timeline: normalizeArrayPayload(raw.timeline ?? raw.events),
+    salesOrders: normalizeArrayPayload(raw.salesOrders),
+    pending: normalizeObjectPayload<Record<string, unknown>>(raw.pending) ?? null,
     totalSpentCents:
       raw.totalSpentCents !== null &&
       raw.totalSpentCents !== undefined &&
@@ -246,8 +251,29 @@ function normalizeWorkspace(input: unknown): Workspace {
   };
 }
 
+/** F2 · Lote 10: pendências do cliente (API) como frases acionáveis; itens zerados não aparecem. */
+export function customerAttention(pending: Record<string, unknown> | null | undefined): string[] {
+  if (!pending) return [];
+  const n = (key: string) => (typeof pending[key] === "number" ? (pending[key] as number) : 0);
+  return [
+    n("overdueCharges") ? `${n("overdueCharges")} cobrança(s) vencida(s)` : null,
+    n("serviceOrdersWithoutResponsible") ? `${n("serviceOrdersWithoutResponsible")} O.S. sem responsável` : null,
+    n("salesAwaitingFulfillment") ? `${n("salesAwaitingFulfillment")} venda(s) aguardando entrega` : null,
+    n("salesWithoutCharge") ? `${n("salesWithoutCharge")} venda(s) entregue(s) sem cobrança` : null,
+  ].filter((item): item is string => Boolean(item));
+}
+
+/** F2 · Lote 10: telefone exibido com DDD e separadores (o cadastro guarda só dígitos). */
+export function formatPhoneBr(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  const local = digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
+  if (local.length === 11) return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  if (local.length === 10) return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  return value;
+}
+
 function getCustomerContact(customer: Customer) {
-  const phone = String(customer.phone ?? "").trim();
+  const phone = formatPhoneBr(String(customer.phone ?? "").trim());
   const email = String(customer.email ?? "").trim();
   if (phone && email) return `${phone} · ${email}`;
   return phone || email || "Sem contato cadastrado";
@@ -474,6 +500,9 @@ export default function CustomersPage() {
   const { isAuthenticated, role } = useAuth();
   const canCreateCustomer = Boolean(role && can(role, "customers:create"));
   const canEditCustomer = Boolean(role && can(role, "customers:update"));
+  // F2 · Lote 10: duplicados para gestores e administradores; unificar só o administrador.
+  const canReviewDuplicates = role === "ADMIN" || role === "MANAGER";
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   // Lote G: clientes são Core; agendamentos, OS e cobranças do cliente são da Gestão de serviços.
   // Sem o módulo, o cadastro e a ficha do cliente continuam e essas seções ficam indisponíveis.
   const servicesAvailable = useModuleAvailable("gestao_servicos");
@@ -1013,7 +1042,7 @@ export default function CustomersPage() {
     { label: "Clientes encontrados", value: registrationCountsReady ? String(customersQuery.data?.meta.total ?? 0) : "—", context: "Total do resultado filtrado", Icon: Users },
     { label: "Ativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === true).length) : "—", context: "Nesta página", Icon: UserCheck },
     { label: "Inativos", value: registrationCountsReady ? String(customers.filter(customer => customer.active === false).length) : "—", context: "Nesta página", Icon: UserMinus },
-    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo operacional oficial da página", Icon: PortfolioRiskIcon },
+    { label: "Em risco", value: portfolioRiskReady && customersOperationalSummary ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers) : "—", context: "Resumo da carteira de clientes", Icon: PortfolioRiskIcon },
   ];
 
   const renderAuthoritativeCustomerStatus = (
@@ -1134,6 +1163,14 @@ export default function CustomersPage() {
     ]);
   const sharedModals = (
     <>
+      {canReviewDuplicates ? (
+        <CustomerDuplicatesDialog
+          open={duplicatesOpen}
+          onOpenChange={setDuplicatesOpen}
+          canMerge={role === "ADMIN"}
+          onOpenCustomer={id => { setDuplicatesOpen(false); (isMobile ? openMobileCustomer : openDesktopCustomer)(id); }}
+        />
+      ) : null}
       <CreateCustomerModal
         open={createOpen && canCreateCustomer}
         onOpenChange={setCreateOpen}
@@ -1235,9 +1272,9 @@ export default function CustomersPage() {
       ? String(customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers)
       : customersOperationalSummaryQuery.error ? "Indisponível" : "…";
     const indicators: PortfolioIndicator[] = [
-      { key: "registered", label: "Clientes cadastrados", value: totalOf(portfolioTotalQuery), note: "toda a carteira" },
-      { key: "active", label: "Clientes ativos", value: totalOf(portfolioActiveQuery), note: "toda a carteira" },
-      { key: "inactive", label: "Clientes inativos", value: totalOf(portfolioInactiveQuery), note: "toda a carteira" },
+      { key: "registered", label: "Clientes cadastrados", value: totalOf(portfolioTotalQuery) },
+      { key: "active", label: "Clientes ativos", value: totalOf(portfolioActiveQuery) },
+      { key: "inactive", label: "Clientes inativos", value: totalOf(portfolioInactiveQuery) },
       { key: "risk", label: "Clientes em risco", value: portfolioRiskValue, note: "risco ou crítico" },
     ];
     const statusBadges = (profile: (typeof operationalProfiles)[number]) => (
@@ -1290,6 +1327,7 @@ export default function CustomersPage() {
       error: Boolean(workspaceQuery.error),
       onRetry: () => void workspaceQuery.refetch(),
       refreshing: isRefreshingWorkspace,
+      mergedInto: detailCustomer.mergedIntoId ? { onOpen: () => openDesktopCustomer(String(detailCustomer.mergedIntoId)) } : null,
       decision: {
         available: Boolean(detailSummary),
         badges: detailSummary ? (
@@ -1302,7 +1340,7 @@ export default function CustomersPage() {
         reason: detailSummary?.interventionReason ?? detailSummary?.riskSignal ?? "Justificativa operacional indisponível",
         signal: detailSummary?.riskSignal ?? "Sinal operacional indisponível",
         risk: detailSummary ? `${presentationLabel(detailSummary.riskState)} · nota ${detailSummary.riskScore}` : "indisponível",
-        evaluatedAt: detailSummary ? `Avaliação oficial em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo operacional oficial não está disponível para este cliente.",
+        evaluatedAt: detailSummary ? `Avaliado em ${formatDateTime(detailSummary.evaluatedAt)}.` : "O resumo deste cliente não está disponível agora.",
         canRun: Boolean(detailSummary?.recommendedActionLabel),
         onRun: runDetailAction,
       },
@@ -1325,6 +1363,14 @@ export default function CustomersPage() {
           when: formatDateTime(item.startsAt ?? item.scheduledAt),
           status: presentationStatusLabel(item.status, "Agendado"),
         })),
+        // F2 · Lote 10: vendas e pendências vindas da API no mesmo detalhe (sem consulta paralela).
+        sales: (workspace.salesOrders ?? []).slice(0, 5).map((order: any) => ({
+          id: String(order.id),
+          when: formatDateTime(order.createdAt),
+          status: order.status === "FULFILLED" ? (order.chargeStatus ? `Entregue · cobrança ${presentationStatusLabel(order.chargeStatus, "registrada").toLowerCase()}` : order.channel === "POS" ? "Entregue · recebida no caixa" : "Entregue · sem cobrança") : order.status === "CANCELED" ? "Cancelado" : "Aguardando entrega",
+          total: typeof order.totalCents === "number" ? formatCurrency(order.totalCents) : "—",
+        })),
+        attention: customerAttention(workspace.pending),
       },
       finance: {
         unavailable: isChargesUnavailable,
@@ -1393,6 +1439,7 @@ export default function CustomersPage() {
             document.getElementById(walletAnchorId)?.scrollIntoView({ block: "start", behavior: "smooth" });
           }}
         />
+        {canReviewDuplicates ? <CustomerDuplicatesTrigger onClick={() => setDuplicatesOpen(true)} /> : null}
         <div id={walletAnchorId} className="scroll-mt-20">
           <CustomerWallet
             rows={rows}
@@ -1408,7 +1455,7 @@ export default function CustomersPage() {
             hasFilters={hasFilters}
             resultLabel={resultLabel}
             loading={isLoading}
-            error={hasBlockingError ? customersQuery.error?.message ?? "Falha ao carregar clientes." : null}
+            error={hasBlockingError ? customersQuery.error?.message ?? "Não foi possível carregar os clientes." : null}
             onRetry={() => void customersQuery.refetch()}
             emptyAll={customers.length === 0 && !hasFilters}
             canCreate={canCreateCustomer}
@@ -1419,7 +1466,7 @@ export default function CustomersPage() {
             onPageChange={setCurrentPage}
             notices={unavailableAuxiliaryData.length > 0 ? (
               <p role="status" className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                Leitura operacional parcial: {unavailableAuxiliaryData.map(source => source.label).join(", ")} não puderam ser consultados. Estado operacional e risco seguem o resumo oficial.{" "}
+                Leitura operacional parcial: {unavailableAuxiliaryData.map(source => source.label).join(", ")} não puderam ser consultados. Situação operacional e risco seguem o resumo do cliente.{" "}
                 <button type="button" className="font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline" onClick={() => void Promise.all(unavailableAuxiliaryData.map(source => source.query.refetch()))}>Tentar novamente</button>
               </p>
             ) : null}
@@ -1511,6 +1558,8 @@ export default function CustomersPage() {
         </section>
       ) : null}
 
+      {canReviewDuplicates ? <CustomerDuplicatesTrigger onClick={() => setDuplicatesOpen(true)} /> : null}
+
       {unavailableAuxiliaryData.length > 0 ? (
         <AppAlert
           className="border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_10%,var(--surface-elevated))]"
@@ -1523,7 +1572,7 @@ export default function CustomersPage() {
               Clientes carregados, mas{" "}
               {unavailableAuxiliaryData.map(source => source.label).join(", ")}{" "}
               não puderam ser consultados. Estado operacional e risco continuam
-              sendo apresentados pelo resumo oficial; apenas detalhes auxiliares
+              sendo apresentados pelo resumo do cliente; apenas detalhes auxiliares
               desta página podem ficar incompletos.
             </span>
             <Button
@@ -1551,7 +1600,7 @@ export default function CustomersPage() {
         </AppAlert>
       ) : null}
 
-      {(isServiceOrdersUnavailable || isAppointmentsUnavailable || isChargesUnavailable) && !hasBlockingError ? <p role="status" className="text-sm text-[var(--text-muted)]">O contexto relacionado pode estar parcial ou indisponível. Consulte os módulos do cliente para acessar todo o histórico; ausência neste recorte não confirma ausência de registros.</p> : null}
+      {(isServiceOrdersUnavailable || isAppointmentsUnavailable || isChargesUnavailable) && !hasBlockingError ? <p role="status" className="text-sm text-[var(--text-muted)]">O contexto relacionado pode estar parcial ou indisponível. Consulte os módulos do cliente para acessar todo o histórico; ausência neste período não confirma ausência de registros.</p> : null}
       <AppFiltersBar
         aria-label="Filtros de apresentação"
         className={cn(
@@ -1575,7 +1624,7 @@ export default function CustomersPage() {
           <ResponsiveDetails title="Filtros e situação cadastral" controls>
             <div className="grid min-w-0 gap-3 md:flex md:flex-wrap md:items-center">
         <label className="sr-only" htmlFor="customer-priority-filter">
-          Filtrar pela prioridade oficial
+          Filtrar pela prioridade
         </label>
         <select
           id="customer-priority-filter"
@@ -1586,14 +1635,14 @@ export default function CustomersPage() {
           className="h-11 min-w-0 md:h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base text-[var(--text-primary)] md:text-sm"
         >
           <option value="all">Todas as prioridades</option>
-          {(["P0", "P1", "P2", "P3"] as const).map(priority => (
+          {([["P0", "Agir agora"], ["P1", "Resolver hoje"], ["P2", "Acompanhar"], ["P3", "Sem urgência"]] as const).map(([priority, label]) => (
             <option key={priority} value={priority}>
-              Prioridade oficial {priority}
+              {label}
             </option>
           ))}
         </select>
         <label className="sr-only" htmlFor="customer-risk-filter">
-          Filtrar pelo risco oficial
+          Filtrar pelo risco
         </label>
         <select
           id="customer-risk-filter"
@@ -1603,7 +1652,7 @@ export default function CustomersPage() {
           }
           className="h-11 min-w-0 md:h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-base)] px-2 text-base text-[var(--text-primary)] md:text-sm"
         >
-          <option value="all">Todos os riscos oficiais</option>
+          <option value="all">Todos os riscos</option>
           <option value="NORMAL">Normal</option>
           <option value="WARNING">Atenção</option>
           <option value="RESTRICTED">Restrito</option>
@@ -1672,7 +1721,7 @@ export default function CustomersPage() {
           ) : hasBlockingError ? (
             <AppPageErrorState
               description={
-                customersQuery.error?.message ?? "Falha ao carregar clientes."
+                customersQuery.error?.message ?? "Não foi possível carregar os clientes."
               }
               actionLabel="Tentar novamente"
               onAction={() => void customersQuery.refetch()}
@@ -2247,7 +2296,7 @@ export default function CustomersPage() {
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                          Motivo oficial
+                          Motivo
                         </p>
                         <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
                           {selectedInterventionReason}
@@ -2261,7 +2310,7 @@ export default function CustomersPage() {
 
                       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/45 p-3">
                         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                          Decisão oficial
+                          Decisão
                         </p>
                         <p className="mt-1 text-lg font-black text-[var(--text-primary)]">
                           {selectedRecommendedActionLabel}
@@ -2277,10 +2326,10 @@ export default function CustomersPage() {
 
                     <p className="mt-2 text-xs text-[var(--text-muted)]">
                       {selectedOperationalSummary
-                        ? `Avaliação oficial em ${formatDateTime(
+                        ? `Avaliado em ${formatDateTime(
                             selectedOperationalSummary.evaluatedAt
                           )}.`
-                        : "O resumo operacional oficial não está disponível para este cliente."}
+                        : "O resumo deste cliente não está disponível agora."}
                     </p>
                   </div>
 
@@ -2367,8 +2416,8 @@ export default function CustomersPage() {
                   />
                 ) : (
                   <NexoEvidenceTimeline
-                    title="Últimos eventos oficiais"
-                    subtitle="Prova operacional do cliente e histórico oficial ligado ao cliente."
+                    title="Últimos eventos"
+                    subtitle="Prova operacional do cliente e histórico ligado ao cliente."
                     events={customerOfficialTimelineEvents}
                     fullTimelineLabel="Abrir Timeline do cliente"
                     onFullTimeline={() =>

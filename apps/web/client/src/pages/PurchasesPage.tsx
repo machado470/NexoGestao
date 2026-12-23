@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { CircleCheck, PackageCheck, PackageOpen, Plus, Truck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
@@ -52,6 +53,28 @@ const purchaseViews: readonly { key: PurchasesView; label: string }[] = [
 ];
 
 /** A previsão é um dia civil gravado ao meio-dia UTC: comparar o dia, nunca o horário. */
+/** F2 · Lote 7.1: condição de pagamento do formulário de compra; vazio mantém o comportamento anterior. */
+export function purchasePaymentTerms(v: { condition: string; installments: string; firstDue: string; interval: string }) {
+  if (!v.condition) return undefined;
+  if (v.condition === "PREPAID") return { condition: "PREPAID" as const };
+  const whole = (raw: string, min: number, max: number, label: string) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: de ${min} a ${max}.`);
+    return n;
+  };
+  const installmentCount = whole(v.installments, 1, 60, "Parcelas");
+  const firstDueDays = whole(v.firstDue, 0, 365, "Primeiro vencimento");
+  return installmentCount === 1
+    ? { condition: "ON_RECEIPT" as const, installmentCount, firstDueDays }
+    : { condition: "ON_RECEIPT" as const, installmentCount, firstDueDays, intervalDays: whole(v.interval, 1, 180, "Intervalo entre parcelas") };
+}
+
+export function paymentTermsHint(condition: string) {
+  if (condition === "PREPAID") return "Compra já paga: nenhum recebimento gera conta a pagar.";
+  if (condition === "ON_RECEIPT") return "Cada recebimento gera as parcelas pelo valor recebido. Receber em partes não duplica a conta.";
+  return "Sem condição informada, nenhuma conta a pagar é gerada.";
+}
+
 export function expectedDelivery(order: Pick<PurchaseOrderListItem, "expectedAt" | "status">, today: string) {
   const waiting = order.status === "OPEN" || order.status === "PARTIALLY_RECEIVED";
   if (!order.expectedAt || !waiting) return null;
@@ -160,6 +183,13 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
                     {" · "}
                     {money(r.valueCents, order.currency)}
                     {r.invoiceKey ? ` · NF-e …${r.invoiceKey.slice(-8)}` : " · sem NF-e informada"}
+                    {r.payables?.length ? (
+                      <span className="block" data-receipt-payables>
+                        A pagar: {r.payables.map(p => `${p.installmentNumber}/${p.installmentCount} ${money(p.amountCents, order.currency)} em ${formatOrganizationDate(p.dueDate, "UTC", "—", { dateStyle: "short" })}`).join(" · ")}
+                      </span>
+                    ) : order.paymentCondition === "ON_RECEIPT" ? (
+                      <span className="block" data-receipt-payables-pending>Conta a pagar ainda não lançada: a tesouraria está em conferência.</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -299,6 +329,33 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
     payload => create.mutateAsync(payload),
     refresh
   );
+  // F2 · Lote 10: editar o fornecedor (antes só era possível cadastrar).
+  const update = trpc.commerce.updateSupplier.useMutation();
+  const [editing, setEditing] = useState<Supplier | null>(null);
+  const editForm = useCommerceForm(
+    { name: "", document: "", email: "", phone: "", notes: "", active: "true" },
+    v => {
+      if (!editing?.updatedAt) throw new Error("Recarregue a lista antes de editar.");
+      const document = digits(v.document);
+      if (document && document.length !== 11 && document.length !== 14) throw new Error("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).");
+      return {
+        id: editing.id,
+        expectedUpdatedAt: editing.updatedAt,
+        name: text(v.name, 2, "Nome"),
+        ...(document && !editing.document ? { document } : {}),
+        email: v.email.trim() || null,
+        phone: v.phone.trim() || null,
+        notes: v.notes.trim() || null,
+        active: v.active === "true",
+      };
+    },
+    payload => update.mutateAsync(payload),
+    () => { setEditing(null); refresh(); }
+  );
+  const startEdit = (s: Supplier) => {
+    setEditing(s);
+    editForm.start({ name: s.name, document: s.document ?? "", email: s.email ?? "", phone: s.phone ?? "", notes: s.notes ?? "", active: s.active ? "true" : "false" });
+  };
   const list = suppliers.data?.items ?? [];
   return (
     <section aria-labelledby="suppliers-title" className={`${panel} space-y-3`}>
@@ -319,7 +376,7 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
           <ul className="grid items-start gap-3 md:grid-cols-2">
             {list.map(s => (
               <li key={s.id} className="min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] p-3">
-                <strong className="block break-words">{s.name}</strong>
+                <strong className="block break-words">{s.name}{s.active ? "" : " · inativo"}</strong>
                 <p className={`${muted} break-words`}>
                   {[s.document ? `CPF/CNPJ ${s.document}` : "Documento não informado", s.phone, s.email].filter(Boolean).join(" · ")}
                 </p>
@@ -342,8 +399,9 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
                   </details>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
-                  <Button className="min-h-11" onClick={() => onBuy(s)}>Comprar</Button>
+                  <Button className="min-h-11" disabled={!s.active} onClick={() => onBuy(s)}>Comprar</Button>
                   <SupplierProductLink supplier={s} onSaved={refresh} />
+                  <Button variant="outline" className="min-h-11" data-supplier-edit onClick={() => startEdit(s)}>Editar</Button>
                 </div>
               </li>
             ))}
@@ -362,6 +420,24 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
         />
         <Field label="E-mail (opcional)" type="email" value={form.values.email} onChange={e => form.edit("email", e.target.value)} />
         <Field label="Telefone (opcional)" type="tel" value={form.values.phone} onChange={e => form.edit("phone", e.target.value)} />
+      </Editor>
+      <Editor form={editForm} title="Editar fornecedor" submitLabel="Salvar alterações">
+        <Field label="Nome" required value={editForm.values.name} onChange={e => editForm.edit("name", e.target.value)} />
+        <Field
+          label={editing?.document ? "CPF ou CNPJ (não pode ser trocado)" : "CPF ou CNPJ (opcional)"}
+          inputMode="numeric"
+          maxLength={18}
+          disabled={Boolean(editing?.document)}
+          value={editForm.values.document}
+          onChange={e => editForm.edit("document", e.target.value)}
+        />
+        <Field label="E-mail (opcional)" type="email" value={editForm.values.email} onChange={e => editForm.edit("email", e.target.value)} />
+        <Field label="Telefone (opcional)" type="tel" value={editForm.values.phone} onChange={e => editForm.edit("phone", e.target.value)} />
+        <Field label="Observações (opcional)" value={editForm.values.notes} onChange={e => editForm.edit("notes", e.target.value)} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={editForm.values.active === "true"} onChange={e => editForm.edit("active", e.target.checked ? "true" : "false")} />
+          Fornecedor ativo (inativo não recebe novas compras)
+        </label>
       </Editor>
     </section>
   );
@@ -426,7 +502,7 @@ export function PurchasesPage() {
   const hasSuppliers = supplierList.length > 0 || seenSuppliers.size > 0;
   const emptyLine: LineDraft = { productId: "", quantity: "1", cost: "" };
   const form = useCommerceForm(
-    { supplier: "", expected: "", notes: "", lines: JSON.stringify([emptyLine]) },
+    { supplier: "", expected: "", notes: "", lines: JSON.stringify([emptyLine]), condition: "", installments: "1", firstDue: "30", interval: "30" },
     v => {
       if (!v.supplier) throw new Error("Selecione o fornecedor.");
       const rows: LineDraft[] = JSON.parse(v.lines);
@@ -434,7 +510,9 @@ export function PurchasesPage() {
       if (new Set(rows.map(r => r.productId)).size !== rows.length)
         throw new Error("O mesmo produto aparece em mais de um item. Some as quantidades.");
       if (v.expected && !/^\d{4}-\d{2}-\d{2}$/.test(v.expected)) throw new Error("Previsão inválida.");
+      const paymentTerms = purchasePaymentTerms(v);
       return {
+        paymentTerms,
         expectedCurrency: requiredCurrency(currency),
         supplierId: v.supplier,
         expectedAt: v.expected ? `${v.expected}T12:00:00.000Z` : undefined,
@@ -451,21 +529,49 @@ export function PurchasesPage() {
   );
   const lines: LineDraft[] = JSON.parse(form.values.lines);
   const draft = purchaseDraftTotal(lines);
-  const startPurchase = (context: { supplier?: string; line?: LineDraft } = {}) => {
+  const startPurchase = (context: { supplier?: string; line?: LineDraft; lines?: LineDraft[] } = {}) => {
     setSupplierSearch("");
     setProductSearch("");
-    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify([context.line ?? emptyLine]) });
+    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify(context.lines?.length ? context.lines : [context.line ?? emptyLine]), condition: "", installments: "1", firstDue: "30", interval: "30" });
   };
-  const buySuggestion = (item: Restock["items"][number]) => {
+  // F2 · Lote 7: a reposição traz o identificador do fornecedor (mesma empresa, ativo). Sem ele (API antiga),
+  // vale a regra do Lote 6: só preenche quando o nome corresponde a um único cadastro; senão, a pessoa escolhe.
+  const supplierFor = (item: Pick<Restock["items"][number], "supplierId" | "supplierName">) => {
+    if (item.supplierId) {
+      if (item.supplierName && !seenSuppliers.get(item.supplierId)) seenSuppliers.set(item.supplierId, { id: item.supplierId, name: item.supplierName });
+      return item.supplierId;
+    }
+    if (!item.supplierName) return "";
+    const matches = supplierList.filter(supplier => supplier.name === item.supplierName);
+    return matches.length === 1 ? matches[0].id : "";
+  };
+  const suggestionLine = (item: Restock["items"][number]): LineDraft => {
+    const known = seenProducts.get(item.productId);
+    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
+    return { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) };
+  };
+  const buySuggestions = (items: Restock["items"]) => {
     if (!hasSuppliers) {
       setView("suppliers");
       setNotice("Cadastre um fornecedor para registrar a primeira compra.");
       return;
     }
-    const known = seenProducts.get(item.productId);
-    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
-    startPurchase({ line: { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) } });
+    const suppliersOf = [...new Set(items.map(item => item.supplierId ?? `nome:${item.supplierName ?? ""}`))];
+    startPurchase({ supplier: suppliersOf.length === 1 ? supplierFor(items[0]) : "", lines: items.map(suggestionLine) });
   };
+  const buySuggestion = (item: Restock["items"][number]) => buySuggestions([item]);
+  // F2 · Lote 6: a Reposição do Estoque abre Compras com a sugestão do produto (?buy=). Mesma leitura da seção de reposição.
+  const routeBuy = new URLSearchParams(useSearch()).get("buy");
+  const restockForRoute = trpc.commerce.restock.useQuery({ windowDays: 30, reviewDays: 7 }, { ...transientReadOptions, enabled: Boolean(routeBuy) });
+  const [, navigateTo] = useLocation();
+  useEffect(() => {
+    if (!routeBuy || !restockForRoute.data || !suppliers.isSuccess) return;
+    const item = restockForRoute.data.items.find(entry => entry.productId === routeBuy && entry.suggestedQuantity > 0);
+    navigateTo("/purchases", { replace: true });
+    if (item) buySuggestion(item);
+    else setNotice("Esse produto não tem sugestão de compra agora. Monte a compra manualmente, se precisar.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeBuy, restockForRoute.data, suppliers.isSuccess]);
   const chosenSupplier = seenSuppliers.get(form.values.supplier);
   const setLines = (next: LineDraft[]) => form.edit("lines", JSON.stringify(next));
   const update = (index: number, patch: Partial<LineDraft>) => {
@@ -503,7 +609,7 @@ export function PurchasesPage() {
         </p>
       ) : null}
       {premiumSkin ? <SegmentedTabs tabs={purchaseViews} value={view} onChange={setView} label="Áreas de Compras" ids={viewIds} /> : null}
-      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} /></div>
+      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} onBuyMany={buySuggestions} /></div>
       <div className="min-w-0" {...panelProps("suppliers")}>
         <SuppliersSection
           currency={currency}
@@ -696,6 +802,30 @@ export function PurchasesPage() {
           <span>Total da compra{draft.incomplete ? <span className="block text-xs text-[var(--text-muted)]">{draft.incomplete} {draft.incomplete === 1 ? "item ainda incompleto" : "itens ainda incompletos"}</span> : null}</span>
           <strong className="text-lg tabular-nums">{currency ? money(draft.cents, currency) : "…"}</strong>
         </p>
+        <fieldset className="grid gap-3 rounded-xl border border-[var(--border-subtle)] p-3" data-purchase-payment-terms>
+          <legend className="px-1 text-sm font-medium">Pagamento ao fornecedor</legend>
+          <AppSelect
+            ariaLabel="Condição de pagamento"
+            placeholder="Não informar agora"
+            value={form.values.condition || "NONE"}
+            onValueChange={v => form.edit("condition", v === "NONE" ? "" : v)}
+            options={[
+              { value: "NONE", label: "Não informar agora" },
+              { value: "PREPAID", label: "Já paga" },
+              { value: "ON_RECEIPT", label: "A pagar, a partir do recebimento" },
+            ]}
+          />
+          {form.values.condition === "ON_RECEIPT" ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Parcelas" type="number" min={1} max={60} inputMode="numeric" value={form.values.installments} onChange={e => form.edit("installments", e.target.value)} />
+              <Field label="1º vencimento (dias após receber)" type="number" min={0} max={365} inputMode="numeric" value={form.values.firstDue} onChange={e => form.edit("firstDue", e.target.value)} />
+              {Number(form.values.installments) > 1 ? (
+                <Field label="Intervalo entre parcelas (dias)" type="number" min={1} max={180} inputMode="numeric" value={form.values.interval} onChange={e => form.edit("interval", e.target.value)} />
+              ) : null}
+            </div>
+          ) : null}
+          <p className={muted}>{paymentTermsHint(form.values.condition)}</p>
+        </fieldset>
         <Field
           label="Previsão de entrega (opcional)"
           type="date"

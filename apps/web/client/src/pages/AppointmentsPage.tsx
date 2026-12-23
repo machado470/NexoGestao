@@ -107,6 +107,25 @@ function statusPresentation(status?: string | null) {
   return { label: "Agendado", tone: "neutral" as const };
 }
 
+/** F2 · Lote 9: motivo, por visita, na prévia da série (mesmas validações da visita individual). */
+const SERIES_AVAILABILITY_LABEL: Record<string, string> = {
+  INACTIVE: "Responsável inativo",
+  ABSENCE: "Ausência registrada",
+  OFF_HOURS: "Fora da jornada",
+  INVALID_SCHEDULE: "Jornada inválida",
+  AMBIGUOUS_CIVIL_TIME: "Mudança de fuso",
+  CAPACITY_REACHED: "Capacidade do dia atingida",
+};
+
+const AVAILABILITY_REFUSALS = new Set(["APPOINTMENT_OUTSIDE_AVAILABILITY", "APPOINTMENT_CAPACITY_REACHED"]);
+/** F2 · Lote 8: mensagem da recusa por disponibilidade (código repassado pelo BFF em `data.upstreamCode`). */
+export function availabilityRefusal(error: unknown): string | null {
+  const candidate = error as { message?: string; data?: { upstreamCode?: string } } | null;
+  const code = candidate?.data?.upstreamCode ?? null;
+  if (!code || !AVAILABILITY_REFUSALS.has(code)) return null;
+  return candidate?.message?.trim() || "O responsável não está disponível nesse horário.";
+}
+
 export default function AppointmentsPage() {
   const premiumSkin = isPremiumSkinEnabled();
   const { timezone, ready: localeReady } = useOrganizationLocale();
@@ -121,6 +140,7 @@ export default function AppointmentsPage() {
   const [, navigate] = useLocation();
   const routeSearch = useSearch();
   const { isAuthenticated, role } = useAuth();
+  const [availabilityBlock, setAvailabilityBlock] = useState<{ message: string; canOverride: boolean } | null>(null);
   const canCreateAppointment = Boolean(
     role && can(role, "appointments:create")
   );
@@ -191,6 +211,7 @@ export default function AppointmentsPage() {
   };
   const [page, setPage] = useState(1);
   const [openModal, setOpenModal] = useState(false);
+  useEffect(() => { if (!openModal) setAvailabilityBlock(null); }, [openModal]);
   useCreateFromRoute("appointments:create", setOpenModal);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [cancelFollowing, setCancelFollowing] = useState<AppointmentRow | null>(null);
@@ -393,7 +414,7 @@ export default function AppointmentsPage() {
   const seriesAttempts = useRef(new Map<string, string>());
   const [reviewedSeries, setReviewedSeries] = useState<{
     fingerprint: string;
-    visits: { startsAt: string; endsAt: string; conflict: boolean }[];
+    visits: { startsAt: string; endsAt: string; conflict: boolean; availability?: string | null }[];
   } | null>(null);
   const assigneeWarningTelemetry = useAssigneeWarningTelemetry("APPOINTMENT");
   const [form, setForm] = useState({
@@ -492,8 +513,9 @@ export default function AppointmentsPage() {
     onDiscard: () => { setOpenModal(false); setEditing(null); },
   });
 
-  async function saveAppointment(event: React.FormEvent) {
+  async function saveAppointment(event: React.FormEvent, allowOutsideAvailability = false) {
     event.preventDefault();
+    setAvailabilityBlock(null);
     if (savingAppointment.current || previewSeries.isPending) return;
     if (recurring && (!seriesInput || !seriesReady)) {
       toast.error("Confira a prévia da série antes de salvar.");
@@ -528,6 +550,7 @@ export default function AppointmentsPage() {
         await rescheduleSeries.mutateAsync({
           id: editing.id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(),
           expectedUpdatedAt: editing.updatedAt,
+          ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}),
         });
       } else if (editing?.id) {
         await updateMutation.mutateAsync({
@@ -541,13 +564,14 @@ export default function AppointmentsPage() {
               ? null
               : form.assignedToPersonId,
           expectedUpdatedAt: editing.updatedAt ?? undefined,
+          ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}),
         });
       } else if (recurring && seriesInput) {
         const payload = { ...seriesInput, customerId: form.customerId, notes: form.notes.trim() || undefined };
         const fingerprint = JSON.stringify(payload);
         const entryKey = seriesAttempts.current.get(fingerprint) ?? crypto.randomUUID();
         seriesAttempts.current.set(fingerprint, entryKey);
-        await createSeries.mutateAsync({ ...payload, entryKey });
+        await createSeries.mutateAsync({ ...payload, entryKey, ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}) });
         seriesAttempts.current.delete(fingerprint);
       } else {
         await createMutation.mutateAsync({
@@ -557,12 +581,13 @@ export default function AppointmentsPage() {
           endsAt: endsAt.toISOString(),
           status: form.status,
           notes: form.notes.trim() || undefined,
+          ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}),
         });
       }
       setSuccessMessage(
         editing
-          ? reschedulingFollowing ? "Próximas visitas reagendadas." : "Agendamento atualizado com sucesso."
-          : recurring ? "Série de agendamentos criada." : "Agendamento criado com sucesso."
+          ? reschedulingFollowing ? "Próximas visitas reagendadas." : "Agendamento atualizado."
+          : recurring ? "Série de agendamentos criada." : "Agendamento criado."
       );
       setOpenModal(false);
       setEditing(null);
@@ -573,7 +598,11 @@ export default function AppointmentsPage() {
         utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Agendamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao salvar agendamento.");
+      // F2 · Lote 8: recusa por jornada, ausência ou capacidade fica visível no formulário;
+      // gestores podem confirmar a exceção (registrada na auditoria).
+      const blocked = availabilityRefusal(error);
+      if (blocked) setAvailabilityBlock({ message: blocked, canOverride: role === "ADMIN" || role === "MANAGER" });
+      else toast.error(error?.message ?? "Não foi possível salvar o agendamento.");
     } finally {
       savingAppointment.current = false;
     }
@@ -600,7 +629,7 @@ export default function AppointmentsPage() {
           : "Agendamento cancelado."
       );
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao atualizar status.");
+      toast.error(error?.message ?? "Não foi possível atualizar a situação.");
     }
   }
 
@@ -622,7 +651,7 @@ export default function AppointmentsPage() {
         utils.timeline.listByCustomer.invalidate(),
       ]).catch(() => toast.warning("Cancelamento salvo. Atualize a consulta para conferir os dados."));
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao cancelar as visitas da série.");
+      toast.error(error?.message ?? "Não foi possível cancelar as visitas da série.");
     }
   }
 
@@ -727,7 +756,7 @@ export default function AppointmentsPage() {
                 <ResponsiveDetails title="Histórico do agendamento">
                 <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-base)] p-4">
                   <h3 className="font-semibold text-[var(--text-primary)]">
-                    Evidências oficiais
+                    Evidências
                   </h3>
                   {timelineQuery.isLoading ? (
                     <AppPageLoadingState description="Carregando evidências..." />
@@ -829,22 +858,23 @@ export default function AppointmentsPage() {
           {premiumSkin ? (
             <section aria-label="Indicadores de hoje" className="agenda-metrics grid min-w-0 grid-cols-2 gap-2">
               {([
-                { label: "Agendamentos de hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
-                { label: "Confirmados", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
-                { label: "A confirmar", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
-                { label: "Concluídos", query: todayDone, status: "DONE", tone: "blue", icon: <CheckCircle2 /> },
+                { label: "Agendamentos de hoje", short: "Hoje", query: todayTotal, status: "all", tone: "orange", icon: <CalendarDays /> },
+                { label: "Confirmados", short: "Confirm.", query: todayConfirmed, status: "CONFIRMED", tone: "green", icon: <CalendarCheck /> },
+                { label: "A confirmar", short: "A confirmar", query: todayScheduled, status: "SCHEDULED", tone: "purple", icon: <CalendarClock /> },
+                { label: "Concluídos", short: "Concluídos", query: todayDone, status: "DONE", tone: "blue", icon: <CheckCircle2 /> },
               ] as const).map(metric => {
                 const value = metric.query.isError ? "Indisponível" : !localeReady || !metric.query.isSuccess || metric.query.isFetching ? "…" : String(metric.query.data.meta.total);
                 const active = Boolean(today && dateFilter === today && agendaView === "day" && statusFilter === metric.status && responsibleFilter === "all" && !queryText);
                 return <button key={metric.status} type="button" aria-pressed={active}
                   aria-label={`${metric.label}: ${value}. Filtrar agenda de hoje`} disabled={!todayRange}
-                  className={cn("flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border bg-[var(--surface-primary)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60 sm:p-3", active ? "border-[var(--accent-primary)]" : "border-[var(--border-subtle)]")}
+                  className={cn("agenda-metric flex min-h-[76px] min-w-0 items-center gap-2 rounded-xl border bg-[var(--surface-primary)] p-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60 sm:p-3", active ? "border-[var(--accent-primary)]" : "border-[var(--border-subtle)]")}
                   onClick={() => { if (!todayRange) return; selectAgendaDay(today); setStatusFilter(metric.status); setQueryText(""); setResponsibleFilter("all"); setPage(1); }}>
-                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-elevated)] [&_svg]:size-4" style={{color: metricToneColor[metric.tone]}}>{metric.icon}</span>
+                  <span aria-hidden="true" className="agenda-metric-icon grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-elevated)] [&_svg]:size-4" style={{color: metricToneColor[metric.tone]}}>{metric.icon}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs leading-tight text-[var(--text-secondary)] [overflow-wrap:anywhere]">{metric.label}</span>
+                    <span className="agenda-metric-label block text-xs leading-tight text-[var(--text-secondary)] [overflow-wrap:anywhere]">{metric.label}</span>
+                    <span aria-hidden="true" className="agenda-metric-short hidden text-[11px] leading-tight text-[var(--text-secondary)]">{metric.short}</span>
                     <strong className={cn("mt-1 block break-words font-bold leading-tight tabular-nums", value === "Indisponível" ? "text-xs" : "text-xl")}>{value}</strong>
-                    <span className="block text-[10px] text-[var(--text-muted)]">{routeCustomerId || routeAppointmentId ? "Hoje · recorte" : "Hoje"}</span>
+                    <span className="agenda-metric-sub block text-[10px] text-[var(--text-muted)]">{routeCustomerId || routeAppointmentId ? "Hoje · filtrado" : "Hoje"}</span>
                   </span>
                 </button>;
               })}
@@ -1214,7 +1244,7 @@ export default function AppointmentsPage() {
           {!premiumSkin && filteredRows.length > 0 && !appointmentsQuery.isLoading && !appointmentsQuery.isError ? (          <AppSectionBlock
             className={`${mobile.detailClass} mobile-flat-section`}
             title="Detalhe e evidências"
-            subtitle="Fatos do agendamento em foco e histórico oficial relacionado."
+            subtitle="Fatos do agendamento em foco e histórico relacionado."
             compact
           >
             {detailContent}
@@ -1250,7 +1280,7 @@ export default function AppointmentsPage() {
 
         {premiumSkin && (
           <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={open => { if (!open) detailClosingRef.current = true; setPremiumDetailOpen(open); }} onCloseAutoFocus={restoreAppointmentDetailFocus} title="Detalhes do agendamento" description="Horários, ações, ordem vinculada e histórico recente" icon={<CalendarDays />} size="lg">
-            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível nesta consulta" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
+            {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível agora" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
               <AppointmentPremiumDetail key={selected.id} id={selected.id} customerName={selected.customerName} status={statusPresentation(selected.item.status)}
                 date={agendaTimelineDay(dateValue(selected.item.startsAt))} time={agendaTimelineTime(selected.item.startsAt, selected.item.endsAt, timezone) ?? "Horário não informado"}
                 duration={durationLabel(selected.item.startsAt, selected.item.endsAt)} responsible={selected.responsibleName} title={selected.item.title} notes={selected.item.notes}
@@ -1316,6 +1346,21 @@ export default function AppointmentsPage() {
           }
         >
           <AppForm id="appointment-form" onSubmit={saveAppointment}>
+            {availabilityBlock ? (
+              <div role="alert" data-availability-block className="grid gap-2 rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 p-3 text-sm">
+                <p className="font-medium text-[var(--text-primary)]">{availabilityBlock.message}</p>
+                {availabilityBlock.canOverride ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" size="sm" variant="outline" disabled={saving} onClick={event => void saveAppointment(event as unknown as React.FormEvent, true)}>
+                      Marcar mesmo assim
+                    </Button>
+                    <span className="text-xs text-[var(--text-secondary)]">A exceção fica registrada no histórico.</span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)]">Escolha outro horário ou responsável, ou peça a um gestor.</p>
+                )}
+              </div>
+            ) : null}
             {!editing && customersQuery.isError ? (
               <p role="status" className="text-sm text-[var(--danger)]">
                 Clientes indisponíveis. A criação fica bloqueada até a fonte
@@ -1480,6 +1525,7 @@ export default function AppointmentsPage() {
                       <li key={visit.startsAt}>
                         {formatOrganizationDate(visit.startsAt, timezone)}
                         {visit.conflict ? " · Conflito de horário" : ""}
+                        {visit.availability ? <span className="text-[var(--accent-text)]" data-series-availability>{` · ${SERIES_AVAILABILITY_LABEL[visit.availability] ?? "Indisponível"}`}</span> : null}
                       </li>
                     ))}
                   </ol>
@@ -1531,7 +1577,7 @@ export default function AppointmentsPage() {
         isOpen={openServiceOrderModal && canCreateOrder}
         onClose={() => setOpenServiceOrderModal(false)}
         onSuccess={() => {
-          setSuccessMessage("O.S. criada com sucesso.");
+          setSuccessMessage("O.S. criada.");
           void Promise.allSettled([utils.serviceOrders.list.invalidate(), utils.serviceOrders.page.invalidate(), utils.timeline.listByCustomer.invalidate()]);
         }}
         customers={customers.map(item => ({

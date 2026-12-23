@@ -20,6 +20,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { group: "Controle", entries: [
     { key: "changes", label: "Histórico de alterações", hint: "Quem mudou estas configurações", words: "auditoria historico mudanca", href: "/audit?action=ORGANIZATION_SETTINGS_UPDATED" },
     { key: "audit", label: "Auditoria completa", hint: "Registros administrativos da empresa", words: "auditoria registros exportar csv", href: "/audit" },
+    { key: "retention", label: "Retenção de dados", hint: "Volumes e o que seria elegível pela proposta", words: "retencao dados lgpd exclusao anonimizacao volume", href: "/settings/retention" },
     { key: "cockpit", label: "Cockpit operacional", hint: "Falhas, filas e webhooks", words: "webhook fila saude tecnica", href: "/cockpit/operations" },
   ] },
 ];

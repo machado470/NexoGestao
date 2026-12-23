@@ -70,10 +70,14 @@ const list = "divide-y divide-[var(--border-subtle)]";
  * Central de uma pessoa da equipe (tema Premium). Tudo vem das leituras oficiais; disponibilidade é
  * jornada e ausência registradas, nunca presença.
  */
-export function PersonWorkspace({ person, recommendation, absences, onEdit, onEditSchedule }: {
+export function PersonWorkspace({ person, recommendation, absences, transfer, onEdit, onEditSchedule, canManage = true }: {
   person: WorkspacePerson;
   recommendation: ReactNode;
   absences: ReactNode;
+  /** F2 · Lote 9: transferência de responsabilidades, logo abaixo das ações da pessoa. */
+  transfer?: ReactNode;
+  /** F2 · Lote 9 (aprovado): gestor lê a pessoa; cadastro, acesso, jornada e horários detalhados são do ADMIN. */
+  canManage?: boolean;
   onEdit: () => void;
   onEditSchedule: () => void;
 }) {
@@ -88,10 +92,10 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
 
   const dayQuery = trpc.people.agendaAvailability.useQuery(
     { personId: person.personId, date: today },
-    { ...transientReadOptions, enabled: Boolean(today) && active && view === "today" }
+    { ...transientReadOptions, enabled: canManage && Boolean(today) && active && view === "today" }
   );
-  const recordQuery = trpc.people.getById.useQuery({ id: person.personId }, { ...transientReadOptions });
-  const membersQuery = trpc.invites.members.useQuery(undefined, { ...transientReadOptions, enabled: view === "record" });
+  const recordQuery = trpc.people.getById.useQuery({ id: person.personId }, { ...transientReadOptions, enabled: canManage });
+  const membersQuery = trpc.invites.members.useQuery(undefined, { ...transientReadOptions, enabled: canManage && view === "record" });
   const record = normalizeObjectPayload<{ email?: string | null; userId?: string | null; weeklyWorkSchedule?: unknown }>(recordQuery.data);
   const members = normalizeObjectPayload<{ users?: AccessMember[] }>(membersQuery.data);
   const access = personAccess(record ? (record.userId ?? null) : undefined, Array.isArray(members?.users) ? members.users : undefined);
@@ -123,10 +127,12 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
         <Button type="button" variant="outline" className="min-h-11 min-w-0" onClick={() => navigate(`/appointments?personId=${person.personId}`)}><CalendarClock className="mr-1.5 size-4" />Ver agenda</Button>
       </div>
 
-      <SegmentedTabs tabs={views} value={view} onChange={setView} label="Áreas da pessoa" ids={ids} />
+      {transfer}
+
+      <SegmentedTabs tabs={canManage ? views : views.filter(item => item.key === "today" || item.key === "history")} value={view} onChange={setView} label="Áreas da pessoa" ids={ids} />
 
       <div {...panel("today")}>
-        <Section title="Horários de hoje">
+        {canManage ? <Section title="Horários de hoje">
           {!active ? <p className={muted}>Cadastro inativo: não há disponibilidade a consultar.</p>
             : dayQuery.isError ? retry("Não foi possível consultar os horários.", dayQuery.refetch)
             : !day ? <p role="status" className={muted}>Consultando jornada e reservas...</p>
@@ -147,7 +153,7 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
                 </ul>
                 <p className="text-xs text-[var(--text-muted)]">Planejamento do dia inteiro, não presença.</p>
               </>}
-        </Section>
+        </Section> : null}
         <Section title="Próximos atendimentos">
           {person.appointments?.nextAppointments.length ? <ul className={list}>{person.appointments.nextAppointments.map(item => <LinkRow key={item.id} title={item.customerName ?? "Cliente não informado"} meta={format(item.startsAt)} onClick={() => navigate(`/appointments?appointmentId=${item.id}`)} />)}</ul> : <p className={muted}>Nenhum atendimento futuro atribuído.</p>}
         </Section>
@@ -161,7 +167,7 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
           {recordQuery.isError ? retry("Não foi possível consultar a jornada.", recordQuery.refetch)
             : !record ? <p role="status" className={muted}>Consultando jornada...</p>
             : schedule === undefined ? <p className={muted}>Jornada não recebida ou inválida. Revise a configuração.</p>
-            : schedule === null ? <p className={muted}>Jornada não configurada. Nenhum horário é presumido.</p>
+            : schedule === null ? <p className={muted}>Jornada não configurada. Defina os horários para mostrar a disponibilidade.</p>
             : <dl className={list}>{schedule.map(item => <div key={item.weekday} className="flex min-w-0 justify-between gap-3 py-2 text-sm"><dt className="shrink-0 text-[var(--text-secondary)]">{weekdayLabels[item.weekday - 1].replace("-feira", "")}</dt><dd className={cn("min-w-0 text-right font-medium tabular-nums", !item.intervals.length && "font-normal text-[var(--text-muted)]")}>{dayScheduleLabel(item)}</dd></div>)}</dl>}
         </Section>
         {absences}

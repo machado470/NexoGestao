@@ -112,13 +112,13 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toMatch(
       /const pageLoading =[\s\S]*kpisQuery\.isLoading &&[\s\S]*operationalStateQuery\.isLoading/
     );
-    expect(source).toContain("nenhum zero foi presumido");
+    expect(source).toContain("Os números não foram zerados");
   });
 
   it("degrades independent official contracts without manufacturing empty success", () => {
     expect(source).toContain("Carregando KPIs operacionais");
     expect(source).toContain("KPIs indisponíveis");
-    expect(source).toContain("Nenhum valor zero foi fabricado");
+    expect(source).toContain("Para não mostrar números incorretos, os valores ficaram ocultos.");
   });
 
   it("renders permission-aware shortcuts in the empty dashboard", () => {
@@ -143,7 +143,9 @@ describe("ExecutiveDashboard decision center", () => {
     expect(source).toContain('data-dashboard="original"');
     expect(source).toContain("canVisitMobileRoute(role, \"/pos\")");
     expect(source).toContain("canVisitMobileRoute(role, \"/inventory\")");
-    expect(center).toContain("em um só lugar");
+    // F2 · Lote 3: o banner institucional deu lugar à faixa "Hoje".
+    expect(center).not.toContain("em um só lugar");
+    expect(center).toContain("<TodayStrip");
     expect(center).toContain("nexo-dashboard-greeting");
     expect(center).toContain("<IndicatorWindow");
     expect(center).toContain("<QuickActionWindows");

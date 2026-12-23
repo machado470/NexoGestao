@@ -49,7 +49,7 @@ export default function CreatePersonModal({
         pageContext: "people",
         ctaPath: "/people",
       });
-      toast.success("Pessoa criada com sucesso.");
+      toast.success("Pessoa cadastrada.");
       setFormData(DEFAULT_FORM);
       onClose();
       onSaved();

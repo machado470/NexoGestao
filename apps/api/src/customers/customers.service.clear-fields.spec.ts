@@ -11,12 +11,14 @@ describe('clearing optional customer fields', () => {
     [{ notes: null }, { notes: null }],
     [{ email: null, notes: null }, { email: null, notes: null }],
     [{ name: 'Nome atualizado' }, { name: 'Nome atualizado' }],
-    [{ cpfCnpj: '123.456.789-01', address: '  Rua nova  ' }, { cpfCnpj: '12345678901', address: 'Rua nova' }],
+    [{ cpfCnpj: '529.982.247-25', address: '  Rua nova  ' }, { cpfCnpj: '52998224725', address: 'Rua nova' }],
     [{ cpfCnpj: null, address: null }, { cpfCnpj: null, address: null }],
     [{ cpfCnpj: '', address: '   ' }, { cpfCnpj: null, address: null }],
   ])('persists only the explicit patch %j', async (patch, expected) => {
+    // F2 · Lote 10: a checagem de CPF/CNPJ duplicado também consulta clientes (sem duplicado aqui).
+    const reads = [before, { ...before, ...expected }]
     const prisma: any = { customer: {
-      findFirst: jest.fn().mockResolvedValueOnce(before).mockResolvedValueOnce({ ...before, ...expected }),
+      findFirst: jest.fn().mockImplementation(async (args: any) => (args?.where?.cpfCnpj || args?.where?.NOT ? null : reads.shift())),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     } }
     const timeline = { log: jest.fn() }, audit = { log: jest.fn() }

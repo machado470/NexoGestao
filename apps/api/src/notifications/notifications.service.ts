@@ -12,6 +12,7 @@ import { QUEUE_NAMES } from '../queue/queue.constants'
 import { isSafeNotificationRouteHint } from '@nexogestao/common'
 import { NotificationPublishResult, NotificationPubSubService } from './notification-pubsub.service'
 import { NOTIFICATION_TRANSPORT_KIND, NOTIFICATION_TRANSPORT_VERSION } from './notification-transport'
+import { canReadFinance } from '../auth/finance-roles'
 
 export type NotificationAudience =
   | { kind: 'user'; userId: string }
@@ -36,8 +37,11 @@ export type CreateNotificationInput = {
 /** Notification types whose content is financial (amounts, charges, receipts, ledger) — the "finance" category. */
 export const FINANCIAL_NOTIFICATION_TYPES: readonly string[] = ['PAYMENT_OVERDUE', 'PAYMENT_RECEIVED', 'CHARGE_OVERDUE', 'FINANCIAL_REPORT', 'FINANCIAL_LEDGER_ALERT']
 
+/** F2 · Lote 11: avisos de trabalho recebido (O.S., visita, transferência) — aparecem em "Atendimentos". */
+export const ASSIGNMENT_NOTIFICATION_TYPES: readonly string[] = ['SERVICE_ORDER_ASSIGNED', 'APPOINTMENT_ASSIGNED', 'RESPONSIBILITIES_TRANSFERRED']
+
 const CATEGORY_TYPES: Record<string, string[]> = {
-  appointments: ['APPOINTMENT_CONFIRMED', 'APPOINTMENT_NO_SHOW', 'SERVICE_ORDER_COMPLETED'],
+  appointments: ['APPOINTMENT_CONFIRMED', 'APPOINTMENT_NO_SHOW', 'SERVICE_ORDER_COMPLETED', ...ASSIGNMENT_NOTIFICATION_TYPES],
   finance: [...FINANCIAL_NOTIFICATION_TYPES],
   risk: ['RISK_LEVEL_CHANGED'],
 }
@@ -72,6 +76,14 @@ function payloadHash(input: CreateNotificationInput, recipientIds: string[]) {
     recipients: [...recipientIds].sort(),
   }
   return createHash('sha256').update(JSON.stringify(canonicalize(material))).digest('hex')
+}
+
+/**
+ * §34 + proposta P6 (F2 · Lote 11): notificações financeiras só aparecem para quem lê o Financeiro HOJE. Se o papel
+ * for rebaixado, deixam de aparecer na lista e no contador; nada é apagado.
+ */
+export function notificationRoleWhere(role: string | null | undefined): Prisma.NotificationWhereInput {
+  return role === undefined || canReadFinance(role) ? {} : { type: { notIn: [...FINANCIAL_NOTIFICATION_TYPES] } }
 }
 
 export function notificationJobId(orgId: string, eventKey: string) {
@@ -172,10 +184,27 @@ export class NotificationsService {
     return this.createNotificationNow(input)
   }
 
+  /**
+   * F2 · Lote 11 — aviso para a pessoa que recebeu um trabalho (O.S., visita, transferência). Não avisa quem fez a
+   * própria ação nem pessoa sem usuário ativo (antes, "Nova O.S." e "Novo cliente" iam para quem tinha acabado de criar).
+   */
+  async notifyPerson(input: Omit<CreateNotificationInput, 'audience' | 'severity'> & { personId: string | null | undefined; actorUserId: string | null | undefined; severity?: string }): Promise<'SENT' | 'SKIPPED'> {
+    if (!input.personId) return 'SKIPPED'
+    const person = await this.prisma.person.findFirst({
+      where: { id: input.personId, orgId: input.orgId, active: true },
+      select: { userId: true, user: { select: { active: true } } },
+    })
+    const userId = person?.userId
+    if (!userId || !person?.user?.active || userId === input.actorUserId) return 'SKIPPED'
+    const { personId: _personId, actorUserId: _actor, severity, ...rest } = input
+    await this.createNotificationNow({ ...rest, severity: severity ?? 'INFO', audience: { kind: 'user', userId } })
+    return 'SENT'
+  }
+
   async getNotifications(
     orgId: string,
     userId: string,
-    params: { page?: number; limit?: number; category?: string } = {},
+    params: { page?: number; limit?: number; category?: string; role?: string | null } = {},
   ) {
     const page = Math.max(1, params.page ?? 1)
     const limit = Math.max(1, Math.min(params.limit ?? 20, 50))
@@ -185,7 +214,12 @@ export class NotificationsService {
     }
     const where: Prisma.NotificationRecipientWhereInput = {
       userId,
-      notification: { orgId, ...(types ? { type: { in: types } } : {}) },
+      notification: {
+        orgId,
+        ...(types
+          ? { type: { in: Object.keys(notificationRoleWhere(params.role)).length ? types.filter(type => !FINANCIAL_NOTIFICATION_TYPES.includes(type)) : types } }
+          : notificationRoleWhere(params.role)),
+      },
     }
     const [rows, total, unreadCount] = await Promise.all([
       this.prisma.notificationRecipient.findMany({
@@ -196,7 +230,7 @@ export class NotificationsService {
         take: limit,
       }),
       this.prisma.notificationRecipient.count({ where }),
-      this.prisma.notificationRecipient.count({ where: { userId, readAt: null, notification: { orgId } } }),
+      this.prisma.notificationRecipient.count({ where: { userId, readAt: null, notification: { orgId, ...notificationRoleWhere(params.role) } } }),
     ])
     return {
       items: rows.map(({ notification, readAt }) => ({
@@ -211,9 +245,9 @@ export class NotificationsService {
     }
   }
 
-  getUnreadCount(orgId: string, userId: string) {
+  getUnreadCount(orgId: string, userId: string, role?: string | null) {
     return this.prisma.notificationRecipient.count({
-      where: { userId, readAt: null, notification: { orgId } },
+      where: { userId, readAt: null, notification: { orgId, ...notificationRoleWhere(role) } },
     })
   }
 
@@ -231,9 +265,9 @@ export class NotificationsService {
     return { success: true }
   }
 
-  async markAllAsRead(orgId: string, userId: string) {
+  async markAllAsRead(orgId: string, userId: string, role?: string | null) {
     const result = await this.prisma.notificationRecipient.updateMany({
-      where: { userId, readAt: null, notification: { orgId } },
+      where: { userId, readAt: null, notification: { orgId, ...notificationRoleWhere(role) } },
       data: { readAt: new Date() },
     })
     return { success: true, updated: result.count }

@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module'
 import { TimelineModule } from '../timeline/timeline.module'
 import { AuditModule } from '../audit/audit.module'
 import { RiskModule } from '../risk/risk.module'
+import { NotificationsModule } from '../notifications/notifications.module'
 import {
   OperationalStateModule,
 } from './operational-state.module'
@@ -18,6 +19,7 @@ import {
 } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
+import { ResponsibilityTransferService } from './responsibility-transfer.service'
 
 @Module({
   imports: [
@@ -25,6 +27,7 @@ import { AgendaAvailabilityService } from './agenda-availability.service'
     TimelineModule,
     AuditModule,
     RiskModule,
+    NotificationsModule,
     OperationalStateModule,
   ],
   providers: [
@@ -32,6 +35,7 @@ import { AgendaAvailabilityService } from './agenda-availability.service'
     PeopleOperationalSummaryService,
     PersonAvailabilityExceptionsService,
     AgendaAvailabilityService,
+    ResponsibilityTransferService,
     ActiveUserGuard,
   ],
   controllers: [

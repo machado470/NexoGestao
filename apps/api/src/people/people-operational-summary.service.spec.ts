@@ -17,8 +17,8 @@ import {
 const mockPrisma = {
   organization: { findUnique: jest.fn() },
   person: { findMany: jest.fn() },
-  serviceOrder: { findMany: jest.fn() },
-  appointment: { findMany: jest.fn() },
+  serviceOrder: { findMany: jest.fn(), count: jest.fn().mockResolvedValue(0) },
+  appointment: { findMany: jest.fn(), count: jest.fn().mockResolvedValue(0) },
   timelineEvent: { findMany: jest.fn() },
   personAvailabilityException: { findMany: jest.fn() },
   charge: { findMany: jest.fn() },
@@ -66,6 +66,8 @@ describe("PeopleOperationalSummaryService", () => {
     mockPrisma.payment.findMany.mockResolvedValue([]);
     mockPrisma.whatsAppConversation.findMany.mockResolvedValue([]);
     mockPrisma.whatsAppMessage.findMany.mockResolvedValue([]);
+    mockPrisma.serviceOrder.count.mockResolvedValue(0);
+    mockPrisma.appointment.count.mockResolvedValue(0);
   });
 
   it("conta O.S. abertas, atrasadas e agenda futura/de hoje por responsável real", async () => {
@@ -154,6 +156,7 @@ describe("PeopleOperationalSummaryService", () => {
     mockPrisma.person.findMany.mockResolvedValue([]);
     expect(await service.getSummary("org-trusted", new Date("2026-03-08T12:00:00.000Z"))).toEqual({
       dayReference: { timezone: "America/New_York", from: "2026-03-08T05:00:00.000Z", toExclusive: "2026-03-09T04:00:00.000Z" },
+      unassigned: { serviceOrders: 0, overdueServiceOrders: 0, appointments: 0, items: [] },
       people: [],
     });
   });
@@ -486,6 +489,30 @@ describe("PeopleOperationalSummaryService", () => {
       expect.objectContaining({ id: "evt-other" }),
     ]);
     expect(bia.serviceOrders.completionRatePct).toBeNull();
+  });
+
+  it("F2 · Lote 13: pendente e vencido da pessoa são o saldo, descontando pagamentos parciais", async () => {
+    mockPrisma.charge.findMany.mockResolvedValue([
+      {
+        id: "charge-partial",
+        amountCents: 10000,
+        status: ChargeStatus.OVERDUE,
+        dueDate: new Date("2026-05-01T12:00:00.000Z"),
+        serviceOrder: { assignedToPersonId: "person-1" },
+        payments: [{ amountCents: 4000 }],
+      },
+    ]);
+    mockPrisma.payment.findMany.mockResolvedValue([
+      { amountCents: 4000, charge: { serviceOrder: { assignedToPersonId: "person-1" } } },
+    ]);
+    const result = await service.getSummary("org-trusted", now);
+    expect(result.people[0].finance).toEqual(expect.objectContaining({
+      receivedAmountFromAssignedServiceOrders: 4000,
+      overdueAmountFromAssignedServiceOrders: 6000,
+    }));
+    expect(mockPrisma.charge.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ payments: { select: { amountCents: true } } }),
+    }));
   });
 
   it("calcula financeiro apenas via Payment -> Charge -> ServiceOrder atribuída e isola tenant", async () => {
@@ -965,4 +992,31 @@ describe("PeopleOperationalSummaryService", () => {
       );
     },
   );
+});
+
+
+describe("PeopleOperationalSummaryService — trabalho sem responsável e visitas na ausência (F2 · Lote 9)", () => {
+  it("conta pendências sem responsável e visitas que caem numa ausência registrada", async () => {
+    const now = new Date("2026-05-30T12:00:00.000Z");
+    const db: any = {
+      organization: { findUnique: jest.fn().mockResolvedValue({ timezone: "UTC" }) },
+      person: { findMany: jest.fn().mockResolvedValue([{ id: "p1", name: "Ana", role: "TECH", active: true, userId: null, dailyServiceOrderCapacity: null, dailyAppointmentCapacity: null, workloadNotes: null }]) },
+      serviceOrder: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValueOnce(3).mockResolvedValueOnce(1) },
+      appointment: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(2),
+      },
+      timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      personAvailabilityException: { findMany: jest.fn().mockResolvedValue([{ id: "e1", personId: "p1", startsAt: new Date("2026-06-01T13:00:00Z"), endsAt: new Date("2026-06-01T17:00:00Z"), reason: null }]) },
+      charge: { findMany: jest.fn().mockResolvedValue([]) },
+      payment: { findMany: jest.fn().mockResolvedValue([]) },
+      whatsAppConversation: { findMany: jest.fn().mockResolvedValue([]) },
+      whatsAppMessage: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    db.appointment.findMany.mockImplementation(async (args: any) =>
+      args?.where?.startsAt?.lt ? [{ assignedToPersonId: "p1", startsAt: new Date("2026-06-01T14:00:00Z"), endsAt: new Date("2026-06-01T15:00:00Z") }, { assignedToPersonId: "p1", startsAt: new Date("2026-06-01T18:00:00Z"), endsAt: new Date("2026-06-01T19:00:00Z") }] : []);
+    const result: any = await new PeopleOperationalSummaryService(db).getSummary("org", now);
+    expect(result.unassigned).toMatchObject({ serviceOrders: 3, overdueServiceOrders: 1, appointments: 2 });
+    expect(result.people[0]).toMatchObject({ appointmentsInAbsenceCount: 1, pendingWhileInactive: false });
+  });
 });

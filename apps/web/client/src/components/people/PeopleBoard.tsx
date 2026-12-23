@@ -60,3 +60,46 @@ export function CapacityMeter({ label, count, limit }: { label: string; count: n
     </div>
   );
 }
+
+type Unassigned = { serviceOrders: number; overdueServiceOrders: number; appointments: number };
+
+/**
+ * F2 · Lote 9 — o que pede ação agora, só com dados reais da API: trabalho sem responsável, pessoas acima da
+ * capacidade, visitas marcadas dentro de uma ausência e pessoas inativas com pendências. Itens zerados não aparecem.
+ */
+export function TeamAttention({ ready, unassigned, people, onNavigate, onFilterPerson }: {
+  ready: boolean;
+  unassigned?: Unassigned;
+  people: ReadonlyArray<{ personId: string; name: string; status?: string; capacityStatus?: string; overdueServiceOrdersCount?: number; appointmentsInAbsenceCount?: number; pendingWhileInactive?: boolean }>;
+  onNavigate: (path: string) => void;
+  onFilterPerson: (personId: string) => void;
+}) {
+  if (!ready) return null;
+  // Capacidade cadastrada ultrapassada (API) e O.S. atrasadas: sinais distintos, cada um com sua ação.
+  const overloaded = people.filter(p => p.capacityStatus === "OVER_CAPACITY");
+  const late = people.filter(p => (p.overdueServiceOrdersCount ?? 0) > 0);
+  const inAbsence = people.filter(p => (p.appointmentsInAbsenceCount ?? 0) > 0);
+  const inactive = people.filter(p => p.pendingWhileInactive);
+  const items: Array<{ key: string; tone: string; text: string; action: string; run: () => void }> = [];
+  if (unassigned?.serviceOrders) items.push({ key: "os", tone: unassigned.overdueServiceOrders ? "var(--danger)" : "var(--warning)", text: `${unassigned.serviceOrders} O.S. sem responsável${unassigned.overdueServiceOrders ? ` (${unassigned.overdueServiceOrders} atrasada${unassigned.overdueServiceOrders > 1 ? "s" : ""})` : ""}`, action: "Distribuir", run: () => onNavigate("/service-orders?responsible=unassigned") });
+  if (unassigned?.appointments) items.push({ key: "visits", tone: "var(--warning)", text: `${unassigned.appointments} visita(s) sem responsável`, action: "Ver agenda", run: () => onNavigate("/appointments") });
+  for (const person of inAbsence) items.push({ key: `abs-${person.personId}`, tone: "var(--danger)", text: `${person.name}: ${person.appointmentsInAbsenceCount} visita(s) durante a ausência`, action: "Revisar", run: () => onFilterPerson(person.personId) });
+  for (const person of inactive) items.push({ key: `inact-${person.personId}`, tone: "var(--danger)", text: `${person.name} está inativa com pendências`, action: "Transferir", run: () => onFilterPerson(person.personId) });
+  for (const person of overloaded) items.push({ key: `over-${person.personId}`, tone: "var(--warning)", text: `${person.name} acima da capacidade cadastrada`, action: "Redistribuir", run: () => onFilterPerson(person.personId) });
+  for (const person of late) items.push({ key: `late-${person.personId}`, tone: "var(--danger)", text: `${person.name}: ${person.overdueServiceOrdersCount} O.S. atrasada(s)`, action: "Ver O.S.", run: () => onNavigate(`/service-orders?status=overdue&personId=${person.personId}`) });
+  if (!items.length) return <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 py-3 text-sm text-[var(--text-secondary)]" data-team-attention-empty>Nada pendente: todo trabalho em aberto tem responsável e ninguém está acima da capacidade.</p>;
+  return (
+    <section aria-label="Pendências da equipe" data-team-attention className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">
+      <h2 className="px-1 pb-2 text-sm font-semibold">Pede ação agora</h2>
+      <ul className="grid min-w-0 gap-2 md:grid-cols-2">
+        {items.slice(0, 8).map(item => (
+          <li key={item.key} className="flex min-w-0 items-center gap-3 rounded-xl bg-[var(--surface-elevated)] px-3 py-2">
+            <span aria-hidden="true" className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: item.tone }} />
+            <span className="min-w-0 flex-1 break-words text-sm">{item.text}</span>
+            <button type="button" onClick={item.run} className="min-h-10 shrink-0 rounded-lg border border-[var(--border-subtle)] px-3 text-sm font-medium hover:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">{item.action}</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

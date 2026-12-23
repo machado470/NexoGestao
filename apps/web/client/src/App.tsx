@@ -81,6 +81,7 @@ const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogA
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
 const AuditPage = lazy(() => import("./pages/AuditPage"));
+const RetentionReportPage = lazy(() => import("./pages/RetentionReportPage"));
 const BillingPage = lazy(() => import("./pages/BillingPage"));
 const OperationalCockpitPage = lazy(() => import("./pages/OperationalCockpitPage"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
@@ -400,13 +401,15 @@ function ProtectedRoute({
 
   if ((requiredRoles?.length && (!role || !requiredRoles.includes(role))) ||
       (permissions?.length && (!role || !canAny(role, permissions)))) {
+    // F2 · Lote 12: a recusa fica dentro do layout (menu e cabeçalho continuam), em vez de uma tela solta.
     return (
-      <FullScreenMessage
-        title="Acesso restrito"
-        description="Seu perfil não tem permissão para acessar esta área."
-        actionLabel="Voltar ao dashboard"
-        onAction={() => navigate("/executive-dashboard")}
-      />
+      <AppLayout>
+        <section role="alert" data-access-restricted className="mx-auto mt-6 w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-5 text-center sm:p-6">
+          <h1 className="text-lg font-semibold text-[var(--text-primary)]">Acesso restrito</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Seu papel não inclui esta área. Se precisar dela, peça a um administrador da empresa.</p>
+          <button type="button" onClick={() => navigate("/executive-dashboard")} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-orange-400 focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Voltar ao dashboard</button>
+        </section>
+      </AppLayout>
     );
   }
 
@@ -621,7 +624,7 @@ const FinancialHealthRoute = financeAreaPage(FinancialHealthPage, "/financial-he
 const FinancesRoute = financeAreaPage(FinancesPage, "/finances", "finance:read");
 
 const PeopleRoute = lazyProtectedPage(PeoplePage, {
-  permissions: ["people:manage"],
+  permissions: ["people:read"],
   requireCompletedOnboarding: true,
 });
 
@@ -684,6 +687,10 @@ const TimelineRoute = lazyProtectedPage(TimelinePage, {
   requireCompletedOnboarding: true,
 });
 
+const RetentionReportRoute = lazyProtectedPage(RetentionReportPage, {
+  permissions: ["settings:manage"],
+  requireCompletedOnboarding: true,
+});
 const AuditRoute = lazyProtectedPage(AuditPage, {
   requiredRoles: ["ADMIN"],
   requireCompletedOnboarding: true,
@@ -884,6 +891,7 @@ function Router() {
       <Route path="/calendar" component={CalendarRoute} />
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/access" component={SettingsRoute} />
+      <Route path="/settings/retention" component={RetentionReportRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
       <Route path="/admin/luma-laboratorio" component={LumaLabRoute} />
       <Route path="/admin/commercial-catalog" component={CommercialCatalogAdminRoute} />

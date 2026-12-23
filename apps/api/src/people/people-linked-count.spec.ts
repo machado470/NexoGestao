@@ -1,3 +1,4 @@
+import { ResponsibilityTransferService } from './responsibility-transfer.service'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
@@ -16,7 +17,7 @@ describe('linked person count tenant boundary', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [PeopleController],
-      providers: [RolesGuard, { provide: PeopleService, useValue: service }, { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, { provide: AgendaAvailabilityService, useValue: { getDay: jest.fn() } }],
+      providers: [RolesGuard, { provide: PeopleService, useValue: service }, { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, { provide: AgendaAvailabilityService, useValue: { getDay: jest.fn() } }, { provide: ResponsibilityTransferService, useValue: {} }],
     }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
       const req = context.switchToHttp().getRequest()
       req.user = { orgId: 'org-a', role: req.headers['x-test-role'] || 'ADMIN' }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { financialAuthorityInfoSchema } from "../../shared/ledger";
-import { protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import {
   serviceOrderBillingTreatmentSchema,
   withoutBillingTreatment,
@@ -29,6 +29,8 @@ const customerCreateInput = z.object({
   notes: z.string().optional(),
   cpfCnpj: z.string().optional(),
   address: z.string().optional(),
+  /** F2 · Lote 10: confirma o uso de um telefone que já está em outro cadastro. */
+  allowSharedPhone: z.boolean().optional(),
 });
 
 const customerUpdateInput = customerCreateInput.partial().extend({
@@ -51,6 +53,9 @@ export const customerOutputSchema = z
     address: z.string().nullable(),
     notes: z.string().nullable(),
     active: z.boolean(),
+    // F2 · Lote 10: cadastro unificado em outro cliente (inativo, aponta para o principal).
+    mergedIntoId: z.string().uuid().nullable().optional(),
+    mergedAt: z.string().datetime().nullable().optional(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })
@@ -66,6 +71,84 @@ function parseCustomerPayload(payload: unknown) {
   delete publicCustomer[["org", "Id"].join("")];
   return customerOutputSchema.parse(publicCustomer);
 }
+
+const mergeCountsSchema = z
+  .object({
+    serviceQuotes: z.number().int().nonnegative(),
+    serviceOrders: z.number().int().nonnegative(),
+    charges: z.number().int().nonnegative(),
+    appointments: z.number().int().nonnegative(),
+    salesOrders: z.number().int().nonnegative(),
+    invoices: z.number().int().nonnegative(),
+    fiscalDrafts: z.number().int().nonnegative(),
+    whatsAppConversations: z.number().int().nonnegative(),
+    whatsAppMessages: z.number().int().nonnegative(),
+    timelineEvents: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const mergeCustomerSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    active: z.boolean(),
+    phoneEnding: z.string().nullable(),
+    hasEmail: z.boolean(),
+    hasDocument: z.boolean(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export const customerMergePreviewSchema = z
+  .object({
+    target: mergeCustomerSummarySchema,
+    source: mergeCustomerSummarySchema,
+    alreadyMerged: z.boolean(),
+    moves: mergeCountsSchema,
+    fill: z.array(z.enum(["email", "cpfCnpj", "address"])),
+    discards: z.array(z.enum(["email", "address"])),
+    keepsSourcePhone: z.boolean(),
+    blockers: z.array(z.object({ code: z.string(), message: z.string() }).strict()),
+  })
+  .strict();
+
+const customerMergeResultSchema = z
+  .object({
+    merged: z.literal(true),
+    replay: z.boolean(),
+    targetCustomerId: z.string().uuid(),
+    sourceCustomerId: z.string().uuid(),
+    moved: mergeCountsSchema.nullable(),
+    filled: z.array(z.string()),
+    target: customerOutputSchema.nullable(),
+  })
+  .strict();
+
+export const customerDuplicatesOutputSchema = z
+  .object({
+    scanned: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+    groups: z.array(
+      z
+        .object({
+          reason: z.enum(["DOCUMENT", "NAME"]),
+          customers: z.array(
+            z
+              .object({
+                id: z.string().uuid(),
+                name: z.string(),
+                active: z.boolean(),
+                createdAt: z.string().datetime(),
+                phoneEnding: z.string().nullable(),
+                hasEmail: z.boolean(),
+              })
+              .strict()
+          ),
+        })
+        .strict()
+    ),
+  })
+  .strict();
 
 function parseCustomersListPayload(payload: unknown) {
   return z.array(z.unknown()).parse(payload).map(parseCustomerPayload);
@@ -152,6 +235,27 @@ const workspaceTimelineSchema = z
   })
   .strict();
 
+// F2 · Lote 10: vendas do cliente e pendências calculadas pela API (valores vencidos nulos fora do Financeiro).
+const workspaceSalesOrderSchema = z.object({
+  id: z.string().uuid(),
+  // F2 · Lote 13: canal da venda (PDV é recebido no caixa, sem cobrança). Opcional: API anterior não envia.
+  channel: z.string().optional(),
+  status: z.enum(["OPEN", "FULFILLED", "CANCELED"]),
+  currency: z.string(),
+  totalCents: z.number().int().nullable(),
+  createdAt: z.string(),
+  chargeStatus: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]).nullable(),
+}).strict();
+const workspacePendingSchema = z.object({
+  overdueCharges: z.number().int().nonnegative(),
+  overdueAmountCents: z.number().int().nullable(),
+  openServiceOrders: z.number().int().nonnegative(),
+  serviceOrdersWithoutResponsible: z.number().int().nonnegative(),
+  nextAppointmentAt: z.string().nullable(),
+  salesAwaitingFulfillment: z.number().int().nonnegative(),
+  salesWithoutCharge: z.number().int().nonnegative(),
+}).strict();
+
 const customerWorkspaceOutputSchema = z
   .object({
     customer: customerOutputSchema,
@@ -159,6 +263,8 @@ const customerWorkspaceOutputSchema = z
     serviceOrders: z.array(workspaceServiceOrderSchema),
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
+    salesOrders: z.array(workspaceSalesOrderSchema).optional(),
+    pending: workspacePendingSchema.optional(),
     // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
     // §37 (G7): null, with no charges and no spending, for readers outside ADMIN/MANAGER (financialDataRestricted).
     totalSpentCents: z.number().int().nullable(),
@@ -283,11 +389,31 @@ export const customersRouter = router({
     .query(async ({ ctx, input }) => {
       const payload = await authedGet(
         ctx as NexoContext,
-        `/customers/${input.id}/workspace`
+        `/customers/${input.id}/workspace?include=relationship`
       );
       return customerWorkspaceOutputSchema.parse(
         withoutTenantIdentity(payload)
       );
+    }),
+
+  /** F2 · Lote 10: possíveis duplicados (ADMIN e MANAGER na API); sem documento nem telefone completo. */
+  duplicates: protectedProcedure
+    .output(customerDuplicatesOutputSchema)
+    .query(async ({ ctx }) => customerDuplicatesOutputSchema.parse(await authedGet(ctx as NexoContext, "/customers/duplicates"))),
+
+  /** F2 · Lote 10: unificação de duplicados — exclusiva do administrador (prévia e confirmação). */
+  mergePreview: adminProcedure
+    .input(z.object({ targetId: z.string().uuid(), sourceId: z.string().uuid() }).strict())
+    .output(customerMergePreviewSchema)
+    .query(async ({ ctx, input }) => customerMergePreviewSchema.parse(await authedGet(ctx as NexoContext, `/customers/${input.targetId}/merge-preview`, { sourceId: input.sourceId }))),
+
+  merge: adminProcedure
+    .input(z.object({ targetId: z.string().uuid(), sourceId: z.string().uuid(), expectedTargetUpdatedAt: z.string().datetime(), expectedSourceUpdatedAt: z.string().datetime(), confirm: z.literal(true) }).strict())
+    .output(customerMergeResultSchema)
+    .mutation(async ({ ctx, input }) => {
+      const { targetId, ...body } = input;
+      const payload = await authedPost(ctx as NexoContext, `/customers/${targetId}/merge`, body) as Record<string, unknown>;
+      return customerMergeResultSchema.parse({ ...payload, target: payload?.target ? parseCustomerPayload(payload.target) : null });
     }),
 
   create: protectedProcedure

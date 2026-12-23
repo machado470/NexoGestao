@@ -212,7 +212,7 @@ export default function BillingPage() {
         </ModuleBanner>
       ) : <AppOperationalHeader
         title="Assinatura e planos"
-        description="Plano e assinatura da organização para utilizar o NexoGestão."
+        description="Plano e assinatura da sua empresa no NexoGestão."
         secondaryActions={
           <Button
             type="button"
@@ -254,7 +254,7 @@ export default function BillingPage() {
           Escolha abaixo o plano que inclui o módulo.
         </p>
       ) : null}
-      {requestedPlan && <AppAlert><AppAlertTitle>Plano selecionado: {catalog.find(p=>p.name===requestedPlan)?.displayName ?? requestedPlan}</AppAlertTitle><AppAlertDescription>Confira o preço oficial abaixo e confirme a contratação quando o checkout estiver disponível.</AppAlertDescription></AppAlert>}
+      {requestedPlan && <AppAlert><AppAlertTitle>Plano selecionado: {catalog.find(p=>p.name===requestedPlan)?.displayName ?? requestedPlan}</AppAlertTitle><AppAlertDescription>Confira o preço abaixo e confirme a contratação quando o pagamento online estiver disponível.</AppAlertDescription></AppAlert>}
 
       {!availability || availability.status !== "available" ? (
         <AppAlert role="status">
@@ -272,7 +272,7 @@ export default function BillingPage() {
         {statusQuery.isLoading ? (
           <AppPageLoadingState
             title="Carregando assinatura"
-            description="Consultando a assinatura da organização autenticada."
+            description="Consultando a assinatura da sua empresa."
           />
         ) : statusQuery.isError ? (
           <AppPageErrorState
@@ -289,7 +289,7 @@ export default function BillingPage() {
         ) : status === "NO_SUBSCRIPTION" ? (
           <AppPageEmptyState
             title="Nenhuma assinatura encontrada"
-            description="O serviço informou que esta organização não possui assinatura. Isso não foi convertido em uma assinatura ativa."
+            description="Sua empresa ainda não tem uma assinatura. Escolha um plano em Planos disponíveis quando quiser contratar."
           />
         ) : (
           <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", premiumSkin && "grid-cols-2 md:gap-4")}>
@@ -300,7 +300,7 @@ export default function BillingPage() {
               </p>
             </AppSectionCard>
             <AppSectionCard className="min-w-0 p-4">
-              <p className="text-xs text-[var(--text-muted)]">Status oficial</p>
+              <p className="text-xs text-[var(--text-muted)]">Situação</p>
               <div className="mt-1">
                 <AppStatusBadge
                   label={STATUS_PRESENTATION[status].label}
@@ -336,20 +336,19 @@ export default function BillingPage() {
 
       {showModuleRights ? (
         <section id="nexo-module-rights" tabIndex={-1} aria-label="Direitos dos módulos" className="min-w-0 scroll-mt-24">
-          <AppSectionBlock title="Direitos dos módulos" subtitle="Consulta comercial da organização. Direitos concedidos não comprovam contratação individual nem disponibilidade operacional.">
+          <AppSectionBlock title="Direitos dos módulos" subtitle="Módulos liberados para a sua empresa no plano atual.">
             {entitlementsForModule.isFetching || entitlementsForModule.isLoading ? (
-              <AppPageLoadingState title="Consultando direitos comerciais" />
+              <AppPageLoadingState title="Consultando seu plano" />
             ) : entitlementsForModule.isError || !moduleRights ? (
-              <AppPageErrorState title="Direitos comerciais indisponíveis" description="Nenhum direito ou estado de aplicação foi presumido." onAction={() => void entitlementsForModule.refetch()} />
+              <AppPageErrorState title="Plano indisponível agora" description="Nada foi alterado no seu plano. Tente novamente em instantes." onAction={() => void entitlementsForModule.refetch()} />
             ) : (
               <div className="space-y-4">
                 <AppSectionCard className="min-w-0 space-y-2 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="break-words font-semibold">{moduleRights.plan.name}</h3>
-                    <AppStatusBadge tone="neutral" label={moduleRights.enforcement.active ? "Aplicação comercial ativa" : moduleRights.enforcement.mode === "shadow" ? "Modo sombra · sem aplicação" : "Aplicação comercial inativa"} />
+                    <AppStatusBadge tone="neutral" label={moduleRights.enforcement.active ? "Plano em vigor" : "Sem restrição de módulos no momento"} />
                   </div>
-                  <p className="break-words text-xs text-[var(--text-secondary)]">Catálogo: {moduleRights.catalogVersion} · Política: {moduleRights.policy.key}</p>
-                  <p className="text-sm text-[var(--text-secondary)]">Esta consulta não altera direitos, permissões nem regras de aplicação.</p>
+                  <p className="text-sm text-[var(--text-secondary)]">Consultar esta página não altera seu plano nem as permissões da equipe.</p>
                 </AppSectionCard>
                 {premiumSkin && moduleRights.modules.length ? <ModuleShelf modules={moduleRights.modules} highlight={requestedModule} /> : moduleRights.modules.length ? (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -471,7 +470,7 @@ export default function BillingPage() {
       <section id="nexo-available-plans" tabIndex={-1} className="min-w-0 scroll-mt-24" aria-label="Planos disponíveis">
       <AppSectionBlock
         title="Planos disponíveis"
-        subtitle="Compare preços e limites oficiais. Consumo de serviços externos depende das condições comerciais e da disponibilidade da integração."
+        subtitle="Compare preços e limites. Consumo de serviços externos depende das condições comerciais e da disponibilidade da integração."
       >
         {plansQuery.isLoading ? (
           <AppPageLoadingState title="Carregando opções de plano" />
@@ -528,7 +527,7 @@ export default function BillingPage() {
         ) : (
           <AppPageEmptyState
             title="Nenhum plano disponível"
-            description="O catálogo oficial não retornou planos habilitados para checkout."
+            description="Nenhum plano está disponível para contratação no momento."
           />
         )}
 
@@ -544,7 +543,7 @@ export default function BillingPage() {
       </AppSectionBlock>
 
       </section>
-      {canManage ? <section id="nexo-personalized-plan" tabIndex={-1} aria-label="Plano personalizado" className="min-w-0 scroll-mt-24"><AppSectionBlock title="Plano personalizado" subtitle={premiumSkin ? "Monte uma proposta a partir do catálogo oficial. Não ativa módulos nem gera cobrança." : undefined}><PersonalizedPlan /></AppSectionBlock></section> : null}
+      {canManage ? <section id="nexo-personalized-plan" tabIndex={-1} aria-label="Plano personalizado" className="min-w-0 scroll-mt-24"><AppSectionBlock title="Plano personalizado" subtitle={premiumSkin ? "Monte uma proposta a partir do catálogo. Não ativa módulos nem gera cobrança." : undefined}><PersonalizedPlan /></AppSectionBlock></section> : null}
 
       <ConfirmModal
         open={checkoutPlan !== null}
@@ -560,7 +559,7 @@ export default function BillingPage() {
         open={cancelOpen}
         onOpenChange={setCancelOpen}
         title="Cancelar assinatura agora?"
-        description="O contrato atual solicita cancelamento imediato. O backend confirmará a alteração antes de a página mostrar sucesso."
+        description="O cancelamento é imediato. A confirmação aparece aqui assim que o sistema concluir a alteração."
         confirmLabel={cancelMutation.isPending ? "Cancelando..." : "Confirmar cancelamento"}
         onConfirm={() => availability?.cancellationAvailable && cancelMutation.mutate()}
         isPending={cancelMutation.isPending}

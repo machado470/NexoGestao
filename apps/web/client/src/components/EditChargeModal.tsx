@@ -298,7 +298,7 @@ export function EditChargeModal({
                 <SectionTitle
                   icon={Wallet}
                   title="Dados editáveis"
-                  subtitle="Ajuste o que ainda pode ser alterado dentro das regras do backend."
+                  subtitle="Ajuste o que ainda pode ser alterado nesta cobrança."
                 />
 
                 <div className="space-y-4">

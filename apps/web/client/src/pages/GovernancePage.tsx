@@ -139,20 +139,20 @@ export default function GovernancePage() {
           title="Governança"
           description="Riscos da operação, quem pode o quê e o histórico das avaliações."
           icon={<ShieldCheck />}
-          action={<Button variant="outline" className="min-h-11" onClick={refresh} disabled={queries.some(query => query.isFetching)} aria-label="Atualizar fontes oficiais de governança"><RefreshCw className="size-4" aria-hidden="true" />Atualizar</Button>}
+          action={<Button variant="outline" className="min-h-11" onClick={refresh} disabled={queries.some(query => query.isFetching)} aria-label="Atualizar governança"><RefreshCw className="size-4" aria-hidden="true" />Atualizar</Button>}
         />
       ) : <>
       <MobileModuleHeader title="Governança" description="Situação, alertas e próximas ações." context={stateLoading ? "Consultando a operação…" : stateQuery.isError ? "Leitura indisponível" : undefined} onRefresh={refresh} />
       <div className="hidden md:block">
       <AppOperationalHeader
         title="Governança e risco operacional"
-        description="Estado, razões, sinais, decisões e execuções fornecidos pelas fontes oficiais — somente leitura."
+        description="Situação, motivos, sinais, decisões e execuções da governança — apenas consulta."
         primaryAction={
           <Button
             variant="outline"
             onClick={refresh}
             disabled={queries.some(query => query.isFetching)}
-            aria-label="Atualizar fontes oficiais de governança"
+            aria-label="Atualizar governança"
           >
             <RefreshCw className="mr-2 size-4" aria-hidden="true" />
             Atualizar
@@ -160,9 +160,9 @@ export default function GovernancePage() {
         }
         contextChips={
           stateLoading ? (
-            <AppStatusBadge label="Carregando estado oficial" />
+            <AppStatusBadge label="Carregando estado" />
           ) : stateQuery.isError || !state ? (
-            <AppStatusBadge label="Estado oficial indisponível" />
+            <AppStatusBadge label="Estado indisponível" />
           ) : stateData?.availability === "NO_DATA" ? (
             <AppStatusBadge label="Sem avaliação" />
           ) : (
@@ -202,13 +202,13 @@ export default function GovernancePage() {
       >
         {stateLoading ? (
           <AppPageLoadingState
-            title="Carregando estado oficial"
+            title="Carregando estado"
             description="Consultando a decisão operacional vigente."
           />
         ) : stateQuery.isError ? (
           <AppPageErrorState error={stateQuery.error}
             title="Estado operacional indisponível"
-            description="A fonte autoritativa não respondeu. Nenhum estado foi presumido."
+            description="Não foi possível consultar a governança agora. Tente atualizar em instantes."
             actionLabel="Tentar novamente"
             onAction={() => void stateQuery.refetch()}
           />
@@ -250,7 +250,7 @@ export default function GovernancePage() {
               </div>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">
-                  Disponibilidade oficial
+                  Disponibilidade
                 </dt>
                 <dd className="break-words font-medium text-[var(--text-primary)]">
                   {presentationLabel(stateQuery.data.availability)}
@@ -263,27 +263,27 @@ export default function GovernancePage() {
       </AppSectionBlock>
 
       <AppSectionBlock className="mobile-flat-section" title="Última avaliação" subtitle="Referência da avaliação concluída retornada pela API.">
-        <p className="text-sm text-[var(--text-secondary)]" role="status">{stateLoading ? "Carregando avaliação..." : stateQuery.isError ? "Avaliação indisponível." : stateData?.availability === "NO_DATA" ? "Nenhuma avaliação concluída com dados disponíveis." : stateData?.evidenceAt ? `Avaliação em ${formatDate(stateData.evidenceAt)}. ${staleEvaluation ? "Avaliação desatualizada conforme diagnóstico oficial." : signalsLoading ? "Consultando a atualidade da avaliação…" : signalsQuery.isError ? "Não foi possível verificar a atualidade da avaliação." : "Sem indicação de desatualização no recorte oficial."}` : "Data da avaliação não informada pela fonte."}</p>
+        <p className="text-sm text-[var(--text-secondary)]" role="status">{stateLoading ? "Carregando avaliação..." : stateQuery.isError ? "Avaliação indisponível." : stateData?.availability === "NO_DATA" ? "Nenhuma avaliação concluída com dados disponíveis." : stateData?.evidenceAt ? `Avaliação em ${formatDate(stateData.evidenceAt)}. ${staleEvaluation ? "A avaliação está desatualizada." : signalsLoading ? "Consultando a atualidade da avaliação…" : signalsQuery.isError ? "Não foi possível verificar a atualidade da avaliação." : "Nenhuma informação desatualizada."}` : "Data da avaliação não informada pela fonte."}</p>
       </AppSectionBlock>
       <div className={cn("grid gap-4 xl:grid-cols-2", premiumSkin && "items-start")}>
         <AppSectionBlock
           className="governance-next-action"
           title="Próxima ação"
-          subtitle="Próxima ação oficial; abrir o destino não executa a ação automaticamente."
+          subtitle="Próxima ação recomendada. Abrir o destino não executa a ação automaticamente."
         >
           {nextActionLoading ? (
-            <AppPageLoadingState title="Carregando decisão oficial" />
+            <AppPageLoadingState title="Carregando decisão" />
           ) : nextActionQuery.isError ? (
             <AppPageErrorState error={nextActionQuery.error}
               title="Decisão indisponível"
-              description="A recomendação oficial não pôde ser consultada."
+              description="A recomendação não pôde ser consultada."
               actionLabel="Tentar novamente"
               onAction={() => void nextActionQuery.refetch()}
             />
           ) : !nextAction ? (
             <AppPageEmptyState
               title="Sem recomendação ativa"
-              description="A fonte respondeu sem próxima ação oficial. Isso não representa uma ação executada."
+              description="Nenhuma próxima ação recomendada no momento."
             />
           ) : (
             <div className="min-w-0">
@@ -309,7 +309,7 @@ export default function GovernancePage() {
                 className="mt-4 h-auto min-h-11 max-w-full whitespace-normal break-words"
                 disabled={!canOpenNextAction}
                 onClick={() => destination === "/governance" ? refresh() : navigate(nextAction.routeHint)}
-                aria-label={`Abrir destino oficial: ${nextAction.title}`}
+                aria-label={`Abrir destino: ${nextAction.title}`}
               >
                 {canOpenNextAction ? destination === "/governance" ? "Atualizar fontes" : "Ver próximo passo" : "Destino restrito ao seu perfil"}
                 <ArrowRight className="ml-2 size-4" aria-hidden="true" />
@@ -320,11 +320,11 @@ export default function GovernancePage() {
 
         <ResponsiveDetails title="Avaliação automática" controls>
         <AppSectionBlock
-          title="Avaliação automática oficial"
-          subtitle={premiumSkin ? "Nota e fatores calculados pelo sistema. Não define a situação mostrada acima." : "Nota e fatores já calculados pelo backend; não determina o estado operacional exibido acima."}
+          title="Avaliação automática"
+          subtitle={premiumSkin ? "Nota e fatores calculados pelo sistema. Não define a situação mostrada acima." : "Nota e fatores calculados pelo NexoGestão; não definem a situação operacional exibida acima."}
         >
           {scoreLoading ? (
-            <AppPageLoadingState title="Carregando avaliação oficial" />
+            <AppPageLoadingState title="Carregando avaliação" />
           ) : scoreQuery.isError ? (
             <AppPageErrorState error={scoreQuery.error}
               title="Avaliação indisponível"
@@ -337,7 +337,7 @@ export default function GovernancePage() {
               title="Sem avaliação disponível"
               description={
                 scoreQuery.data?.reason ??
-                "A fonte respondeu sem dados avaliáveis."
+                "Ainda não há dados para avaliar."
               }
             />
           ) : (
@@ -346,7 +346,7 @@ export default function GovernancePage() {
                 {scoreQuery.data.level ?? "Sem classificação"}
               </p>
               <p className="text-sm text-[var(--text-secondary)]">
-                Nota oficial: {scoreQuery.data.score ?? "Não informada"}/100 ·{" "}
+                Nota: {scoreQuery.data.score ?? "Não informada"}/100 ·{" "}
                 {sourceLabel(scoreQuery.data.source)}
               </p>
               <dl className="mt-4 divide-y divide-[var(--border-subtle)]">
@@ -375,10 +375,10 @@ export default function GovernancePage() {
 
       <AppSectionBlock
         title="Sinais e evidências"
-        subtitle={premiumSkin ? "Na ordem e com a gravidade que a avaliação oficial definiu." : "Sinais na ordem fornecida pelo backend, sem reclassificação, pontuação ou ordenação no navegador."}
+        subtitle={premiumSkin ? "Na ordem e com a gravidade que a avaliação definiu." : "Sinais na ordem de prioridade calculada pelo NexoGestão."}
       >
         {signalsLoading ? (
-          <AppPageLoadingState title="Carregando sinais oficiais" />
+          <AppPageLoadingState title="Carregando sinais" />
         ) : signalsQuery.isError ? (
           <AppPageErrorState error={signalsQuery.error}
             title="Sinais indisponíveis"
@@ -389,7 +389,7 @@ export default function GovernancePage() {
         ) : (signalsQuery.data?.signals.length ?? 0) === 0 ? (
           <AppPageEmptyState
             title="Nenhum sinal retornado"
-            description="A fonte respondeu sem sinais operacionais ativos."
+            description="Nenhum sinal operacional ativo."
           />
         ) : (
           <>
@@ -403,7 +403,7 @@ export default function GovernancePage() {
           <ol
             className={cn("divide-y divide-[var(--border-subtle)]", premiumSkin && "md:space-y-3 md:divide-y-0")}
             id="governance-signals"
-            aria-label="Sinais operacionais oficiais"
+            aria-label="Sinais operacionais"
           >
             {signalsQuery.data?.signals.map((signal, index) => (
               <li key={signal.id} className={cn("min-w-0 py-4 first:pt-0 last:pb-0", severity && signal.severity !== severity ? "hidden" : !severity && index > 2 && !showAllSignals && "hidden md:block", premiumSkin && "md:rounded-lg md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-elevated)] md:p-4 md:first:pt-4 md:last:pb-4")}>
@@ -453,12 +453,12 @@ export default function GovernancePage() {
       <ResponsiveDetails title="Histórico de avaliações" controls>
       <AppSectionBlock
         title="Histórico de execuções"
-        subtitle="Execuções de governança na ordem oficial. O contrato atual não fornece ator, transição de estado ou razão por execução."
+        subtitle="Execuções de governança em ordem de prioridade. Ainda não há registro de autor, mudança de situação ou motivo por execução."
         ctaLabel="Abrir Timeline"
         onCtaClick={() => navigate("/timeline?module=governance")}
       >
         {runsLoading ? (
-          <AppPageLoadingState title="Carregando execuções oficiais" />
+          <AppPageLoadingState title="Carregando execuções" />
         ) : runsQuery.isError ? (
           <AppPageErrorState
             title="Histórico indisponível"
@@ -469,12 +469,12 @@ export default function GovernancePage() {
         ) : (runsQuery.data?.length ?? 0) === 0 ? (
           <AppPageEmptyState
             title="Nenhuma execução registrada"
-            description="A fonte respondeu, mas ainda não há execução oficial de governança."
+            description="Ainda não há execuções de governança registradas."
           />
         ) : (
           <ol
             className="divide-y divide-[var(--border-subtle)]"
-            aria-label="Execuções oficiais de governança"
+            aria-label="Execuções de governança"
           >
             {runsQuery.data?.map(run => (
               <li
@@ -513,7 +513,7 @@ export default function GovernancePage() {
       </ResponsiveDetails>
 
       <AppAlert>
-        <AppAlertTitle>Limites do contrato atual</AppAlertTitle>
+        <AppAlertTitle>O que esta tela ainda não mostra</AppAlertTitle>
         <AppAlertDescription>
           Não há política informativa, ator, estado anterior/posterior, razão
           por execução nem destino por sinal nos contratos consumidos. Esses

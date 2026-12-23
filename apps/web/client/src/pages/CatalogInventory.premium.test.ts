@@ -35,7 +35,7 @@ describe("Catalog and inventory Premium V1", () => {
     expect(catalog).toContain("<CatalogPhoto id={detailItem.id}");
     expect(catalog).toContain("<History key={detailItem.id}");
     expect(inventory).toContain("catalogItems.find(item => item.id === detailId)");
-    expect(inventory).toContain("Produto indisponível nesta consulta");
+    expect(inventory).toContain("Produto indisponível agora");
     expect(inventory).toContain('detailProduct.availableKits ?? "Indisponível"');
   });
 

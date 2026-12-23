@@ -7,6 +7,32 @@ import {
   type NexoContext,
 } from "../_core/nexoTransport";
 
+const retentionReportSchema = z
+  .object({
+    evaluatedAt: z.string().datetime(),
+    readOnly: z.literal(true),
+    status: z.literal("PROPOSTA"),
+    notice: z.string(),
+    totals: z.object({ records: z.number().int().nonnegative(), eligible: z.number().int().nonnegative() }).strict(),
+    categories: z.array(
+      z
+        .object({
+          key: z.string(),
+          label: z.string(),
+          group: z.string(),
+          total: z.number().int().nonnegative(),
+          eligible: z.number().int().nonnegative().nullable(),
+          rule: z.string(),
+          action: z.enum(["MANTER", "APAGAR", "ANONIMIZAR", "AGREGAR"]),
+          note: z.string().optional(),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+
+export type RetentionReport = z.infer<typeof retentionReportSchema>;
+
 export const settingsRouter = router({
   displayPreferences: protectedProcedure
     .output(
@@ -37,6 +63,11 @@ export const settingsRouter = router({
   get: protectedProcedure.query(async ({ ctx }) => {
     return authedGet(ctx as NexoContext, "/organization-settings");
   }),
+
+  /** F2 · Lote 12.1: relatório de retenção somente leitura (ADMIN na API). */
+  retentionReport: protectedProcedure.query(async ({ ctx }) =>
+    retentionReportSchema.parse(await authedGet(ctx as NexoContext, "/organization-settings/retention-report"))
+  ),
 
   administrativeSummary: protectedProcedure.query(async ({ ctx }) => {
     return authedGet(

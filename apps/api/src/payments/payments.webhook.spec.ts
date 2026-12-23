@@ -11,7 +11,8 @@ describe('Signed Stripe operational payment events', () => {
     return service.handleWebhook(Buffer.from(payload), signature)
   }
   beforeEach(() => {
-    db = { charge: { findFirst: jest.fn().mockResolvedValue({ id: 'charge', orgId: 'org', amountCents: 1000, currency: 'BRL', status: 'PENDING' }) } }
+    db = { charge: { findFirst: jest.fn().mockResolvedValue({ id: 'charge', orgId: 'org', amountCents: 1000, currency: 'BRL', status: 'PENDING' }) },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }) } }
     finance = { payCharge: jest.fn().mockResolvedValue({ ok: true }) }
     service = new PaymentsService({ get: (key: string) => key === 'STRIPE_SECRET_KEY' ? 'sk_test_local' : key === 'STRIPE_WEBHOOK_SECRET' ? secret : 'test' } as any, db, finance)
   })
@@ -50,5 +51,20 @@ describe('Signed Stripe operational payment events', () => {
     const create = jest.spyOn((service as any).stripe.checkout.sessions, 'create').mockResolvedValue({ id: 'cs_test', url: 'https://checkout.stripe.com/test' })
     await service.createCheckoutSession({ orgId: 'org', chargeId: 'charge', customerId: 'customer', amount: 1000, description: 'Service', successUrl: 'https://example.test/success', cancelUrl: 'https://example.test/cancel' })
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ payment_intent_data: { metadata: { orgId: 'org', chargeId: 'charge', customerId: 'customer' } } }))
+  })
+  // F2 · Lote 13 (revisão Codex): pagamento parcial (Lote 7.1) e checkout de valor integral.
+  it('refuses a checkout for a charge that already has a partial payment', async () => {
+    db.payment.aggregate.mockResolvedValue({ _sum: { amountCents: 400 } })
+    const create = jest.spyOn((service as any).stripe.checkout.sessions, 'create')
+    await expect(service.createCheckoutSession({ orgId: 'org', chargeId: 'charge', customerId: 'customer', amount: 1000, description: 'Service', successUrl: 'https://example.test/success', cancelUrl: 'https://example.test/cancel' }))
+      .rejects.toMatchObject({ response: { code: 'CHARGE_PARTIALLY_PAID' } })
+    expect(create).not.toHaveBeenCalled()
+  })
+  it('sends a full card payment over a partial manual payment to reconciliation, never settling it', async () => {
+    db.payment.aggregate.mockResolvedValue({ _sum: { amountCents: 400 } })
+    await expect(send(session())).rejects.toThrow('Conciliação necessária')
+    expect(finance.payCharge).not.toHaveBeenCalled()
+    expect(db.payment.aggregate).toHaveBeenCalledWith({ where: { orgId: 'org', chargeId: 'charge',
+      OR: [{ externalRef: null }, { NOT: { externalRef: 'stripe:pi_test' } }] }, _sum: { amountCents: true } })
   })
 })

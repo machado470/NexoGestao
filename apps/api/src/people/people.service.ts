@@ -64,16 +64,21 @@ export class PeopleService {
   }
 
   async findWithContext(id: string, orgId: string) {
-    return this.prisma.person.findFirst({
+    const person = await this.prisma.person.findFirst({
       where: { id, orgId },
       include: {
         assignments: true,
         correctiveActions: true,
+        // F2 · Lote 9: histórico limitado (antes carregava todos os eventos da pessoa).
         timelineEvents: {
           orderBy: { createdAt: 'desc' },
+          take: 50,
         },
       },
     })
+    // F2 · Lote 9: pessoa de outra empresa (ou inexistente) responde 404, não 200 vazio.
+    if (!person) throw new NotFoundException('Pessoa não encontrada')
+    return person
   }
 
   async countUsersWithPerson(orgId: string) {
@@ -195,8 +200,17 @@ export class PeopleService {
     const activeOS = await tx.serviceOrder.count({ where: {
       orgId, assignedToPersonId: id, status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] },
     } })
-    if (activeOS > 0) {
-      throw new BadRequestException(`Pessoa possui ${activeOS} ordem(ns) de serviço ativa(s). Finalize ou reatribua antes de desativar.`)
+    // F2 · Lote 9: visitas futuras também impedem o desligamento — antes ficavam presas a uma pessoa inativa.
+    const futureVisits = await tx.appointment.count({ where: {
+      orgId, assignedToPersonId: id, status: { in: ['SCHEDULED', 'CONFIRMED'] }, endsAt: { gt: new Date() },
+    } })
+    if (activeOS > 0 || futureVisits > 0) {
+      const parts = [activeOS ? `${activeOS} ordem(ns) de serviço ativa(s)` : null, futureVisits ? `${futureVisits} visita(s) futura(s)` : null].filter(Boolean).join(' e ')
+      throw new BadRequestException({
+        code: 'PERSON_HAS_PENDING_RESPONSIBILITIES',
+        message: `Pessoa possui ${parts}. Transfira as responsabilidades antes de desativar.`,
+        details: { activeServiceOrders: activeOS, futureAppointments: futureVisits },
+      })
     }
     const admin = await tx.user.findFirst({ where: {
       orgId, active: true, role: 'ADMIN', person: { is: { id, orgId, active: true } },

@@ -2,6 +2,7 @@ import { receiptsAuthority } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -16,8 +17,10 @@ import { AUDIT_ACTIONS } from '../audit/audit.actions'
 import { AnalyticsService, UsageMetricEvent } from '../analytics/analytics.service'
 import { Prisma } from '@prisma/client'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
-import { notificationRoutes } from '@nexogestao/common'
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
+
+import { comparableName, isPlausiblePhone, isValidCpfCnpj } from '../common/br-documents'
+import { canReadCustomerDocument } from './customer-document'
 
 function normalizeEmail(v?: string): string | null {
   const s = (v ?? '').trim().toLowerCase()
@@ -32,10 +35,18 @@ function normalizePhone(v?: string): string {
 function normalizeCpfCnpj(v?: string): string | null {
   const digits = (v ?? '').replace(/\D/g, '').trim()
   if (!digits) return null
-  if (digits.length !== 11 && digits.length !== 14) {
-    throw new BadRequestException('CPF/CNPJ inválido')
+  // F2 · Lote 10: confere os dígitos verificadores (antes só o tamanho).
+  if ((digits.length !== 11 && digits.length !== 14) || !isValidCpfCnpj(digits)) {
+    throw new BadRequestException({ code: 'CUSTOMER_DOCUMENT_INVALID', message: 'CPF/CNPJ inválido: confira os dígitos.' })
   }
   return digits
+}
+
+function assertPlausiblePhone(phone: string) {
+  // F2 · Lote 10: telefone com DDD (o WhatsApp não entrega para números curtos).
+  if (!isPlausiblePhone(phone)) {
+    throw new BadRequestException({ code: 'CUSTOMER_PHONE_INVALID', message: 'Telefone inválido: informe DDD e número (10 a 15 dígitos).' })
+  }
 }
 
 function normalizeAddress(v?: string): string | null {
@@ -172,19 +183,90 @@ export class CustomersService {
     return customer
   }
 
-  async workspace(orgId: string, id: string) {
+  /** F2 · Lote 10: CPF/CNPJ não se repete entre clientes da mesma empresa (verificação na aplicação; dados
+   * antigos duplicados aparecem em `duplicates` para revisão, sem bloqueio retroativo). */
+  private async assertDocumentAvailable(orgId: string, cpfCnpj: string | null, exceptId?: string) {
+    if (!cpfCnpj) return
+    const dup = await this.prisma.customer.findFirst({ where: { orgId, cpfCnpj, ...(exceptId ? { NOT: { id: exceptId } } : {}) }, select: { id: true } })
+    if (dup) throw new BadRequestException({ code: 'CUSTOMER_DOCUMENT_DUPLICATE', message: 'Já existe um cliente com este CPF/CNPJ.', details: { customerId: dup.id } })
+  }
+
+  /**
+   * F2 · Lote 10 (complemento): o telefone pode ser compartilhado (família, sócios, empresa e responsável), mas
+   * só com confirmação explícita. Sem ela, a API devolve quem já usa o número para a tela perguntar.
+   */
+  private async assertPhoneSharingConfirmed(orgId: string, phone: string, allowShared: boolean | undefined, exceptId?: string) {
+    if (allowShared) return
+    const holders = await this.prisma.customer.findMany({
+      where: { orgId, phone, mergedIntoId: null, ...(exceptId ? { NOT: { id: exceptId } } : {}) },
+      select: { id: true, name: true, active: true },
+      orderBy: { createdAt: 'asc' },
+      take: 3,
+    })
+    if (!holders.length) return
+    const names = holders.map(h => h.name).join(', ')
+    throw new BadRequestException({
+      code: 'CUSTOMER_PHONE_SHARED',
+      message: `Este telefone já está no cadastro de ${names}. Confirme para usar o mesmo número.`,
+      details: { customers: holders },
+    })
+  }
+
+  /**
+   * F2 · Lote 10 — possíveis duplicados para revisão: mesmo CPF/CNPJ (cadastros antigos) ou mesmo nome sem acentos.
+   * Somente leitura; a unificação continua manual (editar e desativar), sem apagar histórico.
+   */
+  async duplicates(orgId: string) {
+    const rows = await this.prisma.customer.findMany({
+      where: { orgId, mergedIntoId: null },
+      select: { id: true, name: true, phone: true, email: true, cpfCnpj: true, active: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 5000,
+    })
+    const groups = new Map<string, { reason: 'DOCUMENT' | 'NAME'; key: string; customers: typeof rows }>()
+    for (const row of rows) {
+      const keys: Array<['DOCUMENT' | 'NAME', string]> = [['NAME', comparableName(row.name)]]
+      if (row.cpfCnpj) keys.unshift(['DOCUMENT', row.cpfCnpj])
+      for (const [reason, key] of keys) {
+        if (!key) continue
+        const id = `${reason}:${key}`
+        const group = groups.get(id) ?? { reason, key, customers: [] }
+        group.customers.push(row)
+        groups.set(id, group)
+      }
+    }
+    const result = [...groups.values()]
+      .filter(group => group.customers.length > 1)
+      .map(group => ({
+        reason: group.reason,
+        customers: group.customers.map(c => ({ id: c.id, name: c.name, active: c.active, createdAt: c.createdAt, phoneEnding: c.phone ? c.phone.slice(-4) : null, hasEmail: Boolean(c.email) })),
+      }))
+      .sort((a, b) => (a.reason === b.reason ? b.customers.length - a.customers.length : a.reason === 'DOCUMENT' ? -1 : 1))
+    return { scanned: rows.length, truncated: rows.length === 5000, groups: result.slice(0, 100) }
+  }
+
+  async workspace(orgId: string, id: string, options: { relationship?: boolean } = { relationship: true }) {
     const customer = await this.prisma.customer.findFirst({
       where: { id, orgId },
     })
 
     if (!customer) throw new NotFoundException('Cliente não encontrado')
 
+    const loadSalesOrders = () => this.prisma.salesOrder.findMany({
+        where: { orgId, customerId: id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 20,
+        select: { id: true, channel: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
+      })
+    type SalesRows = Awaited<ReturnType<typeof loadSalesOrders>>
+    const now = new Date()
     const [
       appointments,
       serviceOrders,
       charges,
       timeline,
       spending,
+      salesOrders,
     ] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { orgId, customerId: id },
@@ -215,7 +297,20 @@ export class CustomersService {
       }),
       // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
       receiptsAuthority(this.prisma, orgId, { customerId: id }),
+      // F2 · Lote 10: vendas do cliente no relacionamento; F2 · Lote 13: só quando pedidas (ver o controller).
+      options.relationship ? loadSalesOrders() : Promise.resolve([] as SalesRows),
     ])
+    // F2 · Lote 10: o que pede ação com este cliente, a partir dos mesmos registros (sem consulta nova).
+    const pending = {
+      overdueCharges: charges.filter(c => c.status === 'OVERDUE' || (c.status === 'PENDING' && c.dueDate < now)).length,
+      overdueAmountCents: charges.filter(c => c.status === 'OVERDUE' || (c.status === 'PENDING' && c.dueDate < now)).reduce((sum, c) => sum + c.amountCents, 0),
+      openServiceOrders: serviceOrders.filter(o => o.status === 'OPEN' || o.status === 'ASSIGNED' || o.status === 'IN_PROGRESS').length,
+      serviceOrdersWithoutResponsible: serviceOrders.filter(o => (o.status === 'OPEN' || o.status === 'ASSIGNED') && !o.assignedToPersonId).length,
+      nextAppointmentAt: appointments.filter(a => (a.status === 'SCHEDULED' || a.status === 'CONFIRMED') && a.startsAt > now).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0]?.startsAt ?? null,
+      salesAwaitingFulfillment: salesOrders.filter(o => o.status === 'OPEN').length,
+      // F2 · Lote 13 (revisão Codex): venda do PDV é recebida no caixa (PosPayment), sem cobrança; não é pendência.
+      salesWithoutCharge: salesOrders.filter(o => o.status === 'FULFILLED' && o.channel !== 'POS' && !o.charges.length).length,
+    }
 
     return {
       customer,
@@ -223,6 +318,10 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
+      ...(options.relationship ? {
+        salesOrders: salesOrders.map(({ charges: linked, ...order }) => ({ ...order, chargeStatus: linked[0]?.status ?? null })),
+        pending,
+      } : {}),
       // §29: charges paid net of refunds plus POS purchases net of confirmed refunds. §30: from the financial authority.
       totalSpentCents: spending.netCents,
       spending: {
@@ -245,6 +344,7 @@ export class CustomersService {
     cpfCnpj?: string
     address?: string
     idempotencyKey?: string | null
+    allowSharedPhone?: boolean
   }) {
     const name = params.name?.trim()
     const phone = normalizePhone(params.phone)
@@ -258,6 +358,8 @@ export class CustomersService {
     if (!phone) {
       throw new BadRequestException('Telefone (WhatsApp) é obrigatório')
     }
+    assertPlausiblePhone(phone)
+    await this.assertDocumentAvailable(params.orgId, cpfCnpj)
 
     const byEmail = email
       ? await this.prisma.customer.findFirst({
@@ -269,13 +371,7 @@ export class CustomersService {
       throw new BadRequestException('Já existe um cliente com este e-mail')
     }
 
-    const byPhone = await this.prisma.customer.findFirst({
-      where: { phone, orgId: params.orgId },
-      select: { id: true },
-    })
-    if (byPhone) {
-      throw new BadRequestException('Já existe um cliente com este telefone')
-    }
+    await this.assertPhoneSharingConfirmed(params.orgId, phone, params.allowSharedPhone)
 
     const idempotencyKey =
       params.idempotencyKey?.trim() ||
@@ -314,7 +410,7 @@ export class CustomersService {
       } catch (err) {
         if (!isUniqueConflict(err)) throw err
         throw new BadRequestException(
-          'Cliente já existe com o mesmo e-mail ou telefone nesta organização',
+          'Cliente já existe com o mesmo e-mail ou CPF/CNPJ nesta organização',
         )
       }
 
@@ -350,31 +446,7 @@ export class CustomersService {
       },
     })
 
-    try {
-      await this.notificationsService.createNotification({
-        orgId: created.orgId,
-        eventKey: `customer.created:${created.id}`,
-        type: 'CUSTOMER_CREATED',
-        title: 'Novo cliente',
-        message: `Novo cliente ${created.name} criado.`,
-        severity: 'INFO',
-        source: 'customers',
-        audience: { kind: 'user', userId: params.createdBy },
-        entityType: 'CUSTOMER',
-        entityId: created.id,
-        routeHint: notificationRoutes.customer(created.id),
-        metadata: { customerId: created.id },
-        occurredAt: created.createdAt,
-      })
-    } catch (error) {
-      this.logger.error({
-        event: 'notification_producer_failed',
-        producer: 'customer.created',
-        orgId: created.orgId,
-        entityId: created.id,
-        errorType: error instanceof Error ? error.name : 'UnknownError',
-      })
-    }
+    // F2 · Lote 11: sem aviso "Novo cliente" para quem acabou de cadastrar (não traz informação nova).
 
     await this.onboardingService.completeOnboardingStep(
       params.orgId,
@@ -415,7 +487,9 @@ export class CustomersService {
       address?: string | null
       active?: boolean
       expectedUpdatedAt?: string
+      allowSharedPhone?: boolean
     }
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.id) throw new BadRequestException('id é obrigatório')
@@ -429,11 +503,20 @@ export class CustomersService {
         email: true,
         notes: true,
         active: true,
+        cpfCnpj: true,
+        mergedIntoId: true,
         updatedAt: true,
       },
     })
 
     if (!before) throw new NotFoundException('Cliente não encontrado')
+    if (before.mergedIntoId) {
+      throw new BadRequestException({
+        code: 'CUSTOMER_MERGED',
+        message: 'Este cadastro foi unificado em outro cliente. Edite o cliente principal.',
+        details: { mergedIntoId: before.mergedIntoId },
+      })
+    }
 
     const data: Record<string, unknown> = {}
 
@@ -446,6 +529,10 @@ export class CustomersService {
     if (typeof params.data.phone === 'string') {
       const v = normalizePhone(params.data.phone)
       if (!v) throw new BadRequestException('Telefone inválido')
+      if (v !== before.phone) {
+        assertPlausiblePhone(v)
+        await this.assertPhoneSharingConfirmed(params.orgId, v, params.data.allowSharedPhone, params.id)
+      }
       data.phone = v
     }
 
@@ -480,7 +567,15 @@ export class CustomersService {
     }
 
     if (params.data.cpfCnpj !== undefined) {
-      data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+      const rawDigits = (params.data.cpfCnpj ?? '').replace(/\D/g, '') || null
+      // Cadastros antigos: reenviar o mesmo documento não é troca, mesmo que ele não passe na conferência atual.
+      if (rawDigits !== (before.cpfCnpj ?? null)) {
+        if (params.actorRole !== undefined && !canReadCustomerDocument(params.actorRole) && before.cpfCnpj) {
+          throw new ForbiddenException({ code: 'CUSTOMER_DOCUMENT_FORBIDDEN', message: 'Só administradores e gestores podem trocar ou apagar o CPF/CNPJ.' })
+        }
+        data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+        await this.assertDocumentAvailable(params.orgId, data.cpfCnpj as string | null, params.id)
+      }
     }
     if (params.data.address !== undefined) {
       data.address = normalizeAddress(params.data.address ?? undefined)
@@ -558,7 +653,7 @@ export class CustomersService {
       context,
       metadata: {
         customerId: updated.id,
-        before,
+        before: { id: before.id, name: before.name, phone: before.phone, email: before.email, notes: before.notes, active: before.active, updatedAt: before.updatedAt },
         after: {
           id: updated.id,
           name: updated.name,

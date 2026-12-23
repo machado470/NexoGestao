@@ -106,9 +106,9 @@ describe("resolveSidebarLayout", () => {
 });
 
 describe("resolveInitialSidebarCollapsed", () => {
-  it("keeps the expanded sidebar across route remounts only in push mode", () => {
-    expect(resolveInitialSidebarCollapsed("push", true)).toBe(false);
-    expect(resolveInitialSidebarCollapsed("push", false)).toBe(true);
+  it("starts expanded in push mode and keeps a manual collapse across route remounts", () => {
+    expect(resolveInitialSidebarCollapsed("push", false)).toBe(false);
+    expect(resolveInitialSidebarCollapsed("push", true)).toBe(true);
   });
 
   it("always starts collapsed in overlay and mobile", () => {

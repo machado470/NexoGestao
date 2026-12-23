@@ -27,7 +27,7 @@ describe('WhatsAppService inbound/outbound', () => {
 
   it('inbound cria mensagem e não duplica webhook repetido', async () => {
     const prisma: any = {
-      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }), findMany: jest.fn().mockResolvedValue([{ id: 'c1', orgId: 'org1', phone: '+5511999999999' }]) },
       whatsAppConversation: {
         findFirst: jest.fn().mockResolvedValue({ id: 'conv1', customerId: 'c1', phone: '+5511999999999' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -64,6 +64,37 @@ describe('WhatsAppService inbound/outbound', () => {
     ;(svc as any).webhookService = new WhatsAppWebhookService((svc as any).prisma, (svc as any).queueService, (svc as any).waMetrics)
     const result = await svc.processInboundWebhook('meta_cloud', {}, { orgId: 'org1' })
     expect(result.results[0].context.contextType).toBe('GENERAL')
+  })
+
+  it('F2 · Lote 10: telefone compartilhado por dois clientes ativos não escolhe um ao acaso', async () => {
+    const prisma: any = {
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }), findMany: jest.fn().mockResolvedValue([{ id: 'c1', orgId: 'org1', phone: '+5511999999999' }, { id: 'c2', orgId: 'org1', phone: '+5511999999999' }]) },
+      whatsAppConversation: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'conv1', customerId: null, phone: '+5511999999999' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      whatsAppMessage: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'm1', createdAt: new Date(), customerId: null, conversationId: 'conv1', status: 'DELIVERED', providerMessageId: 'wamid.1', messageType: 'MANUAL', entityType: 'GENERAL', entityId: 'conv1', direction: 'INBOUND', errorMessage: null }), count: jest.fn().mockResolvedValue(0) },
+      timelineEvent: { findFirst: jest.fn().mockResolvedValue(null) },
+    }
+    const svc = new WhatsAppService(transactionalDouble(prisma), { reserveWhatsAppAdmission: jest.fn().mockResolvedValue(undefined), addJob: jest.fn() } as any, { incOutbound: jest.fn(), incInbound: jest.fn(), incFailed: jest.fn(), incFailedWebhook: jest.fn(), incQueuedJobs: jest.fn(), observeProcessingDuration: jest.fn() } as any, { log: jest.fn().mockResolvedValue({}) } as any, { orgId: 'test-org', userId: 'test-user', requestId: 'test-request' } as any, { increment: jest.fn() } as any, { lockMeterInTransaction: jest.fn(), assertMeterInTransaction: jest.fn(), enforceMeter: jest.fn().mockResolvedValue({ allowed: true }) } as any, {} as any)
+    ;(svc as any).webhookService = new WhatsAppWebhookService((svc as any).prisma, (svc as any).queueService, (svc as any).waMetrics)
+    const result = await svc.processInboundWebhook('meta_cloud', {}, { orgId: 'org1' })
+    expect(result.results[0].context.contextType).toBe('GENERAL')
+    expect(prisma.whatsAppMessage.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ customerId: null }) }))
+    expect(prisma.customer.findMany).toHaveBeenCalledTimes(1)
+    // F2 · Lote 13 (revisão Codex): nem a conversa já vinculada a um dos clientes é reaproveitada.
+    expect(prisma.whatsAppConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { orgId: 'org1', customerId: null, phone: expect.any(String) } }))
+    expect(prisma.whatsAppConversation.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ customerId: null }) }))
+  })
+
+  it('F2 · Lote 13: com o cliente conhecido, o telefone não reaproveita a conversa de outro cliente', async () => {
+    const prisma: any = { whatsAppConversation: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'conv-b', customerId: 'c2', phone: '+5511999999999' }),
+    } }
+    const svc = new WhatsAppService(transactionalDouble(prisma), {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+    const conversation = await svc.resolveOrCreateConversation('org1', 'c2', '11999999999', { contextType: 'GENERAL' })
+    expect(prisma.whatsAppConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { orgId: 'org1',
+      OR: [{ customerId: 'c2' }, { phone: '+5511999999999', customerId: null }] } }))
+    expect(conversation).toMatchObject({ id: 'conv-b', customerId: 'c2' })
   })
 
   it('outbound enfileira envio async', async () => {
@@ -160,7 +191,7 @@ describe('WhatsAppService inbound/outbound', () => {
 
   it('resolve contexto operacional com cobrança, agendamento e ordem vinculados', async () => {
     const prisma: any = {
-      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }), findMany: jest.fn().mockResolvedValue([{ id: 'c1', orgId: 'org1', phone: '+5511999999999' }]) },
       charge: { findFirst: jest.fn().mockResolvedValue({ id: 'ch1' }) },
       appointment: { findFirst: jest.fn().mockResolvedValue({ id: 'ap1' }) },
       serviceOrder: { findFirst: jest.fn().mockResolvedValue({ id: 'so1' }) },
@@ -230,7 +261,7 @@ describe('WhatsAppService inbound/outbound', () => {
         findFirst: jest.fn().mockResolvedValue(event),
         update: jest.fn().mockResolvedValue({ ...event, status: 'PROCESSED' }),
       },
-      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', orgId: 'org1', phone: '+5511999999999' }), findMany: jest.fn().mockResolvedValue([{ id: 'c1', orgId: 'org1', phone: '+5511999999999' }]) },
       whatsAppConversation: { findFirst: jest.fn().mockResolvedValue({ id: 'conv1', customerId: 'c1', phone: '+5511999999999' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       charge: { findFirst: jest.fn().mockResolvedValue(null) },
       appointment: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -698,7 +729,7 @@ describe('WhatsAppService queued dispatch claim', () => {
     [[{ id: 'a', orgId: 'org1', phone: '11999999999' }, { id: 'b', orgId: 'org1', phone: '5511999999999' }], null],
   ])('associates only an unambiguous tenant-scoped numeric phone: %p', async (matches, expected) => {
     const prisma: any = {
-      customer: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue(matches) },
+      customer: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(matches) },
       whatsAppMessage: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn(async ({ data }) => ({ ...data, id: 'message', createdAt: new Date() })) },
     }
     const svc = new WhatsAppService(transactionalDouble(prisma), {} as any, { incInbound: jest.fn() } as any, {} as any, {} as any, { increment: jest.fn() } as any, {} as any, {} as any)
@@ -708,7 +739,7 @@ describe('WhatsAppService queued dispatch claim', () => {
     jest.spyOn(svc as any, 'applyOperationalIntelligence').mockResolvedValue({})
     jest.spyOn(svc as any, 'logMessageTimelineEventOnce').mockResolvedValue(undefined)
     await (svc as any).processInboundMessage('mock', { fromPhone: '+5511999999999', content: 'Fictício', providerMessageId: null, timestamp: new Date() }, { orgId: 'org1' })
-    expect(prisma.customer.findMany).toHaveBeenCalledWith({ where: { orgId: 'org1', phone: { in: ['5511999999999', '11999999999'] } }, select: { id: true, orgId: true, phone: true }, take: 2 })
+    expect(prisma.customer.findMany).toHaveBeenCalledWith({ where: { orgId: 'org1', phone: { in: ['5511999999999', '11999999999'] }, active: true }, select: { id: true, orgId: true, phone: true }, take: 2 })
     expect(prisma.whatsAppMessage.create.mock.calls[0][0].data.customerId).toBe(expected)
   })
 

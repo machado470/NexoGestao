@@ -3,7 +3,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { TimelineService } from '../timeline/timeline.service'
@@ -17,9 +19,13 @@ import {
   ensureAppointmentTransition,
 } from '../common/domain/state-transitions'
 import { OutboxService } from '../outbox/outbox.service'
+import { NotificationsService } from '../notifications/notifications.service'
+import { notificationRoutes } from '@nexogestao/common'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { previewAppointmentSeries } from './appointment-series-preview'
 import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
+import { AVAILABILITY_MESSAGES, assessResponsibleVisits, type AvailabilityReason, type VisitVerdict, verdictReason } from './appointment-availability'
+
 
 const DEFAULT_DURATION_MIN = 30
 
@@ -117,11 +123,16 @@ function buildAppointmentIdempotencyKey(input: {
     input.endsAt.toISOString(),
     input.status,
     input.assignedToPersonId ?? 'unassigned',
+    // F2 · Lote 8: janela de 10 minutos. Protege o clique duplo sem impedir remarcar, mais tarde, um horário
+    // que foi cancelado (antes a mesma chave devolvia 400 ou o agendamento cancelado).
+    `w${Math.floor(Date.now() / 600_000)}`,
   ].join(':')
 }
 
 @Injectable()
 export class AppointmentsService {
+  private readonly logger = new Logger(AppointmentsService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly timeline: TimelineService,
@@ -131,7 +142,106 @@ export class AppointmentsService {
     private readonly automation: AutomationService,
     private readonly idempotency: IdempotencyService,
     private readonly outbox: OutboxService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
+
+  /** F2 · Lote 11: aviso para quem vai atender a visita (atribuição, confirmação ou falta). Nunca quebra a operação. */
+  private async notifyAppointmentPerson(orgId: string, actorUserId: string | null, appointment: { id: string; assignedToPersonId?: string | null; startsAt: Date | string; updatedAt?: Date | string; customer?: { name?: string | null } | null }, kind: 'ASSIGNED' | 'CONFIRMED' | 'NO_SHOW') {
+    if (!this.notifications || !appointment.assignedToPersonId) return
+    const when = new Date(appointment.startsAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
+    const who = appointment.customer?.name ? ` com ${appointment.customer.name}` : ''
+    const copy = {
+      ASSIGNED: { type: 'APPOINTMENT_ASSIGNED', title: 'Visita atribuída a você', message: `Visita${who} em ${when}.` },
+      CONFIRMED: { type: 'APPOINTMENT_CONFIRMED', title: 'Visita confirmada', message: `Visita${who} em ${when} foi confirmada.` },
+      NO_SHOW: { type: 'APPOINTMENT_NO_SHOW', title: 'Cliente não compareceu', message: `Visita${who} em ${when} ficou como não comparecimento.` },
+    }[kind]
+    const version = new Date(appointment.updatedAt ?? appointment.startsAt).getTime()
+    await this.runSideEffect(`appointment_${kind.toLowerCase()}_notification`, orgId, appointment.id, () => this.notifications!.notifyPerson({
+      orgId,
+      personId: appointment.assignedToPersonId,
+      actorUserId,
+      eventKey: `appointment.${kind.toLowerCase()}:${appointment.id}:${appointment.assignedToPersonId}:${version}`,
+      ...copy,
+      source: 'appointments',
+      entityType: 'APPOINTMENT',
+      entityId: appointment.id,
+      routeHint: notificationRoutes.appointment(appointment.id),
+      metadata: { appointmentId: appointment.id },
+      occurredAt: new Date(),
+    }))
+  }
+
+  /**
+   * F2 · Lote 8/9: disponibilidade real do responsável para uma ou mais visitas (individual ou série).
+   * Jornada semanal com intervalos, ausências e capacidade diária de visitas (contando as visitas do próprio lote
+   * no mesmo dia). `db` pode ser a transação que já travou a pessoa, o que torna a capacidade segura contra
+   * marcações simultâneas.
+   */
+  private async assessVisits(db: any, orgId: string, personId: string, visits: Array<{ startsAt: Date; endsAt: Date }>, excludeIds: string[] = []) {
+    const assessed = await assessResponsibleVisits(db, orgId, personId, visits, excludeIds)
+    if (!assessed) throw new BadRequestException('Responsável inválido para este org')
+    return assessed
+  }
+
+  /** Recusa ou registra a exceção (ADMIN/MANAGER) para as visitas avaliadas; devolve os motivos aceitos. */
+  private resolveAvailability(
+    results: VisitVerdict[],
+    allowOutsideAvailability: boolean | undefined,
+    actorRole: string | null | undefined,
+  ): string[] {
+    const failures = results.map((r, position) => ({ ...r, position })).filter(r => !r.ok) as Array<{ ok: false; reason: AvailabilityReason; booked?: number; capacity?: number; position: number }>
+    if (!failures.length) return []
+    const canOverride = (actorRole === 'ADMIN' || actorRole === 'MANAGER') && !failures.some(f => f.reason === 'INACTIVE')
+    if (allowOutsideAvailability && canOverride) return [...new Set(failures.map(f => f.reason))]
+    const first = failures[0]
+    const capacityOnly = failures.every(f => f.reason === 'CAPACITY_REACHED')
+    const visitsDetail = results.length > 1 ? { visits: failures.map(f => ({ position: f.position, reason: f.reason })) } : {}
+    if (capacityOnly) {
+      throw new ConflictException({
+        code: 'APPOINTMENT_CAPACITY_REACHED',
+        message: results.length > 1
+          ? `${failures.length} visita(s) da série passam da capacidade diária do responsável (${first.capacity}).`
+          : `O responsável já tem ${first.booked} visita(s) nesse dia; a capacidade diária é ${first.capacity}.`,
+        details: { reason: 'CAPACITY_REACHED', booked: first.booked, capacity: first.capacity, canOverride, ...visitsDetail },
+      })
+    }
+    const blocking = failures.find(f => f.reason !== 'CAPACITY_REACHED')!
+    const reason = blocking.reason as Exclude<AvailabilityReason, 'CAPACITY_REACHED'>
+    throw new ConflictException({
+      code: 'APPOINTMENT_OUTSIDE_AVAILABILITY',
+      message: results.length > 1 ? `${failures.length} visita(s) da série: ${AVAILABILITY_MESSAGES[reason].charAt(0).toLowerCase()}${AVAILABILITY_MESSAGES[reason].slice(1)}` : AVAILABILITY_MESSAGES[reason],
+      details: { reason, canOverride, ...visitsDetail },
+    })
+  }
+
+  /** Serializa marcações concorrentes do mesmo responsável (mesma trava usada pelas séries). */
+  private async lockResponsible(tx: any, orgId: string, personId: string) {
+    const rows = await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
+    if (!rows?.length) throw new BadRequestException('Responsável inválido para este org')
+  }
+
+  private async checkAvailability(params: {
+    db?: any
+    orgId: string
+    personId: string
+    startsAt: Date
+    endsAt: Date
+    allowOutsideAvailability?: boolean
+    actorRole?: string | null
+    excludeAppointmentId?: string
+  }): Promise<string | null> {
+    const { results } = await this.assessVisits(params.db ?? this.prisma, params.orgId, params.personId, [{ startsAt: params.startsAt, endsAt: params.endsAt }], params.excludeAppointmentId ? [params.excludeAppointmentId] : [])
+    return this.resolveAvailability(results, params.allowOutsideAvailability, params.actorRole)[0] ?? null
+  }
+
+  /** Efeito colateral depois do commit: falha vira log estruturado, nunca erro para o usuário. */
+  private async runSideEffect(event: string, orgId: string, entityId: string, fn: () => Promise<unknown>) {
+    try {
+      await fn()
+    } catch (error: any) {
+      this.logger.warn({ event: `${event}_failed`, orgId, entityId, errorType: error?.name ?? 'Error', errorCode: error?.response?.code ?? error?.code ?? null })
+    }
+  }
 
   private async enqueueAppointmentWorkflow(params: {
     orgId: string
@@ -300,7 +410,7 @@ export class AppointmentsService {
     const endsAt = parseISODate('endsAt', input.endsAt) ?? addMinutes(startsAt, DEFAULT_DURATION_MIN)
     const visits = previewAppointmentSeries(startsAt, endsAt, organization.timezone, input.cadence, input.count)
     const personId = input.assignedToPersonId
-    if (!personId) return { timezone: organization.timezone, visits: visits.map(visit => ({ ...visit, conflict: false })) }
+    if (!personId) return { timezone: organization.timezone, visits: visits.map(visit => ({ ...visit, conflict: false, availability: null })) }
 
     const person = await this.prisma.person.findFirst({
       where: { id: personId, orgId }, select: { id: true },
@@ -313,11 +423,17 @@ export class AppointmentsService {
       },
       select: { startsAt: true, endsAt: true },
     })
-    const planned = visits.map(visit => ({
-      ...visit,
-      conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
-        || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
-    }))
+    // F2 · Lote 9: a série passa pelas mesmas validações da visita individual (jornada, ausência, capacidade).
+    const { results } = await this.assessVisits(this.prisma, orgId, personId, visits)
+    const planned = visits.map((visit, index) => {
+      const verdict = results[index]
+      return {
+        ...visit,
+        conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
+          || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
+        availability: verdictReason(verdict),
+      }
+    })
     return { timezone: organization.timezone, visits: planned }
   }
 
@@ -355,7 +471,7 @@ export class AppointmentsService {
 
   async createSeries(
     orgId: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     input: CreateAppointmentSeriesDto,
     validateQuota: () => Promise<void>,
   ) {
@@ -392,6 +508,7 @@ export class AppointmentsService {
       throw new ConflictException('Uma ou mais visitas conflitam com a agenda do responsável.')
     }
 
+    let availabilityOverrides: string[] = []
     try {
       return await this.prisma.$transaction(async tx => {
         if (input.assignedToPersonId) {
@@ -402,6 +519,8 @@ export class AppointmentsService {
             FOR NO KEY UPDATE
           `
           if (!responsible.length) throw new BadRequestException('Responsável inválido para esta empresa.')
+          const { results } = await this.assessVisits(tx, orgId, input.assignedToPersonId, visits)
+          availabilityOverrides = this.resolveAvailability(results, input.allowOutsideAvailability, actor.role)
         }
         const series = await tx.appointmentSeries.create({
           data: { orgId, entryKey, payloadHash, cadence: input.cadence, timezone },
@@ -424,7 +543,7 @@ export class AppointmentsService {
             orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
             action: AUDIT_ACTIONS.APPOINTMENT_CREATED, context: 'Série de agendamentos criada',
             entityType: 'APPOINTMENT_SERIES', entityId: series.id,
-            metadata: { seriesId: series.id, visitCount: created.length, cadence: input.cadence },
+            metadata: { seriesId: series.id, visitCount: created.length, cadence: input.cadence, ...(availabilityOverrides.length ? { availabilityOverride: availabilityOverrides } : {}) },
           },
         })
         return response({
@@ -480,7 +599,7 @@ export class AppointmentsService {
   async cancelSeries(
     orgId: string,
     id: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     version: string,
   ) {
     const expectedUpdatedAt = parseExpectedUpdatedAt(version)
@@ -518,7 +637,7 @@ export class AppointmentsService {
   async rescheduleSeries(
     orgId: string,
     id: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     input: RescheduleAppointmentSeriesDto,
   ) {
     const now = new Date()
@@ -539,6 +658,13 @@ export class AppointmentsService {
         const responsibleIds = [...new Set(visits.flatMap(visit => visit.assignedToPersonId ? [visit.assignedToPersonId] : []))].sort()
         for (const personId of responsibleIds) {
           await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
+        }
+        // F2 · Lote 9: as novas datas passam pelas validações da visita individual, sem contar as próprias visitas.
+        let availabilityOverrides: string[] = []
+        for (const personId of responsibleIds) {
+          const own = visits.filter(visit => visit.assignedToPersonId === personId)
+          const { results } = await this.assessVisits(tx, orgId, personId, own.map(visit => dates[visit.seriesPosition! - position]), visits.map(visit => visit.id))
+          availabilityOverrides = [...new Set([...availabilityOverrides, ...this.resolveAvailability(results, input.allowOutsideAvailability, actor.role)])]
         }
 
         // Remove the old intervals from the exclusion constraint within this transaction.
@@ -574,7 +700,7 @@ export class AppointmentsService {
             orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
             action: AUDIT_ACTIONS.APPOINTMENT_UPDATED, context: 'Próximas visitas reagendadas',
             entityType: 'APPOINTMENT_SERIES', entityId: seriesId,
-            metadata: { seriesId, visitIds: visits.map(visit => visit.id) },
+            metadata: { seriesId, visitIds: visits.map(visit => visit.id), ...(availabilityOverrides.length ? { availabilityOverride: availabilityOverrides } : {}) },
           },
         })
         return { seriesId, visitIds: visits.map(visit => visit.id) }
@@ -598,6 +724,8 @@ export class AppointmentsService {
     status?: AppointmentStatus
     notes?: string
     idempotencyKey?: string | null
+    allowOutsideAvailability?: boolean
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.customerId) throw new BadRequestException('customerId é obrigatório')
@@ -637,8 +765,7 @@ export class AppointmentsService {
       })
       if (!responsible) throw new BadRequestException('Responsável inválido para este org')
     }
-
-    const idempotencyKey =
+    let idempotencyKey =
       params.idempotencyKey?.trim() ||
       buildAppointmentIdempotencyKey({
       orgId: params.orgId,
@@ -648,6 +775,18 @@ export class AppointmentsService {
       status,
       assignedToPersonId: params.assignedToPersonId,
     })
+
+    // F2 · Lote 8: a chave derivada (sem chave do cliente) não pode devolver um agendamento já cancelado:
+    // remarcar o mesmo horário depois do cancelamento gera um novo agendamento.
+    // F2 · Lote 13 (revisão Codex): a nova chave é estável (deriva do agendamento cancelado, não de um UUID), para a
+    // repetição da recriação recuperar a confirmação em vez de criar outra visita. Cancelada de novo, segue a cadeia.
+    if (!params.idempotencyKey?.trim()) {
+      for (let hop = 0; hop < 20; hop += 1) {
+        const prior = await this.prisma.appointment.findFirst({ where: { orgId: params.orgId, idempotencyKey }, select: { id: true, status: true } })
+        if (prior?.status !== 'CANCELED') break
+        idempotencyKey = `${idempotencyKey}:after-cancel:${prior.id}`
+      }
+    }
 
     const idem = await this.idempotency.begin({
       orgId: params.orgId,
@@ -666,22 +805,37 @@ export class AppointmentsService {
       return idem.response as any
     }
 
+    // F2 · Lote 13 (revisão Codex): a disponibilidade é conferida depois do replay. Antes, repetir uma criação que
+    // ocupou a última vaga recebia CAPACITY_REACHED (contava o próprio agendamento) em vez da confirmação gravada.
+    const availabilityOverride = params.assignedToPersonId
+      ? await this.checkAvailability({ orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
+        .catch(async (error: any) => { await this.idempotency.fail(idem.recordId, error?.code); throw error })
+      : null
+
     try {
-      const created = await this.prisma.appointment.create({
-        data: {
-          orgId: params.orgId,
-          customerId: params.customerId,
-          assignedToPersonId: params.assignedToPersonId ?? null,
-          idempotencyKey,
-          startsAt,
-          endsAt,
-          status,
-          notes,
-        },
-        include: {
-          assignedTo: { select: { id: true, name: true } },
-          customer: { select: { id: true, name: true, phone: true } },
-        },
+      const created = await this.prisma.$transaction(async (tx: any) => {
+        // F2 · Lote 9: com a pessoa travada, a capacidade é reconferida; duas marcações simultâneas na última
+        // vaga não passam juntas (a pré-checagem acima só dá a resposta rápida).
+        if (params.assignedToPersonId) {
+          await this.lockResponsible(tx, params.orgId, params.assignedToPersonId)
+          await this.checkAvailability({ db: tx, orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
+        }
+        return tx.appointment.create({
+          data: {
+            orgId: params.orgId,
+            customerId: params.customerId,
+            assignedToPersonId: params.assignedToPersonId ?? null,
+            idempotencyKey,
+            startsAt,
+            endsAt,
+            status,
+            notes,
+          },
+          include: {
+            assignedTo: { select: { id: true, name: true } },
+            customer: { select: { id: true, name: true, phone: true } },
+          },
+        })
       }) as any
 
       const context = `Agendamento criado: ${created.customer.name}`
@@ -703,7 +857,9 @@ export class AppointmentsService {
         },
       })
 
-      await this.automation.executeTrigger({
+      await this.notifyAppointmentPerson(params.orgId, params.createdBy, created, 'ASSIGNED')
+
+      await this.runSideEffect('appointment_created_automation', params.orgId, created.id, () => this.automation.executeTrigger({
         orgId: params.orgId,
         trigger: 'APPOINTMENT_CREATED',
         payload: {
@@ -714,7 +870,7 @@ export class AppointmentsService {
           status: created.status,
           entityId: created.id,
         },
-      })
+      }))
 
       await this.audit.log({
         orgId: params.orgId,
@@ -732,6 +888,7 @@ export class AppointmentsService {
           endsAt: created.endsAt,
           status: created.status,
           notes: created.notes,
+          ...(availabilityOverride ? { availabilityOverride } : {}),
         },
       })
 
@@ -803,7 +960,9 @@ export class AppointmentsService {
       notes?: string
       assignedToPersonId?: string | null
       expectedUpdatedAt?: string
+      allowOutsideAvailability?: boolean
     }
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.id) throw new BadRequestException('id é obrigatório')
@@ -852,16 +1011,37 @@ export class AppointmentsService {
       throw new BadRequestException('Nenhum campo para atualizar')
     }
 
+    // F2 · Lote 8: o intervalo final (valores novos ou atuais) precisa continuar válido no reagendamento.
+    const nextStartsAt: Date = data.startsAt ?? before.startsAt
+    const nextEndsAt: Date = data.endsAt ?? before.endsAt
+    if (nextEndsAt.getTime() <= nextStartsAt.getTime()) {
+      throw new BadRequestException({ code: 'APPOINTMENT_INVALID_INTERVAL', message: 'O término precisa ser depois do início.' })
+    }
+    const nextAssignee = data.assignedToPersonId !== undefined ? data.assignedToPersonId : before.assignedToPersonId
+    const nextStatus: AppointmentStatus = data.status ?? before.status
+    const placementChanged = data.startsAt !== undefined || data.endsAt !== undefined || (data.assignedToPersonId !== undefined && data.assignedToPersonId !== before.assignedToPersonId)
+    const availabilityOverride = nextAssignee && placementChanged && !isTerminalStatus(nextStatus)
+      ? await this.checkAvailability({ orgId: params.orgId, personId: nextAssignee, startsAt: nextStartsAt, endsAt: nextEndsAt, allowOutsideAvailability: params.data.allowOutsideAvailability, actorRole: params.actorRole, excludeAppointmentId: before.id })
+      : null
+
     try {
       const expectedUpdatedAt = parseExpectedUpdatedAt(params.data.expectedUpdatedAt)
 
-      const updatedInPlace = await this.prisma.appointment.updateMany({
-        where: {
-          id: params.id,
-          orgId: params.orgId,
-          updatedAt: expectedUpdatedAt,
-        },
-        data,
+      const needsCheck = Boolean(nextAssignee && placementChanged && !isTerminalStatus(nextStatus))
+      const updatedInPlace = await this.prisma.$transaction(async (tx: any) => {
+        // F2 · Lote 9: mesma trava e reconferência da criação para remarcações simultâneas.
+        if (needsCheck) {
+          await this.lockResponsible(tx, params.orgId, nextAssignee!)
+          await this.checkAvailability({ db: tx, orgId: params.orgId, personId: nextAssignee!, startsAt: nextStartsAt, endsAt: nextEndsAt, allowOutsideAvailability: params.data.allowOutsideAvailability, actorRole: params.actorRole, excludeAppointmentId: before.id })
+        }
+        return tx.appointment.updateMany({
+          where: {
+            id: params.id,
+            orgId: params.orgId,
+            updatedAt: expectedUpdatedAt,
+          },
+          data,
+        })
       })
 
       if (updatedInPlace.count !== 1) {
@@ -912,15 +1092,22 @@ export class AppointmentsService {
         },
       })
 
+      if (updated.assignedToPersonId && updated.assignedToPersonId !== before.assignedToPersonId) {
+        await this.notifyAppointmentPerson(params.orgId, params.updatedBy, updated, 'ASSIGNED')
+      } else if (data.status && data.status !== before.status && (updated.status === 'CONFIRMED' || updated.status === 'NO_SHOW')) {
+        await this.notifyAppointmentPerson(params.orgId, params.updatedBy, updated, updated.status as 'CONFIRMED' | 'NO_SHOW')
+      }
+
       if (data.status && data.status !== before.status) {
-        await this.enqueueAppointmentWorkflow({
+        // F2 · Lote 8: a mudança já foi gravada; WhatsApp ou automação indisponível não devolvem erro.
+        await this.runSideEffect('appointment_whatsapp_enqueue', params.orgId, updated.id, () => this.enqueueAppointmentWorkflow({
           orgId: params.orgId,
           customerId: updated.customerId,
           appointmentId: updated.id,
           status: updated.status,
-        })
+        }))
 
-        await this.automation.executeTrigger({
+        await this.runSideEffect('appointment_status_automation', params.orgId, updated.id, () => this.automation.executeTrigger({
           orgId: params.orgId,
           trigger: 'APPOINTMENT_STATUS_CHANGED',
           payload: {
@@ -932,7 +1119,7 @@ export class AppointmentsService {
             entityId: updated.id,
             beforeStatus: before.status,
           },
-        })
+        }))
       }
 
       await this.audit.log({
@@ -961,6 +1148,7 @@ export class AppointmentsService {
             assignedToPersonId: updated.assignedToPersonId,
           },
           patch: data,
+          ...(availabilityOverride ? { availabilityOverride } : {}),
         },
       })
 

@@ -93,7 +93,7 @@ export function OutboxHealthSection() {
   return (
     <AppSectionBlock
       title="Fila de eventos (Outbox)"
-      subtitle="Eventos internos desta organização: pendências, falhas, tentativas e atrasos. Painel somente leitura."
+      subtitle="Eventos internos da sua empresa: pendências, falhas, tentativas e atrasos. Painel apenas para consulta."
       compact
     >
       <AppSectionCard className="space-y-4 p-3">
@@ -142,7 +142,7 @@ export function OutboxHealthSection() {
         {outbox.error ? (
           <AppPageErrorState
             title="Fila de eventos indisponível"
-            description={outbox.error.message || "Não foi possível consultar a fila de eventos desta organização."}
+            description={outbox.error.message || "Não foi possível consultar a fila de eventos da empresa."}
             onAction={() => void outbox.refetch()}
           />
         ) : null}

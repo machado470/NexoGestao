@@ -59,6 +59,7 @@ import {
   supplierInput,
   supplierSchema,
   suppliersSchema,
+  supplierUpdateInput,
   supplierProductInput,
   purchaseStatus,
   purchaseOrderInput,
@@ -75,6 +76,11 @@ import {
 async function read(ctx: any, path: string) {
   return unwrapNexoApiResponse(
     await nexoFetch(ctx, `/commerce/${path}`, { method: "GET" })
+  );
+}
+async function patch(ctx: any, path: string, input: unknown) {
+  return unwrapNexoApiResponse(
+    await nexoFetch(ctx, `/commerce/${path}`, { method: "PATCH", body: JSON.stringify(input) })
   );
 }
 async function write(ctx: any, path: string, input: unknown) {
@@ -239,6 +245,11 @@ export const commerceRouter = router({
     .input(supplierInput)
     .mutation(async ({ ctx, input }) =>
       supplierSchema.parse(await write(ctx, "suppliers", input))
+    ),
+  updateSupplier: adminProcedure
+    .input(supplierUpdateInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      supplierSchema.parse(await patch(ctx, `suppliers/${id}`, input))
     ),
   linkSupplierProduct: adminProcedure
     .input(supplierProductInput)

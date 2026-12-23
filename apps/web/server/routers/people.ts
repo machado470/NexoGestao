@@ -187,9 +187,18 @@ const peopleOperationalSummaryPersonSchema = z
   })
   .passthrough();
 
+// F2 · Lote 9: trabalho sem responsável (O.S. em aberto e visitas futuras), calculado pela API.
+const unassignedWorkSchema = z.object({
+  serviceOrders: z.number().int().nonnegative(),
+  overdueServiceOrders: z.number().int().nonnegative(),
+  appointments: z.number().int().nonnegative(),
+  items: z.array(z.object({ type: z.enum(["SERVICE_ORDER", "APPOINTMENT"]), id: z.string(), title: z.string(), customerName: z.string().nullable(), at: z.string().nullable(), overdue: z.boolean() })).default([]),
+});
+
 const peopleOperationalSummarySchema = z
   .object({
     people: z.array(peopleOperationalSummaryPersonSchema).default([]),
+    unassigned: unassignedWorkSchema.optional(),
     dayReference: z.object({ timezone: z.string(), from: z.string().datetime(), toExclusive: z.string().datetime() }).optional(),
   })
   .passthrough();
@@ -219,6 +228,13 @@ export const peopleRouter = router({
    * Resumo operacional tenant-scoped da equipe
    * Nest: GET /people/operational-summary
    */
+  /** F2 · Lote 12: resumo da própria pessoa (Meu perfil), para qualquer papel. */
+  myOperationalSummary: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await nexoFetch<any>(ctx, `/people/me/operational-summary`, { method: "GET" });
+    const unwrapped = unwrapNexoApiResponse(raw) ?? { people: [] };
+    return peopleOperationalSummarySchema.parse(unwrapped);
+  }),
+
   operationalSummary: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<any>(ctx, `/people/operational-summary`, {
       method: "GET",
@@ -326,6 +342,22 @@ export const peopleRouter = router({
         { method: "GET" }
       );
       return unwrapNexoApiResponse(raw);
+    }),
+
+  /** F2 · Lote 9: O.S. em aberto e visitas futuras da pessoa, com a disponibilidade do destino (prévia). */
+  responsibilities: protectedProcedure
+    .input(z.object({ personId: z.string().uuid(), targetPersonId: z.string().uuid().optional() }).strict())
+    .query(async ({ input, ctx }) => {
+      const query = input.targetPersonId ? `?targetPersonId=${encodeURIComponent(input.targetPersonId)}` : "";
+      return unwrapNexoApiResponse(await nexoFetch<any>(ctx, `/people/${input.personId}/responsibilities${query}`, { method: "GET" }));
+    }),
+
+  /** Transfere as responsabilidades para outra pessoa ou para "sem responsável" (triagem). */
+  transferResponsibilities: protectedProcedure
+    .input(z.object({ personId: z.string().uuid(), targetPersonId: z.string().uuid().nullable(), unassignConflicts: z.boolean().optional() }).strict())
+    .mutation(async ({ input, ctx }) => {
+      const { personId, ...body } = input;
+      return unwrapNexoApiResponse(await nexoFetch<any>(ctx, `/people/${personId}/responsibilities/transfer`, { method: "POST", body: JSON.stringify(body) }));
     }),
 
   /** Criar indisponibilidade temporária sem aceitar orgId do client. */

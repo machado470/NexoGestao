@@ -157,7 +157,7 @@ export default function EditPersonModal({
     onSuccess: (saved, input) => {
       utils.people.getById.setData({ id: input.id }, saved);
       void Promise.allSettled([utils.people.operationalSummary.invalidate(), utils.people.agendaAvailability.invalidate(), utils.people.list.invalidate()]);
-      toast.success(scheduleOnly ? "Jornada atualizada com sucesso." : "Pessoa atualizada com sucesso.");
+      toast.success(scheduleOnly ? "Jornada atualizada." : "Pessoa atualizada.");
       onClose();
       onSaved();
     },

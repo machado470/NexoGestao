@@ -49,6 +49,10 @@ import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
+import { FinanceNextActions, financeNextActions, type NextActionCharge } from "@/components/finance/FinanceNextActions";
+import { useAuth } from "@/contexts/AuthContext";
+import { can } from "@/lib/rbac";
+import { organizationToday, shiftDay } from "@/lib/local-date-time";
 
 type Charge = Record<string, any> & { id: string | number };
 type ChargeStatusFilter = "PENDING" | "PAID" | "OVERDUE" | "CANCELED";
@@ -62,6 +66,23 @@ function money(value: unknown, currency?: unknown) {
 function factualLabel(value: unknown, fallback: string) {
   const text = String(value ?? "").trim();
   return text || fallback;
+}
+
+/** F2 · Lote 7: de onde a cobrança veio (O.S., pedido de venda ou lançamento avulso), pelos vínculos registrados. */
+function chargeOrigin(charge: Charge): { label: string; href?: string } {
+  if (charge.serviceOrderId || charge.serviceOrder?.id) return { label: `O.S. · ${serviceOrderLabel(charge)}`, href: `/service-orders?id=${charge.serviceOrderId ?? charge.serviceOrder?.id}` };
+  if (charge.salesOrderId) return { label: "Pedido de venda", href: "/sales-orders" };
+  return { label: "Cobrança avulsa" };
+}
+
+/** F2 · Lote 7: motivo da fila em linguagem simples, montado com os campos estruturados (sem "null" nem centavos crus). */
+function queueReason(item: Charge) {
+  const summary = item.financialOperationalSummary ?? {};
+  const days = typeof summary.daysOverdue === "number" ? summary.daysOverdue : null;
+  const overdue = item.status === "OVERDUE" || (days !== null && days > 0);
+  const base = overdue ? (days ? `Vencida há ${days} dia(s)` : "Vencida") : "A vencer";
+  const risk = summary.riskLevel && summary.riskLevel !== "NORMAL" ? ` · cliente em situação: ${riskLabel(summary.riskLevel).toLocaleLowerCase("pt-BR")}` : "";
+  return `${base}${risk}`;
 }
 
 function serviceOrderLabel(charge: Charge) {
@@ -132,7 +153,7 @@ function actionLabel(value: unknown) {
     WAIT_FOR_DUE_DATE: "Aguardar vencimento",
   };
   const action = String(value ?? "").trim();
-  return labels[action] ?? (action || "Sem recomendação oficial");
+  return labels[action] ?? (action || "Sem recomendação");
 }
 
 export default function FinancesPage() {
@@ -172,6 +193,8 @@ export default function FinancesPage() {
   const [portfolioPage, setPortfolioPage] = useState(1);
   const [portfolioView, setPortfolioView] = useState<"list" | "agenda">("list");
   const [search, setSearch] = useState("");
+  // F2 · Lote 7: filtro local "pagas em parte" (saldo e pagamento registrados); vale sobre a página carregada.
+  const [onlyPartial, setOnlyPartial] = useState(false);
   const [metricIndex, setMetricIndex] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const metricOrigin = useRef<HTMLElement | null>(null);
@@ -213,7 +236,12 @@ export default function FinancesPage() {
   );
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
   const pagination = chargesQuery.data?.pagination;
-  const queue = normalizeArrayPayload<Charge>(queueQuery.data);
+  const queueAll = normalizeArrayPayload<Charge>(queueQuery.data);
+  // F2 · Lote 7: no tema Premium a fila mostra só o que pede ação agora; o que apenas aguarda o vencimento já está
+  // na carteira e nas próximas ações (sem repetir a mesma cobrança três vezes na página).
+  const needsAction = (item: Charge) => item.financialOperationalSummary?.recommendedAction !== "WAIT_FOR_DUE_DATE";
+  const queue = premiumSkin ? queueAll.filter(needsAction) : queueAll;
+  const waitingCount = queueAll.length - queue.length;
   const stats = statsQuery.data as any;
   const financeMetrics = [
     { label: "Recebido", metric: stats?.paid, tone: "green", icon: <CircleCheck /> },
@@ -221,6 +249,28 @@ export default function FinancesPage() {
     { label: "Vencido", metric: stats?.overdue, tone: "red", icon: <TriangleAlert /> },
   ] as const;
   const chosenMetric = metricIndex === null ? undefined : financeMetrics[metricIndex];
+  // F2 · Lote 7: próximas ações. Pedidos só para quem acessa Pedidos de venda; tesouraria pela mesma leitura da seção.
+  const { role } = useAuth();
+  // Módulo Vendas: sem ele, o item "vendas sem cobrança" some (dependência degradada, Lote F).
+  const salesAvailable = useModuleAvailable("vendas_pdv");
+  const seesOrders = Boolean(role && can(role, "inventory:manage")) && premiumSkin && salesAvailable;
+  const shippedQuery = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, { ...transientReadOptions, enabled: seesOrders });
+  const treasuryQuery = trpc.treasury.overview.useQuery({ accountPage: 1, payablePage: 1, movementPage: 1 }, { retry: false, refetchOnWindowFocus: false, enabled: premiumSkin });
+  const portfolioComplete = chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && portfolioPagination?.total === portfolio.length && (portfolioPagination?.pages ?? 1) <= 1;
+  const today = organizationToday(timezone);
+  const scrollToPortfolio = () => document.getElementById("finance-portfolio")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const nextActions = financeNextActions({
+    today,
+    in7days: shiftDay(today, 7),
+    currency,
+    overdue: statsQuery.isSuccess && !statsQuery.isError ? stats?.overdue : null,
+    portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined,
+    shippedOrders: shippedQuery.isSuccess && shippedQuery.data.items.every(item => item.charge !== undefined) ? shippedQuery.data.items : undefined,
+    payables: treasuryQuery.isSuccess && treasuryQuery.data ? { items: treasuryQuery.data.payables.items, complete: treasuryQuery.data.payables.pages <= 1 } : undefined,
+    onOverdue: () => { setOnlyPartial(false); setStatus("OVERDUE"); scrollToPortfolio(); },
+    onDueSoon: () => { setOnlyPartial(false); setStatus("PENDING"); scrollToPortfolio(); },
+    onPartial: () => { setStatus("all"); setOnlyPartial(true); scrollToPortfolio(); },
+  });
   const metricValue = (metric: any) => statsQuery.isError ? "Indisponível" : !statsQuery.isSuccess || statsQuery.isFetching ? "…" : formatRecordedTotal(metric?.amountCents, stats?.currencies, currency);
   const metricCount = (metric: any) => statsQuery.isSuccess && !statsQuery.isFetching && !statsQuery.isError && typeof metric?.count === "number" ? `${metric.count} ${metric.count === 1 ? "item" : "itens"}` : "Sem contagem";
 
@@ -230,12 +280,13 @@ export default function FinancesPage() {
     const local = typing === term ? "" : typing.toLocaleLowerCase("pt-BR");
     return charges.filter(charge => {
       if (customerId && String(charge.customerId) !== customerId) return false;
+      if (onlyPartial && !(Number(charge.paidAmountCents ?? 0) > 0 && Number(charge.balanceCents ?? 0) > 0)) return false;
       if (status !== "all" && String(charge.status) !== status) return false;
       if (!local) return true;
       return [charge.id, charge.customer?.name, charge.serviceOrder?.title, charge.serviceOrderId, charge.serviceOrder?.id]
         .some(value => String(value ?? "").toLocaleLowerCase("pt-BR").includes(local));
     });
-  }, [charges, search, term, status, customerId]);
+  }, [charges, search, term, status, customerId, onlyPartial]);
 
   const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError ? charges.find(charge => String(charge.id) === detailId) : undefined;
   const refresh = async () => {
@@ -308,7 +359,7 @@ export default function FinancesPage() {
                           Abrir cobrança
                         </Button>
                       ) : (
-                        <span>Sem destino oficial</span>
+                        <span>Sem destino definido</span>
                       )}
     </>);
   };
@@ -321,13 +372,14 @@ export default function FinancesPage() {
                           <Button size="sm" onClick={() => openPayment(charge)}>
                             Registrar pagamento
                           </Button>
-                          <Button
+                          {/* F2 · Lote 7.1: com pagamento registrado a API recusa o cancelamento; o botão não aparece. */}
+                          {Number(charge.paidAmountCents ?? 0) > 0 ? null : <Button
                             size="sm"
                             variant="outline"
                             onClick={() => settlement.openCancellation(charge)}
                           >
                             Cancelar
-                          </Button>
+                          </Button>}
                         </>
                       ) : (
                         premiumSkin ? null : <span>Sem ação disponível</span>
@@ -359,7 +411,7 @@ export default function FinancesPage() {
           <>
             {chargesAvailable ? (
               <AppStatusBadge
-                label={`${charges.length} cobrança(s) no recorte`}
+                label={`${charges.length} cobrança(s) na lista`}
               />
             ) : null}
             <AppStatusBadge label={`Avaliação: ${date(stats?.evaluatedAt)}`} />
@@ -374,7 +426,7 @@ export default function FinancesPage() {
       {focusedChargeIdAvailable ? (
         <AppSectionBlock
           title="Cobrança selecionada"
-          subtitle="Registro oficial indicado pelo link de origem."
+          subtitle="Registro aberto a partir do link."
         >
           {focusedQuery.isLoading ? (
             <AppPageLoadingState title="Carregando cobrança selecionada" />
@@ -425,7 +477,7 @@ export default function FinancesPage() {
         title="Resumo financeiro"
         compact
       >
-        <ReceivedByOriginSection data={originQuery.data} loading={originQuery.isLoading} error={originQuery.isError} fetching={originQuery.isFetching} />
+        {premiumSkin ? null : <ReceivedByOriginSection data={originQuery.data} loading={originQuery.isLoading} error={originQuery.isError} fetching={originQuery.isFetching} />}
         {statsQuery.isLoading ? (
           <AppPageLoadingState title="Carregando indicadores" />
         ) : statsQuery.isError ? (
@@ -464,12 +516,24 @@ export default function FinancesPage() {
           </div>
         )}
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
+        {premiumSkin ? <div className="mt-3 min-w-0 space-y-3">
+          <FinanceNextActions
+            items={nextActions}
+            coverage={portfolioQuery.isLoading || statsQuery.isLoading ? "loading" : portfolioComplete && statsQuery.isSuccess && !statsQuery.isError ? "complete" : "partial"}
+          />
+          {/* Recebidos por origem (cobranças e PDV) logo abaixo, recolhidos: o detalhe continua a um toque. */}
+          <details data-finance-origin className="group min-w-0 rounded-2xl border border-[var(--border-subtle)]">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">Recebimentos por origem (cobranças e PDV)<span aria-hidden="true" className="text-[var(--text-secondary)] group-open:rotate-180">▾</span></summary>
+            <div className="p-2 pt-0"><ReceivedByOriginSection data={originQuery.data} loading={originQuery.isLoading} error={originQuery.isError} fetching={originQuery.isFetching} /></div>
+          </details>
+        </div> : null}
 
       </AppSectionBlock>
 
       <TreasuryCashFlowSection receivables={chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && !portfolioQuery.isFetching && portfolioPagination?.total === portfolio.length && portfolioPagination.pages <= 1 ? portfolio : undefined} />
       <TreasurySection timezone={timezone} />
 
+      <div id="finance-portfolio" className="min-w-0 scroll-mt-20" />
       <AppSectionBlock
         title="Carteira de cobranças"
         className="mobile-flat-section"
@@ -500,7 +564,7 @@ export default function FinancesPage() {
           <AppField label="Status da cobrança" htmlFor="finance-status">
             <AppSelect
               id="finance-status"
-              ariaLabel="Filtrar por status oficial"
+              ariaLabel="Filtrar por status"
               value={status}
               onValueChange={setStatus}
               options={[
@@ -516,10 +580,14 @@ export default function FinancesPage() {
         {premiumSkin && !chargesQuery.isError && !chargesQuery.isLoading ? (
           <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-[var(--text-secondary)]">{visibleCharges.length} de {charges.length} cobranças carregadas</p>
-            {search || status !== "all" ? <Button size="sm" variant="ghost" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button> : null}
+            <span className="flex flex-wrap items-center gap-2">
+              {/* Só aparece quando há cobrança com pagamento e saldo: a regra atual exige pagamento do valor exato. */}
+              {onlyPartial || charges.some(charge => Number(charge.paidAmountCents ?? 0) > 0 && Number(charge.balanceCents ?? 0) > 0) ? <Button size="sm" variant={onlyPartial ? "default" : "outline"} aria-pressed={onlyPartial} className="min-h-11" onClick={() => setOnlyPartial(value => !value)}>Pagas em parte</Button> : null}
+              {search || status !== "all" || onlyPartial ? <Button size="sm" variant="ghost" className="min-h-11" onClick={() => { setSearch(""); setStatus("all"); setOnlyPartial(false); }}>Limpar filtros</Button> : null}
+            </span>
           </div>
         ) : null}
-        {pagination && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">{filtered ? "Busca e filtros consideram a carteira inteira." : "Busque por cliente, O.S. ou código da cobrança."}{pagination.pages > 1 ? " A agenda mostra a página aberta." : ""}</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} {filtered ? "encontradas" : "registros"}</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
+        {pagination && (!premiumSkin || pagination.pages > 1) && <div className="mb-3 space-y-2 text-sm"><p className="text-[var(--text-muted)]">{filtered ? "Busca e filtros consideram a carteira inteira." : "Busque por cliente, O.S. ou código da cobrança."}{pagination.pages > 1 ? " A agenda mostra a página aberta." : ""}</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={portfolioPage <= 1 || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n - 1); }}>Anterior</Button><span role="status">Página {portfolioPage} de {Math.max(1, pagination.pages)} · {pagination.total} {filtered ? "encontradas" : "registros"}</span><Button variant="outline" size="sm" disabled={portfolioPage >= pagination.pages || chargesQuery.isFetching} onClick={() => { setDetailId(null); setPortfolioPage(n => n + 1); }}>Próxima</Button></div></div>}
         {chargesQuery.isError ? (
           <AppPageErrorState error={chargesQuery.error}
             title="Carteira indisponível"
@@ -528,26 +596,44 @@ export default function FinancesPage() {
             onAction={() => void chargesQuery.refetch()}
           />
         ) : chargesQuery.isLoading ? (
-          <AppPageLoadingState title="Carregando carteira oficial" />
+          <AppPageLoadingState title="Carregando cobranças" />
         ) : portfolioView === "agenda" ? (
           <ReceivablesAgenda charges={visibleCharges} timezone={timezone} onOpen={id => navigate(`/finances?chargeId=${encodeURIComponent(id)}`)} />
         ) : visibleCharges.length === 0 ? (
-          <AppEmptyState
-            title="Nenhuma cobrança encontrada"
-            description="Nenhuma cobrança corresponde aos filtros."
-          />
+          // F2 · Lote 3: carteira vazia de verdade (primeira utilização) ≠ filtro sem resultado.
+          charges.length === 0 && !search.trim() && status === "all" && !customerId ? (
+            <AppEmptyState
+              title="Nenhuma cobrança ainda"
+              description="As cobranças nascem das ordens de serviço concluídas ou podem ser lançadas aqui. Quando houver, elas aparecem nesta carteira com vencimento e situação."
+              action={newChargeAction("min-h-11")}
+            />
+          ) : (
+            <AppEmptyState
+              title="Nenhuma cobrança encontrada"
+              description="Nenhuma cobrança corresponde aos filtros."
+              action={<Button variant="outline" className="min-h-11" onClick={() => { setSearch(""); setStatus("all"); }}>Limpar filtros</Button>}
+            />
+          )
         ) : (
           <>
           <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} /></div>
-              <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>
-              <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">{premiumSkin && charge.status === "PAID" ? "Valor original" : "Saldo da cobrança"}</dt><dd className="mt-1 break-words text-xl font-semibold tabular-nums">{money(premiumSkin && charge.status === "PAID" ? charge.amountCents : charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>{premiumSkin && charge.status === "PAID" ? "Saldo da cobrança" : "Valor original"}</dt><dd className="break-words">{money(premiumSkin && charge.status === "PAID" ? charge.balanceCents : charge.amountCents, charge.currency)}</dd></div></dl>
+              {premiumSkin ? (() => { const origin = chargeOrigin(charge); return <p data-charge-origin className="break-words text-xs text-[var(--text-muted)]">{origin.href ? <a href={origin.href} className="font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline">{origin.label}</a> : origin.label} · Vence {date(charge.dueDate)}</p>; })() : <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>}
+              {premiumSkin && Number(charge.paidAmountCents ?? 0) > 0 && Number(charge.balanceCents ?? 0) > 0 ? (
+                <div data-charge-partial className="space-y-1 text-sm">
+                  <p className="flex flex-wrap justify-between gap-1"><span>Falta receber <strong className="tabular-nums">{money(charge.balanceCents, charge.currency)}</strong></span><span className="text-[var(--text-secondary)] tabular-nums">pago {money(charge.paidAmountCents, charge.currency)} de {money(charge.amountCents, charge.currency)}</span></p>
+                  <progress aria-label={`Pago ${money(charge.paidAmountCents, charge.currency)} de ${money(charge.amountCents, charge.currency)}`} value={Number(charge.paidAmountCents)} max={Number(charge.amountCents) || 1} className="nexo-progress" />
+                </div>
+              ) : premiumSkin ? (
+                <p className="break-words text-xl font-semibold tabular-nums">{money(charge.status === "PAID" ? charge.amountCents : charge.balanceCents, charge.currency)}{charge.status === "PAID" ? <span className="ml-2 text-xs font-normal text-[var(--text-secondary)]">recebido</span> : null}</p>
+              ) : null}
+              {premiumSkin ? null : <dl className="space-y-2 text-sm"><div className="min-w-0"><dt className="text-xs text-[var(--text-muted)]">{premiumSkin && charge.status === "PAID" ? "Valor original" : "Saldo da cobrança"}</dt><dd className="mt-1 break-words text-xl font-semibold tabular-nums">{money(premiumSkin && charge.status === "PAID" ? charge.amountCents : charge.balanceCents, charge.currency)}</dd></div><div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-[var(--text-muted)]"><dt>{premiumSkin && charge.status === "PAID" ? "Saldo da cobrança" : "Valor original"}</dt><dd className="break-words">{money(premiumSkin && charge.status === "PAID" ? charge.balanceCents : charge.amountCents, charge.currency)}</dd></div></dl>}
               {premiumSkin ? <Button variant="outline" className="min-h-11 w-full" aria-haspopup="dialog" onClick={event => { detailOrigin.current = event.currentTarget; setDetailId(String(charge.id)); }}>Pagamentos e detalhes</Button> : <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">Pagamentos e detalhes</summary>
                 <div className="space-y-2 text-sm"><p>Pago: {money(charge.paidAmountCents, charge.currency)}</p>
                 {Number(charge.refundedAmountCents ?? 0) > 0 ? <p>Estornado: {money(charge.refundedAmountCents, charge.currency)} · Recebido líquido: {money(charge.netReceivedAmountCents, charge.currency)}</p> : null}
                 <p>{typeof charge.daysOverdue === "number" ? `${charge.daysOverdue} dia(s) de atraso` : "Atraso não calculado"}</p>
-                {Array.isArray(charge.payments) && charge.payments.length ? charge.payments.map((payment: any, index: number) => <p key={index}>{money(payment.amountCents, charge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</p>) : <p>Pagamentos não informados neste recorte.</p>}
+                {Array.isArray(charge.payments) && charge.payments.length ? charge.payments.map((payment: any, index: number) => <p key={index}>{money(payment.amountCents, charge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</p>) : <p>Pagamentos não informados neste período.</p>}
                 </div>
               </details>}
               {renderChargeActions(charge)}
@@ -559,7 +645,7 @@ export default function FinancesPage() {
               <tr>
                 <th scope="col">Cliente / origem</th>
                 <th scope="col">Status</th>
-                <th scope="col">Vencimento / atraso oficial</th>
+                <th scope="col">Vencimento / dias em atraso</th>
                 <th scope="col">Valores</th>
                 <th scope="col">Pagamentos registrados</th>
                 <th scope="col">Ações</th>
@@ -576,8 +662,7 @@ export default function FinancesPage() {
                       )}
                     </strong>
                     <span className="block text-xs text-muted-foreground">
-                      O.S.:{" "}
-                      {serviceOrderLabel(charge)}
+                      {premiumSkin ? chargeOrigin(charge).label : <>O.S.:{" "}{serviceOrderLabel(charge)}</>}
                     </span>
                   </td>
                   <td>
@@ -639,7 +724,7 @@ export default function FinancesPage() {
 
       <ResponsiveDetails title="Pendências prioritárias" controls>
       <AppSectionBlock
-        title="Fila operacional oficial"
+        title="Cobranças que pedem atenção"
         compact
       >
         {queueQuery.isError ? (
@@ -655,21 +740,22 @@ export default function FinancesPage() {
             </AppAlertDescription>
           </AppAlert>
         ) : queueQuery.isLoading ? (
-          <AppPageLoadingState title="Carregando fila oficial" />
+          <AppPageLoadingState title="Carregando cobranças que pedem atenção" />
         ) : queue.length === 0 ? (
           <AppEmptyState
-            title="Fila sem itens"
-            description="O serviço financeiro não retornou recomendações operacionais para este recorte."
+            title={waitingCount ? `Nenhuma cobrança pede ação agora · ${waitingCount} aguardando o vencimento` : "Nenhuma cobrança pede atenção agora"}
+            description="Quando uma cobrança vencer ou precisar de contato, ela aparece aqui com a ação sugerida."
           />
         ) : (
           <>
+          {premiumSkin && waitingCount ? <p data-queue-waiting className="mb-2 text-sm text-[var(--text-secondary)]">Mais {waitingCount} {waitingCount === 1 ? "cobrança só aguarda" : "cobranças só aguardam"} o vencimento; {waitingCount === 1 ? "ela está" : "elas estão"} na carteira.</p> : null}
           <div className={cardListClass} aria-label={premiumSkin ? "Fila financeira em cartões" : "Fila financeira no celular"}>
             {queue.map(item => {
               const summary = item.financialOperationalSummary ?? {};
               return <article key={String(item.id)} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3" aria-label={`Pendência de ${factualLabel(item.customer?.name, "cliente não informado")}`}>
                 <h3 className="break-words font-semibold">{factualLabel(item.customer?.name, "Cliente não informado")}</h3>
-                <div className="flex flex-wrap gap-2"><AppStatusBadge label={priorityLabel(summary.priority)} /><AppStatusBadge label={riskLabel(summary.riskLevel)} /></div>
-                <p className="break-words text-sm text-[var(--text-secondary)]">{factualLabel(summary.priorityReason, "Motivo não informado")}</p>
+                {premiumSkin ? (summary.priority === "HIGH" || summary.priority === "MEDIUM" ? <div className="flex flex-wrap gap-2"><AppStatusBadge label={`Prioridade ${priorityLabel(summary.priority).toLocaleLowerCase("pt-BR")}`} tone={summary.priority === "HIGH" ? "danger" : "warning"} /></div> : null) : <div className="flex flex-wrap gap-2"><AppStatusBadge label={priorityLabel(summary.priority)} /><AppStatusBadge label={riskLabel(summary.riskLevel)} /></div>}
+                <p className="break-words text-sm text-[var(--text-secondary)]">{premiumSkin ? `${queueReason(item)} · ${actionLabel(summary.recommendedAction)}` : factualLabel(summary.priorityReason, "Motivo não informado")}</p>
                 <dl className="grid grid-cols-2 gap-3 text-sm"><div className="min-w-0"><dt>Saldo</dt><dd className="break-words font-semibold">{money(item.balanceCents, item.currency)}</dd></div><div className="min-w-0"><dt>Vencimento</dt><dd>{date(item.dueDate)}</dd></div></dl>
                 <div>{renderQueueAction(item)}</div>
               </article>;
@@ -683,7 +769,7 @@ export default function FinancesPage() {
                 <th scope="col">Saldo e vencimento</th>
                 <th scope="col">Prioridade</th>
                 <th scope="col">Risco</th>
-                <th scope="col">Recomendação oficial</th>
+                <th scope="col">Recomendação</th>
                 <th scope="col">Ação</th>
               </tr>
             </thead>
@@ -705,7 +791,7 @@ export default function FinancesPage() {
                         )}
                       </strong>
                       <span className="block text-xs text-muted-foreground">
-                        {factualLabel(
+                        {premiumSkin ? queueReason(item) : factualLabel(
                           summary.priorityReason,
                           "Motivo não informado"
                         )}
@@ -740,11 +826,11 @@ export default function FinancesPage() {
       </ResponsiveDetails>
 
       {premiumSkin && <>
-        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador financeiro"} description="Resumo oficial da organização" icon={chosenMetric?.icon}>
+        <DetailModal open={Boolean(chosenMetric)} onOpenChange={next => { if (!next) setMetricIndex(null); }} onCloseAutoFocus={event => restoreFocus(event, metricOrigin.current)} title={chosenMetric?.label ?? "Indicador financeiro"} description="Resumo da empresa" icon={chosenMetric?.icon}>
           {chosenMetric && <div className="space-y-3"><strong className="block break-words text-3xl font-bold tabular-nums">{metricValue(chosenMetric.metric)}</strong><p>{metricCount(chosenMetric.metric)}</p><p className="text-sm text-[var(--text-muted)]">Resumo oficial da organização, independente dos filtros da carteira. Avaliação: {date(stats?.evaluatedAt)}.</p>{Array.isArray(stats?.currencies) && stats.currencies.length > 1 && <p className="text-sm">Há moedas diferentes. Não é possível somá-las em um único valor.</p>}{statsQuery.isError && <Button variant="outline" onClick={() => void statsQuery.refetch()}>Tentar novamente</Button>}</div>}
         </DetailModal>
         <DetailModal open={Boolean(detailId && chargesAvailable)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title="Detalhes da cobrança" description="Valores registrados, vencimento e pagamentos" icon={<Wallet />} size="lg">
-          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(detailCharge.status)} tone={statusTone(detailCharge.status)} /><p className="break-words text-sm text-[var(--text-muted)]">O.S.: {serviceOrderLabel(detailCharge)} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo oficial</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Atraso oficial</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste recorte.</p>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações oficiais da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível nesta consulta" description="Feche a janela e consulte novamente." />}
+          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(detailCharge.status)} tone={statusTone(detailCharge.status)} /><p className="break-words text-sm text-[var(--text-muted)]">O.S.: {serviceOrderLabel(detailCharge)} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Dias em atraso</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste período.</p>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível agora" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
       {settlement.dialogs}

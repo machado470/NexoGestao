@@ -332,12 +332,19 @@ export class SalesOrdersService {
         include: {
           customer: { select: { id: true, name: true } },
           _count: { select: { lines: true } },
+          // F2 · Lote 7: situação da cobrança na lista. Uma consulta a mais por página (IN dos ≤30 pedidos,
+          // índice Charge[salesOrderId, orgId]); sem N+1. Mesma regra do detalhe: a cobrança não cancelada mais recente.
+          charges: {
+            where: { orgId, status: { not: "CANCELED" } },
+            select: { id: true, status: true, amountCents: true, dueDate: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          },
         },
       }),
       this.db.salesOrder.count({ where }),
     ]);
     return {
-      items: items.map(({ _count, ...item }) => ({ ...item, lineCount: _count.lines })),
+      items: items.map(({ _count, charges, ...item }) => ({ ...item, lineCount: _count.lines, charge: charges[0] ?? null })),
       total,
       page,
       pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),

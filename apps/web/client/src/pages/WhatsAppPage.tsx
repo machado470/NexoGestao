@@ -211,7 +211,7 @@ export function presentOfficialWhatsAppActions(
 }
 
 function resolveComposerErrorMessage(error: unknown) {
-  const fallback = "Falha ao enviar mensagem.";
+  const fallback = "Não foi possível enviar a mensagem.";
   const rawMessage =
     typeof error === "string"
       ? error
@@ -649,7 +649,7 @@ function buildTemplateText(template: string, context?: WhatsAppContext | null) {
     return `Olá ${customerName}, atualizando sua ordem de serviço: status ${presentationStatusLabel(context?.activeServiceOrder?.status, "em andamento")}.`;
   }
   if (template === "Confirmação de pagamento") {
-    return `Olá ${customerName}, pagamento confirmado com sucesso.`;
+    return `Olá ${customerName}, seu pagamento foi confirmado. Obrigado!`;
   }
   if (template === "Mensagem livre") {
     return `Olá ${customerName}, tudo bem?`;
@@ -738,14 +738,14 @@ const ConversationRow = memo(function ConversationRow({
             ) : null}
           </div>
           <p className="truncate text-[10px] text-[var(--text-muted)]">
-            Prioridade oficial: {getPriorityLabel(conversation.priority)}
+            Prioridade: {getPriorityLabel(conversation.priority)}
             {conversation.responsibleName
               ? ` · ${conversation.responsibleName}`
               : " · Sem responsável"}
           </p>
           {conversation.governanceSignal?.communicationFailure ? (
             <p className="truncate text-[10px] font-medium text-[var(--danger)]">
-              Falha de comunicação oficial
+              Falha de comunicação
               {conversation.priorityReason
                 ? ` · ${conversation.priorityReason}`
                 : ""}
@@ -1263,7 +1263,7 @@ function ExecutionChatColumn({
             </Button>
           ) : (
             <span className="font-medium text-app-muted">
-              Sem recomendação oficial
+              Sem recomendação
             </span>
           )}
           {governanceAlert ? (
@@ -1564,7 +1564,7 @@ function OperationalContextColumn({
 
           <OperationalInnerCard className="border-[var(--app-border)]/30 bg-app-card/20">
             <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--text-muted)]">
-              Inteligência oficial
+              Inteligência
             </p>
             {context?.intelligence ? (
               <dl className="mt-2 space-y-1 text-[11px]">
@@ -1581,7 +1581,7 @@ function OperationalContextColumn({
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">SLA oficial</dt>
+                  <dt className="text-[var(--text-muted)]">Prazo de resposta</dt>
                   <dd className="text-right font-medium">
                     {context.intelligence.slaStatus ?? "Indisponível"}
                   </dd>
@@ -2303,9 +2303,9 @@ export default function WhatsAppPage() {
           reason: "Aprovado no cockpit WhatsApp",
         });
         await refreshExecutionState();
-        toast.success("Workflow aprovado.");
+        toast.success("Automação aprovada.");
       } catch (error: any) {
-        toast.error(error?.message ?? "Falha ao aprovar workflow.");
+        toast.error(error?.message ?? "Não foi possível aprovar a automação.");
       }
     },
     [approveExecutionMutation, refreshExecutionState]
@@ -2318,7 +2318,7 @@ export default function WhatsAppPage() {
         execution.approvalRequired
       ) {
         toast.message(
-          "Aprove o workflow antes de executar. A execução automática de ações sensíveis está bloqueada."
+          "Aprove a automação antes de executar. Ações sensíveis não são executadas automaticamente."
         );
         return;
       }
@@ -2337,9 +2337,9 @@ export default function WhatsAppPage() {
       });
       await refreshExecutionState();
       setExecutionToRun(null);
-      toast.success("Workflow executado.");
+      toast.success("Automação executada.");
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao executar workflow.");
+      toast.error(error?.message ?? "Não foi possível executar a automação.");
     }
   }, [executeExecutionMutation, executionToRun, refreshExecutionState, channelAvailability.canSend, channelAvailability.reason]);
 
@@ -2354,7 +2354,7 @@ export default function WhatsAppPage() {
   const confirmCancelExecution = useCallback(async () => {
     const reason = cancelReason.trim();
     if (!executionToCancel || !reason) {
-      toast.message("Informe um motivo para cancelar o workflow.");
+      toast.message("Informe um motivo para cancelar a automação.");
       return;
     }
     try {
@@ -2364,9 +2364,9 @@ export default function WhatsAppPage() {
       });
       await refreshExecutionState();
       setExecutionToCancel(null);
-      toast.success("Workflow cancelado.");
+      toast.success("Automação cancelada.");
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao cancelar workflow.");
+      toast.error(error?.message ?? "Não foi possível cancelar a automação.");
     }
   }, [
     cancelExecutionMutation,
@@ -2396,12 +2396,12 @@ export default function WhatsAppPage() {
       })) as WhatsAppActionExecution;
       await refreshExecutionState();
       if (execution.status === "PENDING_APPROVAL") {
-        toast.success("Workflow criado e aguardando aprovação.");
+        toast.success("Automação criada e aguardando aprovação.");
         return;
       }
-      toast.success("Workflow executado com segurança.");
+      toast.success("Automação executada.");
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao criar workflow sugerido.");
+      toast.error(error?.message ?? "Não foi possível criar a automação sugerida.");
     }
   }, [
     context,
@@ -2437,11 +2437,11 @@ export default function WhatsAppPage() {
       await refreshExecutionState();
       toast.success(
         execution.status === "PENDING_APPROVAL"
-          ? "Workflow de resolução aguardando aprovação."
-          : "Workflow de resolução atualizado."
+          ? "Automação de resolução aguardando aprovação."
+          : "Automação de resolução atualizada."
       );
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao criar workflow de resolução.");
+      toast.error(error?.message ?? "Não foi possível criar a automação de resolução.");
     }
   }, [
     context,
@@ -2641,7 +2641,7 @@ export default function WhatsAppPage() {
         isDemoChannel ? "Template registrado em demonstração." : "Template adicionado à fila de envio."
       );
     } catch (error: any) {
-      toast.error(error?.message ?? "Falha ao enviar template.");
+      toast.error(error?.message ?? "Não foi possível enviar o modelo de mensagem.");
     }
   };
 
@@ -2689,7 +2689,7 @@ export default function WhatsAppPage() {
         <AppOperationalHeader
           title="WhatsApp"
           icon={<MessageCircle />}
-          description={isPremiumSkinEnabled() ? "Conversas com clientes e ações de cada atendimento. Comandos livres do Nexo Agente ainda não disponíveis." : undefined}
+          description={isPremiumSkinEnabled() ? "Conversas com clientes e ações de cada atendimento." : undefined}
           density="compact"
           contextChips={
             <>
@@ -2749,7 +2749,7 @@ export default function WhatsAppPage() {
               ))}
             </select>
             <label htmlFor="whatsapp-priority-filter" className="sr-only">
-              Filtrar por prioridade oficial
+              Filtrar por prioridade
             </label>
             <select
               id="whatsapp-priority-filter"
@@ -2767,7 +2767,7 @@ export default function WhatsAppPage() {
               <option value="LOW">Baixa</option>
             </select>
             <label htmlFor="whatsapp-responsible-filter" className="sr-only">
-              Filtrar por responsável oficial
+              Filtrar por responsável
             </label>
             <select
               id="whatsapp-responsible-filter"
@@ -2944,16 +2944,16 @@ export default function WhatsAppPage() {
       <ConfirmModal
         open={Boolean(executionToRun)}
         onOpenChange={open => !open && setExecutionToRun(null)}
-        title="Executar workflow WhatsApp"
-        description="Confirme a execução oficial deste workflow agora."
-        confirmLabel="Executar workflow"
+        title="Executar automação do WhatsApp"
+        description="Confirme a execução desta automação agora."
+        confirmLabel="Executar automação"
         onConfirm={() => void confirmExecuteExecution()}
         isPending={executeExecutionMutation.isPending}
       />
       <FormModal
         open={Boolean(executionToCancel)}
         onOpenChange={open => !open && setExecutionToCancel(null)}
-        title="Cancelar workflow WhatsApp"
+        title="Cancelar automação do WhatsApp"
         description="Informe o motivo auditável do cancelamento."
         closeBlocked={cancelExecutionMutation.isPending}
         footer={

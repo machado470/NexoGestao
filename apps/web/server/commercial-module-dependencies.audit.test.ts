@@ -80,6 +80,10 @@ const AUDITED_UNDECLARED_DEPENDENCIES: ReadonlyArray<{
     reason: "Carteira de cobranças (FI-1): sem Gestão de serviços, dá lugar a um aviso; resumo, origem dos recebimentos e fila continuam.",
   },
   {
+    module: "financeiro", route: "/finances", target: "vendas_pdv", treatment: "degradar",
+    reason: "Próximas ações (F2 · Lote 7): vendas enviadas sem cobrança vêm dos pedidos; sem Vendas, o item some e o restante continua.",
+  },
+  {
     module: "inteligencia_empresarial", route: "/commercial-insights", target: "estoque_produtos", treatment: "degradar",
     reason: "Envelhecimento de estoque nos indicadores comerciais: sem Estoque, a seção some e os demais indicadores continuam.",
   },
@@ -226,6 +230,8 @@ describe("auditoria das dependências entre módulos (Lotes E e F)", () => {
       "FREE: gestao_servicos /calendar → gestao_equipe (degradada)",
       "FREE: gestao_servicos /service-orders → estoque_produtos (degradada)",
       "FREE: gestao_servicos /service-orders → gestao_equipe (degradada)",
+      // F2 · Lote 7: o STARTER tem Financeiro sem Vendas; o item "vendas sem cobrança" some (degradado).
+      "STARTER: financeiro /finances → vendas_pdv (degradada)",
     ]);
   });
 });
@@ -316,7 +322,7 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
       "/executive-dashboard → gestao_servicos: serviceOrders.create",
       // Visão geral: consulta opcional, protegida pelo gate de Inteligência empresarial.
       "/executive-dashboard → inteligencia_empresarial: commerce.insights",
-      "/profile → gestao_equipe: people.operationalSummary",
+      "/profile → gestao_equipe: people.myOperationalSummary",
     ]);
   });
 

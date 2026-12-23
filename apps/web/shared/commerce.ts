@@ -366,7 +366,16 @@ export const salesOrderSchema = salesOrderBase.extend({
   ),
 });
 export const salesOrdersSchema = z.object({
-  items: z.array(salesOrderBase.extend({ lineCount: z.number().int().min(0) })),
+  items: z.array(salesOrderBase.extend({
+    lineCount: z.number().int().min(0),
+    /** F2 · Lote 7: cobrança não cancelada mais recente do pedido (opcional: APIs antigas não enviam). */
+    charge: z.object({
+      id: z.string().uuid(),
+      status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+      amountCents: cents,
+      dueDate: z.string(),
+    }).nullable().optional(),
+  })),
   total: z.number().int().min(0),
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
@@ -490,12 +499,25 @@ export const supplierInput = z.object({
   phone: z.string().trim().max(40).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
+// F2 · Lote 10: edição do fornecedor (concorrência por updatedAt; documento só se ainda vazio).
+export const supplierUpdateInput = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(180).optional(),
+  document: z.string().regex(/^(\d{11}|\d{14})$/).optional(),
+  email: z.string().trim().email().max(254).nullable().optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  active: z.boolean().optional(),
+  expectedUpdatedAt: z.string().datetime(),
+});
 export const supplierSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
   document: z.string().nullable(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
+  notes: z.string().nullable().optional(),
+  updatedAt: z.string().optional(),
   active: z.boolean(),
   products: z
     .array(
@@ -538,7 +560,17 @@ export const purchaseOrderInput = z.object({
     )
     .min(1)
     .max(100),
+  // F2 · Lote 7.1: condição de pagamento. PREPAID = já paga; ON_RECEIPT = contas a pagar a cada recebimento.
+  paymentTerms: z
+    .object({
+      condition: z.enum(["PREPAID", "ON_RECEIPT"]),
+      installmentCount: z.number().int().min(1).max(60).optional(),
+      firstDueDays: z.number().int().min(0).max(365).optional(),
+      intervalDays: z.number().int().min(1).max(180).optional(),
+    })
+    .optional(),
 });
+export const purchasePaymentCondition = z.enum(["PREPAID", "ON_RECEIPT"]);
 const purchaseBase = z.object({
   id: z.string().uuid(),
   status: purchaseStatus,
@@ -551,6 +583,10 @@ const purchaseBase = z.object({
   canceledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   supplier: z.object({ id: z.string().uuid(), name: z.string(), document: z.string().nullable() }),
+  paymentCondition: purchasePaymentCondition.nullable().optional(),
+  installmentCount: z.number().int().nullable().optional(),
+  firstDueDays: z.number().int().nullable().optional(),
+  intervalDays: z.number().int().nullable().optional(),
 });
 export const purchaseOrderSchema = purchaseBase.extend({
   lines: z.array(
@@ -573,6 +609,9 @@ export const purchaseOrderSchema = purchaseBase.extend({
       notes: z.string().nullable(),
       createdAt: z.string(),
       lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
+      payables: z
+        .array(z.object({ id: z.string().uuid(), installmentNumber: z.number().int().positive(), installmentCount: z.number().int().positive(), amountCents: cents, dueDate: z.string() }))
+        .optional(),
     })
   ),
 });
@@ -808,6 +847,8 @@ export const restockSchema = z.object({
       openPurchaseUnits: z.number().int(),
       leadTimeDays: z.number().int().nullable(),
       supplierName: z.string().nullable(),
+      /** F2 · Lote 7: fornecedor mais rápido, ativo e da mesma empresa (opcional para compatibilidade). */
+      supplierId: z.string().uuid().nullable().optional(),
       available: z.number().int(),
       dailyAverage: z.number(),
       coverageDays: z.number().nullable(),

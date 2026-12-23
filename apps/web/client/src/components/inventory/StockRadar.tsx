@@ -15,11 +15,13 @@ const status: Record<RadarItem["status"], { label: string; color: string }> = {
 const PAGE = 20;
 
 /** Radar de reposição do catálogo inteiro (produtos simples e variações), pela sugestão oficial. */
-export function StockRadar({ query, view, onViewChange, onOpenProduct }: {
+export function StockRadar({ query, view, onViewChange, onOpenProduct, onEntry }: {
   query: { data?: { items: RadarItem[]; formula: string; demandDefinition: string }; isLoading: boolean; isError: boolean; isFetching: boolean; refetch: () => unknown };
   view: RadarKey;
   onViewChange: (view: RadarKey) => void;
   onOpenProduct: (item: RadarItem) => void;
+  /** Abre direto a entrada do produto (registrar o que chegou), sem passar pela lista. */
+  onEntry?: (item: RadarItem) => void;
 }) {
   const [, navigate] = useLocation();
   const [limit, setLimit] = useState(PAGE);
@@ -30,7 +32,7 @@ export function StockRadar({ query, view, onViewChange, onOpenProduct }: {
   const items = query.data.items.filter(current.match);
   return (
     <section aria-label="Radar de estoque" className="min-w-0 space-y-4">
-      <div role="group" aria-label="Recorte do radar" className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
+      <div role="group" aria-label="Período do radar" className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
         {radarViews.map(item => (
           <button key={item.key} type="button" aria-pressed={view === item.key} onClick={() => { onViewChange(item.key); setLimit(PAGE); }}
             className={cn("flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--ring)]", view === item.key ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)] bg-[var(--surface-primary)]")}>
@@ -57,8 +59,17 @@ export function StockRadar({ query, view, onViewChange, onOpenProduct }: {
                   </p>
                 </div>
                 <div className="flex min-w-0 items-center justify-between gap-3 md:flex-col md:items-end">
-                  {item.suggestedQuantity > 0 ? <p className="text-sm text-[var(--text-secondary)]">Comprar <strong className="text-lg tabular-nums text-[var(--text-primary)]">{item.suggestedQuantity}</strong></p> : <span />}
-                  <Button type="button" variant="outline" className="min-h-11" aria-label={`Ver ${item.name}`} onClick={() => onOpenProduct(item)}>Ver produto</Button>
+                  {item.suggestedQuantity > 0 ? (
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="text-sm text-[var(--text-secondary)]">Comprar <strong className="text-lg tabular-nums text-[var(--text-primary)]">{item.suggestedQuantity}</strong></span>
+                      {/* F2 · Lote 6: leva a sugestão direto para uma compra em Compras (nada é criado sem confirmar). */}
+                      <Button type="button" variant="outline" className="min-h-11" aria-label={`Montar compra de ${item.name}`} onClick={() => navigate(`/purchases?buy=${item.productId}`)}>Montar compra</Button>
+                    </span>
+                  ) : <span />}
+                  <span className="flex flex-wrap justify-end gap-2">
+                    {onEntry && item.status !== "OK" && item.status !== "NO_DEMAND" ? <Button type="button" className="nexo-brand-action min-h-11" aria-label={`Registrar entrada de ${item.name}`} onClick={() => onEntry(item)}>Registrar entrada</Button> : null}
+                    <Button type="button" variant="outline" className="min-h-11" aria-label={`Ver ${item.name}`} onClick={() => onOpenProduct(item)}>Ver produto</Button>
+                  </span>
                 </div>
                 {item.suggestedQuantity > 0 ? (
                   <details className="text-sm md:col-span-full">

@@ -327,7 +327,7 @@ export class PeopleOperationalSummaryService {
     });
     const personIds = people.map((person) => person.id);
 
-    if (personIds.length === 0) return { dayReference, people: [] };
+    if (personIds.length === 0) return { dayReference, unassigned: await this.unassignedWork(orgId, now), people: [] };
 
     const [
       serviceOrders,
@@ -450,6 +450,8 @@ export class PeopleOperationalSummaryService {
           status: true,
           dueDate: true,
           serviceOrder: { select: { assignedToPersonId: true } },
+          // F2 · Lote 13 (revisão Codex): todos os pagamentos da cobrança (não só os do período), para o saldo.
+          payments: { select: { amountCents: true } },
         },
       }),
       this.prisma.payment.findMany({
@@ -508,6 +510,19 @@ export class PeopleOperationalSummaryService {
       }),
     ]);
 
+    const unassigned = await this.unassignedWork(orgId, now);
+    // F2 · Lote 9: visitas futuras que caem dentro de uma ausência registrada (precisam ser remarcadas ou transferidas).
+    const absenceEnd = availabilityExceptions.reduce((max, e) => (e.endsAt > max ? e.endsAt : max), now);
+    const visitsInAbsenceWindow = availabilityExceptions.length
+      ? await this.prisma.appointment.findMany({
+          where: { orgId, assignedToPersonId: { in: personIds }, status: { in: ACTIVE_APPOINTMENT_STATUSES }, endsAt: { gt: now }, startsAt: { lt: absenceEnd } },
+          select: { assignedToPersonId: true, startsAt: true, endsAt: true },
+          take: 2000,
+        })
+      : [];
+    const futureVisitsByPerson = new Map<string, number>();
+    for (const visit of nextAppointments) if (visit.assignedToPersonId) futureVisitsByPerson.set(visit.assignedToPersonId, (futureVisitsByPerson.get(visit.assignedToPersonId) ?? 0) + 1);
+
     const lastActivityByPersonId = new Map<string, Date>();
     for (const event of lastEvents) {
       if (event.personId && !lastActivityByPersonId.has(event.personId))
@@ -516,6 +531,7 @@ export class PeopleOperationalSummaryService {
 
     return {
       dayReference,
+      unassigned,
       people: people.map((person) => {
         const assignedServiceOrders = serviceOrders.filter(
           (order) => order.assignedToPersonId === person.id,
@@ -621,9 +637,13 @@ export class PeopleOperationalSummaryService {
           capacityStatus,
           availabilityStatus: availability.availabilityStatus,
         });
-        const personCharges = chargesForAssignedServiceOrders.filter(
-          (charge) => charge.serviceOrder?.assignedToPersonId === person.id,
-        );
+        // Pendente e vencido são o SALDO de cada cobrança (valor − pagamentos registrados), como no Financeiro.
+        const personCharges = chargesForAssignedServiceOrders
+          .filter((charge) => charge.serviceOrder?.assignedToPersonId === person.id)
+          .map(({ payments, ...charge }) => ({
+            ...charge,
+            amountCents: Math.max(0, charge.amountCents - (payments ?? []).reduce((sum, payment) => sum + payment.amountCents, 0)),
+          }));
         const finance = {
           receivedAmountFromAssignedServiceOrders:
             paymentsForAssignedServiceOrders
@@ -697,11 +717,19 @@ export class PeopleOperationalSummaryService {
             }
           : null;
 
+        const appointmentsInAbsenceCount = visitsInAbsenceWindow.filter(
+          (visit) => visit.assignedToPersonId === person.id && availabilityExceptions.some(
+            (e) => e.personId === person.id && e.startsAt < visit.endsAt && e.endsAt > visit.startsAt,
+          ),
+        ).length;
         return {
           personId: person.id,
           name: person.name,
           role: person.role,
           status,
+          appointmentsInAbsenceCount,
+          // Inativa com pendências: só ocorre em dados anteriores à trava do Lote 9; aparece para transferir.
+          pendingWhileInactive: !person.active && (assignedServiceOrders.length > 0 || (futureVisitsByPerson.get(person.id) ?? 0) > 0),
           ...load,
           ...capacity,
           ...availability,
@@ -806,4 +834,55 @@ export class PeopleOperationalSummaryService {
       }),
     };
   }
+
+  /** F2 · Lote 9: trabalho sem responsável (O.S. em aberto e visitas futuras), com os mais urgentes primeiro. */
+  private async unassignedWork(orgId: string, now: Date) {
+    const [orders, overdueOrders, visits, orderItems, visitItems] = await Promise.all([
+      this.prisma.serviceOrder.count({ where: { orgId, assignedToPersonId: null, status: { in: OPEN_SERVICE_ORDER_STATUSES } } }),
+      this.prisma.serviceOrder.count({ where: { orgId, assignedToPersonId: null, status: { in: OPEN_SERVICE_ORDER_STATUSES }, dueDate: { lt: now } } }),
+      this.prisma.appointment.count({ where: { orgId, assignedToPersonId: null, status: { in: ACTIVE_APPOINTMENT_STATUSES }, endsAt: { gt: now } } }),
+      this.prisma.serviceOrder.findMany({
+        where: { orgId, assignedToPersonId: null, status: { in: OPEN_SERVICE_ORDER_STATUSES } },
+        select: { id: true, title: true, dueDate: true, customer: { select: { name: true } } },
+        orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+        take: 5,
+      }),
+      this.prisma.appointment.findMany({
+        where: { orgId, assignedToPersonId: null, status: { in: ACTIVE_APPOINTMENT_STATUSES }, endsAt: { gt: now } },
+        select: { id: true, startsAt: true, customer: { select: { name: true } } },
+        orderBy: { startsAt: "asc" },
+        take: 5,
+      }),
+    ]);
+    return {
+      serviceOrders: orders,
+      overdueServiceOrders: overdueOrders,
+      appointments: visits,
+      items: [
+        ...orderItems.map((o) => ({ type: "SERVICE_ORDER" as const, id: o.id, title: o.title, customerName: o.customer?.name ?? null, at: o.dueDate?.toISOString() ?? null, overdue: Boolean(o.dueDate && o.dueDate < now) })),
+        ...visitItems.map((v) => ({ type: "APPOINTMENT" as const, id: v.id, title: "Visita", customerName: v.customer?.name ?? null, at: v.startsAt.toISOString(), overdue: false })),
+      ],
+    };
+  }
+}
+
+
+/**
+ * F2 · Lote 9 (aprovado em 23/12) — resumo da equipe para gestores. Mantém carga, capacidade, disponibilidade e
+ * valores (gestor já lê o Financeiro, §34), mas retira o que é administrativo ou pessoal: motivo das ausências,
+ * anotações internas de carga e pontuações de risco/governança.
+ */
+export function presentSummaryForManager<T extends { people: any[] }>(summary: T): T {
+  const hideReason = (exception: any) => (exception ? { ...exception, reason: null } : exception);
+  return {
+    ...summary,
+    people: summary.people.map((person) => ({
+      ...person,
+      workloadNotes: null,
+      currentAvailabilityException: hideReason(person.currentAvailabilityException),
+      nextAvailabilityException: hideReason(person.nextAvailabilityException),
+      exceptions: Array.isArray(person.exceptions) ? person.exceptions.map(hideReason) : person.exceptions,
+      risk: person.risk ? { riskScore: null, operationalRiskScore: null, operationalState: person.risk.operationalState ?? null, riskTrend: null, riskReasons: [] } : person.risk,
+    })),
+  };
 }

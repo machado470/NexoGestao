@@ -31,6 +31,9 @@ vi.mock("@/lib/trpc", () => ({
       },
       operationalQueue: { useQuery: () => ({ data: [] }) },
     },
+    // F2 · Lote 7: próximas ações (pedidos enviados e tesouraria) sem dados neste teste.
+    commerce: { salesOrders: { useQuery: () => ({ data: undefined, isSuccess: false }) } },
+    treasury: { overview: { useQuery: () => ({ data: undefined, isSuccess: false }) } },
   },
 }));
 vi.mock("@/components/CreateChargeModal", () => ({

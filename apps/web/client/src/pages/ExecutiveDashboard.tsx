@@ -9,6 +9,9 @@ import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useCommercialEntitlements, useModuleAvailable } from "@/lib/commercial-module-gate";
 import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { useMemo } from "react";
+import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { formatOrganizationDate } from "@/lib/organization-locale";
+import type { TodayItem } from "@/components/dashboard/DashboardCommandCenter";
 import {
   CalendarClock,
   Package,
@@ -131,6 +134,7 @@ export default function ExecutiveDashboard() {
   useRenderWatchdog("ExecutiveDashboard");
   const [, navigate] = useLocation();
   const { isAuthenticated, role, user } = useAuth();
+  const { timezone: organizationTimezone } = useOrganizationLocale();
   const premiumSkin = isPremiumSkinEnabled();
   const kpisQuery = trpc.dashboard.kpis.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -258,7 +262,7 @@ export default function ExecutiveDashboard() {
         ? "Indisponível"
         : formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0),
       context: alertsQuery.isError
-        ? "O contrato oficial de alertas não respondeu; nenhum zero foi presumido."
+        ? "Não foi possível consultar os alertas agora. Os números não foram zerados; tente atualizar."
         : overdueCharges > 0
           ? `${formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0)} vencidos exigem cobrança. ${overdueChargesTrend}.`
           : `Sem carteira vencida retornada. ${overdueChargesTrend}.`,
@@ -526,7 +530,7 @@ export default function ExecutiveDashboard() {
             ) : kpisQuery.isError ? (
               <AppPageErrorState
                 title="KPIs indisponíveis"
-                description="O contrato oficial de indicadores não pôde ser consultado. Nenhum valor zero foi fabricado."
+                description="Não foi possível consultar os indicadores. Para não mostrar números incorretos, os valores ficaram ocultos."
                 onAction={() => void kpisQuery.refetch()}
               />
             ) : (
@@ -593,6 +597,17 @@ export default function ExecutiveDashboard() {
   // Indicators already represented by the four main cards are not repeated below them.
   const coveredByCards = new Set(["O.S. em aberto", "Clientes", ...indicators.map(indicator => indicator.label)]);
   const secondary = hasOperationalData ? legacySummary.filter(item => !coveredByCards.has(item.label)) : [];
+  // F2 · Lote 3 — faixa "Hoje": só dados que esta tela já consulta (dashboard.alerts), sem chamada nova.
+  // Cada item respeita o perfil; erro de leitura vira "indisponível", nunca zero.
+  const alertsReady = !alertsQuery.isLoading && !alertsQuery.isError;
+  const countOf = (record: unknown) => (alertsReady ? readNullableNumber(asRecord(record), "count") : null);
+  const todayItems: TodayItem[] = [
+    ...(canVisitMobileRoute(role, "/appointments") ? [{ key: "appointments", label: "Atendimentos hoje", value: countOf(alerts.todayServices), path: "/appointments", tone: "neutral" as const }] : []),
+    ...(canSeeFinance ? [{ key: "overdue-charges", label: "Cobranças vencidas", value: countOf(alerts.overdueCharges), detail: alertsReady && (alerts.overdueCharges?.count ?? 0) > 0 ? formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0) : undefined, path: "/finances?status=overdue", tone: "attention" as const }] : []),
+    ...(canSeeOrders ? [{ key: "overdue-orders", label: "O.S. atrasadas", value: countOf(alerts.overdueOrders), path: "/service-orders", tone: "attention" as const }] : []),
+    ...(canSeeFinance ? [{ key: "uncharged", label: "Concluídas sem cobrança", value: countOf(alerts.doneOrdersWithoutCharge), path: "/finances", tone: "attention" as const }] : []),
+  ];
+  const todayLabel = formatOrganizationDate(new Date(), organizationTimezone, "", { weekday: "long", day: "numeric", month: "long" });
   return (
     <AppPageShell className="gap-3 sm:gap-4" data-dashboard="original">
       <DashboardCommandCenter
@@ -613,6 +628,7 @@ export default function ExecutiveDashboard() {
         overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
         assistant={premiumSkin && isAuthenticated && role ? (actions => <LumaAssistant role={role} actions={actions} />) : undefined}
         secondary={secondary}
+        today={isAuthenticated && hasOperationalData ? { items: todayItems, loading: alertsQuery.isLoading, dateLabel: todayLabel } : undefined}
         firstSteps={!pageLoading && !pageError && !hasOperationalData ? (
           <AppSectionBlock
             title="Primeiros passos"

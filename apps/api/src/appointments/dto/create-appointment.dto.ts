@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
 
 // Enums alinhados com o schema Prisma: AppointmentStatus
 const APPOINTMENT_STATUSES = [
@@ -40,4 +40,9 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(200)
   idempotencyKey?: string
+
+  /** F2 · Lote 8: ADMIN/MANAGER confirmam marcar fora da jornada ou durante ausência (auditado). */
+  @IsOptional()
+  @IsBoolean()
+  allowOutsideAvailability?: boolean
 }

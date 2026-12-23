@@ -54,11 +54,11 @@ function TreasuryContent({timezone}:{timezone?:string}) {
   const data = !query.isError&&!query.isFetching?query.data:undefined;
   const current = data?.[section];
   return <div className="min-w-0 space-y-3">
-    <p role="note" className={muted}>{data && treasuryOperationsAllowed(data) ? "Registros internos de tesouraria." : "Consulta somente leitura. Novas contas, obrigações, baixas, transferências e estornos ainda não estão habilitados."} Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
+    <p role="note" className={muted}>{data && treasuryOperationsAllowed(data) ? "Registros internos de tesouraria." : "Apenas consulta. Novas contas, obrigações, baixas, transferências e estornos ainda não estão habilitados."} Os registros não representam saldo bancário conciliado nem alteram os indicadores oficiais de recebimentos e despesas.</p>
     <div role="group" aria-label="Seções da tesouraria" className="grid grid-cols-3 gap-1">
       {sections.map(s=><Button key={s.key} type="button" variant={s.key===section?"default":"outline"} aria-pressed={s.key===section} className="min-h-11 min-w-0 px-1 text-xs sm:text-sm" onClick={()=>setSection(s.key)}>{s.label}</Button>)}
     </div>
-    {query.isFetching && <p role="status" className={muted}>Consultando registros oficiais…</p>}
+    {query.isFetching && <p role="status" className={muted}>Consultando registros…</p>}
     {query.isError && <div role="alert" className="space-y-2"><p>Não foi possível consultar a tesouraria.</p><Button variant="outline" onClick={()=>void query.refetch()}>Tentar novamente</Button></div>}
     {data && current && <>
       <TreasuryOperations data={data} role={role} onSaved={()=>void query.refetch()}/>
@@ -80,7 +80,7 @@ export function TreasurySection({timezone}:{timezone?:string}) {
   return <section aria-labelledby="treasury-heading" className="min-w-0 space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 id="treasury-heading" className="text-lg font-semibold">Tesouraria</h2><p className={muted}>Contas, obrigações e extrato interno</p></div><Button variant="outline" aria-expanded={open} aria-controls="treasury-content" onClick={()=>setOpen(v=>!v)}>{open?"Recolher":"Consultar"}</Button></div>
     <div id="treasury-content">{open && <TreasuryContent timezone={timezone}/>}</div>
-    {!open && <p className={muted}>Consulta em preparação · Somente leitura</p>}
+    {!open && <p className={muted}>Em breve · apenas consulta</p>}
     <Button variant="outline" aria-expanded={sourcesOpen} aria-controls="treasury-source-content" onClick={()=>setSourcesOpen(v=>!v)}>{sourcesOpen?"Recolher origens":"Conferir origens financeiras"}</Button>
     <div id="treasury-source-content">{sourcesOpen&&<TreasurySourceReview timezone={timezone}/>}</div>
   </section>;

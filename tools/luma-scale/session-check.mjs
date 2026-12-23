@@ -29,7 +29,11 @@ try {
     const claims = { sub, orgId, role, personId: person.id, sessionVersion, exp: 1900000000 };
     const check = (patch = {}) => validatePersistedSession(tx, { ...claims, ...patch });
     const denied = promise => assert.rejects(promise, e => e.getStatus?.() === 401);
-    assert.ok(isDeepStrictEqual(await check(), { ...claims, userId: sub }), "Identidade divergente");
+    // F2 · Lote 12.1: a validação passa a marcar `activeVerified: true` (o ActiveUserGuard não consulta de novo).
+    // A identidade continua exatamente a mesma; versões anteriores não trazem a marca.
+    const { activeVerified, ...identity } = await check();
+    assert.ok(activeVerified === undefined || activeVerified === true, "Marca de validação inesperada");
+    assert.ok(isDeepStrictEqual(identity, { ...claims, userId: sub }), "Identidade divergente");
     for (const patch of [{ personId: undefined }, { personId: "other" }, { role: "other" },
       { orgId: "other" }, { sessionVersion: sessionVersion + 1 }]) await denied(check(patch));
     await tx.person.update({ where: { id: person.id }, data: { active: false } });

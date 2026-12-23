@@ -34,6 +34,9 @@ export function redactCustomerWorkspace<T extends Workspace>(workspace: T) {
     ...rest,
     charges: [],
     totalSpentCents: null,
+    // F2 · Lote 10: o valor vencido das pendências vem das cobranças (dado financeiro, §34). Valores de O.S. e de
+    // vendas seguem a matriz da §37 (visíveis na operação).
+    ...('pending' in workspace ? { pending: redactAmounts((workspace as any).pending) } : {}),
     timeline: workspace.timeline.map((event) => ({ ...event, metadata: redactAmounts(event.metadata ?? null) })),
     financialDataRestricted: true as const,
   }

@@ -61,7 +61,7 @@ function amountPaths(value: unknown, allowed: RegExp[] = [], path = '$'): string
     }
     const noop = { log: jest.fn(async () => undefined) } as any
     const customersService = new CustomersService(db as any, noop, noop, noop, noop, noop, noop)
-    customers = new CustomersController(customersService, {} as any, new CustomersOperationalSummaryService(db as any))
+    customers = new CustomersController(customersService, {} as any, new CustomersOperationalSummaryService(db as any), {} as any)
     risk = new RiskController(new RiskService(db as any, {} as any, noop))
     orders = new ServiceOrdersController(new ServiceOrderReadService(db as any) as any, {} as any, {} as any)
     timeline = new TimelineController(new TimelineService(db as any, {} as any, {} as any))

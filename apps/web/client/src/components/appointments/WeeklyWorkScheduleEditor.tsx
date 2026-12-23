@@ -19,7 +19,7 @@ export function WeeklyWorkScheduleEditor({ value, onChange }: {
       <p className="text-sm text-[var(--text-secondary)]">Horários locais da empresa. Lacunas entre períodos são pausas. Divida jornadas noturnas à meia-noite (24:00 no fim do primeiro dia e 00:00 no início do seguinte).</p>
       {value === undefined ? <p role="alert" className="text-sm text-[var(--text-secondary)]">Jornada não recebida ou inválida. Recarregue os dados antes de configurar.</p>
       : value === null ? <div className="space-y-2">
-        <p className="text-sm text-[var(--text-secondary)]">Jornada não configurada. Nenhum horário disponível será presumido.</p>
+        <p className="text-sm text-[var(--text-secondary)]">Jornada não configurada. Defina os horários para mostrar a disponibilidade.</p>
         <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => onChange(emptyWorkWeek())}>Configurar jornada</Button>
       </div> : <>
         <p className="text-xs text-[var(--text-muted)]">Adicione períodos aos dias trabalhados. Dias sem períodos serão salvos como folgas explícitas. Nenhum horário é preenchido automaticamente.</p>

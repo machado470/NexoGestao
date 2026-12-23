@@ -47,7 +47,7 @@ export function CashFlowRecords({data,receivables}:{data:TreasuryCashFlow;receiv
   const optimistic=base!==null&&base!==undefined&&expected!==null&&Number.isSafeInteger(base+expected)?base+expected:null;
   return <div className="min-w-0 space-y-3">
     <p className={muted}>Realizado por data de registro: {civil(data.start)} a {civil(data.today)} · {data.currency} · {data.timezone}. Não é extrato bancário.</p>
-    {!data.accountCount?<p role="status" className={muted}>Nenhuma conta registrada neste recorte. Saldo não disponível; não presume saldo bancário zero.</p>:<div className="grid gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
+    {!data.accountCount?<p role="status" className={muted}>Nenhuma conta registrada neste período. Sem contas, não há saldo para mostrar — isso não significa saldo zero no banco.</p>:<div className="grid gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
       <div><p className={muted}>Saldo atual registrado</p><p className="break-words text-xl font-semibold tabular-nums">{money(data.balanceCents)}</p></div>
       <div><p className={muted}>Saldos iniciais declarados (não são entradas)</p><p className="break-words font-semibold tabular-nums">{money(data.openingCents)}</p></div>
     </div>}
@@ -65,8 +65,8 @@ export function CashFlowRecords({data,receivables}:{data:TreasuryCashFlow;receiv
         <div className="rounded-lg border border-[var(--border-subtle)] p-3"><p className={muted}>Cenário sem novas entradas</p><p className="break-words text-lg font-semibold tabular-nums">{money(base??null)}</p><p className={muted}>Saldo registrado menos obrigações em aberto até o horizonte.</p></div>
         <div className="rounded-lg border border-[var(--border-subtle)] p-3"><p className={muted}>Cenário com recebimento integral</p><p className="break-words text-lg font-semibold tabular-nums">{money(optimistic)}</p><p className={muted}>Hipótese bruta: todas as cobranças elegíveis recebidas e obrigações pagas. Sem garantia, taxas ou previsão bancária.</p></div>
       </div>
-      <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="cursor-pointer text-sm font-medium">Vencimentos futuros</summary>{data.projection.future.length?<div className="mt-2 space-y-1">{data.projection.future.map(day=><div key={day.day} className="flex flex-wrap justify-between gap-2 border-b border-[var(--border-subtle)] py-1 text-sm"><span>{civil(day.day)}</span><span>{money(day.amountCents)}</span></div>)}</div>:<p className={muted}>Nenhuma obrigação a vencer neste recorte.</p>}</details>
-      <p className={muted}>Projeção consolidada por moeda. Não modifica saldo ou indicadores oficiais; não inclui despesas sem obrigação vinculada, receitas incertas ou movimentações ainda não registradas.</p>
+      <details className="rounded-lg border border-[var(--border-subtle)] p-2"><summary className="cursor-pointer text-sm font-medium">Vencimentos futuros</summary>{data.projection.future.length?<div className="mt-2 space-y-1">{data.projection.future.map(day=><div key={day.day} className="flex flex-wrap justify-between gap-2 border-b border-[var(--border-subtle)] py-1 text-sm"><span>{civil(day.day)}</span><span>{money(day.amountCents)}</span></div>)}</div>:<p className={muted}>Nenhuma obrigação a vencer neste período.</p>}</details>
+      <p className={muted}>Projeção consolidada por moeda. Não modifica saldo ou indicadores; não inclui despesas sem obrigação vinculada, receitas incertas ou movimentações ainda não registradas.</p>
     </section>:<p className={muted}>Projeções somente no consolidado por moeda: as obrigações ainda não possuem conta de pagamento definida.</p>}
   </div>;
 }

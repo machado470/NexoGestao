@@ -25,7 +25,7 @@ describe("Finance Premium V1", () => {
     expect(source).toContain("Boolean(detailId && chargesAvailable)");
     expect(source).toContain("onCloseAutoFocus={event => restoreFocus");
     expect(source).toContain("origin.focus({ preventScroll: true })");
-    expect(source).toContain("Cobrança indisponível nesta consulta");
+    expect(source).toContain("Cobrança indisponível agora");
     expect(source).toContain("detailCharge.payments.map");
   });
 

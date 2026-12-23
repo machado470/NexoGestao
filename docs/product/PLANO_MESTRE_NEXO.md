@@ -424,7 +424,7 @@ PR #1246 mergeada na `main` (`2a7f6fa`).
 
 | Item | Estado | Observação |
 |---|---|---|
-| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
+| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Condição de pagamento e contas a pagar por recebimento definidas no F2 · Lote 7.1 (§16.29); lançamento aguarda a liberação da tesouraria |
 | ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
 | ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
 | ECOM-04 Contagem, avariados e ajustes | Validado localmente | Mesma autoridade (`onHand` vendável, `damagedQuantity` avariado); ajustes nunca descobrem reservas; contagem com concorrência otimista; devoluções avariadas entram no saldo de avariados |
@@ -2789,3 +2789,514 @@ O B1 (`LUMA_API_BUDGET_ENABLED`) foi removido e não existe mais. Em 21/12, a pr
 - Ambiente de ensaio estável: variância da referência entre execuções de no máximo 5 pontos percentuais no patamar de 1.000 usuários, ou host dedicado.
 - Hipótese com ganho esperado mensurável antes de implementar, por exemplo redução do custo de API por pergunta comprovada em perfil, ou mais capacidade de processamento na API.
 - Critérios de aprovação inalterados: 1.000 usuários abaixo de 10% em toda execução, 500 usuários com 0%, primeiro minuto abaixo de 10%, sustentado abaixo de 2%, painel até a referência +20%, loop da API P99 ≤ 100 ms, cotas conciliadas e memória ≤ 1,2× a inicial.
+
+### 16.29. F2 · Lote 7.1 — Integridade e evolução financeira (22/12/2026; PR #1435, rascunho)
+
+**Pagamentos parciais (aprovado pelo responsável em 22/12).**
+- A regra de valor exato (desde 15/08/2026) foi trocada por: uma cobrança aceita vários pagamentos; cada um vai de 1 centavo até o saldo restante. Acima do saldo → `PAYMENT_AMOUNT_EXCEEDS_BALANCE`.
+- A cobrança fica pendente (ou vencida) até o saldo chegar a zero; o pagamento que zera o saldo marca PAID e `paidAt`. Novo pagamento manual numa cobrança paga → `CHARGE_ALREADY_PAID`; repetição do provedor pela mesma referência continua idempotente.
+- Idempotência por chave (mesma chave = mesma resposta); parcelas reais usam chaves diferentes. Concorrência: a baixa é condicionada à versão da cobrança (`updatedAt`), e cada parcial muda a versão — duas baixas de 600 numa cobrança de 1.000 deixam uma só.
+- Cancelamento de cobrança com pagamento → `CHARGE_HAS_PAYMENTS`. Alterar o valor para igual ou abaixo do já pago → `CHARGE_AMOUNT_BELOW_PAID`.
+- Estorno do provedor continua por pagamento e limitado a ele; afeta o caixa sem reabrir a dívida (regra existente, mantida).
+- Rastreabilidade: cada pagamento gera lançamento no razão de recebimentos e evento na linha do tempo, com `settlesCharge` indicando a quitação.
+- Indicadores: "a receber" e "vencido" passam a somar saldos (não o valor bruto das cobranças pagas em parte); "recebido" soma pagamentos menos estornos ativos.
+- Limitação conhecida: a mensagem de confirmação por WhatsApp usa uma chave por cobrança; só o primeiro pagamento parcial envia mensagem.
+
+**Compras → contas a pagar (decisão).**
+- Auditoria: o recebimento já é idempotente (`entryKey`), único por NF-e e limitado ao pedido; a ordem pode ser cancelada enquanto nada foi recebido. Por isso a obrigação nasce **no recebimento, pelo valor recebido**, não na criação da ordem.
+- Condição na compra: `PREPAID` (já paga, nunca gera obrigação) ou `ON_RECEIPT` (parcelas 1–60, primeiro vencimento 0–365 dias após o recebimento, intervalo 1–180 dias). Sem condição, nada é gerado (compras antigas inalteradas).
+- Chave `purchase-receipt:<recebimento>` por parcela (`TreasuryPayable_batch_key`) e vínculo `purchaseReceiptId`: recebimento repetido, concorrente ou parcial não duplica a obrigação. Vencimentos civis no fuso da empresa.
+- O lançamento só ocorre com a escrita da tesouraria liberada. Enquanto o portão está fechado, a compra guarda a condição e a tela informa que a conta ainda não foi lançada. Recebimentos feitos com o portão fechado não geram obrigação retroativa (exigirá rotina revisada).
+
+**Tesouraria.** A recusa de novos lançamentos (403 "Tesouraria em conferência…") é o portão de liberação versionado (`TREASURY_WRITE_RELEASE_ENABLED = false` na API e no BFF), não um defeito. Não foi alterado. Entradas, saídas, saldos, baixas parciais de contas a pagar, estornos (só ADMIN, uma vez), idempotência, papéis e isolamento foram validados no serviço com banco isolado. Liberar exige aprovação do responsável (medição, ciclo de vida, integração com origens e QA autenticado).
+
+**O.S. pela API.** A O.S. era gravada e a resposta voltava 503 porque o enfileiramento do WhatsApp (desativado) lançava erro depois do commit. O enfileiramento das mensagens de O.S. criada/concluída passou a ser isolado e registrado em log (`service_order_whatsapp_enqueue_failed`); a criação responde 201.
+
+**Validação.** Banco isolado: 8 suítes, 42 testes (pagamentos parciais, compras → contas a pagar, tesouraria, compras, auditoria financeira, pedidos, reposição, devoluções). Interface e API na pilha descartável: parcial pelo diálogo, bloqueio acima do saldo, condição na compra, O.S. criada, isolamento (404) e VIEWER (403).
+
+
+### 16.30. F2 · Lote 8 — Ordens de Serviço e Agenda (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `6345bb2`, pilha descartável e leitura do código).** Defeitos confirmados:
+- Agenda: marcar durante a ausência registrada, fora da jornada ou no intervalo era aceito. A jornada e as ausências só alimentavam a leitura de disponibilidade.
+- A capacidade diária de visitas era só informativa.
+- Remarcar com término antes do início respondia 500.
+- Confirmar visita com WhatsApp desativado respondia 503 depois de gravar a confirmação.
+- Remarcar um horário cancelado para o mesmo cliente e responsável era recusado (400), porque a chave derivada repetia a do agendamento cancelado.
+- O.S.: prioridade, prazo, motivo do cancelamento e resumo da conclusão eram enviados pela tela e aceitos pelo DTO, mas descartados pelo serviço.
+- O.S.: início e fim reais não eram gravados pela edição.
+- O.S. concluída ou cancelada deixava a visita vinculada em aberto, ocupando o horário.
+- A cobrança automática nascia com vencimento "agora" e aparecia vencida logo após a conclusão.
+- Automação e mensagens depois da conclusão podiam devolver erro com a O.S. já concluída.
+- Se a cobrança falhava, a repetição não a criava.
+
+Já correto, mantido sem alteração:
+- conflito de horário por responsável (restrição do banco);
+- isolamento entre empresas;
+- papéis (VIEWER sem escrita);
+- liberação automática das peças reservadas sem consumo ao concluir ou cancelar a O.S. (gatilho do banco);
+- visões dia, semana e mês.
+
+**Decisões e correções.**
+- Disponibilidade real ao marcar e remarcar com responsável. Considera a jornada semanal (incluindo intervalos), as ausências e a capacidade diária de visitas. Os códigos de recusa são `APPOINTMENT_OUTSIDE_AVAILABILITY` (motivos INACTIVE, ABSENCE e OFF_HOURS) e `APPOINTMENT_CAPACITY_REACHED`.
+- Pessoa sem jornada configurada não é restringida (comportamento anterior). Visita sem responsável continua aceita, para a fila de triagem.
+- ADMIN e MANAGER podem confirmar a exceção ("Marcar mesmo assim"), registrada na auditoria (`availabilityOverride`). STAFF e pessoa inativa não têm exceção.
+- Remarcação: o intervalo final é validado (`APPOINTMENT_INVALID_INTERVAL`) e a própria visita não conta na capacidade. A chave derivada usa uma janela de 10 minutos e nunca devolve um agendamento cancelado.
+- O.S.: prioridade (1–5), prazo, motivo do cancelamento (obrigatório, mínimo de 3 caracteres; `SERVICE_ORDER_CANCELLATION_REASON_REQUIRED`) e resumo da conclusão passam a ser gravados. Início e fim são registrados nas transições.
+- A visita vinculada em aberto acompanha a O.S. na mesma transação: vira concluída com a O.S. concluída e cancelada com a O.S. cancelada, o que libera o horário.
+- A cobrança automática usa a regra da geração manual: o vencimento da O.S., se futuro, ou hoje + 3 dias. A repetição da conclusão completa a cobrança de forma idempotente.
+- Notificações e automações depois do commit (confirmação de visita, mudança de status, conclusão da O.S.) viram log estruturado (`*_failed`) e não devolvem erro.
+- Materiais: a tela explica que as peças sem consumo confirmado voltam ao estoque no encerramento (regra existente).
+- Celular: os quatro indicadores da agenda ficam numa linha compacta. A página do dia caiu de 3484 px para 2957 px a 390 px de largura.
+- Limitação: séries recorrentes ainda verificam só os conflitos, não a jornada.
+
+**Pendências financeiras do Lote 7.1.**
+- Regularização das contas a pagar de recebimentos feitos com a tesouraria fechada (`/commerce/purchase-payables/regularization`, somente ADMIN):
+  - a prévia lista recebimentos e parcelas, com vencimentos contados da data original do recebimento;
+  - aplicar é recusado com `TREASURY_RELEASE_CLOSED` enquanto o portão estiver fechado;
+  - liberado, aplica sob trava do pedido, com a mesma chave por recebimento e parcela, sem duplicar mesmo em chamadas simultâneas.
+- O portão continua fechado (`TREASURY_WRITE_RELEASE_ENABLED = false`).
+- Recibo por pagamento: cada pagamento gera sua própria mensagem. Um pagamento parcial informa o valor recebido e o saldo; o pagamento que quita a cobrança informa a quitação.
+- Revisados sem mudança de regra:
+  - estornos: por pagamento, sem reabrir a dívida;
+  - pagamentos parciais e conciliação: suítes do Lote 7.1 reexecutadas.
+
+**Validação.** Banco isolado: 10 suítes e 52 testes, todos aprovados (O.S. e Agenda, séries, pagamentos parciais, tesouraria, compras → contas a pagar e regularização, pedidos, reposição, devoluções). CI: API com 2585 testes unitários e 346 de integração; web com 263 arquivos e 2415 testes. Pilha descartável: fluxos pela API e pela interface com ADMIN, MANAGER, STAFF, VIEWER e empresa B, desktop e celular, temas claro e escuro.
+
+### 16.31. F2 · Lote 9 — Equipe e operação integrada (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `e57dc43`, `audit/f2-l9-antes`).**
+- Séries recorrentes aceitavam visitas fora da jornada, em ausência e acima da capacidade (pendência do Lote 8).
+- A capacidade diária era conferida fora da transação. Marcações simultâneas podiam, em tese, passar juntas na última vaga.
+- Desligar uma pessoa só era bloqueado por O.S. ativa: as visitas futuras ficavam presas à pessoa inativa (7 visitas no teste).
+- Não havia transferência de responsabilidades. A mensagem pedia "reatribua", mas era preciso editar cada O.S. e cada visita.
+- Registrar uma ausência sobre visitas já marcadas não avisava nada.
+- O resumo da equipe não mostrava trabalho sem responsável.
+- `GET /people/:id` de outra empresa respondia 200 vazio, sem vazar dados, e carregava todo o histórico da pessoa.
+- Já corretos, mantidos:
+  - edição simultânea de O.S. e de visita (409 para a segunda);
+  - papéis (STAFF e VIEWER sem escrita na Equipe);
+  - isolamento entre empresas;
+  - proteção do último administrador;
+  - leitura de disponibilidade por jornada e ausência.
+
+**Decisões e correções.**
+- Séries: prévia, criação e reagendamento das próximas visitas usam as mesmas validações da visita individual (jornada com intervalos, ausências, capacidade).
+  - A prévia mostra o motivo por visita.
+  - A recusa lista as posições afetadas.
+  - A exceção de ADMIN/MANAGER fica na auditoria da série.
+- Concorrência: criar e remarcar travam o responsável (`FOR NO KEY UPDATE`, a mesma trava das séries) e reconferem a capacidade na transação.
+- Transferência de responsabilidades (`/people/:id/responsibilities`, somente ADMIN):
+  - a prévia mostra O.S. em aberto e visitas futuras, com o motivo quando a visita não cabe no destino (conflito, ausência, jornada, capacidade);
+  - a transferência trava as duas pessoas e só move itens ainda com a origem e em aberto;
+  - visitas que não cabem só ficam "sem responsável" (triagem) se isso for pedido; caso contrário, nada muda (`RESPONSIBILITY_TRANSFER_BLOCKED`);
+  - cada item gera evento `RESPONSIBILITY_TRANSFERRED` na linha do tempo e há auditoria `RESPONSIBILITIES_TRANSFERRED`;
+  - o histórico (O.S. concluídas) permanece com quem fez.
+- Desligamento:
+  - Extensão de regra existente (justificativa: atividades pendentes não podem ser perdidas). Visitas futuras também bloqueiam, com o código `PERSON_HAS_PENDING_RESPONSIBILITIES`.
+  - A tela leva à transferência.
+- Ausência registrada sobre visitas já marcadas:
+  - Não remarca nem cancela sozinha, para manter a decisão com a equipe.
+  - A API devolve as visitas afetadas, a tela avisa e o resumo conta `appointmentsInAbsenceCount`.
+- Equipe ("Pede ação agora"), só com dados reais da API e sem itens zerados:
+  - O.S. sem responsável (com atrasadas, abrindo a lista filtrada);
+  - visitas sem responsável;
+  - visitas durante ausência;
+  - pessoa inativa com pendências;
+  - capacidade cadastrada ultrapassada;
+  - O.S. atrasadas por pessoa.
+- `GET /people/:id` de outra empresa responde 404; o histórico é limitado a 50 eventos.
+- Sem mudança:
+  - O.S. sem responsável mantém a situação (`ASSIGNED` não volta para `OPEN`; a transição não existe e mudar exigiria aprovação).
+  - O resumo da equipe continua só para ADMIN. Liberar para gestores é sugestão pendente de aprovação.
+- Os dois pontos acima foram aprovados e aplicados em 23/12 (ver §16.32).
+
+**Validação.**
+- Banco isolado: 11 suítes e 58 testes, todos aprovados, incluindo a nova `team-operations`:
+  - séries (validações e exceção auditada);
+  - corrida de 3 marcações na última vaga (1 aceita);
+  - ausência sobre visitas;
+  - transferência bloqueada e com triagem;
+  - 2 transferências simultâneas sem duplicar movimentos;
+  - desligamento;
+  - isolamento.
+- CI: API com 2589 testes unitários e 346 de integração; web com 264 arquivos e 2419 testes.
+- Pilha descartável (`audit/f2-l9-depois`):
+  - desktop 1440, tablet 820 e celular 390, temas claro e escuro;
+  - perfis ADMIN, MANAGER, STAFF e empresa B;
+  - sem rolagem horizontal.
+
+### 16.32. F2 · Ajustes do Lote 9 e Lote 10 — Clientes, fornecedores e relacionamento (23/12/2026; PR #1435, rascunho)
+
+**Ajustes aprovados do Lote 9 (commits `44fa4b5` e `f76e4fd`).**
+- Resumo da equipe liberado para gestores (`GET /people/operational-summary`, ADMIN e MANAGER).
+  - Para o gestor, a API retira as observações de carga, o motivo das ausências e as notas de risco. A informação financeira segue a matriz atual (gestor já lê o Financeiro).
+  - A tela Pessoas usa a nova permissão `people:read`. Cadastrar, editar, convites, jornada e transferência continuam só para ADMIN.
+  - A consulta de disponibilidade da agenda por pessoa continua só para ADMIN.
+- O.S. que perde o responsável volta para aberta.
+  - Vale para a edição da O.S. e para a transferência com triagem. Só `ASSIGNED` volta para `OPEN`; O.S. em execução ou concluída não retrocede.
+  - O histórico registra a situação anterior e a nova.
+- O bloqueio de desligamento com pendências foi mantido.
+
+**Auditoria do Lote 10 (código `44fa4b5`, `audit/f2-l10-antes`).**
+- Clientes:
+  - telefone e e-mail repetidos já eram recusados, mesmo com outra formatação ou maiúsculas;
+  - o mesmo CPF/CNPJ era aceito em dois clientes;
+  - não havia conferência dos dígitos do CPF/CNPJ nem do tamanho do telefone;
+  - não havia como encontrar possíveis duplicados.
+- Fornecedores:
+  - CNPJ inválido era aceito; telefone ficava gravado com a máscara;
+  - não havia detalhe nem edição (para corrigir ou desativar um fornecedor);
+  - papéis e isolamento corretos.
+- Relacionamento:
+  - o histórico do cliente não trazia pedidos de venda;
+  - não havia um resumo do que pede ação (cobrança vencida, O.S. sem responsável, venda sem entrega ou sem cobrança);
+  - O.S. e visitas no detalhe não abriam o registro;
+  - telefone exibido sem máscara.
+- Desempenho: histórico do cliente em cerca de 25 ms e resumo em cerca de 20 ms nos dados de teste.
+
+**Correções (reaproveitando as estruturas existentes).**
+- Validação de documentos e telefones em um só módulo (`common/br-documents.ts`), usado por clientes e fornecedores.
+- Clientes:
+  - CPF/CNPJ com dígitos conferidos e único por empresa, na criação e na edição;
+  - telefone com DDD (10 a 15 dígitos) e único também na edição;
+  - `GET /customers/duplicates` (ADMIN e MANAGER) agrupa possíveis duplicados por documento e por nome. Mostra só o final do telefone e se há e-mail, nunca o documento ou o telefone completo.
+- Histórico do cliente (`/customers/:id/workspace`):
+  - últimos pedidos de venda, com a situação da cobrança;
+  - bloco `pending`: cobranças vencidas (valor oculto para quem não lê o Financeiro), O.S. abertas e sem responsável, próxima visita, vendas aguardando entrega e vendas entregues sem cobrança.
+- Tela do cliente: seção "Pede ação", pedidos de venda, O.S. e visitas que abrem o registro, telefone com máscara.
+- Fornecedores:
+  - detalhe com produtos, últimas compras e compras em aberto;
+  - edição com controle de concorrência (409 para a segunda edição);
+  - documento só pode ser informado se estiver vazio;
+  - desativar bloqueia novas compras (regra existente) e a tela mostra "inativo".
+
+**Sem mudança (propostas para aprovação).**
+- Ocultar CPF/CNPJ para perfis Leitura e Operador (hoje o perfil Leitura vê o documento).
+- Ferramenta para unir clientes duplicados. Hoje: editar e desativar o duplicado.
+- Consulta da linha do tempo do cliente por campo JSON: rápida nos dados de teste; acompanhar em volumes reais antes de criar índice.
+
+**Validação.**
+- Banco isolado (`audit/f2-l10-depois`): 12 suítes e 64 testes aprovados, incluindo a nova `relationship` e a reabertura da O.S.
+- CI: API com 2589 testes unitários e 346 de integração; web com 266 arquivos e 2424 testes.
+- API na pilha descartável:
+  - duplicidades e validações recusadas na criação e na edição;
+  - relatório de duplicados (STAFF recebe 403);
+  - histórico com vendas e pendências (Leitura sem valores, empresa B com 404);
+  - gestor lê o resumo da equipe sem observações; O.S. sem responsável volta para aberta.
+- Telas em 1440, 820 e 390, temas claro e escuro, perfis ADMIN, MANAGER, STAFF e VIEWER, sem rolagem horizontal.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
+### 16.33. F2 · Complemento do Lote 10 e Lote 11 — Automações, notificações e central de atividades (23/12/2026; PR #1435, rascunho)
+
+**Complemento do Lote 10 (aprovado em 23/12; commits `7ef6a3d`, `f32423f`, `b4acca3`).**
+- CPF/CNPJ por papel, na API e na tela:
+  - número completo só para ADMIN e MANAGER, os mesmos papéis que leem o Financeiro;
+  - Operador e Leitura recebem o número mascarado, com os dois últimos dígitos (ex.: `***.***.***-05`), na lista, na ficha, no histórico do cliente e nas respostas de criação e edição;
+  - quem não lê o documento pode informá-lo num cadastro que ainda não tem, mas não pode trocá-lo nem apagá-lo (`CUSTOMER_DOCUMENT_FORBIDDEN`); na tela, o campo fica bloqueado e nunca é reenviado;
+  - a conversa do WhatsApp deixou de carregar o documento do cliente;
+  - a auditoria da edição registra quais campos mudaram, nunca o documento.
+- Unificação de clientes duplicados (só ADMIN):
+  - prévia mostra o que muda de dono (O.S., agenda, cobranças, vendas, orçamentos, faturas, notas em preparo, conversas, mensagens e histórico), o que completa o cadastro principal e o que impede;
+  - CPF/CNPJ diferentes bloqueiam a unificação (provavelmente são pessoas diferentes);
+  - a confirmação exige as versões vistas na prévia (409 se alguém editou depois) e trava os dois cadastros na mesma ordem, o que serializa unificações cruzadas;
+  - orçamentos mudam antes das O.S. e das cobranças, então os gatilhos que protegem o vínculo comercial continuam valendo;
+  - nada é apagado: o duplicado fica inativo, aponta para o principal (`mergedIntoId`, `mergedAt`), recebe uma nota e não pode ser reativado (verificação na aplicação e restrição no banco);
+  - fica um evento `CUSTOMER_MERGED` no histórico e uma auditoria sem dados pessoais;
+  - repetir a mesma unificação devolve o resultado sem mexer em nada;
+  - na tela: "Possíveis duplicados" na carteira (gestor e administrador), prévia e confirmação; a ficha do duplicado leva ao cliente principal.
+- Telefone compartilhado:
+  - a unicidade obrigatória foi trocada por alerta com confirmação: a API devolve quem já usa o número (`CUSTOMER_PHONE_SHARED`) e a tela pergunta antes de salvar com `allowSharedPhone`;
+  - o índice único virou índice comum equivalente, porque a busca do WhatsApp por telefone continua precisando dele (não é índice novo);
+  - mensagem recebida de um número usado por mais de um cliente ativo fica para triagem, em vez de cair num cliente qualquer.
+- Cadastros antigos:
+  - reenviar o documento antigo, mesmo que não passe na conferência atual, não bloqueia a edição dos outros campos;
+  - telefone e documento só são conferidos quando mudam;
+  - documentos repetidos antigos aparecem nos possíveis duplicados, sem bloqueio retroativo.
+- Nenhum índice novo.
+
+**Auditoria do Lote 11 (código `f32423f`, `audit/f2-l11-antes`).**
+- Medição na pilha descartável (22 empresas, Postgres e Redis isolados, pilha parada por 120 s):
+  - 23,4 transações/s no banco, 1,8% de CPU da API, 183 MB de memória, 8 comandos/s no Redis;
+  - quase toda a carga vinha do executor de ações: a cada cerca de 10 s, ele carregava os candidatos de todas as empresas (8 consultas por empresa), inclusive das que estão em modo manual, onde nunca age;
+  - a fila de saída (Outbox) faz 1 leitura por segundo; com a tabela pequena, o banco escolhe leitura sequencial, o que é esperado.
+- Notificações:
+  - "Nova O.S." e "Novo cliente" iam para quem tinha acabado de criar; quem recebia a O.S. não era avisado;
+  - nenhuma visita atribuída, confirmada ou com falta gerava aviso: a aba "Atendimentos" da central ficava sempre vazia;
+  - notificações financeiras continuavam visíveis depois que o papel deixava de ler o Financeiro (a regra existia, mas não estava ligada);
+  - a API já tinha "marcar todas como lidas", mas a central não oferecia.
+- Já corretos: idempotência por `eventKey` (repetir não duplica), isolamento entre empresas (404), crescimento por operação (1 evento de histórico por edição de cliente), avisos de bloqueio do executor já limitados a 1 por hora e por item (Lote 6).
+- Automações configuráveis: não há tabela de regras no esquema atual. As rotas respondem vazio ou "indisponível", sem custo de banco. Implementar regras é um projeto próprio, a decidir.
+
+**Correções.**
+- Avisos para quem recebe o trabalho (`notifyPerson`), nunca para quem fez a própria ação nem para pessoa sem usuário ativo:
+  - "O.S. atribuída a você", na criação e na troca de responsável;
+  - "Visita atribuída a você", "Visita confirmada" e "Cliente não compareceu", para quem atende;
+  - "Trabalho transferido para você", um aviso só por transferência (não um por item);
+  - os atalhos abrem o registro (a agenda ganhou o atalho `/appointments?appointmentId=`); os avisos entram em "Atendimentos".
+- Fim dos avisos "Novo cliente" e "Nova O.S." para quem criou.
+- Notificações financeiras filtradas pelo papel atual na lista, no contador e em "marcar todas" (proposta P6 ligada; nada é apagado).
+- Central de atividades: "Marcar todas como lidas" (a pendência de origem continua em "Exigem ação").
+- Executor: o ciclo automático não varre empresas em modo manual (uma consulta por ciclo decide quais varrer). A execução pedida pela própria empresa continua igual.
+
+**Resultado (código `ddfdca6`, `audit/f2-l11-depois`, mesma pilha e mesmo roteiro).**
+- Pilha parada: 1,4 transação/s (antes 23,4, cerca de 94% a menos), CPU da API 0,2% (antes 1,8%), memória e Redis estáveis.
+- O.S. atribuída ao operador: o aviso chega ao operador e não ao administrador que criou.
+- Visita atribuída e confirmada: os dois avisos chegam a quem atende, na aba "Atendimentos".
+
+**Validação.**
+- Banco isolado: 14 suítes e 80 testes aprovados, incluindo:
+  - `relationship`: documento por papel, cadastros antigos, unificação completa, unificações cruzadas;
+  - `quote-order`: unificação do cliente de um orçamento convertido, com O.S. e cobranças;
+  - `notifications-relevance`: destinatário certo, repetição, papel, isolamento.
+- CI: API com 2594 testes unitários e 346 de integração; web com 268 arquivos e 2431 testes; esquema sem divergência das migrações.
+- Telas: central de atividades em 1440, 820 e 390, temas claro e escuro, ADMIN e STAFF; possíveis duplicados, prévia da unificação e confirmação de telefone compartilhado.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
+**Para decidir.**
+- Regras de automação configuráveis (hoje não existem no esquema).
+- Política de retenção para notificações lidas e eventos de saída já processados. Hoje nada é apagado; o crescimento medido é pequeno e não pede ação agora.
+
+### 16.34. F2 · Lote 12 — Administração, configurações, segurança e integrações (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `778ccb9`, `audit/f2-l12-antes`).**
+- Matriz de acesso da API por papel (ADMIN, MANAGER, STAFF, VIEWER) em 20 leituras administrativas, conferida com as telas.
+- Defeitos:
+  - `GET /commercial/context` respondia 500 para gestor, operador e leitura quando várias pessoas abriam o sistema ao mesmo tempo numa empresa ainda sem assinatura: a assinatura FREE era criada em paralelo e a segunda gravação violava a chave única;
+  - Meu perfil lia o resumo da equipe, que operador e leitura não podem ler (403), e o "Contexto operacional" ficava sempre indisponível para eles;
+  - não havia como encerrar sessões nem trocar a senha logado. "Sair" só apagava o cookie: um token copiado continuava válido até expirar (7 dias);
+  - a área sem permissão abria uma tela solta, sem menu, como se o sistema tivesse saído do ar;
+  - "Conexões e integrações" não mostrava situação nenhuma ("acompanhada na integração") e o resumo administrativo da API respondia "não avaliado", embora os dados existissem (falhas do WhatsApp, entregas de webhook, configuração dos provedores).
+- Consistência tela × API: 29 pares de permissão e rota conferidos. Uma única diferença: excluir cobrança é só do administrador na tela, mas a API aceita gestor (a tela é mais restrita; fica como proposta).
+- Já corretos:
+  - limites entre empresas: a empresa B não lê membros nem auditoria da A;
+  - planos e módulos: direitos por papel e situação da assinatura coerentes;
+  - leituras administrativas rápidas (4 a 12 ms nos dados de teste).
+- Custo medido: cada `/me` gera cerca de 17 transações no banco, e o BFF valida a sessão com `/me` em cada requisição (com deduplicação das chamadas simultâneas). Mudar exige decidir quanto atraso de revogação é aceitável (ver propostas).
+
+**Correções.**
+- Assinatura FREE sem corrida: a segunda gravação relê a assinatura que venceu.
+- `GET /people/me/operational-summary` (todos os papéis): resumo só da própria pessoa, sem observações administrativas para quem não é ADMIN. O perfil passou a usá-lo.
+- Segurança da conta em Meu perfil:
+  - "Encerrar sessões em todos os aparelhos" (`POST /auth/sessions/revoke-all`) incrementa a versão da sessão e invalida todos os tokens;
+  - "Trocar senha" (`POST /auth/change-password`) confere a senha atual e recusa a mesma senha; conta sem senha (Google) recebe orientação;
+  - nos dois casos a pessoa entra de novo, há auditoria `SESSIONS_REVOKED` / `PASSWORD_CHANGED` sem dados sensíveis e limite de 5 tentativas por minuto.
+- Área sem permissão: a recusa aparece dentro do layout, com orientação para pedir acesso a um administrador.
+- Integrações com situação real (resumo administrativo, últimos 7 dias, só contagens e configuração presente ou ausente):
+  - WhatsApp, Webhooks, Assinatura (Stripe), E-mail e Entrar com Google, cada um como conectado, pede atenção, não configurado ou desligado;
+  - cada item traz o motivo e onde resolver: reprocessar eventos do WhatsApp, entregas de webhook com falha no cockpit, assinatura;
+  - o mapa de conexões mostra esses estados; continua sem conectar ou testar credenciais.
+- Contrato automatizado tela × API (`rbac-api-consistency.test.ts`): cada permissão da interface com os papéis da rota que ela libera; diferenças só entram listadas com motivo e sempre mais restritas na tela.
+
+**Evolução futura registrada.**
+- Automações configuráveis: regras por evento (gatilho, condições, ações), com execução assíncrona, idempotente e com limite por empresa. Hoje não há tabela de regras; as rotas existentes respondem vazio, sem custo.
+- Retenção de dados: proposta por categoria em `docs/product/PROPOSTA_RETENCAO_DADOS.md`, sem nenhuma exclusão automática implementada.
+
+**Propostas para decisão.**
+- Alinhar `DELETE /finance/charges/:id` ao administrador, como a tela.
+- Microcache de sessão no BFF (ex.: 5 s por token) para reduzir as cerca de 17 transações por requisição; em troca, a revogação de sessão passaria a valer com até 5 s de atraso.
+- Sessões por aparelho (listar e encerrar uma a uma) exigem guardar sessões no banco; hoje o token não tem estado e só é possível encerrar todas.
+
+**Validação.**
+- Banco isolado: 15 suítes e 83 testes aprovados, incluindo `account-security`: sessões, troca de senha e assinatura criada uma só vez com 6 acessos simultâneos.
+- Pilha descartável (`audit/f2-l12-depois`):
+  - `/commercial/context` com 200 para os quatro papéis;
+  - token encerrado passa a receber 401;
+  - perfil do operador com contexto operacional;
+  - recusa dentro do layout;
+  - integrações com estado.
+- Telas: 7 áreas por papel em 1440; perfil, configurações, plano e auditoria em 390 e no tema claro.
+- CI (`aa29b2d`): API com 2594 testes unitários e 346 de integração; web com 270 arquivos e 2466 testes, incluindo os contratos novos de permissões e do Lote 12.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
+
+### 16.35. F2 · Lote 12.1 — Segurança, sessões e desempenho (23/12/2026; PR #1435, rascunho)
+
+**Permissões.**
+- `DELETE /finance/charges/:id` passa a exigir administrador, igual à tela. A exclusão física continua desativada (405): o caminho real segue sendo o cancelamento, com as proteções financeiras do Lote 7.1 intactas.
+- Consistência tela × API: os 31 pares conferidos coincidem; a lista de diferenças conhecidas ficou vazia, e o teste falha se uma nova aparecer.
+- Auditoria: gestor recebe 403 na exclusão; antes recebia 405.
+
+**Sessões por aparelho (PostgreSQL; Redis sem mudança).**
+- Tabela nova `UserSession`: aparelho, criação, último acesso, validade e encerramento. Migração `20270106090000_user_sessions`, somente aditiva.
+- Cada entrada cria uma sessão, e o token passa a carregar o identificador dela (`sid`).
+- O último acesso é gravado no máximo a cada 5 minutos, na mesma consulta que valida a sessão.
+- Meu perfil › Segurança da conta lista as sessões abertas ("Chrome no Windows · Este aparelho", entrada e último acesso), com Encerrar e Sair deste aparelho, sempre com confirmação.
+- "Sair da conta" agora encerra a sessão no servidor (`POST /auth/logout`) antes de apagar o cookie. Na auditoria, o mesmo token passa a receber 401 logo depois.
+- "Encerrar todas" e a troca de senha continuam revogando tudo (`sessionVersion`) e também marcam as sessões como encerradas.
+- Isolamento e concorrência:
+  - encerrar a sessão de outra conta responde 404;
+  - dois encerramentos simultâneos produzem um só registro;
+  - uma sessão vencida é recusada.
+- Tokens antigos, sem `sid`, continuam válidos até expirar, e "Encerrar todas" também os derruba. A tela avisa quando o aparelho atual é um desses.
+- Revogação imediata: nenhum cache foi colocado na validação.
+
+**Desempenho (pg_stat_statements, mesma máquina; antes `c888c2a`, depois `7dc41b5`).**
+
+| Requisição | Consultas antes → depois | Média | p95 | CPU da API por requisição |
+|---|---|---|---|---|
+| API /me | 5,1 → 2 | 6,0 → 3,3 ms | 12,7 → 6,9 ms | 5,7 → 2,4 ms |
+| API /customers | 4 → 3 | 4,5 → 3,6 ms | — | 4,6 → 3,5 ms |
+| BFF customers.list | 9,1 → 5 | 15,1 → 10,6 ms | — | 11,7 → 9,7 ms |
+| BFF lote de 4 consultas | 18,1 → 11,2 | 21,8 → 15,7 ms | 34,1 → 34,3 ms | 24,8 → 17,3 ms |
+
+- Memória da API: 184–208 MB depois, contra 187 MB antes. Varia com o aquecimento, sem tendência de alta.
+- Origem das "17 consultas": a estimativa vinha do pg_stat_database. Com contagem exata, o lote de 4 fazia 18:
+  - a validação da sessão em cada chamada (usuário e pessoa);
+  - o /me do BFF (usuário com a senha, pessoa e empresa);
+  - o ActiveUserGuard repetindo a leitura do usuário.
+- Correções, sem cache:
+  - a validação virou uma consulta;
+  - o /me virou uma consulta e deixou de ler o hash da senha;
+  - o ActiveUserGuard não repete a leitura quando a validação já foi feita.
+- Cache avaliado e não adotado: um microcache no BFF atrasaria a revogação. Fica como proposta, que depende de aprovação.
+
+**Retenção.**
+- Configurações › Retenção de dados (`/settings/retention`, só administrador, `GET /organization-settings/retention-report`) mostra, por categoria, o volume e quantos registros seriam elegíveis pela proposta de `PROPOSTA_RETENCAO_DADOS.md`.
+- O relatório é somente leitura: o serviço não apaga, não altera e não anonimiza nada, e um teste confere isso.
+- Gestor vê a área como Acesso restrito.
+
+**Consolidação.**
+- Migrações da PR, todas novas:
+  - `20270104090000_purchase_payment_terms`: colunas opcionais, CHECK e FK;
+  - `20270105090000_customer_shared_phone_and_merge`: troca o índice único do telefone por um comum. O `CREATE INDEX` não é concorrente e bloqueia a escrita em clientes por instantes, por isso deve rodar fora do pico;
+  - `20270106090000_user_sessions`.
+- Nenhuma migração existente foi alterada.
+- Atualização de uma instalação anterior, em Postgres isolado:
+  - aplica as 135 migrações da main `3b4dd62` e grava dados antigos (CPF que não passa na conferência atual, telefone com máscara, cliente inativo, cobrança);
+  - depois aplica as 3 migrações da PR;
+  - resultado: diferença zero para o esquema da PR; os dados foram preservados; telefone compartilhado é aceito; reativar um cliente unificado é bloqueado pelo banco.
+- Testes:
+  - specs de banco: 15 suítes e 87 testes, com sessões, concorrência, isolamento, /me sem senha e relatório por empresa;
+  - CI completa na PR;
+  - contrato `F2Lote121.contract.test.ts`.
+
+### 16.36. F2 · Lote 13 — Auditoria integrada, estabilização e preparação para publicação (23/12/2026; PR #1435, rascunho)
+
+Último lote de desenvolvimento da PR. Nenhuma funcionalidade nova. Roteiro de publicação, backup, recuperação e volta em `docs/product/PUBLICACAO_F2.md`.
+
+**Escopo da publicação.**
+- Produção: `e84109a` (07/12).
+- Ao publicar, saem juntos 811 commits da `main` ainda não publicados e os 73 da PR, com 9 migrações novas (6 da `main` e 3 da PR).
+- A tesouraria segue bloqueada.
+
+**Defeitos encontrados e corrigidos.**
+1. **Ensaio de promoção vermelho.** Três expectativas desatualizadas, nenhuma falha do produto:
+   - o número de migrações novas estava fixo em 6 e agora é calculado;
+   - o ensaio recusava o pagamento parcial aprovado no Lote 7.1. Agora aceita uma parte, recusa o que passa do saldo e quita o restante, nas duas versões;
+   - a abertura do resumo da equipe para gestor (ajuste aprovado no Lote 9) passou a constar nominalmente. Qualquer outra abertura continua reprovando.
+2. **Compatibilidade entre publicações (alta, corrigida).**
+   - Com a Web antiga e a API nova (os minutos entre publicar uma e outra), `finance.charges.list` respondia 500. O cliente embutido na cobrança trazia `mergedIntoId`/`mergedAt` (Lote 10), e a Web antiga valida com esquema estrito.
+   - Correção: os campos de unificação saem da resposta enquanto são nulos (`CustomerMergeShapeInterceptor`, mesmo princípio do interceptor de O.S.).
+   - O ensaio seguinte passou nas três combinações: Web e API antigas, Web antiga com API nova, e Web e API novas.
+3. **Conferência de sessão do teste de escala.** Exigia igualdade exata e não conhecia a marca `activeVerified` do Lote 12.1. Ajustada; as recusas voltaram a ser testadas na candidata.
+
+**Ensaio de promoção (verde, `e99982c7` sobre `e84109a`, banco de 2 GB com 1 milhão de eventos).**
+- Backup e restauração conferidos em 102 a 111 tabelas.
+- As 9 migrações levaram 51 ms de banco com a versão antiga no ar (0 falhas, pior resposta 5 ms); dados anteriores iguais.
+- A candidata lê o que a versão antiga gravou.
+- Páginas por papel iguais nas três combinações: ADMIN 69/73, MANAGER 41/73, STAFF 26/73, VIEWER 29/73.
+- Limpeza de 997 mil eventos sem falhas na API.
+- Volta para `e84109a` pronta em 2,4 s, lendo e gravando sobre o banco migrado.
+
+**Regressão completa (código `a456178`, pilha limpa por auditoria).**
+- As 15 auditorias dos lotes 3 a 12.1, além de Luma, navegação e captura geral, foram repetidas sobre o código final.
+- Resultado: 0 passos reprovados por regressão, 0 telas com erro de console, 0 respostas 5xx, 0 deadlocks e nenhuma consulta acima de 50 ms em média.
+- Uma etapa do roteiro do Lote 7 foi recusada por regra de negócio já existente na `main` ("cobrança só para O.S. finalizada"). No Lote 7 a criação de O.S. falhava (defeito corrigido no 7.1) e a etapa era pulada; agora a O.S. é criada e a regra vale. É expectativa do roteiro, não regressão.
+- Specs de banco: 15 suítes e 87 testes em cada execução (sessões, concorrência de pagamentos, unificação, compras, equipe, notificações, isolamento).
+- CI completa verde.
+
+**Desempenho e recursos.**
+- Teste de escala P2.4 oficial, main `3b4dd62` (A) contra a PR (B), de 10 a 1.000 usuários, mais 5 min sustentados com 1.000:
+  - 0 erros nos dois;
+  - p95 da aplicação com 1.000 usuários: A 267–270 ms, B 226–231 ms;
+  - sustentado: A 205 ms, B 147 ms;
+  - Luma equivalente (p95 de 1,0 a 2,8 s nos estágios de 500 e 1.000, nos dois).
+- Nas auditorias:
+  - API entre 180 e 218 MB de memória;
+  - Web entre 117 e 156 MB;
+  - Redis com pico de 2,3 MB, sem conexões recusadas nem chaves despejadas;
+  - PostgreSQL com 7 conexões e 99,6–99,7% de leitura em cache.
+- Consultas por requisição: ver §16.35 (/me de 5,1 para 2).
+- Microcache não implementado.
+
+**Segurança.**
+- Tela × API coincidem nos 31 pares conferidos.
+- Isolamento entre empresas conferido nos specs e nas auditorias (empresa B recebe 403/404).
+- Sessões revogam na hora, sem cache.
+- Concorrência com versão ou bloqueio de linha em pagamentos, unificação, compras e encerramento de sessões.
+- Integridade financeira: conferência de pagamentos manuais no backup; a tesouraria segue com escrita bloqueada no código.
+
+**Parecer: GO condicionado**, sem pendência crítica ou alta aberta. Condições:
+- backup provado imediatamente antes;
+- horário fora do pico;
+- API antes da Web;
+- aprovação do proprietário.
+
+**Pendências.**
+
+| Gravidade | Pendência | Tratamento |
+|---|---|---|
+| Média | A execução de regressão do perfil ui-luma publicou capturas sintéticas na branch pública `audit-f2-l13-regressao-capturas`: o workflow antigo faz isso nos perfis `ui` e `ui-luma` | Passo desligado na branch de auditoria. A exclusão da branch é bloqueada pelo acesso automatizado e precisa ser feita pelo proprietário |
+| Média | Escopo grande: 811 commits da `main` vão junto | Coberto pelo ensaio; acompanhar 30 min depois da publicação |
+| Média | Na volta, sessões encerradas uma a uma voltariam a valer na versão antiga | SQL no roteiro (incrementa `sessionVersion` desses usuários) |
+| Baixa | `UserSession` sem limpeza automática | Visível no relatório de Retenção; limpeza depende de decisão |
+| Baixa | Índice de telefone sem `CONCURRENTLY` (347 ms no ensaio) | Publicar fora do pico |
+| Baixa | Tokens anteriores valem até 7 dias, fora da lista de sessões | "Encerrar todas" os derruba |
+| Baixa | O tempo de uma migração apareceu negativo no relatório de backup (relógio do runner) | Cosmético; não afeta a prova |
+| Info | ADMIN recebe 403 em `operations.*` no ensaio | Igual em produção; área da plataforma |
+
+**Checklist de publicação.**
+1. Aprovação final do proprietário e merge da PR #1435.
+2. `production-db.sh check` e `production-db.sh backup`. Guardar SHA-256 e horário.
+3. Publicar a API, que aplica as migrações no pré-deploy, e conferir readiness, login, sessões, clientes e cobrança.
+4. Publicar a Web.
+5. Acompanhar por 30 min: 5xx, /v1/me, TimelineEvent, memória e conexões.
+6. Em problema, voltar para `76c5e1c5…` (API, depois Web) e rodar o SQL de sessões.
+
+### 16.37. F2 · Encerramento — revisão final do Codex e prontidão para merge (23/12/2026; PR #1435 fora do rascunho)
+
+Fase de desenvolvimento encerrada com a aprovação do proprietário (23/12, 15:34). A PR saiu do rascunho e passou por nove rodadas de revisão do Codex. Nenhuma funcionalidade nova, nenhuma publicação, nenhum dado real alterado, tesouraria bloqueada.
+
+**Apontamentos: 16, todos procedentes, todos corrigidos e resolvidos.** Cada correção tem teste.
+
+| Rodada | Gravidade | Apontamento | Correção |
+|---|---|---|---|
+| 1 | P1 | O checkout Stripe cobrava o valor integral de uma cobrança já paga em parte | Checkout bloqueado (`CHARGE_PARTIALLY_PAID`); o webhook manda para conciliação, nunca registra acima do saldo |
+| 1 | P1 | O workspace do cliente quebrava a Web antiga durante a publicação | `salesOrders`/`pending` só vêm com `include=relationship`; o ensaio passou a cobrir consultas de detalhe |
+| 1 | P1 | CONTRACTOR recebia 403 nas rotas de segurança da própria conta, e o "Sair" não encerrava a sessão no servidor | As rotas declaram os cinco papéis |
+| 1 | P2 | Com número compartilhado, a mensagem recebida caía na conversa já vinculada a outro cliente | Número ambíguo só reaproveita conversa sem cliente |
+| 2 | P2 | A repetição de um agendamento que ocupou a última vaga devolvia "capacidade atingida" | O replay é tratado antes da disponibilidade |
+| 2 | P2 | Na transferência, uma visita em conflito ocupava a vaga de outra que cabia | Conflitos identificados antes da capacidade |
+| 3 | P2 | O envio para B reaproveitava a conversa de A pelo telefone | Com o cliente conhecido, só conversa do próprio cliente ou sem vínculo |
+| 4 | P2 | Recriar uma visita cancelada gerava uma chave nova a cada tentativa | Chave estável derivada do agendamento cancelado |
+| 4 | P2 | As próximas ações somavam moedas diferentes num total só | Valores agrupados por moeda |
+| 4 | P2 | Vendas do PDV contavam como entregues sem cobrança | O canal entra na leitura; PDV fica fora |
+| 5 | P2 | O Dashboard mostrava o valor integral de cobrança vencida paga em parte | Itens e total pelo saldo |
+| 5 | P2 | O lembrete de pagamento ignorava o valor já recebido | Informa o recebido e o saldo |
+| 6 | P1 | O resumo operacional da própria pessoa mostrava valores financeiros a STAFF e VIEWER | `finance: null` para quem não lê o Financeiro |
+| 6 | P2 | "Nada pendente" aparecia com a carteira incompleta | Cobertura da leitura (`complete`/`partial`/`loading`) |
+| 7 | P2 | Vencidas em outra moeda não geravam ação | Com a carteira completa, vencidas de todas as moedas |
+| 8 | P2 | O resumo financeiro da equipe somava o valor integral | Saldo por cobrança |
+| 9 | — | "Didn't find any major issues" no commit `f0766cf7` | — |
+
+**Validação final (commit `f0766cf7`).**
+- Checks: CI (tipos, integração, unitários da API e da Web, drift), validação do Compose de produção e do Railway descartável, base de conhecimento e ensaio de promoção, todos verdes.
+- A PR não tem conflitos com a `main` (`mergeable_state: clean`) e não tem conversas de revisão abertas.
+- Specs de banco: 88/88.
+
+**Volta com sessões encerradas: validada.**
+- O ensaio de promoção encerra uma sessão na candidata, volta para `e84109a` e aplica `scripts/db/rollback-revoked-sessions.sql`.
+- Sem o procedimento, a sessão encerrada voltou a valer (200).
+- Com ele:
+  - a sessão encerrada é recusada (401);
+  - as demais sessões da mesma pessoa pedem novo login;
+  - a sessão de outra empresa continua válida.
+- O ensaio falha se esse resultado mudar.
+
+**Pendência registrada (proprietário).**
+- Excluir a branch pública `audit-f2-l13-regressao-capturas`. Ela contém capturas com dados fictícios, publicadas por uma execução de regressão do perfil `ui-luma`.
+- O passo de publicação em branch já está desligado na branch de auditoria. O acesso automatizado não permite excluir branches.
+- As branches antigas de capturas não foram tocadas.
+
+**Pronta para autorização do merge.** Depois do merge, a publicação segue `docs/product/PUBLICACAO_F2.md` e o checklist do §16.36, e também depende de autorização.

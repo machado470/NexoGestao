@@ -10,7 +10,7 @@ describeRealIntegration('Financial worker outcomes in an isolated Redis queue', 
   const queueName = `finance-audit-${randomUUID()}`
   let connection: IORedis, eventConnection: IORedis, queue: Queue, events: QueueEvents, worker: Worker
   const findFirst = jest.fn(), enqueueMessage = jest.fn()
-  const finance = new FinanceService({ charge: { findFirst } } as any, { enqueueMessage } as any,
+  const finance = new FinanceService({ charge: { findFirst }, payment: { aggregate: async () => ({ _sum: { amountCents: null } }) } } as any, { enqueueMessage } as any,
     {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
   const processor = new FinanceProcessor({} as any, finance, { updateJobStatus: async () => {} } as any)
   beforeAll(async () => {

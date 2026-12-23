@@ -9,6 +9,8 @@ const appointmentCreateInput = z.object({
   endsAt: z.string().optional(),
   status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]).optional(),
   notes: z.string().optional(),
+  // F2 · Lote 8: exceção de disponibilidade confirmada por gestor (a API confere o papel).
+  allowOutsideAvailability: z.boolean().optional(),
 });
 
 const appointmentSeriesPreviewInput = z.object({
@@ -27,6 +29,7 @@ const appointmentUpdateInput = z.object({
   status: z.enum(["SCHEDULED", "CONFIRMED", "CANCELED", "DONE", "NO_SHOW"]).optional(),
   notes: z.string().optional(),
   expectedUpdatedAt: z.string().datetime().optional(),
+  allowOutsideAvailability: z.boolean().optional(),
 });
 
 export const appointmentsRouter = router({
@@ -70,6 +73,8 @@ export const appointmentsRouter = router({
         startsAt: z.string().datetime(),
         endsAt: z.string().datetime(),
         conflict: z.boolean(),
+        // F2 · Lote 9: motivo de indisponibilidade de cada visita da série (jornada, ausência, capacidade).
+        availability: z.enum(["INACTIVE", "ABSENCE", "OFF_HOURS", "INVALID_SCHEDULE", "AMBIGUOUS_CIVIL_TIME", "CAPACITY_REACHED"]).nullable().optional(),
       })))
       .mutation(({ ctx, input }) =>
         authedPost(ctx as NexoContext, "/appointments/series/preview", input)
@@ -80,6 +85,7 @@ export const appointmentsRouter = router({
         customerId: z.string().uuid(),
         entryKey: z.string().trim().min(8).max(200),
         notes: z.string().max(2000).optional(),
+        allowOutsideAvailability: z.boolean().optional(),
       }))
       .output(z.object({ seriesId: z.string().uuid(), visitIds: z.array(z.string().uuid()) }))
       .mutation(({ ctx, input }) =>
@@ -92,6 +98,7 @@ export const appointmentsRouter = router({
         startsAt: z.string().datetime({ offset: true }),
         endsAt: z.string().datetime({ offset: true }),
         expectedUpdatedAt: z.string().datetime({ offset: true }),
+        allowOutsideAvailability: z.boolean().optional(),
       }).strict())
       .output(z.object({ seriesId: z.string().uuid(), visitIds: z.array(z.string().uuid()) }))
       .mutation(({ ctx, input: { id, ...input } }) =>

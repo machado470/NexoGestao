@@ -18,6 +18,7 @@ describe('CustomersService workspace financial summary', () => {
       serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
       charge: { findMany: jest.fn().mockResolvedValue([]) },
       timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
     }
 
     const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
@@ -50,6 +51,7 @@ describe('CustomersService workspace financial summary', () => {
       serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
       charge: { findMany: jest.fn().mockResolvedValue([]) },
       timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
     }
     const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
     const result: any = await service.workspace('org-1', 'customer-1')
@@ -80,6 +82,7 @@ describe('CustomersService workspace financial summary', () => {
       timelineEvent: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       payment: {
         aggregate: jest.fn().mockResolvedValue({
           _sum: { amountCents: null },
@@ -100,5 +103,32 @@ describe('CustomersService workspace financial summary', () => {
     const result = await service.workspace('org-1', 'customer-1')
 
     expect(result.totalSpentCents).toBe(0)
+  })
+
+  it('F2 · Lote 13: venda do PDV não conta como entregue sem cobrança; sem include, vendas e pendências ficam de fora', async () => {
+    const at = new Date('2026-12-01T12:00:00Z')
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      organization: { findUnique: jest.fn().mockResolvedValue({ currency: 'brl' }) },
+      financialLedgerSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'customer-1', orgId: 'org-1', name: 'Cliente' }) },
+      appointment: { findMany: jest.fn().mockResolvedValue([]) },
+      serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      charge: { findMany: jest.fn().mockResolvedValue([]) },
+      timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([
+        { id: 's1', channel: 'POS', status: 'FULFILLED', currency: 'BRL', totalCents: 1000, createdAt: at, charges: [] },
+        { id: 's2', channel: 'INTERNAL', status: 'FULFILLED', currency: 'BRL', totalCents: 2000, createdAt: at, charges: [] },
+      ]) },
+    }
+    const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+    const result: any = await service.workspace('org-1', 'customer-1', { relationship: true })
+    expect(result.pending.salesWithoutCharge).toBe(1)
+    expect(result.salesOrders.map((o: any) => o.channel)).toEqual(['POS', 'INTERNAL'])
+    prisma.salesOrder.findMany.mockClear()
+    const legacy: any = await service.workspace('org-1', 'customer-1', { relationship: false })
+    expect(legacy).not.toHaveProperty('salesOrders')
+    expect(legacy).not.toHaveProperty('pending')
+    expect(prisma.salesOrder.findMany).not.toHaveBeenCalled()
   })
 })

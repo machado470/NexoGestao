@@ -229,7 +229,8 @@ describe('API permissions inventory (§35)', () => {
     it('papéis e guardas do ciclo continuam os mesmos (ADMIN/MANAGER; OperationalStateGuard onde já havia)', () => {
       const rows = inventory.filter((r) => CYCLE.includes(r.route)).map((r) => `${r.route} | ${r.roles.join(',')} | ${r.guards.join(',')}`).sort()
       expect(rows).toEqual([
-        'DELETE /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        // F2 · Lote 12.1: exclusão (desativada, 405) alinhada ao administrador, como na tela.
+        'DELETE /finance/charges/:id | ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/charges | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/payments/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
@@ -327,7 +328,8 @@ describe('API permissions inventory (§35)', () => {
       const pick = (route: string) => inventory.filter((r) => r.route === route).map((r) => `${r.roles.join(',')} | ${r.guards.join(',')}`)
       expect(pick('GET /people/assignees')).toEqual(['ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
-      expect(pick('GET /people/operational-summary')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
+      // F2 · Lote 9 (aprovado em 23/12): gestores leem o resumo operacional, com dados administrativos retirados.
+      expect(pick('GET /people/operational-summary')).toEqual(['ADMIN,MANAGER | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people/:personId/agenda-availability')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
       const equipe = routes.filter((r) => classifyRoutePath(r.path) === 'gestao_equipe' && r.path.startsWith('/people'))
       expect(equipe.length).toBeGreaterThan(0)
@@ -343,7 +345,8 @@ describe('API permissions inventory (§35)', () => {
         expect([area, after.get(area)]).toEqual([area, roles])
       }
       // STAFF e VIEWER vinham só da leitura; o módulo continua aberto a todos os papéis (anyRole) e o direito efetivo não muda (teste abaixo).
-      expect(after.get('gestao_equipe')).toBe('true|ADMIN,MANAGER')
+      // F2 · Lote 12: o resumo da própria pessoa (Meu perfil) fica na Gestão de equipe e atende os quatro papéis.
+      expect(after.get('gestao_equipe')).toBe('true|ADMIN,MANAGER,STAFF,VIEWER')
     })
 
     it('direito efetivo por papel (moduleRoleAccess) é o mesmo antes e depois, em todos os módulos e papéis', () => {

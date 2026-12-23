@@ -158,7 +158,7 @@ export function CreateAppointmentModal({
         option => option.value === formData.assignedToPersonId
       )
     ) {
-      toast.error("Selecione um colaborador válido");
+      toast.error("Selecione um colaborador válido.");
       return;
     }
 
@@ -216,7 +216,7 @@ export function CreateAppointmentModal({
           pageContext: "appointments",
           ctaPath: "/appointments",
         });
-        toast.success("Agendamento criado com sucesso!");
+        toast.success("Agendamento criado.");
         setFormData(INITIAL_FORM);
         void invalidateOperationalGraph(
           utils,

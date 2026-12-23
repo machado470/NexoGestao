@@ -471,8 +471,9 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       where: { orgId: secondaryOrgId, scope: 'finance.pay_charge', key: crossTenantKey },
     })).toBe(0)
 
-    // 9) partial and excessive values are rejected without financial mutation
-    for (const [label, amountCents] of [['partial', 14999], ['excessive', 15001]] as const) {
+    // 9) values above the balance are rejected without financial mutation. Since F2 · Lote 7.1 a partial value
+    // is accepted (covered by finance/partial-payments.postgres.spec.ts); this flow keeps the full settlement below.
+    for (const [label, amountCents] of [['excessive', 15001], ['far-excessive', 30000]] as const) {
       const rejected = await request(app.getHttpServer())
         .post(`/finance/charges/${chargeId}/pay`)
         .set(mainAuth)
@@ -480,7 +481,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
         .send({ method: 'PIX', amountCents })
         .expect(400)
 
-      expect(rejected.body.code).toBe('PAYMENT_AMOUNT_MISMATCH')
+      expect(rejected.body.code).toBe('PAYMENT_AMOUNT_EXCEEDS_BALANCE')
       const unchangedCharge = await prisma.charge.findFirst({
         where: { id: chargeId, orgId: primaryOrgId },
       })

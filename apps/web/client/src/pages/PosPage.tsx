@@ -1,5 +1,6 @@
-import { useRef, useState, type FormEvent } from "react";
-import { ShoppingCart, Wallet, CircleCheck } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useSearch } from "wouter";
+import { ShoppingCart, Wallet, CircleCheck, Trash2, PackagePlus } from "lucide-react";
 import { SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { PosTerminal } from "@/components/pos/PosTerminal";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
@@ -19,7 +20,7 @@ import type { CashSession, PosCustomer, PosPaymentMethod, PosProduct } from "@sh
 import { PosReceiptButton } from "./PosReceipt";
 import { CashReportSection } from "./CashReportSection";
 import { PendingRefundsSection, PosRefundButton, ReverseMovementButton } from "./PosRefunds";
-import { addToCart, cartTotals, centsInput, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
+import { addToCart, cartTotals, centsInput, discountForPercent, moneyInput, settlePayments, type CartLine, type PaymentDraft } from "./posCart";
 
 const panel = "min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4 md:p-5";
 const muted = "text-sm text-[var(--text-muted)]";
@@ -119,8 +120,23 @@ function OpenCashForm({ currency, onOpened, money, premiumSkin }: { currency?: s
 }
 
 function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { supervisor: boolean; currency?: string; money: (c: number | null) => string; onSold: () => void; premiumSkin: boolean }) {
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
+  const { role } = useAuth();
+  const canStock = Boolean(role && can(role, "inventory:manage"));
+  // O Estoque abre o PDV já filtrado (?q=SKU).
+  const routeTerm = new URLSearchParams(useSearch()).get("q")?.trim().slice(0, 120) ?? "";
+  const [q, setQ] = useState(routeTerm);
+  const [search, setSearch] = useState(routeTerm);
+  const [added, setAdded] = useState("");
+  // O resumo fixo do celular some quando o botão de finalizar já está na tela.
+  const finishRef = useRef<HTMLDivElement>(null);
+  const [finishVisible, setFinishVisible] = useState(false);
+  useEffect(() => {
+    const node = finishRef.current;
+    if (!premiumSkin || !node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setFinishVisible(entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [premiumSkin]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState("0,00");
   const [drafts, setPayments] = useState<PaymentDraft[]>([{ method: "CASH", amount: "", tendered: "" }]);
@@ -132,15 +148,23 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
   const [receipt, setReceipt] = useState<{ totalCents: number; changeCents: number; orderId: string } | null>(null);
   const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const products = trpc.pos.products.useQuery({ q: search }, { enabled: search.trim().length > 0, retry: false });
+  // Premium: a vitrine aparece ao abrir (os primeiros produtos ativos) e filtra enquanto se digita.
+  const products = trpc.pos.products.useQuery({ q: search }, { enabled: premiumSkin || search.trim().length > 0, retry: false });
+  useEffect(() => {
+    if (!premiumSkin) return;
+    const timer = setTimeout(() => setSearch(q.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [q, premiumSkin]);
   const sell = trpc.pos.sell.useMutation();
   const discountCents = supervisor ? moneyInput(discount) ?? 0 : 0;
   const totals = cartTotals(cart, discountCents);
   const payments: PaymentDraft[] = autoMethod ? [{ method: autoMethod, amount: centsInput(totals.totalCents), tendered: drafts[0]?.tendered ?? "" }] : drafts;
   const settled = settlePayments(payments, totals.totalCents);
+  const inCart = (productId: string) => cart.find(l => l.productId === productId)?.quantity ?? 0;
   const add = (p: PosProduct) => {
     setCart(c => addToCart(c, { productId: p.id, sku: p.sku, name: p.name, priceCents: p.saleCents, available: p.available }));
     setReceipt(null);
+    setAdded(`${p.name} adicionado.`);
   };
   const utils = trpc.useUtils();
   const onSearch = async (e: FormEvent) => {
@@ -152,13 +176,18 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
       // A scanned barcode or an exact SKU adds the product directly; otherwise the results are listed.
       const found = await utils.pos.products.fetch({ q: text });
       const exact = found.filter(p => p.barcode === text || p.sku.toUpperCase() === text.toUpperCase());
-      if (exact.length === 1) {
-        add(exact[0]);
+      // Premium: um único resultado com saldo também entra direto (Enter adiciona).
+      const single = premiumSkin && exact.length === 0 && found.length === 1 && found[0].available > inCart(found[0].id) ? found : [];
+      const pick = exact.length === 1 ? exact[0] : single[0];
+      if (pick) {
+        if (premiumSkin && pick.available <= inCart(pick.id)) { setError(`Sem mais saldo de ${pick.name} para esta venda.`); return; }
+        add(pick);
         setQ("");
         setSearch("");
         return;
       }
       setSearch(text);
+      if (premiumSkin) setAdded(found.length === 1 ? `${found[0].name} está sem saldo para esta venda.` : found.length ? "Escolha o produto na lista." : "");
     } catch (err) {
       setError(errorText(err, "Não foi possível buscar produtos."));
     }
@@ -249,12 +278,13 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
               <span className="min-w-0 break-words">
                 <span className="font-mono text-xs">{l.sku}</span> · {l.name}
                 <span className={`${muted} block tabular-nums`}>{l.quantity} × {money(l.priceCents)} = {money(l.priceCents * l.quantity)}</span>
-                {l.quantity > l.available ? <span className="block text-xs font-medium text-[var(--danger)]">Acima do disponível ({l.available})</span> : null}
+                {l.quantity > l.available ? <span className="block text-xs font-medium text-[var(--danger)]">Acima do disponível ({l.available})</span> : l.quantity === l.available ? <span className="block text-xs text-[var(--text-secondary)]">Todo o saldo disponível já está na venda.</span> : null}
               </span>
               <span className="flex items-center gap-1">
                 <Button variant="outline" aria-label={`Diminuir ${l.sku}`} onClick={() => setCart(c => c.flatMap(x => (x.productId !== l.productId ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>−</Button>
                 <span className="min-w-8 text-center tabular-nums" aria-label={`Quantidade de ${l.sku}`}>{l.quantity}</span>
-                <Button variant="outline" aria-label={`Aumentar ${l.sku}`} onClick={() => setCart(c => c.map(x => (x.productId === l.productId ? { ...x, quantity: x.quantity + 1 } : x)))}>+</Button>
+                <Button variant="outline" aria-label={`Aumentar ${l.sku}`} disabled={l.quantity >= l.available} onClick={() => setCart(c => c.map(x => (x.productId === l.productId ? { ...x, quantity: x.quantity + 1 } : x)))}>+</Button>
+                <Button variant="ghost" aria-label={`Remover ${l.name} da venda`} onClick={() => setCart(c => c.filter(x => x.productId !== l.productId))}><Trash2 aria-hidden="true" className="size-4" /></Button>
               </span>
             </li>
           ))}
@@ -263,10 +293,10 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
   const searchForm = (
       <form onSubmit={e => void onSearch(e)} className="flex min-w-0 flex-wrap items-end gap-2" role="search">
         <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
-          Produto (código de barras, SKU ou nome)
-          <Input ref={searchRef} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
+          {premiumSkin ? "Buscar ou ler o código de barras" : "Produto (código de barras, SKU ou nome)"}
+          <Input ref={searchRef} type={premiumSkin ? "search" : undefined} placeholder={premiumSkin ? "Nome, SKU ou código de barras" : undefined} value={q} maxLength={120} onChange={e => setQ(e.target.value)} autoFocus />
         </label>
-        <Button type="submit" variant="outline">Buscar produto</Button>
+        <Button type="submit" variant="outline" className={premiumSkin ? "min-h-11" : undefined}>{premiumSkin ? "Adicionar" : "Buscar produto"}</Button>
       </form>
   );
   const receiptNotice = (
@@ -281,47 +311,80 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
   );
   if (premiumSkin) {
     const units = cart.reduce((sum, line) => sum + line.quantity, 0);
+    const list = products.data ?? [];
+    const saleStatus = !cart.length ? "Aguardando produtos" : !autoMethod && !splitting ? "Escolha a forma de pagamento" : settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : settled.error ?? (settled.changeCents ? `Troco ${money(settled.changeCents)}` : "Pronto para finalizar");
+    const canFinish = !sell.isPending && cart.length > 0 && !settled.error;
+    const catalogEmpty = !search && products.isSuccess && !products.isFetching && list.length === 0;
+    const goToPayment = () => {
+      const target = document.getElementById("pos-current-sale");
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      target?.focus({ preventScroll: true });
+    };
     return (
+      <>
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(20rem,1fr)]">
         {guard.confirmation}
         <section aria-labelledby="pos-sale" className={`${panel} space-y-4`}>
           <h2 id="pos-sale" className="text-lg font-semibold">Produtos</h2>
           {receiptNotice}
           {searchForm}
-          {search && products.isFetching ? <p role="status" className={muted}>Buscando…</p> : null}
-          {search && products.isError ? <p role="alert" className="text-sm text-[var(--danger)]">Não foi possível buscar produtos. Tente de novo.</p> : null}
-          {search && products.data && !products.isFetching ? (
-            products.data.length === 0 ? <p className={muted}>Nenhum produto ativo encontrado.</p> : (
-              <ul className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Produtos encontrados">
-                {products.data.map(p => (
-                  <li key={p.id} className="min-w-0">
-                    <button type="button" disabled={p.available < 1} aria-label={`Adicionar ${p.name}, ${money(p.saleCents)}`} onClick={() => add(p)} className="flex h-full min-h-24 w-full min-w-0 flex-col justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3 text-left transition-colors hover:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60">
-                      <span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-semibold leading-snug">{p.name}</span><span className="block truncate text-xs text-[var(--text-secondary)]">{p.sku}</span></span>
-                      <span><span className="block font-bold tabular-nums">{money(p.saleCents)}</span><span className={cn("block text-xs", p.available < 1 ? "text-[var(--danger)]" : "text-[var(--text-secondary)]")}>{p.available < 1 ? "Sem saldo" : `${p.available} em estoque`}</span></span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+          <p role="status" aria-live="polite" className="sr-only">{added}</p>
+          {products.isFetching && !products.data ? <p role="status" className={muted}>Carregando produtos…</p> : null}
+          {products.isError ? <p role="alert" className="text-sm text-[var(--danger)]">Não foi possível buscar produtos. Tente novamente.</p> : null}
+          {catalogEmpty ? (
+            <div data-pos-empty="catalog" className="grid justify-items-start gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] p-4 text-sm">
+              <p className="font-semibold">Nenhum produto à venda ainda</p>
+              <p className="text-[var(--text-secondary)]">{canStock ? "Cadastre os produtos e registre a entrada no Estoque. Eles aparecem aqui na hora." : "Os produtos são cadastrados no Estoque por um administrador."}</p>
+              {canStock ? <Button asChild className="nexo-brand-action min-h-11"><Link href="/inventory?action=create" data-empty-cta="pos-catalog"><PackagePlus aria-hidden="true" className="size-4" />Cadastrar produto</Link></Button> : null}
+            </div>
+          ) : null}
+          {products.data && !catalogEmpty ? (
+            list.length === 0 ? <p className={muted}>Nenhum produto ativo encontrado para “{search}”.</p> : (
+              <>
+                {!search ? <p className="text-xs text-[var(--text-secondary)]">Toque para adicionar. Busque pelo nome ou leia o código de barras para achar os demais.</p> : null}
+                <ul className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Produtos encontrados">
+                  {list.map(p => {
+                    const taken = inCart(p.id);
+                    const left = p.available - taken;
+                    return (
+                      <li key={p.id} className="grid min-w-0 gap-1">
+                        <button type="button" disabled={left < 1} aria-label={`Adicionar ${p.name}, ${money(p.saleCents)}`} onClick={() => add(p)} className={cn("relative flex h-full min-h-24 w-full min-w-0 flex-col justify-between gap-2 rounded-xl border bg-[var(--surface-primary)] p-3 text-left transition-colors hover:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--ring)] disabled:opacity-60", taken ? "border-[var(--accent-primary)]" : "border-[var(--border-subtle)]")}>
+                          {taken ? <span aria-hidden="true" className="absolute right-2 top-2 grid min-w-6 place-items-center rounded-full bg-[var(--accent-primary)] px-1.5 text-xs font-bold text-white tabular-nums">{taken}</span> : null}
+                          <span className={cn("min-w-0", taken && "pr-7")}><span className="line-clamp-2 break-words text-sm font-semibold leading-snug">{p.name}</span><span className="block truncate text-xs text-[var(--text-secondary)]">{p.sku}</span></span>
+                          <span><span className="block font-bold tabular-nums">{money(p.saleCents)}</span><span className={cn("block text-xs font-medium", p.available < 1 ? "text-[var(--danger)]" : left < 1 ? "text-[var(--warning)]" : "text-[var(--success)]")}>{p.available < 1 ? "Sem saldo" : left < 1 ? "Todo o saldo na venda" : `${left} ${left === 1 ? "disponível" : "disponíveis"}`}</span></span>
+                        </button>
+                        {p.available < 1 && canStock ? <Link href={`/inventory?q=${encodeURIComponent(p.sku)}`} className="inline-flex min-h-11 items-center text-xs font-semibold text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Dar entrada no estoque</Link> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )
           ) : null}
         </section>
-        <section aria-label="Venda atual" className={`${panel} space-y-4 lg:sticky lg:top-20`}>
+        <section id="pos-current-sale" tabIndex={-1} aria-label="Venda atual" className={`${panel} space-y-4 scroll-mt-20 focus:outline-none lg:sticky lg:top-20`}>
           <div className="flex min-w-0 items-center justify-between gap-2"><h2 className="text-lg font-semibold">Venda atual</h2>{cart.length ? <Button type="button" variant="ghost" className="min-h-11" disabled={sell.isPending} onClick={guard.requestClose}>Esvaziar</Button> : null}</div>
-          {cart.length ? cartList : <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-4 text-sm text-[var(--text-secondary)]">Busque um produto ou leia o código de barras para começar.</p>}
+          {cart.length ? cartList : <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-4 text-sm text-[var(--text-secondary)]">Toque em um produto ou leia o código de barras para começar.</p>}
           <CustomerPicker value={customer} onChange={setCustomer} />
           {supervisor && cart.length ? (
-            <label className="grid gap-1 text-sm font-medium">
-              Desconto da venda
-              <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+            <div className="grid gap-2">
+              <label className="grid gap-1 text-sm font-medium">
+                Desconto da venda
+                <Input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+              </label>
+              <div role="group" aria-label="Atalhos de desconto" className="flex flex-wrap gap-2">
+                {[5, 10].map(pct => <Button key={pct} type="button" variant="outline" className="min-h-11" onClick={() => setDiscount(centsInput(discountForPercent(totals.subtotalCents, pct)))}>{pct}%</Button>)}
+                {totals.discountCents ? <Button type="button" variant="ghost" className="min-h-11" onClick={() => setDiscount("0,00")}>Sem desconto</Button> : null}
+              </div>
               {totals.discountCents ? <span className={muted}>Itens {money(totals.subtotalCents)} − desconto {money(totals.discountCents)}</span> : null}
-            </label>
+            </div>
           ) : null}
           <PosTerminal
             total={money(totals.totalCents)}
             units={units}
             totalCents={totals.totalCents}
             tone={!cart.length ? "idle" : settled.error ? "pending" : "ready"}
-            status={!cart.length ? "Aguardando produtos" : !autoMethod && !splitting ? "Escolha a forma de pagamento" : settled.remainingCents > 0 ? `Falta ${money(settled.remainingCents)}` : settled.remainingCents < 0 ? `Excede ${money(-settled.remainingCents)}` : settled.error ?? (settled.changeCents ? `Troco ${money(settled.changeCents)}` : "Pronto para finalizar")}
+            status={saleStatus}
             method={autoMethod}
             onMethod={next => { setAutoMethod(next); setSplitting(false); setPayments([{ method: next, amount: "", tendered: "" }]); }}
             cashReceived={payments[0]?.tendered ?? ""}
@@ -334,9 +397,26 @@ function SaleSection({ supervisor, currency, money, onSold, premiumSkin }: { sup
           <Button className="nexo-brand-action min-h-12 w-full rounded-xl text-base" disabled={sell.isPending || !cart.length || Boolean(settled.error)} onClick={() => void finish()}>
             <CircleCheck aria-hidden="true" className="size-5" />{sell.isPending ? "Finalizando…" : "Finalizar venda"}
           </Button>
+          <div ref={finishRef} aria-hidden="true" />
           <p className={muted}>O valor é recebido por você na maquininha, no Pix ou em dinheiro: aqui fica o registro. O estoque baixa na hora e não há emissão de nota fiscal.</p>
         </section>
       </div>
+        {/* Resumo fixo sempre que "Finalizar" estiver fora da tela (celular, tablet e 1024 px); some com a aba Caixa.
+            Com o pagamento completo, o próprio resumo finaliza, com as mesmas travas do botão principal. */}
+        {cart.length && !finishVisible ? (
+          <div data-pos-summary className="pos-mobile-summary">
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-[var(--text-secondary)] tabular-nums">{units} {units === 1 ? "item" : "itens"} · {saleStatus}</span>
+              <strong className="block truncate text-lg tabular-nums">{money(totals.totalCents)}</strong>
+            </span>
+            {canFinish ? (
+              <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" onClick={() => void finish()}><CircleCheck aria-hidden="true" className="size-4" />Finalizar venda</Button>
+            ) : (
+              <Button type="button" className="nexo-brand-action min-h-11 rounded-xl" disabled={sell.isPending} onClick={goToPayment}>{sell.isPending ? "Finalizando…" : "Ir para pagamento"}</Button>
+            )}
+          </div>
+        ) : null}
+      </>
     );
   }
   return (

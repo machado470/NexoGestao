@@ -3,14 +3,18 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleInit,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import * as bcrypt from 'bcrypt'
-import { createHash } from 'crypto'
+import { ClsService } from 'nestjs-cls'
+import { describeDevice } from './session-device'
+import { createHash, randomUUID } from 'crypto'
 import { Resend } from 'resend'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -57,6 +61,7 @@ export class AuthService implements OnModuleInit {
     private readonly jwt: JwtService,
     private readonly analytics: AnalyticsService,
     private readonly config: ConfigService,
+    @Optional() private readonly cls?: ClsService,
   ) {
     const resendApiKey = this.config.get<string>('RESEND_API_KEY')
 
@@ -132,14 +137,30 @@ export class AuthService implements OnModuleInit {
     return createHash('sha256').update(rawToken).digest('hex')
   }
 
-  createSessionPayload(user: any) {
+  /**
+   * F2 · Lote 12.1: cada entrada cria uma sessão por aparelho (`sid` no token), que pode ser listada e encerrada sozinha.
+   * Criada por SQL direto porque a entrada acontece antes de existir contexto de organização na requisição.
+   */
+  async createSessionPayload(user: any) {
+    // Dublês de teste sem banco não têm `$executeRaw`: emitem o token como antes (sem sessão por aparelho).
+    const persistable = typeof (this.prisma as { $executeRaw?: unknown }).$executeRaw === 'function'
+    const sid = persistable ? randomUUID() : undefined
+    const sessionVersion = user.sessionVersion ?? 0
     const token = this.jwt.sign({
       sub: user.id,
-      sessionVersion: user.sessionVersion ?? 0,
+      sessionVersion,
       role: user.role,
       orgId: user.orgId,
       personId: user.person?.id,
+      ...(sid ? { sid } : {}),
     })
+    if (!sid) return { token, user: { id: user.id, role: user.role, orgId: user.orgId, personId: user.person?.id } }
+    const decoded = typeof this.jwt.decode === 'function' ? (this.jwt.decode(token) as { exp?: number } | null) : null
+    const expiresAt = new Date(decoded?.exp ? decoded.exp * 1000 : Date.now() + 7 * 86_400_000)
+    const userAgent = (this.cls?.get<string>('clientUserAgent') ?? '').slice(0, 300) || null
+    await this.prisma.$executeRaw`
+      INSERT INTO "UserSession" ("id", "orgId", "userId", "sessionVersion", "deviceLabel", "userAgent", "expiresAt")
+      VALUES (${sid}, ${user.orgId}, ${user.id}, ${sessionVersion}, ${describeDevice(userAgent)}, ${userAgent}, ${expiresAt})`
 
     return {
       token,
@@ -241,7 +262,7 @@ export class AuthService implements OnModuleInit {
 
     const canAutoLogin = !this.enforceEmailVerification
     const sessionPayload = canAutoLogin
-      ? this.createSessionPayload(createdUser)
+      ? await this.createSessionPayload(createdUser)
       : undefined
 
     const verificationMessageByStatus = {
@@ -293,7 +314,7 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Usuário sem identidade operacional ativa')
     }
 
-    return this.createSessionPayload(user)
+    return await this.createSessionPayload(user)
   }
 
   async forgotPassword(email: string) {
@@ -457,7 +478,7 @@ export class AuthService implements OnModuleInit {
       })
     }
 
-    const result = this.createSessionPayload(user)
+    const result = await this.createSessionPayload(user)
 
     try {
       const loginEvent = (UsageMetricEvent as any)?.LOGIN ?? 'LOGIN'
@@ -597,5 +618,88 @@ export class AuthService implements OnModuleInit {
       html: `<p>Confirme seu e-mail para proteger sua conta:</p><a href="${verifyLink}">${verifyLink}</a><p>Este link expira em 24 horas.</p>`,
     })
     return 'sent'
+  }
+
+  /**
+   * F2 · Lote 12 — encerra todas as sessões da própria conta (todos os aparelhos, inclusive o atual). As sessões
+   * carregam `sessionVersion`; incrementá-la invalida todos os tokens já emitidos na próxima requisição.
+   */
+  async revokeAllSessions(params: { userId: string; orgId: string; personId?: string | null }) {
+    const updated = await this.prisma.user.updateMany({
+      where: { id: params.userId, orgId: params.orgId, active: true },
+      data: { sessionVersion: { increment: 1 } },
+    })
+    if (updated.count !== 1) throw new UnauthorizedException('Sessão inválida')
+    await this.markSessionsRevoked(params.userId, params.orgId, 'ALL_SESSIONS')
+    await this.prisma.auditEvent.create({
+      data: { orgId: params.orgId, action: 'SESSIONS_REVOKED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Sessões encerradas em todos os aparelhos' },
+    })
+    return { revoked: true }
+  }
+
+  /** F2 · Lote 12 — troca de senha pela própria pessoa; confere a senha atual e encerra as outras sessões. */
+  async changePassword(params: { userId: string; orgId: string; personId?: string | null; currentPassword: string; newPassword: string }) {
+    const user = await this.prisma.user.findFirst({ where: { id: params.userId, orgId: params.orgId, active: true }, select: { id: true, password: true } })
+    if (!user) throw new UnauthorizedException('Sessão inválida')
+    if (!user.password) {
+      throw new BadRequestException({ code: 'PASSWORD_NOT_SET', message: 'Esta conta entra com o Google e não tem senha. Para criar uma, use "Esqueci minha senha" na tela de entrada.' })
+    }
+    if (!(await bcrypt.compare(params.currentPassword, user.password))) {
+      throw new BadRequestException({ code: 'CURRENT_PASSWORD_INVALID', message: 'Senha atual incorreta.' })
+    }
+    if (params.currentPassword === params.newPassword) {
+      throw new BadRequestException({ code: 'PASSWORD_UNCHANGED', message: 'A nova senha precisa ser diferente da atual.' })
+    }
+    const hashed = await bcrypt.hash(params.newPassword, BCRYPT_ROUNDS)
+    // Trocar a senha incrementa `sessionVersion` (middleware de revogação): todas as sessões terminam.
+    await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed, resetToken: null, resetTokenExpiresAt: null, sessionVersion: { increment: 1 } } })
+    await this.markSessionsRevoked(user.id, params.orgId, 'PASSWORD_CHANGED')
+    await this.prisma.auditEvent.create({
+      data: { orgId: params.orgId, action: 'PASSWORD_CHANGED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Senha alterada pela própria pessoa' },
+    })
+    return { changed: true, sessionsRevoked: true }
+  }
+
+  private async markSessionsRevoked(userId: string, orgId: string, reason: string, exceptId?: string) {
+    await this.prisma.$executeRaw`
+      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = ${reason}
+      WHERE "userId" = ${userId} AND "orgId" = ${orgId} AND "revokedAt" IS NULL AND (${exceptId ?? null}::text IS NULL OR id <> ${exceptId ?? null})`
+  }
+
+  /** F2 · Lote 12.1 — sessões abertas da própria conta (aparelho, entrada e último acesso). */
+  async listSessions(params: { userId: string; orgId: string; currentSid?: string | null }) {
+    const user = await this.prisma.user.findFirst({ where: { id: params.userId, orgId: params.orgId }, select: { sessionVersion: true } })
+    if (!user) throw new UnauthorizedException('Sessão inválida')
+    const rows = await this.prisma.$queryRaw<Array<{ id: string; deviceLabel: string | null; createdAt: Date; lastSeenAt: Date; expiresAt: Date }>>`
+      SELECT id, "deviceLabel", "createdAt", "lastSeenAt", "expiresAt" FROM "UserSession"
+      WHERE "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL
+        AND "expiresAt" > now() AND "sessionVersion" = ${user.sessionVersion}
+      ORDER BY "lastSeenAt" DESC LIMIT 20`
+    return {
+      sessions: rows.map(row => ({ ...row, current: row.id === params.currentSid })),
+      // Entradas anteriores a esta versão não aparecem na lista; "Encerrar todas" também as encerra.
+      currentTracked: Boolean(params.currentSid),
+    }
+  }
+
+  /** F2 · Lote 12.1 — encerra uma sessão da própria conta (outro aparelho ou esta). */
+  async revokeSession(params: { userId: string; orgId: string; sessionId: string; personId?: string | null }) {
+    const changed = await this.prisma.$executeRaw`
+      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = 'REVOKED_BY_USER'
+      WHERE id = ${params.sessionId} AND "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL`
+    if (changed !== 1) throw new NotFoundException('Sessão não encontrada')
+    await this.prisma.auditEvent.create({
+      data: { orgId: params.orgId, action: 'SESSION_REVOKED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER_SESSION', entityId: params.sessionId, context: 'Sessão encerrada pela própria pessoa' },
+    })
+    return { revoked: true }
+  }
+
+  /** F2 · Lote 12.1 — "Sair": encerra no servidor a sessão deste token (tokens antigos, sem sessão, só expiram). */
+  async logout(params: { userId: string; orgId: string; sid?: string | null }) {
+    if (!params.sid) return { revoked: false, reason: 'LEGACY_TOKEN' as const }
+    await this.prisma.$executeRaw`
+      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = 'LOGOUT'
+      WHERE id = ${params.sid} AND "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL`
+    return { revoked: true }
   }
 }

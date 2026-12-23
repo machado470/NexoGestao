@@ -233,7 +233,8 @@ export class FinanceController {
   }
 
   @Delete('charges/:id')
-  @Roles('ADMIN', 'MANAGER')
+  // F2 · Lote 12.1: só o administrador, como na tela. A exclusão física continua desativada (405): cobrança se cancela.
+  @Roles('ADMIN')
   async deleteCharge() {
     throw new MethodNotAllowedException(
       'Exclusão física de cobrança foi desativada. Use POST /finance/charges/:id/cancel com cancellationReason.',

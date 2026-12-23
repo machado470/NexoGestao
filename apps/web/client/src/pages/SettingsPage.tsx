@@ -94,7 +94,7 @@ export default function SettingsPage() {
       dispatch({ type: "confirmed", values: confirmed });
       void utils.settings.displayPreferences.invalidate();
       setReviewOpen(false);
-      toast.success("Configurações da organização salvas.");
+      toast.success("Configurações da empresa salvas.");
     },
     onError: error => {
       toast.error(error.message || "Não foi possível salvar as configurações.");
@@ -174,7 +174,7 @@ export default function SettingsPage() {
         <section aria-label="Configurações da empresa" className="nexo-dash-hero rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))]"><Settings2 className="size-5" /></span>
-            <div className="min-w-0 flex-1 basis-44"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua organização."}</p></div>
+            <div className="min-w-0 flex-1 basis-44"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">Configurações da empresa</h1><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{teamSection ? "Equipe e acessos." : "Dados e preferências da sua empresa."}</p></div>
             {!teamSection && <Button type="button" variant="outline" className="min-h-11" disabled={settingsQuery.isFetching || updateMutation.isPending} onClick={() => void settingsQuery.refetch()}><RefreshCw aria-hidden="true" className="size-4" />Atualizar</Button>}
           </div>
           {!teamSection && hasChanges && <p role="status" className="mt-3 text-sm text-[var(--warning)]">Alterações não salvas</p>}
@@ -188,7 +188,7 @@ export default function SettingsPage() {
       <div className="hidden md:block">
         <AppOperationalHeader
           title="Configurações da empresa"
-          description="Defina os dados que orientam o funcionamento desta organização."
+          description="Defina os dados que orientam o funcionamento da sua empresa."
           primaryAction={!teamSection ? (
             <Button
               type="submit"
@@ -247,7 +247,7 @@ export default function SettingsPage() {
             <>
               <AppSectionBlock
                 title="Dados e preferências"
-                subtitle="Estas preferências se aplicam a toda a organização."
+                subtitle="Estas preferências se aplicam a toda a empresa."
               >
                 {settingsQuery.isError && settings ? (
                   <p role="alert" className="mb-4 text-sm text-destructive">
@@ -270,14 +270,14 @@ export default function SettingsPage() {
                 ) : !settings ? (
                   <AppPageErrorState
                     title="Configurações indisponíveis"
-                    description="A consulta terminou sem dados utilizáveis da organização."
+                    description="Não foi possível carregar os dados da empresa. Tente novamente."
                     actionLabel="Consultar novamente"
                     onAction={() => void settingsQuery.refetch()}
                   />
                 ) : (
                   <AppForm id="organization-settings-form" onSubmit={handleSubmit}>
                     <AppFieldGroup>
-                      <AppField label="Nome da organização" htmlFor="settings-name">
+                      <AppField label="Nome da empresa" htmlFor="settings-name">
                         <AppInput
                           id="settings-name"
                           name="name"
@@ -348,7 +348,7 @@ export default function SettingsPage() {
                       </AppField>
 
                       <AppField
-                        label="Moeda operacional"
+                        label="Moeda da empresa"
                         htmlFor="settings-currency"
                         hint="Define a moeda de referência para novos registros. Cobranças existentes mantêm a moeda em que foram registradas."
                       >
@@ -364,14 +364,14 @@ export default function SettingsPage() {
                             updateMutation.reset();
                           }}
                           options={currencyOptions}
-                          ariaLabel="Moeda operacional"
+                          ariaLabel="Moeda da empresa"
                         />
                       </AppField>
 
                       <AppField
-                        label="Identificador da organização"
+                        label="Código da empresa"
                         htmlFor="settings-slug"
-                        hint="Informação somente leitura."
+                        hint="Este campo não pode ser alterado."
                       >
                         <AppInput
                           id="settings-slug"
@@ -396,7 +396,7 @@ export default function SettingsPage() {
                     <AppFormActions className="justify-between border-t border-[var(--border-subtle)] pt-4">
                       <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-muted)]">
                         <Building2 className="size-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{settings.slug}</span>
+                        <span className="truncate">As alterações valem para toda a empresa.</span>
                       </div>
                       <div className="account-form-buttons flex flex-wrap justify-end gap-2">
                         <Button

@@ -1,14 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Injectable,
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UnauthorizedException,
@@ -19,8 +21,11 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
+  IsISO8601,
   IsEmail,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -40,6 +45,58 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { recordCostRevision } from "./cost-history";
+import { treasuryInstallments } from "../finance/treasury-rules";
+import { treasuryWritesReleased } from "../finance/treasury-release";
+import { isPlausiblePhone, isValidCpfCnpj, onlyDigits } from "../common/br-documents";
+
+/** F2 · Lote 10: CPF/CNPJ do fornecedor com dígitos verificadores; telefone só com dígitos. */
+function assertSupplierDocument(document: string | null | undefined) {
+  if (document && !isValidCpfCnpj(document)) throw new BadRequestException({ code: "SUPPLIER_DOCUMENT_INVALID", message: "CPF/CNPJ inválido: confira os dígitos." });
+}
+function supplierPhone(phone: string | null | undefined): string | null {
+  const digits = onlyDigits(phone);
+  if (!digits) return null;
+  if (!isPlausiblePhone(digits)) throw new BadRequestException({ code: "SUPPLIER_PHONE_INVALID", message: "Telefone inválido: informe DDD e número." });
+  return digits;
+}
+
+/**
+ * F2 · Lote 7.1 — condição de pagamento da compra.
+ * - PREPAID: já paga; nenhum recebimento gera obrigação.
+ * - ON_RECEIPT: cada recebimento gera contas a pagar pelo valor recebido, em `installmentCount` parcelas,
+ *   a primeira `firstDueDays` dias após o recebimento e as demais a cada `intervalDays` dias.
+ * O momento é o recebimento (auditado): a compra ainda pode ser cancelada enquanto nada foi recebido, e o
+ * recebimento é idempotente (entryKey), único por NF-e e limitado ao pedido — por isso não duplica obrigação.
+ */
+export class PurchasePaymentTermsDto {
+  @IsIn(["PREPAID", "ON_RECEIPT"]) condition!: "PREPAID" | "ON_RECEIPT";
+  @IsOptional() @IsInt() @Min(1) @Max(60) installmentCount?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(365) firstDueDays?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(180) intervalDays?: number;
+}
+
+type PaymentTerms = { paymentCondition: "PREPAID" | "ON_RECEIPT" | null; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null };
+
+export function normalizePaymentTerms(input?: PurchasePaymentTermsDto | null): PaymentTerms {
+  if (!input) return { paymentCondition: null, installmentCount: null, firstDueDays: null, intervalDays: null };
+  if (input.condition === "PREPAID") return { paymentCondition: "PREPAID", installmentCount: null, firstDueDays: null, intervalDays: null };
+  const installmentCount = input.installmentCount ?? 1;
+  const firstDueDays = input.firstDueDays ?? 30;
+  if (!Number.isInteger(installmentCount) || installmentCount < 1 || installmentCount > 60) throw new BadRequestException("Parcelas: de 1 a 60.");
+  if (!Number.isInteger(firstDueDays) || firstDueDays < 0 || firstDueDays > 365) throw new BadRequestException("Primeiro vencimento: de 0 a 365 dias após o recebimento.");
+  if (installmentCount === 1) return { paymentCondition: "ON_RECEIPT", installmentCount, firstDueDays, intervalDays: null };
+  const intervalDays = input.intervalDays ?? 30;
+  if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 180) throw new BadRequestException("Intervalo entre parcelas: de 1 a 180 dias.");
+  return { paymentCondition: "ON_RECEIPT", installmentCount, firstDueDays, intervalDays };
+}
+
+/** Vencimentos civis (AAAA-MM-DD) a partir do dia do recebimento no fuso da empresa. */
+export function receiptDueDates(receivedAt: Date, timeZone: string, terms: { installmentCount: number; firstDueDays: number; intervalDays: number | null }): string[] {
+  const civil = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(receivedAt);
+  const base = new Date(`${civil}T00:00:00.000Z`).getTime();
+  return Array.from({ length: terms.installmentCount }, (_, i) =>
+    new Date(base + (terms.firstDueDays + i * (terms.intervalDays ?? 0)) * 86400000).toISOString().slice(0, 10));
+}
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -51,6 +108,17 @@ export class SupplierDto {
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() @MaxLength(40) phone?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+/** F2 · Lote 10: edição do fornecedor (antes não havia). Documento só pode ser informado se estiver vazio. */
+export class UpdateSupplierDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(180) name?: string;
+  @IsOptional() @Matches(/^(\d{11}|\d{14})$/) document?: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string | null;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsISO8601() expectedUpdatedAt!: string;
 }
 
 export class SupplierProductDto {
@@ -77,6 +145,8 @@ export class CreatePurchaseOrderDto {
   @ValidateNested({ each: true })
   @Type(() => PurchaseLineDto)
   lines!: PurchaseLineDto[];
+  /** F2 · Lote 7.1: opcional; sem ela, nenhuma conta a pagar é gerada (comportamento anterior). */
+  @IsOptional() @ValidateNested() @Type(() => PurchasePaymentTermsDto) paymentTerms?: PurchasePaymentTermsDto;
 }
 
 export class ReceiptLineDto {
@@ -113,6 +183,8 @@ const orderInclude = {
       notes: true,
       createdAt: true,
       lines: { select: { lineId: true, quantity: true } },
+      // F2 · Lote 7.1: contas a pagar geradas por este recebimento (rastreabilidade).
+      payables: { orderBy: { installmentNumber: "asc" }, select: { id: true, installmentNumber: true, installmentCount: true, amountCents: true, dueDate: true } },
     },
   },
 } satisfies Prisma.PurchaseOrderInclude;
@@ -184,10 +256,11 @@ export class PurchasesService {
       name: input.name.trim(),
       document: input.document ?? null,
       email: input.email?.trim().toLowerCase() || null,
-      phone: input.phone?.trim() || null,
+      phone: supplierPhone(input.phone),
       notes: input.notes?.trim() || null,
     };
     if (data.name.length < 2) throw new BadRequestException("Informe o nome do fornecedor.");
+    assertSupplierDocument(data.document);
     try {
       return await this.db.supplier.create({ data });
     } catch (error) {
@@ -198,6 +271,64 @@ export class PurchasesService {
       if (existing && existing.name === data.name) return existing;
       throw conflict("Já existe um fornecedor com este CPF/CNPJ nesta empresa.");
     }
+  }
+
+  /** F2 · Lote 10: fornecedor com as compras recentes, contas a pagar ligadas e produtos fornecidos. */
+  async supplierDetail(orgId: string, id: string) {
+    const supplier = await this.db.supplier.findFirst({
+      where: { id, orgId },
+      include: { products: { select: { productId: true, supplierSku: true, leadTimeDays: true, product: { select: { name: true, sku: true } } }, orderBy: { productId: "asc" }, take: 100 } },
+    });
+    if (!supplier) throw new NotFoundException("Fornecedor não encontrado");
+    const [orders, openOrders] = await Promise.all([
+      this.db.purchaseOrder.findMany({
+        where: { orgId, supplierId: id },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 10,
+        select: { id: true, status: true, currency: true, createdAt: true, expectedAt: true, paymentCondition: true, lines: { select: { quantityOrdered: true, quantityReceived: true, unitCostCents: true } } },
+      }),
+      this.db.purchaseOrder.count({ where: { orgId, supplierId: id, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } }),
+    ]);
+    return {
+      supplier,
+      openPurchaseOrders: openOrders,
+      purchaseOrders: orders.map(({ lines, ...order }) => ({
+        ...order,
+        totalCents: lines.reduce((sum, line) => sum + line.quantityOrdered * line.unitCostCents, 0),
+        receivedUnits: lines.reduce((sum, line) => sum + line.quantityReceived, 0),
+        orderedUnits: lines.reduce((sum, line) => sum + line.quantityOrdered, 0),
+      })),
+    };
+  }
+
+  /** F2 · Lote 10: edição com controle de concorrência; documento único e válido, preenchido uma vez. */
+  async updateSupplier(orgId: string, id: string, input: UpdateSupplierDto) {
+    const before = await this.db.supplier.findFirst({ where: { id, orgId } });
+    if (!before) throw new NotFoundException("Fornecedor não encontrado");
+    const data: Prisma.SupplierUpdateManyMutationInput = {};
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (name.length < 2) throw new BadRequestException("Informe o nome do fornecedor.");
+      data.name = name;
+    }
+    if (input.document !== undefined && input.document !== before.document) {
+      if (before.document) throw new BadRequestException({ code: "SUPPLIER_DOCUMENT_LOCKED", message: "O CPF/CNPJ do fornecedor já foi informado e não pode ser trocado." });
+      assertSupplierDocument(input.document);
+      data.document = input.document;
+    }
+    if (input.email !== undefined) data.email = input.email?.trim().toLowerCase() || null;
+    if (input.phone !== undefined) data.phone = supplierPhone(input.phone ?? undefined);
+    if (input.notes !== undefined) data.notes = input.notes?.trim() || null;
+    if (input.active !== undefined) data.active = input.active;
+    if (!Object.keys(data).length) throw new BadRequestException("Nenhum campo para atualizar.");
+    try {
+      const changed = await this.db.supplier.updateMany({ where: { id, orgId, updatedAt: new Date(input.expectedUpdatedAt) }, data });
+      if (!changed.count) throw conflict("O fornecedor foi alterado por outra pessoa. Recarregue antes de salvar.");
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") throw conflict("Já existe um fornecedor com este CPF/CNPJ nesta empresa.");
+      throw error;
+    }
+    return this.db.supplier.findFirstOrThrow({ where: { id, orgId } });
   }
 
   async linkProduct(orgId: string, supplierId: string, input: SupplierProductDto) {
@@ -265,11 +396,16 @@ export class PurchasesService {
     notes: string | null;
     expectedAt: Date | string | null;
     lines: Array<{ productId: string; quantity?: number; quantityOrdered?: number; unitCostCents: number }>;
+    paymentCondition?: string | null;
+    installmentCount?: number | null;
+    firstDueDays?: number | null;
+    intervalDays?: number | null;
   }) {
     return JSON.stringify({
       supplierId: o.supplierId,
       notes: o.notes,
       expectedAt: o.expectedAt ? new Date(o.expectedAt).toISOString() : null,
+      terms: [o.paymentCondition ?? null, o.installmentCount ?? null, o.firstDueDays ?? null, o.intervalDays ?? null],
       lines: o.lines
         .map((l) => [l.productId, l.quantity ?? l.quantityOrdered, l.unitCostCents])
         .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -279,7 +415,8 @@ export class PurchasesService {
   async create(orgId: string, actorUserId: string, input: CreatePurchaseOrderDto) {
     const notes = input.notes?.trim() || null;
     const expectedAt = input.expectedAt ? new Date(input.expectedAt) : null;
-    const requested = this.orderFingerprint({ supplierId: input.supplierId, notes, expectedAt, lines: input.lines });
+    const terms = normalizePaymentTerms(input.paymentTerms);
+    const requested = this.orderFingerprint({ supplierId: input.supplierId, notes, expectedAt, lines: input.lines, ...terms });
     const replay = async () => {
       const existing = await this.db.purchaseOrder.findUnique({
         where: { orgId_entryKey: { orgId, entryKey: input.entryKey } },
@@ -349,6 +486,7 @@ export class PurchasesService {
             expectedAt,
             notes,
             actorUserId,
+            ...terms,
           },
         });
         await tx.purchaseOrderLine.createMany({
@@ -366,8 +504,9 @@ export class PurchasesService {
   }
 
   private async lock(tx: Prisma.TransactionClient, orgId: string, id: string) {
-    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string; currency: string }>>`
-      SELECT status, "supplierId", currency FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string; currency: string; paymentCondition: string | null; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null }>>`
+      SELECT status, "supplierId", currency, "paymentCondition"::text AS "paymentCondition", "installmentCount", "firstDueDays", "intervalDays"
+      FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
     `;
     if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
     return order;
@@ -482,6 +621,12 @@ export class PurchasesService {
             update: { lastCostCents: line.unitCostCents },
           });
         }
+        // F2 · Lote 7.1: obrigação deste recebimento, na mesma transação da entrada no estoque.
+        // Chave única por recebimento (batchKey + parcela): repetir ou concorrer não duplica a conta a pagar.
+        // Só com a escrita da tesouraria liberada; fechada, nada é criado e a compra mostra a pendência.
+        if (order.paymentCondition === "ON_RECEIPT" && order.installmentCount && treasuryWritesReleased()) {
+          await this.createReceiptPayables(tx, { orgId, actorUserId, receiptId: receipt.id, receivedAt: receipt.createdAt, valueCents, currency: order.currency, supplierName: supplier.name, terms: { installmentCount: order.installmentCount, firstDueDays: order.firstDueDays ?? 0, intervalDays: order.intervalDays } });
+        }
         const pending = await tx.purchaseOrderLine.count({
           where: { orgId, purchaseOrderId: id, quantityReceived: { lt: tx.purchaseOrderLine.fields.quantityOrdered } },
         });
@@ -499,6 +644,78 @@ export class PurchasesService {
     }
     if (!(await replay())) throw conflict("O recebimento não foi confirmado. Confira a ordem antes de tentar novamente.");
     return this.get(orgId, id);
+  }
+
+  private async createReceiptPayables(tx: Prisma.TransactionClient, input: {
+    orgId: string; actorUserId: string; receiptId: string; receivedAt: Date; valueCents: number; currency: string; supplierName: string;
+    terms: { installmentCount: number; firstDueDays: number; intervalDays: number | null };
+  }) {
+    if (input.valueCents <= 0) return []; // recebimento sem valor (custo zero) não gera obrigação
+    const batchKey = `purchase-receipt:${input.receiptId}`;
+    const existing = await tx.treasuryPayable.count({ where: { orgId: input.orgId, batchKey } });
+    if (existing) return [];
+    const org = await tx.organization.findUniqueOrThrow({ where: { id: input.orgId }, select: { timezone: true } });
+    const count = Math.min(input.terms.installmentCount, input.valueCents); // nunca parcela de 0 centavo
+    const dueDates = receiptDueDates(input.receivedAt, org.timezone, { ...input.terms, installmentCount: count });
+    const installments = treasuryInstallments(input.valueCents, dueDates);
+    const title = `Compra · ${input.supplierName}`.slice(0, 200);
+    const requestHash = createHash("sha256").update(JSON.stringify([title, input.currency, input.valueCents, dueDates, input.receiptId])).digest("hex");
+    const rows = [];
+    for (const installment of installments) {
+      rows.push(await tx.treasuryPayable.create({ data: { ...installment, orgId: input.orgId, currency: input.currency, title, batchKey, requestHash, actorUserId: input.actorUserId, purchaseReceiptId: input.receiptId } }));
+    }
+    await tx.auditEvent.create({ data: { orgId: input.orgId, actorUserId: input.actorUserId, action: "TREASURY_PAYABLES_CREATED", entityType: "TreasuryPayable", entityId: rows[0].id, metadata: { batchKey, source: "PURCHASE_RECEIPT", purchaseReceiptId: input.receiptId, title, currency: input.currency, totalCents: input.valueCents, installmentIds: rows.map((r) => r.id) } } });
+    return rows;
+  }
+
+  /**
+   * F2 · Lote 8 — regularização das contas a pagar de recebimentos feitos com a tesouraria fechada.
+   * Prévia: recebimentos de compras "a pagar no recebimento" ainda sem obrigação, com as parcelas que seriam
+   * lançadas (vencimentos contados da data original do recebimento). Aplicar só com a escrita da tesouraria
+   * liberada; repetir é seguro (mesma chave por recebimento e parcela, conferida sob trava).
+   */
+  async payablesRegularization(orgId: string, actorUserId: string, input: { apply: boolean }) {
+    if (input.apply && !treasuryWritesReleased()) {
+      throw new ForbiddenException({ code: "TREASURY_RELEASE_CLOSED", message: "A tesouraria está em conferência: a regularização só pode ser aplicada depois da liberação aprovada." });
+    }
+    const pending = await this.db.purchaseReceipt.findMany({
+      where: { orgId, payables: { none: {} }, valueCents: { gt: 0 }, purchaseOrder: { paymentCondition: "ON_RECEIPT", installmentCount: { not: null } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+      select: {
+        id: true, createdAt: true, valueCents: true, purchaseOrderId: true,
+        purchaseOrder: { select: { currency: true, installmentCount: true, firstDueDays: true, intervalDays: true, supplier: { select: { name: true } } } },
+      },
+    });
+    const org = await this.db.organization.findUniqueOrThrow({ where: { id: orgId }, select: { timezone: true } });
+    const items = pending.map((r) => {
+      const terms = { installmentCount: Math.min(r.purchaseOrder.installmentCount!, r.valueCents), firstDueDays: r.purchaseOrder.firstDueDays ?? 0, intervalDays: r.purchaseOrder.intervalDays };
+      const dueDates = receiptDueDates(r.createdAt, org.timezone, terms);
+      return {
+        receiptId: r.id, purchaseOrderId: r.purchaseOrderId, supplierName: r.purchaseOrder.supplier.name, receivedAt: r.createdAt.toISOString(),
+        currency: r.purchaseOrder.currency, valueCents: r.valueCents,
+        installments: treasuryInstallments(r.valueCents, dueDates).map((i) => ({ installmentNumber: i.installmentNumber, amountCents: i.amountCents, dueDate: dueDates[i.installmentNumber - 1] })),
+      };
+    });
+    const summary = { receipts: items.length, totalCents: items.reduce((sum, i) => sum + i.valueCents, 0), releasedTreasury: treasuryWritesReleased() };
+    if (!input.apply) return { mode: "preview" as const, ...summary, items };
+    let created = 0;
+    for (const item of pending) {
+      created += await this.db.$transaction(async (tx) => {
+        // Trava o pedido (mesma ordem do recebimento) para não competir com um recebimento em andamento.
+        const [order] = await tx.$queryRaw<Array<{ currency: string; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null }>>`
+          SELECT currency, "installmentCount", "firstDueDays", "intervalDays" FROM "PurchaseOrder" WHERE id = ${item.purchaseOrderId} AND "orgId" = ${orgId} FOR UPDATE
+        `;
+        if (!order?.installmentCount) return 0;
+        const rows = await this.createReceiptPayables(tx, {
+          orgId, actorUserId, receiptId: item.id, receivedAt: item.createdAt, valueCents: item.valueCents, currency: order.currency,
+          supplierName: item.purchaseOrder.supplier.name,
+          terms: { installmentCount: order.installmentCount, firstDueDays: order.firstDueDays ?? 0, intervalDays: order.intervalDays },
+        });
+        return rows.length ? 1 : 0;
+      });
+    }
+    return { mode: "applied" as const, ...summary, created, items };
   }
 
   /** Cancela somente ordens sem recebimento; entradas já feitas nunca são desfeitas por cancelamento. */
@@ -536,6 +753,12 @@ export class PurchasesController {
   @Post("suppliers") createSupplier(@Org() org: string, @Body() body: SupplierDto) {
     return this.service.createSupplier(org, body);
   }
+  @Get("suppliers/:id") supplierDetail(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.supplierDetail(org, id);
+  }
+  @Patch("suppliers/:id") updateSupplier(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSupplierDto) {
+    return this.service.updateSupplier(org, id, body);
+  }
   @Post("suppliers/:id/products") linkProduct(
     @Org() org: string,
     @Param("id", ParseUUIDPipe) id: string,
@@ -559,6 +782,14 @@ export class PurchasesController {
     @Body() body: ReceivePurchaseDto,
   ) {
     return this.service.receive(org, this.actor(user), id, body);
+  }
+  /** F2 · Lote 8: prévia da regularização das contas a pagar de recebimentos feitos com a tesouraria fechada. */
+  @Get("purchase-payables/regularization") regularizationPreview(@Org() org: string, @User() user: any) {
+    return this.service.payablesRegularization(org, this.actor(user), { apply: false });
+  }
+  /** Aplica a regularização; recusada enquanto a escrita da tesouraria estiver fechada (portão versionado). */
+  @Post("purchase-payables/regularization") regularizationApply(@Org() org: string, @User() user: any) {
+    return this.service.payablesRegularization(org, this.actor(user), { apply: true });
   }
   @Post("purchase-orders/:id/cancel") cancel(
     @Org() org: string,

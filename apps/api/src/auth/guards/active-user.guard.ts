@@ -11,6 +11,8 @@ export class ActiveUserGuard implements CanActivate {
     if (!user?.sub || !user?.orgId) {
       throw new ForbiddenException('Identidade autenticada incompleta.')
     }
+    // F2 · Lote 12.1: a validação da sessão desta mesma requisição já conferiu conta ativa na empresa (mesma regra).
+    if (user.activeVerified === true) return true
 
     const activeUser = await this.prisma.user.findFirst({
       where: { id: user.sub, orgId: user.orgId, active: true },

@@ -82,7 +82,10 @@ compare_pages() { # <referência> <atual>
 import json, sys
 old, new = (json.load(open(path)) for path in sys.argv[1:3])
 broken = [f"{key}: {value} -> {new.get(key)}" for key, value in old.items() if value == 200 and new.get(key) != 200]
-opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value == 200 and old.get(key) in (401, 403)]
+# Aberturas aprovadas pelo proprietário, uma a uma (qualquer outra continua reprovando o ensaio):
+# - F2 · Lote 9 (23/12/2026): gestor lê o resumo da equipe, sem dados administrativos nem financeiros restritos.
+approved = {"MANAGER people.operationalSummary"}
+opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value == 200 and old.get(key) in (401, 403) and key not in approved]
 failing = [f"{key}: {value}" for key, value in new.items() if value >= 500 and old.get(key, 0) < 500]
 for title, items in (("parou de abrir", broken), ("acesso novo", opened), ("erro 5xx", failing)):
     for item in items: print(f"{title}: {item}", file=sys.stderr)
@@ -183,7 +186,11 @@ row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos 
 # O mesmo backup que o William roda na produção, antes da publicação: prova, migrações e limpeza na cópia.
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup-partida" bash scripts/db/backup-and-prove.sh --rehearse-migrations --rehearse-cleanup > "$work/prove-partida.log" 2>&1 || { tail -20 "$work/prove-partida.log" >&2; exit 1; }
 grep -E '^\| (Integridade|Migra|Limpeza|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
-grep -q '^| Migrações na cópia | 6 aplicadas' "$work/prove-partida.log"
+# Quantas migrações a candidata traz além da versão de partida: calculado, para não envelhecer a cada PR.
+new_migrations=$(LC_ALL=C comm -23 <(ls -d prisma/migrations/[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) \
+  <(ls -d "$work/base/prisma/migrations/"[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) | wc -l)
+grep -q "^| Migrações na cópia | ${new_migrations} aplicadas" "$work/prove-partida.log" \
+  || { echo "Esperadas ${new_migrations} migrações novas na cópia" >&2; grep '^| Migrações na cópia' "$work/prove-partida.log" >&2; exit 1; }
 start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
@@ -210,6 +217,8 @@ probe conferir "$(cat "$work/state.json")" >/dev/null
 start_api candidate ensaio
 probe conferir "$(cat "$work/state.json")" >/dev/null
 probe escrever candidata > "$work/state2.json"
+probe sessao-encerrar candidata > "$work/sessions.json"
+row 'Sessão encerrada individualmente na candidata' 'recusada (401); outra sessão da pessoa e outra empresa seguem válidas'
 row 'Fluxo na candidata' 'lê o que a versão de partida gravou e repete o fluxo'
 before=$(count_blocked); sleep 60; new_growth=$(( $(count_blocked)-before ))
 row 'Eventos de bloqueio em 60 s, candidata' "$new_growth"
@@ -272,6 +281,17 @@ t=$(now); start_api base ensaio; rollback_ms=$(( $(now)-t ))
 probe conferir "$(cat "$work/state.json")" >/dev/null
 probe conferir "$(cat "$work/state2.json")" >/dev/null
 probe escrever volta > /dev/null
+# Volta sem o procedimento: a versão anterior não conhece sessões por aparelho.
+before_sql="$(probe sessao-situacao "$(cat "$work/sessions.json")")"
+sql ensaio < scripts/db/rollback-revoked-sessions.sql > /dev/null
+after_sql="$(probe sessao-situacao "$(cat "$work/sessions.json")")"
+python3 -I - "$before_sql" "$after_sql" <<'PY' || { echo "Procedimento de sessões na volta falhou: antes $before_sql, depois $after_sql" >&2; exit 1; }
+import json, sys
+before, after = (json.loads(v) for v in sys.argv[1:3])
+assert after == {"revoked": 401, "kept": 401, "control": 200}, after
+PY
+row 'Sessão encerrada, depois da volta e sem o procedimento' "$(python3 -c 'import json,sys; print("voltou a valer (200)" if json.loads(sys.argv[1])["revoked"]==200 else "continua recusada")' "$before_sql")"
+row 'Procedimento de sessões na volta (rollback-revoked-sessions.sql)' 'sessão encerrada recusada; demais sessões da pessoa pedem novo login; outras empresas intactas'
 start_web base
 pages > "$work/pages-back.json"
 seen="$(compare_pages "$work/pages-base.json" "$work/pages-back.json")"; row 'Consultas das páginas depois da volta' "$seen"

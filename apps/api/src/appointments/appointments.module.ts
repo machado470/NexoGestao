@@ -11,6 +11,7 @@ import { RiskModule } from '../risk/risk.module'
 import { AutomationModule } from '../automation/automation.module'
 import { OutboxModule } from '../outbox/outbox.module'
 import { QuotasModule } from '../quotas/quotas.module'
+import { NotificationsModule } from '../notifications/notifications.module'
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { QuotasModule } from '../quotas/quotas.module'
     AutomationModule,
     QuotasModule,
     OutboxModule,
+    NotificationsModule,
   ],
   providers: [AppointmentsService],
   controllers: [AppointmentsController],

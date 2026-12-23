@@ -72,16 +72,16 @@ export function resolveSidebarLayout(
 }
 
 /**
- * Each route mounts its own MainLayout, so the sidebar state is re-created on
- * every navigation. In push mode the user's choice to keep it expanded must
- * survive that remount; in every other mode it starts collapsed. Reloads
- * always start collapsed because the memory lives only in the current page.
+ * F2 · Lote 2: em push (>= 1280 px) a barra começa EXPANDIDA, com nomes e grupos.
+ * Cada rota monta seu próprio MainLayout; se a pessoa recolher a barra, essa escolha
+ * sobrevive à troca de rota (memória da página, nada gravado no navegador). Em overlay
+ * (768–1279 px) e no celular ela sempre começa recolhida/compacta.
  */
 export function resolveInitialSidebarCollapsed(
   mode: SidebarMode,
-  rememberedPushExpanded: boolean
+  rememberedPushCollapsed: boolean
 ): boolean {
-  return !(mode === "push" && rememberedPushExpanded);
+  return mode !== "push" || rememberedPushCollapsed;
 }
 
 export const MAIN_CONTENT_ID = "conteudo-principal";

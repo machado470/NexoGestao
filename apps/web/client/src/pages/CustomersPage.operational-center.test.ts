@@ -26,7 +26,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain("Decisão operacional indisponível");
     expect(source).toContain("Estado operacional indisponível");
     expect(source).toContain(
-      "O resumo operacional oficial não está disponível para este cliente."
+      "O resumo deste cliente não está disponível agora."
     );
   });
 
@@ -78,7 +78,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain('aria-label="Indicadores da carteira"');
     expect(source).toContain("Total do resultado filtrado");
     expect(source).toContain("Nesta página");
-    expect(source).toContain("Resumo operacional oficial da página");
+    expect(source).toContain("Resumo da carteira de clientes");
     expect(source).toContain("customersOperationalSummaryQuery.isSuccess");
     expect(source).toContain("!customersOperationalSummaryQuery.isFetching");
     expect(source).toContain("customersOperationalSummary.portfolio.riskCustomers + customersOperationalSummary.portfolio.criticalCustomers");
@@ -241,7 +241,7 @@ describe("CustomersPage operational client center", () => {
     expect(source).toContain("Leitura operacional parcial");
     expect(source).toContain("Clientes carregados, mas");
     expect(source).toContain("Estado operacional e risco");
-    expect(source).toContain("resumo oficial");
+    expect(source).toContain("resumo do cliente");
     expect(source).toContain("unavailableAuxiliaryData");
     expect(source).toContain("hasIncompleteOperationalData");
     expect(source).toContain('label: "cobranças"');

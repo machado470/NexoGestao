@@ -37,7 +37,7 @@ export type PortfolioIndicator = {
   key: "registered" | "active" | "inactive" | "risk";
   label: string;
   value: string;
-  note: string;
+  note?: string;
 };
 
 export type CustomerRow = {
@@ -56,6 +56,8 @@ export type CustomerDetail = {
   id: string;
   name: string;
   contact: string;
+  /** F2 · Lote 10: cadastro unificado em outro cliente. */
+  mergedInto?: { onOpen: () => void } | null;
   statusBadges: ReactNode;
   loading: boolean;
   error: boolean;
@@ -81,6 +83,8 @@ export type CustomerDetail = {
     nextAppointment: string;
     openOrders: { id: string; title: string; status: string; responsible: string; delay: string }[];
     appointments: { id: string; when: string; status: string }[];
+    sales?: { id: string; when: string; status: string; total: string }[];
+    attention?: string[];
   };
   finance: {
     unavailable: boolean;
@@ -291,14 +295,14 @@ export function CustomerWallet({
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-2 md:contents">
           <label className="min-w-0">
-            <span className="sr-only">Filtrar pela prioridade oficial</span>
+            <span className="sr-only">Filtrar pela prioridade</span>
             <select id="customer-priority-filter" value={priorityFilter} onChange={event => onPriorityFilter(event.target.value)} className={cn(pillSelect, "w-full")}>
               <option value="all">Prioridade</option>
               {(["P0", "P1", "P2", "P3"] as const).map(priority => <option key={priority} value={priority}>Prioridade {priority}</option>)}
             </select>
           </label>
           <label className="min-w-0">
-            <span className="sr-only">Filtrar pelo risco oficial</span>
+            <span className="sr-only">Filtrar pelo risco</span>
             <select id="customer-risk-filter" value={riskFilter} onChange={event => onRiskFilter(event.target.value)} className={cn(pillSelect, "w-full")}>
               <option value="all">Risco</option>
               <option value="NORMAL">Normal</option>
@@ -458,6 +462,12 @@ export function CustomerDetailWindow({
     >
       <p className="-mt-2 break-words text-sm text-[var(--text-secondary)]">{detail.contact}</p>
       <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">{detail.statusBadges}</div>
+      {detail.mergedInto ? (
+        <div role="note" data-customer-merged className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--text-primary)]">
+          <span>Cadastro unificado em outro cliente. O histórico e os vínculos estão no cliente principal.</span>
+          <button type="button" onClick={detail.mergedInto.onOpen} className="min-h-11 rounded-lg px-2 text-sm font-medium text-[var(--accent-text)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Abrir cliente principal</button>
+        </div>
+      ) : null}
       <SegmentedTabs className="mt-4 grid grid-cols-2 sm:flex [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-center [&>button]:leading-tight" label="Seções do cliente" tabs={detailTabs} value={tab} onChange={setTab} ids={ids} />
       {detail.refreshing ? <p role="status" className="mt-2 text-xs text-[var(--text-muted)]">Atualizando dados do cliente…</p> : null}
       <div role="tabpanel" id={ids.panelId(tab)} aria-labelledby={ids.tabId(tab)} tabIndex={0} className="mt-4 min-w-0 space-y-4 focus-visible:outline-none">
@@ -481,6 +491,13 @@ export function CustomerDetailWindow({
                 ) : null}
               </div>
             </Section>
+            {detail.services.attention?.length ? (
+              <Section title="Pede ação">
+                <ul className="grid gap-1.5" data-customer-attention>
+                  {detail.services.attention.map(item => <li key={item} className="rounded-lg bg-[var(--surface-elevated)] px-3 py-2 text-sm">{item}</li>)}
+                </ul>
+              </Section>
+            ) : null}
             <Section title="Operações rápidas"><CustomerOperationsGrid ops={ops} /></Section>
             <Section title="Visão rápida">
               <div className={rowsBox}>
@@ -501,9 +518,12 @@ export function CustomerDetailWindow({
               <Section title="Ordens em andamento">
                 <ul className={rowsBox}>
                   {detail.services.openOrders.map(order => (
-                    <li key={order.id} className="py-2.5 text-sm">
-                      <p className="font-medium">{order.title}</p>
-                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{order.status} · Responsável: {order.responsible} · {order.delay}</p>
+                    <li key={order.id}>
+                      {/* F2 · Lote 10: cada registro relacionado abre o próprio detalhe. */}
+                      <button type="button" onClick={() => ops.onOpenModule(`/service-orders?serviceOrderId=${order.id}`)} className="w-full py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+                        <p className="font-medium">{order.title}</p>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{order.status} · Responsável: {order.responsible} · {order.delay}</p>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -513,7 +533,16 @@ export function CustomerDetailWindow({
               <Section title="Agendamentos">
                 <ul className={rowsBox}>
                   {detail.services.appointments.map(item => (
-                    <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span>{item.when}</span><span className="text-xs text-[var(--text-secondary)]">{item.status}</span></li>
+                    <li key={item.id}><button type="button" onClick={() => ops.onOpenModule(`/appointments?appointmentId=${item.id}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span>{item.when}</span><span className="text-xs text-[var(--text-secondary)]">{item.status}</span></button></li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
+            {detail.services.sales?.length ? (
+              <Section title="Pedidos de venda">
+                <ul className={rowsBox} data-customer-sales>
+                  {detail.services.sales.map(order => (
+                    <li key={order.id}><button type="button" onClick={() => ops.onOpenModule(`/sales-orders?q=${encodeURIComponent(detail.name)}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span><span className="font-medium">{order.when}</span><span className="block text-xs text-[var(--text-secondary)]">{order.status}</span></span><span className="tabular-nums">{order.total}</span></button></li>
                   ))}
                 </ul>
               </Section>
@@ -564,9 +593,9 @@ export function CustomerDetailWindow({
             ) : detail.history.error ? (
               <StateBlock kind="error" title="Histórico indisponível" description="Os dados e as ações do cliente permanecem acessíveis." action={{ label: "Tentar novamente", onClick: detail.history.onRetry }} />
             ) : detail.history.events.length === 0 ? (
-              <StateBlock kind="empty" title="Sem eventos no histórico" description="Nenhum evento oficial foi retornado para este cliente." />
+              <StateBlock kind="empty" title="Sem eventos no histórico" description="Nenhum evento registrado para este cliente." />
             ) : (
-              <ol aria-label="Últimos eventos oficiais" className="relative space-y-3 border-l border-[var(--border-subtle)] pl-4">
+              <ol aria-label="Últimos eventos" className="relative space-y-3 border-l border-[var(--border-subtle)] pl-4">
                 {detail.history.events.map(event => (
                   <li key={event.id} className="relative">
                     <span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-[var(--accent-primary)] ring-4 ring-[var(--surface-primary)]" />
@@ -604,15 +633,15 @@ export function RiskCustomersWindow({
   onOpenCustomer: (id: string) => void;
 }) {
   return (
-    <DetailModal open={open} onOpenChange={value => { if (!value) onClose(); }} title="Clientes em risco" description="Clientes com estado operacional oficial em risco ou crítico." icon={<ShieldAlert />} color="var(--danger)" size="lg">
-      <p className="text-sm text-[var(--text-secondary)]">Estado operacional oficial <strong>RISCO</strong> ou <strong>CRÍTICO</strong> em toda a carteira.</p>
+    <DetailModal open={open} onOpenChange={value => { if (!value) onClose(); }} title="Clientes em risco" description="Clientes em risco ou em situação crítica." icon={<ShieldAlert />} color="var(--danger)" size="lg">
+      <p className="text-sm text-[var(--text-secondary)]">Situação operacional <strong>RISCO</strong> ou <strong>CRÍTICO</strong> em toda a carteira.</p>
       <div className="mt-3">
         {loading ? (
           <StateBlock kind="loading" title="Carregando clientes em risco" />
         ) : error ? (
           <StateBlock kind="error" title="Resumo de risco indisponível" action={{ label: "Tentar novamente", onClick: onRetry }} />
         ) : customers.length === 0 ? (
-          <StateBlock kind="empty" title="Nenhum cliente em risco" description="Nenhum cliente está em risco ou crítico na avaliação oficial." />
+          <StateBlock kind="empty" title="Nenhum cliente em risco" description="Nenhum cliente está em risco ou crítico na avaliação." />
         ) : (
           <ul aria-label="Clientes em risco" className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2">
             {customers.map(customer => (

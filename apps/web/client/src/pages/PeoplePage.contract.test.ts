@@ -64,9 +64,9 @@ describe("PeoplePage golden-standard contract", () => {
     expect(source).toContain('ariaLabel="Filtrar por função"');
     expect(source).toContain('ariaLabel="Filtrar por situação cadastral"');
     expect(source).toContain(
-      'ariaLabel="Filtrar por disponibilidade oficial"'
+      'ariaLabel="Filtrar por disponibilidade"'
     );
-    expect(source).toContain('ariaLabel="Filtrar por prioridade oficial"');
+    expect(source).toContain('ariaLabel="Filtrar por prioridade"');
     expect(source).toContain("person.status !== registrationFilter");
     expect(source).toContain(
       "person.availabilityStatus !== availabilityFilter"
@@ -98,7 +98,7 @@ describe("PeoplePage golden-standard contract", () => {
   it("keeps auxiliary availability failures local", () => {
     expect(source).toContain("exceptionsQuery.error");
     expect(source).toContain(
-      "Indisponibilidades indisponíveis; o estado oficial da pessoa permanece visível."
+      "Não foi possível carregar as ausências; a situação da pessoa continua visível."
     );
     expect(source).toContain("exceptionsQuery.refetch()");
   });
@@ -109,7 +109,7 @@ describe("PeoplePage golden-standard contract", () => {
     expect(source).toContain("timelineQuery.error");
     expect(source).toContain("Tentar Timeline novamente");
     expect(source).toContain(
-      "Equipe, detalhe e recomendações oficiais permanecem acessíveis."
+      "Equipe, detalhes e recomendações continuam acessíveis."
     );
     expect(source).toContain("Timeline sem eventos");
   });
@@ -118,7 +118,7 @@ describe("PeoplePage golden-standard contract", () => {
     expect(source).toContain("AppPageLoadingState");
     expect(source).toContain("AppPageErrorState");
     expect(source).toContain("AppPageEmptyState");
-    expect(source).toContain("nenhuma normalidade foi inferida");
+    expect(source).toContain("não é possível confirmar se está tudo em dia");
   });
 
   it("keeps creation, editing and availability contracts unchanged", () => {

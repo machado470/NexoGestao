@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Organization {
+  userSessions                     UserSession[]
   treasuryAccounts                 TreasuryAccount[]
   treasuryPayables                 TreasuryPayable[]
   appointmentSeries                AppointmentSeries[]
@@ -133,6 +134,7 @@ model User {
   usageMetrics              UsageMetric[]
   notificationRecipients    NotificationRecipient[]
   financialReportRecipients FinancialReportRecipient[]
+  sessions                  UserSession[]
 
   @@index([emailVerifyTokenHash])
 }
@@ -509,6 +511,11 @@ model Customer {
   address               String?
   notes                 String?
   active                Boolean                @default(true)
+  /// F2 · Lote 10: cadastro unificado em outro cliente (fica inativo e aponta para o principal).
+  mergedIntoId          String?
+  mergedAt              DateTime?
+  mergedInto            Customer?              @relation("CustomerMerge", fields: [mergedIntoId, orgId], references: [id, orgId], onDelete: NoAction, onUpdate: NoAction)
+  mergedFrom            Customer[]             @relation("CustomerMerge")
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   appointments          Appointment[]
@@ -523,9 +530,9 @@ model Customer {
   salesOrders           SalesOrder[]
 
   @@unique([orgId, id])
-  @@unique([orgId, phone])
   @@unique([orgId, email])
   @@unique([id, orgId])
+  @@index([orgId, phone])
   @@index([orgId, createdAt])
   @@index([orgId, active, createdAt])
   @@index([orgId, email])
@@ -2154,6 +2161,11 @@ enum PurchaseOrderStatus {
 }
 
 /// Ordem de compra (ECOM-05). Entradas no estoque só acontecem por recebimento.
+enum PurchasePaymentCondition {
+  PREPAID
+  ON_RECEIPT
+}
+
 model PurchaseOrder {
   id               String              @id @default(uuid())
   orgId            String
@@ -2170,6 +2182,12 @@ model PurchaseOrder {
   canceledAt       DateTime?
   canceledByUserId String?
   cancelReason     String?
+  /// F2 · Lote 7.1 — condição de pagamento: PREPAID (compra já paga, sem obrigação) ou ON_RECEIPT
+  /// (contas a pagar nascem em cada recebimento, pelo valor recebido). Nulo = não informada (compras antigas).
+  paymentCondition PurchasePaymentCondition?
+  installmentCount Int?
+  firstDueDays     Int?
+  intervalDays     Int?
   org              Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   supplier         Supplier            @relation(fields: [supplierId, orgId], references: [id, orgId], onDelete: Restrict)
   lines            PurchaseOrderLine[]
@@ -2218,6 +2236,7 @@ model PurchaseReceipt {
   lines           PurchaseReceiptLine[]
   movements       StockMovement[]
   costRevisions   ProductCostRevision[]
+  payables        TreasuryPayable[]
 
   @@unique([orgId, entryKey])
   @@unique([orgId, invoiceKey])
@@ -2851,11 +2870,15 @@ model TreasuryPayable {
   createdAt         DateTime           @default(now())
   org               Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
   payments          TreasuryMovement[] @relation("TreasuryPayablePayments")
+  /// F2 · Lote 7.1 — recebimento de compra de origem (rastreabilidade; uma obrigação por recebimento).
+  purchaseReceiptId String?
+  purchaseReceipt   PurchaseReceipt?   @relation(fields: [purchaseReceiptId, orgId], references: [id, orgId], onDelete: Restrict)
 
   expenseLink TreasuryExpenseLink?
 
   @@unique([id, orgId, currency], map: "TreasuryPayable_scope_key")
   @@unique([orgId, batchKey, installmentNumber], map: "TreasuryPayable_batch_key")
+  @@index([orgId, purchaseReceiptId])
   @@index([orgId, currency, dueDate])
 }
 
@@ -2976,4 +2999,25 @@ model TreasuryExpenseLink {
   @@unique([expenseId, orgId], map: "TreasuryExpenseLink_expense_key")
   @@unique([payableId, orgId, currency], map: "TreasuryExpenseLink_payable_key")
   @@unique([orgId, entryKey], map: "TreasuryExpenseLink_replay_key")
+}
+
+/// F2 · Lote 12.1: sessão de acesso por aparelho. O token leva o `sid`; sair, encerrar a sessão ou encerrar todas
+/// (troca de senha) grava `revokedAt` e o próximo acesso com esse token é recusado. Sem IP: só o aparelho.
+model UserSession {
+  id             String       @id
+  orgId          String
+  userId         String
+  sessionVersion Int
+  deviceLabel    String?
+  userAgent      String?
+  createdAt      DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  revokedReason  String?
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([orgId, createdAt])
 }

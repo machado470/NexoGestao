@@ -24,6 +24,7 @@ import {
 import { FinanceService } from "../finance/finance.service";
 import { IdempotencyService } from "../common/idempotency/idempotency.service";
 import { ServiceOrderReadService } from "../service-orders/service-order-read.service";
+import { CustomerMergeService } from "../customers/customer-merge.service";
 const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 (process.env.QUOTE_ORDER_TEST_DATABASE_URL === url ? describe : describe.skip)(
   "Quote to service order with PostgreSQL",
@@ -701,6 +702,23 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
           })
         ).status,
       ).toBe(400);
+    });
+    it("F2 · Lote 10: merging the quote's customer moves quote, order and charges together (commercial triggers hold)", async () => {
+      const merges = new CustomerMergeService(db as any, { logInTransaction: jest.fn().mockResolvedValue({ id: "merge-event" }) } as any, { log: jest.fn() } as any);
+      const target = await db.customer.create({ data: { orgId: org, name: "Cliente principal (teste)", phone: "1199" + String(Date.now()).slice(-7) } });
+      const before = { quotes: await db.serviceQuote.count({ where: { orgId: org, customerId: customer.id } }), charges: await db.charge.count({ where: { orgId: org, customerId: customer.id } }) };
+      expect(before.quotes).toBeGreaterThan(0);
+      const preview: any = await merges.preview(org, target.id, customer.id);
+      expect(preview.blockers).toEqual([]);
+      expect(preview.moves.serviceQuotes).toBe(before.quotes);
+      const source = await db.customer.findUniqueOrThrow({ where: { id: customer.id } });
+      const result: any = await merges.merge({ orgId: org, targetId: target.id, sourceId: customer.id, expectedTargetUpdatedAt: target.updatedAt.toISOString(), expectedSourceUpdatedAt: source.updatedAt.toISOString(), actorUserId: actor, actorPersonId: null });
+      expect(result.moved).toMatchObject({ serviceQuotes: before.quotes, charges: before.charges });
+      for (const model of ["serviceQuote", "serviceOrder", "charge"])
+        expect(await (db as any)[model].count({ where: { orgId: org, customerId: customer.id } })).toBe(0);
+      const link = await db.serviceQuoteOrder.findUniqueOrThrow({ where: { serviceOrderId: converted.serviceOrderId } });
+      expect((await db.serviceOrder.findUniqueOrThrow({ where: { id: link.serviceOrderId } })).customerId).toBe(target.id);
+      expect(await db.customer.findUniqueOrThrow({ where: { id: customer.id } })).toMatchObject({ active: false, mergedIntoId: target.id });
     });
   },
 );

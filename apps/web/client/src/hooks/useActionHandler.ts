@@ -34,7 +34,7 @@ export function useActionHandler() {
         if (!serviceOrderId) throw new Error("serviceOrderId é obrigatório.");
         await generateChargeMutation.mutateAsync({ id: serviceOrderId });
         await invalidateOperationalData();
-        return { message: "Cobrança gerada com sucesso." };
+        return { message: "Cobrança gerada." };
       }
 
       if (mutationKey === "finance.charge.mark_paid") {
@@ -84,7 +84,7 @@ export function useActionHandler() {
       if (result.ok) {
         toast.success(result.message ?? "Ação executada com sucesso.");
       } else {
-        toast.error(result.error ?? "Falha ao executar ação.");
+        toast.error(result.error ?? "Não foi possível executar ação.");
       }
 
       return result;

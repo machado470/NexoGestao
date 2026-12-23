@@ -7,9 +7,10 @@ const catalog = readFileSync(new URL("./ServiceCatalogPage.tsx", import.meta.url
 
 describe("Premium service workspace", () => {
   it("labels orders by the official portfolio scope and keeps execution contracts", () => {
-    expect(orders).toContain('note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Recorte" : "Carteira total"}');
+    // F2 · Lote 4: a legenda só aparece quando o recorte difere do total.
+    expect(orders).toContain('note={urlCustomerId || urlServiceOrderId || urlAppointmentId ? "Filtrado" : undefined}');
     expect(orders).toContain("Total da carteira, em todas as páginas.");
-    expect(orders).toContain("Total no recorte desta rota.");
+    expect(orders).toContain("Total com os filtros atuais.");
     expect(orders).toContain("const metricScope = { page: 1, limit: 1, id: urlServiceOrderId || undefined, appointmentId: urlAppointmentId || undefined, customerId: urlCustomerId || undefined }");
     for (const filter of ["open", "in_progress", "overdue", "done"]) {
       expect(orders).toContain('trpc.serviceOrders.page.useQuery({ ...metricScope, operationalFilter: "' + filter + '" }, metricOptions)');

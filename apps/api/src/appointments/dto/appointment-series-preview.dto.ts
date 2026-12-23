@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsISO8601, IsOptional, IsUUID, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator'
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsUUID, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator'
 
 export class AppointmentSeriesPreviewDto {
   @IsISO8601({ strict: true })
@@ -24,6 +24,11 @@ export class AppointmentSeriesPreviewDto {
 }
 
 export class CreateAppointmentSeriesDto extends AppointmentSeriesPreviewDto {
+  /** F2 · Lote 9: ADMIN/MANAGER confirmam a exceção de disponibilidade para a série (auditado). */
+  @IsOptional()
+  @IsBoolean()
+  allowOutsideAvailability?: boolean
+
   @IsUUID()
   customerId!: string
 
@@ -45,6 +50,11 @@ export class CancelAppointmentSeriesDto {
 }
 
 export class RescheduleAppointmentSeriesDto extends CancelAppointmentSeriesDto {
+  /** F2 · Lote 9: ADMIN/MANAGER confirmam a exceção de disponibilidade para a série (auditado). */
+  @IsOptional()
+  @IsBoolean()
+  allowOutsideAvailability?: boolean
+
   @IsISO8601({ strict: true })
   @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/i)
   startsAt!: string

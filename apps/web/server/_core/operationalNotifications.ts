@@ -31,6 +31,7 @@ const notificationListSchema = z.object({
 });
 const unreadSchema = z.object({ unreadCount: z.number().int().nonnegative() });
 const markReadSchema = z.object({ success: z.literal(true) });
+const markAllReadSchema = z.object({ success: z.literal(true), updated: z.number().int().nonnegative() });
 
 export type OperationalNotification = z.infer<typeof operationalNotificationSchema>;
 export type NotificationListResult = z.infer<typeof notificationListSchema>;
@@ -58,4 +59,10 @@ export async function markNotificationAsRead(source: unknown, id: string) {
     method: "PATCH",
   });
   return markReadSchema.parse(unwrapNexoApiResponse(raw));
+}
+
+/** F2 · Lote 11: marca como lidas todas as notificações visíveis para o usuário (a pendência de origem continua). */
+export async function markAllNotificationsAsRead(source: unknown) {
+  const raw = await nexoFetch<unknown>(source, "/notifications/read-all", { method: "POST" });
+  return markAllReadSchema.parse(unwrapNexoApiResponse(raw));
 }

@@ -1,4 +1,6 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { sharedPhoneMessage } from "@/lib/customer-identity";
 import { customerContinuation, canChooseCustomerNextStep, type CustomerNextStep } from "@/lib/customer-continuation";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { executeCustomerUpdate as executeCustomerCreation } from "@/lib/customer-update-flow";
@@ -106,7 +108,10 @@ export default function CreateCustomerModal({
   });
   const close = discardGuard.requestClose;
 
-  const submit = async () => {
+  // F2 · Lote 10: telefone que já está em outro cadastro pede confirmação antes de salvar.
+  const [sharedPhone, setSharedPhone] = useState<string | null>(null);
+
+  const submit = async (allowSharedPhone = false) => {
     if (submitting.current || createdCustomer) return;
     if (!canChooseCustomerNextStep(role, nextStep)) {
       toast.error("Escolha uma próxima ação disponível para seu acesso.");
@@ -142,6 +147,7 @@ export default function CreateCustomerModal({
           notes: parsed.data.notes?.trim() ? parsed.data.notes.trim() : undefined,
           cpfCnpj: normalizedCpfCnpj || undefined,
           address: parsed.data.address?.trim() ? parsed.data.address.trim() : undefined,
+          ...(allowSharedPhone ? { allowSharedPhone: true } : {}),
         }),
         confirm: created => {
           confirmedCustomerId = created.id;
@@ -227,6 +233,11 @@ export default function CreateCustomerModal({
         return;
       }
       const error = outcome.error;
+      const shared = sharedPhoneMessage(error);
+      if (shared) {
+        setSharedPhone(shared);
+        return;
+      }
       toast.error("Não foi possível confirmar o cadastro: " + (error instanceof Error ? error.message : "erro"));
     } finally {
       submitting.current = false;
@@ -237,6 +248,14 @@ export default function CreateCustomerModal({
 
   return (
     <>
+    <ConfirmDialog
+      open={Boolean(sharedPhone)}
+      title="Telefone já cadastrado"
+      description={`${sharedPhone ?? ""} Use o mesmo número só quando o contato for realmente compartilhado (família, sócios, empresa e responsável).`}
+      actionLabel="Usar o mesmo telefone"
+      onConfirm={() => { setSharedPhone(null); void submit(true); }}
+      onCancel={() => setSharedPhone(null)}
+    />
     <ModalFlowShell
       open={open}
       onOpenChange={nextOpen => (nextOpen ? onOpenChange(nextOpen) : close())}
@@ -332,7 +351,7 @@ export default function CreateCustomerModal({
 
             <Button
               type="button"
-              onClick={submit}
+              onClick={() => void submit()}
               disabled={createCustomer.isPending || !canSubmit}
               className="bg-[var(--accent-primary)] text-[var(--primary-foreground)] hover:bg-[var(--accent-primary-hover)]"
             >
@@ -353,7 +372,7 @@ export default function CreateCustomerModal({
         {createdCustomer ? (
           <section className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--success)_26%,var(--border))] bg-[color-mix(in_srgb,var(--success)_8%,var(--surface-base))] p-4">
             <p className="text-sm font-semibold text-[var(--modal-section-text)]">
-              Cliente criado com sucesso
+              Cliente cadastrado.
             </p>
             <p className="text-sm text-[var(--modal-section-muted)]">
               <strong>{createdCustomer.name}</strong> já está pronto para seguir

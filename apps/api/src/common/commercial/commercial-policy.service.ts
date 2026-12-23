@@ -413,17 +413,28 @@ export class CommercialPolicyService {
     const periodEnd = new Date(now)
     periodEnd.setMonth(periodEnd.getMonth() + 1)
 
-    return database.subscription.upsert({
-      where: { orgId }, update: {},
-      create: {
-        orgId,
-        planId: freePlan.id,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-      },
-      include: { plan: true },
-    })
+    try {
+      return await database.subscription.upsert({
+        where: { orgId }, update: {},
+        create: {
+          orgId,
+          planId: freePlan.id,
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
+        },
+        include: { plan: true },
+      })
+    } catch (error) {
+      // F2 · Lote 12: várias pessoas abrindo o sistema ao mesmo tempo numa empresa ainda sem assinatura criavam a
+      // FREE em paralelo; a segunda gravação violava a chave única e a leitura respondia 500. Fora de transação,
+      // a assinatura que venceu é relida (dentro de uma transação o erro segue, porque ela já foi abortada).
+      if ((error as { code?: string })?.code === 'P2002' && database === (this.prisma as unknown)) {
+        const winner = await database.subscription.findUnique({ where: { orgId }, include: { plan: true } })
+        if (winner) return winner
+      }
+      throw error
+    }
   }
 }
 
