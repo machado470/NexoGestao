@@ -168,7 +168,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
       - name: Publicar capturas na branch audit/f1-capturas
-        if: always() && inputs.profile != 'ui-nav' && inputs.profile != 'ui-l3' && inputs.profile != 'ui-l4' && inputs.profile != 'ui-l5' && inputs.profile != 'ui-l6' && inputs.profile != 'ui-l7' && inputs.profile != 'ui-l71' && inputs.profile != 'ui-l8' && inputs.profile != 'ui-l9' && inputs.profile != 'ui-l10' && inputs.profile != 'ui-l11' && inputs.profile != 'ui-l12' && inputs.profile != 'ui-l121'
+        if: false  # Lote 13: nunca publicar capturas em branch (imagens só no log codificado ou no chat)
         env:
           OUT: ${{ runner.temp }}/ui-audit
         run: |
