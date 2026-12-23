@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
 import { ClsModule } from 'nestjs-cls'
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core'
+import { CustomerMergeShapeInterceptor } from './common/http/customer-merge-shape.interceptor'
 import { ThrottlerModule } from '@nestjs/throttler'
 import { NexoThrottlerGuard, THROTTLERS } from './common/throttling/throttling'
 import { NexoThrottlerStorage } from './common/throttling/redis-throttler.storage'
@@ -189,6 +190,8 @@ class AllowAllThrottlerGuard implements CanActivate {
       provide: APP_INTERCEPTOR,
       useClass: OrgContextInterceptor,
     },
+    // F2 · Lote 13: campos de unificação nulos fora da resposta (Web publicada valida o cliente com esquema estrito).
+    { provide: APP_INTERCEPTOR, useClass: CustomerMergeShapeInterceptor },
     {
       provide: APP_GUARD,
       useClass: IS_DEVELOPMENT ? AllowAllThrottlerGuard : NexoThrottlerGuard,
