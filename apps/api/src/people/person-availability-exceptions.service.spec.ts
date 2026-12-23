@@ -5,11 +5,12 @@ import { PersonAvailabilityExceptionsService } from './person-availability-excep
 const mockPrisma = {
   person: { findFirst: jest.fn() },
   personAvailabilityException: { findMany: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
+  appointment: { findMany: jest.fn().mockResolvedValue([]) },
 }
 
 describe('PersonAvailabilityExceptionsService', () => {
   const service = new PersonAvailabilityExceptionsService(mockPrisma as unknown as PrismaService)
-  beforeEach(() => { jest.clearAllMocks(); mockPrisma.person.findFirst.mockResolvedValue({ id: 'person-1' }) })
+  beforeEach(() => { jest.clearAllMocks(); mockPrisma.person.findFirst.mockResolvedValue({ id: 'person-1' }); mockPrisma.appointment.findMany.mockResolvedValue([]) })
 
   it('cria exceção válida persistindo o tenant confiável', async () => {
     mockPrisma.personAvailabilityException.create.mockResolvedValue({ id: 'exception-1' })

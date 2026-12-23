@@ -36,7 +36,16 @@ export class PersonAvailabilityExceptionsService {
     if (reason && reason.length > PersonAvailabilityExceptionsService.MAX_REASON_LENGTH) {
       throw new BadRequestException(`reason deve ter no máximo ${PersonAvailabilityExceptionsService.MAX_REASON_LENGTH} caracteres.`)
     }
-    return this.prisma.personAvailabilityException.create({ data: { orgId, personId, startsAt, endsAt, reason } })
+    const created = await this.prisma.personAvailabilityException.create({ data: { orgId, personId, startsAt, endsAt, reason } })
+    // F2 · Lote 9: visitas já marcadas dentro da ausência não somem nem mudam sozinhas; voltam listadas para a
+    // equipe remarcar ou transferir (o resumo da equipe também as conta).
+    const affectedAppointments = await this.prisma.appointment.findMany({
+      where: { orgId, assignedToPersonId: personId, status: { in: ['SCHEDULED', 'CONFIRMED'] }, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
+      select: { id: true, startsAt: true, endsAt: true, customer: { select: { name: true } } },
+      orderBy: { startsAt: 'asc' },
+      take: 100,
+    })
+    return { ...created, affectedAppointments: affectedAppointments.map(a => ({ id: a.id, startsAt: a.startsAt, endsAt: a.endsAt, customerName: a.customer?.name ?? '' })) }
   }
 
   async delete(personId: string, exceptionId: string, orgId: string) {

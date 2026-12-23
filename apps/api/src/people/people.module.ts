@@ -18,6 +18,7 @@ import {
 } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
+import { ResponsibilityTransferService } from './responsibility-transfer.service'
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { AgendaAvailabilityService } from './agenda-availability.service'
     PeopleOperationalSummaryService,
     PersonAvailabilityExceptionsService,
     AgendaAvailabilityService,
+    ResponsibilityTransferService,
     ActiveUserGuard,
   ],
   controllers: [

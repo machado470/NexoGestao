@@ -107,6 +107,16 @@ function statusPresentation(status?: string | null) {
   return { label: "Agendado", tone: "neutral" as const };
 }
 
+/** F2 · Lote 9: motivo, por visita, na prévia da série (mesmas validações da visita individual). */
+const SERIES_AVAILABILITY_LABEL: Record<string, string> = {
+  INACTIVE: "Responsável inativo",
+  ABSENCE: "Ausência registrada",
+  OFF_HOURS: "Fora da jornada",
+  INVALID_SCHEDULE: "Jornada inválida",
+  AMBIGUOUS_CIVIL_TIME: "Mudança de fuso",
+  CAPACITY_REACHED: "Capacidade do dia atingida",
+};
+
 const AVAILABILITY_REFUSALS = new Set(["APPOINTMENT_OUTSIDE_AVAILABILITY", "APPOINTMENT_CAPACITY_REACHED"]);
 /** F2 · Lote 8: mensagem da recusa por disponibilidade (código repassado pelo BFF em `data.upstreamCode`). */
 export function availabilityRefusal(error: unknown): string | null {
@@ -540,6 +550,7 @@ export default function AppointmentsPage() {
         await rescheduleSeries.mutateAsync({
           id: editing.id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(),
           expectedUpdatedAt: editing.updatedAt,
+          ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}),
         });
       } else if (editing?.id) {
         await updateMutation.mutateAsync({
@@ -560,7 +571,7 @@ export default function AppointmentsPage() {
         const fingerprint = JSON.stringify(payload);
         const entryKey = seriesAttempts.current.get(fingerprint) ?? crypto.randomUUID();
         seriesAttempts.current.set(fingerprint, entryKey);
-        await createSeries.mutateAsync({ ...payload, entryKey });
+        await createSeries.mutateAsync({ ...payload, entryKey, ...(allowOutsideAvailability ? { allowOutsideAvailability: true } : {}) });
         seriesAttempts.current.delete(fingerprint);
       } else {
         await createMutation.mutateAsync({
@@ -1514,6 +1525,7 @@ export default function AppointmentsPage() {
                       <li key={visit.startsAt}>
                         {formatOrganizationDate(visit.startsAt, timezone)}
                         {visit.conflict ? " · Conflito de horário" : ""}
+                        {visit.availability ? <span className="text-[var(--accent-primary)]" data-series-availability>{` · ${SERIES_AVAILABILITY_LABEL[visit.availability] ?? "Indisponível"}`}</span> : null}
                       </li>
                     ))}
                   </ol>

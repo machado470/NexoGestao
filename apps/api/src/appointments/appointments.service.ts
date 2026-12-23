@@ -21,13 +21,8 @@ import { OutboxService } from '../outbox/outbox.service'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { previewAppointmentSeries } from './appointment-series-preview'
 import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
-import { AVAILABILITY_MESSAGES, evaluateAvailability } from './appointment-availability'
-import { zonedDayBounds } from '../common/zoned-day'
+import { AVAILABILITY_MESSAGES, assessResponsibleVisits, type AvailabilityReason, type VisitVerdict } from './appointment-availability'
 
-function zonedDayRange(instant: Date, timeZone: string) {
-  const bounds = zonedDayBounds(instant, timeZone)
-  return { start: bounds.start, end: bounds.end }
-}
 
 const DEFAULT_DURATION_MIN = 30
 
@@ -147,10 +142,56 @@ export class AppointmentsService {
   ) {}
 
   /**
-   * F2 · Lote 8: recusa marcar ou remarcar fora da disponibilidade real do responsável (jornada e ausências).
-   * ADMIN e MANAGER podem confirmar a exceção (`allowOutsideAvailability`), que fica registrada na auditoria.
+   * F2 · Lote 8/9: disponibilidade real do responsável para uma ou mais visitas (individual ou série).
+   * Jornada semanal com intervalos, ausências e capacidade diária de visitas (contando as visitas do próprio lote
+   * no mesmo dia). `db` pode ser a transação que já travou a pessoa, o que torna a capacidade segura contra
+   * marcações simultâneas.
    */
+  private async assessVisits(db: any, orgId: string, personId: string, visits: Array<{ startsAt: Date; endsAt: Date }>, excludeIds: string[] = []) {
+    const assessed = await assessResponsibleVisits(db, orgId, personId, visits, excludeIds)
+    if (!assessed) throw new BadRequestException('Responsável inválido para este org')
+    return assessed
+  }
+
+  /** Recusa ou registra a exceção (ADMIN/MANAGER) para as visitas avaliadas; devolve os motivos aceitos. */
+  private resolveAvailability(
+    results: VisitVerdict[],
+    allowOutsideAvailability: boolean | undefined,
+    actorRole: string | null | undefined,
+  ): string[] {
+    const failures = results.map((r, position) => ({ ...r, position })).filter(r => !r.ok) as Array<{ ok: false; reason: AvailabilityReason; booked?: number; capacity?: number; position: number }>
+    if (!failures.length) return []
+    const canOverride = (actorRole === 'ADMIN' || actorRole === 'MANAGER') && !failures.some(f => f.reason === 'INACTIVE')
+    if (allowOutsideAvailability && canOverride) return [...new Set(failures.map(f => f.reason))]
+    const first = failures[0]
+    const capacityOnly = failures.every(f => f.reason === 'CAPACITY_REACHED')
+    const visitsDetail = results.length > 1 ? { visits: failures.map(f => ({ position: f.position, reason: f.reason })) } : {}
+    if (capacityOnly) {
+      throw new ConflictException({
+        code: 'APPOINTMENT_CAPACITY_REACHED',
+        message: results.length > 1
+          ? `${failures.length} visita(s) da série passam da capacidade diária do responsável (${first.capacity}).`
+          : `O responsável já tem ${first.booked} visita(s) nesse dia; a capacidade diária é ${first.capacity}.`,
+        details: { reason: 'CAPACITY_REACHED', booked: first.booked, capacity: first.capacity, canOverride, ...visitsDetail },
+      })
+    }
+    const blocking = failures.find(f => f.reason !== 'CAPACITY_REACHED')!
+    const reason = blocking.reason as Exclude<AvailabilityReason, 'CAPACITY_REACHED'>
+    throw new ConflictException({
+      code: 'APPOINTMENT_OUTSIDE_AVAILABILITY',
+      message: results.length > 1 ? `${failures.length} visita(s) da série: ${AVAILABILITY_MESSAGES[reason].charAt(0).toLowerCase()}${AVAILABILITY_MESSAGES[reason].slice(1)}` : AVAILABILITY_MESSAGES[reason],
+      details: { reason, canOverride, ...visitsDetail },
+    })
+  }
+
+  /** Serializa marcações concorrentes do mesmo responsável (mesma trava usada pelas séries). */
+  private async lockResponsible(tx: any, orgId: string, personId: string) {
+    const rows = await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
+    if (!rows?.length) throw new BadRequestException('Responsável inválido para este org')
+  }
+
   private async checkAvailability(params: {
+    db?: any
     orgId: string
     personId: string
     startsAt: Date
@@ -159,51 +200,8 @@ export class AppointmentsService {
     actorRole?: string | null
     excludeAppointmentId?: string
   }): Promise<string | null> {
-    const [org, person, exceptions] = await Promise.all([
-      this.prisma.organization.findUnique({ where: { id: params.orgId }, select: { timezone: true } }),
-      this.prisma.person.findFirst({ where: { id: params.personId, orgId: params.orgId }, select: { active: true, weeklyWorkSchedule: true, dailyAppointmentCapacity: true } }),
-      this.prisma.personAvailabilityException.findMany({
-        where: { orgId: params.orgId, personId: params.personId, startsAt: { lt: params.endsAt }, endsAt: { gt: params.startsAt } },
-        select: { startsAt: true, endsAt: true },
-        take: 500,
-      }),
-    ])
-    if (!org || !person) throw new BadRequestException('Responsável inválido para este org')
-    const verdict = evaluateAvailability({
-      timezone: org.timezone,
-      active: person.active,
-      schedule: person.weeklyWorkSchedule,
-      startsAt: params.startsAt,
-      endsAt: params.endsAt,
-      exceptions,
-    })
-    const canOverride = params.actorRole === 'ADMIN' || params.actorRole === 'MANAGER'
-    if (verdict.ok) {
-      // Capacidade diária de visitas (cadastro da pessoa): antes só informativa no resumo da equipe.
-      const capacity = person.dailyAppointmentCapacity
-      if (!capacity || capacity <= 0) return null
-      const day = zonedDayRange(params.startsAt, org.timezone)
-      const booked = await this.prisma.appointment.count({
-        where: {
-          orgId: params.orgId, assignedToPersonId: params.personId, status: { not: 'CANCELED' },
-          startsAt: { gte: day.start, lt: day.end },
-          ...(params.excludeAppointmentId ? { id: { not: params.excludeAppointmentId } } : {}),
-        },
-      })
-      if (booked < capacity) return null
-      if (params.allowOutsideAvailability && canOverride) return 'CAPACITY_REACHED'
-      throw new ConflictException({
-        code: 'APPOINTMENT_CAPACITY_REACHED',
-        message: `O responsável já tem ${booked} visita(s) nesse dia; a capacidade diária é ${capacity}.`,
-        details: { reason: 'CAPACITY_REACHED', booked, capacity, canOverride },
-      })
-    }
-    if (params.allowOutsideAvailability && canOverride && verdict.reason !== 'INACTIVE') return verdict.reason
-    throw new ConflictException({
-      code: 'APPOINTMENT_OUTSIDE_AVAILABILITY',
-      message: AVAILABILITY_MESSAGES[verdict.reason],
-      details: { reason: verdict.reason, canOverride: canOverride && verdict.reason !== 'INACTIVE' },
-    })
+    const { results } = await this.assessVisits(params.db ?? this.prisma, params.orgId, params.personId, [{ startsAt: params.startsAt, endsAt: params.endsAt }], params.excludeAppointmentId ? [params.excludeAppointmentId] : [])
+    return this.resolveAvailability(results, params.allowOutsideAvailability, params.actorRole)[0] ?? null
   }
 
   /** Efeito colateral depois do commit: falha vira log estruturado, nunca erro para o usuário. */
@@ -382,7 +380,7 @@ export class AppointmentsService {
     const endsAt = parseISODate('endsAt', input.endsAt) ?? addMinutes(startsAt, DEFAULT_DURATION_MIN)
     const visits = previewAppointmentSeries(startsAt, endsAt, organization.timezone, input.cadence, input.count)
     const personId = input.assignedToPersonId
-    if (!personId) return { timezone: organization.timezone, visits: visits.map(visit => ({ ...visit, conflict: false })) }
+    if (!personId) return { timezone: organization.timezone, visits: visits.map(visit => ({ ...visit, conflict: false, availability: null })) }
 
     const person = await this.prisma.person.findFirst({
       where: { id: personId, orgId }, select: { id: true },
@@ -395,11 +393,17 @@ export class AppointmentsService {
       },
       select: { startsAt: true, endsAt: true },
     })
-    const planned = visits.map(visit => ({
-      ...visit,
-      conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
-        || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
-    }))
+    // F2 · Lote 9: a série passa pelas mesmas validações da visita individual (jornada, ausência, capacidade).
+    const { results } = await this.assessVisits(this.prisma, orgId, personId, visits)
+    const planned = visits.map((visit, index) => {
+      const verdict = results[index]
+      return {
+        ...visit,
+        conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
+          || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
+        availability: verdict.ok ? null : verdict.reason,
+      }
+    })
     return { timezone: organization.timezone, visits: planned }
   }
 
@@ -437,7 +441,7 @@ export class AppointmentsService {
 
   async createSeries(
     orgId: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     input: CreateAppointmentSeriesDto,
     validateQuota: () => Promise<void>,
   ) {
@@ -474,6 +478,7 @@ export class AppointmentsService {
       throw new ConflictException('Uma ou mais visitas conflitam com a agenda do responsável.')
     }
 
+    let availabilityOverrides: string[] = []
     try {
       return await this.prisma.$transaction(async tx => {
         if (input.assignedToPersonId) {
@@ -484,6 +489,8 @@ export class AppointmentsService {
             FOR NO KEY UPDATE
           `
           if (!responsible.length) throw new BadRequestException('Responsável inválido para esta empresa.')
+          const { results } = await this.assessVisits(tx, orgId, input.assignedToPersonId, visits)
+          availabilityOverrides = this.resolveAvailability(results, input.allowOutsideAvailability, actor.role)
         }
         const series = await tx.appointmentSeries.create({
           data: { orgId, entryKey, payloadHash, cadence: input.cadence, timezone },
@@ -506,7 +513,7 @@ export class AppointmentsService {
             orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
             action: AUDIT_ACTIONS.APPOINTMENT_CREATED, context: 'Série de agendamentos criada',
             entityType: 'APPOINTMENT_SERIES', entityId: series.id,
-            metadata: { seriesId: series.id, visitCount: created.length, cadence: input.cadence },
+            metadata: { seriesId: series.id, visitCount: created.length, cadence: input.cadence, ...(availabilityOverrides.length ? { availabilityOverride: availabilityOverrides } : {}) },
           },
         })
         return response({
@@ -600,7 +607,7 @@ export class AppointmentsService {
   async rescheduleSeries(
     orgId: string,
     id: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     input: RescheduleAppointmentSeriesDto,
   ) {
     const now = new Date()
@@ -621,6 +628,13 @@ export class AppointmentsService {
         const responsibleIds = [...new Set(visits.flatMap(visit => visit.assignedToPersonId ? [visit.assignedToPersonId] : []))].sort()
         for (const personId of responsibleIds) {
           await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${personId} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
+        }
+        // F2 · Lote 9: as novas datas passam pelas validações da visita individual, sem contar as próprias visitas.
+        let availabilityOverrides: string[] = []
+        for (const personId of responsibleIds) {
+          const own = visits.filter(visit => visit.assignedToPersonId === personId)
+          const { results } = await this.assessVisits(tx, orgId, personId, own.map(visit => dates[visit.seriesPosition! - position]), visits.map(visit => visit.id))
+          availabilityOverrides = [...new Set([...availabilityOverrides, ...this.resolveAvailability(results, input.allowOutsideAvailability, actor.role)])]
         }
 
         // Remove the old intervals from the exclusion constraint within this transaction.
@@ -656,7 +670,7 @@ export class AppointmentsService {
             orgId, personId: actor.personId, actorPersonId: actor.personId, actorUserId: actor.userId,
             action: AUDIT_ACTIONS.APPOINTMENT_UPDATED, context: 'Próximas visitas reagendadas',
             entityType: 'APPOINTMENT_SERIES', entityId: seriesId,
-            metadata: { seriesId, visitIds: visits.map(visit => visit.id) },
+            metadata: { seriesId, visitIds: visits.map(visit => visit.id), ...(availabilityOverrides.length ? { availabilityOverride: availabilityOverrides } : {}) },
           },
         })
         return { seriesId, visitIds: visits.map(visit => visit.id) }
@@ -761,21 +775,29 @@ export class AppointmentsService {
     }
 
     try {
-      const created = await this.prisma.appointment.create({
-        data: {
-          orgId: params.orgId,
-          customerId: params.customerId,
-          assignedToPersonId: params.assignedToPersonId ?? null,
-          idempotencyKey,
-          startsAt,
-          endsAt,
-          status,
-          notes,
-        },
-        include: {
-          assignedTo: { select: { id: true, name: true } },
-          customer: { select: { id: true, name: true, phone: true } },
-        },
+      const created = await this.prisma.$transaction(async (tx: any) => {
+        // F2 · Lote 9: com a pessoa travada, a capacidade é reconferida; duas marcações simultâneas na última
+        // vaga não passam juntas (a pré-checagem acima só dá a resposta rápida).
+        if (params.assignedToPersonId) {
+          await this.lockResponsible(tx, params.orgId, params.assignedToPersonId)
+          await this.checkAvailability({ db: tx, orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
+        }
+        return tx.appointment.create({
+          data: {
+            orgId: params.orgId,
+            customerId: params.customerId,
+            assignedToPersonId: params.assignedToPersonId ?? null,
+            idempotencyKey,
+            startsAt,
+            endsAt,
+            status,
+            notes,
+          },
+          include: {
+            assignedTo: { select: { id: true, name: true } },
+            customer: { select: { id: true, name: true, phone: true } },
+          },
+        })
       }) as any
 
       const context = `Agendamento criado: ${created.customer.name}`
@@ -965,13 +987,21 @@ export class AppointmentsService {
     try {
       const expectedUpdatedAt = parseExpectedUpdatedAt(params.data.expectedUpdatedAt)
 
-      const updatedInPlace = await this.prisma.appointment.updateMany({
-        where: {
-          id: params.id,
-          orgId: params.orgId,
-          updatedAt: expectedUpdatedAt,
-        },
-        data,
+      const needsCheck = Boolean(nextAssignee && placementChanged && !isTerminalStatus(nextStatus))
+      const updatedInPlace = await this.prisma.$transaction(async (tx: any) => {
+        // F2 · Lote 9: mesma trava e reconferência da criação para remarcações simultâneas.
+        if (needsCheck) {
+          await this.lockResponsible(tx, params.orgId, nextAssignee!)
+          await this.checkAvailability({ db: tx, orgId: params.orgId, personId: nextAssignee!, startsAt: nextStartsAt, endsAt: nextEndsAt, allowOutsideAvailability: params.data.allowOutsideAvailability, actorRole: params.actorRole, excludeAppointmentId: before.id })
+        }
+        return tx.appointment.updateMany({
+          where: {
+            id: params.id,
+            orgId: params.orgId,
+            updatedAt: expectedUpdatedAt,
+          },
+          data,
+        })
       })
 
       if (updatedInPlace.count !== 1) {

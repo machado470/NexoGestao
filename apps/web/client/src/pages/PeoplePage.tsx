@@ -10,10 +10,12 @@ import { parseAvailabilityInterval } from "@/lib/availability-input";
 import { useMemo, useReducer, useRef, useState } from "react";
 import { CalendarClock, ChevronRight, Trash2, UserRound, Users, Wrench } from "lucide-react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
 import CreatePersonModal from "@/components/CreatePersonModal";
 import EditPersonModal from "@/components/EditPersonModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CapacityMeter, PeopleAvailabilityBoard } from "@/components/people/PeopleBoard";
+import { CapacityMeter, PeopleAvailabilityBoard, TeamAttention } from "@/components/people/PeopleBoard";
+import { ResponsibilityTransfer } from "@/components/people/ResponsibilityTransfer";
 import { PersonWorkspace } from "@/components/people/PersonWorkspace";
 import { DetailModal, UserAvatar } from "@/components/nexo-ui";
 import { teamFunctionLabel } from "@/lib/people-presentation";
@@ -114,6 +116,9 @@ type OperationalPerson = {
   todayAppointmentsCount: number;
   lastActivityAt?: string | null;
   loadStatus: LoadStatus;
+  /** F2 · Lote 9: visitas futuras dentro de uma ausência registrada; inativa com pendências. */
+  appointmentsInAbsenceCount?: number;
+  pendingWhileInactive?: boolean;
   dailyServiceOrderCapacity: number | null;
   dailyAppointmentCapacity: number | null;
   workloadNotes?: string | null;
@@ -275,8 +280,11 @@ export default function PeoplePage() {
     trpc.people.createAvailabilityException.useMutation({
       onError: (error, input) => dispatchAvailability({ type: "error", personId: input.personId, message: "Não foi possível registrar a indisponibilidade. " + error.message }),
       onSettled: () => { availabilityPending.current = false; },
-      onSuccess: (_, input) => {
+      onSuccess: (created, input) => {
         dispatchAvailability({ type: "saved", personId: input.personId });
+        // F2 · Lote 9: visitas já marcadas dentro da ausência voltam da API para a equipe remarcar ou transferir.
+        const affected = Array.isArray((created as { affectedAppointments?: unknown[] } | null)?.affectedAppointments) ? (created as { affectedAppointments: unknown[] }).affectedAppointments.length : 0;
+        if (affected) toast.warning(`${affected} visita(s) já marcada(s) caem nessa ausência. Remarque ou transfira em "Transferir responsabilidades".`);
         void Promise.allSettled([
           utils.people.operationalSummary.invalidate(),
           utils.people.agendaAvailability.invalidate({ personId: input.personId }),
@@ -298,7 +306,7 @@ export default function PeoplePage() {
       },
     });
 
-  const payload = normalizeObjectPayload<{ people?: OperationalPerson[] }>(
+  const payload = normalizeObjectPayload<{ people?: OperationalPerson[]; unassigned?: { serviceOrders: number; overdueServiceOrders: number; appointments: number } }>(
     summaryQuery.data
   );
   const people = normalizeArrayPayload<OperationalPerson>(payload?.people);
@@ -535,6 +543,9 @@ export default function PeoplePage() {
 
       {premiumSkin ? (
         <PeopleAvailabilityBoard people={people} ready={teamSummaryReady} value={availabilityFilter} onChange={setAvailabilityFilter} />
+      ) : null}
+      {premiumSkin ? (
+        <TeamAttention ready={teamSummaryReady} unassigned={payload?.unassigned} people={people} onNavigate={navigate} onFilterPerson={openPerson} />
       ) : null}
       <AppFiltersBar className="min-w-0 flex-col items-stretch gap-2 border border-[var(--border-subtle)] bg-[var(--surface-base)] px-3 py-2 md:flex-row md:items-center">
         <div className="min-w-0 flex-1 md:min-w-[16rem]">
@@ -1070,6 +1081,13 @@ export default function PeoplePage() {
                 </div>
               ) : null}
               absences={absenceSections}
+              transfer={role === "ADMIN" ? (
+                <section className="grid min-w-0 gap-2 rounded-2xl border border-[var(--border-subtle)] p-4" aria-label="Transferir responsabilidades">
+                  <h3 className="text-sm font-semibold">Transferir responsabilidades</h3>
+                  <p className="text-xs text-[var(--text-secondary)]">Para desligamento, ausência longa ou redistribuição. As visitas passam pela disponibilidade de quem recebe.</p>
+                  <ResponsibilityTransfer personId={selectedPerson.personId} people={people} />
+                </section>
+              ) : null}
               onEdit={() => setEditPersonId(selectedPerson.personId)}
               onEditSchedule={() => { setScheduleOnly(true); setEditPersonId(selectedPerson.personId); }}
             />

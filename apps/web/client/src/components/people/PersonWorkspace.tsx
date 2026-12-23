@@ -70,10 +70,12 @@ const list = "divide-y divide-[var(--border-subtle)]";
  * Central de uma pessoa da equipe (tema Premium). Tudo vem das leituras oficiais; disponibilidade é
  * jornada e ausência registradas, nunca presença.
  */
-export function PersonWorkspace({ person, recommendation, absences, onEdit, onEditSchedule }: {
+export function PersonWorkspace({ person, recommendation, absences, transfer, onEdit, onEditSchedule }: {
   person: WorkspacePerson;
   recommendation: ReactNode;
   absences: ReactNode;
+  /** F2 · Lote 9: transferência de responsabilidades, logo abaixo das ações da pessoa. */
+  transfer?: ReactNode;
   onEdit: () => void;
   onEditSchedule: () => void;
 }) {
@@ -122,6 +124,8 @@ export function PersonWorkspace({ person, recommendation, absences, onEdit, onEd
         <Button type="button" variant="outline" className="min-h-11 min-w-0" onClick={() => navigate(`/service-orders?personId=${person.personId}`)}><Wrench className="mr-1.5 size-4" />Ver O.S.</Button>
         <Button type="button" variant="outline" className="min-h-11 min-w-0" onClick={() => navigate(`/appointments?personId=${person.personId}`)}><CalendarClock className="mr-1.5 size-4" />Ver agenda</Button>
       </div>
+
+      {transfer}
 
       <SegmentedTabs tabs={views} value={view} onChange={setView} label="Áreas da pessoa" ids={ids} />
 

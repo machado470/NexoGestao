@@ -1,7 +1,15 @@
 import { BadRequestException } from '@nestjs/common'
 import { AppointmentsService } from './appointments.service'
 
+function withTx(prisma: any) {
+  // F2 · Lote 9: criação e remarcação rodam numa transação que trava o responsável.
+  prisma.$transaction ??= jest.fn(async (cb: any) => cb(prisma))
+  prisma.$queryRaw ??= jest.fn().mockResolvedValue([{ id: 'resp-1' }])
+  return prisma
+}
+
 function buildService(prisma: any) {
+  withTx(prisma)
   return new AppointmentsService(
     prisma,
     { log: jest.fn() } as any,
@@ -36,7 +44,8 @@ describe('AppointmentsService series preview', () => {
   it('reports only collisions for the responsible person within this company', async () => {
     const prisma = {
       organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
-      person: { findFirst: jest.fn().mockResolvedValue({ id: 'responsible' }) },
+      person: { findFirst: jest.fn().mockResolvedValue({ id: 'responsible', active: true, weeklyWorkSchedule: null, dailyAppointmentCapacity: null }) },
+      personAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
       appointment: { findMany: jest.fn().mockResolvedValue([
         { startsAt: new Date('2026-12-05T12:15:00Z'), endsAt: new Date('2026-12-05T13:00:00Z') },
       ]) },
@@ -46,6 +55,7 @@ describe('AppointmentsService series preview', () => {
       startsAt: '2026-11-28T12:00:00Z', assignedToPersonId: 'responsible', cadence: 'WEEKLY', count: 2,
     })
     expect(visits.map(visit => visit.conflict)).toEqual([false, true])
+    expect(visits.map(visit => visit.availability)).toEqual([null, null])
     expect(prisma.appointment.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ orgId: 'org-1', assignedToPersonId: 'responsible', status: { not: 'CANCELED' } }),
     }))
@@ -184,7 +194,7 @@ describe('AppointmentsService assignee persistence', () => {
       customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1', phone: null }) },
     }
     const service = new AppointmentsService(
-      prisma,
+      withTx(prisma),
       timeline as any,
       { log: jest.fn() } as any,
       { queueMessage: jest.fn() } as any,
@@ -293,5 +303,27 @@ describe('AppointmentsService availability and side effects (F2 · Lote 8)', () 
     const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined)
     await expect(service.update({ orgId: 'org-1', updatedBy: 'u-1', personId: 'p-1', id: 'apt-1', data: { status: 'CONFIRMED', expectedUpdatedAt: '2026-05-01T09:00:00Z' } as any })).resolves.toMatchObject({ status: 'CONFIRMED' })
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'appointment_whatsapp_enqueue_failed', errorCode: 'WHATSAPP_DISABLED' }))
+  })
+})
+
+
+describe('AppointmentsService recurring series availability (F2 · Lote 9)', () => {
+  const schedule = { version: 1, days: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, intervals: weekday <= 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1080 }] : [] })) }
+  const prisma = () => ({
+    organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
+    person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 1 }) },
+    personAvailabilityException: { findMany: jest.fn().mockResolvedValue([{ startsAt: new Date('2026-05-11T17:00:00Z'), endsAt: new Date('2026-05-11T20:00:00Z') }]) },
+    appointment: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+  })
+  it('marca na prévia cada visita fora da jornada, na ausência ou acima da capacidade', async () => {
+    const db = prisma()
+    // Segundas 14:00–15:00 (SP): 04/05 livre, 11/05 na ausência, 18/05 livre.
+    const visits = await buildService(db).previewSeries('org-1', { startsAt: '2026-05-04T17:00:00Z', endsAt: '2026-05-04T18:00:00Z', assignedToPersonId: 'resp-1', cadence: 'WEEKLY', count: 3 })
+    expect(visits.map(v => v.availability)).toEqual([null, 'ABSENCE', null])
+    db.appointment.count.mockResolvedValue(1)
+    const full = await buildService(db).previewSeries('org-1', { startsAt: '2026-05-04T12:00:00Z', endsAt: '2026-05-04T13:00:00Z', assignedToPersonId: 'resp-1', cadence: 'WEEKLY', count: 2 })
+    expect(full.map(v => v.availability)).toEqual(['CAPACITY_REACHED', 'CAPACITY_REACHED'])
+    const night = await buildService(prisma()).previewSeries('org-1', { startsAt: '2026-05-04T23:00:00Z', endsAt: '2026-05-05T00:00:00Z', assignedToPersonId: 'resp-1', cadence: 'WEEKLY', count: 2 })
+    expect(night.map(v => v.availability)).toEqual(['OFF_HOURS', 'OFF_HOURS'])
   })
 })

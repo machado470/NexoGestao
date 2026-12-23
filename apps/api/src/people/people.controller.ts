@@ -19,6 +19,7 @@ import { PeopleOperationalSummaryService } from './people-operational-summary.se
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
+import { ResponsibilityTransferService } from './responsibility-transfer.service'
 
 type CreatePersonDTO = {
   name: string
@@ -34,7 +35,30 @@ export class PeopleController {
     private readonly operationalSummary: PeopleOperationalSummaryService,
     private readonly availabilityExceptions: PersonAvailabilityExceptionsService,
     private readonly agendaAvailability: AgendaAvailabilityService,
+    private readonly transfers: ResponsibilityTransferService,
   ) {}
+
+  /** F2 · Lote 9 — O.S. em aberto e visitas futuras da pessoa, com a disponibilidade do destino (prévia). */
+  @Get(':personId/responsibilities')
+  @Roles('ADMIN')
+  responsibilities(@Param('personId') personId: string, @Org() orgId: string, @Query('targetPersonId') targetPersonId?: string) {
+    return this.transfers.preview(orgId, personId, targetPersonId || null)
+  }
+
+  /** Transfere as responsabilidades para outra pessoa ou para "sem responsável" (triagem). */
+  @Post(':personId/responsibilities/transfer')
+  @Roles('ADMIN')
+  transferResponsibilities(
+    @Param('personId') personId: string,
+    @Org() orgId: string,
+    @User() user: any,
+    @Body() body: { targetPersonId?: string | null; unassignConflicts?: boolean },
+  ) {
+    return this.transfers.transfer({
+      orgId, fromPersonId: personId, targetPersonId: body?.targetPersonId ?? null, unassignConflicts: body?.unassignConflicts === true,
+      actorUserId: user?.userId ?? null, actorPersonId: user?.personId ?? null,
+    })
+  }
 
   /**
    * 👑 ADMIN — lista pessoas ativas da organização

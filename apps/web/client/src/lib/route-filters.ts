@@ -35,3 +35,8 @@ export function personIdFromRoute(params: URLSearchParams): string | null {
   const id = params.get("personId");
   return id && UUID.test(id) ? id : null;
 }
+
+/** F2 · Lote 9: a Equipe abre as O.S. sem responsável (?responsible=unassigned), filtro que a lista já tem. */
+export function unassignedFromRoute(params: URLSearchParams): boolean {
+  return params.get("responsible") === "unassigned";
+}

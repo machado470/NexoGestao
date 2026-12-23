@@ -12,7 +12,7 @@ import { OrderTrail } from "@/components/service-orders/OrderTrail";
 import { checklistProgress, type OrderTrailInput } from "@/lib/service-order-trail";
 import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
-import { orderFilterFromRoute, personIdFromRoute } from "@/lib/route-filters";
+import { orderFilterFromRoute, personIdFromRoute, unassignedFromRoute } from "@/lib/route-filters";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -266,12 +266,13 @@ export default function ServiceOrdersPage() {
   // esconderia registros do que foi pedido, então ela é limpa.
   const routeFilter = orderFilterFromRoute(params);
   const routePersonId = personIdFromRoute(params);
+  const routeUnassigned = unassignedFromRoute(params);
   useEffect(() => {
-    if (!routeFilter && !routePersonId) return;
+    if (!routeFilter && !routePersonId && !routeUnassigned) return;
     setActiveFilter(routeFilter ?? "all");
-    setResponsibleFilter(routePersonId ?? "all");
+    setResponsibleFilter(routePersonId ?? (routeUnassigned ? "unassigned" : "all"));
     setSearchTerm("");
-  }, [routeFilter, routePersonId, routeSearch, setActiveFilter, setSearchTerm]);
+  }, [routeFilter, routePersonId, routeUnassigned, routeSearch, setActiveFilter, setSearchTerm]);
   const [selectedOrderId, setSelectedOrderId] = useOperationalMemoryState<
     string | null
   >("nexo.service-orders.selected-id.v5", null);
