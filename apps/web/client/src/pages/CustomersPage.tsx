@@ -1439,6 +1439,7 @@ export default function CustomersPage() {
             document.getElementById(walletAnchorId)?.scrollIntoView({ block: "start", behavior: "smooth" });
           }}
         />
+        {canReviewDuplicates ? <CustomerDuplicatesTrigger onClick={() => setDuplicatesOpen(true)} /> : null}
         <div id={walletAnchorId} className="scroll-mt-20">
           <CustomerWallet
             rows={rows}

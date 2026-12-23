@@ -81,6 +81,7 @@ const day = (offset) => { const d = new Date(Date.now() + offset * 86400000); re
 const ids = {};
 const list = (b) => b?.items ?? b?.data ?? (Array.isArray(b) ? b : []);
 const code = (r) => (r.text.match(/[A-Z][A-Z_]{7,}/) ?? [null])[0];
+const msg = (r) => r.body?.message ?? r.body?.error ?? null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd) => { try { return execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }).trim(); } catch { return ""; } };
 const sql = (q) => sh(`docker exec p2db psql -U nexo_scale -d nexo_scale -At -F '|' -c ${JSON.stringify(q)}`);
