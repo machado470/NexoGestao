@@ -859,3 +859,24 @@ export class PeopleOperationalSummaryService {
     };
   }
 }
+
+
+/**
+ * F2 · Lote 9 (aprovado em 23/12) — resumo da equipe para gestores. Mantém carga, capacidade, disponibilidade e
+ * valores (gestor já lê o Financeiro, §34), mas retira o que é administrativo ou pessoal: motivo das ausências,
+ * anotações internas de carga e pontuações de risco/governança.
+ */
+export function presentSummaryForManager<T extends { people: any[] }>(summary: T): T {
+  const hideReason = (exception: any) => (exception ? { ...exception, reason: null } : exception);
+  return {
+    ...summary,
+    people: summary.people.map((person) => ({
+      ...person,
+      workloadNotes: null,
+      currentAvailabilityException: hideReason(person.currentAvailabilityException),
+      nextAvailabilityException: hideReason(person.nextAvailabilityException),
+      exceptions: Array.isArray(person.exceptions) ? person.exceptions.map(hideReason) : person.exceptions,
+      risk: person.risk ? { riskScore: null, operationalRiskScore: null, operationalState: person.risk.operationalState ?? null, riskTrend: null, riskReasons: [] } : person.risk,
+    })),
+  };
+}

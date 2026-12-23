@@ -113,15 +113,17 @@ export class ResponsibilityTransferService {
       const moved = { serviceOrders: 0, appointments: 0, unassignedAppointments: 0, skipped: 0 }
       const events: Prisma.TimelineEventCreateManyInput[] = []
       for (const order of orders) {
+        // F2 · Lote 9 (aprovado): sem destino, a O.S. atribuída volta a aberta; em execução continua em execução.
+        const reopen = !target && order.status === 'ASSIGNED'
         const changed = await tx.serviceOrder.updateMany({
-          where: { id: order.id, orgId, assignedToPersonId: fromPersonId, status: { in: [...OPEN_ORDERS] } },
-          data: { assignedToPersonId: target?.id ?? null },
+          where: { id: order.id, orgId, assignedToPersonId: fromPersonId, status: reopen ? 'ASSIGNED' : { in: [...OPEN_ORDERS] } },
+          data: { assignedToPersonId: target?.id ?? null, ...(reopen ? { status: 'OPEN' } : {}) },
         })
         if (!changed.count) { moved.skipped++; continue }
         moved.serviceOrders++
         events.push({ orgId, action: 'RESPONSIBILITY_TRANSFERRED', personId: params.actorPersonId, customerId: order.customerId, serviceOrderId: order.id,
           description: target ? `O.S. transferida para ${target.name}` : 'O.S. deixada sem responsável',
-          metadata: { fromPersonId, toPersonId: target?.id ?? null, actorUserId: params.actorUserId, entity: 'SERVICE_ORDER' } })
+          metadata: { fromPersonId, toPersonId: target?.id ?? null, actorUserId: params.actorUserId, entity: 'SERVICE_ORDER', ...(reopen ? { previousStatus: 'ASSIGNED', nextStatus: 'OPEN' } : {}) } })
       }
       for (const visit of plan) {
         const source = visits.find((v: any) => v.id === visit.id)

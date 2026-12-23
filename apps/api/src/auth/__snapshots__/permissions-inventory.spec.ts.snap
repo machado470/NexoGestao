@@ -179,7 +179,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /people/:personId/availability-exceptions | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /people/:personId/responsibilities | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /people/assignees | ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
-  "GET /people/operational-summary | ADMIN | JwtAuthGuard,RolesGuard",
+  "GET /people/operational-summary | ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
   "GET /people/stats/linked | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /persons/:id/risk-history | - | JwtAuthGuard",
   "GET /persons/:id/timeline | - | JwtAuthGuard",

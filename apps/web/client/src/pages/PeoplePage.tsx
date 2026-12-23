@@ -11,6 +11,7 @@ import { useMemo, useReducer, useRef, useState } from "react";
 import { CalendarClock, ChevronRight, Trash2, UserRound, Users, Wrench } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { can } from "@/lib/rbac";
 import CreatePersonModal from "@/components/CreatePersonModal";
 import EditPersonModal from "@/components/EditPersonModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -227,6 +228,8 @@ export default function PeoplePage() {
 
   const [, navigate] = useLocation();
   const { isAuthenticated, isInitializing, role } = useAuth();
+  // F2 · Lote 9 (aprovado): gestor vê a Equipe em leitura; cadastro, jornada, ausências e transferência são do ADMIN.
+  const canManage = Boolean(role && can(role, "people:manage"));
   const utils = trpc.useUtils();
   const mobile = useMobileDetailNavigation();
   const [createOpen, setCreateOpen] = useState(false);
@@ -512,7 +515,7 @@ export default function PeoplePage() {
         description="Consulte funções na equipe, disponibilidade e capacidade para atribuir atendimentos."
         density="compact"
         primaryAction={
-          <Button onClick={() => setCreateOpen(true)}>Nova pessoa</Button>
+          canManage ? <Button onClick={() => setCreateOpen(true)}>Nova pessoa</Button> : undefined
         }
         secondaryActions={
           role === "ADMIN" ? (
@@ -789,10 +792,10 @@ export default function PeoplePage() {
                               tone: "primary",
                               onSelect: () => { setSelectedPersonId(person.personId); mobile.open(); },
                             },
-                            {
+                            ...(canManage ? [{
                               label: "Editar pessoa",
                               onSelect: () => setEditPersonId(person.personId),
-                            },
+                            }] : []),
                             {
                               label: "Abrir agenda",
                               onSelect: () =>
@@ -840,13 +843,13 @@ export default function PeoplePage() {
                       {teamFunctionLabel(selectedPerson.role)}
                     </p>
                   </div>
-                  <Button
+                  {canManage ? <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setEditPersonId(selectedPerson.personId)}
                   >
                     Editar pessoa
-                  </Button>
+                  </Button> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <AppOperationalStatusBadge
@@ -1077,7 +1080,7 @@ export default function PeoplePage() {
               recommendation={selectedPerson.recommendedActionLabel && selectedPerson.recommendedActionTarget ? (
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--accent-soft)] p-4">
                   <p className="min-w-0 flex-1 basis-40 text-sm font-medium">{selectedPerson.interventionReason}</p>
-                  <Button type="button" className="min-h-11" onClick={() => runOfficialRecommendation(selectedPerson, { openPerson: () => setEditPersonId(selectedPerson.personId), navigate })}>{selectedPerson.recommendedActionLabel}</Button>
+                  <Button type="button" className="min-h-11" onClick={() => runOfficialRecommendation(selectedPerson, { openPerson: () => { if (canManage) setEditPersonId(selectedPerson.personId); }, navigate })}>{selectedPerson.recommendedActionLabel}</Button>
                 </div>
               ) : null}
               absences={absenceSections}
@@ -1088,6 +1091,7 @@ export default function PeoplePage() {
                   <ResponsibilityTransfer personId={selectedPerson.personId} people={people} />
                 </section>
               ) : null}
+              canManage={canManage}
               onEdit={() => setEditPersonId(selectedPerson.personId)}
               onEditSchedule={() => { setScheduleOnly(true); setEditPersonId(selectedPerson.personId); }}
             />

@@ -70,12 +70,14 @@ const list = "divide-y divide-[var(--border-subtle)]";
  * Central de uma pessoa da equipe (tema Premium). Tudo vem das leituras oficiais; disponibilidade é
  * jornada e ausência registradas, nunca presença.
  */
-export function PersonWorkspace({ person, recommendation, absences, transfer, onEdit, onEditSchedule }: {
+export function PersonWorkspace({ person, recommendation, absences, transfer, onEdit, onEditSchedule, canManage = true }: {
   person: WorkspacePerson;
   recommendation: ReactNode;
   absences: ReactNode;
   /** F2 · Lote 9: transferência de responsabilidades, logo abaixo das ações da pessoa. */
   transfer?: ReactNode;
+  /** F2 · Lote 9 (aprovado): gestor lê a pessoa; cadastro, acesso, jornada e horários detalhados são do ADMIN. */
+  canManage?: boolean;
   onEdit: () => void;
   onEditSchedule: () => void;
 }) {
@@ -90,10 +92,10 @@ export function PersonWorkspace({ person, recommendation, absences, transfer, on
 
   const dayQuery = trpc.people.agendaAvailability.useQuery(
     { personId: person.personId, date: today },
-    { ...transientReadOptions, enabled: Boolean(today) && active && view === "today" }
+    { ...transientReadOptions, enabled: canManage && Boolean(today) && active && view === "today" }
   );
-  const recordQuery = trpc.people.getById.useQuery({ id: person.personId }, { ...transientReadOptions });
-  const membersQuery = trpc.invites.members.useQuery(undefined, { ...transientReadOptions, enabled: view === "record" });
+  const recordQuery = trpc.people.getById.useQuery({ id: person.personId }, { ...transientReadOptions, enabled: canManage });
+  const membersQuery = trpc.invites.members.useQuery(undefined, { ...transientReadOptions, enabled: canManage && view === "record" });
   const record = normalizeObjectPayload<{ email?: string | null; userId?: string | null; weeklyWorkSchedule?: unknown }>(recordQuery.data);
   const members = normalizeObjectPayload<{ users?: AccessMember[] }>(membersQuery.data);
   const access = personAccess(record ? (record.userId ?? null) : undefined, Array.isArray(members?.users) ? members.users : undefined);
@@ -127,10 +129,10 @@ export function PersonWorkspace({ person, recommendation, absences, transfer, on
 
       {transfer}
 
-      <SegmentedTabs tabs={views} value={view} onChange={setView} label="Áreas da pessoa" ids={ids} />
+      <SegmentedTabs tabs={canManage ? views : views.filter(item => item.key === "today" || item.key === "history")} value={view} onChange={setView} label="Áreas da pessoa" ids={ids} />
 
       <div {...panel("today")}>
-        <Section title="Horários de hoje">
+        {canManage ? <Section title="Horários de hoje">
           {!active ? <p className={muted}>Cadastro inativo: não há disponibilidade a consultar.</p>
             : dayQuery.isError ? retry("Não foi possível consultar os horários.", dayQuery.refetch)
             : !day ? <p role="status" className={muted}>Consultando jornada e reservas...</p>
@@ -151,7 +153,7 @@ export function PersonWorkspace({ person, recommendation, absences, transfer, on
                 </ul>
                 <p className="text-xs text-[var(--text-muted)]">Planejamento do dia inteiro, não presença.</p>
               </>}
-        </Section>
+        </Section> : null}
         <Section title="Próximos atendimentos">
           {person.appointments?.nextAppointments.length ? <ul className={list}>{person.appointments.nextAppointments.map(item => <LinkRow key={item.id} title={item.customerName ?? "Cliente não informado"} meta={format(item.startsAt)} onClick={() => navigate(`/appointments?appointmentId=${item.id}`)} />)}</ul> : <p className={muted}>Nenhum atendimento futuro atribuído.</p>}
         </Section>

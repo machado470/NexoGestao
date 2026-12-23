@@ -131,6 +131,28 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect(movedTotal).toBe(3) // cada O.S. mudou uma única vez
   })
 
+  it('reopens an assigned O.S. left without responsible, never one in progress (approved 23/12)', async () => {
+    const assigned = await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: 'Atribuída', assignedToPersonId: caio.id, status: 'ASSIGNED' } })
+    const running = await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: 'Em execução', assignedToPersonId: caio.id, status: 'IN_PROGRESS' } })
+    await transfers.transfer({ orgId: org, fromPersonId: caio.id, targetPersonId: null, unassignConflicts: true, actorUserId: admin.id, actorPersonId: null })
+    expect(await db.serviceOrder.findFirstOrThrow({ where: { id: assigned.id } })).toMatchObject({ assignedToPersonId: null, status: 'OPEN' })
+    expect(await db.serviceOrder.findFirstOrThrow({ where: { id: running.id } })).toMatchObject({ assignedToPersonId: null, status: 'IN_PROGRESS' })
+    const event = await db.timelineEvent.findFirstOrThrow({ where: { orgId: org, serviceOrderId: assigned.id, action: 'RESPONSIBILITY_TRANSFERRED' } })
+    expect(event.metadata).toMatchObject({ previousStatus: 'ASSIGNED', nextStatus: 'OPEN' })
+  })
+
+  it('shows the team summary to managers without administrative or personal data (approved 23/12)', async () => {
+    const { presentSummaryForManager } = await import('./people-operational-summary.service')
+    const full: any = await summary.getSummary(org, new Date())
+    const manager: any = presentSummaryForManager(full)
+    expect(manager.people.length).toBe(full.people.length)
+    for (const person of manager.people) {
+      expect(person.workloadNotes).toBeNull()
+      expect(person.risk).toMatchObject({ riskScore: null, operationalRiskScore: null, riskReasons: [] })
+      expect(person.nextAvailabilityException?.reason ?? null).toBeNull()
+    }
+  })
+
   it('keeps companies apart', async () => {
     await expect(transfers.preview(foreign, caio.id, null)).rejects.toMatchObject({ status: 404 })
     await expect(transfers.transfer({ orgId: org, fromPersonId: caio.id, targetPersonId: uuid(), actorUserId: admin.id, actorPersonId: null })).rejects.toMatchObject({ status: 404 })

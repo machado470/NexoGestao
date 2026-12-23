@@ -621,7 +621,7 @@ const FinancialHealthRoute = financeAreaPage(FinancialHealthPage, "/financial-he
 const FinancesRoute = financeAreaPage(FinancesPage, "/finances", "finance:read");
 
 const PeopleRoute = lazyProtectedPage(PeoplePage, {
-  permissions: ["people:manage"],
+  permissions: ["people:read"],
   requireCompletedOnboarding: true,
 });
 

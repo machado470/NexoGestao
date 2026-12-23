@@ -386,7 +386,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           label: "Pessoas",
           route: "/people",
           icon: Contact,
-          permissions: ["people:manage"],
+          permissions: ["people:read"],
         },
         {
           id: "governance",

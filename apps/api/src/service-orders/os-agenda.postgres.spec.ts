@@ -140,6 +140,20 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await expect(book(helper.id, at('16:00'), at('17:00'))).resolves.toBeTruthy() // horário liberado
   })
 
+  it('reopens an assigned O.S. whose responsible is removed, keeping the history (approved 23/12)', async () => {
+    const created: any = await orders.create({ orgId: org, createdBy: null, personId: null, customerId: customer.id, title: 'Reabrir', assignedToPersonId: helper.id } as any)
+    const id = created.id ?? created.serviceOrder?.id
+    await patchOrder(id, { status: 'ASSIGNED' })
+    await patchOrder(id, { assignedToPersonId: null })
+    expect(await db.serviceOrder.findFirstOrThrow({ where: { id } })).toMatchObject({ status: 'OPEN', assignedToPersonId: null })
+    const history = await db.timelineEvent.findMany({ where: { orgId: org, serviceOrderId: id }, orderBy: { createdAt: 'asc' } })
+    expect(history.map(e => (e.metadata as any)?.nextStatus).filter(Boolean)).toEqual(expect.arrayContaining(['ASSIGNED', 'OPEN']))
+    await patchOrder(id, { assignedToPersonId: helper.id, status: 'ASSIGNED' })
+    await patchOrder(id, { status: 'IN_PROGRESS' })
+    await patchOrder(id, { assignedToPersonId: null })
+    expect(await db.serviceOrder.findFirstOrThrow({ where: { id } })).toMatchObject({ status: 'IN_PROGRESS', assignedToPersonId: null })
+  })
+
   it('keeps companies apart', async () => {
     const visit = await db.appointment.findFirstOrThrow({ where: { orgId: org } })
     await expect(agenda.update({ orgId: foreign, updatedBy: null, personId: null, id: visit.id, data: { status: 'CANCELED', expectedUpdatedAt: visit.updatedAt.toISOString() } })).rejects.toMatchObject({ status: 404 })

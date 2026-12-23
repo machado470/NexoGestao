@@ -22,7 +22,7 @@ export function canVisitMobileRoute(role: Role | null, target: string) {
     "/financial-ledger": "finance:read",
     "/timeline": "reports:read",
     "/governance": "governance:read",
-    "/people": "people:manage",
+    "/people": "people:read",
     "/settings": "settings:manage",
   };
   const route = Object.keys(required).find(

@@ -327,7 +327,8 @@ describe('API permissions inventory (§35)', () => {
       const pick = (route: string) => inventory.filter((r) => r.route === route).map((r) => `${r.roles.join(',')} | ${r.guards.join(',')}`)
       expect(pick('GET /people/assignees')).toEqual(['ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
-      expect(pick('GET /people/operational-summary')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
+      // F2 · Lote 9 (aprovado em 23/12): gestores leem o resumo operacional, com dados administrativos retirados.
+      expect(pick('GET /people/operational-summary')).toEqual(['ADMIN,MANAGER | JwtAuthGuard,RolesGuard'])
       expect(pick('GET /people/:personId/agenda-availability')).toEqual(['ADMIN | JwtAuthGuard,RolesGuard'])
       const equipe = routes.filter((r) => classifyRoutePath(r.path) === 'gestao_equipe' && r.path.startsWith('/people'))
       expect(equipe.length).toBeGreaterThan(0)

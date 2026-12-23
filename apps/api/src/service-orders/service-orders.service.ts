@@ -591,6 +591,12 @@ export class ServiceOrdersService {
       data.scheduledFor = parseOptionalDate('scheduledFor', params.data.scheduledFor)
     }
 
+    // F2 · Lote 9 (aprovado em 23/12): O.S. atribuída que perde o responsável volta a aberta. O histórico fica na
+    // linha do tempo; O.S. em execução ou concluída não retrocede.
+    const resultingAssignee = data.assignedToPersonId !== undefined ? data.assignedToPersonId : before.assignedToPersonId
+    const resultingStatus = data.status ?? before.status
+    if (!resultingAssignee && resultingStatus === 'ASSIGNED') data.status = 'OPEN'
+
     // F2 · Lote 8: prioridade, prazo, motivo do cancelamento e resumo da conclusão passam a ser gravados.
     if (params.data.priority !== undefined) {
       if (!Number.isInteger(params.data.priority) || params.data.priority < 1 || params.data.priority > 5) {

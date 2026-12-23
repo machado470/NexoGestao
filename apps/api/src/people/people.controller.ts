@@ -15,7 +15,7 @@ import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
-import { PeopleOperationalSummaryService } from './people-operational-summary.service'
+import { PeopleOperationalSummaryService, presentSummaryForManager } from './people-operational-summary.service'
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
@@ -100,9 +100,11 @@ export class PeopleController {
    * GET /people/operational-summary
    */
   @Get('operational-summary')
-  @Roles('ADMIN')
-  async getOperationalSummary(@Org() orgId: string) {
-    return this.operationalSummary.getSummary(orgId)
+  @Roles('ADMIN', 'MANAGER')
+  async getOperationalSummary(@Org() orgId: string, @User() user: any) {
+    // F2 · Lote 9 (aprovado): gestores leem o resumo operacional, sem dados administrativos ou pessoais.
+    const summary = await this.operationalSummary.getSummary(orgId)
+    return user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
   }
 
   /** ADMIN — projeção de horários por pessoa e dia civil; não confirma reservas. */
