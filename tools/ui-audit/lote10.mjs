@@ -170,7 +170,7 @@ await capture("l10-1440-fornecedores", { ...D, route: "/purchases?tab=suppliers"
 await capture("l10-390-fornecedores", { ...M, route: "/purchases?tab=suppliers" }, async (page) => { await page.getByRole("tab", { name: /Fornecedores/ }).first().click().catch(() => page.getByText("Fornecedores").first().click().catch(() => {})); await page.waitForTimeout(1200); });
 await capture("l10-viewer-1440-cliente-detalhe", { ...D, role: "VIEWER", route: `/customers?customerId=${ids.customer}` });
 await capture("l10-manager-1440-equipe", { ...D, role: "MANAGER", route: "/people" });
-await capture("l10-1440-fornecedor-editar", { ...D, route: "/purchases?tab=suppliers" }, async (page) => { await page.getByText("Fornecedores").first().click().catch(() => {}); await page.waitForTimeout(1000); await page.locator("[data-supplier-edit]").first().click().catch(() => {}); await page.waitForTimeout(800); });
+await capture("l10-1440-fornecedor-editar", { ...D, route: "/purchases?tab=suppliers" }, async (page) => { await page.getByRole("tab", { name: /Fornecedores/ }).first().click().catch(() => page.getByText("Fornecedores").first().click().catch(() => {})); await page.waitForTimeout(1200); await page.locator("[data-supplier-edit]").first().click().catch(() => {}); await page.waitForTimeout(800); });
 await capture("l10-staff-390-cliente-detalhe", { ...M, role: "STAFF", route: `/customers?customerId=${ids.customer}` });
 
 await browser.close();
