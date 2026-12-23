@@ -2909,6 +2909,7 @@ Já correto, mantido sem alteração:
 - Sem mudança:
   - O.S. sem responsável mantém a situação (`ASSIGNED` não volta para `OPEN`; a transição não existe e mudar exigiria aprovação).
   - O resumo da equipe continua só para ADMIN. Liberar para gestores é sugestão pendente de aprovação.
+- Os dois pontos acima foram aprovados e aplicados em 23/12 (ver §16.32).
 
 **Validação.**
 - Banco isolado: 11 suítes e 58 testes, todos aprovados, incluindo a nova `team-operations`:
@@ -2924,3 +2925,65 @@ Já correto, mantido sem alteração:
   - desktop 1440, tablet 820 e celular 390, temas claro e escuro;
   - perfis ADMIN, MANAGER, STAFF e empresa B;
   - sem rolagem horizontal.
+
+### 16.32. F2 · Ajustes do Lote 9 e Lote 10 — Clientes, fornecedores e relacionamento (23/12/2026; PR #1435, rascunho)
+
+**Ajustes aprovados do Lote 9 (commits `44fa4b5` e `f76e4fd`).**
+- Resumo da equipe liberado para gestores (`GET /people/operational-summary`, ADMIN e MANAGER).
+  - Para o gestor, a API retira as observações de carga, o motivo das ausências e as notas de risco. A informação financeira segue a matriz atual (gestor já lê o Financeiro).
+  - A tela Pessoas usa a nova permissão `people:read`. Cadastrar, editar, convites, jornada e transferência continuam só para ADMIN.
+  - A consulta de disponibilidade da agenda por pessoa continua só para ADMIN.
+- O.S. que perde o responsável volta para aberta.
+  - Vale para a edição da O.S. e para a transferência com triagem. Só `ASSIGNED` volta para `OPEN`; O.S. em execução ou concluída não retrocede.
+  - O histórico registra a situação anterior e a nova.
+- O bloqueio de desligamento com pendências foi mantido.
+
+**Auditoria do Lote 10 (código `44fa4b5`, `audit/f2-l10-antes`).**
+- Clientes:
+  - telefone e e-mail repetidos já eram recusados, mesmo com outra formatação ou maiúsculas;
+  - o mesmo CPF/CNPJ era aceito em dois clientes;
+  - não havia conferência dos dígitos do CPF/CNPJ nem do tamanho do telefone;
+  - não havia como encontrar possíveis duplicados.
+- Fornecedores:
+  - CNPJ inválido era aceito; telefone ficava gravado com a máscara;
+  - não havia detalhe nem edição (para corrigir ou desativar um fornecedor);
+  - papéis e isolamento corretos.
+- Relacionamento:
+  - o histórico do cliente não trazia pedidos de venda;
+  - não havia um resumo do que pede ação (cobrança vencida, O.S. sem responsável, venda sem entrega ou sem cobrança);
+  - O.S. e visitas no detalhe não abriam o registro;
+  - telefone exibido sem máscara.
+- Desempenho: histórico do cliente em cerca de 25 ms e resumo em cerca de 20 ms nos dados de teste.
+
+**Correções (reaproveitando as estruturas existentes).**
+- Validação de documentos e telefones em um só módulo (`common/br-documents.ts`), usado por clientes e fornecedores.
+- Clientes:
+  - CPF/CNPJ com dígitos conferidos e único por empresa, na criação e na edição;
+  - telefone com DDD (10 a 15 dígitos) e único também na edição;
+  - `GET /customers/duplicates` (ADMIN e MANAGER) agrupa possíveis duplicados por documento e por nome. Mostra só o final do telefone e se há e-mail, nunca o documento ou o telefone completo.
+- Histórico do cliente (`/customers/:id/workspace`):
+  - últimos pedidos de venda, com a situação da cobrança;
+  - bloco `pending`: cobranças vencidas (valor oculto para quem não lê o Financeiro), O.S. abertas e sem responsável, próxima visita, vendas aguardando entrega e vendas entregues sem cobrança.
+- Tela do cliente: seção "Pede ação", pedidos de venda, O.S. e visitas que abrem o registro, telefone com máscara.
+- Fornecedores:
+  - detalhe com produtos, últimas compras e compras em aberto;
+  - edição com controle de concorrência (409 para a segunda edição);
+  - documento só pode ser informado se estiver vazio;
+  - desativar bloqueia novas compras (regra existente) e a tela mostra "inativo".
+
+**Sem mudança (propostas para aprovação).**
+- Ocultar CPF/CNPJ para perfis Leitura e Operador (hoje o perfil Leitura vê o documento).
+- Ferramenta para unir clientes duplicados. Hoje: editar e desativar o duplicado.
+- Consulta da linha do tempo do cliente por campo JSON: rápida nos dados de teste; acompanhar em volumes reais antes de criar índice.
+
+**Validação.**
+- Banco isolado (`audit/f2-l10-depois`): 12 suítes e 64 testes aprovados, incluindo a nova `relationship` e a reabertura da O.S.
+- CI: API com 2589 testes unitários e 346 de integração; web com 266 arquivos e 2424 testes.
+- API na pilha descartável:
+  - duplicidades e validações recusadas na criação e na edição;
+  - relatório de duplicados (STAFF recebe 403);
+  - histórico com vendas e pendências (Leitura sem valores, empresa B com 404);
+  - gestor lê o resumo da equipe sem observações; O.S. sem responsável volta para aberta.
+- Telas em 1440, 820 e 390, temas claro e escuro, perfis ADMIN, MANAGER, STAFF e VIEWER, sem rolagem horizontal.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
