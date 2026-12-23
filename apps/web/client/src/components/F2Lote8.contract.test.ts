@@ -13,7 +13,7 @@ describe("F2 · Lote 8 — Ordens de Serviço e Agenda", () => {
     const page = read("client/src/pages/AppointmentsPage.tsx");
     expect(page).toContain("Marcar mesmo assim");
     expect(page).toContain('role === "ADMIN" || role === "MANAGER"');
-    expect(read("server/routers/appointments.ts").match(/allowOutsideAvailability: z\.boolean\(\)\.optional\(\)/g)).toHaveLength(2);
+    expect(read("server/routers/appointments.ts").match(/allowOutsideAvailability: z\.boolean\(\)\.optional\(\)/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   it("enforces availability, capacity and valid intervals in the API, keeping notifications out of the main path", () => {

@@ -1525,7 +1525,7 @@ export default function AppointmentsPage() {
                       <li key={visit.startsAt}>
                         {formatOrganizationDate(visit.startsAt, timezone)}
                         {visit.conflict ? " · Conflito de horário" : ""}
-                        {visit.availability ? <span className="text-[var(--accent-primary)]" data-series-availability>{` · ${SERIES_AVAILABILITY_LABEL[visit.availability] ?? "Indisponível"}`}</span> : null}
+                        {visit.availability ? <span className="text-[var(--accent-text)]" data-series-availability>{` · ${SERIES_AVAILABILITY_LABEL[visit.availability] ?? "Indisponível"}`}</span> : null}
                       </li>
                     ))}
                   </ol>
