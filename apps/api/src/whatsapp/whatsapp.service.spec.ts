@@ -85,6 +85,18 @@ describe('WhatsAppService inbound/outbound', () => {
     expect(prisma.whatsAppConversation.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ customerId: null }) }))
   })
 
+  it('F2 · Lote 13: com o cliente conhecido, o telefone não reaproveita a conversa de outro cliente', async () => {
+    const prisma: any = { whatsAppConversation: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'conv-b', customerId: 'c2', phone: '+5511999999999' }),
+    } }
+    const svc = new WhatsAppService(transactionalDouble(prisma), {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+    const conversation = await svc.resolveOrCreateConversation('org1', 'c2', '11999999999', { contextType: 'GENERAL' })
+    expect(prisma.whatsAppConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { orgId: 'org1',
+      OR: [{ customerId: 'c2' }, { phone: '+5511999999999', customerId: null }] } }))
+    expect(conversation).toMatchObject({ id: 'conv-b', customerId: 'c2' })
+  })
+
   it('outbound enfileira envio async', async () => {
     const addJob = jest.fn().mockResolvedValue({ id: 'j1' })
     const prisma: any = {

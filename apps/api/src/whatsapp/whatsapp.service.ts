@@ -672,9 +672,11 @@ export class WhatsAppService {
     const existing = await this.prisma.whatsAppConversation.findFirst({
       where: unboundOnly ? { orgId, customerId: null, phone: normalizedPhone ?? phone } : {
         orgId,
+        // F2 · Lote 13 (revisão Codex): com o cliente conhecido, o telefone só reaproveita conversa sem vínculo;
+        // a de outro cliente com o mesmo número (telefone compartilhado, Lote 10) nunca recebe a mensagem.
         OR: [
           customerId ? { customerId } : undefined,
-          normalizedPhone ? { phone: normalizedPhone } : undefined,
+          normalizedPhone ? (customerId ? { phone: normalizedPhone, customerId: null } : { phone: normalizedPhone }) : undefined,
         ].filter(Boolean) as Prisma.WhatsAppConversationWhereInput[],
       },
       orderBy: { updatedAt: 'desc' },
