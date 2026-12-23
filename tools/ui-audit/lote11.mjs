@@ -178,12 +178,52 @@ await step("automacoes-outbox-crescimento", async () => {
   return { rules: [rules.status, Array.isArray(rules.body) ? rules.body.length : rules.body], execute: [exec.status, exec.body?.disabled ?? code(exec)], outbox: outbox.split("\n").filter(Boolean), webhooks: webhooks.split("\n").filter(Boolean), timelinePerCustomerUpdate: perUpdate, sizesKb: sizes.split("\n").filter(Boolean), executionBlocked: blocked };
 });
 
+// 6) Complemento do Lote 10: documento por papel, telefone compartilhado e unificação.
+await step("lote10-complemento", async () => {
+  const customers = list(await api("GET", "/customers?page=1&limit=6"));
+  const [a, b, c] = customers;
+  ids.docCustomer = a?.id;
+  const ca = await api("GET", `/customers/${a.id}`);
+  const setDoc = await call(tokenOf("ADMIN"), "PATCH", `/customers/${a.id}`, { cpfCnpj: "390.533.447-05", expectedUpdatedAt: ca.updatedAt });
+  const asStaff = await call(tokenOf("STAFF"), "GET", `/customers/${a.id}`);
+  const asManager = await call(tokenOf("MANAGER"), "GET", `/customers/${a.id}`);
+  const asViewerList = await call(tokenOf("VIEWER"), "GET", "/customers?page=1&limit=6");
+  const viewerDoc = list(asViewerList.body).find((x) => x.id === a.id)?.cpfCnpj ?? null;
+  const staffChange = await call(tokenOf("STAFF"), "PATCH", `/customers/${a.id}`, { cpfCnpj: null, expectedUpdatedAt: asStaff.body?.updatedAt });
+  // Telefone compartilhado: sem confirmação é recusado com quem já usa; com confirmação passa.
+  const cb = await api("GET", `/customers/${b.id}`);
+  const shared = await call(tokenOf("ADMIN"), "PATCH", `/customers/${b.id}`, { phone: ca.phone, expectedUpdatedAt: cb.updatedAt });
+  const sharedOk = await call(tokenOf("ADMIN"), "PATCH", `/customers/${b.id}`, { phone: ca.phone, allowSharedPhone: true, expectedUpdatedAt: cb.updatedAt });
+  // Duplicado por nome para a unificação (a cota do plano FREE impede criar clientes novos aqui).
+  const cc = await api("GET", `/customers/${c.id}`);
+  await call(tokenOf("ADMIN"), "PATCH", `/customers/${c.id}`, { name: a.name.toUpperCase(), expectedUpdatedAt: cc.updatedAt });
+  ids.mergeTarget = a.id; ids.mergeSource = c.id;
+  const dupes = await call(tokenOf("ADMIN"), "GET", "/customers/duplicates");
+  const preview = await call(tokenOf("ADMIN"), "GET", `/customers/${a.id}/merge-preview?sourceId=${c.id}`);
+  const previewManager = await call(tokenOf("MANAGER"), "GET", `/customers/${a.id}/merge-preview?sourceId=${c.id}`);
+  const previewForeign = await call(ADMIN_B, "GET", `/customers/${a.id}/merge-preview?sourceId=${c.id}`);
+  return { setDoc: setDoc.status, staffSees: asStaff.body?.cpfCnpj, managerSees: asManager.body?.cpfCnpj, viewerSees: viewerDoc, staffChangeDoc: [staffChange.status, code(staffChange)],
+    sharedPhone: [shared.status, code(shared), msg(shared)], sharedPhoneConfirmed: sharedOk.status, duplicates: [dupes.status, dupes.body?.groups?.length ?? null],
+    preview: [preview.status, preview.body?.moves ? Object.entries(preview.body.moves).filter(([, n]) => n).map(([k, n]) => `${k}:${n}`).join(",") : code(preview), (preview.body?.blockers ?? []).length], previewManager: previewManager.status, previewForeign: previewForeign.status };
+});
+
 const D = { width: 1440, height: 900 }, T = { width: 820, height: 1180 }, M = { width: 390, height: 844 };
 for (const [n, v] of [["1440", D], ["820", T], ["390", M]]) await capture(`l11-${n}-atividade`, { ...v, route: "/activity" });
 await capture("l11-claro-1440-atividade", { ...D, theme: "light", route: "/activity" });
 await capture("l11-claro-390-atividade", { ...M, theme: "light", route: "/activity" });
 await capture("l11-staff-390-atividade", { ...M, role: "STAFF", route: "/activity" });
 await capture("l11-staff-1440-atividade", { ...D, role: "STAFF", route: "/activity" });
+await capture("l10c-staff-1440-cliente", { ...D, role: "STAFF", route: `/customers?customerId=${ids.docCustomer ?? ""}` }, async (page) => { await page.getByRole("button", { name: /Editar cadastro/ }).first().click().catch(() => {}); await page.waitForTimeout(1200); await page.getByText("Avançado").first().click().catch(() => {}); await page.waitForTimeout(800); });
+await capture("l10c-1440-duplicados", { ...D, route: "/customers" }, async (page) => { await page.locator("[data-customer-duplicates-trigger]").first().click(); await page.waitForTimeout(1500); });
+await capture("l10c-1440-unificar-previa", { ...D, route: "/customers" }, async (page) => { await page.locator("[data-customer-duplicates-trigger]").first().click(); await page.waitForTimeout(1500); await page.locator("[data-customer-merge-start]").first().click(); await page.waitForTimeout(1500); });
+await capture("l10c-390-unificar-previa", { ...M, route: "/customers" }, async (page) => { await page.locator("[data-customer-duplicates-trigger]").first().click(); await page.waitForTimeout(1500); await page.locator("[data-customer-merge-start]").first().click(); await page.waitForTimeout(1500); });
+await capture("l10c-1440-telefone-compartilhado", { ...D, route: `/customers?customerId=${ids.mergeSource ?? ""}` }, async (page) => {
+  await page.getByRole("button", { name: /Editar cadastro/ }).first().click(); await page.waitForTimeout(1200);
+  const phone = page.locator("#edit-customer-phone, input[type=tel]").first(); await phone.fill("11988880000").catch(() => {});
+  const other = await (await fetch(`${API}/customers/${ids.docCustomer}`, { headers: { Authorization: `Bearer ${tokenOf("ADMIN")}` } })).json().catch(() => null);
+  const otherPhone = (other?.data ?? other)?.phone; if (otherPhone) await phone.fill(otherPhone).catch(() => {});
+  await page.getByRole("button", { name: /Salvar/ }).last().click().catch(() => {}); await page.waitForTimeout(1500);
+});
 await capture("l11-1440-execucoes-os", { ...D, route: `/service-orders?serviceOrderId=${ids.order ?? ""}` });
 
 // Medida final de custo (pilha já usada).
