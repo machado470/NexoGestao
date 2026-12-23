@@ -1,4 +1,6 @@
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { isMaskedDocument, sharedPhoneMessage } from "@/lib/customer-identity";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { executeCustomerUpdate } from "@/lib/customer-update-flow";
 import { customerEditDraftReducer, initialCustomerEditDraft, isCustomerEditDirty } from "@/lib/customer-edit-draft";
@@ -151,7 +153,11 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
     [active, phone]
   );
 
-  const submit = async () => {
+  // F2 · Lote 10: telefone que já está em outro cadastro pede confirmação; documento mascarado fica bloqueado.
+  const [sharedPhone, setSharedPhone] = useState<string | null>(null);
+  const documentLocked = isMaskedDocument(draft.initial.cpfCnpj);
+
+  const submit = async (allowSharedPhone = false) => {
     if (!idStr || submitting.current || customerQuery.isFetching) return;
 
     const parsed = customerSchema.safeParse({
@@ -182,6 +188,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
           ...(address.trim() !== draft.initial.address.trim() ? { address: parsed.data.address?.trim() || null } : {}),
           active,
           expectedUpdatedAt: draft.version,
+          ...(allowSharedPhone ? { allowSharedPhone: true } : {}),
         }),
         confirm: saved => {
           utils.customers.list.setData(undefined, old =>
@@ -208,6 +215,11 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
         return;
       }
       const error = outcome.error;
+      const shared = sharedPhoneMessage(error);
+      if (shared) {
+        setSharedPhone(shared);
+        return;
+      }
       if (isConcurrentConflictError(error)) {
         toast.error(getConcurrencyErrorMessage("cliente"), {
           action: { label: "Recarregar", onClick: reloadGuard.requestClose },
@@ -226,6 +238,14 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
     <>
     {closeGuard.confirmation}
     {reloadGuard.confirmation}
+    <ConfirmDialog
+      open={Boolean(sharedPhone)}
+      title="Telefone já cadastrado"
+      description={`${sharedPhone ?? ""} Use o mesmo número só quando o contato for realmente compartilhado (família, sócios, empresa e responsável).`}
+      actionLabel="Usar o mesmo telefone"
+      onConfirm={() => { setSharedPhone(null); void submit(true); }}
+      onCancel={() => setSharedPhone(null)}
+    />
     <FormModal
       open={open}
       onOpenChange={(nextOpen) => (!nextOpen ? handleClose() : undefined)}
@@ -241,7 +261,7 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
 
           <Button
             type="button"
-            onClick={submit}
+            onClick={() => void submit()}
             disabled={updateMutation.isPending || customerQuery.isFetching || !canSubmit}
             className="bg-[var(--accent-primary)] text-[var(--primary-foreground)] hover:bg-[var(--accent-primary-hover)]"
           >
@@ -322,7 +342,8 @@ export default function EditCustomerModal({ open, customerId, onClose, onSaved }
                 <AccordionContent className="space-y-4 pb-4">
                   <div className="space-y-2">
                     <Label htmlFor="edit-customer-cpf-cnpj">CPF/CNPJ</Label>
-                    <Input id="edit-customer-cpf-cnpj" value={cpfCnpj} onChange={e => setCpfCnpj(e.target.value)} maxLength={32} inputMode="numeric" placeholder="CPF ou CNPJ" />
+                    <Input id="edit-customer-cpf-cnpj" data-customer-document-locked={documentLocked || undefined} value={cpfCnpj} onChange={e => setCpfCnpj(e.target.value)} disabled={documentLocked} maxLength={32} inputMode="numeric" placeholder="CPF ou CNPJ" />
+                    {documentLocked ? <p className="text-xs text-[var(--modal-section-muted)]">Número completo visível só para administradores e gestores.</p> : null}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="edit-customer-address">Endereço</Label>

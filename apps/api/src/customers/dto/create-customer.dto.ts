@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
 
 export class CreateCustomerDto {
   @IsString()
@@ -36,4 +36,9 @@ export class CreateCustomerDto {
   @IsString()
   @MaxLength(200)
   idempotencyKey?: string
+
+  /** F2 · Lote 10: confirma o uso de um telefone que já está em outro cadastro. */
+  @IsOptional()
+  @IsBoolean()
+  allowSharedPhone?: boolean
 }

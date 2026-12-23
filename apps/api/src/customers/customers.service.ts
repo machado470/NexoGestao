@@ -2,6 +2,7 @@ import { receiptsAuthority } from '../common/finance/receipts-authority'
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,6 +21,7 @@ import { notificationRoutes } from '@nexogestao/common'
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
 
 import { comparableName, isPlausiblePhone, isValidCpfCnpj } from '../common/br-documents'
+import { canReadCustomerDocument } from './customer-document'
 
 function normalizeEmail(v?: string): string | null {
   const s = (v ?? '').trim().toLowerCase()
@@ -191,12 +193,33 @@ export class CustomersService {
   }
 
   /**
+   * F2 · Lote 10 (complemento): o telefone pode ser compartilhado (família, sócios, empresa e responsável), mas
+   * só com confirmação explícita. Sem ela, a API devolve quem já usa o número para a tela perguntar.
+   */
+  private async assertPhoneSharingConfirmed(orgId: string, phone: string, allowShared: boolean | undefined, exceptId?: string) {
+    if (allowShared) return
+    const holders = await this.prisma.customer.findMany({
+      where: { orgId, phone, mergedIntoId: null, ...(exceptId ? { NOT: { id: exceptId } } : {}) },
+      select: { id: true, name: true, active: true },
+      orderBy: { createdAt: 'asc' },
+      take: 3,
+    })
+    if (!holders.length) return
+    const names = holders.map(h => h.name).join(', ')
+    throw new BadRequestException({
+      code: 'CUSTOMER_PHONE_SHARED',
+      message: `Este telefone já está no cadastro de ${names}. Confirme para usar o mesmo número.`,
+      details: { customers: holders },
+    })
+  }
+
+  /**
    * F2 · Lote 10 — possíveis duplicados para revisão: mesmo CPF/CNPJ (cadastros antigos) ou mesmo nome sem acentos.
    * Somente leitura; a unificação continua manual (editar e desativar), sem apagar histórico.
    */
   async duplicates(orgId: string) {
     const rows = await this.prisma.customer.findMany({
-      where: { orgId },
+      where: { orgId, mergedIntoId: null },
       select: { id: true, name: true, phone: true, email: true, cpfCnpj: true, active: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
       take: 5000,
@@ -317,6 +340,7 @@ export class CustomersService {
     cpfCnpj?: string
     address?: string
     idempotencyKey?: string | null
+    allowSharedPhone?: boolean
   }) {
     const name = params.name?.trim()
     const phone = normalizePhone(params.phone)
@@ -343,13 +367,7 @@ export class CustomersService {
       throw new BadRequestException('Já existe um cliente com este e-mail')
     }
 
-    const byPhone = await this.prisma.customer.findFirst({
-      where: { phone, orgId: params.orgId },
-      select: { id: true },
-    })
-    if (byPhone) {
-      throw new BadRequestException('Já existe um cliente com este telefone')
-    }
+    await this.assertPhoneSharingConfirmed(params.orgId, phone, params.allowSharedPhone)
 
     const idempotencyKey =
       params.idempotencyKey?.trim() ||
@@ -388,7 +406,7 @@ export class CustomersService {
       } catch (err) {
         if (!isUniqueConflict(err)) throw err
         throw new BadRequestException(
-          'Cliente já existe com o mesmo e-mail ou telefone nesta organização',
+          'Cliente já existe com o mesmo e-mail ou CPF/CNPJ nesta organização',
         )
       }
 
@@ -489,7 +507,9 @@ export class CustomersService {
       address?: string | null
       active?: boolean
       expectedUpdatedAt?: string
+      allowSharedPhone?: boolean
     }
+    actorRole?: string | null
   }) {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     if (!params.id) throw new BadRequestException('id é obrigatório')
@@ -503,11 +523,20 @@ export class CustomersService {
         email: true,
         notes: true,
         active: true,
+        cpfCnpj: true,
+        mergedIntoId: true,
         updatedAt: true,
       },
     })
 
     if (!before) throw new NotFoundException('Cliente não encontrado')
+    if (before.mergedIntoId) {
+      throw new BadRequestException({
+        code: 'CUSTOMER_MERGED',
+        message: 'Este cadastro foi unificado em outro cliente. Edite o cliente principal.',
+        details: { mergedIntoId: before.mergedIntoId },
+      })
+    }
 
     const data: Record<string, unknown> = {}
 
@@ -522,9 +551,7 @@ export class CustomersService {
       if (!v) throw new BadRequestException('Telefone inválido')
       if (v !== before.phone) {
         assertPlausiblePhone(v)
-        // F2 · Lote 10: antes a duplicidade de telefone na edição só aparecia como erro do banco.
-        const dup = await this.prisma.customer.findFirst({ where: { phone: v, orgId: params.orgId, NOT: { id: params.id } }, select: { id: true } })
-        if (dup) throw new BadRequestException('Já existe um cliente com este telefone')
+        await this.assertPhoneSharingConfirmed(params.orgId, v, params.data.allowSharedPhone, params.id)
       }
       data.phone = v
     }
@@ -560,8 +587,15 @@ export class CustomersService {
     }
 
     if (params.data.cpfCnpj !== undefined) {
-      data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
-      await this.assertDocumentAvailable(params.orgId, data.cpfCnpj as string | null, params.id)
+      const rawDigits = (params.data.cpfCnpj ?? '').replace(/\D/g, '') || null
+      // Cadastros antigos: reenviar o mesmo documento não é troca, mesmo que ele não passe na conferência atual.
+      if (rawDigits !== (before.cpfCnpj ?? null)) {
+        if (params.actorRole !== undefined && !canReadCustomerDocument(params.actorRole) && before.cpfCnpj) {
+          throw new ForbiddenException({ code: 'CUSTOMER_DOCUMENT_FORBIDDEN', message: 'Só administradores e gestores podem trocar ou apagar o CPF/CNPJ.' })
+        }
+        data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+        await this.assertDocumentAvailable(params.orgId, data.cpfCnpj as string | null, params.id)
+      }
     }
     if (params.data.address !== undefined) {
       data.address = normalizeAddress(params.data.address ?? undefined)
@@ -639,7 +673,7 @@ export class CustomersService {
       context,
       metadata: {
         customerId: updated.id,
-        before,
+        before: { id: before.id, name: before.name, phone: before.phone, email: before.email, notes: before.notes, active: before.active, updatedAt: before.updatedAt },
         after: {
           id: updated.id,
           name: updated.name,

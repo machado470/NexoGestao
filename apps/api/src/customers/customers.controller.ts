@@ -27,6 +27,9 @@ import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
 import { QuotasService } from '../quotas/quotas.service'
 import { canReadFinance } from '../auth/finance-roles'
 import { redactCustomerWorkspace, redactOperationalRisk } from '../auth/financial-redaction'
+import { presentCustomerForRole } from './customer-document'
+import { CustomerMergeService } from './customer-merge.service'
+import { MergeCustomerDto } from './dto/merge-customer.dto'
 
 @Controller('customers')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -35,18 +38,21 @@ export class CustomersController {
     private readonly customers: CustomersService,
     private readonly quotas: QuotasService,
     private readonly operationalSummary: CustomersOperationalSummaryService,
+    private readonly merges: CustomerMergeService,
   ) {}
 
   @Get()
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  async list(@Org() orgId: string, @Query() query: ListCustomersQueryDto) {
+  async list(@Org() orgId: string, @User() user: { role?: string } | undefined, @Query() query: ListCustomersQueryDto) {
+    let ids: string[] | undefined
     if (query.priority || query.riskState) {
       const summary = await this.operationalSummary.getSummary(orgId)
-      const ids = summary.customers.filter(item => (!query.priority || item.priority === query.priority) && (!query.riskState || item.riskState === query.riskState)).map(item => item.customerId)
-      return this.customers.list(orgId, query, ids)
+      ids = summary.customers.filter(item => (!query.priority || item.priority === query.priority) && (!query.riskState || item.riskState === query.riskState)).map(item => item.customerId)
     }
-    return this.customers.list(orgId, query)
+    const page = await this.customers.list(orgId, query, ids)
+    // F2 · Lote 10: CPF/CNPJ completo só para quem lê o documento (ADMIN e MANAGER).
+    return { ...page, data: page.data.map(customer => presentCustomerForRole(customer, user?.role)) }
   }
 
   @Get('export')
@@ -87,14 +93,36 @@ export class CustomersController {
 
   @Get(':id')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  get(@Org() orgId: string, @Param('id') id: string) {
-    return this.customers.get(orgId, id)
+  async get(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string) {
+    return presentCustomerForRole(await this.customers.get(orgId, id), user?.role)
+  }
+
+  /** F2 · Lote 10 (complemento): prévia da unificação — o cliente da rota é o principal, `sourceId` o duplicado. */
+  @Get(':id/merge-preview')
+  @Roles('ADMIN')
+  mergePreview(@Org() orgId: string, @Param('id', ParseUUIDPipe) id: string, @Query('sourceId', ParseUUIDPipe) sourceId: string) {
+    return this.merges.preview(orgId, id, sourceId)
+  }
+
+  @Post(':id/merge')
+  @Roles('ADMIN')
+  async merge(@Org() orgId: string, @User() user: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: MergeCustomerDto) {
+    return this.merges.merge({
+      orgId,
+      targetId: id,
+      sourceId: body.sourceId,
+      expectedTargetUpdatedAt: body.expectedTargetUpdatedAt,
+      expectedSourceUpdatedAt: body.expectedSourceUpdatedAt,
+      actorUserId: user?.userId ?? null,
+      actorPersonId: user?.personId ?? null,
+    })
   }
 
   @Get(':id/workspace')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   async workspace(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string) {
-    const workspace = await this.customers.workspace(orgId, id)
+    const raw = await this.customers.workspace(orgId, id)
+    const workspace = { ...raw, customer: presentCustomerForRole(raw.customer, user?.role) }
     // §37 (G7/AUD-36): charges, total spent and timeline amounts only for finance readers (ADMIN/MANAGER), as in §34.
     return canReadFinance(user?.role) ? workspace : redactCustomerWorkspace(workspace)
   }
@@ -113,7 +141,7 @@ export class CustomersController {
     const actorUserId = user?.userId ?? null
     const actorPersonId = user?.personId ?? null
 
-    return this.customers.create({
+    const created = await this.customers.create({
       orgId,
       createdBy: actorUserId,
       personId: actorPersonId,
@@ -124,12 +152,14 @@ export class CustomersController {
       cpfCnpj: body.cpfCnpj,
       address: body.address,
       idempotencyKey: body.idempotencyKey ?? idempotencyKeyHeader,
+      allowSharedPhone: body.allowSharedPhone,
     })
+    return presentCustomerForRole(created, user?.role)
   }
 
   @Patch(':id')
   @Roles('ADMIN', 'MANAGER', 'STAFF')
-  update(
+  async update(
     @Org() orgId: string,
     @User() user: any,
     @Param('id') id: string,
@@ -138,12 +168,14 @@ export class CustomersController {
     const actorUserId = user?.userId ?? null
     const actorPersonId = user?.personId ?? null
 
-    return this.customers.update({
+    const updated = await this.customers.update({
       orgId,
       updatedBy: actorUserId,
       personId: actorPersonId,
       id,
       data: body,
+      actorRole: user?.role ?? null,
     })
+    return presentCustomerForRole(updated, user?.role)
   }
 }

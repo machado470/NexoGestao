@@ -91,6 +91,9 @@ const customerSchema = z
     address: z.string().nullable(),
     notes: z.string().nullable(),
     active: z.boolean(),
+    // F2 · Lote 10: cadastro unificado em outro cliente.
+    mergedIntoId: z.string().nullable().optional(),
+    mergedAt: isoDateSchema.nullable().optional(),
     createdAt: isoDateSchema,
     updatedAt: isoDateSchema,
   })

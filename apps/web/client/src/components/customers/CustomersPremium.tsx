@@ -56,6 +56,8 @@ export type CustomerDetail = {
   id: string;
   name: string;
   contact: string;
+  /** F2 · Lote 10: cadastro unificado em outro cliente. */
+  mergedInto?: { onOpen: () => void } | null;
   statusBadges: ReactNode;
   loading: boolean;
   error: boolean;
@@ -460,6 +462,12 @@ export function CustomerDetailWindow({
     >
       <p className="-mt-2 break-words text-sm text-[var(--text-secondary)]">{detail.contact}</p>
       <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">{detail.statusBadges}</div>
+      {detail.mergedInto ? (
+        <div role="note" data-customer-merged className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--text-primary)]">
+          <span>Cadastro unificado em outro cliente. O histórico e os vínculos estão no cliente principal.</span>
+          <button type="button" onClick={detail.mergedInto.onOpen} className="min-h-11 rounded-lg px-2 text-sm font-medium text-[var(--accent-text)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Abrir cliente principal</button>
+        </div>
+      ) : null}
       <SegmentedTabs className="mt-4 grid grid-cols-2 sm:flex [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-center [&>button]:leading-tight" label="Seções do cliente" tabs={detailTabs} value={tab} onChange={setTab} ids={ids} />
       {detail.refreshing ? <p role="status" className="mt-2 text-xs text-[var(--text-muted)]">Atualizando dados do cliente…</p> : null}
       <div role="tabpanel" id={ids.panelId(tab)} aria-labelledby={ids.tabId(tab)} tabIndex={0} className="mt-4 min-w-0 space-y-4 focus-visible:outline-none">

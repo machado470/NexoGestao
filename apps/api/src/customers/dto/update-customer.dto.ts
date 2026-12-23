@@ -38,4 +38,9 @@ export class UpdateCustomerDto {
   @IsOptional()
   @IsString()
   expectedUpdatedAt?: string
+
+  /** F2 · Lote 10: confirma o uso de um telefone que já está em outro cadastro. */
+  @IsOptional()
+  @IsBoolean()
+  allowSharedPhone?: boolean
 }

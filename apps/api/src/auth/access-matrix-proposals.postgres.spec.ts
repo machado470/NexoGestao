@@ -44,7 +44,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     }
     s.manager = await db.user.create({ data: { orgId: org, email: `matriz38-${uuid()}@exemplo.invalid`, role: 'ADMIN', active: true } })
     const noop = { log: jest.fn(async () => undefined) } as any
-    customers = new CustomersController(new CustomersService(db as any, noop, noop, noop, noop, noop, noop), {} as any, new CustomersOperationalSummaryService(db as any))
+    customers = new CustomersController(new CustomersService(db as any, noop, noop, noop, noop, noop, noop), {} as any, new CustomersOperationalSummaryService(db as any), {} as any)
     orders = new ServiceOrdersController(new ServiceOrderReadService(db as any) as any, {} as any, {} as any)
     notifications = new NotificationsService(db as any, { addJob: jest.fn() } as any, { publish: jest.fn(async () => ({ published: true })) } as any)
   })

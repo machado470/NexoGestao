@@ -509,6 +509,11 @@ model Customer {
   address               String?
   notes                 String?
   active                Boolean                @default(true)
+  /// F2 · Lote 10: cadastro unificado em outro cliente (fica inativo e aponta para o principal).
+  mergedIntoId          String?
+  mergedAt              DateTime?
+  mergedInto            Customer?              @relation("CustomerMerge", fields: [mergedIntoId, orgId], references: [id, orgId], onDelete: NoAction, onUpdate: NoAction)
+  mergedFrom            Customer[]             @relation("CustomerMerge")
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   appointments          Appointment[]
@@ -523,9 +528,9 @@ model Customer {
   salesOrders           SalesOrder[]
 
   @@unique([orgId, id])
-  @@unique([orgId, phone])
   @@unique([orgId, email])
   @@unique([id, orgId])
+  @@index([orgId, phone])
   @@index([orgId, createdAt])
   @@index([orgId, active, createdAt])
   @@index([orgId, email])

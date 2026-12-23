@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { can } from "@/lib/rbac";
 import { canVisitMobileRoute } from "@/lib/mobile-navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { CustomerDuplicatesDialog, CustomerDuplicatesTrigger } from "@/components/customers/CustomerDuplicatesDialog";
 import { trpc } from "@/lib/trpc";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
 import CreateCustomerModal from "@/components/CreateCustomerModal";
@@ -499,6 +500,9 @@ export default function CustomersPage() {
   const { isAuthenticated, role } = useAuth();
   const canCreateCustomer = Boolean(role && can(role, "customers:create"));
   const canEditCustomer = Boolean(role && can(role, "customers:update"));
+  // F2 · Lote 10: duplicados para gestores e administradores; unificar só o administrador.
+  const canReviewDuplicates = role === "ADMIN" || role === "MANAGER";
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   // Lote G: clientes são Core; agendamentos, OS e cobranças do cliente são da Gestão de serviços.
   // Sem o módulo, o cadastro e a ficha do cliente continuam e essas seções ficam indisponíveis.
   const servicesAvailable = useModuleAvailable("gestao_servicos");
@@ -1159,6 +1163,14 @@ export default function CustomersPage() {
     ]);
   const sharedModals = (
     <>
+      {canReviewDuplicates ? (
+        <CustomerDuplicatesDialog
+          open={duplicatesOpen}
+          onOpenChange={setDuplicatesOpen}
+          canMerge={role === "ADMIN"}
+          onOpenCustomer={id => { setDuplicatesOpen(false); (isMobile ? openMobileCustomer : openDesktopCustomer)(id); }}
+        />
+      ) : null}
       <CreateCustomerModal
         open={createOpen && canCreateCustomer}
         onOpenChange={setCreateOpen}
@@ -1315,6 +1327,7 @@ export default function CustomersPage() {
       error: Boolean(workspaceQuery.error),
       onRetry: () => void workspaceQuery.refetch(),
       refreshing: isRefreshingWorkspace,
+      mergedInto: detailCustomer.mergedIntoId ? { onOpen: () => openDesktopCustomer(String(detailCustomer.mergedIntoId)) } : null,
       decision: {
         available: Boolean(detailSummary),
         badges: detailSummary ? (
@@ -1543,6 +1556,8 @@ export default function CustomersPage() {
           ))}
         </section>
       ) : null}
+
+      {canReviewDuplicates ? <CustomerDuplicatesTrigger onClick={() => setDuplicatesOpen(true)} /> : null}
 
       {unavailableAuxiliaryData.length > 0 ? (
         <AppAlert

@@ -17,6 +17,8 @@ export const customerSchema = z.object({
     .optional()
     .refine((value) => {
       if (!value) return true;
+      // F2 · Lote 10: documento mascarado (papel sem acesso ao número) não é editado nem reenviado.
+      if (value.includes("*")) return true;
       const digits = value.replace(/\D/g, "");
       return digits.length === 11 || digits.length === 14;
     }, "CPF/CNPJ inválido"),

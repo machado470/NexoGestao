@@ -78,7 +78,7 @@ export class WhatsAppConversationReadService {
   }
 
   getConversation(orgId: string, conversationId: string) {
-    return this.prisma.whatsAppConversation.findFirst({ where: { id: conversationId, orgId }, include: { customer: true } })
+    return this.prisma.whatsAppConversation.findFirst({ where: { id: conversationId, orgId }, include: { customer: { select: { id: true, orgId: true, name: true, phone: true, email: true, active: true, createdAt: true, updatedAt: true } } } })
   }
 
   async getConversationMessagesPage(orgId: string, conversationId: string, options: { limit?: number; cursor?: string } = {}) {
