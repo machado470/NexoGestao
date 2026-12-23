@@ -389,8 +389,8 @@ export class FinanceService {
 
       const priority: CollectionPriority = isOverdue && (charge.amountCents >= 100000 || daysOverdue >= 7 || riskScore >= 2) ? 'HIGH' : isOverdue || riskLevel === 'WARNING' ? 'MEDIUM' : 'LOW'
       const priorityReason = isOverdue
-        ? `${daysOverdue} dia(s) de atraso, ${charge.amountCents} centavos em aberto, risco ${riskLevel}`
-        : `Cobrança a vencer em ${Math.max(0, daysBetweenUtc(now, dueDate))} dia(s), risco ${riskLevel}`
+        ? `${daysOverdue} dia(s) de atraso${riskLevel ? `, risco ${riskLevel}` : ''}`
+        : `Cobrança a vencer em ${Math.max(0, daysBetweenUtc(now, dueDate))} dia(s)${riskLevel ? `, risco ${riskLevel}` : ''}`
       const recommendedActionTarget = recommendedAction === 'CALL_CUSTOMER' || recommendedAction === 'SEND_REMINDER' || recommendedAction === 'SEND_PAYMENT_LINK' ? 'CUSTOMER' : 'CHARGE'
       const paidAmountCents = (charge.payments ?? []).reduce((total: number, payment: any) => total + Number(payment.amountCents ?? 0), 0)
       const summary = { priority, priorityReason, daysOverdue, lastPaymentDate, lastContactDate, lastChargeReminderDate, riskLevel, recommendedAction, recommendedActionTarget, evaluatedAt: now }
