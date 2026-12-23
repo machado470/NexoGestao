@@ -19,7 +19,8 @@ describe("F2 · Lote 12 — administração, segurança e integrações", () => 
     const bff = read("server/routers/auth.ts");
     expect(bff).toContain('"/auth/sessions/revoke-all"');
     expect(bff).toContain('"/auth/change-password"');
-    expect(bff.match(/clearSessionCookies\(ctx as any\)/g)?.length).toBe(2);
+    // Lote 12.1: o terceiro é encerrar a sessão deste aparelho pela lista de sessões.
+    expect(bff.match(/clearSessionCookies\(ctx as any\)/g)?.length).toBe(3);
     const ui = read("client/src/components/profile/AccountSecurity.tsx");
     expect(ui).toContain('autoComplete="current-password"');
     expect(ui).toContain("Encerrar sessões em todos os aparelhos");
