@@ -93,8 +93,8 @@ await step("api:dados", async () => {
   ids.orderCharged = (await so("FONE-BT", 1)).id;
   await api("POST", `/commerce/sales-orders/${ids.orderCharged}/charge`, { entryKey: key(), dueDate: `${day(10)}T12:00:00.000Z` });
   // O.S. com cobrança.
-  const os = await api("POST", "/service-orders", { customerId: ids.customer2, title: "Instalação de rede (teste sintético)" });
-  ids.os = os?.id ?? os?.serviceOrder?.id;
+  // A criação de O.S. pela API pode ser recusada nesta pilha (WhatsApp desativado); sem O.S., segue sem ela.
+  try { const os = await api("POST", "/service-orders", { customerId: ids.customer2, title: "Instalação de rede (teste sintético)" }); ids.os = os?.id ?? os?.serviceOrder?.id; } catch (e) { ids.osError = String(e).slice(0, 120); }
   // Cobranças avulsas: uma vencida (vencimento no passado), uma a vencer, uma da O.S.
   const charge = async (body, idem) => api("POST", "/finance/charges", { customerId: ids.customer, ...body, ...(idem ? { idempotencyKey: idem } : {}) }, idem ? { "Idempotency-Key": idem } : {});
   ids.overdue = (await charge({ amountCents: 45000, dueDate: `${day(-12)}T12:00:00.000Z`, notes: "Mensalidade de suporte (vencida)" }))?.id;
@@ -102,11 +102,12 @@ await step("api:dados", async () => {
   if (ids.os) ids.osCharge = (await charge({ customerId: ids.customer2, amountCents: 18000, dueDate: `${day(3)}T12:00:00.000Z`, serviceOrderId: ids.os }))?.id;
   await call(tokenOf("ADMIN"), "POST", "/finance/charges/automation/overdue", {});
   // Contas a pagar e conta de caixa.
-  const account = await api("POST", "/finance/treasury/accounts", { entryKey: key(), name: "Conta principal (teste)", currency: "BRL", openingBalanceCents: 200000 });
-  ids.account = account?.id ?? account?.account?.id;
-  const payables = await api("POST", "/finance/treasury/payables", { entryKey: key(), title: "Aluguel da loja", currency: "BRL", totalCents: 240000, dueDates: [day(-2), day(28)] });
-  ids.payables = payables;
-  return { customer: Boolean(ids.customer), os: Boolean(ids.os), charges: [ids.overdue, ids.partial, ids.osCharge].filter(Boolean).length, account: Boolean(ids.account) };
+  try {
+    const account = await api("POST", "/finance/treasury/accounts", { entryKey: key(), name: "Conta principal (teste)", currency: "BRL", openingBalanceCents: 200000 });
+    ids.account = account?.ids?.[0] ?? account?.id;
+    ids.payables = await api("POST", "/finance/treasury/payables", { entryKey: key(), title: "Aluguel da loja", currency: "BRL", totalCents: 240000, dueDates: [day(-2), day(28)] });
+  } catch (e) { ids.treasuryError = String(e).slice(0, 160); }
+  return { customer: Boolean(ids.customer), os: Boolean(ids.os), osError: ids.osError ?? null, payables: Boolean(ids.payables), charges: [ids.overdue, ids.partial, ids.osCharge].filter(Boolean).length, account: Boolean(ids.account), treasuryError: ids.treasuryError ?? null };
 });
 
 // 2. Pagamento parcial e prevenção de duplicidade (mesma chave duas vezes).
@@ -117,6 +118,15 @@ await step("api:parcial-e-duplicidade", async () => {
   const second = await pay();
   const detail = await api("GET", `/finance/charges/${ids.partial}`);
   return { first: first.status, second: second.status, payments: (detail?.payments ?? []).length, paid: detail?.paidAmountCents, balance: detail?.balanceCents, status: detail?.status };
+});
+
+await step("api:cobranca-duplicada", async () => {
+  const idem = key();
+  const body = { customerId: ids.customer, amountCents: 7700, dueDate: `${day(15)}T12:00:00.000Z`, notes: "Duplicidade (teste)", idempotencyKey: idem };
+  const a = await call(tokenOf("ADMIN"), "POST", "/finance/charges", body, { "Idempotency-Key": idem });
+  const b = await call(tokenOf("ADMIN"), "POST", "/finance/charges", body, { "Idempotency-Key": idem });
+  const so = await call(tokenOf("ADMIN"), "POST", `/commerce/sales-orders/${ids.orderCharged}/charge`, { entryKey: key(), dueDate: `${day(12)}T12:00:00.000Z` });
+  return { first: a.status, second: b.status, sameId: (a.body?.id ?? a.body?.charge?.id) === (b.body?.id ?? b.body?.charge?.id), secondChargeOnOrder: so.status };
 });
 
 // 3. Isolamento: a empresa B não vê nem paga cobranças da empresa A.
