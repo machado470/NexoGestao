@@ -13,17 +13,17 @@ import { trpc } from "@/lib/trpc";
  * o que é completado e o que impede) e confirma. Nada é apagado: o duplicado fica inativo e aponta para o
  * principal.
  */
-export const MERGE_RELATION_LABELS: Record<string, string> = {
-  serviceOrders: "O.S.",
-  appointments: "agendamentos",
-  charges: "cobranças",
-  salesOrders: "pedidos de venda",
-  serviceQuotes: "orçamentos",
-  invoices: "faturas",
-  fiscalDrafts: "notas em preparo",
-  whatsAppConversations: "conversas",
-  whatsAppMessages: "mensagens",
-  timelineEvents: "eventos do histórico",
+export const MERGE_RELATION_LABELS: Record<string, [string, string]> = {
+  serviceOrders: ["O.S.", "O.S."],
+  appointments: ["agendamento", "agendamentos"],
+  charges: ["cobrança", "cobranças"],
+  salesOrders: ["pedido de venda", "pedidos de venda"],
+  serviceQuotes: ["orçamento", "orçamentos"],
+  invoices: ["fatura", "faturas"],
+  fiscalDrafts: ["nota em preparo", "notas em preparo"],
+  whatsAppConversations: ["conversa", "conversas"],
+  whatsAppMessages: ["mensagem", "mensagens"],
+  timelineEvents: ["evento do histórico", "eventos do histórico"],
 };
 
 const FILL_LABELS: Record<string, string> = { email: "e-mail", cpfCnpj: "CPF/CNPJ", address: "endereço" };
@@ -33,7 +33,7 @@ export function describeMergeMoves(moves: Record<string, number> | null | undefi
   if (!moves) return [];
   return Object.entries(MERGE_RELATION_LABELS)
     .filter(([key]) => (moves[key] ?? 0) > 0)
-    .map(([key, label]) => `${moves[key]} ${label}`);
+    .map(([key, [one, many]]) => `${moves[key]} ${moves[key] === 1 ? one : many}`);
 }
 
 type Group = { reason: "DOCUMENT" | "NAME"; customers: Array<{ id: string; name: string; active: boolean; createdAt: string; phoneEnding: string | null; hasEmail: boolean }> };

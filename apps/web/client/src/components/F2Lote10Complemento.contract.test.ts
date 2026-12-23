@@ -46,7 +46,7 @@ describe("F2 · Lote 10 (complemento) — documento, telefone compartilhado e un
     expect(controller).toMatch(/@Get\(':id\/merge-preview'\)\s*@Roles\('ADMIN'\)/);
     expect(controller).toMatch(/@Post\(':id\/merge'\)\s*@Roles\('ADMIN'\)/);
     expect(read("../api/src/customers/customer-merge.service.ts")).toContain("FOR UPDATE");
-    expect(describeMergeMoves({ serviceOrders: 2, charges: 1, timelineEvents: 0 })).toEqual(["2 O.S.", "1 cobranças"]);
+    expect(describeMergeMoves({ serviceOrders: 2, charges: 1, timelineEvents: 0 })).toEqual(["2 O.S.", "1 cobrança"]);
     expect(read("client/src/components/customers/CustomersPremium.tsx")).toContain("Abrir cliente principal");
     expect(read("client/src/pages/CustomersPage.tsx")).toContain('canMerge={role === "ADMIN"}');
   });

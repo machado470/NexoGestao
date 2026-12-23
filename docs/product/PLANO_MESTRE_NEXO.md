@@ -2987,3 +2987,73 @@ Já correto, mantido sem alteração:
 - Telas em 1440, 820 e 390, temas claro e escuro, perfis ADMIN, MANAGER, STAFF e VIEWER, sem rolagem horizontal.
 - Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
 
+### 16.33. F2 · Complemento do Lote 10 e Lote 11 — Automações, notificações e central de atividades (23/12/2026; PR #1435, rascunho)
+
+**Complemento do Lote 10 (aprovado em 23/12; commits `7ef6a3d`, `f32423f`, `b4acca3`).**
+- CPF/CNPJ por papel, na API e na tela:
+  - número completo só para ADMIN e MANAGER, os mesmos papéis que leem o Financeiro;
+  - Operador e Leitura recebem o número mascarado, com os dois últimos dígitos (ex.: `***.***.***-05`), na lista, na ficha, no histórico do cliente e nas respostas de criação e edição;
+  - quem não lê o documento pode informá-lo num cadastro que ainda não tem, mas não pode trocá-lo nem apagá-lo (`CUSTOMER_DOCUMENT_FORBIDDEN`); na tela, o campo fica bloqueado e nunca é reenviado;
+  - a conversa do WhatsApp deixou de carregar o documento do cliente;
+  - a auditoria da edição registra quais campos mudaram, nunca o documento.
+- Unificação de clientes duplicados (só ADMIN):
+  - prévia mostra o que muda de dono (O.S., agenda, cobranças, vendas, orçamentos, faturas, notas em preparo, conversas, mensagens e histórico), o que completa o cadastro principal e o que impede;
+  - CPF/CNPJ diferentes bloqueiam a unificação (provavelmente são pessoas diferentes);
+  - a confirmação exige as versões vistas na prévia (409 se alguém editou depois) e trava os dois cadastros na mesma ordem, o que serializa unificações cruzadas;
+  - orçamentos mudam antes das O.S. e das cobranças, então os gatilhos que protegem o vínculo comercial continuam valendo;
+  - nada é apagado: o duplicado fica inativo, aponta para o principal (`mergedIntoId`, `mergedAt`), recebe uma nota e não pode ser reativado (verificação na aplicação e restrição no banco);
+  - fica um evento `CUSTOMER_MERGED` no histórico e uma auditoria sem dados pessoais;
+  - repetir a mesma unificação devolve o resultado sem mexer em nada;
+  - na tela: "Possíveis duplicados" na carteira (gestor e administrador), prévia e confirmação; a ficha do duplicado leva ao cliente principal.
+- Telefone compartilhado:
+  - a unicidade obrigatória foi trocada por alerta com confirmação: a API devolve quem já usa o número (`CUSTOMER_PHONE_SHARED`) e a tela pergunta antes de salvar com `allowSharedPhone`;
+  - o índice único virou índice comum equivalente, porque a busca do WhatsApp por telefone continua precisando dele (não é índice novo);
+  - mensagem recebida de um número usado por mais de um cliente ativo fica para triagem, em vez de cair num cliente qualquer.
+- Cadastros antigos:
+  - reenviar o documento antigo, mesmo que não passe na conferência atual, não bloqueia a edição dos outros campos;
+  - telefone e documento só são conferidos quando mudam;
+  - documentos repetidos antigos aparecem nos possíveis duplicados, sem bloqueio retroativo.
+- Nenhum índice novo.
+
+**Auditoria do Lote 11 (código `f32423f`, `audit/f2-l11-antes`).**
+- Medição na pilha descartável (22 empresas, Postgres e Redis isolados, pilha parada por 120 s):
+  - 23,4 transações/s no banco, 1,8% de CPU da API, 183 MB de memória, 8 comandos/s no Redis;
+  - quase toda a carga vinha do executor de ações: a cada cerca de 10 s, ele carregava os candidatos de todas as empresas (8 consultas por empresa), inclusive das que estão em modo manual, onde nunca age;
+  - a fila de saída (Outbox) faz 1 leitura por segundo; com a tabela pequena, o banco escolhe leitura sequencial, o que é esperado.
+- Notificações:
+  - "Nova O.S." e "Novo cliente" iam para quem tinha acabado de criar; quem recebia a O.S. não era avisado;
+  - nenhuma visita atribuída, confirmada ou com falta gerava aviso: a aba "Atendimentos" da central ficava sempre vazia;
+  - notificações financeiras continuavam visíveis depois que o papel deixava de ler o Financeiro (a regra existia, mas não estava ligada);
+  - a API já tinha "marcar todas como lidas", mas a central não oferecia.
+- Já corretos: idempotência por `eventKey` (repetir não duplica), isolamento entre empresas (404), crescimento por operação (1 evento de histórico por edição de cliente), avisos de bloqueio do executor já limitados a 1 por hora e por item (Lote 6).
+- Automações configuráveis: não há tabela de regras no esquema atual. As rotas respondem vazio ou "indisponível", sem custo de banco. Implementar regras é um projeto próprio, a decidir.
+
+**Correções.**
+- Avisos para quem recebe o trabalho (`notifyPerson`), nunca para quem fez a própria ação nem para pessoa sem usuário ativo:
+  - "O.S. atribuída a você", na criação e na troca de responsável;
+  - "Visita atribuída a você", "Visita confirmada" e "Cliente não compareceu", para quem atende;
+  - "Trabalho transferido para você", um aviso só por transferência (não um por item);
+  - os atalhos abrem o registro (a agenda ganhou o atalho `/appointments?appointmentId=`); os avisos entram em "Atendimentos".
+- Fim dos avisos "Novo cliente" e "Nova O.S." para quem criou.
+- Notificações financeiras filtradas pelo papel atual na lista, no contador e em "marcar todas" (proposta P6 ligada; nada é apagado).
+- Central de atividades: "Marcar todas como lidas" (a pendência de origem continua em "Exigem ação").
+- Executor: o ciclo automático não varre empresas em modo manual (uma consulta por ciclo decide quais varrer). A execução pedida pela própria empresa continua igual.
+
+**Resultado (código `ddfdca6`, `audit/f2-l11-depois`, mesma pilha e mesmo roteiro).**
+- Pilha parada: 1,4 transação/s (antes 23,4, cerca de 94% a menos), CPU da API 0,2% (antes 1,8%), memória e Redis estáveis.
+- O.S. atribuída ao operador: o aviso chega ao operador e não ao administrador que criou.
+- Visita atribuída e confirmada: os dois avisos chegam a quem atende, na aba "Atendimentos".
+
+**Validação.**
+- Banco isolado: 14 suítes e 80 testes aprovados, incluindo:
+  - `relationship`: documento por papel, cadastros antigos, unificação completa, unificações cruzadas;
+  - `quote-order`: unificação do cliente de um orçamento convertido, com O.S. e cobranças;
+  - `notifications-relevance`: destinatário certo, repetição, papel, isolamento.
+- CI: API com 2594 testes unitários e 346 de integração; web com 268 arquivos e 2431 testes; esquema sem divergência das migrações.
+- Telas: central de atividades em 1440, 820 e 390, temas claro e escuro, ADMIN e STAFF; possíveis duplicados, prévia da unificação e confirmação de telefone compartilhado.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
+**Para decidir.**
+- Regras de automação configuráveis (hoje não existem no esquema).
+- Política de retenção para notificações lidas e eventos de saída já processados. Hoje nada é apagado; o crescimento medido é pequeno e não pede ação agora.
+
