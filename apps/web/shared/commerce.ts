@@ -499,12 +499,25 @@ export const supplierInput = z.object({
   phone: z.string().trim().max(40).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
+// F2 · Lote 10: edição do fornecedor (concorrência por updatedAt; documento só se ainda vazio).
+export const supplierUpdateInput = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(180).optional(),
+  document: z.string().regex(/^(\d{11}|\d{14})$/).optional(),
+  email: z.string().trim().email().max(254).nullable().optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  active: z.boolean().optional(),
+  expectedUpdatedAt: z.string().datetime(),
+});
 export const supplierSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
   document: z.string().nullable(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
+  notes: z.string().nullable().optional(),
+  updatedAt: z.string().optional(),
   active: z.boolean(),
   products: z
     .array(

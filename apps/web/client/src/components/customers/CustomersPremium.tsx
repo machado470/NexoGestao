@@ -81,6 +81,8 @@ export type CustomerDetail = {
     nextAppointment: string;
     openOrders: { id: string; title: string; status: string; responsible: string; delay: string }[];
     appointments: { id: string; when: string; status: string }[];
+    sales?: { id: string; when: string; status: string; total: string }[];
+    attention?: string[];
   };
   finance: {
     unavailable: boolean;
@@ -481,6 +483,13 @@ export function CustomerDetailWindow({
                 ) : null}
               </div>
             </Section>
+            {detail.services.attention?.length ? (
+              <Section title="Pede ação">
+                <ul className="grid gap-1.5" data-customer-attention>
+                  {detail.services.attention.map(item => <li key={item} className="rounded-lg bg-[var(--surface-elevated)] px-3 py-2 text-sm">{item}</li>)}
+                </ul>
+              </Section>
+            ) : null}
             <Section title="Operações rápidas"><CustomerOperationsGrid ops={ops} /></Section>
             <Section title="Visão rápida">
               <div className={rowsBox}>
@@ -501,9 +510,12 @@ export function CustomerDetailWindow({
               <Section title="Ordens em andamento">
                 <ul className={rowsBox}>
                   {detail.services.openOrders.map(order => (
-                    <li key={order.id} className="py-2.5 text-sm">
-                      <p className="font-medium">{order.title}</p>
-                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{order.status} · Responsável: {order.responsible} · {order.delay}</p>
+                    <li key={order.id}>
+                      {/* F2 · Lote 10: cada registro relacionado abre o próprio detalhe. */}
+                      <button type="button" onClick={() => ops.onOpenModule(`/service-orders?serviceOrderId=${order.id}`)} className="w-full py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+                        <p className="font-medium">{order.title}</p>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{order.status} · Responsável: {order.responsible} · {order.delay}</p>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -513,7 +525,16 @@ export function CustomerDetailWindow({
               <Section title="Agendamentos">
                 <ul className={rowsBox}>
                   {detail.services.appointments.map(item => (
-                    <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span>{item.when}</span><span className="text-xs text-[var(--text-secondary)]">{item.status}</span></li>
+                    <li key={item.id}><button type="button" onClick={() => ops.onOpenModule(`/appointments?appointmentId=${item.id}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span>{item.when}</span><span className="text-xs text-[var(--text-secondary)]">{item.status}</span></button></li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
+            {detail.services.sales?.length ? (
+              <Section title="Pedidos de venda">
+                <ul className={rowsBox} data-customer-sales>
+                  {detail.services.sales.map(order => (
+                    <li key={order.id}><button type="button" onClick={() => ops.onOpenModule(`/sales-orders?q=${encodeURIComponent(detail.name)}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span><span className="font-medium">{order.when}</span><span className="block text-xs text-[var(--text-secondary)]">{order.status}</span></span><span className="tabular-nums">{order.total}</span></button></li>
                   ))}
                 </ul>
               </Section>

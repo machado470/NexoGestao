@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UnauthorizedException,
@@ -20,7 +21,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
+  IsISO8601,
   IsEmail,
   IsIn,
   IsInt,
@@ -44,6 +47,18 @@ import { User } from "../auth/decorators/user.decorator";
 import { recordCostRevision } from "./cost-history";
 import { treasuryInstallments } from "../finance/treasury-rules";
 import { treasuryWritesReleased } from "../finance/treasury-release";
+import { isPlausiblePhone, isValidCpfCnpj, onlyDigits } from "../common/br-documents";
+
+/** F2 · Lote 10: CPF/CNPJ do fornecedor com dígitos verificadores; telefone só com dígitos. */
+function assertSupplierDocument(document: string | null | undefined) {
+  if (document && !isValidCpfCnpj(document)) throw new BadRequestException({ code: "SUPPLIER_DOCUMENT_INVALID", message: "CPF/CNPJ inválido: confira os dígitos." });
+}
+function supplierPhone(phone: string | null | undefined): string | null {
+  const digits = onlyDigits(phone);
+  if (!digits) return null;
+  if (!isPlausiblePhone(digits)) throw new BadRequestException({ code: "SUPPLIER_PHONE_INVALID", message: "Telefone inválido: informe DDD e número." });
+  return digits;
+}
 
 /**
  * F2 · Lote 7.1 — condição de pagamento da compra.
@@ -93,6 +108,17 @@ export class SupplierDto {
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() @MaxLength(40) phone?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+}
+
+/** F2 · Lote 10: edição do fornecedor (antes não havia). Documento só pode ser informado se estiver vazio. */
+export class UpdateSupplierDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(180) name?: string;
+  @IsOptional() @Matches(/^(\d{11}|\d{14})$/) document?: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+  @IsOptional() @IsString() @MaxLength(1000) notes?: string | null;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsISO8601() expectedUpdatedAt!: string;
 }
 
 export class SupplierProductDto {
@@ -230,10 +256,11 @@ export class PurchasesService {
       name: input.name.trim(),
       document: input.document ?? null,
       email: input.email?.trim().toLowerCase() || null,
-      phone: input.phone?.trim() || null,
+      phone: supplierPhone(input.phone),
       notes: input.notes?.trim() || null,
     };
     if (data.name.length < 2) throw new BadRequestException("Informe o nome do fornecedor.");
+    assertSupplierDocument(data.document);
     try {
       return await this.db.supplier.create({ data });
     } catch (error) {
@@ -244,6 +271,64 @@ export class PurchasesService {
       if (existing && existing.name === data.name) return existing;
       throw conflict("Já existe um fornecedor com este CPF/CNPJ nesta empresa.");
     }
+  }
+
+  /** F2 · Lote 10: fornecedor com as compras recentes, contas a pagar ligadas e produtos fornecidos. */
+  async supplierDetail(orgId: string, id: string) {
+    const supplier = await this.db.supplier.findFirst({
+      where: { id, orgId },
+      include: { products: { select: { productId: true, supplierSku: true, leadTimeDays: true, product: { select: { name: true, sku: true } } }, orderBy: { productId: "asc" }, take: 100 } },
+    });
+    if (!supplier) throw new NotFoundException("Fornecedor não encontrado");
+    const [orders, openOrders] = await Promise.all([
+      this.db.purchaseOrder.findMany({
+        where: { orgId, supplierId: id },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 10,
+        select: { id: true, status: true, currency: true, createdAt: true, expectedAt: true, paymentCondition: true, lines: { select: { quantityOrdered: true, quantityReceived: true, unitCostCents: true } } },
+      }),
+      this.db.purchaseOrder.count({ where: { orgId, supplierId: id, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } }),
+    ]);
+    return {
+      supplier,
+      openPurchaseOrders: openOrders,
+      purchaseOrders: orders.map(({ lines, ...order }) => ({
+        ...order,
+        totalCents: lines.reduce((sum, line) => sum + line.quantityOrdered * line.unitCostCents, 0),
+        receivedUnits: lines.reduce((sum, line) => sum + line.quantityReceived, 0),
+        orderedUnits: lines.reduce((sum, line) => sum + line.quantityOrdered, 0),
+      })),
+    };
+  }
+
+  /** F2 · Lote 10: edição com controle de concorrência; documento único e válido, preenchido uma vez. */
+  async updateSupplier(orgId: string, id: string, input: UpdateSupplierDto) {
+    const before = await this.db.supplier.findFirst({ where: { id, orgId } });
+    if (!before) throw new NotFoundException("Fornecedor não encontrado");
+    const data: Prisma.SupplierUpdateManyMutationInput = {};
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (name.length < 2) throw new BadRequestException("Informe o nome do fornecedor.");
+      data.name = name;
+    }
+    if (input.document !== undefined && input.document !== before.document) {
+      if (before.document) throw new BadRequestException({ code: "SUPPLIER_DOCUMENT_LOCKED", message: "O CPF/CNPJ do fornecedor já foi informado e não pode ser trocado." });
+      assertSupplierDocument(input.document);
+      data.document = input.document;
+    }
+    if (input.email !== undefined) data.email = input.email?.trim().toLowerCase() || null;
+    if (input.phone !== undefined) data.phone = supplierPhone(input.phone ?? undefined);
+    if (input.notes !== undefined) data.notes = input.notes?.trim() || null;
+    if (input.active !== undefined) data.active = input.active;
+    if (!Object.keys(data).length) throw new BadRequestException("Nenhum campo para atualizar.");
+    try {
+      const changed = await this.db.supplier.updateMany({ where: { id, orgId, updatedAt: new Date(input.expectedUpdatedAt) }, data });
+      if (!changed.count) throw conflict("O fornecedor foi alterado por outra pessoa. Recarregue antes de salvar.");
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") throw conflict("Já existe um fornecedor com este CPF/CNPJ nesta empresa.");
+      throw error;
+    }
+    return this.db.supplier.findFirstOrThrow({ where: { id, orgId } });
   }
 
   async linkProduct(orgId: string, supplierId: string, input: SupplierProductDto) {
@@ -667,6 +752,12 @@ export class PurchasesController {
   }
   @Post("suppliers") createSupplier(@Org() org: string, @Body() body: SupplierDto) {
     return this.service.createSupplier(org, body);
+  }
+  @Get("suppliers/:id") supplierDetail(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.supplierDetail(org, id);
+  }
+  @Patch("suppliers/:id") updateSupplier(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSupplierDto) {
+    return this.service.updateSupplier(org, id, body);
   }
   @Post("suppliers/:id/products") linkProduct(
     @Org() org: string,

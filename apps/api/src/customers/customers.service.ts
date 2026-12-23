@@ -19,6 +19,8 @@ import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { notificationRoutes } from '@nexogestao/common'
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
 
+import { comparableName, isPlausiblePhone, isValidCpfCnpj } from '../common/br-documents'
+
 function normalizeEmail(v?: string): string | null {
   const s = (v ?? '').trim().toLowerCase()
   return s ? s : null
@@ -32,10 +34,18 @@ function normalizePhone(v?: string): string {
 function normalizeCpfCnpj(v?: string): string | null {
   const digits = (v ?? '').replace(/\D/g, '').trim()
   if (!digits) return null
-  if (digits.length !== 11 && digits.length !== 14) {
-    throw new BadRequestException('CPF/CNPJ inválido')
+  // F2 · Lote 10: confere os dígitos verificadores (antes só o tamanho).
+  if ((digits.length !== 11 && digits.length !== 14) || !isValidCpfCnpj(digits)) {
+    throw new BadRequestException({ code: 'CUSTOMER_DOCUMENT_INVALID', message: 'CPF/CNPJ inválido: confira os dígitos.' })
   }
   return digits
+}
+
+function assertPlausiblePhone(phone: string) {
+  // F2 · Lote 10: telefone com DDD (o WhatsApp não entrega para números curtos).
+  if (!isPlausiblePhone(phone)) {
+    throw new BadRequestException({ code: 'CUSTOMER_PHONE_INVALID', message: 'Telefone inválido: informe DDD e número (10 a 15 dígitos).' })
+  }
 }
 
 function normalizeAddress(v?: string): string | null {
@@ -172,6 +182,47 @@ export class CustomersService {
     return customer
   }
 
+  /** F2 · Lote 10: CPF/CNPJ não se repete entre clientes da mesma empresa (verificação na aplicação; dados
+   * antigos duplicados aparecem em `duplicates` para revisão, sem bloqueio retroativo). */
+  private async assertDocumentAvailable(orgId: string, cpfCnpj: string | null, exceptId?: string) {
+    if (!cpfCnpj) return
+    const dup = await this.prisma.customer.findFirst({ where: { orgId, cpfCnpj, ...(exceptId ? { NOT: { id: exceptId } } : {}) }, select: { id: true } })
+    if (dup) throw new BadRequestException({ code: 'CUSTOMER_DOCUMENT_DUPLICATE', message: 'Já existe um cliente com este CPF/CNPJ.', details: { customerId: dup.id } })
+  }
+
+  /**
+   * F2 · Lote 10 — possíveis duplicados para revisão: mesmo CPF/CNPJ (cadastros antigos) ou mesmo nome sem acentos.
+   * Somente leitura; a unificação continua manual (editar e desativar), sem apagar histórico.
+   */
+  async duplicates(orgId: string) {
+    const rows = await this.prisma.customer.findMany({
+      where: { orgId },
+      select: { id: true, name: true, phone: true, email: true, cpfCnpj: true, active: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 5000,
+    })
+    const groups = new Map<string, { reason: 'DOCUMENT' | 'NAME'; key: string; customers: typeof rows }>()
+    for (const row of rows) {
+      const keys: Array<['DOCUMENT' | 'NAME', string]> = [['NAME', comparableName(row.name)]]
+      if (row.cpfCnpj) keys.unshift(['DOCUMENT', row.cpfCnpj])
+      for (const [reason, key] of keys) {
+        if (!key) continue
+        const id = `${reason}:${key}`
+        const group = groups.get(id) ?? { reason, key, customers: [] }
+        group.customers.push(row)
+        groups.set(id, group)
+      }
+    }
+    const result = [...groups.values()]
+      .filter(group => group.customers.length > 1)
+      .map(group => ({
+        reason: group.reason,
+        customers: group.customers.map(c => ({ id: c.id, name: c.name, active: c.active, createdAt: c.createdAt, phoneEnding: c.phone ? c.phone.slice(-4) : null, hasEmail: Boolean(c.email) })),
+      }))
+      .sort((a, b) => (a.reason === b.reason ? b.customers.length - a.customers.length : a.reason === 'DOCUMENT' ? -1 : 1))
+    return { scanned: rows.length, truncated: rows.length === 5000, groups: result.slice(0, 100) }
+  }
+
   async workspace(orgId: string, id: string) {
     const customer = await this.prisma.customer.findFirst({
       where: { id, orgId },
@@ -179,12 +230,14 @@ export class CustomersService {
 
     if (!customer) throw new NotFoundException('Cliente não encontrado')
 
+    const now = new Date()
     const [
       appointments,
       serviceOrders,
       charges,
       timeline,
       spending,
+      salesOrders,
     ] = await Promise.all([
       this.prisma.appointment.findMany({
         where: { orgId, customerId: id },
@@ -215,7 +268,24 @@ export class CustomersService {
       }),
       // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
       receiptsAuthority(this.prisma, orgId, { customerId: id }),
+      // F2 · Lote 10: vendas do cliente no relacionamento (antes ausentes do histórico consolidado).
+      this.prisma.salesOrder.findMany({
+        where: { orgId, customerId: id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 20,
+        select: { id: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
+      }),
     ])
+    // F2 · Lote 10: o que pede ação com este cliente, a partir dos mesmos registros (sem consulta nova).
+    const pending = {
+      overdueCharges: charges.filter(c => c.status === 'OVERDUE' || (c.status === 'PENDING' && c.dueDate < now)).length,
+      overdueAmountCents: charges.filter(c => c.status === 'OVERDUE' || (c.status === 'PENDING' && c.dueDate < now)).reduce((sum, c) => sum + c.amountCents, 0),
+      openServiceOrders: serviceOrders.filter(o => o.status === 'OPEN' || o.status === 'ASSIGNED' || o.status === 'IN_PROGRESS').length,
+      serviceOrdersWithoutResponsible: serviceOrders.filter(o => (o.status === 'OPEN' || o.status === 'ASSIGNED') && !o.assignedToPersonId).length,
+      nextAppointmentAt: appointments.filter(a => (a.status === 'SCHEDULED' || a.status === 'CONFIRMED') && a.startsAt > now).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0]?.startsAt ?? null,
+      salesAwaitingFulfillment: salesOrders.filter(o => o.status === 'OPEN').length,
+      salesWithoutCharge: salesOrders.filter(o => o.status === 'FULFILLED' && !o.charges.length).length,
+    }
 
     return {
       customer,
@@ -223,6 +293,8 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
+      salesOrders: salesOrders.map(({ charges: linked, ...order }) => ({ ...order, chargeStatus: linked[0]?.status ?? null })),
+      pending,
       // §29: charges paid net of refunds plus POS purchases net of confirmed refunds. §30: from the financial authority.
       totalSpentCents: spending.netCents,
       spending: {
@@ -258,6 +330,8 @@ export class CustomersService {
     if (!phone) {
       throw new BadRequestException('Telefone (WhatsApp) é obrigatório')
     }
+    assertPlausiblePhone(phone)
+    await this.assertDocumentAvailable(params.orgId, cpfCnpj)
 
     const byEmail = email
       ? await this.prisma.customer.findFirst({
@@ -446,6 +520,12 @@ export class CustomersService {
     if (typeof params.data.phone === 'string') {
       const v = normalizePhone(params.data.phone)
       if (!v) throw new BadRequestException('Telefone inválido')
+      if (v !== before.phone) {
+        assertPlausiblePhone(v)
+        // F2 · Lote 10: antes a duplicidade de telefone na edição só aparecia como erro do banco.
+        const dup = await this.prisma.customer.findFirst({ where: { phone: v, orgId: params.orgId, NOT: { id: params.id } }, select: { id: true } })
+        if (dup) throw new BadRequestException('Já existe um cliente com este telefone')
+      }
       data.phone = v
     }
 
@@ -481,6 +561,7 @@ export class CustomersService {
 
     if (params.data.cpfCnpj !== undefined) {
       data.cpfCnpj = normalizeCpfCnpj(params.data.cpfCnpj ?? undefined)
+      await this.assertDocumentAvailable(params.orgId, data.cpfCnpj as string | null, params.id)
     }
     if (params.data.address !== undefined) {
       data.address = normalizeAddress(params.data.address ?? undefined)

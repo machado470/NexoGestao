@@ -78,6 +78,13 @@ export class CustomersController {
     return canReadFinance(user?.role) ? summary : redactOperationalRisk(summary)
   }
 
+  /** F2 · Lote 10: possíveis duplicados (mesmo CPF/CNPJ ou mesmo nome) para revisão; somente leitura. */
+  @Get('duplicates')
+  @Roles('ADMIN', 'MANAGER')
+  duplicates(@Org() orgId: string) {
+    return this.customers.duplicates(orgId)
+  }
+
   @Get(':id')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
   get(@Org() orgId: string, @Param('id') id: string) {

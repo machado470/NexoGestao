@@ -18,6 +18,7 @@ describe('CustomersService workspace financial summary', () => {
       serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
       charge: { findMany: jest.fn().mockResolvedValue([]) },
       timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
     }
 
     const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
@@ -50,6 +51,7 @@ describe('CustomersService workspace financial summary', () => {
       serviceOrder: { findMany: jest.fn().mockResolvedValue([]) },
       charge: { findMany: jest.fn().mockResolvedValue([]) },
       timelineEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
     }
     const service = new CustomersService(prisma as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
     const result: any = await service.workspace('org-1', 'customer-1')
@@ -80,6 +82,7 @@ describe('CustomersService workspace financial summary', () => {
       timelineEvent: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       payment: {
         aggregate: jest.fn().mockResolvedValue({
           _sum: { amountCents: null },

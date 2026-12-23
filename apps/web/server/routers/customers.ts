@@ -152,6 +152,25 @@ const workspaceTimelineSchema = z
   })
   .strict();
 
+// F2 · Lote 10: vendas do cliente e pendências calculadas pela API (valores vencidos nulos fora do Financeiro).
+const workspaceSalesOrderSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["OPEN", "FULFILLED", "CANCELED"]),
+  currency: z.string(),
+  totalCents: z.number().int().nullable(),
+  createdAt: z.string(),
+  chargeStatus: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]).nullable(),
+}).strict();
+const workspacePendingSchema = z.object({
+  overdueCharges: z.number().int().nonnegative(),
+  overdueAmountCents: z.number().int().nullable(),
+  openServiceOrders: z.number().int().nonnegative(),
+  serviceOrdersWithoutResponsible: z.number().int().nonnegative(),
+  nextAppointmentAt: z.string().nullable(),
+  salesAwaitingFulfillment: z.number().int().nonnegative(),
+  salesWithoutCharge: z.number().int().nonnegative(),
+}).strict();
+
 const customerWorkspaceOutputSchema = z
   .object({
     customer: customerOutputSchema,
@@ -159,6 +178,8 @@ const customerWorkspaceOutputSchema = z
     serviceOrders: z.array(workspaceServiceOrderSchema),
     charges: z.array(workspaceChargeSchema),
     timeline: z.array(workspaceTimelineSchema),
+    salesOrders: z.array(workspaceSalesOrderSchema).optional(),
+    pending: workspacePendingSchema.optional(),
     // §30: net spending read from the financial authority, in the organization currency (refunds may exceed a period's receipts).
     // §37 (G7): null, with no charges and no spending, for readers outside ADMIN/MANAGER (financialDataRestricted).
     totalSpentCents: z.number().int().nullable(),

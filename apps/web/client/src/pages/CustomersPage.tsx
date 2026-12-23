@@ -169,6 +169,8 @@ type Workspace = {
   serviceOrders?: ServiceOrder[];
   charges?: Charge[];
   timeline?: Record<string, any>[];
+  salesOrders?: Record<string, any>[];
+  pending?: Record<string, unknown> | null;
   totalSpentCents?: number;
 };
 
@@ -237,6 +239,8 @@ function normalizeWorkspace(input: unknown): Workspace {
     serviceOrders: normalizeArrayPayload(raw.serviceOrders ?? raw.orders),
     charges: normalizeArrayPayload(raw.charges ?? raw.finance),
     timeline: normalizeArrayPayload(raw.timeline ?? raw.events),
+    salesOrders: normalizeArrayPayload(raw.salesOrders),
+    pending: normalizeObjectPayload<Record<string, unknown>>(raw.pending) ?? null,
     totalSpentCents:
       raw.totalSpentCents !== null &&
       raw.totalSpentCents !== undefined &&
@@ -246,8 +250,29 @@ function normalizeWorkspace(input: unknown): Workspace {
   };
 }
 
+/** F2 · Lote 10: pendências do cliente (API) como frases acionáveis; itens zerados não aparecem. */
+export function customerAttention(pending: Record<string, unknown> | null | undefined): string[] {
+  if (!pending) return [];
+  const n = (key: string) => (typeof pending[key] === "number" ? (pending[key] as number) : 0);
+  return [
+    n("overdueCharges") ? `${n("overdueCharges")} cobrança(s) vencida(s)` : null,
+    n("serviceOrdersWithoutResponsible") ? `${n("serviceOrdersWithoutResponsible")} O.S. sem responsável` : null,
+    n("salesAwaitingFulfillment") ? `${n("salesAwaitingFulfillment")} venda(s) aguardando entrega` : null,
+    n("salesWithoutCharge") ? `${n("salesWithoutCharge")} venda(s) entregue(s) sem cobrança` : null,
+  ].filter((item): item is string => Boolean(item));
+}
+
+/** F2 · Lote 10: telefone exibido com DDD e separadores (o cadastro guarda só dígitos). */
+export function formatPhoneBr(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  const local = digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
+  if (local.length === 11) return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  if (local.length === 10) return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  return value;
+}
+
 function getCustomerContact(customer: Customer) {
-  const phone = String(customer.phone ?? "").trim();
+  const phone = formatPhoneBr(String(customer.phone ?? "").trim());
   const email = String(customer.email ?? "").trim();
   if (phone && email) return `${phone} · ${email}`;
   return phone || email || "Sem contato cadastrado";
@@ -1325,6 +1350,14 @@ export default function CustomersPage() {
           when: formatDateTime(item.startsAt ?? item.scheduledAt),
           status: presentationStatusLabel(item.status, "Agendado"),
         })),
+        // F2 · Lote 10: vendas e pendências vindas da API no mesmo detalhe (sem consulta paralela).
+        sales: (workspace.salesOrders ?? []).slice(0, 5).map((order: any) => ({
+          id: String(order.id),
+          when: formatDateTime(order.createdAt),
+          status: order.status === "FULFILLED" ? (order.chargeStatus ? `Entregue · cobrança ${presentationStatusLabel(order.chargeStatus, "registrada").toLowerCase()}` : "Entregue · sem cobrança") : order.status === "CANCELED" ? "Cancelado" : "Aguardando entrega",
+          total: typeof order.totalCents === "number" ? formatCurrency(order.totalCents) : "—",
+        })),
+        attention: customerAttention(workspace.pending),
       },
       finance: {
         unavailable: isChargesUnavailable,

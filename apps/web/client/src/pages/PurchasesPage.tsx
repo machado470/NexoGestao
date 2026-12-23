@@ -329,6 +329,33 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
     payload => create.mutateAsync(payload),
     refresh
   );
+  // F2 · Lote 10: editar o fornecedor (antes só era possível cadastrar).
+  const update = trpc.commerce.updateSupplier.useMutation();
+  const [editing, setEditing] = useState<Supplier | null>(null);
+  const editForm = useCommerceForm(
+    { name: "", document: "", email: "", phone: "", notes: "", active: "true" },
+    v => {
+      if (!editing?.updatedAt) throw new Error("Recarregue a lista antes de editar.");
+      const document = digits(v.document);
+      if (document && document.length !== 11 && document.length !== 14) throw new Error("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).");
+      return {
+        id: editing.id,
+        expectedUpdatedAt: editing.updatedAt,
+        name: text(v.name, 2, "Nome"),
+        ...(document && !editing.document ? { document } : {}),
+        email: v.email.trim() || null,
+        phone: v.phone.trim() || null,
+        notes: v.notes.trim() || null,
+        active: v.active === "true",
+      };
+    },
+    payload => update.mutateAsync(payload),
+    () => { setEditing(null); refresh(); }
+  );
+  const startEdit = (s: Supplier) => {
+    setEditing(s);
+    editForm.start({ name: s.name, document: s.document ?? "", email: s.email ?? "", phone: s.phone ?? "", notes: s.notes ?? "", active: s.active ? "true" : "false" });
+  };
   const list = suppliers.data?.items ?? [];
   return (
     <section aria-labelledby="suppliers-title" className={`${panel} space-y-3`}>
@@ -349,7 +376,7 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
           <ul className="grid items-start gap-3 md:grid-cols-2">
             {list.map(s => (
               <li key={s.id} className="min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] p-3">
-                <strong className="block break-words">{s.name}</strong>
+                <strong className="block break-words">{s.name}{s.active ? "" : " · inativo"}</strong>
                 <p className={`${muted} break-words`}>
                   {[s.document ? `CPF/CNPJ ${s.document}` : "Documento não informado", s.phone, s.email].filter(Boolean).join(" · ")}
                 </p>
@@ -372,8 +399,9 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
                   </details>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
-                  <Button className="min-h-11" onClick={() => onBuy(s)}>Comprar</Button>
+                  <Button className="min-h-11" disabled={!s.active} onClick={() => onBuy(s)}>Comprar</Button>
                   <SupplierProductLink supplier={s} onSaved={refresh} />
+                  <Button variant="outline" className="min-h-11" data-supplier-edit onClick={() => startEdit(s)}>Editar</Button>
                 </div>
               </li>
             ))}
@@ -392,6 +420,24 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
         />
         <Field label="E-mail (opcional)" type="email" value={form.values.email} onChange={e => form.edit("email", e.target.value)} />
         <Field label="Telefone (opcional)" type="tel" value={form.values.phone} onChange={e => form.edit("phone", e.target.value)} />
+      </Editor>
+      <Editor form={editForm} title="Editar fornecedor" submitLabel="Salvar alterações">
+        <Field label="Nome" required value={editForm.values.name} onChange={e => editForm.edit("name", e.target.value)} />
+        <Field
+          label={editing?.document ? "CPF ou CNPJ (não pode ser trocado)" : "CPF ou CNPJ (opcional)"}
+          inputMode="numeric"
+          maxLength={18}
+          disabled={Boolean(editing?.document)}
+          value={editForm.values.document}
+          onChange={e => editForm.edit("document", e.target.value)}
+        />
+        <Field label="E-mail (opcional)" type="email" value={editForm.values.email} onChange={e => editForm.edit("email", e.target.value)} />
+        <Field label="Telefone (opcional)" type="tel" value={editForm.values.phone} onChange={e => editForm.edit("phone", e.target.value)} />
+        <Field label="Observações (opcional)" value={editForm.values.notes} onChange={e => editForm.edit("notes", e.target.value)} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={editForm.values.active === "true"} onChange={e => editForm.edit("active", e.target.checked ? "true" : "false")} />
+          Fornecedor ativo (inativo não recebe novas compras)
+        </label>
       </Editor>
     </section>
   );
