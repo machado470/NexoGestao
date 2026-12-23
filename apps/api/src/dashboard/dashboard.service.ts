@@ -386,10 +386,15 @@ export class DashboardService {
           status: true,
           customer: { select: { id: true, name: true } },
           serviceOrderId: true,
+          // F2 · Lote 13 (revisão Codex): com pagamento parcial, o vencido é o saldo (como no Financeiro).
+          payments: { select: { amountCents: true } },
         },
         orderBy: { dueDate: 'asc' },
         take: 10,
-      }),
+      }).then(rows => rows.map(({ payments, ...charge }) => ({
+        ...charge,
+        amountCents: Math.max(0, charge.amountCents - (payments ?? []).reduce((sum, p) => sum + p.amountCents, 0)),
+      }))),
       this.prisma.appointment.findMany({
         where: todayAppointmentsWhere,
         select: {
@@ -472,7 +477,14 @@ export class DashboardService {
         take: 6,
       }),
       this.prisma.serviceOrder.count({ where: overdueOrdersWhere }),
-      this.prisma.charge.aggregate({ where: overdueChargesWhere, _count: { _all: true }, _sum: { amountCents: true } }),
+      Promise.all([
+        this.prisma.charge.aggregate({ where: overdueChargesWhere, _count: { _all: true }, _sum: { amountCents: true } }),
+        this.prisma.payment.aggregate({ where: { orgId, charge: overdueChargesWhere }, _sum: { amountCents: true } }),
+      ]).then(([charges, paid]) => ({
+        _count: charges._count,
+        // Saldo: valor das cobranças vencidas menos o já recebido delas (pagamento nunca passa do saldo).
+        _sum: { amountCents: Math.max(0, (charges._sum.amountCents ?? 0) - (paid._sum.amountCents ?? 0)) },
+      })),
       this.prisma.appointment.count({ where: todayAppointmentsWhere }),
       this.prisma.customer.count({ where: customersWithPendingWhere }),
       this.prisma.serviceOrder.aggregate({ where: doneOrdersWithoutChargeWhere, _count: { _all: true }, _sum: { amountCents: true } }),

@@ -409,6 +409,20 @@ describe('DashboardService', () => {
     })
   })
 
+  describe('getAlerts: pagamento parcial (F2 · Lote 13)', () => {
+    it('mostra o saldo vencido, descontando o que já foi recebido', async () => {
+      mockPrisma.charge.findMany.mockResolvedValue([{ id: 'ch-1', amountCents: 10_000, currency: 'BRL', customer: { id: 'c1', name: 'Cliente 1' }, payments: [{ amountCents: 4_000 }] }])
+      mockPrisma.charge.aggregate.mockResolvedValue({ _count: { _all: 1 }, _sum: { amountCents: 10_000 } })
+      mockPrisma.payment.aggregate.mockResolvedValue({ _sum: { amountCents: 4_000 } })
+      const result = await service.getAlerts('org-part')
+      expect(result.overdueCharges).toMatchObject({ count: 1, totalAmountCents: 6_000 })
+      expect(result.overdueCharges.items[0]).toMatchObject({ amountCents: 6_000 })
+      expect(result.overdueCharges.items[0]).not.toHaveProperty('payments')
+      const paid = mockPrisma.payment.aggregate.mock.calls.at(-1)[0]
+      expect(paid.where).toMatchObject({ orgId: 'org-part', charge: { orgId: 'org-part' } })
+    })
+  })
+
   describe('invalidateCache', () => {
     it('deve limpar o cache do dashboard para a org', () => {
       // cache é a instância injetada no service (mesma referência)

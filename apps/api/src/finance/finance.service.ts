@@ -1723,7 +1723,12 @@ export class FinanceService {
 
     const amount = this.formatCurrency(charge.amountCents, charge.currency)
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
-    const text = `Olá, ${charge.customer.name}! Lembramos que sua cobrança de ${amount} vence em ${dueDate}.`
+    // F2 · Lote 13 (revisão Codex): com pagamento parcial, o lembrete separa o valor original, o já recebido e o
+    // saldo, para o cliente não pagar de novo a parte recebida.
+    const paidCents = (await this.prisma.payment.aggregate({ where: { orgId: charge.orgId, chargeId: charge.id }, _sum: { amountCents: true } }))._sum.amountCents ?? 0
+    const text = paidCents > 0
+      ? `Olá, ${charge.customer.name}! Lembramos que sua cobrança de ${amount} vence em ${dueDate}. Já recebemos ${this.formatCurrency(paidCents, charge.currency)}; saldo em aberto: ${this.formatCurrency(Math.max(0, charge.amountCents - paidCents), charge.currency)}.`
+      : `Olá, ${charge.customer.name}! Lembramos que sua cobrança de ${amount} vence em ${dueDate}.`
 
     const result = await this.whatsapp.enqueueMessage({
       orgId: charge.orgId,

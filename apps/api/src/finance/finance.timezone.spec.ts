@@ -7,6 +7,7 @@ describe('Organization-local financial due dates', () => {
     db = {
       organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
       charge: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), findUnique: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }) },
     }
     whatsapp = { enqueueMessage: jest.fn().mockResolvedValue({ created: true, message: { id: 'message' } }) }
     service = new FinanceService(db, whatsapp, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
@@ -46,4 +47,13 @@ describe('Organization-local financial due dates', () => {
     if(kind==='receipt'){expect(text).toContain('referente à cobrança');expect(text).not.toContain('pagamento no valor');}
   })
 
+  it('F2 · Lote 13: o lembrete de cobrança paga em parte informa o recebido e o saldo', async () => {
+    db.charge.findUnique.mockResolvedValue({ id: 'charge', orgId: 'org', org: { timezone: 'America/Sao_Paulo' }, status: 'PENDING', amountCents: 1000, currency: 'BRL', customerId: 'customer', dueDate: new Date('2026-11-20T15:00Z'), customer: { name: 'Customer', phone: '5511999999999' } })
+    db.payment.aggregate.mockResolvedValue({ _sum: { amountCents: 400 } })
+    await service.sendPaymentReminderWhatsApp('charge')
+    const text = whatsapp.enqueueMessage.mock.calls[0][0].renderedText.replace(/\s/g, ' ')
+    expect(text).toContain('cobrança de R$ 10,00')
+    expect(text).toContain('Já recebemos R$ 4,00; saldo em aberto: R$ 6,00.')
+    expect(db.payment.aggregate).toHaveBeenCalledWith({ where: { orgId: 'org', chargeId: 'charge' }, _sum: { amountCents: true } })
+  })
 })
