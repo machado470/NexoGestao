@@ -113,7 +113,7 @@ await step("fornecedores:cadastro", async () => {
   const dupDoc = await call(tokenOf("ADMIN"), "POST", "/commerce/suppliers", { name: "Alfa Outra (teste)", document: "11222333000181" });
   const invalidDoc = await call(tokenOf("ADMIN"), "POST", "/commerce/suppliers", { name: "CNPJ inválido (teste)", document: "11111111111111" });
   const sameName = await call(tokenOf("ADMIN"), "POST", "/commerce/suppliers", { name: "distribuidora alfa (teste)" });
-  const edit = await call(tokenOf("ADMIN"), "PATCH", `/commerce/suppliers/${ids.supplier}`, { phone: "(11) 3000-2000", notes: "Entrega às terças (teste)" });
+  const edit = await call(tokenOf("ADMIN"), "PATCH", `/commerce/suppliers/${ids.supplier}`, { phone: "(11) 3000-2000", notes: "Entrega às terças (teste)", expectedUpdatedAt: (await call(tokenOf("ADMIN"), "GET", `/commerce/suppliers/${ids.supplier}`)).body?.updatedAt });
   const detail = await call(tokenOf("ADMIN"), "GET", `/commerce/suppliers/${ids.supplier}`);
   const staff = await call(tokenOf("STAFF"), "POST", "/commerce/suppliers", { name: "STAFF (teste)" });
   const foreign = await call(ADMIN_B, "GET", `/commerce/suppliers?page=1&q=Alfa`);

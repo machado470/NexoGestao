@@ -106,11 +106,11 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     });
 
     it("creates suppliers with a unique document per organization and links SKUs", async () => {
-      supplier = (await api("post", "suppliers").send({ name: "Distribuidora Fictícia", document: "12345678000190" }).expect(201)).body;
+      supplier = (await api("post", "suppliers").send({ name: "Distribuidora Fictícia", document: "12345678000195" }).expect(201)).body;
       // Same document + same name replays; different name conflicts; another org may reuse the document.
-      expect((await api("post", "suppliers").send({ name: "Distribuidora Fictícia", document: "12345678000190" }).expect(201)).body.id).toBe(supplier.id);
-      await api("post", "suppliers").send({ name: "Outra", document: "12345678000190" }).expect(409);
-      await api("post", "suppliers", "ADMIN", foreign).send({ name: "Outra", document: "12345678000190" }).expect(201);
+      expect((await api("post", "suppliers").send({ name: "Distribuidora Fictícia", document: "12345678000195" }).expect(201)).body.id).toBe(supplier.id);
+      await api("post", "suppliers").send({ name: "Outra", document: "12345678000195" }).expect(409);
+      await api("post", "suppliers", "ADMIN", foreign).send({ name: "Outra", document: "12345678000195" }).expect(201);
       await api("post", "suppliers").send({ name: "Doc inválido", document: "123" }).expect(400);
       await api("post", "suppliers").send({ name: "Forjado", orgId: foreign }).expect(400);
       await api("post", `suppliers/${supplier.id}/products`).send({ productId: products.cable.id, supplierSku: "CB-01", leadTimeDays: 7 }).expect(201);
