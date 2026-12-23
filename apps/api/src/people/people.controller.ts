@@ -16,6 +16,7 @@ import { Roles } from '../auth/decorators/roles.decorator'
 import { Org } from '../auth/decorators/org.decorator'
 import { User } from '../auth/decorators/user.decorator'
 import { PeopleOperationalSummaryService, presentSummaryForManager } from './people-operational-summary.service'
+import { canReadFinance } from '../auth/finance-roles'
 import { PersonAvailabilityExceptionsService } from './person-availability-exceptions.service'
 
 import { AgendaAvailabilityService } from './agenda-availability.service'
@@ -118,7 +119,14 @@ export class PeopleController {
     if (!personId) return { people: [] }
     const summary = await this.operationalSummary.getSummary(orgId)
     const visible = user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
-    return { people: (visible.people ?? []).filter((person: any) => person.personId === personId), dayReference: (visible as any).dayReference }
+    // F2 · Lote 13 (revisão Codex): STAFF e VIEWER não leem valores financeiros (§34), nem os das próprias O.S.
+    const ownFinance = canReadFinance(user?.role)
+    return {
+      people: (visible.people ?? [])
+        .filter((person: any) => person.personId === personId)
+        .map((person: any) => (ownFinance ? person : { ...person, finance: null })),
+      dayReference: (visible as any).dayReference,
+    }
   }
 
   /** ADMIN — projeção de horários por pessoa e dia civil; não confirma reservas. */

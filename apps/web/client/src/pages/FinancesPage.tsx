@@ -517,7 +517,10 @@ export default function FinancesPage() {
         )}
         {Array.isArray(stats?.currencies) && stats.currencies.length > 1 ? <p className="mt-2 text-sm text-muted-foreground">Há cobranças em moedas diferentes. Consulte os valores por cobrança.</p> : null}
         {premiumSkin ? <div className="mt-3 min-w-0 space-y-3">
-          <FinanceNextActions items={nextActions} />
+          <FinanceNextActions
+            items={nextActions}
+            coverage={portfolioQuery.isLoading || statsQuery.isLoading ? "loading" : portfolioComplete && statsQuery.isSuccess && !statsQuery.isError ? "complete" : "partial"}
+          />
           {/* Recebidos por origem (cobranças e PDV) logo abaixo, recolhidos: o detalhe continua a um toque. */}
           <details data-finance-origin className="group min-w-0 rounded-2xl border border-[var(--border-subtle)]">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">Recebimentos por origem (cobranças e PDV)<span aria-hidden="true" className="text-[var(--text-secondary)] group-open:rotate-180">▾</span></summary>

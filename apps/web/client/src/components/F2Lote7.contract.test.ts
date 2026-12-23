@@ -33,7 +33,8 @@ describe("F2 · Lote 7 — API ampliada com compatibilidade", () => {
 
 describe("F2 · Lote 7 — financeiro", () => {
   it("lists next actions from existing reads only, and never counts an incomplete portfolio", () => {
-    expect(finances).toContain("<FinanceNextActions items={nextActions} />");
+    // F2 · Lote 13: a cobertura da leitura decide entre "nada pendente" e "não foi possível conferir".
+    expect(finances).toContain("<FinanceNextActions\n            items={nextActions}\n            coverage={");
     expect(finances).toContain("portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined");
     expect(finances).toContain('trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, { ...transientReadOptions, enabled: seesOrders })');
     expect(finances).toContain('can(role, "inventory:manage")');

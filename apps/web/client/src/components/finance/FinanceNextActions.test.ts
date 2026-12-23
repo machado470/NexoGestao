@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { financeNextActions } from "./FinanceNextActions";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FinanceNextActions, financeNextActions } from "./FinanceNextActions";
 
 const noop = () => {};
 const base = { today: "2026-12-22", in7days: "2026-12-29", currency: "BRL", onOverdue: noop, onDueSoon: noop, onPartial: noop };
@@ -53,5 +55,13 @@ describe("próximas ações do financeiro (F2 · Lote 7)", () => {
     ] } });
     expect(items.map(item => item.key)).toEqual(["payables-late", "payables-soon"]);
     expect(items[0].title).toBe("1 conta a pagar vencida (primeira página da tesouraria)");
+  });
+
+  it("F2 · Lote 13: só afirma ausência de pendências com a leitura completa", () => {
+    expect(renderToStaticMarkup(createElement(FinanceNextActions, { items: [], coverage: "complete" }))).toContain("Nada pendente agora");
+    const partial = renderToStaticMarkup(createElement(FinanceNextActions, { items: [], coverage: "partial" }));
+    expect(partial).toContain("Não foi possível conferir toda a carteira");
+    expect(partial).not.toContain("Nada pendente");
+    expect(renderToStaticMarkup(createElement(FinanceNextActions, { items: [], coverage: "loading" }))).not.toContain("Nada pendente");
   });
 });

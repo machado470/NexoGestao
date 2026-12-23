@@ -74,8 +74,20 @@ const icons: Record<string, ReactNode> = {
   overdue: <TriangleAlert />, "due-soon": <CalendarClock />, partial: <CircleDollarSign />, uncharged: <ReceiptText />, "payables-late": <AlarmClock />, "payables-soon": <CalendarClock />,
 };
 
-export function FinanceNextActions({ items }: { items: FinanceNextAction[] }) {
-  if (!items.length) return <p role="status" data-finance-next="none" className="rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm text-[var(--text-secondary)]">Nada pendente agora: nenhuma cobrança vencida, parcial ou vencendo nos próximos 7 dias.</p>;
+/**
+ * F2 · Lote 13 (revisão Codex): "nada pendente" só com a leitura completa. Carteira grande demais (mais de uma página),
+ * consulta carregando ou com falha não autorizam afirmar ausência de parciais ou de vencimentos próximos.
+ */
+export function FinanceNextActions({ items, coverage = "complete" }: { items: FinanceNextAction[]; coverage?: "complete" | "partial" | "loading" }) {
+  const note = coverage === "loading"
+    ? "Conferindo cobranças vencidas, parciais e próximas do vencimento…"
+    : coverage === "partial"
+      ? "Não foi possível conferir toda a carteira agora (muitas cobranças ou leitura indisponível). Use os filtros da carteira para ver parciais e vencimentos próximos."
+      : null;
+  if (!items.length) {
+    const text = note ?? "Nada pendente agora: nenhuma cobrança vencida, parcial ou vencendo nos próximos 7 dias.";
+    return <p role="status" data-finance-next={note ? coverage : "none"} className="rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm text-[var(--text-secondary)]">{text}</p>;
+  }
   return (
     <section aria-label="Próximas ações do financeiro" className="grid min-w-0 gap-2 md:grid-cols-2 xl:grid-cols-3">
       {items.map(item => (
