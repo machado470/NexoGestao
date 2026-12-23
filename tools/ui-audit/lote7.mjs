@@ -112,14 +112,16 @@ await step("api:dados", async () => {
   return { customer: Boolean(ids.customer), os: Boolean(ids.os), osError: ids.osError ?? null, payables: Boolean(ids.payables), charges: [ids.overdue, ids.partial, ids.osCharge].filter(Boolean).length, account: Boolean(ids.account), treasuryError: ids.treasuryError ?? null };
 });
 
-// 2. Pagamento parcial e prevenção de duplicidade (mesma chave duas vezes).
+// 2. Pagamento parcial (regra atual) e prevenção de duplicidade na baixa (mesma chave duas vezes).
 await step("api:parcial-e-duplicidade", async () => {
+  const partial = await call(tokenOf("ADMIN"), "POST", `/finance/charges/${ids.partial}/pay`, { method: "PIX", amountCents: 12000, idempotencyKey: key() });
   const idem = key();
-  const pay = () => call(tokenOf("ADMIN"), "POST", `/finance/charges/${ids.partial}/pay`, { method: "PIX", amountCents: 12000, idempotencyKey: idem }, { "Idempotency-Key": idem });
+  const pay = () => call(tokenOf("ADMIN"), "POST", `/finance/charges/${ids.overdue}/pay`, { method: "PIX", amountCents: 45000, idempotencyKey: idem }, { "Idempotency-Key": idem });
   const first = await pay();
   const second = await pay();
-  const detail = await api("GET", `/finance/charges/${ids.partial}`);
-  return { first: first.status, second: second.status, payments: (detail?.payments ?? []).length, paid: detail?.paidAmountCents, balance: detail?.balanceCents, status: detail?.status };
+  const other = await call(tokenOf("ADMIN"), "POST", `/finance/charges/${ids.overdue}/pay`, { method: "PIX", amountCents: 45000, idempotencyKey: key() });
+  const detail = await api("GET", `/finance/charges/${ids.overdue}`);
+  return { partialStatus: partial.status, partialReason: (partial.text.match(/PAYMENT_AMOUNT_[A-Z]+|exatamente[^"]*/) ?? [null])[0], payFirst: first.status, paySameKey: second.status, payNewKey: other.status, payments: (detail?.payments ?? []).length, status: detail?.status, balance: detail?.balanceCents };
 });
 
 await step("api:cobranca-duplicada", async () => {

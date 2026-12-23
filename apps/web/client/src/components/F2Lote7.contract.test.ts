@@ -49,6 +49,7 @@ describe("F2 · Lote 7 — financeiro", () => {
   it("removes redundant pagination and raw technical reasons", () => {
     expect(finances).toContain("pagination && (!premiumSkin || pagination.pages > 1)");
     expect(finances).toContain("function queueReason(item: Charge)");
+    expect(finances).toContain('const queue = premiumSkin ? queueAll.filter(needsAction) : queueAll;');
   });
 
   it("keeps payment registration, idempotency and cancellation in the existing settlement flow", () => {
