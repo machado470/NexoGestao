@@ -414,7 +414,7 @@ export default function AppointmentsPage() {
   const seriesAttempts = useRef(new Map<string, string>());
   const [reviewedSeries, setReviewedSeries] = useState<{
     fingerprint: string;
-    visits: { startsAt: string; endsAt: string; conflict: boolean }[];
+    visits: { startsAt: string; endsAt: string; conflict: boolean; availability?: string | null }[];
   } | null>(null);
   const assigneeWarningTelemetry = useAssigneeWarningTelemetry("APPOINTMENT");
   const [form, setForm] = useState({
