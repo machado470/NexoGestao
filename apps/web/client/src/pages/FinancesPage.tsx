@@ -49,7 +49,7 @@ import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
-import { FinanceNextActions, financeNextActions } from "@/components/finance/FinanceNextActions";
+import { FinanceNextActions, financeNextActions, type NextActionCharge } from "@/components/finance/FinanceNextActions";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
 import { organizationToday, shiftDay } from "@/lib/local-date-time";
@@ -257,7 +257,7 @@ export default function FinancesPage() {
     in7days: shiftDay(today, 7),
     currency,
     overdue: statsQuery.isSuccess && !statsQuery.isError ? stats?.overdue : null,
-    portfolio: portfolioComplete ? portfolio : undefined,
+    portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined,
     shippedOrders: shippedQuery.isSuccess && shippedQuery.data.items.every(item => item.charge !== undefined) ? shippedQuery.data.items : undefined,
     payables: treasuryQuery.isSuccess && treasuryQuery.data ? { items: treasuryQuery.data.payables.items, complete: treasuryQuery.data.payables.pages <= 1 } : undefined,
     onOverdue: () => { setOnlyPartial(false); setStatus("OVERDUE"); scrollToPortfolio(); },

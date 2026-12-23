@@ -12,7 +12,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   let queries = 0;
   let customer: any, foreignCustomer: any;
   const order = (orgId = org) =>
-    db.salesOrder.create({ data: { orgId, entryKey: uuid(), currency: "BRL", subtotalCents: 1000, totalCents: 1000, actorUserId: actor, status: "FULFILLED" } });
+    db.salesOrder.create({ data: { orgId, entryKey: uuid(), currency: "BRL", subtotalCents: 1000, totalCents: 1000, actorUserId: actor, status: "FULFILLED", fulfilledAt: new Date() } });
   const charge = (salesOrderId: string, status: "PENDING" | "PAID" | "OVERDUE" | "CANCELED", orgId = org, customerId = customer.id, createdAt = new Date()) =>
     db.charge.create({ data: { orgId, customerId, salesOrderId, amountCents: 1000, currency: "BRL", status, dueDate: new Date("2026-12-30T12:00:00Z"), createdAt } });
 
