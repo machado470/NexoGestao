@@ -70,12 +70,14 @@ type Unassigned = { serviceOrders: number; overdueServiceOrders: number; appoint
 export function TeamAttention({ ready, unassigned, people, onNavigate, onFilterPerson }: {
   ready: boolean;
   unassigned?: Unassigned;
-  people: ReadonlyArray<{ personId: string; name: string; loadStatus?: string; appointmentsInAbsenceCount?: number; pendingWhileInactive?: boolean }>;
+  people: ReadonlyArray<{ personId: string; name: string; status?: string; capacityStatus?: string; overdueServiceOrdersCount?: number; appointmentsInAbsenceCount?: number; pendingWhileInactive?: boolean }>;
   onNavigate: (path: string) => void;
   onFilterPerson: (personId: string) => void;
 }) {
   if (!ready) return null;
-  const overloaded = people.filter(p => p.loadStatus === "OVERLOADED");
+  // Capacidade cadastrada ultrapassada (API) e O.S. atrasadas: sinais distintos, cada um com sua ação.
+  const overloaded = people.filter(p => p.capacityStatus === "OVER_CAPACITY");
+  const late = people.filter(p => (p.overdueServiceOrdersCount ?? 0) > 0);
   const inAbsence = people.filter(p => (p.appointmentsInAbsenceCount ?? 0) > 0);
   const inactive = people.filter(p => p.pendingWhileInactive);
   const items: Array<{ key: string; tone: string; text: string; action: string; run: () => void }> = [];
@@ -83,7 +85,8 @@ export function TeamAttention({ ready, unassigned, people, onNavigate, onFilterP
   if (unassigned?.appointments) items.push({ key: "visits", tone: "var(--warning)", text: `${unassigned.appointments} visita(s) sem responsável`, action: "Ver agenda", run: () => onNavigate("/appointments") });
   for (const person of inAbsence) items.push({ key: `abs-${person.personId}`, tone: "var(--danger)", text: `${person.name}: ${person.appointmentsInAbsenceCount} visita(s) durante a ausência`, action: "Revisar", run: () => onFilterPerson(person.personId) });
   for (const person of inactive) items.push({ key: `inact-${person.personId}`, tone: "var(--danger)", text: `${person.name} está inativa com pendências`, action: "Transferir", run: () => onFilterPerson(person.personId) });
-  for (const person of overloaded) items.push({ key: `over-${person.personId}`, tone: "var(--warning)", text: `${person.name} acima da capacidade`, action: "Redistribuir", run: () => onFilterPerson(person.personId) });
+  for (const person of overloaded) items.push({ key: `over-${person.personId}`, tone: "var(--warning)", text: `${person.name} acima da capacidade cadastrada`, action: "Redistribuir", run: () => onFilterPerson(person.personId) });
+  for (const person of late) items.push({ key: `late-${person.personId}`, tone: "var(--danger)", text: `${person.name}: ${person.overdueServiceOrdersCount} O.S. atrasada(s)`, action: "Ver O.S.", run: () => onNavigate(`/service-orders?status=overdue&personId=${person.personId}`) });
   if (!items.length) return <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 py-3 text-sm text-[var(--text-secondary)]" data-team-attention-empty>Nada pendente: todo trabalho em aberto tem responsável e ninguém está acima da capacidade.</p>;
   return (
     <section aria-label="Pendências da equipe" data-team-attention className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3">

@@ -156,8 +156,9 @@ for (const [n, v] of [["1440", D], ["820", T], ["390", M]]) {
   await capture(`l9-${n}-equipe`, { ...v, route: "/people" });
   await capture(`l9-claro-${n}-equipe`, { ...v, theme: "light", route: "/people" });
 }
-await capture("l9-1440-equipe-detalhe", { ...D, route: `/people?personId=${ids.c}` }, async (page) => { await page.getByText(/Pessoa 2|Pessoa 1/).first().click().catch(() => {}); await page.waitForTimeout(1200); });
-await capture("l9-390-equipe-detalhe", { ...M, route: `/people?personId=${ids.c}` }, async (page) => { await page.getByText(/Pessoa 2|Pessoa 1/).first().click().catch(() => {}); await page.waitForTimeout(1200); });
+await capture("l9-1440-equipe-detalhe", { ...D, route: `/people?personId=${ids.c}` }, async (page) => { await page.locator('[id^="person-row-"]').nth(1).click().catch(() => {}); await page.waitForTimeout(1500); });
+await capture("l9-820-equipe-detalhe", { ...T, route: "/people" }, async (page) => { await page.locator('[id^="person-row-"]').nth(1).click().catch(() => {}); await page.waitForTimeout(1500); });
+await capture("l9-390-equipe-detalhe", { ...M, route: `/people?personId=${ids.c}` }, async (page) => { await page.locator('[id^="person-row-"]').nth(1).click().catch(() => {}); await page.waitForTimeout(1500); });
 await capture("l9-1440-agenda-serie", { ...D, route: `/appointments?action=create` });
 await capture("l9-manager-1440-equipe", { ...D, role: "MANAGER", route: "/people" });
 await capture("l9-staff-390-equipe", { ...M, role: "STAFF", route: "/people" });
