@@ -22,7 +22,7 @@ export const ACCESS_AREAS: readonly { area: string; abilities: readonly { label:
     { label: "Consultar", permission: "finance:read" }, { label: "Cobrar e receber", permission: "finance:update" },
     { label: "Excluir", permission: "finance:delete" }, { label: "Saúde financeira", permission: "financial-health:read" } ] },
   { area: "Notas fiscais", abilities: [{ label: "Preparar", permission: "fiscal:manage" }] },
-  { area: "Pessoas", abilities: [{ label: "Administrar a equipe", permission: "people:manage" }] },
+  { area: "Pessoas", abilities: [{ label: "Consultar a equipe", permission: "people:read" }, { label: "Administrar a equipe", permission: "people:manage" }] },
   { area: "Governança", abilities: [{ label: "Consultar", permission: "governance:read" }, { label: "Atuar", permission: "governance:update" }] },
   { area: "Histórico e relatórios", abilities: [{ label: "Consultar", permission: "reports:read" }, { label: "Exportar", permission: "reports:export" }] },
   { area: "Configurações da empresa", abilities: [{ label: "Administrar", permission: "settings:manage" }] },
