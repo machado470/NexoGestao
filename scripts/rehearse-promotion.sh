@@ -82,7 +82,10 @@ compare_pages() { # <referência> <atual>
 import json, sys
 old, new = (json.load(open(path)) for path in sys.argv[1:3])
 broken = [f"{key}: {value} -> {new.get(key)}" for key, value in old.items() if value == 200 and new.get(key) != 200]
-opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value == 200 and old.get(key) in (401, 403)]
+# Aberturas aprovadas pelo proprietário, uma a uma (qualquer outra continua reprovando o ensaio):
+# - F2 · Lote 9 (23/12/2026): gestor lê o resumo da equipe, sem dados administrativos nem financeiros restritos.
+approved = {"MANAGER people.operationalSummary"}
+opened = [f"{key}: {old.get(key)} -> 200" for key, value in new.items() if value == 200 and old.get(key) in (401, 403) and key not in approved]
 failing = [f"{key}: {value}" for key, value in new.items() if value >= 500 and old.get(key, 0) < 500]
 for title, items in (("parou de abrir", broken), ("acesso novo", opened), ("erro 5xx", failing)):
     for item in items: print(f"{title}: {item}", file=sys.stderr)
