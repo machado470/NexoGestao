@@ -322,7 +322,7 @@ describe("auditoria das telas do Core e do layout (Lote G)", () => {
       "/executive-dashboard → gestao_servicos: serviceOrders.create",
       // Visão geral: consulta opcional, protegida pelo gate de Inteligência empresarial.
       "/executive-dashboard → inteligencia_empresarial: commerce.insights",
-      "/profile → gestao_equipe: people.operationalSummary",
+      "/profile → gestao_equipe: people.myOperationalSummary",
     ]);
   });
 

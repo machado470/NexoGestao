@@ -17,7 +17,7 @@ describe("ConnectionsMap presentation boundary", () => {
   it("does not present commercial grants or documented providers as live connections", () => {
     expect(source).toContain("Direito não confirmado");
     expect(source).toContain("A situação de cada provedor é acompanhada na própria integração");
-    expect(source).toContain("As linhas não representam sincronização, tráfego ou saúde em tempo real.");
+    expect(source).toContain("As linhas do mapa não representam sincronização, tráfego ou saúde em tempo real.");
     expect(source).toContain("Não conecta, desconecta, testa credenciais ou altera integrações");
     expect(source).toContain('ATTENTION: "Pede atenção"');
     expect(source).toContain("data-integration-action");
