@@ -66,7 +66,9 @@ const call = async (token, method, path, body, headers = {}) => {
   const r = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text();
   let json = null; try { json = JSON.parse(text); } catch { /* texto */ }
-  return { status: r.status, body: json?.data ?? json, text };
+  let payload = json?.data ?? json;
+  if (payload && typeof payload === "object" && payload.ok === true && "data" in payload) payload = payload.data;
+  return { status: r.status, body: payload, text };
 };
 const api = async (method, path, body, headers) => {
   const r = await call(tokenOf("ADMIN"), method, path, body, headers);
@@ -126,7 +128,7 @@ await step("api:cobranca-duplicada", async () => {
   const a = await call(tokenOf("ADMIN"), "POST", "/finance/charges", body, { "Idempotency-Key": idem });
   const b = await call(tokenOf("ADMIN"), "POST", "/finance/charges", body, { "Idempotency-Key": idem });
   const so = await call(tokenOf("ADMIN"), "POST", `/commerce/sales-orders/${ids.orderCharged}/charge`, { entryKey: key(), dueDate: `${day(12)}T12:00:00.000Z` });
-  return { first: a.status, second: b.status, sameId: (a.body?.id ?? a.body?.charge?.id) === (b.body?.id ?? b.body?.charge?.id), secondChargeOnOrder: so.status };
+  return { first: a.status, second: b.status, firstId: a.body?.id ?? null, sameId: Boolean(a.body?.id) && a.body?.id === b.body?.id, secondIdempotent: b.body?.idempotent ?? null, secondChargeOnOrder: so.status };
 });
 
 // 3. Isolamento: a empresa B não vê nem paga cobranças da empresa A.
