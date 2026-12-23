@@ -2814,3 +2814,51 @@ O B1 (`LUMA_API_BUDGET_ENABLED`) foi removido e não existe mais. Em 21/12, a pr
 
 **Validação.** Banco isolado: 8 suítes, 42 testes (pagamentos parciais, compras → contas a pagar, tesouraria, compras, auditoria financeira, pedidos, reposição, devoluções). Interface e API na pilha descartável: parcial pelo diálogo, bloqueio acima do saldo, condição na compra, O.S. criada, isolamento (404) e VIEWER (403).
 
+
+### 16.30. F2 · Lote 8 — Ordens de Serviço e Agenda (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `6345bb2`, pilha descartável e leitura do código).** Defeitos confirmados:
+- Agenda: marcar durante a ausência registrada, fora da jornada ou no intervalo era aceito. A jornada e as ausências só alimentavam a leitura de disponibilidade.
+- A capacidade diária de visitas era só informativa.
+- Remarcar com término antes do início respondia 500.
+- Confirmar visita com WhatsApp desativado respondia 503 depois de gravar a confirmação.
+- Remarcar um horário cancelado para o mesmo cliente e responsável era recusado (400), porque a chave derivada repetia a do agendamento cancelado.
+- O.S.: prioridade, prazo, motivo do cancelamento e resumo da conclusão eram enviados pela tela e aceitos pelo DTO, mas descartados pelo serviço.
+- O.S.: início e fim reais não eram gravados pela edição.
+- O.S. concluída ou cancelada deixava a visita vinculada em aberto, ocupando o horário.
+- A cobrança automática nascia com vencimento "agora" e aparecia vencida logo após a conclusão.
+- Automação e mensagens depois da conclusão podiam devolver erro com a O.S. já concluída.
+- Se a cobrança falhava, a repetição não a criava.
+
+Já correto, mantido sem alteração:
+- conflito de horário por responsável (restrição do banco);
+- isolamento entre empresas;
+- papéis (VIEWER sem escrita);
+- liberação automática das peças reservadas sem consumo ao concluir ou cancelar a O.S. (gatilho do banco);
+- visões dia, semana e mês.
+
+**Decisões e correções.**
+- Disponibilidade real ao marcar e remarcar com responsável. Considera a jornada semanal (incluindo intervalos), as ausências e a capacidade diária de visitas. Os códigos de recusa são `APPOINTMENT_OUTSIDE_AVAILABILITY` (motivos INACTIVE, ABSENCE e OFF_HOURS) e `APPOINTMENT_CAPACITY_REACHED`.
+- Pessoa sem jornada configurada não é restringida (comportamento anterior). Visita sem responsável continua aceita, para a fila de triagem.
+- ADMIN e MANAGER podem confirmar a exceção ("Marcar mesmo assim"), registrada na auditoria (`availabilityOverride`). STAFF e pessoa inativa não têm exceção.
+- Remarcação: o intervalo final é validado (`APPOINTMENT_INVALID_INTERVAL`) e a própria visita não conta na capacidade. A chave derivada usa uma janela de 10 minutos e nunca devolve um agendamento cancelado.
+- O.S.: prioridade (1–5), prazo, motivo do cancelamento (obrigatório, mínimo de 3 caracteres; `SERVICE_ORDER_CANCELLATION_REASON_REQUIRED`) e resumo da conclusão passam a ser gravados. Início e fim são registrados nas transições.
+- A visita vinculada em aberto acompanha a O.S. na mesma transação: vira concluída com a O.S. concluída e cancelada com a O.S. cancelada, o que libera o horário.
+- A cobrança automática usa a regra da geração manual: o vencimento da O.S., se futuro, ou hoje + 3 dias. A repetição da conclusão completa a cobrança de forma idempotente.
+- Notificações e automações depois do commit (confirmação de visita, mudança de status, conclusão da O.S.) viram log estruturado (`*_failed`) e não devolvem erro.
+- Materiais: a tela explica que as peças sem consumo confirmado voltam ao estoque no encerramento (regra existente).
+- Celular: os quatro indicadores da agenda ficam numa linha compacta. A página do dia caiu de 3484 px para 2957 px a 390 px de largura.
+- Limitação: séries recorrentes ainda verificam só os conflitos, não a jornada.
+
+**Pendências financeiras do Lote 7.1.**
+- Regularização das contas a pagar de recebimentos feitos com a tesouraria fechada (`/commerce/purchase-payables/regularization`, somente ADMIN):
+  - a prévia lista recebimentos e parcelas, com vencimentos contados da data original do recebimento;
+  - aplicar é recusado com `TREASURY_RELEASE_CLOSED` enquanto o portão estiver fechado;
+  - liberado, aplica sob trava do pedido, com a mesma chave por recebimento e parcela, sem duplicar mesmo em chamadas simultâneas.
+- O portão continua fechado (`TREASURY_WRITE_RELEASE_ENABLED = false`).
+- Recibo por pagamento: cada pagamento gera sua própria mensagem. Um pagamento parcial informa o valor recebido e o saldo; o pagamento que quita a cobrança informa a quitação.
+- Revisados sem mudança de regra:
+  - estornos: por pagamento, sem reabrir a dívida;
+  - pagamentos parciais e conciliação: suítes do Lote 7.1 reexecutadas.
+
+**Validação.** Banco isolado: 10 suítes e 52 testes, todos aprovados (O.S. e Agenda, séries, pagamentos parciais, tesouraria, compras → contas a pagar e regularização, pedidos, reposição, devoluções). CI: API com 2585 testes unitários e 346 de integração; web com 263 arquivos e 2415 testes. Pilha descartável: fluxos pela API e pela interface com ADMIN, MANAGER, STAFF, VIEWER e empresa B, desktop e celular, temas claro e escuro.
