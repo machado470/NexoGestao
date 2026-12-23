@@ -8,6 +8,7 @@ import {
   countUnreadOperationalNotifications,
   listOperationalNotifications,
   markNotificationAsRead,
+  markAllNotificationsAsRead,
 } from "../_core/operationalNotifications";
 
 const operationalStateSchema = z.object({
@@ -451,6 +452,16 @@ export const dashboardRouter = router({
         }
         return markNotificationAsRead(ctx, input.id);
       }),
+
+    markAllAsRead: protectedProcedure.mutation(async ({ ctx }) => {
+      if (!ctx.user?.organizationId) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Sessão sem organização",
+        });
+      }
+      return markAllNotificationsAsRead(ctx);
+    }),
   }),
 
   kpis: protectedProcedure.query(async ({ ctx }) => {

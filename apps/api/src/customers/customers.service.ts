@@ -17,7 +17,6 @@ import { AUDIT_ACTIONS } from '../audit/audit.actions'
 import { AnalyticsService, UsageMetricEvent } from '../analytics/analytics.service'
 import { Prisma } from '@prisma/client'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
-import { notificationRoutes } from '@nexogestao/common'
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto'
 
 import { comparableName, isPlausiblePhone, isValidCpfCnpj } from '../common/br-documents'
@@ -442,31 +441,7 @@ export class CustomersService {
       },
     })
 
-    try {
-      await this.notificationsService.createNotification({
-        orgId: created.orgId,
-        eventKey: `customer.created:${created.id}`,
-        type: 'CUSTOMER_CREATED',
-        title: 'Novo cliente',
-        message: `Novo cliente ${created.name} criado.`,
-        severity: 'INFO',
-        source: 'customers',
-        audience: { kind: 'user', userId: params.createdBy },
-        entityType: 'CUSTOMER',
-        entityId: created.id,
-        routeHint: notificationRoutes.customer(created.id),
-        metadata: { customerId: created.id },
-        occurredAt: created.createdAt,
-      })
-    } catch (error) {
-      this.logger.error({
-        event: 'notification_producer_failed',
-        producer: 'customer.created',
-        orgId: created.orgId,
-        entityId: created.id,
-        errorType: error instanceof Error ? error.name : 'UnknownError',
-      })
-    }
+    // F2 · Lote 11: sem aviso "Novo cliente" para quem acabou de cadastrar (não traz informação nova).
 
     await this.onboardingService.completeOnboardingStep(
       params.orgId,

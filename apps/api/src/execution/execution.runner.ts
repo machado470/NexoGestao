@@ -541,13 +541,22 @@ export class ExecutionRunner {
       }
     }
 
-    const orgs: Array<{ id: string }> =
+    let manualOrgsSkipped = 0
+    let orgs: Array<{ id: string }> =
       scopedOrgId !== null
         ? [{ id: scopedOrgId }]
         : await this.prisma.organization.findMany({
             select: { id: true },
             take: 200,
           })
+    if (scopedOrgId === null) {
+      // F2 · Lote 11: no ciclo automático, empresas em modo manual não são varridas. Antes, a cada ~10 s o executor
+      // carregava os candidatos (8 consultas por empresa) só para registrar "bloqueado: modo manual" — cerca de 80% da
+      // carga do banco com a pilha ociosa. A execução pedida para a própria empresa (escopo) continua igual.
+      const automated = await this.organizationsWithAutomation(orgs)
+      manualOrgsSkipped = orgs.length - automated.length
+      orgs = automated
+    }
 
     let totalCandidates = 0
     let executed = 0
@@ -612,6 +621,7 @@ export class ExecutionRunner {
         scope: scopedOrgId !== null ? 'organization' : 'global',
         correlationId,
         orgsProcessed: orgs.length,
+        manualOrgsSkipped,
         maxExecutionsPerCycle: this.config.getMaxExecutionsPerCycle(),
         cycleDelayMs,
       }),
@@ -628,7 +638,20 @@ export class ExecutionRunner {
       debugExecution,
       blockedByReason: Object.fromEntries(this.blockedReasonCounters.entries()),
       correlationId,
+      manualOrgsSkipped,
     }
+  }
+
+  /** Empresas cujo modo (configurado ou padrão) permite ao executor agir sozinho: uma consulta por ciclo. */
+  private async organizationsWithAutomation(orgs: Array<{ id: string }>) {
+    if (!orgs.length) return orgs
+    const configs: Array<{ orgId: string; mode: string }> = await (this.prisma as any).organizationExecutionConfig.findMany({
+      where: { orgId: { in: orgs.map((org) => org.id) } },
+      select: { orgId: true, mode: true },
+    })
+    const modeOf = new Map(configs.map((config) => [config.orgId, config.mode]))
+    const defaultMode = this.config.getDefaultMode()
+    return orgs.filter((org) => (modeOf.get(org.id) ?? defaultMode) !== 'manual')
   }
 
   private async loadActionCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {

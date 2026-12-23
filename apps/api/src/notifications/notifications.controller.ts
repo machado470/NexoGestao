@@ -136,18 +136,19 @@ export class NotificationsController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
       category,
+      role: req.user.role ?? null,
     })
   }
 
   @Get('unread-count')
   async getUnreadCount(@Request() req) {
-    const unreadCount = await this.notificationsService.getUnreadCount(req.user.orgId, req.user.sub)
+    const unreadCount = await this.notificationsService.getUnreadCount(req.user.orgId, req.user.sub, req.user.role ?? null)
     return { unreadCount }
   }
 
   @Post('read-all')
   markAllAsRead(@Request() req) {
-    return this.notificationsService.markAllAsRead(req.user.orgId, req.user.sub)
+    return this.notificationsService.markAllAsRead(req.user.orgId, req.user.sub, req.user.role ?? null)
   }
 
   @Patch(':id/read')

@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module'
 import { TimelineModule } from '../timeline/timeline.module'
 import { AuditModule } from '../audit/audit.module'
 import { RiskModule } from '../risk/risk.module'
+import { NotificationsModule } from '../notifications/notifications.module'
 import {
   OperationalStateModule,
 } from './operational-state.module'
@@ -26,6 +27,7 @@ import { ResponsibilityTransferService } from './responsibility-transfer.service
     TimelineModule,
     AuditModule,
     RiskModule,
+    NotificationsModule,
     OperationalStateModule,
   ],
   providers: [

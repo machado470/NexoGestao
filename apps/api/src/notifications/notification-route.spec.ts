@@ -6,7 +6,11 @@ describe('notification route contract', () => {
     expect(notificationRoutes.serviceOrder('os / 1')).toBe('/service-orders?id=os%20%2F%201')
   })
 
-  it.each(['/customers?customerId=id', '/service-orders?id=id'])('accepts %s', route => {
+  it('builds the appointment deep link (F2 · Lote 11)', () => {
+    expect(notificationRoutes.appointment('ap 1')).toBe('/appointments?appointmentId=ap%201')
+  })
+
+  it.each(['/customers?customerId=id', '/service-orders?id=id', '/appointments?appointmentId=id'])('accepts %s', route => {
     expect(isSafeNotificationRouteHint(route)).toBe(true)
   })
 

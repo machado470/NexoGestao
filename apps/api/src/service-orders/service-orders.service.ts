@@ -453,16 +453,17 @@ export class ServiceOrdersService {
       },
     })
 
+    // F2 · Lote 11: avisa quem vai atender (antes: "Nova O.S." para quem acabou de criar). Falha no aviso não desfaz a O.S.
     try {
-      await this.notificationsService.createNotification({
+      await this.notificationsService.notifyPerson({
         orgId: created.orgId,
-        eventKey: `service-order.created:${created.id}`,
-        type: 'SERVICE_ORDER_CREATED',
-        title: 'Nova ordem de serviço',
-        message: `Nova O.S. "${created.title}" criada para ${created.customer.name}.`,
-        severity: 'INFO',
+        personId: created.assignedToPersonId,
+        actorUserId: params.createdBy,
+        eventKey: `service-order.assigned:${created.id}:${created.assignedToPersonId}`,
+        type: 'SERVICE_ORDER_ASSIGNED',
+        title: 'O.S. atribuída a você',
+        message: `"${created.title}" para ${created.customer.name}.`,
         source: 'service-orders',
-        audience: { kind: 'user', userId: params.createdBy },
         entityType: 'SERVICE_ORDER',
         entityId: created.id,
         routeHint: notificationRoutes.serviceOrder(created.id),
@@ -472,7 +473,7 @@ export class ServiceOrdersService {
     } catch (error) {
       this.logger.error({
         event: 'notification_producer_failed',
-        producer: 'service-order.created',
+        producer: 'service-order.assigned',
         orgId: created.orgId,
         entityId: created.id,
         errorType: error instanceof Error ? error.name : 'UnknownError',
@@ -917,6 +918,25 @@ export class ServiceOrdersService {
       before.assignedToPersonId,
       updated.assignedToPersonId,
     ])
+
+    // F2 · Lote 11: nova pessoa responsável recebe o aviso (não quem fez a troca).
+    if (updated.assignedToPersonId && updated.assignedToPersonId !== before.assignedToPersonId) {
+      await this.runSideEffect('service_order_assigned_notification', params.orgId, updated.id, () => this.notificationsService.notifyPerson({
+        orgId: params.orgId,
+        personId: updated.assignedToPersonId,
+        actorUserId: params.updatedBy,
+        eventKey: `service-order.assigned:${updated.id}:${updated.assignedToPersonId}:${new Date(updated.updatedAt).getTime()}`,
+        type: 'SERVICE_ORDER_ASSIGNED',
+        title: 'O.S. atribuída a você',
+        message: `"${updated.title}"${updated.customer?.name ? ` para ${updated.customer.name}` : ''}.`,
+        source: 'service-orders',
+        entityType: 'SERVICE_ORDER',
+        entityId: updated.id,
+        routeHint: notificationRoutes.serviceOrder(updated.id),
+        metadata: { serviceOrderId: updated.id },
+        occurredAt: new Date(updated.updatedAt),
+      }))
+    }
 
       if (doneTransitionIdemRecordId) {
         await this.idempotency.complete(doneTransitionIdemRecordId, updated)

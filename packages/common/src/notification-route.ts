@@ -1,6 +1,8 @@
 const ROUTE_CONTRACT = {
   '/customers': ['customerId'],
   '/service-orders': ['id'],
+  // F2 · Lote 11: aviso de visita atribuída ou confirmada abre a agenda na visita.
+  '/appointments': ['appointmentId'],
   // §32: relatórios e alertas financeiros abrem a tela do razão (sem parâmetros).
   '/financial-ledger': [],
 } as const;
@@ -15,6 +17,7 @@ function build(path: keyof typeof ROUTE_CONTRACT, key: string, value: string): N
 export const notificationRoutes = {
   customer: (customerId: string) => build('/customers', 'customerId', customerId),
   serviceOrder: (serviceOrderId: string) => build('/service-orders', 'id', serviceOrderId),
+  appointment: (appointmentId: string) => build('/appointments', 'appointmentId', appointmentId),
 };
 
 /** Accepts only the explicitly declared, internal notification deep links. */

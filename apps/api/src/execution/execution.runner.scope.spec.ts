@@ -5,9 +5,12 @@ import { ExecutionRunner } from './execution.runner'
  * scheduler) the cycle still covers every organization; with scope only that organization is
  * processed, once, without reading the global organization list and without the cooldown bypass.
  */
-function build(candidatesByOrg: Record<string, Array<{ orgId: string; actionId: string }>>) {
-  const prisma: any = { organization: { findMany: jest.fn(async () => Object.keys(candidatesByOrg).map((id) => ({ id }))) } }
-  const config: any = { getMaxExecutionsPerCycle: () => 50, getCycleDelayMs: () => 0 }
+function build(candidatesByOrg: Record<string, Array<{ orgId: string; actionId: string }>>, modes: Array<{ orgId: string; mode: string }> = [], defaultMode = 'automatic') {
+  const prisma: any = {
+    organization: { findMany: jest.fn(async () => Object.keys(candidatesByOrg).map((id) => ({ id }))) },
+    organizationExecutionConfig: { findMany: jest.fn(async () => modes) },
+  }
+  const config: any = { getMaxExecutionsPerCycle: () => 50, getCycleDelayMs: () => 0, getDefaultMode: () => defaultMode }
   const runner = new ExecutionRunner(prisma, {} as any, config, {} as any, {} as any, {} as any, {} as any, {} as any)
   const load = jest.spyOn(runner as any, 'loadActionCandidates').mockImplementation(async (orgId: any) =>
     (candidatesByOrg[orgId] ?? []).map((c) => ({ ...c, priority: 'medium', entityId: `e-${c.actionId}`, decisionId: 'd', intent: 'i' })),
@@ -61,5 +64,21 @@ describe('ExecutionRunner.runOnce organization scope', () => {
     await expect(runner.runOnce({ scope: { orgId: orgId as any } })).rejects.toThrow('Escopo de organização inválido')
     expect(prisma.organization.findMany).not.toHaveBeenCalled()
     expect(load).not.toHaveBeenCalled()
+  })
+
+  it('F2 · Lote 11: the scheduled cycle skips organizations in manual mode (configured or default) in one query', async () => {
+    const { runner, prisma, load } = build(PLATFORM, [{ orgId: 'org-a', mode: 'manual' }, { orgId: 'org-b', mode: 'automatic' }], 'manual')
+    const result: any = await runner.runOnce()
+    expect(prisma.organizationExecutionConfig.findMany).toHaveBeenCalledTimes(1)
+    // org-a é manual por configuração; org-c herda o padrão manual; org-b é automática.
+    expect(load.mock.calls.map((c) => c[0])).toEqual(['org-b'])
+    expect(result).toMatchObject({ orgs: 1, manualOrgsSkipped: 2 })
+  })
+
+  it('F2 · Lote 11: a scoped run still processes a manual organization (explicit request)', async () => {
+    const { runner, prisma, load } = build(PLATFORM, [{ orgId: 'org-a', mode: 'manual' }], 'manual')
+    await runner.runOnce({ scope: { orgId: 'org-a' } })
+    expect(prisma.organizationExecutionConfig.findMany).not.toHaveBeenCalled()
+    expect(load.mock.calls.map((c) => c[0])).toEqual(['org-a'])
   })
 })

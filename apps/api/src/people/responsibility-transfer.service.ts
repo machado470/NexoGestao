@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
+import { NotificationsService } from '../notifications/notifications.service'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { assessResponsibleVisits, verdictReason, type AvailabilityReason } from '../appointments/appointment-availability'
@@ -18,7 +19,8 @@ type VisitPlan = { id: string; startsAt: Date; endsAt: Date; customerName: strin
  */
 @Injectable()
 export class ResponsibilityTransferService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ResponsibilityTransferService.name)
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly notifications?: NotificationsService) {}
 
   private async load(db: any, orgId: string, fromPersonId: string, now: Date) {
     const [orders, visits] = await Promise.all([
@@ -92,7 +94,7 @@ export class ResponsibilityTransferService {
   }) {
     const { orgId, fromPersonId } = params
     const targetPersonId = params.targetPersonId || null
-    return this.prisma.$transaction(async (tx: any) => {
+    const result = await this.prisma.$transaction(async (tx: any) => {
       // Trava as duas pessoas em ordem estável (a mesma trava das marcações e das séries).
       for (const id of [fromPersonId, targetPersonId].filter((v): v is string => Boolean(v)).sort()) {
         const rows = await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${id} AND "orgId" = ${orgId} FOR NO KEY UPDATE`
@@ -149,5 +151,20 @@ export class ResponsibilityTransferService {
       })
       return { fromPersonId, toPersonId: target?.id ?? null, moved }
     })
+    // F2 · Lote 11: um aviso único para quem recebeu o trabalho (não um por item), depois de gravado.
+    if (this.notifications && result.toPersonId && (result.moved.serviceOrders || result.moved.appointments)) {
+      const parts = [result.moved.serviceOrders ? `${result.moved.serviceOrders} O.S.` : null, result.moved.appointments ? `${result.moved.appointments} visita(s)` : null].filter(Boolean)
+      try {
+        await this.notifications.notifyPerson({
+          orgId, personId: result.toPersonId, actorUserId: params.actorUserId,
+          eventKey: `responsibilities.transferred:${fromPersonId}:${result.toPersonId}:${Date.now()}`,
+          type: 'RESPONSIBILITIES_TRANSFERRED', title: 'Trabalho transferido para você', message: `${parts.join(' e ')} passaram para você.`,
+          source: 'people', entityType: 'Person', entityId: result.toPersonId, metadata: { fromPersonId, ...result.moved }, occurredAt: new Date(),
+        })
+      } catch (error) {
+        this.logger.warn({ event: 'responsibility_transfer_notification_failed', orgId, errorType: error instanceof Error ? error.name : 'Error' })
+      }
+    }
+    return result
   }
 }

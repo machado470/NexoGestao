@@ -1,11 +1,11 @@
 import { Logger } from '@nestjs/common'
 import { CustomersService } from './customers.service'
 
-describe('CustomersService notification failure isolation', () => {
-  it('returns the single persisted customer and records only structured identifiers', async () => {
+describe('CustomersService creation without self-notification (F2 · Lote 11)', () => {
+  it('persists the customer once and does not notify the person who created it', async () => {
     const created = { id: 'customer-1', orgId: 'org-1', name: 'Cliente', phone: '5511999999999', email: null, active: true, createdAt: new Date() }
     const prisma: any = { customer: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue(created) } }
-    const notifications = { createNotification: jest.fn().mockRejectedValue(new Error('private payload must not be logged')) }
+    const notifications = { createNotification: jest.fn(), notifyPerson: jest.fn() }
     const logger = jest.spyOn(Logger.prototype, 'error').mockImplementation()
     const service = new CustomersService(
       prisma, { log: jest.fn() } as any, { log: jest.fn() } as any, notifications as any,
@@ -15,12 +15,9 @@ describe('CustomersService notification failure isolation', () => {
 
     await expect(service.create({ orgId: 'org-1', createdBy: 'user-1', personId: null, name: 'Cliente', phone: '+55 11 99999-9999' })).resolves.toBe(created)
     expect(prisma.customer.create).toHaveBeenCalledTimes(1)
-    expect(notifications.createNotification).toHaveBeenCalledTimes(1)
-    expect(notifications.createNotification).toHaveBeenCalledWith(expect.objectContaining({
-      eventKey: 'customer.created:customer-1', routeHint: '/customers?customerId=customer-1',
-    }))
-    expect(logger).toHaveBeenCalledWith({ event: 'notification_producer_failed', producer: 'customer.created', orgId: 'org-1', entityId: 'customer-1', errorType: 'Error' })
-    expect(JSON.stringify(logger.mock.calls)).not.toContain('private payload')
+    expect(notifications.createNotification).not.toHaveBeenCalled()
+    expect(notifications.notifyPerson).not.toHaveBeenCalled()
+    expect(logger).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'notification_producer_failed' }))
     logger.mockRestore()
   })
 })

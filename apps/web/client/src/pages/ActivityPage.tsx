@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Activity, Bell, CalendarClock, Check, CircleCheck, ChevronRight, CircleDollarSign, History, MessageCircle, MessageSquareWarning, RefreshCw, ShieldAlert, Wrench } from "lucide-react";
+import { Activity, Bell, CalendarClock, Check, CircleCheck, ChevronRight, CircleDollarSign, History, MessageCircle, MessageSquareWarning, RefreshCw, ShieldAlert, Users, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { AppPageShell } from "@/components/app-system";
@@ -28,6 +28,7 @@ const groupIcons: Record<ActivityGroup["key"], typeof Wrench> = {
 
 function notificationIcon(type: string) {
   if (/PAYMENT|CHARGE|FINANCIAL/.test(type)) return CircleDollarSign;
+  if (/RESPONSIBILITIES/.test(type)) return Users;
   if (/APPOINTMENT/.test(type)) return CalendarClock;
   if (/SERVICE_ORDER/.test(type)) return Wrench;
   if (/RISK/.test(type)) return ShieldAlert;
@@ -92,6 +93,9 @@ export default function ActivityPage() {
 
   const alertsQuery = trpc.dashboard.alerts.useQuery(undefined, { enabled: isAuthenticated, ...transientReadOptions });
   const feedQuery = trpc.dashboard.notificationCenter.list.useQuery({ page, limit: PAGE_SIZE, category }, { enabled: isAuthenticated, ...transientReadOptions });
+  const markAllAsRead = trpc.dashboard.notificationCenter.markAllAsRead.useMutation({
+    onSuccess: () => { void utils.dashboard.notificationCenter.invalidate(); },
+  });
   const markAsRead = trpc.dashboard.notificationCenter.markAsRead.useMutation({
     onSuccess: () => { void utils.dashboard.notificationCenter.invalidate(); },
     onError: (_error, input) => setFailedRead(input.id),
@@ -143,7 +147,13 @@ export default function ActivityPage() {
         <section aria-labelledby="activity-feed" className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-1">
             <h2 id="activity-feed" className="text-base font-semibold">Acontecimentos</h2>
-            {feed && feed.unreadCount > 0 ? <span className="text-xs text-[var(--text-secondary)]">{feed.unreadCount} {feed.unreadCount === 1 ? "não lido" : "não lidos"}</span> : null}
+            {feed && feed.unreadCount > 0 ? (
+              <span className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
+                {feed.unreadCount} {feed.unreadCount === 1 ? "não lido" : "não lidos"}
+                {/* F2 · Lote 11: limpar a lista de uma vez; a pendência de origem continua em "Exigem ação". */}
+                <button type="button" data-activity-read-all disabled={markAllAsRead.isPending} onClick={() => markAllAsRead.mutate()} aria-describedby="activity-read-hint" className="inline-flex min-h-11 items-center gap-1 font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><Check aria-hidden="true" className="size-4" />{markAllAsRead.isPending ? "Marcando…" : "Marcar todas como lidas"}</button>
+              </span>
+            ) : null}
             {feed && feed.unreadCount > 0 ? <p id="activity-read-hint" className="w-full pt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">Marcar como lido não resolve a pendência de origem.</p> : null}
           </div>
           <SegmentedTabs className="mt-2" tabs={tabs} value={category} onChange={next => { setCategory(next); setPage(1); }} label="Categoria dos acontecimentos" ids={ids} />

@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { TimelineService } from '../timeline/timeline.service'
@@ -18,6 +19,8 @@ import {
   ensureAppointmentTransition,
 } from '../common/domain/state-transitions'
 import { OutboxService } from '../outbox/outbox.service'
+import { NotificationsService } from '../notifications/notifications.service'
+import { notificationRoutes } from '@nexogestao/common'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { previewAppointmentSeries } from './appointment-series-preview'
 import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
@@ -139,7 +142,34 @@ export class AppointmentsService {
     private readonly automation: AutomationService,
     private readonly idempotency: IdempotencyService,
     private readonly outbox: OutboxService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
+
+  /** F2 · Lote 11: aviso para quem vai atender a visita (atribuição, confirmação ou falta). Nunca quebra a operação. */
+  private async notifyAppointmentPerson(orgId: string, actorUserId: string | null, appointment: { id: string; assignedToPersonId?: string | null; startsAt: Date | string; updatedAt?: Date | string; customer?: { name?: string | null } | null }, kind: 'ASSIGNED' | 'CONFIRMED' | 'NO_SHOW') {
+    if (!this.notifications || !appointment.assignedToPersonId) return
+    const when = new Date(appointment.startsAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
+    const who = appointment.customer?.name ? ` com ${appointment.customer.name}` : ''
+    const copy = {
+      ASSIGNED: { type: 'APPOINTMENT_ASSIGNED', title: 'Visita atribuída a você', message: `Visita${who} em ${when}.` },
+      CONFIRMED: { type: 'APPOINTMENT_CONFIRMED', title: 'Visita confirmada', message: `Visita${who} em ${when} foi confirmada.` },
+      NO_SHOW: { type: 'APPOINTMENT_NO_SHOW', title: 'Cliente não compareceu', message: `Visita${who} em ${when} ficou como não comparecimento.` },
+    }[kind]
+    const version = new Date(appointment.updatedAt ?? appointment.startsAt).getTime()
+    await this.runSideEffect(`appointment_${kind.toLowerCase()}_notification`, orgId, appointment.id, () => this.notifications!.notifyPerson({
+      orgId,
+      personId: appointment.assignedToPersonId,
+      actorUserId,
+      eventKey: `appointment.${kind.toLowerCase()}:${appointment.id}:${appointment.assignedToPersonId}:${version}`,
+      ...copy,
+      source: 'appointments',
+      entityType: 'APPOINTMENT',
+      entityId: appointment.id,
+      routeHint: notificationRoutes.appointment(appointment.id),
+      metadata: { appointmentId: appointment.id },
+      occurredAt: new Date(),
+    }))
+  }
 
   /**
    * F2 · Lote 8/9: disponibilidade real do responsável para uma ou mais visitas (individual ou série).
@@ -819,6 +849,8 @@ export class AppointmentsService {
         },
       })
 
+      await this.notifyAppointmentPerson(params.orgId, params.createdBy, created, 'ASSIGNED')
+
       await this.runSideEffect('appointment_created_automation', params.orgId, created.id, () => this.automation.executeTrigger({
         orgId: params.orgId,
         trigger: 'APPOINTMENT_CREATED',
@@ -1051,6 +1083,12 @@ export class AppointmentsService {
           nextStatus: updated.status,
         },
       })
+
+      if (updated.assignedToPersonId && updated.assignedToPersonId !== before.assignedToPersonId) {
+        await this.notifyAppointmentPerson(params.orgId, params.updatedBy, updated, 'ASSIGNED')
+      } else if (data.status && data.status !== before.status && (updated.status === 'CONFIRMED' || updated.status === 'NO_SHOW')) {
+        await this.notifyAppointmentPerson(params.orgId, params.updatedBy, updated, updated.status as 'CONFIRMED' | 'NO_SHOW')
+      }
 
       if (data.status && data.status !== before.status) {
         // F2 · Lote 8: a mudança já foi gravada; WhatsApp ou automação indisponível não devolvem erro.
