@@ -66,9 +66,9 @@ const call = async (token, method, path, body, headers = {}) => {
   const r = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text();
   let json = null; try { json = JSON.parse(text); } catch { /* texto */ }
-  let body = json?.data ?? json;
-  if (body && typeof body === "object" && body.ok === true && "data" in body) body = body.data;
-  return { status: r.status, body, text };
+  let payload = json?.data ?? json;
+  if (payload && typeof payload === "object" && payload.ok === true && "data" in payload) payload = payload.data;
+  return { status: r.status, body: payload, text };
 };
 const api = async (method, path, body, headers) => {
   const r = await call(tokenOf("ADMIN"), method, path, body, headers);
