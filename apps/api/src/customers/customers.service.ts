@@ -252,6 +252,13 @@ export class CustomersService {
 
     if (!customer) throw new NotFoundException('Cliente não encontrado')
 
+    const loadSalesOrders = () => this.prisma.salesOrder.findMany({
+        where: { orgId, customerId: id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 20,
+        select: { id: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
+      })
+    type SalesRows = Awaited<ReturnType<typeof loadSalesOrders>>
     const now = new Date()
     const [
       appointments,
@@ -290,14 +297,8 @@ export class CustomersService {
       }),
       // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
       receiptsAuthority(this.prisma, orgId, { customerId: id }),
-      // F2 · Lote 10: vendas do cliente no relacionamento (antes ausentes do histórico consolidado).
-      // F2 · Lote 13: só quando pedidas (contrato negociado com a Web; ver o controller).
-      !options.relationship ? Promise.resolve([] as never[]) : this.prisma.salesOrder.findMany({
-        where: { orgId, customerId: id },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 20,
-        select: { id: true, status: true, currency: true, totalCents: true, createdAt: true, charges: { where: { orgId, status: { not: 'CANCELED' } }, select: { id: true, status: true }, take: 1 } },
-      }),
+      // F2 · Lote 10: vendas do cliente no relacionamento; F2 · Lote 13: só quando pedidas (ver o controller).
+      options.relationship ? loadSalesOrders() : Promise.resolve([] as SalesRows),
     ])
     // F2 · Lote 10: o que pede ação com este cliente, a partir dos mesmos registros (sem consulta nova).
     const pending = {
