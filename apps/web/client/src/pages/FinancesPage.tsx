@@ -236,7 +236,12 @@ export default function FinancesPage() {
   );
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
   const pagination = chargesQuery.data?.pagination;
-  const queue = normalizeArrayPayload<Charge>(queueQuery.data);
+  const queueAll = normalizeArrayPayload<Charge>(queueQuery.data);
+  // F2 · Lote 7: no tema Premium a fila mostra só o que pede ação agora; o que apenas aguarda o vencimento já está
+  // na carteira e nas próximas ações (sem repetir a mesma cobrança três vezes na página).
+  const needsAction = (item: Charge) => item.financialOperationalSummary?.recommendedAction !== "WAIT_FOR_DUE_DATE";
+  const queue = premiumSkin ? queueAll.filter(needsAction) : queueAll;
+  const waitingCount = queueAll.length - queue.length;
   const stats = statsQuery.data as any;
   const financeMetrics = [
     { label: "Recebido", metric: stats?.paid, tone: "green", icon: <CircleCheck /> },
@@ -731,11 +736,12 @@ export default function FinancesPage() {
           <AppPageLoadingState title="Carregando cobranças que pedem atenção" />
         ) : queue.length === 0 ? (
           <AppEmptyState
-            title="Nenhuma cobrança pede atenção agora"
+            title={waitingCount ? `Nenhuma cobrança pede ação agora · ${waitingCount} aguardando o vencimento` : "Nenhuma cobrança pede atenção agora"}
             description="Quando uma cobrança vencer ou precisar de contato, ela aparece aqui com a ação sugerida."
           />
         ) : (
           <>
+          {premiumSkin && waitingCount ? <p data-queue-waiting className="mb-2 text-sm text-[var(--text-secondary)]">Mais {waitingCount} {waitingCount === 1 ? "cobrança só aguarda" : "cobranças só aguardam"} o vencimento; {waitingCount === 1 ? "ela está" : "elas estão"} na carteira.</p> : null}
           <div className={cardListClass} aria-label={premiumSkin ? "Fila financeira em cartões" : "Fila financeira no celular"}>
             {queue.map(item => {
               const summary = item.financialOperationalSummary ?? {};
