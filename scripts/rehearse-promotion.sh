@@ -183,7 +183,11 @@ row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos 
 # O mesmo backup que o William roda na produção, antes da publicação: prova, migrações e limpeza na cópia.
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup-partida" bash scripts/db/backup-and-prove.sh --rehearse-migrations --rehearse-cleanup > "$work/prove-partida.log" 2>&1 || { tail -20 "$work/prove-partida.log" >&2; exit 1; }
 grep -E '^\| (Integridade|Migra|Limpeza|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
-grep -q '^| Migrações na cópia | 6 aplicadas' "$work/prove-partida.log"
+# Quantas migrações a candidata traz além da versão de partida: calculado, para não envelhecer a cada PR.
+new_migrations=$(LC_ALL=C comm -23 <(ls -d prisma/migrations/[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) \
+  <(ls -d "$work/base/prisma/migrations/"[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) | wc -l)
+grep -q "^| Migrações na cópia | ${new_migrations} aplicadas" "$work/prove-partida.log" \
+  || { echo "Esperadas ${new_migrations} migrações novas na cópia" >&2; grep '^| Migrações na cópia' "$work/prove-partida.log" >&2; exit 1; }
 start_api base ensaio
 
 # 4. Migrações com a versão de partida ainda atendendo, como acontece no Railway.
