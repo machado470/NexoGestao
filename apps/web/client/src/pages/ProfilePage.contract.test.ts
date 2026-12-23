@@ -44,7 +44,7 @@ describe("ProfilePage golden-standard contract", () => {
   });
 
   it("reads the official individual context without creating a parallel decision", () => {
-    expect(source).toContain("trpc.people.operationalSummary.useQuery");
+    expect(source).toContain("trpc.people.myOperationalSummary.useQuery");
     expect(source).toContain("person.personId === personId");
     expect(source).toContain("operationalProfile.recommendedActionLabel");
     expect(source).toContain("operationalProfile.interventionReason");

@@ -3,10 +3,20 @@ import { z } from "zod";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { nexoPublicFetch } from "../_core/nexoClient";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { authedGet, type NexoContext } from "../_core/nexoTransport";
+import { authedGet, authedPost, type NexoContext } from "../_core/nexoTransport";
 import { toBrowserAuthResult, withoutSessionTokens } from "../_core/sessionTokens";
 
 const NEXO_TOKEN_COOKIE = "nexo_token";
+/** Mesmos cookies que `session.logout` apaga. */
+const SESSION_COOKIES = ["nexo_token", "token", "auth_token"] as const;
+
+function clearSessionCookies(ctx: { req: any; res: any }) {
+  const options = getSessionCookieOptions(ctx.req);
+  for (const name of SESSION_COOKIES) {
+    ctx.res.clearCookie(name, { ...options });
+    ctx.res.clearCookie(name, { ...options, sameSite: "none", secure: true });
+  }
+}
 type AuthContext = NexoContext & { res: any };
 
 function setTokenCookie(ctx: AuthContext, token: string) {
@@ -93,4 +103,18 @@ export const authRouter = router({
   resendEmailVerification: publicProcedure.input(z.object({ email: z.string().email() })).mutation(({ input, ctx }) =>
     nexoPublicFetch(ctx.req, "/auth/resend-email-verification", { method: "POST", body: JSON.stringify(input) })),
   me: meProcedure,
+  /** F2 · Lote 12: encerra a conta em todos os aparelhos (a API invalida os tokens) e sai deste. */
+  revokeAllSessions: protectedProcedure.mutation(async ({ ctx }) => {
+    await authedPost(ctx as NexoContext, "/auth/sessions/revoke-all", {});
+    clearSessionCookies(ctx as any);
+    return { success: true } as const;
+  }),
+  /** F2 · Lote 12: troca de senha em Meu perfil; todas as sessões terminam e a pessoa entra de novo. */
+  changePassword: protectedProcedure
+    .input(z.object({ currentPassword: z.string().min(1).max(1024), newPassword: z.string().min(8).max(1024) }).strict())
+    .mutation(async ({ ctx, input }) => {
+      await authedPost(ctx as NexoContext, "/auth/change-password", input);
+      clearSessionCookies(ctx as any);
+      return { success: true } as const;
+    }),
 });

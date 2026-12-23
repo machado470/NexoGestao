@@ -88,11 +88,19 @@ describe('OrganizationSettingsService', () => {
 
 describe('OrganizationSettingsService administrative summary', () => {
   it('produz decisões oficiais com evidência isolada pelo tenant', async () => {
-    const prisma = { $transaction: jest.fn().mockResolvedValue([{ ...organization, createdAt: new Date(), executionConfig: null }, [{ id: 'admin-1', email: 'a@nexo.test', role: 'ADMIN', active: true, inviteExpiresAt: null, createdAt: new Date(), person: null }]]), organization: { findUnique: jest.fn() }, user: { findMany: jest.fn() } } as any
+    const count = (n: number) => jest.fn().mockResolvedValue(n)
+    const prisma = { $transaction: jest.fn().mockResolvedValue([{ ...organization, createdAt: new Date(), executionConfig: null }, [{ id: 'admin-1', email: 'a@nexo.test', role: 'ADMIN', active: true, inviteExpiresAt: null, createdAt: new Date(), person: null }]]), organization: { findUnique: jest.fn() }, user: { findMany: jest.fn() },
+      whatsAppMessage: { count: count(0) }, whatsAppWebhookEvent: { count: count(0) }, webhookEndpoint: { count: count(1) }, webhookDelivery: { count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(5) },
+      subscription: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', plan: { name: 'FREE' } }) } } as any
     const result = await new OrganizationSettingsService(prisma).getAdministrativeSummary('org-1')
     expect(prisma.organization.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'org-1' } }))
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { orgId: 'org-1' } }))
     expect(result.sections.find((item) => item.key === 'permissions')?.state).toBe('CONFIGURED')
-    expect(result.integrations).toMatchObject({ available: false, state: 'NOT_EVALUATED' })
+    // F2 · Lote 12: situação real das integrações, sempre filtrada pela empresa.
+    expect(result.integrations).toMatchObject({ available: true, state: 'ATTENTION' })
+    expect(result.integrations.items.find((item: any) => item.key === 'webhooks')).toMatchObject({ state: 'ATTENTION', action: { target: '/cockpit/operations' } })
+    for (const model of ['whatsAppMessage', 'whatsAppWebhookEvent', 'webhookEndpoint']) expect(prisma[model].count).toHaveBeenCalledWith({ where: expect.objectContaining({ orgId: 'org-1' }) })
+    expect(prisma.webhookDelivery.count).toHaveBeenCalledWith({ where: expect.objectContaining({ endpoint: { orgId: 'org-1' } }) })
+    expect(JSON.stringify(result.integrations)).not.toMatch(/sk_|secret/i)
   })
 })

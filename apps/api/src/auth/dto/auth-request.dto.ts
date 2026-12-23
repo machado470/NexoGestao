@@ -61,3 +61,18 @@ export class ResetPasswordDto extends AuthTokenDto {
   @MaxLength(1024)
   password!: string
 }
+
+/** F2 · Lote 12: troca de senha pela própria pessoa (a atual pode ser antiga e mais curta que a regra de hoje). */
+export class ChangePasswordDto {
+  @Transform(plainValue)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1024)
+  currentPassword!: string
+
+  @Transform(plainValue)
+  @IsString()
+  @MinLength(8)
+  @MaxLength(1024)
+  newPassword!: string
+}

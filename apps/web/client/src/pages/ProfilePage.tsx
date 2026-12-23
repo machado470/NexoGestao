@@ -1,4 +1,5 @@
 import { presentationLabel } from "@/lib/presentation-labels";
+import { AccountSecurity } from "@/components/profile/AccountSecurity";
 import { getRoleLabel, normalizeRole } from "@/lib/rbac";
 import { AccountNavigation } from "@/components/AccountNavigation";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
@@ -109,7 +110,7 @@ export default function ProfilePage() {
   });
   // Lote G: o resumo operacional da pessoa é da Gestão de equipe; sem o módulo, o perfil segue sem ele.
   const teamAvailable = useModuleAvailable("gestao_equipe");
-  const operationalQuery = trpc.people.operationalSummary.useQuery(undefined, {
+  const operationalQuery = trpc.people.myOperationalSummary.useQuery(undefined, {
     enabled: isAuthenticated && teamAvailable,
     retry: false,
   });
@@ -202,6 +203,15 @@ export default function ProfilePage() {
           <Button type="button" variant="outline" disabled={isLoggingOut} onClick={() => void logout()}>
             {isLoggingOut ? "Saindo..." : "Sair da conta"}
           </Button>
+        </AppSectionBlock>
+      ) : null}
+
+      {isAuthenticated ? (
+        <AppSectionBlock
+          title="Segurança da conta"
+          subtitle="Encerre sessões abertas em outros aparelhos ou troque sua senha."
+        >
+          <AccountSecurity onSignedOut={() => window.location.assign("/login")} />
         </AppSectionBlock>
       ) : null}
 

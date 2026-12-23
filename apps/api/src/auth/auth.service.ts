@@ -598,4 +598,42 @@ export class AuthService implements OnModuleInit {
     })
     return 'sent'
   }
+
+  /**
+   * F2 · Lote 12 — encerra todas as sessões da própria conta (todos os aparelhos, inclusive o atual). As sessões
+   * carregam `sessionVersion`; incrementá-la invalida todos os tokens já emitidos na próxima requisição.
+   */
+  async revokeAllSessions(params: { userId: string; orgId: string; personId?: string | null }) {
+    const updated = await this.prisma.user.updateMany({
+      where: { id: params.userId, orgId: params.orgId, active: true },
+      data: { sessionVersion: { increment: 1 } },
+    })
+    if (updated.count !== 1) throw new UnauthorizedException('Sessão inválida')
+    await this.prisma.auditEvent.create({
+      data: { orgId: params.orgId, action: 'SESSIONS_REVOKED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Sessões encerradas em todos os aparelhos' },
+    })
+    return { revoked: true }
+  }
+
+  /** F2 · Lote 12 — troca de senha pela própria pessoa; confere a senha atual e encerra as outras sessões. */
+  async changePassword(params: { userId: string; orgId: string; personId?: string | null; currentPassword: string; newPassword: string }) {
+    const user = await this.prisma.user.findFirst({ where: { id: params.userId, orgId: params.orgId, active: true }, select: { id: true, password: true } })
+    if (!user) throw new UnauthorizedException('Sessão inválida')
+    if (!user.password) {
+      throw new BadRequestException({ code: 'PASSWORD_NOT_SET', message: 'Esta conta entra com o Google e não tem senha. Para criar uma, use "Esqueci minha senha" na tela de entrada.' })
+    }
+    if (!(await bcrypt.compare(params.currentPassword, user.password))) {
+      throw new BadRequestException({ code: 'CURRENT_PASSWORD_INVALID', message: 'Senha atual incorreta.' })
+    }
+    if (params.currentPassword === params.newPassword) {
+      throw new BadRequestException({ code: 'PASSWORD_UNCHANGED', message: 'A nova senha precisa ser diferente da atual.' })
+    }
+    const hashed = await bcrypt.hash(params.newPassword, BCRYPT_ROUNDS)
+    // Trocar a senha incrementa `sessionVersion` (middleware de revogação): todas as sessões terminam.
+    await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed, resetToken: null, resetTokenExpiresAt: null, sessionVersion: { increment: 1 } } })
+    await this.prisma.auditEvent.create({
+      data: { orgId: params.orgId, action: 'PASSWORD_CHANGED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Senha alterada pela própria pessoa' },
+    })
+    return { changed: true, sessionsRevoked: true }
+  }
 }

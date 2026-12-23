@@ -228,6 +228,13 @@ export const peopleRouter = router({
    * Resumo operacional tenant-scoped da equipe
    * Nest: GET /people/operational-summary
    */
+  /** F2 · Lote 12: resumo da própria pessoa (Meu perfil), para qualquer papel. */
+  myOperationalSummary: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await nexoFetch<any>(ctx, `/people/me/operational-summary`, { method: "GET" });
+    const unwrapped = unwrapNexoApiResponse(raw) ?? { people: [] };
+    return peopleOperationalSummarySchema.parse(unwrapped);
+  }),
+
   operationalSummary: protectedProcedure.query(async ({ ctx }) => {
     const raw = await nexoFetch<any>(ctx, `/people/operational-summary`, {
       method: "GET",

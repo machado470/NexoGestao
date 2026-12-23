@@ -15,7 +15,9 @@ import { ANONYMOUS_THROTTLER, AUTH_ANONYMOUS_LIMIT, MINUTE_MS, SensitiveThrottle
 
 import { AuthService } from './auth.service'
 import { GoogleLoginDto } from './dto/google-login.dto'
-import { AuthEmailDto, AuthTokenDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth-request.dto'
+import { AuthEmailDto, AuthTokenDto, ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth-request.dto'
+import { JwtAuthGuard } from './guards/jwt-auth.guard'
+import { ActiveUserGuard } from './guards/active-user.guard'
 import { GoogleIdTokenVerifier } from './google-id-token-verifier'
 import { Public } from './decorators/public.decorator'
 import { readGoogleOAuthEnv } from '../common/config/google-oauth-env'
@@ -145,6 +147,23 @@ export class AuthController {
     }
 
     return res.redirect(callbackUrl.toString())
+  }
+
+  /** F2 · Lote 12: "Encerrar sessões em todos os aparelhos" (Meu perfil). Vale para a própria conta. */
+  @Post('sessions/revoke-all')
+  @UseGuards(JwtAuthGuard, ActiveUserGuard)
+  @Throttle({ default: { limit: 5, ttl: MINUTE_MS } })
+  async revokeAllSessions(@Request() req: any) {
+    return this.auth.revokeAllSessions({ userId: req.user.sub, orgId: req.user.orgId, personId: req.user.personId ?? null })
+  }
+
+  /** F2 · Lote 12: troca de senha em Meu perfil; confere a senha atual e encerra todas as sessões. */
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard, ActiveUserGuard)
+  @Throttle({ default: { limit: 5, ttl: MINUTE_MS } })
+  @SensitiveThrottle()
+  async changePassword(@Request() req: any, @Body() body: ChangePasswordDto) {
+    return this.auth.changePassword({ userId: req.user.sub, orgId: req.user.orgId, personId: req.user.personId ?? null, currentPassword: body.currentPassword, newPassword: body.newPassword })
   }
 
   @Public()

@@ -107,6 +107,20 @@ export class PeopleController {
     return user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
   }
 
+  /**
+   * F2 · Lote 12 — resumo operacional da própria pessoa (tela Meu perfil). Antes o perfil lia o resumo da equipe,
+   * que operador e leitura não podem ler, e a seção ficava sempre em erro (403). Sem observações administrativas.
+   */
+  @Get('me/operational-summary')
+  @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
+  async getMyOperationalSummary(@Org() orgId: string, @User() user: any) {
+    const personId = user?.personId ?? null
+    if (!personId) return { people: [] }
+    const summary = await this.operationalSummary.getSummary(orgId)
+    const visible = user?.role === 'ADMIN' ? summary : presentSummaryForManager(summary)
+    return { people: (visible.people ?? []).filter((person: any) => person.personId === personId), dayReference: (visible as any).dayReference }
+  }
+
   /** ADMIN — projeção de horários por pessoa e dia civil; não confirma reservas. */
   @Get(':personId/agenda-availability')
   @Roles('ADMIN')
