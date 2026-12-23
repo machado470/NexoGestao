@@ -366,7 +366,16 @@ export const salesOrderSchema = salesOrderBase.extend({
   ),
 });
 export const salesOrdersSchema = z.object({
-  items: z.array(salesOrderBase.extend({ lineCount: z.number().int().min(0) })),
+  items: z.array(salesOrderBase.extend({
+    lineCount: z.number().int().min(0),
+    /** F2 · Lote 7: cobrança não cancelada mais recente do pedido (opcional: APIs antigas não enviam). */
+    charge: z.object({
+      id: z.string().uuid(),
+      status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+      amountCents: cents,
+      dueDate: z.string(),
+    }).nullable().optional(),
+  })),
   total: z.number().int().min(0),
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
@@ -808,6 +817,8 @@ export const restockSchema = z.object({
       openPurchaseUnits: z.number().int(),
       leadTimeDays: z.number().int().nullable(),
       supplierName: z.string().nullable(),
+      /** F2 · Lote 7: fornecedor mais rápido, ativo e da mesma empresa (opcional para compatibilidade). */
+      supplierId: z.string().uuid().nullable().optional(),
       available: z.number().int(),
       dailyAverage: z.number(),
       coverageDays: z.number().nullable(),

@@ -2540,6 +2540,20 @@ export function SalesOrdersPage() {
                     <Button asChild size="sm" className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Separar</Link></Button>
                   </div>
                 ) : null}
+                {premiumSkin && order.status === "FULFILLED" && order.charge !== undefined ? (
+                  // F2 · Lote 7: situação da cobrança vinda da própria lista (a cobrança não cancelada mais recente).
+                  <div data-order-charge={order.channel === "POS" ? "pos" : order.charge?.status ?? "none"} className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm",
+                    order.charge?.status === "OVERDUE" ? "border-[var(--danger)] text-[var(--danger)]" : !order.charge && order.channel !== "POS" ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)]")}>
+                    <span className="min-w-0">
+                      {order.channel === "POS" ? "Recebido no caixa do PDV"
+                        : !order.charge ? <><strong>Sem cobrança</strong>{order.customer ? " · gere a cobrança no detalhe" : " · sem cliente identificado"}</>
+                        : order.charge.status === "PAID" ? <>Cobrança <strong>paga</strong> · {money(order.charge.amountCents, order.currency)}</>
+                        : order.charge.status === "OVERDUE" ? <><strong>Cobrança vencida</strong> em {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>
+                        : <>A receber · vence {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>}
+                    </span>
+                    {order.channel !== "POS" && (order.charge?.status === "OVERDUE" || order.charge?.status === "PENDING") ? <Button asChild size="sm" variant="outline" className="min-h-11"><Link href="/finances">Financeiro</Link></Button> : null}
+                  </div>
+                ) : null}
                 <Button
                   variant="outline"
                   aria-expanded={!premiumSkin ? expanded === order.id : undefined}

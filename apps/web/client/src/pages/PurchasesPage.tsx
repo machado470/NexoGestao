@@ -457,10 +457,15 @@ export function PurchasesPage() {
     setProductSearch("");
     form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify(context.lines?.length ? context.lines : [context.line ?? emptyLine]) });
   };
-  // F2 · Lote 6: o fornecedor da sugestão só é preenchido quando o nome corresponde a um único cadastro; senão, a pessoa escolhe.
-  const supplierFor = (name: string | null) => {
-    if (!name) return "";
-    const matches = supplierList.filter(supplier => supplier.name === name);
+  // F2 · Lote 7: a reposição traz o identificador do fornecedor (mesma empresa, ativo). Sem ele (API antiga),
+  // vale a regra do Lote 6: só preenche quando o nome corresponde a um único cadastro; senão, a pessoa escolhe.
+  const supplierFor = (item: Pick<Restock["items"][number], "supplierId" | "supplierName">) => {
+    if (item.supplierId) {
+      if (item.supplierName && !seenSuppliers.get(item.supplierId)) seenSuppliers.set(item.supplierId, { id: item.supplierId, name: item.supplierName });
+      return item.supplierId;
+    }
+    if (!item.supplierName) return "";
+    const matches = supplierList.filter(supplier => supplier.name === item.supplierName);
     return matches.length === 1 ? matches[0].id : "";
   };
   const suggestionLine = (item: Restock["items"][number]): LineDraft => {
@@ -474,8 +479,8 @@ export function PurchasesPage() {
       setNotice("Cadastre um fornecedor para registrar a primeira compra.");
       return;
     }
-    const names = [...new Set(items.map(item => item.supplierName))];
-    startPurchase({ supplier: names.length === 1 ? supplierFor(names[0]) : "", lines: items.map(suggestionLine) });
+    const suppliersOf = [...new Set(items.map(item => item.supplierId ?? `nome:${item.supplierName ?? ""}`))];
+    startPurchase({ supplier: suppliersOf.length === 1 ? supplierFor(items[0]) : "", lines: items.map(suggestionLine) });
   };
   const buySuggestion = (item: Restock["items"][number]) => buySuggestions([item]);
   // F2 · Lote 6: a Reposição do Estoque abre Compras com a sugestão do produto (?buy=). Mesma leitura da seção de reposição.

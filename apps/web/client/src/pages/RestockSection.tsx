@@ -29,9 +29,11 @@ export function RestockSection({ onBuy, onBuyMany }: { onBuy?: (item: Restock["i
   const actionable = data?.items.filter(i => i.suggestedQuantity > 0) ?? [];
   const rest = data?.items.filter(i => i.suggestedQuantity === 0) ?? [];
   // F2 · Lote 6: sugestões do mesmo fornecedor viram uma compra só (a pessoa revisa e confirma no formulário).
+  // F2 · Lote 7: agrupa pelo identificador do fornecedor (dois cadastros com o mesmo nome não se misturam).
   const bySupplier = [...actionable.reduce((groups, item) => {
     if (!item.supplierName) return groups;
-    groups.set(item.supplierName, [...(groups.get(item.supplierName) ?? []), item]);
+    const key = item.supplierId ?? `nome:${item.supplierName}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
     return groups;
   }, new Map<string, Restock["items"]>())].filter(([, items]) => items.length > 1);
   return (
@@ -65,7 +67,7 @@ export function RestockSection({ onBuy, onBuyMany }: { onBuy?: (item: Restock["i
               <div role="group" aria-label="Compras por fornecedor" data-restock-groups className="flex min-w-0 flex-wrap gap-2">
                 {bySupplier.map(([supplier, items]) => (
                   <Button key={supplier} className="nexo-brand-action min-h-11" onClick={() => onBuyMany(items)}>
-                    Comprar {items.length} itens de {supplier}
+                    Comprar {items.length} itens de {items[0].supplierName}
                   </Button>
                 ))}
               </div>
