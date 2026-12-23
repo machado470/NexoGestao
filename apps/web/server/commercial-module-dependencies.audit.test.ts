@@ -226,11 +226,12 @@ describe("auditoria das dependências entre módulos (Lotes E e F)", () => {
       }
     }
     expect([...broken].sort()).toEqual([
-      "FREE: financeiro /finances → vendas_pdv (degradada)",
       "FREE: gestao_servicos /appointments → gestao_equipe (degradada)",
       "FREE: gestao_servicos /calendar → gestao_equipe (degradada)",
       "FREE: gestao_servicos /service-orders → estoque_produtos (degradada)",
       "FREE: gestao_servicos /service-orders → gestao_equipe (degradada)",
+      // F2 · Lote 7: o STARTER tem Financeiro sem Vendas; o item "vendas sem cobrança" some (degradado).
+      "STARTER: financeiro /finances → vendas_pdv (degradada)",
     ]);
   });
 });
