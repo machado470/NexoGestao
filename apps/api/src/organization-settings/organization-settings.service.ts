@@ -117,7 +117,7 @@ export class OrganizationSettingsService {
     const has = (...keys: string[]) => keys.every(key => Boolean(process.env[key]?.trim()))
     const stripeOff = !(has('STRIPE_SECRET_KEY') || has('STRIPE_KEY')) || process.env.STRIPE_ENABLED === 'false'
     const item = (key: string, label: string, state: IntegrationState, reason: string, action: { label: string; target: string } | null, evidence: Record<string, number | string | boolean | null>) => ({ key, label, state, reason, action, evidence })
-    const waState: IntegrationState = readiness.status === 'disabled' ? 'DISABLED' : readiness.status !== 'configured' ? 'NOT_CONFIGURED' : waFailedMessages || waFailedEvents ? 'ATTENTION' : 'CONNECTED'
+    const waState: IntegrationState = readiness.mode === 'disabled' ? 'DISABLED' : !readiness.isReady ? 'NOT_CONFIGURED' : waFailedMessages || waFailedEvents ? 'ATTENTION' : 'CONNECTED'
     const items = [
       item('whatsapp', 'WhatsApp', waState,
         waState === 'DISABLED' ? 'Envio de WhatsApp desligado neste ambiente.'
@@ -125,7 +125,7 @@ export class OrganizationSettingsService {
           : waState === 'ATTENTION' ? `${waFailedMessages} mensagem(ns) e ${waFailedEvents} evento(s) recebido(s) com falha nos últimos 7 dias.`
           : 'Provedor configurado, sem falhas nos últimos 7 dias.',
         waState === 'ATTENTION' ? { label: 'Revisar e reprocessar', target: '/whatsapp/webhooks' } : waState === 'CONNECTED' ? { label: 'Abrir WhatsApp', target: '/whatsapp' } : null,
-        { provider: readiness.provider, failedMessages7d: waFailedMessages, failedEvents7d: waFailedEvents }),
+        { provider: readiness.providerResolved, failedMessages7d: waFailedMessages, failedEvents7d: waFailedEvents }),
       item('webhooks', 'Webhooks', endpoints === 0 ? 'NOT_CONFIGURED' : failedDeliveries ? 'ATTENTION' : 'CONNECTED',
         endpoints === 0 ? 'Nenhum endereço de webhook cadastrado.' : failedDeliveries ? `${failedDeliveries} entrega(s) com falha nos últimos 7 dias (${okDeliveries} com sucesso).` : `${endpoints} endereço(s) ativo(s), sem falhas nos últimos 7 dias.`,
         failedDeliveries ? { label: 'Ver entregas com falha', target: '/cockpit/operations' } : null,
