@@ -424,7 +424,7 @@ PR #1246 mergeada na `main` (`2a7f6fa`).
 
 | Item | Estado | Observação |
 |---|---|---|
-| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Contas a pagar pendentes de ADR |
+| ECOM-05 Fornecedores, ordens de compra e recebimento parcial | Validado localmente | Entrada só por recebimento; NF-e única por empresa; concorrência não excede o pedido; custo médio ponderado. Condição de pagamento e contas a pagar por recebimento definidas no F2 · Lote 7.1 (§16.29); lançamento aguarda a liberação da tesouraria |
 | ECOM-12 Devoluções de pedidos expedidos | Validado localmente | Apenas vendáveis voltam ao estoque; kit devolve componentes; crédito sugerido sem movimentação financeira automática; ABC líquida de devoluções. Cenário QA 10 (devolução) parcialmente coberto |
 | ECOM-14 Monitor de vendas do dia | Validado localmente | Origem e fórmulas explícitas; comparação com ontem até o mesmo horário calculada na API; métricas de tráfego indisponíveis declaradas |
 | ECOM-04 Contagem, avariados e ajustes | Validado localmente | Mesma autoridade (`onHand` vendável, `damagedQuantity` avariado); ajustes nunca descobrem reservas; contagem com concorrência otimista; devoluções avariadas entram no saldo de avariados |
@@ -2789,3 +2789,28 @@ O B1 (`LUMA_API_BUDGET_ENABLED`) foi removido e não existe mais. Em 21/12, a pr
 - Ambiente de ensaio estável: variância da referência entre execuções de no máximo 5 pontos percentuais no patamar de 1.000 usuários, ou host dedicado.
 - Hipótese com ganho esperado mensurável antes de implementar, por exemplo redução do custo de API por pergunta comprovada em perfil, ou mais capacidade de processamento na API.
 - Critérios de aprovação inalterados: 1.000 usuários abaixo de 10% em toda execução, 500 usuários com 0%, primeiro minuto abaixo de 10%, sustentado abaixo de 2%, painel até a referência +20%, loop da API P99 ≤ 100 ms, cotas conciliadas e memória ≤ 1,2× a inicial.
+
+### 16.29. F2 · Lote 7.1 — Integridade e evolução financeira (22/12/2026; PR #1435, rascunho)
+
+**Pagamentos parciais (aprovado pelo responsável em 22/12).**
+- A regra de valor exato (desde 15/08/2026) foi trocada por: uma cobrança aceita vários pagamentos; cada um vai de 1 centavo até o saldo restante. Acima do saldo → `PAYMENT_AMOUNT_EXCEEDS_BALANCE`.
+- A cobrança fica pendente (ou vencida) até o saldo chegar a zero; o pagamento que zera o saldo marca PAID e `paidAt`. Novo pagamento manual numa cobrança paga → `CHARGE_ALREADY_PAID`; repetição do provedor pela mesma referência continua idempotente.
+- Idempotência por chave (mesma chave = mesma resposta); parcelas reais usam chaves diferentes. Concorrência: a baixa é condicionada à versão da cobrança (`updatedAt`), e cada parcial muda a versão — duas baixas de 600 numa cobrança de 1.000 deixam uma só.
+- Cancelamento de cobrança com pagamento → `CHARGE_HAS_PAYMENTS`. Alterar o valor para igual ou abaixo do já pago → `CHARGE_AMOUNT_BELOW_PAID`.
+- Estorno do provedor continua por pagamento e limitado a ele; afeta o caixa sem reabrir a dívida (regra existente, mantida).
+- Rastreabilidade: cada pagamento gera lançamento no razão de recebimentos e evento na linha do tempo, com `settlesCharge` indicando a quitação.
+- Indicadores: "a receber" e "vencido" passam a somar saldos (não o valor bruto das cobranças pagas em parte); "recebido" soma pagamentos menos estornos ativos.
+- Limitação conhecida: a mensagem de confirmação por WhatsApp usa uma chave por cobrança; só o primeiro pagamento parcial envia mensagem.
+
+**Compras → contas a pagar (decisão).**
+- Auditoria: o recebimento já é idempotente (`entryKey`), único por NF-e e limitado ao pedido; a ordem pode ser cancelada enquanto nada foi recebido. Por isso a obrigação nasce **no recebimento, pelo valor recebido**, não na criação da ordem.
+- Condição na compra: `PREPAID` (já paga, nunca gera obrigação) ou `ON_RECEIPT` (parcelas 1–60, primeiro vencimento 0–365 dias após o recebimento, intervalo 1–180 dias). Sem condição, nada é gerado (compras antigas inalteradas).
+- Chave `purchase-receipt:<recebimento>` por parcela (`TreasuryPayable_batch_key`) e vínculo `purchaseReceiptId`: recebimento repetido, concorrente ou parcial não duplica a obrigação. Vencimentos civis no fuso da empresa.
+- O lançamento só ocorre com a escrita da tesouraria liberada. Enquanto o portão está fechado, a compra guarda a condição e a tela informa que a conta ainda não foi lançada. Recebimentos feitos com o portão fechado não geram obrigação retroativa (exigirá rotina revisada).
+
+**Tesouraria.** A recusa de novos lançamentos (403 "Tesouraria em conferência…") é o portão de liberação versionado (`TREASURY_WRITE_RELEASE_ENABLED = false` na API e no BFF), não um defeito. Não foi alterado. Entradas, saídas, saldos, baixas parciais de contas a pagar, estornos (só ADMIN, uma vez), idempotência, papéis e isolamento foram validados no serviço com banco isolado. Liberar exige aprovação do responsável (medição, ciclo de vida, integração com origens e QA autenticado).
+
+**O.S. pela API.** A O.S. era gravada e a resposta voltava 503 porque o enfileiramento do WhatsApp (desativado) lançava erro depois do commit. O enfileiramento das mensagens de O.S. criada/concluída passou a ser isolado e registrado em log (`service_order_whatsapp_enqueue_failed`); a criação responde 201.
+
+**Validação.** Banco isolado: 8 suítes, 42 testes (pagamentos parciais, compras → contas a pagar, tesouraria, compras, auditoria financeira, pedidos, reposição, devoluções). Interface e API na pilha descartável: parcial pelo diálogo, bloqueio acima do saldo, condição na compra, O.S. criada, isolamento (404) e VIEWER (403).
+
