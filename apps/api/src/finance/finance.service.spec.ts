@@ -623,6 +623,8 @@ describe('FinanceService cancelCharge', () => {
         findFirst: jest.fn(),
         updateMany: jest.fn(),
       },
+      // F2 · Lote 7.1: cobrança com pagamento não é cancelada (CHARGE_HAS_PAYMENTS).
+      payment: { count: jest.fn().mockResolvedValue(0) },
     } as any
     const timeline = { log: jest.fn().mockResolvedValue(undefined) } as any
     const audit = { log: jest.fn().mockResolvedValue(undefined) } as any
@@ -639,6 +641,14 @@ describe('FinanceService cancelCharge', () => {
     )
     return { service, prisma, timeline, audit }
   }
+
+  it('recusa cancelar cobrança com pagamento registrado (F2 · Lote 7.1)', async () => {
+    const { service, prisma } = buildService()
+    prisma.charge.findFirst.mockResolvedValueOnce({ id: 'ch-1', status: 'PENDING', updatedAt: new Date(), customerId: 'cus-1', serviceOrderId: null, amountCents: 1500, canceledAt: null, canceledByUserId: null, cancellationReason: null })
+    prisma.payment.count.mockResolvedValueOnce(1)
+    await expect(service.cancelCharge({ orgId: 'org-1', id: 'ch-1', cancellationReason: 'Duplicada' })).rejects.toMatchObject({ response: expect.objectContaining({ code: 'CHARGE_HAS_PAYMENTS' }) })
+    expect(prisma.charge.updateMany).not.toHaveBeenCalled()
+  })
 
   it('cancela cobrança sem apagar registro e registra timeline/auditoria', async () => {
     const { service, prisma, timeline, audit } = buildService()
