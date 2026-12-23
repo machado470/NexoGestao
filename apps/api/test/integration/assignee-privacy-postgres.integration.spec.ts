@@ -1,3 +1,4 @@
+import { ResponsibilityTransferService } from '../../src/people/responsibility-transfer.service'
 import { Test } from '@nestjs/testing'
 import { INestApplication } from '@nestjs/common'
 import { PrismaClient } from '@prisma/client'
@@ -27,7 +28,7 @@ describeRealIntegration('Assignee privacy with HTTP roles and PostgreSQL', () =>
     const module = await Test.createTestingModule({ controllers: [PeopleController], providers: [
       PeopleService, RolesGuard, { provide: PrismaService, useValue: db },
       { provide: AuditService, useValue: {} }, { provide: TimelineService, useValue: {} },
-      { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, AgendaAvailabilityService,
+      { provide: PeopleOperationalSummaryService, useValue: {} }, { provide: PersonAvailabilityExceptionsService, useValue: {} }, AgendaAvailabilityService, { provide: ResponsibilityTransferService, useValue: {} },
     ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
       const req = context.switchToHttp().getRequest()
       req.user = { orgId, role: req.headers['x-test-role'] }
