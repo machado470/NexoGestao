@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   BadRequestException,
   ConflictException,
@@ -725,7 +725,7 @@ export class AppointmentsService {
       ? await this.checkAvailability({ orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
       : null
 
-    const idempotencyKey =
+    let idempotencyKey =
       params.idempotencyKey?.trim() ||
       buildAppointmentIdempotencyKey({
       orgId: params.orgId,
@@ -735,6 +735,13 @@ export class AppointmentsService {
       status,
       assignedToPersonId: params.assignedToPersonId,
     })
+
+    // F2 · Lote 8: a chave derivada (sem chave do cliente) não pode devolver um agendamento já cancelado:
+    // remarcar o mesmo horário depois do cancelamento gera um novo agendamento.
+    if (!params.idempotencyKey?.trim()) {
+      const prior = await this.prisma.appointment.findFirst({ where: { orgId: params.orgId, idempotencyKey }, select: { status: true } })
+      if (prior?.status === 'CANCELED') idempotencyKey = `${idempotencyKey}:after-cancel:${randomUUID()}`
+    }
 
     const idem = await this.idempotency.begin({
       orgId: params.orgId,

@@ -82,7 +82,7 @@ describe('AppointmentsService assignee persistence', () => {
       person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: null }) },
       organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
       personAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
-      appointment: { create: jest.fn().mockResolvedValue(baseAppointment) },
+      appointment: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(baseAppointment) },
     }
     const service = buildService(prisma)
 
@@ -227,7 +227,7 @@ describe('AppointmentsService availability and side effects (F2 · Lote 8)', () 
     person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule }) },
     organization: { findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }) },
     personAvailabilityException: { findMany: jest.fn().mockResolvedValue([]) },
-    appointment: { create: jest.fn().mockResolvedValue(baseAppointment) },
+    appointment: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(baseAppointment) },
     ...overrides,
   })
   const create = (service: any, startsAt: string, endsAt: string, extra: any = {}) => service.create({
@@ -267,7 +267,7 @@ describe('AppointmentsService availability and side effects (F2 · Lote 8)', () 
   it('respeita a capacidade diária de visitas do responsável', async () => {
     const full = prismaWith({
       person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 2 }) },
-      appointment: { create: jest.fn().mockResolvedValue(baseAppointment), count: jest.fn().mockResolvedValue(2) },
+      appointment: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(baseAppointment), count: jest.fn().mockResolvedValue(2) },
     })
     await expect(create(buildService(full), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_CAPACITY_REACHED' }) })
     expect(full.appointment.count).toHaveBeenCalledWith({ where: expect.objectContaining({ orgId: 'org-1', assignedToPersonId: 'resp-1', status: { not: 'CANCELED' } }) })

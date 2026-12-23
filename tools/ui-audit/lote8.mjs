@@ -188,10 +188,13 @@ await step("os:permissoes-e-isolamento", async () => {
 });
 
 await step("financeiro:regularizacao", async () => {
+  const supplier = await api("POST", "/commerce/suppliers", { name: "Fornecedor regularização (teste)" });
+  const po = await api("POST", "/commerce/purchase-orders", { entryKey: key(), expectedCurrency: "BRL", supplierId: supplier?.id, lines: [{ productId: ids.product, quantity: 4, unitCostCents: 2500 }], paymentTerms: { condition: "ON_RECEIPT", installmentCount: 2, firstDueDays: 15, intervalDays: 15 } });
+  if (po?.id) await call(tokenOf("ADMIN"), "POST", `/commerce/purchase-orders/${po.id}/receipts`, { entryKey: key(), lines: [{ lineId: po.lines[0].id, quantity: 4 }] });
   const preview = await call(tokenOf("ADMIN"), "GET", "/commerce/purchase-payables/regularization");
   const apply = await call(tokenOf("ADMIN"), "POST", "/commerce/purchase-payables/regularization", {});
   const manager = await call(tokenOf("MANAGER"), "GET", "/commerce/purchase-payables/regularization");
-  return { preview: [preview.status, preview.body?.receipts ?? null, preview.body?.releasedTreasury ?? null], apply: [apply.status, code(apply)], manager: manager.status };
+  return { preview: [preview.status, preview.body?.receipts ?? null, preview.body?.releasedTreasury ?? null], installments: (preview.body?.items ?? []).map((i) => i.installments.map((x) => [x.amountCents, x.dueDate])), apply: [apply.status, code(apply)], manager: manager.status };
 });
 
 // Telas
