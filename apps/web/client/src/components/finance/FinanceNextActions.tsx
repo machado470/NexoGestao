@@ -46,7 +46,12 @@ export function financeNextActions(input: {
     }
     return Array.from(groups, ([code, value]) => money(value, code || undefined)).join(" + ");
   };
-  if (typeof input.overdue?.count === "number" && input.overdue.count > 0) {
+  // F2 · Lote 13 (revisão Codex): com a carteira completa, as vencidas vêm dela, em todas as moedas (o indicador
+  // agregado só soma a moeda da empresa). Sem a carteira, vale o indicador.
+  const overduePortfolio = input.portfolio?.filter(charge => cents(charge.balanceCents) > 0 && (charge.status === "OVERDUE" || (charge.status === "PENDING" && day(charge.dueDate) < input.today)));
+  if (overduePortfolio) {
+    if (overduePortfolio.length) list.push({ key: "overdue", tone: "danger", title: `${overduePortfolio.length} ${overduePortfolio.length === 1 ? "cobrança vencida" : "cobranças vencidas"}`, detail: `${totals(overduePortfolio, charge => cents(charge.balanceCents), charge => charge.currency)} em atraso. Contate o cliente ou registre o pagamento.`, action: { label: "Ver vencidas", onClick: input.onOverdue } });
+  } else if (typeof input.overdue?.count === "number" && input.overdue.count > 0) {
     list.push({ key: "overdue", tone: "danger", title: `${input.overdue.count} ${input.overdue.count === 1 ? "cobrança vencida" : "cobranças vencidas"}`, detail: typeof input.overdue.amountCents === "number" ? `${money(input.overdue.amountCents)} em atraso. Contate o cliente ou registre o pagamento.` : "Contate o cliente ou registre o pagamento.", action: { label: "Ver vencidas", onClick: input.onOverdue } });
   }
   if (input.portfolio) {

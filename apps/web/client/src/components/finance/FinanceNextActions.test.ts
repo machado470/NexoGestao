@@ -57,6 +57,15 @@ describe("próximas ações do financeiro (F2 · Lote 7)", () => {
     expect(items[0].title).toBe("1 conta a pagar vencida (primeira página da tesouraria)");
   });
 
+  it("F2 · Lote 13: com a carteira completa, vencidas em qualquer moeda geram a ação", () => {
+    const [overdue] = financeNextActions({ ...base, overdue: { count: 0, amountCents: 0 }, portfolio: [
+      { status: "OVERDUE", dueDate: "2026-12-10T12:00:00.000Z", balanceCents: 10000, paidAmountCents: 0, currency: "USD" },
+    ] });
+    expect(overdue.key).toBe("overdue");
+    expect(overdue.title).toBe("1 cobrança vencida");
+    expect(overdue.detail.replace(/\s/g, " ")).toBe("US$ 100,00 em atraso. Contate o cliente ou registre o pagamento.");
+  });
+
   it("F2 · Lote 13: só afirma ausência de pendências com a leitura completa", () => {
     expect(renderToStaticMarkup(createElement(FinanceNextActions, { items: [], coverage: "complete" }))).toContain("Nada pendente agora");
     const partial = renderToStaticMarkup(createElement(FinanceNextActions, { items: [], coverage: "partial" }));
