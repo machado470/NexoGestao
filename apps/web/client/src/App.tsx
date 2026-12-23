@@ -81,6 +81,7 @@ const CommercialCatalogAdminPage = lazy(() => import("./pages/CommercialCatalogA
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const TimelinePage = lazy(() => import("./pages/TimelinePage"));
 const AuditPage = lazy(() => import("./pages/AuditPage"));
+const RetentionReportPage = lazy(() => import("./pages/RetentionReportPage"));
 const BillingPage = lazy(() => import("./pages/BillingPage"));
 const OperationalCockpitPage = lazy(() => import("./pages/OperationalCockpitPage"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
@@ -686,6 +687,10 @@ const TimelineRoute = lazyProtectedPage(TimelinePage, {
   requireCompletedOnboarding: true,
 });
 
+const RetentionReportRoute = lazyProtectedPage(RetentionReportPage, {
+  permissions: ["settings:manage"],
+  requireCompletedOnboarding: true,
+});
 const AuditRoute = lazyProtectedPage(AuditPage, {
   requiredRoles: ["ADMIN"],
   requireCompletedOnboarding: true,
@@ -886,6 +891,7 @@ function Router() {
       <Route path="/calendar" component={CalendarRoute} />
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/access" component={SettingsRoute} />
+      <Route path="/settings/retention" component={RetentionReportRoute} />
       <Route path="/admin/ip-diagnostic" component={IpDiagnosticRoute} />
       <Route path="/admin/luma-laboratorio" component={LumaLabRoute} />
       <Route path="/admin/commercial-catalog" component={CommercialCatalogAdminRoute} />

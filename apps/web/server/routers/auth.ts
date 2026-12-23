@@ -3,10 +3,21 @@ import { z } from "zod";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { nexoPublicFetch } from "../_core/nexoClient";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { authedGet, authedPost, type NexoContext } from "../_core/nexoTransport";
+import { authedFetch, authedGet, authedPost, type NexoContext } from "../_core/nexoTransport";
 import { toBrowserAuthResult, withoutSessionTokens } from "../_core/sessionTokens";
 
 const NEXO_TOKEN_COOKIE = "nexo_token";
+const sessionsOutput = z.object({
+  sessions: z.array(z.object({
+    id: z.string().uuid(),
+    deviceLabel: z.string().nullable(),
+    createdAt: z.string().datetime(),
+    lastSeenAt: z.string().datetime(),
+    expiresAt: z.string().datetime(),
+    current: z.boolean(),
+  }).strict()),
+  currentTracked: z.boolean(),
+}).strict();
 /** Mesmos cookies que `session.logout` apaga. */
 const SESSION_COOKIES = ["nexo_token", "token", "auth_token"] as const;
 
@@ -103,6 +114,19 @@ export const authRouter = router({
   resendEmailVerification: publicProcedure.input(z.object({ email: z.string().email() })).mutation(({ input, ctx }) =>
     nexoPublicFetch(ctx.req, "/auth/resend-email-verification", { method: "POST", body: JSON.stringify(input) })),
   me: meProcedure,
+  /** F2 · Lote 12.1: sessões abertas da própria conta. */
+  sessions: protectedProcedure.query(async ({ ctx }) => {
+    const raw = await authedGet(ctx as NexoContext, "/auth/sessions");
+    return sessionsOutput.parse(raw);
+  }),
+  /** F2 · Lote 12.1: encerra uma sessão; se for a deste aparelho, sai também daqui. */
+  revokeSession: protectedProcedure
+    .input(z.object({ id: z.string().uuid(), current: z.boolean().optional() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      await authedFetch(ctx as NexoContext, `/auth/sessions/${input.id}`, { method: "DELETE" });
+      if (input.current) clearSessionCookies(ctx as any);
+      return { success: true } as const;
+    }),
   /** F2 · Lote 12: encerra a conta em todos os aparelhos (a API invalida os tokens) e sai deste. */
   revokeAllSessions: protectedProcedure.mutation(async ({ ctx }) => {
     await authedPost(ctx as NexoContext, "/auth/sessions/revoke-all", {});

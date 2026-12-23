@@ -249,6 +249,8 @@ async function requestNexo<T>(
       source?.headers?.["x-correlation-id"] ??
       requestId ??
       undefined;
+    // F2 · Lote 12.1: navegador de quem usa o BFF, para a API identificar o aparelho da sessão (só ao entrar).
+    const clientUserAgent = source?.req?.headers?.["user-agent"] ?? source?.headers?.["user-agent"] ?? undefined;
     const url = `${NEXO_API_URL}${path}`;
     res = await fetch(url, {
       ...init,
@@ -261,6 +263,7 @@ async function requestNexo<T>(
           "content-type": "application/json",
           ...(requestId ? { "x-request-id": String(requestId) } : {}),
           ...(correlationId ? { "x-correlation-id": String(correlationId) } : {}),
+          ...(typeof clientUserAgent === "string" ? { "x-client-user-agent": clientUserAgent.slice(0, 300) } : {}),
           // P2.5-B: leitura feita pelo motor da Luma entra no orçamento da API (só restringe quem marca).
           ...(isLumaTrafficScope() ? { "x-luma-traffic": "1" } : {}),
           ...((init?.headers as Record<string, string> | undefined) || {}),

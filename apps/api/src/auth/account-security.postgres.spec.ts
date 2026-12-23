@@ -3,6 +3,11 @@ import { randomUUID as uuid } from 'crypto'
 import * as bcrypt from 'bcrypt'
 import { AuthService } from './auth.service'
 import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
+import { JwtService } from '@nestjs/jwt'
+import { validatePersistedSession } from './persisted-session'
+import { MeController } from '../me/me.controller'
+import { RetentionReportService } from '../organization-settings/retention-report.service'
+import { describeDevice } from './session-device'
 
 /**
  * F2 · Lote 12 — segurança da conta e leituras administrativas com PostgreSQL isolado: encerrar todas as sessões,
@@ -13,7 +18,9 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
 ;(process.env.ACCOUNT_SECURITY_TEST_DATABASE_URL === url ? describe : describe.skip)('Account security with isolated PostgreSQL (F2 · Lote 12)', () => {
   jest.setTimeout(60000)
   const db = new PrismaClient({ datasources: { db: { url } } })
+  const jwt = new JwtService({ secret: 'segredo-de-teste-com-mais-de-32-caracteres', signOptions: { expiresIn: '1h' } })
   const auth = new AuthService(db as any, {} as any, { track: async () => {} } as any, { get: () => undefined } as any)
+  const sessionAuth = new AuthService(db as any, jwt, { track: async () => {} } as any, { get: () => undefined } as any, { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36' } as any)
   const org = uuid(), other = uuid()
   let user: { id: string }, google: { id: string }
 
@@ -26,6 +33,8 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   afterAll(async () => {
     const where = { orgId: { in: [org, other] } }
     await db.auditEvent.deleteMany({ where })
+    await db.userSession.deleteMany({ where })
+    await db.person.deleteMany({ where })
     await db.subscription.deleteMany({ where })
     await db.user.deleteMany({ where })
     await db.organization.deleteMany({ where: { id: { in: [org, other] } } })
@@ -63,5 +72,75 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     const results = await Promise.allSettled(Array.from({ length: 6 }, () => commercial.getContext(other)))
     expect(results.filter(r => r.status === 'rejected')).toEqual([])
     expect(await db.subscription.count({ where: { orgId: other } })).toBe(1)
+  })
+
+  describe('F2 · Lote 12.1 — sessões por aparelho', () => {
+    let member: any, foreignMember: any
+    const login = async (u: any) => {
+      const { token } = await sessionAuth.createSessionPayload(u)
+      return jwt.decode(token) as any
+    }
+    beforeAll(async () => {
+      const u = await db.user.create({ data: { orgId: org, email: `sessoes-${uuid()}@exemplo.invalid`, role: 'STAFF', active: true, password: await bcrypt.hash('senha-sessoes-1', 4) } })
+      const p = await db.person.create({ data: { orgId: org, name: 'Pessoa sessões', role: 'STAFF', userId: u.id } })
+      member = { ...u, person: { id: p.id } }
+      const f = await db.user.create({ data: { orgId: other, email: `outra-${uuid()}@exemplo.invalid`, role: 'ADMIN', active: true } })
+      const fp = await db.person.create({ data: { orgId: other, name: 'Outra empresa', role: 'ADMIN', userId: f.id } })
+      foreignMember = { ...f, person: { id: fp.id } }
+    })
+
+    it('creates one session per sign-in, validates it in a single query and lists it with the device', async () => {
+      const a = await login(member), b = await login(member)
+      expect(a.sid).toBeTruthy()
+      expect(a.sid).not.toBe(b.sid)
+      const validated: any = await validatePersistedSession(db as any, a)
+      expect(validated).toMatchObject({ sid: a.sid, activeVerified: true, personId: member.person.id })
+      const listed = await sessionAuth.listSessions({ userId: member.id, orgId: org, currentSid: a.sid })
+      expect(listed.sessions.map((x: any) => x.id).sort()).toEqual([a.sid, b.sid].sort())
+      expect(listed.sessions.find((x: any) => x.id === a.sid)).toMatchObject({ current: true, deviceLabel: 'Chrome no Windows' })
+      expect(describeDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1')).toBe('Safari no iPhone')
+    })
+
+    it('ends one session (or this one on logout) without touching the others, and never across accounts', async () => {
+      const a = await login(member), b = await login(member)
+      await expect(sessionAuth.revokeSession({ userId: foreignMember.id, orgId: other, sessionId: a.sid })).rejects.toMatchObject({ status: 404 })
+      const both = await Promise.allSettled([
+        sessionAuth.revokeSession({ userId: member.id, orgId: org, sessionId: a.sid }),
+        sessionAuth.revokeSession({ userId: member.id, orgId: org, sessionId: a.sid }),
+      ])
+      expect(both.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+      await expect(validatePersistedSession(db as any, a)).rejects.toMatchObject({ status: 401 })
+      await expect(validatePersistedSession(db as any, b)).resolves.toMatchObject({ sid: b.sid })
+      await expect(sessionAuth.logout({ userId: member.id, orgId: org, sid: b.sid })).resolves.toEqual({ revoked: true })
+      await expect(validatePersistedSession(db as any, b)).rejects.toMatchObject({ status: 401 })
+      // Token antigo, sem sessão: continua válido até expirar (compatibilidade); sair não tem o que encerrar no servidor.
+      const legacy = { sub: member.id, orgId: org, role: 'STAFF', personId: member.person.id, sessionVersion: member.sessionVersion }
+      await expect(validatePersistedSession(db as any, legacy)).resolves.toMatchObject({ sub: member.id })
+      await expect(sessionAuth.logout({ userId: member.id, orgId: org, sid: null })).resolves.toMatchObject({ revoked: false })
+    })
+
+    it('rejects expired sessions and ends every session after a password change', async () => {
+      const a = await login(member), b = await login(member)
+      await db.userSession.update({ where: { id: a.sid }, data: { expiresAt: new Date(Date.now() - 1000) } })
+      await expect(validatePersistedSession(db as any, a)).rejects.toMatchObject({ status: 401 })
+      await sessionAuth.changePassword({ userId: member.id, orgId: org, currentPassword: 'senha-sessoes-1', newPassword: 'senha-sessoes-2' })
+      await expect(validatePersistedSession(db as any, b)).rejects.toMatchObject({ status: 401 })
+      const fresh = await db.user.findUniqueOrThrow({ where: { id: member.id } })
+      expect((await sessionAuth.listSessions({ userId: member.id, orgId: org })).sessions).toEqual([])
+      expect(await db.userSession.count({ where: { userId: member.id, revokedAt: null, sessionVersion: fresh.sessionVersion } })).toBe(0)
+    })
+
+    it('answers /me from one query and the retention report counts per organization without writing', async () => {
+      const me: any = await new MeController(db as any).me({ user: { sub: member.id, orgId: org, role: 'STAFF', personId: member.person.id }, query: {} })
+      expect(me.data.user).toMatchObject({ id: member.id, personId: member.person.id, person: { name: 'Pessoa sessões' } })
+      expect(me.data.organization).toMatchObject({ id: org, name: 'Segurança' })
+      expect(JSON.stringify(me)).not.toContain('$2b$')
+      const report = await new RetentionReportService(db as any).report(org)
+      expect(report).toMatchObject({ readOnly: true, status: 'PROPOSTA' })
+      expect(report.categories.find(c => c.key === 'sessions')!.total).toBeGreaterThan(0)
+      expect(report.categories.find(c => c.key === 'finance')).toMatchObject({ action: 'MANTER', eligible: null })
+      const foreign = await new RetentionReportService(db as any).report(other)
+      expect(foreign.categories.find(c => c.key === 'sessions')!.total).toBe(0)
+    })
   })
 })

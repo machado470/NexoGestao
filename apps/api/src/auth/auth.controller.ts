@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  ParseUUIDPipe,
   Post,
   Request,
   Res,
@@ -146,6 +149,28 @@ export class AuthController {
     }
 
     return res.redirect(callbackUrl.toString())
+  }
+
+  /** F2 · Lote 12.1: sessões abertas da própria conta, com aparelho, entrada e último acesso. */
+  @Get('sessions')
+  @UseGuards(JwtAuthGuard)
+  async listSessions(@Request() req: any) {
+    return this.auth.listSessions({ userId: req.user.sub, orgId: req.user.orgId, currentSid: req.user.sid ?? null })
+  }
+
+  /** F2 · Lote 12.1: encerra uma sessão da própria conta. */
+  @Delete('sessions/:id')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 20, ttl: MINUTE_MS } })
+  async revokeSession(@Request() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.auth.revokeSession({ userId: req.user.sub, orgId: req.user.orgId, sessionId: id, personId: req.user.personId ?? null })
+  }
+
+  /** F2 · Lote 12.1: "Sair" encerra no servidor a sessão deste token. */
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  async logout(@Request() req: any) {
+    return this.auth.logout({ userId: req.user.sub, orgId: req.user.orgId, sid: req.user.sid ?? null })
   }
 
   /** F2 · Lote 12: "Encerrar sessões em todos os aparelhos" (Meu perfil). Vale para a própria conta. */

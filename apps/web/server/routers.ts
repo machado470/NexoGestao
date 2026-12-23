@@ -10,6 +10,7 @@ import { withoutSessionTokens } from "./_core/sessionTokens";
 import { systemRouter } from "./_core/systemRouter";
 import { checkSessionAvailability, publicProcedure, router } from "./_core/trpc";
 import { resolveSession } from "./_core/context";
+import { nexoFetch } from "./_core/nexoClient";
 import { nexoProxyRouter } from "./routers/nexo-proxy";
 import { financeRouter } from "./routers/finance";
 import { peopleRouter } from "./routers/people";
@@ -102,6 +103,16 @@ export const appRouter = router({
           new Promise((resolve) => {
             timer = setTimeout(resolve, 1_500);
           }),
+        ]);
+        if (timer) clearTimeout(timer);
+      }
+      // F2 · Lote 12.1: encerra a sessão também na API (o token deixa de valer em qualquer lugar). Melhor esforço com
+      // prazo curto: API fora do ar não impede a saída deste navegador.
+      {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          nexoFetch(ctx, "/auth/logout", { method: "POST", body: "{}" }).catch(() => undefined),
+          new Promise((resolve) => { timer = setTimeout(resolve, 1_500); }),
         ]);
         if (timer) clearTimeout(timer);
       }

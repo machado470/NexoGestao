@@ -44,7 +44,7 @@ describeRealIntegration('Security audit authentication regressions (real Postgre
   })
   beforeEach(async () => {
     const user = await prisma.user.update({ where: { id: userId }, data: { active: true, role: 'ADMIN', sessionVersion: { increment: 1 } }, include: { person: true } })
-    token = auth.createSessionPayload(user).token
+    token = (await auth.createSessionPayload(user)).token
   })
   afterAll(async () => {
     await prisma?.person.deleteMany({ where: { orgId } })
@@ -68,7 +68,7 @@ describeRealIntegration('Security audit authentication regressions (real Postgre
     await prisma.user.update({ where: { id: userId }, data: { role: 'STAFF' } })
     await me().expect(401)
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { person: true } })
-    const staffToken = auth.createSessionPayload(user).token
+    const staffToken = (await auth.createSessionPayload(user)).token
     await request(app.getHttpServer()).get('/security-identity').auth(staffToken, { type: 'bearer' }).expect(403)
   })
   it('password reset invalidates an existing JWT and the reset token cannot be reused', async () => {

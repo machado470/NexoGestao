@@ -164,7 +164,7 @@ export class InvitesService {
     return {
       success: true,
       message: 'Convite aceito com sucesso.',
-      ...this.authService.createSessionPayload(updatedUser),
+      ...(await this.authService.createSessionPayload(updatedUser)),
     };
   }
 

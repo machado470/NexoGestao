@@ -115,7 +115,15 @@ class AllowAllThrottlerGuard implements CanActivate {
 
     ClsModule.forRoot({
       global: true,
-      middleware: { mount: true },
+      middleware: {
+        mount: true,
+        // F2 · Lote 12.1: navegador de quem entra, para identificar o aparelho na lista de sessões. O BFF repassa o
+        // do navegador em `x-client-user-agent`; chamadas diretas usam o próprio `user-agent`.
+        setup: (cls, req: any) => {
+          const ua = req?.headers?.['x-client-user-agent'] ?? req?.headers?.['user-agent']
+          if (typeof ua === 'string') cls.set('clientUserAgent', ua.slice(0, 300))
+        },
+      },
     }),
 
     PrismaModule,

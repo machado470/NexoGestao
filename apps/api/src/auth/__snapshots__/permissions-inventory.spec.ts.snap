@@ -2,8 +2,9 @@
 
 exports[`API permissions inventory (§35) matches the reviewed inventory snapshot 1`] = `
 [
+  "DELETE /auth/sessions/:id | - | JwtAuthGuard",
   "DELETE /expenses/:id | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
-  "DELETE /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
+  "DELETE /finance/charges/:id | ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
   "DELETE /invoices/:id | ADMIN | JwtAuthGuard,RolesGuard",
   "DELETE /launches/:id | ADMIN | JwtAuthGuard,RolesGuard",
   "DELETE /people/:id | ADMIN | JwtAuthGuard,RolesGuard",
@@ -38,6 +39,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /auth/google/callback | - | PassportAuthGuard",
   "GET /auth/google/status | - | -",
   "GET /auth/organization/members | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
+  "GET /auth/sessions | - | JwtAuthGuard",
   "GET /automation/rules | ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
   "GET /billing/availability | - | JwtAuthGuard",
   "GET /billing/catalog | - | -",
@@ -172,6 +174,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /organization-settings | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "GET /organization-settings/administrative-summary | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "GET /organization-settings/display-preferences | ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
+  "GET /organization-settings/retention-report | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "GET /payments/charges | ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
   "GET /pending/me | - | JwtAuthGuard,RolesGuard",
   "GET /pending/org | ADMIN | JwtAuthGuard,RolesGuard",
@@ -285,6 +288,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "POST /auth/invites/:id/resend | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "POST /auth/invites/:id/revoke | ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
   "POST /auth/login | - | -",
+  "POST /auth/logout | - | JwtAuthGuard",
   "POST /auth/register | - | -",
   "POST /auth/resend-email-verification | - | -",
   "POST /auth/reset-password | - | -",

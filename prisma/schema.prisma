@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Organization {
+  userSessions                     UserSession[]
   treasuryAccounts                 TreasuryAccount[]
   treasuryPayables                 TreasuryPayable[]
   appointmentSeries                AppointmentSeries[]
@@ -133,6 +134,7 @@ model User {
   usageMetrics              UsageMetric[]
   notificationRecipients    NotificationRecipient[]
   financialReportRecipients FinancialReportRecipient[]
+  sessions                  UserSession[]
 
   @@index([emailVerifyTokenHash])
 }
@@ -2997,4 +2999,25 @@ model TreasuryExpenseLink {
   @@unique([expenseId, orgId], map: "TreasuryExpenseLink_expense_key")
   @@unique([payableId, orgId, currency], map: "TreasuryExpenseLink_payable_key")
   @@unique([orgId, entryKey], map: "TreasuryExpenseLink_replay_key")
+}
+
+/// F2 · Lote 12.1: sessão de acesso por aparelho. O token leva o `sid`; sair, encerrar a sessão ou encerrar todas
+/// (troca de senha) grava `revokedAt` e o próximo acesso com esse token é recusado. Sem IP: só o aparelho.
+model UserSession {
+  id             String       @id
+  orgId          String
+  userId         String
+  sessionVersion Int
+  deviceLabel    String?
+  userAgent      String?
+  createdAt      DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  revokedReason  String?
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([orgId, createdAt])
 }

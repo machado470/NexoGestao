@@ -229,7 +229,8 @@ describe('API permissions inventory (§35)', () => {
     it('papéis e guardas do ciclo continuam os mesmos (ADMIN/MANAGER; OperationalStateGuard onde já havia)', () => {
       const rows = inventory.filter((r) => CYCLE.includes(r.route)).map((r) => `${r.route} | ${r.roles.join(',')} | ${r.guards.join(',')}`).sort()
       expect(rows).toEqual([
-        'DELETE /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
+        // F2 · Lote 12.1: exclusão (desativada, 405) alinhada ao administrador, como na tela.
+        'DELETE /finance/charges/:id | ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/charges | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/charges/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',
         'GET /finance/payments/:id | ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard',

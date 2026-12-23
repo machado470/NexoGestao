@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,11 @@ export function AccountSecurity({ onSignedOut }: { onSignedOut: () => void }) {
   const [repeat, setRepeat] = useState("");
   const [error, setError] = useState<string | null>(null);
   const revoke = trpc.auth.revokeAllSessions.useMutation();
+  // F2 · Lote 12.1: sessões por aparelho, com último acesso e encerramento individual.
+  const sessions = trpc.auth.sessions.useQuery(undefined, { retry: false, staleTime: 30_000 });
+  const revokeOne = trpc.auth.revokeSession.useMutation();
+  const [pendingSession, setPendingSession] = useState<{ id: string; label: string; current: boolean } | null>(null);
+  const when = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   const change = trpc.auth.changePassword.useMutation();
 
   const finish = (message: string) => {
@@ -43,6 +48,31 @@ export function AccountSecurity({ onSignedOut }: { onSignedOut: () => void }) {
 
   return (
     <div className="space-y-4" data-account-security>
+      <section aria-label="Sessões abertas" data-account-sessions className="space-y-2">
+        <h3 className="text-sm font-semibold text-[var(--text-primary)]">Sessões abertas</h3>
+        {sessions.isLoading ? <p className="text-sm text-[var(--text-muted)]">Consultando sessões…</p> : null}
+        {sessions.isError ? <p role="alert" className="text-sm text-[var(--danger)]">Não foi possível consultar as sessões agora.</p> : null}
+        {sessions.data ? (
+          <ul className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)]">
+            {sessions.data.sessions.map(item => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                <span className="flex min-w-0 items-start gap-2">
+                  <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-[var(--text-primary)]">{item.deviceLabel ?? "Aparelho não identificado"}{item.current ? <span className="ml-2 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent-text)]">Este aparelho</span> : null}</span>
+                    <span className="block text-xs text-[var(--text-muted)]">Entrou em {when(item.createdAt)} · último acesso {when(item.lastSeenAt)}</span>
+                  </span>
+                </span>
+                <Button type="button" variant="ghost" size="sm" className="min-h-11" data-revoke-session onClick={() => setPendingSession({ id: item.id, label: item.deviceLabel ?? "este aparelho", current: item.current })}>
+                  {item.current ? "Sair deste aparelho" : "Encerrar"}
+                </Button>
+              </li>
+            ))}
+            {sessions.data.sessions.length === 0 ? <li className="px-3 py-2.5 text-sm text-[var(--text-secondary)]">Nenhuma sessão registrada ainda.</li> : null}
+          </ul>
+        ) : null}
+        {sessions.data && !sessions.data.currentTracked ? <p className="text-xs text-[var(--text-muted)]">Esta entrada é anterior ao controle por aparelho e não aparece na lista. "Encerrar sessões em todos os aparelhos" também a encerra.</p> : null}
+      </section>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" className="min-h-11" data-revoke-sessions onClick={() => setConfirmRevoke(true)} disabled={revoke.isPending}>
           <LogOut className="size-4" aria-hidden="true" />Encerrar sessões em todos os aparelhos
@@ -73,6 +103,29 @@ export function AccountSecurity({ onSignedOut }: { onSignedOut: () => void }) {
           </div>
         </form>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(pendingSession)}
+        title={pendingSession?.current ? "Sair deste aparelho?" : "Encerrar esta sessão?"}
+        description={pendingSession?.current ? "Você sairá da conta neste navegador." : `A conta deixa de estar aberta em ${pendingSession?.label ?? "outro aparelho"} a partir do próximo acesso.`}
+        actionLabel={pendingSession?.current ? "Sair" : "Encerrar sessão"}
+        isDangerous
+        isLoading={revokeOne.isPending}
+        onCancel={() => setPendingSession(null)}
+        onConfirm={async () => {
+          const target = pendingSession;
+          if (!target) return;
+          try {
+            await revokeOne.mutateAsync({ id: target.id, current: target.current });
+            setPendingSession(null);
+            if (target.current) return finish("Você saiu deste aparelho.");
+            toast.success("Sessão encerrada.");
+            await sessions.refetch();
+          } catch (e) {
+            setPendingSession(null);
+            toast.error(e instanceof Error ? e.message : "Não foi possível encerrar a sessão.");
+          }
+        }}
+      />
       <ConfirmDialog
         open={confirmRevoke}
         title="Encerrar todas as sessões?"

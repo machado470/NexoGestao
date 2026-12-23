@@ -21,7 +21,8 @@ const PAIRS: Array<[Permission, string]> = [
   ["customers:read", "GET /customers"], ["customers:create", "POST /customers"], ["customers:update", "PATCH /customers/:id"],
   ["appointments:read", "GET /appointments"], ["appointments:create", "POST /appointments"], ["appointments:update", "PATCH /appointments/:id"],
   ["orders:read", "GET /service-orders"], ["orders:create", "POST /service-orders"], ["orders:update", "PATCH /service-orders/:id"],
-  ["finance:read", "GET /finance/charges"], ["finance:update", "PATCH /finance/charges/:id"],
+  ["finance:read", "GET /finance/charges"], ["finance:update", "PATCH /finance/charges/:id"], ["finance:delete", "DELETE /finance/charges/:id"],
+  ["finance:update", "POST /finance/charges/:id/cancel"],
   ["people:read", "GET /people/operational-summary"], ["people:manage", "GET /people"], ["people:manage", "PATCH /people/:id"],
   ["governance:read", "GET /governance/summary"], ["reports:read", "GET /timeline"], ["reports:export", "GET /customers/export"],
   ["settings:manage", "PATCH /organization-settings"], ["settings:manage", "GET /audit/events"], ["settings:manage", "POST /auth/invite"],
@@ -32,7 +33,7 @@ const PAIRS: Array<[Permission, string]> = [
 
 /** Diferenças conhecidas: a tela é mais restrita que a API. Ficam como proposta até decisão. */
 const KNOWN: Record<string, string> = {
-  "finance:delete DELETE /finance/charges/:id": "API aceita gestor; a tela só oferece ao administrador (proposta: alinhar a API ao administrador).",
+  // F2 · Lote 12.1: a exclusão de cobrança foi alinhada ao administrador; nenhuma diferença conhecida restante.
 };
 
 describe("F2 · Lote 12 — permissões da interface e da API", () => {
@@ -41,7 +42,8 @@ describe("F2 · Lote 12 — permissões da interface e da API", () => {
     expect(web).toBe(apiRoles(route));
   });
 
-  it("documents the known differences, which only ever make the interface stricter", () => {
+  it("documents the known differences (none today), which only ever make the interface stricter", () => {
+    expect(Object.keys(KNOWN)).toEqual([]);
     for (const key of Object.keys(KNOWN)) {
       const [permission, method, path] = key.split(" ");
       const web = ROLES.filter(role => can(role, permission as Permission));
