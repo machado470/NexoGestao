@@ -3057,3 +3057,55 @@ Já correto, mantido sem alteração:
 - Regras de automação configuráveis (hoje não existem no esquema).
 - Política de retenção para notificações lidas e eventos de saída já processados. Hoje nada é apagado; o crescimento medido é pequeno e não pede ação agora.
 
+### 16.34. F2 · Lote 12 — Administração, configurações, segurança e integrações (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `778ccb9`, `audit/f2-l12-antes`).**
+- Matriz de acesso da API por papel (ADMIN, MANAGER, STAFF, VIEWER) em 20 leituras administrativas, conferida com as telas.
+- Defeitos:
+  - `GET /commercial/context` respondia 500 para gestor, operador e leitura quando várias pessoas abriam o sistema ao mesmo tempo numa empresa ainda sem assinatura: a assinatura FREE era criada em paralelo e a segunda gravação violava a chave única;
+  - Meu perfil lia o resumo da equipe, que operador e leitura não podem ler (403), e o "Contexto operacional" ficava sempre indisponível para eles;
+  - não havia como encerrar sessões nem trocar a senha logado. "Sair" só apagava o cookie: um token copiado continuava válido até expirar (7 dias);
+  - a área sem permissão abria uma tela solta, sem menu, como se o sistema tivesse saído do ar;
+  - "Conexões e integrações" não mostrava situação nenhuma ("acompanhada na integração") e o resumo administrativo da API respondia "não avaliado", embora os dados existissem (falhas do WhatsApp, entregas de webhook, configuração dos provedores).
+- Consistência tela × API: 29 pares de permissão e rota conferidos. Uma única diferença: excluir cobrança é só do administrador na tela, mas a API aceita gestor (a tela é mais restrita; fica como proposta).
+- Já corretos:
+  - limites entre empresas: a empresa B não lê membros nem auditoria da A;
+  - planos e módulos: direitos por papel e situação da assinatura coerentes;
+  - leituras administrativas rápidas (4 a 12 ms nos dados de teste).
+- Custo medido: cada `/me` gera cerca de 17 transações no banco, e o BFF valida a sessão com `/me` em cada requisição (com deduplicação das chamadas simultâneas). Mudar exige decidir quanto atraso de revogação é aceitável (ver propostas).
+
+**Correções.**
+- Assinatura FREE sem corrida: a segunda gravação relê a assinatura que venceu.
+- `GET /people/me/operational-summary` (todos os papéis): resumo só da própria pessoa, sem observações administrativas para quem não é ADMIN. O perfil passou a usá-lo.
+- Segurança da conta em Meu perfil:
+  - "Encerrar sessões em todos os aparelhos" (`POST /auth/sessions/revoke-all`) incrementa a versão da sessão e invalida todos os tokens;
+  - "Trocar senha" (`POST /auth/change-password`) confere a senha atual e recusa a mesma senha; conta sem senha (Google) recebe orientação;
+  - nos dois casos a pessoa entra de novo, há auditoria `SESSIONS_REVOKED` / `PASSWORD_CHANGED` sem dados sensíveis e limite de 5 tentativas por minuto.
+- Área sem permissão: a recusa aparece dentro do layout, com orientação para pedir acesso a um administrador.
+- Integrações com situação real (resumo administrativo, últimos 7 dias, só contagens e configuração presente ou ausente):
+  - WhatsApp, Webhooks, Assinatura (Stripe), E-mail e Entrar com Google, cada um como conectado, pede atenção, não configurado ou desligado;
+  - cada item traz o motivo e onde resolver: reprocessar eventos do WhatsApp, entregas de webhook com falha no cockpit, assinatura;
+  - o mapa de conexões mostra esses estados; continua sem conectar ou testar credenciais.
+- Contrato automatizado tela × API (`rbac-api-consistency.test.ts`): cada permissão da interface com os papéis da rota que ela libera; diferenças só entram listadas com motivo e sempre mais restritas na tela.
+
+**Evolução futura registrada.**
+- Automações configuráveis: regras por evento (gatilho, condições, ações), com execução assíncrona, idempotente e com limite por empresa. Hoje não há tabela de regras; as rotas existentes respondem vazio, sem custo.
+- Retenção de dados: proposta por categoria em `docs/product/PROPOSTA_RETENCAO_DADOS.md`, sem nenhuma exclusão automática implementada.
+
+**Propostas para decisão.**
+- Alinhar `DELETE /finance/charges/:id` ao administrador, como a tela.
+- Microcache de sessão no BFF (ex.: 5 s por token) para reduzir as cerca de 17 transações por requisição; em troca, a revogação de sessão passaria a valer com até 5 s de atraso.
+- Sessões por aparelho (listar e encerrar uma a uma) exigem guardar sessões no banco; hoje o token não tem estado e só é possível encerrar todas.
+
+**Validação.**
+- Banco isolado: 15 suítes e 83 testes aprovados, incluindo `account-security`: sessões, troca de senha e assinatura criada uma só vez com 6 acessos simultâneos.
+- Pilha descartável (`audit/f2-l12-depois`):
+  - `/commercial/context` com 200 para os quatro papéis;
+  - token encerrado passa a receber 401;
+  - perfil do operador com contexto operacional;
+  - recusa dentro do layout;
+  - integrações com estado.
+- Telas: 7 áreas por papel em 1440; perfil, configurações, plano e auditoria em 390 e no tema claro.
+- CI (`aa29b2d`): API com 2594 testes unitários e 346 de integração; web com 270 arquivos e 2466 testes, incluindo os contratos novos de permissões e do Lote 12.
+- Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
+
