@@ -120,8 +120,13 @@ export class CustomersController {
 
   @Get(':id/workspace')
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER')
-  async workspace(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string) {
-    const raw = await this.customers.workspace(orgId, id)
+  async workspace(@Org() orgId: string, @User() user: { role?: string } | undefined, @Param('id') id: string,
+    @Query('include') include?: string) {
+    // F2 · Lote 13: vendas e pendências (Lote 10) só quando a Web pede (`include=relationship`). A Web publicada
+    // antes valida esta resposta com esquema estrito e recusaria os campos novos durante a publicação.
+    const raw = await this.customers.workspace(orgId, id, {
+      relationship: typeof include === 'string' && include.split(',').map(v => v.trim()).includes('relationship'),
+    })
     const workspace = { ...raw, customer: presentCustomerForRole(raw.customer, user?.role) }
     // §37 (G7/AUD-36): charges, total spent and timeline amounts only for finance readers (ADMIN/MANAGER), as in §34.
     return canReadFinance(user?.role) ? workspace : redactCustomerWorkspace(workspace)

@@ -503,6 +503,7 @@ export class WhatsAppService {
       take: 2,
     })
     let customer: { id: string; orgId: string; phone: string } | null = exact.length === 1 ? exact[0] : null
+    let ambiguous = exact.length > 1
     if (!customer && exact.length === 0) {
       // Registration stores digits; providers supply E.164. Ambiguous legacy
       // national/international duplicates must not select an arbitrary person.
@@ -514,13 +515,16 @@ export class WhatsAppService {
         take: 2,
       })
       customer = matches.length === 1 ? matches[0] : null
+      ambiguous = matches.length > 1
     }
 
     const resolution = await this.resolveOperationalContext(orgId, customer?.id ?? null)
+    // F2 · Lote 13 (revisão Codex): com o número compartilhado, a mensagem também não herda a conversa já
+    // vinculada a um dos clientes; vai para uma conversa sem cliente, para triagem.
     const conversation = await this.resolveOrCreateConversation(orgId, customer?.id ?? null, customer?.phone ?? phone, {
       contextType: resolution.contextType,
       contextId: resolution.contextId,
-    })
+    }, { unboundOnly: ambiguous })
 
     const message = await this.prisma.whatsAppMessage.create({
       data: {
@@ -657,13 +661,16 @@ export class WhatsAppService {
     customerId: string | null,
     phone: string,
     context: { contextType?: WhatsAppContextType | WhatsAppEntityType | string; contextId?: string | null },
+    options: { unboundOnly?: boolean } = {},
   ) {
     const normalizedContextType = this.toContextType(context.contextType)
 
     const normalizedPhone = normalizePhone(phone)
 
+    // Número de mais de um cliente: só serve uma conversa ainda sem cliente com o mesmo telefone.
+    const unboundOnly = options.unboundOnly === true && !customerId
     const existing = await this.prisma.whatsAppConversation.findFirst({
-      where: {
+      where: unboundOnly ? { orgId, customerId: null, phone: normalizedPhone ?? phone } : {
         orgId,
         OR: [
           customerId ? { customerId } : undefined,

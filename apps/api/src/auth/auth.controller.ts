@@ -22,7 +22,13 @@ import { AuthEmailDto, AuthTokenDto, ChangePasswordDto, LoginDto, RegisterDto, R
 import { JwtAuthGuard } from './guards/jwt-auth.guard'
 import { GoogleIdTokenVerifier } from './google-id-token-verifier'
 import { Public } from './decorators/public.decorator'
+import { Roles } from './decorators/roles.decorator'
 import { readGoogleOAuthEnv } from '../common/config/google-oauth-env'
+
+// F2 · Lote 13 (revisão Codex): segurança da própria conta vale para todo papel autenticado. O JwtAuthGuard
+// recusa CONTRACTOR onde o handler não o declara; sem isto, logout, sessões e troca de senha davam 403 e o "Sair"
+// apagava só o cookie. Não há RolesGuard nestas rotas: a lista completa só libera o CONTRACTOR.
+const ACCOUNT_OWNER_ROLES = ['ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR'] as const
 
 @Controller('auth')
 export class AuthController {
@@ -154,6 +160,7 @@ export class AuthController {
   /** F2 · Lote 12.1: sessões abertas da própria conta, com aparelho, entrada e último acesso. */
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ACCOUNT_OWNER_ROLES)
   async listSessions(@Request() req: any) {
     return this.auth.listSessions({ userId: req.user.sub, orgId: req.user.orgId, currentSid: req.user.sid ?? null })
   }
@@ -161,6 +168,7 @@ export class AuthController {
   /** F2 · Lote 12.1: encerra uma sessão da própria conta. */
   @Delete('sessions/:id')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ACCOUNT_OWNER_ROLES)
   @Throttle({ default: { limit: 20, ttl: MINUTE_MS } })
   async revokeSession(@Request() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.auth.revokeSession({ userId: req.user.sub, orgId: req.user.orgId, sessionId: id, personId: req.user.personId ?? null })
@@ -169,6 +177,7 @@ export class AuthController {
   /** F2 · Lote 12.1: "Sair" encerra no servidor a sessão deste token. */
   @Post('logout')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ACCOUNT_OWNER_ROLES)
   async logout(@Request() req: any) {
     return this.auth.logout({ userId: req.user.sub, orgId: req.user.orgId, sid: req.user.sid ?? null })
   }
@@ -176,6 +185,7 @@ export class AuthController {
   /** F2 · Lote 12: "Encerrar sessões em todos os aparelhos" (Meu perfil). Vale para a própria conta. */
   @Post('sessions/revoke-all')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ACCOUNT_OWNER_ROLES)
   @Throttle({ default: { limit: 5, ttl: MINUTE_MS } })
   async revokeAllSessions(@Request() req: any) {
     return this.auth.revokeAllSessions({ userId: req.user.sub, orgId: req.user.orgId, personId: req.user.personId ?? null })
@@ -184,6 +194,7 @@ export class AuthController {
   /** F2 · Lote 12: troca de senha em Meu perfil; confere a senha atual e encerra todas as sessões. */
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ACCOUNT_OWNER_ROLES)
   @Throttle({ default: { limit: 5, ttl: MINUTE_MS } })
   @SensitiveThrottle()
   async changePassword(@Request() req: any, @Body() body: ChangePasswordDto) {

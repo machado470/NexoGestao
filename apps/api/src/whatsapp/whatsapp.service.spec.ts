@@ -79,6 +79,10 @@ describe('WhatsAppService inbound/outbound', () => {
     expect(result.results[0].context.contextType).toBe('GENERAL')
     expect(prisma.whatsAppMessage.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ customerId: null }) }))
     expect(prisma.customer.findMany).toHaveBeenCalledTimes(1)
+    // F2 · Lote 13 (revisão Codex): nem a conversa já vinculada a um dos clientes é reaproveitada.
+    expect(prisma.whatsAppConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { orgId: 'org1', customerId: null, phone: expect.any(String) } }))
+    expect(prisma.whatsAppConversation.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ customerId: null }) }))
   })
 
   it('outbound enfileira envio async', async () => {

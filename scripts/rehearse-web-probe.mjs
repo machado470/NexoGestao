@@ -46,5 +46,17 @@ if (mode === 'consultas') {
   const charge = await must('finance.charges.create', cookie, { customerId, amountCents: 15000, dueDate: new Date(Date.now() + 864e5).toISOString() })
   const chargeId = charge.id ?? charge.charge?.id ?? charge.data?.id
   await must('finance.charges.pay', cookie, { chargeId, amountCents: 15000, method: 'PIX' })
+  // F2 · Lote 13: consultas de detalhe, com parâmetro, que a lista de páginas não cobre (revisão do Codex: o
+  // workspace do cliente valida a resposta com esquema estrito). Todas precisam abrir em qualquer combinação.
+  const read = async (path, input) => {
+    const result = await call(`${path}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`, { cookie })
+    if (result.status !== 200) throw new Error(`${path}: ${result.status} ${result.text.slice(0, 300)}`)
+  }
+  await read('customers.getById', { id: customerId })
+  await read('customers.workspace', { id: customerId })
+  await read('customers.list', {})
+  await read('customers.page', { page: 1, limit: 20 })
+  await read('finance.charges.getById', { id: chargeId })
+  await read('finance.charges.list', { page: 1, limit: 20 })
   console.log('ok')
 }

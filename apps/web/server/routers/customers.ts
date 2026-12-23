@@ -387,7 +387,7 @@ export const customersRouter = router({
     .query(async ({ ctx, input }) => {
       const payload = await authedGet(
         ctx as NexoContext,
-        `/customers/${input.id}/workspace`
+        `/customers/${input.id}/workspace?include=relationship`
       );
       return customerWorkspaceOutputSchema.parse(
         withoutTenantIdentity(payload)

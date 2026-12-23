@@ -245,7 +245,7 @@ export class CustomersService {
     return { scanned: rows.length, truncated: rows.length === 5000, groups: result.slice(0, 100) }
   }
 
-  async workspace(orgId: string, id: string) {
+  async workspace(orgId: string, id: string, options: { relationship?: boolean } = { relationship: true }) {
     const customer = await this.prisma.customer.findFirst({
       where: { id, orgId },
     })
@@ -291,7 +291,8 @@ export class CustomersService {
       // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
       receiptsAuthority(this.prisma, orgId, { customerId: id }),
       // F2 · Lote 10: vendas do cliente no relacionamento (antes ausentes do histórico consolidado).
-      this.prisma.salesOrder.findMany({
+      // F2 · Lote 13: só quando pedidas (contrato negociado com a Web; ver o controller).
+      !options.relationship ? Promise.resolve([] as never[]) : this.prisma.salesOrder.findMany({
         where: { orgId, customerId: id },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 20,
@@ -315,8 +316,10 @@ export class CustomersService {
       appointments,
       serviceOrders,
       charges,
-      salesOrders: salesOrders.map(({ charges: linked, ...order }) => ({ ...order, chargeStatus: linked[0]?.status ?? null })),
-      pending,
+      ...(options.relationship ? {
+        salesOrders: salesOrders.map(({ charges: linked, ...order }) => ({ ...order, chargeStatus: linked[0]?.status ?? null })),
+        pending,
+      } : {}),
       // §29: charges paid net of refunds plus POS purchases net of confirmed refunds. §30: from the financial authority.
       totalSpentCents: spending.netCents,
       spending: {
