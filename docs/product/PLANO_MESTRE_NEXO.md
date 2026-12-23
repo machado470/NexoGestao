@@ -2862,3 +2862,65 @@ Já correto, mantido sem alteração:
   - pagamentos parciais e conciliação: suítes do Lote 7.1 reexecutadas.
 
 **Validação.** Banco isolado: 10 suítes e 52 testes, todos aprovados (O.S. e Agenda, séries, pagamentos parciais, tesouraria, compras → contas a pagar e regularização, pedidos, reposição, devoluções). CI: API com 2585 testes unitários e 346 de integração; web com 263 arquivos e 2415 testes. Pilha descartável: fluxos pela API e pela interface com ADMIN, MANAGER, STAFF, VIEWER e empresa B, desktop e celular, temas claro e escuro.
+
+### 16.31. F2 · Lote 9 — Equipe e operação integrada (23/12/2026; PR #1435, rascunho)
+
+**Auditoria (código `e57dc43`, `audit/f2-l9-antes`).**
+- Séries recorrentes aceitavam visitas fora da jornada, em ausência e acima da capacidade (pendência do Lote 8).
+- A capacidade diária era conferida fora da transação. Marcações simultâneas podiam, em tese, passar juntas na última vaga.
+- Desligar uma pessoa só era bloqueado por O.S. ativa: as visitas futuras ficavam presas à pessoa inativa (7 visitas no teste).
+- Não havia transferência de responsabilidades. A mensagem pedia "reatribua", mas era preciso editar cada O.S. e cada visita.
+- Registrar uma ausência sobre visitas já marcadas não avisava nada.
+- O resumo da equipe não mostrava trabalho sem responsável.
+- `GET /people/:id` de outra empresa respondia 200 vazio, sem vazar dados, e carregava todo o histórico da pessoa.
+- Já corretos, mantidos:
+  - edição simultânea de O.S. e de visita (409 para a segunda);
+  - papéis (STAFF e VIEWER sem escrita na Equipe);
+  - isolamento entre empresas;
+  - proteção do último administrador;
+  - leitura de disponibilidade por jornada e ausência.
+
+**Decisões e correções.**
+- Séries: prévia, criação e reagendamento das próximas visitas usam as mesmas validações da visita individual (jornada com intervalos, ausências, capacidade).
+  - A prévia mostra o motivo por visita.
+  - A recusa lista as posições afetadas.
+  - A exceção de ADMIN/MANAGER fica na auditoria da série.
+- Concorrência: criar e remarcar travam o responsável (`FOR NO KEY UPDATE`, a mesma trava das séries) e reconferem a capacidade na transação.
+- Transferência de responsabilidades (`/people/:id/responsibilities`, somente ADMIN):
+  - a prévia mostra O.S. em aberto e visitas futuras, com o motivo quando a visita não cabe no destino (conflito, ausência, jornada, capacidade);
+  - a transferência trava as duas pessoas e só move itens ainda com a origem e em aberto;
+  - visitas que não cabem só ficam "sem responsável" (triagem) se isso for pedido; caso contrário, nada muda (`RESPONSIBILITY_TRANSFER_BLOCKED`);
+  - cada item gera evento `RESPONSIBILITY_TRANSFERRED` na linha do tempo e há auditoria `RESPONSIBILITIES_TRANSFERRED`;
+  - o histórico (O.S. concluídas) permanece com quem fez.
+- Desligamento:
+  - Extensão de regra existente (justificativa: atividades pendentes não podem ser perdidas). Visitas futuras também bloqueiam, com o código `PERSON_HAS_PENDING_RESPONSIBILITIES`.
+  - A tela leva à transferência.
+- Ausência registrada sobre visitas já marcadas:
+  - Não remarca nem cancela sozinha, para manter a decisão com a equipe.
+  - A API devolve as visitas afetadas, a tela avisa e o resumo conta `appointmentsInAbsenceCount`.
+- Equipe ("Pede ação agora"), só com dados reais da API e sem itens zerados:
+  - O.S. sem responsável (com atrasadas, abrindo a lista filtrada);
+  - visitas sem responsável;
+  - visitas durante ausência;
+  - pessoa inativa com pendências;
+  - capacidade cadastrada ultrapassada;
+  - O.S. atrasadas por pessoa.
+- `GET /people/:id` de outra empresa responde 404; o histórico é limitado a 50 eventos.
+- Sem mudança:
+  - O.S. sem responsável mantém a situação (`ASSIGNED` não volta para `OPEN`; a transição não existe e mudar exigiria aprovação).
+  - O resumo da equipe continua só para ADMIN. Liberar para gestores é sugestão pendente de aprovação.
+
+**Validação.**
+- Banco isolado: 11 suítes e 58 testes, todos aprovados, incluindo a nova `team-operations`:
+  - séries (validações e exceção auditada);
+  - corrida de 3 marcações na última vaga (1 aceita);
+  - ausência sobre visitas;
+  - transferência bloqueada e com triagem;
+  - 2 transferências simultâneas sem duplicar movimentos;
+  - desligamento;
+  - isolamento.
+- CI: API com 2589 testes unitários e 346 de integração; web com 264 arquivos e 2419 testes.
+- Pilha descartável (`audit/f2-l9-depois`):
+  - desktop 1440, tablet 820 e celular 390, temas claro e escuro;
+  - perfis ADMIN, MANAGER, STAFF e empresa B;
+  - sem rolagem horizontal.
