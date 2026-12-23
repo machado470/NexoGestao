@@ -3109,3 +3109,64 @@ Já correto, mantido sem alteração:
 - CI (`aa29b2d`): API com 2594 testes unitários e 346 de integração; web com 270 arquivos e 2466 testes, incluindo os contratos novos de permissões e do Lote 12.
 - Imagens enviadas na conversa (o envio privado ao Notion segue bloqueado, 403).
 
+
+### 16.35. F2 · Lote 12.1 — Segurança, sessões e desempenho (23/12/2026; PR #1435, rascunho)
+
+**Permissões.**
+- `DELETE /finance/charges/:id` passa a exigir administrador, igual à tela. A exclusão física continua desativada (405): o caminho real segue sendo o cancelamento, com as proteções financeiras do Lote 7.1 intactas.
+- Consistência tela × API: os 31 pares conferidos coincidem; a lista de diferenças conhecidas ficou vazia, e o teste falha se uma nova aparecer.
+- Auditoria: gestor recebe 403 na exclusão; antes recebia 405.
+
+**Sessões por aparelho (PostgreSQL; Redis sem mudança).**
+- Tabela nova `UserSession`: aparelho, criação, último acesso, validade e encerramento. Migração `20270106090000_user_sessions`, somente aditiva.
+- Cada entrada cria uma sessão, e o token passa a carregar o identificador dela (`sid`).
+- O último acesso é gravado no máximo a cada 5 minutos, na mesma consulta que valida a sessão.
+- Meu perfil › Segurança da conta lista as sessões abertas ("Chrome no Windows · Este aparelho", entrada e último acesso), com Encerrar e Sair deste aparelho, sempre com confirmação.
+- "Sair da conta" agora encerra a sessão no servidor (`POST /auth/logout`) antes de apagar o cookie. Na auditoria, o mesmo token passa a receber 401 logo depois.
+- "Encerrar todas" e a troca de senha continuam revogando tudo (`sessionVersion`) e também marcam as sessões como encerradas.
+- Isolamento e concorrência:
+  - encerrar a sessão de outra conta responde 404;
+  - dois encerramentos simultâneos produzem um só registro;
+  - uma sessão vencida é recusada.
+- Tokens antigos, sem `sid`, continuam válidos até expirar, e "Encerrar todas" também os derruba. A tela avisa quando o aparelho atual é um desses.
+- Revogação imediata: nenhum cache foi colocado na validação.
+
+**Desempenho (pg_stat_statements, mesma máquina; antes `c888c2a`, depois `7dc41b5`).**
+
+| Requisição | Consultas antes → depois | Média | p95 | CPU da API por requisição |
+|---|---|---|---|---|
+| API /me | 5,1 → 2 | 6,0 → 3,3 ms | 12,7 → 6,9 ms | 5,7 → 2,4 ms |
+| API /customers | 4 → 3 | 4,5 → 3,6 ms | — | 4,6 → 3,5 ms |
+| BFF customers.list | 9,1 → 5 | 15,1 → 10,6 ms | — | 11,7 → 9,7 ms |
+| BFF lote de 4 consultas | 18,1 → 11,2 | 21,8 → 15,7 ms | 34,1 → 34,3 ms | 24,8 → 17,3 ms |
+
+- Memória da API: 184–208 MB depois, contra 187 MB antes. Varia com o aquecimento, sem tendência de alta.
+- Origem das "17 consultas": a estimativa vinha do pg_stat_database. Com contagem exata, o lote de 4 fazia 18:
+  - a validação da sessão em cada chamada (usuário e pessoa);
+  - o /me do BFF (usuário com a senha, pessoa e empresa);
+  - o ActiveUserGuard repetindo a leitura do usuário.
+- Correções, sem cache:
+  - a validação virou uma consulta;
+  - o /me virou uma consulta e deixou de ler o hash da senha;
+  - o ActiveUserGuard não repete a leitura quando a validação já foi feita.
+- Cache avaliado e não adotado: um microcache no BFF atrasaria a revogação. Fica como proposta, que depende de aprovação.
+
+**Retenção.**
+- Configurações › Retenção de dados (`/settings/retention`, só administrador, `GET /organization-settings/retention-report`) mostra, por categoria, o volume e quantos registros seriam elegíveis pela proposta de `PROPOSTA_RETENCAO_DADOS.md`.
+- O relatório é somente leitura: o serviço não apaga, não altera e não anonimiza nada, e um teste confere isso.
+- Gestor vê a área como Acesso restrito.
+
+**Consolidação.**
+- Migrações da PR, todas novas:
+  - `20270104090000_purchase_payment_terms`: colunas opcionais, CHECK e FK;
+  - `20270105090000_customer_shared_phone_and_merge`: troca o índice único do telefone por um comum. O `CREATE INDEX` não é concorrente e bloqueia a escrita em clientes por instantes, por isso deve rodar fora do pico;
+  - `20270106090000_user_sessions`.
+- Nenhuma migração existente foi alterada.
+- Atualização de uma instalação anterior, em Postgres isolado:
+  - aplica as 135 migrações da main `3b4dd62` e grava dados antigos (CPF que não passa na conferência atual, telefone com máscara, cliente inativo, cobrança);
+  - depois aplica as 3 migrações da PR;
+  - resultado: diferença zero para o esquema da PR; os dados foram preservados; telefone compartilhado é aceito; reativar um cliente unificado é bloqueado pelo banco.
+- Testes:
+  - specs de banco: 15 suítes e 87 testes, com sessões, concorrência, isolamento, /me sem senha e relatório por empresa;
+  - CI completa na PR;
+  - contrato `F2Lote121.contract.test.ts`.
