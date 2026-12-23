@@ -491,6 +491,30 @@ describe("PeopleOperationalSummaryService", () => {
     expect(bia.serviceOrders.completionRatePct).toBeNull();
   });
 
+  it("F2 · Lote 13: pendente e vencido da pessoa são o saldo, descontando pagamentos parciais", async () => {
+    mockPrisma.charge.findMany.mockResolvedValue([
+      {
+        id: "charge-partial",
+        amountCents: 10000,
+        status: ChargeStatus.OVERDUE,
+        dueDate: new Date("2026-05-01T12:00:00.000Z"),
+        serviceOrder: { assignedToPersonId: "person-1" },
+        payments: [{ amountCents: 4000 }],
+      },
+    ]);
+    mockPrisma.payment.findMany.mockResolvedValue([
+      { amountCents: 4000, charge: { serviceOrder: { assignedToPersonId: "person-1" } } },
+    ]);
+    const result = await service.getSummary("org-trusted", now);
+    expect(result.people[0].finance).toEqual(expect.objectContaining({
+      receivedAmountFromAssignedServiceOrders: 4000,
+      overdueAmountFromAssignedServiceOrders: 6000,
+    }));
+    expect(mockPrisma.charge.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ payments: { select: { amountCents: true } } }),
+    }));
+  });
+
   it("calcula financeiro apenas via Payment -> Charge -> ServiceOrder atribuída e isola tenant", async () => {
     mockPrisma.charge.findMany.mockResolvedValue([
       {
