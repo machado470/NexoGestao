@@ -35,9 +35,15 @@ async function write(label) {
   const customer = await call('POST', '/customers', { token: a.token, body: { name: `Cliente ${run}`, phone: '11900000000' } })
   const charge = await call('POST', '/finance/charges', { token: a.token, body: { customerId: customer.id, amountCents: 15000, dueDate: new Date(Date.now() + 864e5).toISOString() } })
   const chargeId = charge.id ?? charge.charge?.id
-  // O valor em centavos digitado como se fosse reais precisa ser recusado, sem registrar pagamento.
-  await call('POST', `/finance/charges/${chargeId}/pay`, { token: a.token, body: { method: 'PIX', amountCents: 150 }, expect: [400] })
-  await call('POST', `/finance/charges/${chargeId}/pay`, { token: a.token, body: { method: 'PIX', amountCents: 15000 } })
+  // Até a versão de produção, valor diferente do total era recusado (400). Com pagamentos parciais (F2 · Lote 7.1,
+  // aprovados em 22/12/2026), uma parte do saldo é aceita e o restante quita; nas duas, nada passa do saldo.
+  const part = await fetch(`${base}/finance/charges/${chargeId}/pay`, { method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${a.token}` },
+    body: JSON.stringify({ method: 'PIX', amountCents: 150 }) })
+  if (![200, 201, 400].includes(part.status)) throw new Error(`pagamento parcial: ${part.status} ${(await part.text()).slice(0, 200)}`)
+  const rest = part.status === 400 ? 15000 : 14850
+  await call('POST', `/finance/charges/${chargeId}/pay`, { token: a.token, body: { method: 'PIX', amountCents: 15001 - (15000 - rest) }, expect: [400] })
+  await call('POST', `/finance/charges/${chargeId}/pay`, { token: a.token, body: { method: 'PIX', amountCents: rest } })
   await call('GET', `/customers/${customer.id}`, { token: b.token, expect: [403, 404] })
   await call('GET', `/finance/charges/${chargeId}`, { token: b.token, expect: [403, 404] })
   await call('GET', '/customers', { expect: [401] })
