@@ -344,7 +344,8 @@ describe('API permissions inventory (§35)', () => {
         expect([area, after.get(area)]).toEqual([area, roles])
       }
       // STAFF e VIEWER vinham só da leitura; o módulo continua aberto a todos os papéis (anyRole) e o direito efetivo não muda (teste abaixo).
-      expect(after.get('gestao_equipe')).toBe('true|ADMIN,MANAGER')
+      // F2 · Lote 12: o resumo da própria pessoa (Meu perfil) fica na Gestão de equipe e atende os quatro papéis.
+      expect(after.get('gestao_equipe')).toBe('true|ADMIN,MANAGER,STAFF,VIEWER')
     })
 
     it('direito efetivo por papel (moduleRoleAccess) é o mesmo antes e depois, em todos os módulos e papéis', () => {
