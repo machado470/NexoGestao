@@ -547,7 +547,17 @@ export const purchaseOrderInput = z.object({
     )
     .min(1)
     .max(100),
+  // F2 · Lote 7.1: condição de pagamento. PREPAID = já paga; ON_RECEIPT = contas a pagar a cada recebimento.
+  paymentTerms: z
+    .object({
+      condition: z.enum(["PREPAID", "ON_RECEIPT"]),
+      installmentCount: z.number().int().min(1).max(60).optional(),
+      firstDueDays: z.number().int().min(0).max(365).optional(),
+      intervalDays: z.number().int().min(1).max(180).optional(),
+    })
+    .optional(),
 });
+export const purchasePaymentCondition = z.enum(["PREPAID", "ON_RECEIPT"]);
 const purchaseBase = z.object({
   id: z.string().uuid(),
   status: purchaseStatus,
@@ -560,6 +570,10 @@ const purchaseBase = z.object({
   canceledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   supplier: z.object({ id: z.string().uuid(), name: z.string(), document: z.string().nullable() }),
+  paymentCondition: purchasePaymentCondition.nullable().optional(),
+  installmentCount: z.number().int().nullable().optional(),
+  firstDueDays: z.number().int().nullable().optional(),
+  intervalDays: z.number().int().nullable().optional(),
 });
 export const purchaseOrderSchema = purchaseBase.extend({
   lines: z.array(
@@ -582,6 +596,9 @@ export const purchaseOrderSchema = purchaseBase.extend({
       notes: z.string().nullable(),
       createdAt: z.string(),
       lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
+      payables: z
+        .array(z.object({ id: z.string().uuid(), installmentNumber: z.number().int().positive(), installmentCount: z.number().int().positive(), amountCents: cents, dueDate: z.string() }))
+        .optional(),
     })
   ),
 });

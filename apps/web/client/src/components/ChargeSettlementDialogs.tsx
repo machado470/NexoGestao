@@ -128,6 +128,9 @@ export async function submitSettlementPayment(input: {
 }): Promise<{ status: "invalid" | "failed" | "busy"; message?: string } | { status: "confirmed"; refreshed: boolean }> {
   const exactAmount = parseManualPaymentCents(input.amountInput);
   if (exactAmount === null) return { status: "invalid", message: "Informe um valor maior que zero, como 150,00." };
+  // F2 · Lote 7.1: o pagamento pode ser parte do saldo, nunca mais que ele (a API confere de novo).
+  if (typeof input.charge.balanceCents === "number" && exactAmount > input.charge.balanceCents)
+    return { status: "invalid", message: "O valor não pode ser maior que o saldo da cobrança." };
   const outcome = await input.flow.run(
     { chargeId: String(input.charge.id), amountCents: exactAmount, method: input.method },
     { send: payload => input.pay(payload), onConfirmed: input.onConfirmed, refresh: input.refresh }
@@ -319,7 +322,7 @@ export function useChargeSettlement({ refresh }: { refresh: () => Promise<boolea
             <AppField
               label="Valor pago"
               htmlFor="settlement-payment-amount"
-              hint="Informe o saldo inteiro da cobrança, como 150,00. Pagamento em partes ainda não é aceito."
+              hint="Pode ser o saldo inteiro ou uma parte dele, como 150,00. O que faltar continua em aberto."
             >
               <AppInput
                 ref={paymentInputRef}

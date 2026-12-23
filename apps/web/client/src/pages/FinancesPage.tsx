@@ -372,13 +372,14 @@ export default function FinancesPage() {
                           <Button size="sm" onClick={() => openPayment(charge)}>
                             Registrar pagamento
                           </Button>
-                          <Button
+                          {/* F2 · Lote 7.1: com pagamento registrado a API recusa o cancelamento; o botão não aparece. */}
+                          {Number(charge.paidAmountCents ?? 0) > 0 ? null : <Button
                             size="sm"
                             variant="outline"
                             onClick={() => settlement.openCancellation(charge)}
                           >
                             Cancelar
-                          </Button>
+                          </Button>}
                         </>
                       ) : (
                         premiumSkin ? null : <span>Sem ação disponível</span>

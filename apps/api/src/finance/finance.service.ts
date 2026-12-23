@@ -789,6 +789,19 @@ export class FinanceService {
       throw new BadRequestException('O vencimento de uma cobrança encerrada não pode ser alterado.')
     }
 
+    // F2 · Lote 7.1: com pagamento parcial, o novo valor precisa continuar acima do que já foi pago
+    // (senão o saldo ficaria zerado ou negativo sem a cobrança ser quitada).
+    if (input.amountCents !== undefined && input.amountCents !== charge.amountCents && charge.status !== 'PAID' && charge.status !== 'CANCELED') {
+      const paid = (await this.prisma.payment.aggregate({ where: { orgId: input.orgId, chargeId: charge.id }, _sum: { amountCents: true } }))._sum.amountCents ?? 0
+      if (paid > 0 && input.amountCents <= paid) {
+        throw new BadRequestException({
+          code: 'CHARGE_AMOUNT_BELOW_PAID',
+          message: 'O novo valor precisa ser maior que o total já pago nesta cobrança.',
+          details: { chargeId: charge.id, paidCents: paid },
+        })
+      }
+    }
+
     if (input.status) {
       this.assertChargeStatusTransition(charge.status, input.status)
     }
@@ -891,6 +904,17 @@ export class FinanceService {
     }
     if (charge.status === 'CANCELED') {
       return { ...charge, idempotent: true }
+    }
+
+    // F2 · Lote 7.1: cobrança com pagamento parcial registrado não pode ser cancelada — o dinheiro
+    // recebido ficaria sem dívida. Um pagamento concorrente muda a versão e o cancelamento abaixo falha.
+    const paidCount = await this.prisma.payment.count({ where: { orgId: input.orgId, chargeId: charge.id } })
+    if (paidCount > 0) {
+      throw new BadRequestException({
+        code: 'CHARGE_HAS_PAYMENTS',
+        message: 'Cobrança com pagamento registrado não pode ser cancelada.',
+        details: { chargeId: charge.id },
+      })
     }
 
     this.assertChargeStatusTransition(charge.status, 'CANCELED')
@@ -1083,16 +1107,30 @@ export class FinanceService {
           message: 'O valor do pagamento deve ser um inteiro positivo em centavos.',
         })
       }
-      // amountCents is the canonical integer-cent representation in this schema.
-      // Integer equality preserves every cent and performs no floating-point conversion.
-      if (input.amountCents !== charge.amountCents) {
-        throw new BadRequestException({
-          code: 'PAYMENT_AMOUNT_MISMATCH',
-          message: 'O valor do pagamento deve corresponder exatamente ao valor da cobrança.',
-          details: { chargeId: charge.id },
-        })
+      // F2 · Lote 7.1 — pagamentos parciais (aprovados pelo proprietário em 22/12/2026).
+      // Saldo = valor da cobrança − soma dos pagamentos registrados (a mesma regra de balanceCents da
+      // leitura; estorno afeta o caixa e não reabre a dívida). Nenhum pagamento pode passar do saldo.
+      // Inteiros em centavos: nenhuma conversão de ponto flutuante.
+      let settles = true
+      if (charge.status !== 'PAID') {
+        const paidSoFar = (await tx.payment.aggregate({
+          where: { orgId: input.orgId, chargeId: charge.id },
+          _sum: { amountCents: true },
+        }))._sum.amountCents ?? 0
+        const remainingCents = charge.amountCents - paidSoFar
+        if (remainingCents <= 0 || input.amountCents > remainingCents) {
+          throw new BadRequestException({
+            code: 'PAYMENT_AMOUNT_EXCEEDS_BALANCE',
+            message: 'O valor do pagamento não pode ser maior que o saldo da cobrança.',
+            details: { chargeId: charge.id, remainingCents: Math.max(0, remainingCents) },
+          })
+        }
+        settles = input.amountCents === remainingCents
       }
 
+      // Concorrência: a versão lida (updatedAt) é condição da escrita. Dois pagamentos simultâneos leem
+      // a mesma versão; só um grava e o outro recebe conflito, sem passar do saldo. Pagamento parcial
+      // apenas avança a versão; o que quita o saldo muda a situação para PAID.
       const mutation = await tx.charge.updateMany({
         where: {
           id: charge.id,
@@ -1102,7 +1140,7 @@ export class FinanceService {
           updatedAt: charge.updatedAt,
           ...(input.currency ? { currency: charge.currency } : {}),
         },
-        data: { status: 'PAID', paidAt },
+        data: settles ? { status: 'PAID', paidAt } : { updatedAt: new Date() },
       })
 
       if (mutation.count !== 1) {
@@ -1131,6 +1169,15 @@ export class FinanceService {
 
         if (input.externalRef && latestPayment.externalRef !== input.externalRef) {
           throw new ConflictException('Cobrança já liquidada por outro pagamento. Conciliação necessária.')
+        }
+        // Com pagamentos parciais, um novo pagamento manual numa cobrança já quitada não é repetição:
+        // é recusado (a repetição verdadeira volta pela chave de idempotência, antes da transação).
+        if (!input.externalRef) {
+          throw new BadRequestException({
+            code: 'CHARGE_ALREADY_PAID',
+            message: 'Cobrança já está paga.',
+            details: { chargeId: charge.id },
+          })
         }
         return { charge: alreadyPaid, payment: latestPayment, idempotent: true }
       }
@@ -1167,6 +1214,8 @@ export class FinanceService {
             method: input.method,
             paidAt: paidAt.toISOString(),
             notes,
+            // Rastreabilidade do parcial: se este pagamento quitou a cobrança.
+            settlesCharge: settles,
           },
         },
         tx,
@@ -1494,44 +1543,51 @@ export class FinanceService {
 
   async getChargeStats(orgId: string) {
     // §30 (R2): amounts in the organization's currency only; `currencies` still lists every persisted currency.
+    // F2 · Lote 7.1: com pagamentos parciais, "a receber" e "vencido" são o SALDO (valor − pagamentos),
+    // como em openBalances e na carteira; "recebido" é a soma dos pagamentos menos estornos, inclusive
+    // de cobranças ainda abertas. Antes dos parciais, as duas leituras davam o mesmo número.
     const currency = await organizationCurrency(this.prisma, orgId)
-    const inCurrency = { currency: { equals: currency, mode: 'insensitive' as const } }
-    const [pending, overdue, paid, denominations] = await Promise.all([
-      this.prisma.charge.aggregate({
-        where: { orgId, status: 'PENDING', ...inCurrency },
-        _count: { _all: true },
-        _sum: { amountCents: true },
-      }),
-      this.prisma.charge.aggregate({
-        where: { orgId, status: 'OVERDUE', ...inCurrency },
-        _count: { _all: true },
-        _sum: { amountCents: true },
-      }),
-      this.prisma.charge.aggregate({
-        where: { orgId, status: 'PAID', ...inCurrency },
-        _count: { _all: true },
-        _sum: { amountCents: true },
-      }),
+    const [rows, received, denominations] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ status: string; count: bigint; balance: bigint }>>`
+        WITH balances AS (
+          SELECT c.status::text AS status,
+            GREATEST(c."amountCents" - COALESCE(SUM(p."amountCents"), 0), 0)::bigint AS balance
+          FROM "Charge" c LEFT JOIN "Payment" p ON p."chargeId" = c.id AND p."orgId" = c."orgId"
+          WHERE c."orgId" = ${orgId} AND c.status IN ('PENDING', 'OVERDUE') AND upper(c.currency) = upper(${currency})
+          GROUP BY c.id
+        )
+        SELECT status, COUNT(*)::bigint AS count, COALESCE(SUM(balance), 0)::bigint AS balance FROM balances GROUP BY status
+      `,
+      this.prisma.$queryRaw<Array<{ amount: bigint; charges: bigint; paidCharges: bigint }>>`
+        SELECT COALESCE(SUM(p."amountCents"), 0)::bigint AS amount,
+          COUNT(DISTINCT p."chargeId")::bigint AS charges,
+          COUNT(DISTINCT p."chargeId") FILTER (WHERE c.status = 'PAID')::bigint AS "paidCharges"
+        FROM "Payment" p JOIN "Charge" c ON c.id = p."chargeId" AND c."orgId" = p."orgId"
+        WHERE p."orgId" = ${orgId} AND upper(c.currency) = upper(${currency})
+      `,
       this.prisma.charge.findMany({ where: { orgId }, select: { currency: true }, distinct: ['currency'] }),
     ])
-
-    const overdueCount = overdue._count._all ?? 0
-    const pendingCount = pending._count._all ?? 0
+    const byStatus = (status: string) => rows.find(row => row.status === status)
+    const pendingCount = Number(byStatus('PENDING')?.count ?? 0)
+    const overdueCount = Number(byStatus('OVERDUE')?.count ?? 0)
+    const receivedRow = received[0]
     return {
       currencies: denominations.map(item => item.currency),
       evaluatedAt: new Date(),
       operationalState: overdueCount >= 5 ? 'CRITICAL' : overdueCount > 0 ? 'RISK' : pendingCount > 0 ? 'ATTENTION' : 'NORMAL',
       pending: {
-        count: pending._count._all ?? 0,
-        amountCents: pending._sum.amountCents ?? 0,
+        count: pendingCount,
+        amountCents: Number(byStatus('PENDING')?.balance ?? 0),
       },
       overdue: {
-        count: overdue._count._all ?? 0,
-        amountCents: overdue._sum.amountCents ?? 0,
+        count: overdueCount,
+        amountCents: Number(byStatus('OVERDUE')?.balance ?? 0),
       },
       paid: {
-        count: paid._count._all ?? 0,
-        amountCents: (paid._sum.amountCents ?? 0) - await refundedAmount(this.prisma, { orgId, currency }),
+        // Quantidade de cobranças com algum pagamento; quitadas à parte (partialCount = recebidas em parte).
+        count: Number(receivedRow?.charges ?? 0),
+        amountCents: Number(receivedRow?.amount ?? 0) - await refundedAmount(this.prisma, { orgId, currency }),
+        settledCount: Number(receivedRow?.paidCharges ?? 0),
       },
     }
   }

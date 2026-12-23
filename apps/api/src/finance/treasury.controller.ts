@@ -9,11 +9,12 @@ import { TreasuryService, TreasuryWriteAdmission } from './treasury.service'
 import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
 import { TreasuryAccountDto, TreasuryPayablesDto, TreasuryTransferDto, TreasuryPaymentDto, TreasuryReversalDto } from './treasury.dto'
 
-// Versioned release gate: no request, environment variable or tenant preference can activate it.
+import { treasuryWritesReleased } from './treasury-release'
+
+// Versioned release gate (treasury-release.ts): no request, environment variable or tenant preference can activate it.
 // Keep closed until metering, lifecycle, source integration and authenticated QA are approved.
-const TREASURY_WRITE_RELEASE_ENABLED: boolean = false
 export function assertTreasuryWritesAvailable(): void {
-  if (!TREASURY_WRITE_RELEASE_ENABLED) throw new ForbiddenException('Tesouraria em conferência: novos lançamentos ainda não estão habilitados.')
+  if (!treasuryWritesReleased()) throw new ForbiddenException('Tesouraria em conferência: novos lançamentos ainda não estão habilitados.')
 }
 
 export function treasuryPage(value?: string): number {
@@ -50,7 +51,7 @@ export class TreasuryController {
     const data = await this.treasury.overview(this.actor(orgId,user), {
       accountPage: treasuryPage(accountPage), payablePage: treasuryPage(payablePage), movementPage: treasuryPage(movementPage),
     })
-    return { ...data, writesEnabled: TREASURY_WRITE_RELEASE_ENABLED }
+    return { ...data, writesEnabled: treasuryWritesReleased() }
   }
 
   @Get('sources')

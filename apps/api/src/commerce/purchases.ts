@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   Body,
@@ -21,6 +21,7 @@ import {
   IsArray,
   IsDateString,
   IsEmail,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -40,6 +41,46 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { recordCostRevision } from "./cost-history";
+import { treasuryInstallments } from "../finance/treasury-rules";
+import { treasuryWritesReleased } from "../finance/treasury-release";
+
+/**
+ * F2 · Lote 7.1 — condição de pagamento da compra.
+ * - PREPAID: já paga; nenhum recebimento gera obrigação.
+ * - ON_RECEIPT: cada recebimento gera contas a pagar pelo valor recebido, em `installmentCount` parcelas,
+ *   a primeira `firstDueDays` dias após o recebimento e as demais a cada `intervalDays` dias.
+ * O momento é o recebimento (auditado): a compra ainda pode ser cancelada enquanto nada foi recebido, e o
+ * recebimento é idempotente (entryKey), único por NF-e e limitado ao pedido — por isso não duplica obrigação.
+ */
+export class PurchasePaymentTermsDto {
+  @IsIn(["PREPAID", "ON_RECEIPT"]) condition!: "PREPAID" | "ON_RECEIPT";
+  @IsOptional() @IsInt() @Min(1) @Max(60) installmentCount?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(365) firstDueDays?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(180) intervalDays?: number;
+}
+
+type PaymentTerms = { paymentCondition: "PREPAID" | "ON_RECEIPT" | null; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null };
+
+export function normalizePaymentTerms(input?: PurchasePaymentTermsDto | null): PaymentTerms {
+  if (!input) return { paymentCondition: null, installmentCount: null, firstDueDays: null, intervalDays: null };
+  if (input.condition === "PREPAID") return { paymentCondition: "PREPAID", installmentCount: null, firstDueDays: null, intervalDays: null };
+  const installmentCount = input.installmentCount ?? 1;
+  const firstDueDays = input.firstDueDays ?? 30;
+  if (!Number.isInteger(installmentCount) || installmentCount < 1 || installmentCount > 60) throw new BadRequestException("Parcelas: de 1 a 60.");
+  if (!Number.isInteger(firstDueDays) || firstDueDays < 0 || firstDueDays > 365) throw new BadRequestException("Primeiro vencimento: de 0 a 365 dias após o recebimento.");
+  if (installmentCount === 1) return { paymentCondition: "ON_RECEIPT", installmentCount, firstDueDays, intervalDays: null };
+  const intervalDays = input.intervalDays ?? 30;
+  if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 180) throw new BadRequestException("Intervalo entre parcelas: de 1 a 180 dias.");
+  return { paymentCondition: "ON_RECEIPT", installmentCount, firstDueDays, intervalDays };
+}
+
+/** Vencimentos civis (AAAA-MM-DD) a partir do dia do recebimento no fuso da empresa. */
+export function receiptDueDates(receivedAt: Date, timeZone: string, terms: { installmentCount: number; firstDueDays: number; intervalDays: number | null }): string[] {
+  const civil = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(receivedAt);
+  const base = new Date(`${civil}T00:00:00.000Z`).getTime();
+  return Array.from({ length: terms.installmentCount }, (_, i) =>
+    new Date(base + (terms.firstDueDays + i * (terms.intervalDays ?? 0)) * 86400000).toISOString().slice(0, 10));
+}
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
@@ -77,6 +118,8 @@ export class CreatePurchaseOrderDto {
   @ValidateNested({ each: true })
   @Type(() => PurchaseLineDto)
   lines!: PurchaseLineDto[];
+  /** F2 · Lote 7.1: opcional; sem ela, nenhuma conta a pagar é gerada (comportamento anterior). */
+  @IsOptional() @ValidateNested() @Type(() => PurchasePaymentTermsDto) paymentTerms?: PurchasePaymentTermsDto;
 }
 
 export class ReceiptLineDto {
@@ -113,6 +156,8 @@ const orderInclude = {
       notes: true,
       createdAt: true,
       lines: { select: { lineId: true, quantity: true } },
+      // F2 · Lote 7.1: contas a pagar geradas por este recebimento (rastreabilidade).
+      payables: { orderBy: { installmentNumber: "asc" }, select: { id: true, installmentNumber: true, installmentCount: true, amountCents: true, dueDate: true } },
     },
   },
 } satisfies Prisma.PurchaseOrderInclude;
@@ -265,11 +310,16 @@ export class PurchasesService {
     notes: string | null;
     expectedAt: Date | string | null;
     lines: Array<{ productId: string; quantity?: number; quantityOrdered?: number; unitCostCents: number }>;
+    paymentCondition?: string | null;
+    installmentCount?: number | null;
+    firstDueDays?: number | null;
+    intervalDays?: number | null;
   }) {
     return JSON.stringify({
       supplierId: o.supplierId,
       notes: o.notes,
       expectedAt: o.expectedAt ? new Date(o.expectedAt).toISOString() : null,
+      terms: [o.paymentCondition ?? null, o.installmentCount ?? null, o.firstDueDays ?? null, o.intervalDays ?? null],
       lines: o.lines
         .map((l) => [l.productId, l.quantity ?? l.quantityOrdered, l.unitCostCents])
         .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -279,7 +329,8 @@ export class PurchasesService {
   async create(orgId: string, actorUserId: string, input: CreatePurchaseOrderDto) {
     const notes = input.notes?.trim() || null;
     const expectedAt = input.expectedAt ? new Date(input.expectedAt) : null;
-    const requested = this.orderFingerprint({ supplierId: input.supplierId, notes, expectedAt, lines: input.lines });
+    const terms = normalizePaymentTerms(input.paymentTerms);
+    const requested = this.orderFingerprint({ supplierId: input.supplierId, notes, expectedAt, lines: input.lines, ...terms });
     const replay = async () => {
       const existing = await this.db.purchaseOrder.findUnique({
         where: { orgId_entryKey: { orgId, entryKey: input.entryKey } },
@@ -349,6 +400,7 @@ export class PurchasesService {
             expectedAt,
             notes,
             actorUserId,
+            ...terms,
           },
         });
         await tx.purchaseOrderLine.createMany({
@@ -366,8 +418,9 @@ export class PurchasesService {
   }
 
   private async lock(tx: Prisma.TransactionClient, orgId: string, id: string) {
-    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string; currency: string }>>`
-      SELECT status, "supplierId", currency FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
+    const [order] = await tx.$queryRaw<Array<{ status: string; supplierId: string; currency: string; paymentCondition: string | null; installmentCount: number | null; firstDueDays: number | null; intervalDays: number | null }>>`
+      SELECT status, "supplierId", currency, "paymentCondition"::text AS "paymentCondition", "installmentCount", "firstDueDays", "intervalDays"
+      FROM "PurchaseOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
     `;
     if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
     return order;
@@ -482,6 +535,12 @@ export class PurchasesService {
             update: { lastCostCents: line.unitCostCents },
           });
         }
+        // F2 · Lote 7.1: obrigação deste recebimento, na mesma transação da entrada no estoque.
+        // Chave única por recebimento (batchKey + parcela): repetir ou concorrer não duplica a conta a pagar.
+        // Só com a escrita da tesouraria liberada; fechada, nada é criado e a compra mostra a pendência.
+        if (order.paymentCondition === "ON_RECEIPT" && order.installmentCount && treasuryWritesReleased()) {
+          await this.createReceiptPayables(tx, { orgId, actorUserId, receiptId: receipt.id, receivedAt: receipt.createdAt, valueCents, currency: order.currency, supplierName: supplier.name, terms: { installmentCount: order.installmentCount, firstDueDays: order.firstDueDays ?? 0, intervalDays: order.intervalDays } });
+        }
         const pending = await tx.purchaseOrderLine.count({
           where: { orgId, purchaseOrderId: id, quantityReceived: { lt: tx.purchaseOrderLine.fields.quantityOrdered } },
         });
@@ -499,6 +558,28 @@ export class PurchasesService {
     }
     if (!(await replay())) throw conflict("O recebimento não foi confirmado. Confira a ordem antes de tentar novamente.");
     return this.get(orgId, id);
+  }
+
+  private async createReceiptPayables(tx: Prisma.TransactionClient, input: {
+    orgId: string; actorUserId: string; receiptId: string; receivedAt: Date; valueCents: number; currency: string; supplierName: string;
+    terms: { installmentCount: number; firstDueDays: number; intervalDays: number | null };
+  }) {
+    if (input.valueCents <= 0) return []; // recebimento sem valor (custo zero) não gera obrigação
+    const batchKey = `purchase-receipt:${input.receiptId}`;
+    const existing = await tx.treasuryPayable.count({ where: { orgId: input.orgId, batchKey } });
+    if (existing) return [];
+    const org = await tx.organization.findUniqueOrThrow({ where: { id: input.orgId }, select: { timezone: true } });
+    const count = Math.min(input.terms.installmentCount, input.valueCents); // nunca parcela de 0 centavo
+    const dueDates = receiptDueDates(input.receivedAt, org.timezone, { ...input.terms, installmentCount: count });
+    const installments = treasuryInstallments(input.valueCents, dueDates);
+    const title = `Compra · ${input.supplierName}`.slice(0, 200);
+    const requestHash = createHash("sha256").update(JSON.stringify([title, input.currency, input.valueCents, dueDates, input.receiptId])).digest("hex");
+    const rows = [];
+    for (const installment of installments) {
+      rows.push(await tx.treasuryPayable.create({ data: { ...installment, orgId: input.orgId, currency: input.currency, title, batchKey, requestHash, actorUserId: input.actorUserId, purchaseReceiptId: input.receiptId } }));
+    }
+    await tx.auditEvent.create({ data: { orgId: input.orgId, actorUserId: input.actorUserId, action: "TREASURY_PAYABLES_CREATED", entityType: "TreasuryPayable", entityId: rows[0].id, metadata: { batchKey, source: "PURCHASE_RECEIPT", purchaseReceiptId: input.receiptId, title, currency: input.currency, totalCents: input.valueCents, installmentIds: rows.map((r) => r.id) } } });
+    return rows;
   }
 
   /** Cancela somente ordens sem recebimento; entradas já feitas nunca são desfeitas por cancelamento. */

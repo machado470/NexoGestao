@@ -178,6 +178,10 @@ export class ServiceOrdersService {
   }) {
     if (!params.customerPhone) return
 
+    // F2 · Lote 7.1: o aviso ao cliente é secundário. A O.S. já foi gravada; uma falha do WhatsApp
+    // (desativado no ambiente, provedor fora) não pode responder erro para uma operação concluída,
+    // o que levaria a repetir o envio e duplicar a O.S. A falha fica registrada no log.
+    try {
     await this.whatsApp.enqueueMessage({
       orgId: params.orgId,
       customerId: params.customerId,
@@ -188,6 +192,16 @@ export class ServiceOrdersService {
       messageKey: `service_order_created:${params.serviceOrderId}`,
       renderedText: `Olá, ${params.customerName}! Sua ordem de serviço "${params.title}" foi criada com sucesso.`,
     })
+    } catch (error) {
+      this.logger.warn({
+        event: 'service_order_whatsapp_enqueue_failed',
+        producer: 'service_order_created',
+        orgId: params.orgId,
+        entityId: params.serviceOrderId,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        errorCode: (error as any)?.response?.code ?? null,
+      })
+    }
   }
 
   private async enqueueServiceOrderDoneMessage(params: {
@@ -200,6 +214,10 @@ export class ServiceOrdersService {
   }) {
     if (!params.customerPhone) return
 
+    // F2 · Lote 7.1: o aviso ao cliente é secundário. A O.S. já foi gravada; uma falha do WhatsApp
+    // (desativado no ambiente, provedor fora) não pode responder erro para uma operação concluída,
+    // o que levaria a repetir o envio e duplicar a O.S. A falha fica registrada no log.
+    try {
     await this.whatsApp.enqueueMessage({
       orgId: params.orgId,
       customerId: params.customerId,
@@ -210,6 +228,16 @@ export class ServiceOrdersService {
       messageKey: `service_order_done:${params.serviceOrderId}`,
       renderedText: `Olá, ${params.customerName}! Sua ordem de serviço "${params.title}" foi concluída.`,
     })
+    } catch (error) {
+      this.logger.warn({
+        event: 'service_order_whatsapp_enqueue_failed',
+        producer: 'service_order_done',
+        orgId: params.orgId,
+        entityId: params.serviceOrderId,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        errorCode: (error as any)?.response?.code ?? null,
+      })
+    }
   }
 
   private async syncOperationalForPeople(

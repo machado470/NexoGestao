@@ -43,6 +43,30 @@ describe('ServiceOrdersService notification failure isolation', () => {
   })
 })
 
+describe('ServiceOrdersService WhatsApp failure isolation (F2 · Lote 7.1)', () => {
+  it('returns the persisted order when the customer notice cannot be queued (WhatsApp disabled)', async () => {
+    const created = { id: 'so-2', orgId: 'org-1', customerId: 'customer-1', title: 'Instalação', status: 'OPEN', appointmentId: null, assignedToPersonId: null, createdAt: new Date(), customer: { id: 'customer-1', name: 'Cliente', phone: '11999990000' }, assignedTo: null }
+    const prisma: any = { customer: { findFirst: jest.fn().mockResolvedValue({ id: 'customer-1', name: 'Cliente' }) }, serviceOrder: { create: jest.fn().mockResolvedValue(created) } }
+    const disabled = Object.assign(new Error('WhatsApp desativado neste ambiente'), { name: 'ServiceUnavailableException', response: { code: 'WHATSAPP_DISABLED' } })
+    const whatsApp = { enqueueMessage: jest.fn().mockRejectedValue(disabled) }
+    const onboarding = { completeOnboardingStep: jest.fn() }
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation()
+    const service = new ServiceOrdersService(
+      prisma, { log: jest.fn() } as any, { log: jest.fn() } as any, { syncAndLogStateChange: jest.fn() } as any,
+      {} as any, {} as any, { createNotification: jest.fn() } as any, onboarding as any, whatsApp as any,
+      { track: jest.fn() } as any, { begin: jest.fn().mockResolvedValue({ mode: 'execute', recordId: 'idem-2' }), complete: jest.fn(), fail: jest.fn() } as any,
+      { enqueue: jest.fn() } as any,
+      {} as any,
+    )
+    await expect(service.create({ orgId: 'org-1', createdBy: 'user-1', personId: null, customerId: 'customer-1', title: 'Instalação' })).resolves.toBe(created)
+    expect(prisma.serviceOrder.create).toHaveBeenCalledTimes(1)
+    expect(whatsApp.enqueueMessage).toHaveBeenCalledTimes(1)
+    expect(onboarding.completeOnboardingStep).toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'service_order_whatsapp_enqueue_failed', producer: 'service_order_created', entityId: 'so-2', errorCode: 'WHATSAPP_DISABLED' }))
+    warn.mockRestore()
+  })
+})
+
 describe('ServiceOrdersService timeline hardening', () => {
   it('emite SERVICE_ORDER_COMPLETED ao concluir O.S.', async () => {
     const before = {

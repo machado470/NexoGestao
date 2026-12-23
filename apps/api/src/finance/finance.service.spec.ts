@@ -10,7 +10,7 @@ describe('FinanceService hardening', () => {
         create: jest.fn(),
         findFirst: jest.fn().mockResolvedValue({ id: 'ch-1' }),
       },
-      payment: { findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), findFirst: jest.fn() },
       $transaction: jest.fn(),
     } as any
     prisma.$transaction.mockImplementation(async (cb: any) => cb(prisma))
@@ -104,7 +104,7 @@ describe('FinanceService hardening', () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 0 })
     const create = jest.fn()
     const findFirst = jest.fn().mockResolvedValueOnce({ id: 'ch-1', status: 'PENDING', amountCents: 1000, updatedAt }).mockResolvedValue(null)
-    prisma.$transaction.mockImplementation(async (cb: any) => cb({ charge: { findFirst, updateMany }, payment: { create } }))
+    prisma.$transaction.mockImplementation(async (cb: any) => cb({ charge: { findFirst, updateMany }, payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create } }))
     await expect(service.payCharge({ orgId: 'org-1', chargeId: 'ch-1', amountCents: 1000, method: 'PIX' }))
       .rejects.toThrow('Recarregue antes de registrar')
     expect(updateMany).toHaveBeenCalledWith({ where: { id: 'ch-1', orgId: 'org-1', status: { in: ['PENDING', 'OVERDUE'] }, amountCents: 1000, updatedAt }, data: expect.objectContaining({ status: 'PAID' }) })
@@ -176,7 +176,7 @@ describe('FinanceService hardening', () => {
           }),
           updateMany: jest.fn(),
         },
-        payment: { findFirst: jest.fn() },
+        payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), findFirst: jest.fn() },
       }),
     )
 
@@ -225,7 +225,7 @@ describe('FinanceService hardening', () => {
             .mockResolvedValueOnce({ id: 'ch-1', orgId: 'org-1', status: 'PAID', amountCents: 1000 }),
           updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         },
-        payment: { findFirst: jest.fn().mockResolvedValue(null) },
+        payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), findFirst: jest.fn().mockResolvedValue(null) },
       }),
     )
 
@@ -359,7 +359,7 @@ describe('FinanceService hardening', () => {
           }),
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
-        payment: {
+        payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
           create: jest.fn().mockResolvedValue({ id: 'pay-1' }),
           findFirst: jest.fn(),
         },
@@ -394,7 +394,7 @@ describe('FinanceService hardening', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'ch-1', orgId: 'org-1', customerId: 'c-1', serviceOrderId: null, status: 'PENDING', amountCents: 1000 }),
         updateMany,
       },
-      payment: { create, findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create, findFirst: jest.fn() },
     }))
     jest.spyOn(service, 'sendPaymentConfirmationWhatsApp').mockResolvedValue({} as any)
 
@@ -432,7 +432,7 @@ describe('FinanceService hardening', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'ch-1', orgId: 'org-1', customerId: 'c-1', serviceOrderId: null, status: 'PENDING', amountCents: 1000 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      payment: { create, findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create, findFirst: jest.fn() },
     }))
     jest.spyOn(service, 'sendPaymentConfirmationWhatsApp').mockResolvedValue({} as any)
 
@@ -453,10 +453,7 @@ describe('FinanceService hardening', () => {
     jest.useRealTimers()
   })
 
-  it.each([
-    ['parcial', 999],
-    ['superior', 1001],
-  ])('rejeita valor %s sem reservar, criar pagamento ou Timeline', async (_label, amountCents) => {
+  it('rejeita valor acima do saldo sem criar pagamento ou Timeline (F2 · Lote 7.1)', async () => {
     const { service, prisma, idempotency, timeline } = buildService()
     idempotency.begin.mockResolvedValue({ mode: 'execute', recordId: 'idem-1' })
     const updateMany = jest.fn()
@@ -469,15 +466,35 @@ describe('FinanceService hardening', () => {
         }),
         updateMany,
       },
-      payment: { create, findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: 400 } }), create, findFirst: jest.fn() },
     }))
 
     await expect(service.payCharge({
-      orgId: 'org-1', chargeId: 'ch-1', amountCents, method: 'PIX',
-    })).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PAYMENT_AMOUNT_MISMATCH' }) })
+      orgId: 'org-1', chargeId: 'ch-1', amountCents: 601, method: 'PIX',
+    })).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PAYMENT_AMOUNT_EXCEEDS_BALANCE', details: expect.objectContaining({ remainingCents: 600 }) }) })
     expect(updateMany).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
     expect(timeline.logInTransaction).not.toHaveBeenCalled()
+  })
+
+  it('registra pagamento parcial sem quitar e quita no pagamento que zera o saldo (F2 · Lote 7.1)', async () => {
+    const { service, prisma, idempotency } = buildService()
+    idempotency.begin.mockResolvedValue({ mode: 'execute', recordId: 'idem-1' })
+    const updatedAt = new Date('2026-12-22T10:00:00Z')
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 })
+    const aggregate = jest.fn().mockResolvedValueOnce({ _sum: { amountCents: null } }).mockResolvedValueOnce({ _sum: { amountCents: 400 } })
+    const create = jest.fn().mockResolvedValue({ id: 'pay-1' })
+    prisma.$transaction.mockImplementation(async (cb: any) => cb({
+      charge: { findFirst: jest.fn().mockResolvedValue({ id: 'ch-1', orgId: 'org-1', customerId: 'c-1', serviceOrderId: null, status: 'PENDING', amountCents: 1000, updatedAt }), updateMany },
+      payment: { aggregate, create, findFirst: jest.fn() },
+    }))
+    jest.spyOn(service, 'sendPaymentConfirmationWhatsApp').mockResolvedValue({} as any)
+
+    await expect(service.payCharge({ orgId: 'org-1', chargeId: 'ch-1', amountCents: 400, method: 'PIX', idempotencyKey: 'k-1' })).resolves.toMatchObject({ idempotent: false })
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ updatedAt }), data: { updatedAt: expect.any(Date) } }))
+    await expect(service.payCharge({ orgId: 'org-1', chargeId: 'ch-1', amountCents: 600, method: 'PIX', idempotencyKey: 'k-2' })).resolves.toMatchObject({ idempotent: false })
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PAID' }) }))
+    expect(create).toHaveBeenCalledTimes(2)
   })
 
   it('liquida cobrança OVERDUE pelo valor total exato', async () => {
@@ -492,7 +509,7 @@ describe('FinanceService hardening', () => {
         }),
         updateMany,
       },
-      payment: { create: jest.fn().mockResolvedValue({ id: 'pay-1' }), findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create: jest.fn().mockResolvedValue({ id: 'pay-1' }), findFirst: jest.fn() },
     }))
     jest.spyOn(service, 'sendPaymentConfirmationWhatsApp').mockResolvedValue({} as any)
 
@@ -514,7 +531,7 @@ describe('FinanceService hardening', () => {
         id: 'ch-1', orgId: 'org-1', customerId: 'c-1', serviceOrderId: null,
         status: 'PENDING', amountCents: 1000,
       }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      payment: { create: jest.fn().mockResolvedValue({ id: 'pay-1' }), findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create: jest.fn().mockResolvedValue({ id: 'pay-1' }), findFirst: jest.fn() },
     }))
 
     await expect(service.payCharge({
@@ -532,7 +549,7 @@ describe('FinanceService hardening', () => {
         id: 'ch-1', orgId: 'org-1', customerId: 'c-1', serviceOrderId: null,
         status: 'PENDING', amountCents: 1000,
       }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      payment: { create: jest.fn().mockRejectedValue(new Error('payment failed')), findFirst: jest.fn() },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }), create: jest.fn().mockRejectedValue(new Error('payment failed')), findFirst: jest.fn() },
     }))
 
     await expect(service.payCharge({

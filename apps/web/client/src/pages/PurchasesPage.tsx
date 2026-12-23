@@ -53,6 +53,28 @@ const purchaseViews: readonly { key: PurchasesView; label: string }[] = [
 ];
 
 /** A previsão é um dia civil gravado ao meio-dia UTC: comparar o dia, nunca o horário. */
+/** F2 · Lote 7.1: condição de pagamento do formulário de compra; vazio mantém o comportamento anterior. */
+export function purchasePaymentTerms(v: { condition: string; installments: string; firstDue: string; interval: string }) {
+  if (!v.condition) return undefined;
+  if (v.condition === "PREPAID") return { condition: "PREPAID" as const };
+  const whole = (raw: string, min: number, max: number, label: string) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: de ${min} a ${max}.`);
+    return n;
+  };
+  const installmentCount = whole(v.installments, 1, 60, "Parcelas");
+  const firstDueDays = whole(v.firstDue, 0, 365, "Primeiro vencimento");
+  return installmentCount === 1
+    ? { condition: "ON_RECEIPT" as const, installmentCount, firstDueDays }
+    : { condition: "ON_RECEIPT" as const, installmentCount, firstDueDays, intervalDays: whole(v.interval, 1, 180, "Intervalo entre parcelas") };
+}
+
+export function paymentTermsHint(condition: string) {
+  if (condition === "PREPAID") return "Compra já paga: nenhum recebimento gera conta a pagar.";
+  if (condition === "ON_RECEIPT") return "Cada recebimento gera as parcelas pelo valor recebido. Receber em partes não duplica a conta.";
+  return "Sem condição informada, nenhuma conta a pagar é gerada.";
+}
+
 export function expectedDelivery(order: Pick<PurchaseOrderListItem, "expectedAt" | "status">, today: string) {
   const waiting = order.status === "OPEN" || order.status === "PARTIALLY_RECEIVED";
   if (!order.expectedAt || !waiting) return null;
@@ -161,6 +183,13 @@ function PurchaseDetail({ id, onChanged }: { id: string; onChanged: () => void }
                     {" · "}
                     {money(r.valueCents, order.currency)}
                     {r.invoiceKey ? ` · NF-e …${r.invoiceKey.slice(-8)}` : " · sem NF-e informada"}
+                    {r.payables?.length ? (
+                      <span className="block" data-receipt-payables>
+                        A pagar: {r.payables.map(p => `${p.installmentNumber}/${p.installmentCount} ${money(p.amountCents, order.currency)} em ${formatOrganizationDate(p.dueDate, "UTC", "—", { dateStyle: "short" })}`).join(" · ")}
+                      </span>
+                    ) : order.paymentCondition === "ON_RECEIPT" ? (
+                      <span className="block" data-receipt-payables-pending>Conta a pagar ainda não lançada: a tesouraria está em conferência.</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -427,7 +456,7 @@ export function PurchasesPage() {
   const hasSuppliers = supplierList.length > 0 || seenSuppliers.size > 0;
   const emptyLine: LineDraft = { productId: "", quantity: "1", cost: "" };
   const form = useCommerceForm(
-    { supplier: "", expected: "", notes: "", lines: JSON.stringify([emptyLine]) },
+    { supplier: "", expected: "", notes: "", lines: JSON.stringify([emptyLine]), condition: "", installments: "1", firstDue: "30", interval: "30" },
     v => {
       if (!v.supplier) throw new Error("Selecione o fornecedor.");
       const rows: LineDraft[] = JSON.parse(v.lines);
@@ -435,7 +464,9 @@ export function PurchasesPage() {
       if (new Set(rows.map(r => r.productId)).size !== rows.length)
         throw new Error("O mesmo produto aparece em mais de um item. Some as quantidades.");
       if (v.expected && !/^\d{4}-\d{2}-\d{2}$/.test(v.expected)) throw new Error("Previsão inválida.");
+      const paymentTerms = purchasePaymentTerms(v);
       return {
+        paymentTerms,
         expectedCurrency: requiredCurrency(currency),
         supplierId: v.supplier,
         expectedAt: v.expected ? `${v.expected}T12:00:00.000Z` : undefined,
@@ -455,7 +486,7 @@ export function PurchasesPage() {
   const startPurchase = (context: { supplier?: string; line?: LineDraft; lines?: LineDraft[] } = {}) => {
     setSupplierSearch("");
     setProductSearch("");
-    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify(context.lines?.length ? context.lines : [context.line ?? emptyLine]) });
+    form.start({ supplier: context.supplier ?? "", expected: "", notes: "", lines: JSON.stringify(context.lines?.length ? context.lines : [context.line ?? emptyLine]), condition: "", installments: "1", firstDue: "30", interval: "30" });
   };
   // F2 · Lote 7: a reposição traz o identificador do fornecedor (mesma empresa, ativo). Sem ele (API antiga),
   // vale a regra do Lote 6: só preenche quando o nome corresponde a um único cadastro; senão, a pessoa escolhe.
@@ -725,6 +756,30 @@ export function PurchasesPage() {
           <span>Total da compra{draft.incomplete ? <span className="block text-xs text-[var(--text-muted)]">{draft.incomplete} {draft.incomplete === 1 ? "item ainda incompleto" : "itens ainda incompletos"}</span> : null}</span>
           <strong className="text-lg tabular-nums">{currency ? money(draft.cents, currency) : "…"}</strong>
         </p>
+        <fieldset className="grid gap-3 rounded-xl border border-[var(--border-subtle)] p-3" data-purchase-payment-terms>
+          <legend className="px-1 text-sm font-medium">Pagamento ao fornecedor</legend>
+          <AppSelect
+            ariaLabel="Condição de pagamento"
+            placeholder="Não informar agora"
+            value={form.values.condition || "NONE"}
+            onValueChange={v => form.edit("condition", v === "NONE" ? "" : v)}
+            options={[
+              { value: "NONE", label: "Não informar agora" },
+              { value: "PREPAID", label: "Já paga" },
+              { value: "ON_RECEIPT", label: "A pagar, a partir do recebimento" },
+            ]}
+          />
+          {form.values.condition === "ON_RECEIPT" ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Parcelas" type="number" min={1} max={60} inputMode="numeric" value={form.values.installments} onChange={e => form.edit("installments", e.target.value)} />
+              <Field label="1º vencimento (dias após receber)" type="number" min={0} max={365} inputMode="numeric" value={form.values.firstDue} onChange={e => form.edit("firstDue", e.target.value)} />
+              {Number(form.values.installments) > 1 ? (
+                <Field label="Intervalo entre parcelas (dias)" type="number" min={1} max={180} inputMode="numeric" value={form.values.interval} onChange={e => form.edit("interval", e.target.value)} />
+              ) : null}
+            </div>
+          ) : null}
+          <p className={muted}>{paymentTermsHint(form.values.condition)}</p>
+        </fieldset>
         <Field
           label="Previsão de entrega (opcional)"
           type="date"
