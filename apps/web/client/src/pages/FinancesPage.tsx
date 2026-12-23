@@ -251,7 +251,9 @@ export default function FinancesPage() {
   const chosenMetric = metricIndex === null ? undefined : financeMetrics[metricIndex];
   // F2 · Lote 7: próximas ações. Pedidos só para quem acessa Pedidos de venda; tesouraria pela mesma leitura da seção.
   const { role } = useAuth();
-  const seesOrders = Boolean(role && can(role, "inventory:manage")) && premiumSkin;
+  // Módulo Vendas: sem ele, o item "vendas sem cobrança" some (dependência degradada, Lote F).
+  const salesAvailable = useModuleAvailable("vendas_pdv");
+  const seesOrders = Boolean(role && can(role, "inventory:manage")) && premiumSkin && salesAvailable;
   const shippedQuery = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, { ...transientReadOptions, enabled: seesOrders });
   const treasuryQuery = trpc.treasury.overview.useQuery({ accountPage: 1, payablePage: 1, movementPage: 1 }, { retry: false, refetchOnWindowFocus: false, enabled: premiumSkin });
   const portfolioComplete = chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && portfolioPagination?.total === portfolio.length && (portfolioPagination?.pages ?? 1) <= 1;

@@ -37,6 +37,7 @@ describe("F2 · Lote 7 — financeiro", () => {
     expect(finances).toContain("portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined");
     expect(finances).toContain('trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, { ...transientReadOptions, enabled: seesOrders })');
     expect(finances).toContain('can(role, "inventory:manage")');
+    expect(finances).toContain('useModuleAvailable("vendas_pdv")');
     expect(finances).toContain("trpc.treasury.overview.useQuery({ accountPage: 1, payablePage: 1, movementPage: 1 }");
   });
 
