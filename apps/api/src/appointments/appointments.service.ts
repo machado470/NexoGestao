@@ -765,10 +765,6 @@ export class AppointmentsService {
       })
       if (!responsible) throw new BadRequestException('Responsável inválido para este org')
     }
-    const availabilityOverride = params.assignedToPersonId
-      ? await this.checkAvailability({ orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
-      : null
-
     let idempotencyKey =
       params.idempotencyKey?.trim() ||
       buildAppointmentIdempotencyKey({
@@ -803,6 +799,13 @@ export class AppointmentsService {
     if (idem.mode === 'replay') {
       return idem.response as any
     }
+
+    // F2 · Lote 13 (revisão Codex): a disponibilidade é conferida depois do replay. Antes, repetir uma criação que
+    // ocupou a última vaga recebia CAPACITY_REACHED (contava o próprio agendamento) em vez da confirmação gravada.
+    const availabilityOverride = params.assignedToPersonId
+      ? await this.checkAvailability({ orgId: params.orgId, personId: params.assignedToPersonId, startsAt, endsAt, allowOutsideAvailability: params.allowOutsideAvailability, actorRole: params.actorRole })
+        .catch(async (error: any) => { await this.idempotency.fail(idem.recordId, error?.code); throw error })
+      : null
 
     try {
       const created = await this.prisma.$transaction(async (tx: any) => {

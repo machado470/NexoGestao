@@ -45,16 +45,21 @@ export class ResponsibilityTransferService {
 
   private async planVisits(db: any, orgId: string, targetPersonId: string | null, visits: any[]): Promise<VisitPlan[]> {
     if (!targetPersonId || !visits.length) return visits.map(v => ({ id: v.id, startsAt: v.startsAt, endsAt: v.endsAt, customerName: v.customer?.name ?? '', reason: null }))
-    const assessed = await assessResponsibleVisits(db, orgId, targetPersonId, visits.map(v => ({ startsAt: v.startsAt, endsAt: v.endsAt })))
-    if (!assessed) throw new BadRequestException('Pessoa de destino inválida para esta empresa.')
+    // F2 · Lote 13 (revisão Codex): conflitos de horário são identificados ANTES da capacidade. Visita que vai ficar
+    // sem responsável não pode ocupar vaga do destino e barrar outra que caberia.
     const clashes = await db.appointment.findMany({
       where: { orgId, assignedToPersonId: targetPersonId, status: { not: 'CANCELED' }, OR: visits.map(v => ({ startsAt: { lt: v.endsAt }, endsAt: { gt: v.startsAt } })) },
       select: { startsAt: true, endsAt: true },
     })
+    const clashing = visits.map(v => clashes.some((c: any) => c.startsAt < v.endsAt && c.endsAt > v.startsAt))
+    const candidates = visits.filter((_, index) => !clashing[index])
+    const assessed = await assessResponsibleVisits(db, orgId, targetPersonId, candidates.map(v => ({ startsAt: v.startsAt, endsAt: v.endsAt })))
+    if (!assessed) throw new BadRequestException('Pessoa de destino inválida para esta empresa.')
+    let next = 0
     return visits.map((v, index) => {
-      const verdict = assessed.results[index]
-      const clash = clashes.some((c: any) => c.startsAt < v.endsAt && c.endsAt > v.startsAt)
-      return { id: v.id, startsAt: v.startsAt, endsAt: v.endsAt, customerName: v.customer?.name ?? '', reason: clash ? 'CONFLICT' : verdictReason(verdict) }
+      const base = { id: v.id, startsAt: v.startsAt, endsAt: v.endsAt, customerName: v.customer?.name ?? '' }
+      if (clashing[index]) return { ...base, reason: 'CONFLICT' as const }
+      return { ...base, reason: verdictReason(assessed.results[next++]) }
     })
   }
 

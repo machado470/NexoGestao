@@ -285,6 +285,22 @@ describe('AppointmentsService availability and side effects (F2 · Lote 8)', () 
     await expect(create(buildService(full), '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z')).resolves.toBe(baseAppointment)
   })
 
+  it('F2 · Lote 13: repetir a criação que ocupou a última vaga devolve a confirmação gravada', async () => {
+    const full = prismaWith({
+      person: { findFirst: jest.fn().mockResolvedValue({ id: 'resp-1', active: true, weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 1 }) },
+      appointment: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn(), count: jest.fn().mockResolvedValue(1) },
+    })
+    const service: any = buildService(full)
+    service.idempotency.begin.mockResolvedValue({ mode: 'replay', response: baseAppointment })
+    await expect(create(service, '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z', { idempotencyKey: 'mesma-chave' })).resolves.toBe(baseAppointment)
+    expect(full.appointment.count).not.toHaveBeenCalled()
+    // Nova criação (sem replay) na agenda cheia continua recusada, e a chave é liberada.
+    service.idempotency.begin.mockResolvedValue({ mode: 'execute', recordId: 'idem-2' })
+    await expect(create(service, '2026-05-04T12:00:00Z', '2026-05-04T13:00:00Z', { idempotencyKey: 'outra-chave' })).rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_CAPACITY_REACHED' }) })
+    expect(service.idempotency.fail).toHaveBeenCalledWith('idem-2', undefined)
+    expect(full.appointment.create).not.toHaveBeenCalled()
+  })
+
   it('recusa reagendar com término antes do início', async () => {
     const prisma: any = prismaWith({ appointment: { findFirst: jest.fn().mockResolvedValue(baseAppointment), updateMany: jest.fn() } })
     await expect(buildService(prisma).update({ orgId: 'org-1', updatedBy: 'u-1', personId: 'p-1', id: 'apt-1', data: { startsAt: '2026-05-01T11:00:00Z', expectedUpdatedAt: '2026-05-01T09:00:00Z' } }))

@@ -117,6 +117,19 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await expect(people.deactivatePerson(bia.id, org, admin.id)).resolves.toMatchObject({ ok: true })
   })
 
+  it('F2 · Lote 13: a visita em conflito não ocupa a vaga de outra que cabe no destino (revisão Codex)', async () => {
+    const dani = await db.person.create({ data: { orgId: org, name: 'Dani', role: 'STAFF', weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 2 } })
+    const edu = await db.person.create({ data: { orgId: org, name: 'Edu', role: 'STAFF', weeklyWorkSchedule: schedule } })
+    await book(dani.id, at('10:00', '2027-01-08'), at('11:00', '2027-01-08')) // 1 de 2 vagas
+    await book(edu.id, at('10:00', '2027-01-08'), at('11:00', '2027-01-08')) // conflita com a da Dani
+    const fits = await book(edu.id, at('14:00', '2027-01-08'), at('15:00', '2027-01-08')) // cabe na vaga que resta
+    const preview: any = await transfers.preview(org, edu.id, dani.id)
+    expect(preview.appointments.map((a: any) => a.blockedReason)).toEqual(['CONFLICT', null])
+    const result = await transfers.transfer({ orgId: org, fromPersonId: edu.id, targetPersonId: dani.id, unassignConflicts: true, actorUserId: admin.id, actorPersonId: null })
+    expect(result.moved).toMatchObject({ appointments: 1, unassignedAppointments: 1 })
+    expect(await db.appointment.findFirstOrThrow({ where: { id: (fits as any).id } })).toMatchObject({ assignedToPersonId: dani.id })
+  })
+
   it('keeps simultaneous transfers and edits consistent', async () => {
     const orders = await Promise.all([1, 2, 3].map(n => db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: `Ana ${n}`, assignedToPersonId: ana.id, status: 'OPEN' } })))
     const [a, b] = await Promise.allSettled([
