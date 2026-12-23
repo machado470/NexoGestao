@@ -21,7 +21,7 @@ import { OutboxService } from '../outbox/outbox.service'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { previewAppointmentSeries } from './appointment-series-preview'
 import { AppointmentSeriesPreviewDto, CreateAppointmentSeriesDto, RescheduleAppointmentSeriesDto } from './dto/appointment-series-preview.dto'
-import { AVAILABILITY_MESSAGES, assessResponsibleVisits, type AvailabilityReason, type VisitVerdict } from './appointment-availability'
+import { AVAILABILITY_MESSAGES, assessResponsibleVisits, type AvailabilityReason, type VisitVerdict, verdictReason } from './appointment-availability'
 
 
 const DEFAULT_DURATION_MIN = 30
@@ -401,7 +401,7 @@ export class AppointmentsService {
         ...visit,
         conflict: overlaps.some(existing => existing.startsAt < visit.endsAt && existing.endsAt > visit.startsAt)
           || visits.some(other => other !== visit && other.startsAt < visit.endsAt && other.endsAt > visit.startsAt),
-        availability: verdict.ok ? null : verdict.reason,
+        availability: verdictReason(verdict),
       }
     })
     return { timezone: organization.timezone, visits: planned }
@@ -569,7 +569,7 @@ export class AppointmentsService {
   async cancelSeries(
     orgId: string,
     id: string,
-    actor: { userId: string | null; personId: string | null },
+    actor: { userId: string | null; personId: string | null; role?: string | null },
     version: string,
   ) {
     const expectedUpdatedAt = parseExpectedUpdatedAt(version)

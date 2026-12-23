@@ -66,6 +66,11 @@ export function evaluateAvailability(input: {
 
 export type VisitVerdict = { ok: true } | { ok: false; reason: AvailabilityReason; booked?: number; capacity?: number }
 
+/** Motivo da recusa (sem depender de estreitamento por `ok`, que exige strictNullChecks). */
+export function verdictReason(verdict: VisitVerdict): AvailabilityReason | null {
+  return verdict.ok ? null : (verdict as { reason: AvailabilityReason }).reason
+}
+
 /**
  * F2 · Lote 8/9 — avalia visitas de um responsável: jornada, ausências e capacidade diária (contando as visitas do
  * próprio lote no mesmo dia). Com `db` sendo a transação que travou a pessoa, a capacidade é segura contra
@@ -90,7 +95,7 @@ export async function assessResponsibleVisits(db: any, orgId: string, personId: 
   const results: VisitVerdict[] = []
   for (const visit of visits) {
     const verdict = evaluateAvailability({ timezone: org.timezone, active: person.active, schedule: person.weeklyWorkSchedule, startsAt: visit.startsAt, endsAt: visit.endsAt, exceptions })
-    if (!verdict.ok) { results.push({ ok: false, reason: verdict.reason }); continue }
+    if (!verdict.ok) { results.push({ ok: false, reason: (verdict as { reason: AvailabilityReason }).reason }); continue }
     if (!capacity) { results.push({ ok: true }); continue }
     const day = zonedDayBounds(visit.startsAt, org.timezone)
     const dayKey = day.start.toISOString()

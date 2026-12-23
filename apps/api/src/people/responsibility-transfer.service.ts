@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
-import { assessResponsibleVisits, type AvailabilityReason } from '../appointments/appointment-availability'
+import { assessResponsibleVisits, verdictReason, type AvailabilityReason } from '../appointments/appointment-availability'
 
 const OPEN_ORDERS = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] as const
 const OPEN_VISITS = ['SCHEDULED', 'CONFIRMED'] as const
@@ -52,7 +52,7 @@ export class ResponsibilityTransferService {
     return visits.map((v, index) => {
       const verdict = assessed.results[index]
       const clash = clashes.some((c: any) => c.startsAt < v.endsAt && c.endsAt > v.startsAt)
-      return { id: v.id, startsAt: v.startsAt, endsAt: v.endsAt, customerName: v.customer?.name ?? '', reason: clash ? 'CONFLICT' : verdict.ok ? null : verdict.reason }
+      return { id: v.id, startsAt: v.startsAt, endsAt: v.endsAt, customerName: v.customer?.name ?? '', reason: clash ? 'CONFLICT' : verdictReason(verdict) }
     })
   }
 
