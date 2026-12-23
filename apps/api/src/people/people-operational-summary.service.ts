@@ -450,6 +450,8 @@ export class PeopleOperationalSummaryService {
           status: true,
           dueDate: true,
           serviceOrder: { select: { assignedToPersonId: true } },
+          // F2 · Lote 13 (revisão Codex): todos os pagamentos da cobrança (não só os do período), para o saldo.
+          payments: { select: { amountCents: true } },
         },
       }),
       this.prisma.payment.findMany({
@@ -635,9 +637,13 @@ export class PeopleOperationalSummaryService {
           capacityStatus,
           availabilityStatus: availability.availabilityStatus,
         });
-        const personCharges = chargesForAssignedServiceOrders.filter(
-          (charge) => charge.serviceOrder?.assignedToPersonId === person.id,
-        );
+        // Pendente e vencido são o SALDO de cada cobrança (valor − pagamentos registrados), como no Financeiro.
+        const personCharges = chargesForAssignedServiceOrders
+          .filter((charge) => charge.serviceOrder?.assignedToPersonId === person.id)
+          .map(({ payments, ...charge }) => ({
+            ...charge,
+            amountCents: Math.max(0, charge.amountCents - (payments ?? []).reduce((sum, payment) => sum + payment.amountCents, 0)),
+          }));
         const finance = {
           receivedAmountFromAssignedServiceOrders:
             paymentsForAssignedServiceOrders
