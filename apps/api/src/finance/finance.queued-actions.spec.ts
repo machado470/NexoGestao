@@ -3,7 +3,8 @@ import { FinanceService } from './finance.service'
 describe('Queued financial actions', () => {
   let db: any, whatsapp: any, service: FinanceService
   beforeEach(() => {
-    db = { charge: { findFirst: jest.fn().mockResolvedValue({ id: 'charge', orgId: 'org', org: { timezone: 'America/Sao_Paulo' }, status: 'PENDING', customerId: 'customer', amountCents: 1000, dueDate: new Date(), customer: { name: 'Customer', phone: '5511999999999' } }) } }
+    db = { charge: { findFirst: jest.fn().mockResolvedValue({ id: 'charge', orgId: 'org', org: { timezone: 'America/Sao_Paulo' }, status: 'PENDING', customerId: 'customer', amountCents: 1000, dueDate: new Date(), customer: { name: 'Customer', phone: '5511999999999' } }) },
+      payment: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }) } }
     whatsapp = { enqueueMessage: jest.fn().mockResolvedValue({ created: true, message: { id: 'm1' } }) }
     service = new FinanceService(db, whatsapp, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
   })
