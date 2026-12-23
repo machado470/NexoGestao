@@ -1,0 +1,1910 @@
+[
+ {
+  "file": "admin-desktop-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3360,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1764,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3168,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-activity",
+  "route": "/activity",
+  "status": 200,
+  "ms": 3136,
+  "overflowX": false,
+  "url": "/activity",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Atividade"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3205,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1728,
+  "h1": [
+   "Financeiro"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-financial-ledger",
+  "route": "/financial-ledger",
+  "status": 200,
+  "ms": 3156,
+  "overflowX": false,
+  "url": "/financial-ledger",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1037,
+  "h1": [
+   "Razão e conciliação"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-financial-health",
+  "route": "/financial-health",
+  "status": 200,
+  "ms": 3159,
+  "overflowX": false,
+  "url": "/financial-health",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1539,
+  "h1": [
+   "Saúde financeira"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-fiscal",
+  "route": "/fiscal",
+  "status": 200,
+  "ms": 3124,
+  "overflowX": false,
+  "url": "/fiscal",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Notas fiscais"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3183,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1531,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-calendar",
+  "route": "/calendar",
+  "status": 200,
+  "ms": 3177,
+  "overflowX": false,
+  "url": "/calendar",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1824,
+  "h1": [
+   "Calendário"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-customers",
+  "route": "/customers",
+  "status": 200,
+  "ms": 3163,
+  "overflowX": false,
+  "url": "/customers",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 910,
+  "h1": [
+   "Clientes"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3134,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-quotes",
+  "route": "/quotes",
+  "status": 200,
+  "ms": 3138,
+  "overflowX": false,
+  "url": "/quotes",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Orçamentos"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-service-catalog",
+  "route": "/service-catalog",
+  "status": 200,
+  "ms": 3137,
+  "overflowX": false,
+  "url": "/service-catalog",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Catálogo de serviços"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-inventory",
+  "route": "/inventory",
+  "status": 200,
+  "ms": 3185,
+  "overflowX": false,
+  "url": "/inventory",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1014,
+  "h1": [
+   "Estoque e catálogo"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-pos",
+  "route": "/pos",
+  "status": 200,
+  "ms": 3154,
+  "overflowX": false,
+  "url": "/pos",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1145,
+  "h1": [
+   "PDV"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-sales-orders",
+  "route": "/sales-orders",
+  "status": 200,
+  "ms": 3131,
+  "overflowX": false,
+  "url": "/sales-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Pedidos de venda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-picking",
+  "route": "/picking",
+  "status": 200,
+  "ms": 3139,
+  "overflowX": false,
+  "url": "/picking",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Separação e envio"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-purchases",
+  "route": "/purchases",
+  "status": 200,
+  "ms": 3143,
+  "overflowX": false,
+  "url": "/purchases",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Compras"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-commercial-insights",
+  "route": "/commercial-insights",
+  "status": 200,
+  "ms": 3193,
+  "overflowX": false,
+  "url": "/commercial-insights",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 2251,
+  "h1": [
+   "Indicadores comerciais"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-people",
+  "route": "/people",
+  "status": 200,
+  "ms": 3152,
+  "overflowX": false,
+  "url": "/people",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 920,
+  "h1": [
+   "Equipe"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-governance",
+  "route": "/governance",
+  "status": 200,
+  "ms": 3164,
+  "overflowX": false,
+  "url": "/governance",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1569,
+  "h1": [
+   "Governança"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-timeline",
+  "route": "/timeline",
+  "status": 200,
+  "ms": 3129,
+  "overflowX": false,
+  "url": "/timeline",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Timeline"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-audit",
+  "route": "/audit",
+  "status": 200,
+  "ms": 3138,
+  "overflowX": false,
+  "url": "/audit",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Auditoria"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-whatsapp",
+  "route": "/whatsapp",
+  "status": 200,
+  "ms": 3158,
+  "overflowX": false,
+  "url": "/whatsapp",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1022,
+  "h1": [
+   "WhatsApp"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-whatsapp-webhooks",
+  "route": "/whatsapp/webhooks",
+  "status": 200,
+  "ms": 3154,
+  "overflowX": false,
+  "url": "/whatsapp/webhooks",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 904,
+  "h1": [
+   "Recuperação de mensagens do WhatsApp"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-settings",
+  "route": "/settings",
+  "status": 200,
+  "ms": 3194,
+  "overflowX": false,
+  "url": "/settings",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 2139,
+  "h1": [
+   "Configurações da empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-settings-access",
+  "route": "/settings/access",
+  "status": 200,
+  "ms": 3151,
+  "overflowX": false,
+  "url": "/settings/access",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1092,
+  "h1": [
+   "Configurações da empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-billing",
+  "route": "/billing",
+  "status": 200,
+  "ms": 3233,
+  "overflowX": false,
+  "url": "/billing",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 3681,
+  "h1": [
+   "Assinatura e planos"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-profile",
+  "route": "/profile",
+  "status": 200,
+  "ms": 3184,
+  "overflowX": false,
+  "url": "/profile",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1915,
+  "h1": [
+   "Meu perfil"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-cockpit-operations",
+  "route": "/cockpit/operations",
+  "status": 200,
+  "ms": 3203,
+  "overflowX": false,
+  "url": "/cockpit/operations",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 2717,
+  "h1": [
+   "Cockpit operacional"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-admin-ip-diagnostic",
+  "route": "/admin/ip-diagnostic",
+  "status": 200,
+  "ms": 3134,
+  "overflowX": false,
+  "url": "/admin/ip-diagnostic",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Diagnóstico da cadeia de IP"
+  ],
+  "errors": [
+   "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ]
+ },
+ {
+  "file": "admin-desktop-admin-luma-laboratorio",
+  "route": "/admin/luma-laboratorio",
+  "status": 200,
+  "ms": 3135,
+  "overflowX": false,
+  "url": "/admin/luma-laboratorio",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-admin-commercial-catalog",
+  "route": "/admin/commercial-catalog",
+  "status": 200,
+  "ms": 3124,
+  "overflowX": false,
+  "url": "/admin/commercial-catalog",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Catálogo comercial"
+  ],
+  "errors": [
+   "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ]
+ },
+ {
+  "file": "admin-desktop-onboarding",
+  "route": "/onboarding",
+  "status": 200,
+  "ms": 3191,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1764,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-desktop-rota-inexistente",
+  "route": "/rota-inexistente",
+  "status": 200,
+  "ms": 3132,
+  "overflowX": false,
+  "url": "/rota-inexistente",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Página não encontrada"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3269,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1449,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3126,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-service-orders-assigned",
+  "route": "/service-orders/assigned",
+  "status": 200,
+  "ms": 3119,
+  "overflowX": false,
+  "url": "/service-orders/assigned",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Acesso restrito"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3163,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1187,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3168,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-desktop-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3132,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Acesso restrito"
+  ],
+  "errors": []
+ },
+ {
+  "file": "viewer-desktop-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3284,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1397,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-inicio",
+  "route": "/",
+  "status": 200,
+  "ms": 3528,
+  "overflowX": false,
+  "url": "/",
+  "title": "NexoGestão | Plataforma operacional para empresas de serviço",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 6559,
+  "h1": [
+   "Toda a suaempresa.Conectada."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-login",
+  "route": "/login",
+  "status": 200,
+  "ms": 3203,
+  "overflowX": false,
+  "url": "/login",
+  "title": "NexoGestão | Entrar",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1022,
+  "h1": [
+   "Entre na sua conta"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-register",
+  "route": "/register",
+  "status": 200,
+  "ms": 3218,
+  "overflowX": false,
+  "url": "/register",
+  "title": "NexoGestão | Criar conta",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1024,
+  "h1": [
+   "Crie a conta da sua empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-forgot-password",
+  "route": "/forgot-password",
+  "status": 200,
+  "ms": 3241,
+  "overflowX": false,
+  "url": "/forgot-password",
+  "title": "NexoGestão | Recuperar senha",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 946,
+  "h1": [
+   "Recupere sua senha"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-produto",
+  "route": "/produto",
+  "status": 200,
+  "ms": 3340,
+  "overflowX": false,
+  "url": "/produto",
+  "title": "NexoGestão | Produto",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 4202,
+  "h1": [
+   "Uma plataforma.Toda a sua operação."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-precos",
+  "route": "/precos",
+  "status": 200,
+  "ms": 3245,
+  "overflowX": false,
+  "url": "/precos",
+  "title": "NexoGestão | Preços",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 4440,
+  "h1": [
+   "Planos para cada faseda sua operação."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-contato",
+  "route": "/contato",
+  "status": 200,
+  "ms": 3192,
+  "overflowX": false,
+  "url": "/contato",
+  "title": "NexoGestão | Contato",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1843,
+  "h1": [
+   "Vamos organizara sua operação?"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-sobre",
+  "route": "/sobre",
+  "status": 200,
+  "ms": 3237,
+  "overflowX": false,
+  "url": "/sobre",
+  "title": "NexoGestão | Sobre",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 2318,
+  "h1": [
+   "Acreditamos em empresas mais conectadas."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-desktop-privacidade",
+  "route": "/privacidade",
+  "status": 200,
+  "ms": 3235,
+  "overflowX": false,
+  "url": "/privacidade",
+  "title": "NexoGestão | Política de Privacidade",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 2673,
+  "h1": [
+   "Política de Privacidade"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3290,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1764,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3170,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3199,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1728,
+  "h1": [
+   "Financeiro"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-customers",
+  "route": "/customers",
+  "status": 200,
+  "ms": 3168,
+  "overflowX": false,
+  "url": "/customers",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 910,
+  "h1": [
+   "Clientes"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3134,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 900,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-desktop-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3198,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 1440,
+  "clientWidth": 1440,
+  "height": 1531,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3269,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2826,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3168,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-activity",
+  "route": "/activity",
+  "status": 200,
+  "ms": 3128,
+  "overflowX": false,
+  "url": "/activity",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Atividade"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3143,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1872,
+  "h1": [
+   "Financeiro"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-financial-ledger",
+  "route": "/financial-ledger",
+  "status": 200,
+  "ms": 3135,
+  "overflowX": false,
+  "url": "/financial-ledger",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1247,
+  "h1": [
+   "Razão e conciliação"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-financial-health",
+  "route": "/financial-health",
+  "status": 200,
+  "ms": 3146,
+  "overflowX": false,
+  "url": "/financial-health",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1934,
+  "h1": [
+   "Saúde financeira"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-fiscal",
+  "route": "/fiscal",
+  "status": 200,
+  "ms": 3128,
+  "overflowX": false,
+  "url": "/fiscal",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Notas fiscais"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3146,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1616,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-calendar",
+  "route": "/calendar",
+  "status": 200,
+  "ms": 3143,
+  "overflowX": false,
+  "url": "/calendar",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2331,
+  "h1": [
+   "Calendário"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-customers",
+  "route": "/customers",
+  "status": 200,
+  "ms": 3131,
+  "overflowX": false,
+  "url": "/customers",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1271,
+  "h1": [
+   "Clientes"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3121,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 884,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-quotes",
+  "route": "/quotes",
+  "status": 200,
+  "ms": 3108,
+  "overflowX": false,
+  "url": "/quotes",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Orçamentos"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-service-catalog",
+  "route": "/service-catalog",
+  "status": 200,
+  "ms": 3128,
+  "overflowX": false,
+  "url": "/service-catalog",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1159,
+  "h1": [
+   "Catálogo de serviços"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-inventory",
+  "route": "/inventory",
+  "status": 200,
+  "ms": 3144,
+  "overflowX": false,
+  "url": "/inventory",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1195,
+  "h1": [
+   "Estoque e catálogo"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-pos",
+  "route": "/pos",
+  "status": 200,
+  "ms": 3123,
+  "overflowX": false,
+  "url": "/pos",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1445,
+  "h1": [
+   "PDV"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-sales-orders",
+  "route": "/sales-orders",
+  "status": 200,
+  "ms": 3123,
+  "overflowX": false,
+  "url": "/sales-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1122,
+  "h1": [
+   "Pedidos de venda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-picking",
+  "route": "/picking",
+  "status": 200,
+  "ms": 3106,
+  "overflowX": false,
+  "url": "/picking",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Separação e envio"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-purchases",
+  "route": "/purchases",
+  "status": 200,
+  "ms": 3109,
+  "overflowX": false,
+  "url": "/purchases",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Compras"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-commercial-insights",
+  "route": "/commercial-insights",
+  "status": 200,
+  "ms": 3161,
+  "overflowX": false,
+  "url": "/commercial-insights",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 4307,
+  "h1": [
+   "Indicadores comerciais"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-people",
+  "route": "/people",
+  "status": 200,
+  "ms": 3137,
+  "overflowX": false,
+  "url": "/people",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1310,
+  "h1": [
+   "Equipe"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-governance",
+  "route": "/governance",
+  "status": 200,
+  "ms": 3125,
+  "overflowX": false,
+  "url": "/governance",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1606,
+  "h1": [
+   "Governança"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-timeline",
+  "route": "/timeline",
+  "status": 200,
+  "ms": 3137,
+  "overflowX": false,
+  "url": "/timeline",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 991,
+  "h1": [
+   "Timeline"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-audit",
+  "route": "/audit",
+  "status": 200,
+  "ms": 3119,
+  "overflowX": false,
+  "url": "/audit",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Auditoria"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-whatsapp",
+  "route": "/whatsapp",
+  "status": 200,
+  "ms": 3123,
+  "overflowX": false,
+  "url": "/whatsapp",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 979,
+  "h1": [
+   "WhatsApp"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-whatsapp-webhooks",
+  "route": "/whatsapp/webhooks",
+  "status": 200,
+  "ms": 3131,
+  "overflowX": false,
+  "url": "/whatsapp/webhooks",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2029,
+  "h1": [
+   "Recuperação de mensagens do WhatsApp"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-settings",
+  "route": "/settings",
+  "status": 200,
+  "ms": 3165,
+  "overflowX": false,
+  "url": "/settings",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 3841,
+  "h1": [
+   "Configurações da empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-settings-access",
+  "route": "/settings/access",
+  "status": 200,
+  "ms": 3151,
+  "overflowX": false,
+  "url": "/settings/access",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1920,
+  "h1": [
+   "Configurações da empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-billing",
+  "route": "/billing",
+  "status": 200,
+  "ms": 3197,
+  "overflowX": false,
+  "url": "/billing",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 5378,
+  "h1": [
+   "Assinatura e planos"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-profile",
+  "route": "/profile",
+  "status": 200,
+  "ms": 3145,
+  "overflowX": false,
+  "url": "/profile",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2347,
+  "h1": [
+   "Meu perfil"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-cockpit-operations",
+  "route": "/cockpit/operations",
+  "status": 200,
+  "ms": 3172,
+  "overflowX": false,
+  "url": "/cockpit/operations",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 3748,
+  "h1": [
+   "Cockpit operacional"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-admin-ip-diagnostic",
+  "route": "/admin/ip-diagnostic",
+  "status": 200,
+  "ms": 3163,
+  "overflowX": false,
+  "url": "/admin/ip-diagnostic",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 966,
+  "h1": [
+   "Diagnóstico da cadeia de IP"
+  ],
+  "errors": [
+   "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ]
+ },
+ {
+  "file": "admin-mobile-admin-luma-laboratorio",
+  "route": "/admin/luma-laboratorio",
+  "status": 200,
+  "ms": 3116,
+  "overflowX": false,
+  "url": "/admin/luma-laboratorio",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-admin-commercial-catalog",
+  "route": "/admin/commercial-catalog",
+  "status": 200,
+  "ms": 3124,
+  "overflowX": false,
+  "url": "/admin/commercial-catalog",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Catálogo comercial"
+  ],
+  "errors": [
+   "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ]
+ },
+ {
+  "file": "admin-mobile-onboarding",
+  "route": "/onboarding",
+  "status": 200,
+  "ms": 3192,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2826,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "admin-mobile-rota-inexistente",
+  "route": "/rota-inexistente",
+  "status": 200,
+  "ms": 3120,
+  "overflowX": false,
+  "url": "/rota-inexistente",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Página não encontrada"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3240,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1965,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3131,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 884,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-service-orders-assigned",
+  "route": "/service-orders/assigned",
+  "status": 200,
+  "ms": 3118,
+  "overflowX": false,
+  "url": "/service-orders/assigned",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Acesso restrito"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3144,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1181,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3150,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "staff-mobile-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3119,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Acesso restrito"
+  ],
+  "errors": []
+ },
+ {
+  "file": "viewer-mobile-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3224,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1765,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-inicio",
+  "route": "/",
+  "status": 200,
+  "ms": 3353,
+  "overflowX": false,
+  "url": "/",
+  "title": "NexoGestão | Plataforma operacional para empresas de serviço",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 7487,
+  "h1": [
+   "Toda a suaempresa.Conectada."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-login",
+  "route": "/login",
+  "status": 200,
+  "ms": 3133,
+  "overflowX": false,
+  "url": "/login",
+  "title": "NexoGestão | Entrar",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Entre na sua conta"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-register",
+  "route": "/register",
+  "status": 200,
+  "ms": 3145,
+  "overflowX": false,
+  "url": "/register",
+  "title": "NexoGestão | Criar conta",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1092,
+  "h1": [
+   "Crie a conta da sua empresa"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-forgot-password",
+  "route": "/forgot-password",
+  "status": 200,
+  "ms": 3132,
+  "overflowX": false,
+  "url": "/forgot-password",
+  "title": "NexoGestão | Recuperar senha",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Recupere sua senha"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-produto",
+  "route": "/produto",
+  "status": 200,
+  "ms": 3236,
+  "overflowX": false,
+  "url": "/produto",
+  "title": "NexoGestão | Produto",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 5499,
+  "h1": [
+   "Uma plataforma.Toda a sua operação."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-precos",
+  "route": "/precos",
+  "status": 200,
+  "ms": 3259,
+  "overflowX": false,
+  "url": "/precos",
+  "title": "NexoGestão | Preços",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 6466,
+  "h1": [
+   "Planos para cada faseda sua operação."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-contato",
+  "route": "/contato",
+  "status": 200,
+  "ms": 3163,
+  "overflowX": false,
+  "url": "/contato",
+  "title": "NexoGestão | Contato",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 3300,
+  "h1": [
+   "Vamos organizara sua operação?"
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-sobre",
+  "route": "/sobre",
+  "status": 200,
+  "ms": 3168,
+  "overflowX": false,
+  "url": "/sobre",
+  "title": "NexoGestão | Sobre",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 3494,
+  "h1": [
+   "Acreditamos em empresas mais conectadas."
+  ],
+  "errors": []
+ },
+ {
+  "file": "publico-mobile-privacidade",
+  "route": "/privacidade",
+  "status": 200,
+  "ms": 3169,
+  "overflowX": false,
+  "url": "/privacidade",
+  "title": "NexoGestão | Política de Privacidade",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 3998,
+  "h1": [
+   "Política de Privacidade"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-executive-dashboard",
+  "route": "/executive-dashboard",
+  "status": 200,
+  "ms": 3274,
+  "overflowX": false,
+  "url": "/executive-dashboard",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 2826,
+  "h1": [
+   "Olá, Pessoa 👋"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-luma",
+  "route": "/luma",
+  "status": 200,
+  "ms": 3124,
+  "overflowX": false,
+  "url": "/luma",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 844,
+  "h1": [
+   "Luma."
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-finances",
+  "route": "/finances",
+  "status": 200,
+  "ms": 3164,
+  "overflowX": false,
+  "url": "/finances",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1872,
+  "h1": [
+   "Financeiro"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-customers",
+  "route": "/customers",
+  "status": 200,
+  "ms": 3143,
+  "overflowX": false,
+  "url": "/customers",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1271,
+  "h1": [
+   "Clientes"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-service-orders",
+  "route": "/service-orders",
+  "status": 200,
+  "ms": 3122,
+  "overflowX": false,
+  "url": "/service-orders",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 884,
+  "h1": [
+   "Ordens de Serviço"
+  ],
+  "errors": []
+ },
+ {
+  "file": "claro-mobile-appointments",
+  "route": "/appointments",
+  "status": 200,
+  "ms": 3159,
+  "overflowX": false,
+  "url": "/appointments",
+  "title": "NexoGestão",
+  "scrollWidth": 390,
+  "clientWidth": 390,
+  "height": 1616,
+  "h1": [
+   "Agenda"
+  ],
+  "errors": []
+ },
+ {
+  "file": "luma-conversa-1280",
+  "route": "/luma (conversa)",
+  "layout": {
+   "viewport": 1280,
+   "workspace": {
+    "x": 252,
+    "width": 1008
+   },
+   "main": {
+    "x": 252,
+    "width": 1028
+   },
+   "composer": {
+    "x": 297,
+    "width": 574
+   },
+   "messages": []
+  }
+ },
+ {
+  "file": "luma-conversa-1440",
+  "route": "/luma (conversa)",
+  "layout": {
+   "viewport": 1440,
+   "workspace": {
+    "x": 252,
+    "width": 1168
+   },
+   "main": {
+    "x": 252,
+    "width": 1188
+   },
+   "composer": {
+    "x": 297,
+    "width": 734
+   },
+   "messages": []
+  }
+ },
+ {
+  "file": "luma-conversa-1920",
+  "route": "/luma (conversa)",
+  "layout": {
+   "viewport": 1920,
+   "workspace": {
+    "x": 308,
+    "width": 1536
+   },
+   "main": {
+    "x": 252,
+    "width": 1668
+   },
+   "composer": {
+    "x": 501,
+    "width": 806
+   },
+   "messages": []
+  }
+ },
+ {
+  "file": "luma-conversa-390",
+  "route": "/luma (conversa)",
+  "layout": {
+   "viewport": 390,
+   "workspace": {
+    "x": 4,
+    "width": 382
+   },
+   "main": {
+    "x": 0,
+    "width": 390
+   },
+   "composer": {
+    "x": 35,
+    "width": 320
+   },
+   "messages": []
+  }
+ }
+]
