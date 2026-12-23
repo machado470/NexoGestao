@@ -4,7 +4,7 @@ import { CustomersService } from './customers.service'
 describe('CustomersService notification failure isolation', () => {
   it('returns the single persisted customer and records only structured identifiers', async () => {
     const created = { id: 'customer-1', orgId: 'org-1', name: 'Cliente', phone: '5511999999999', email: null, active: true, createdAt: new Date() }
-    const prisma: any = { customer: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(created) } }
+    const prisma: any = { customer: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue(created) } }
     const notifications = { createNotification: jest.fn().mockRejectedValue(new Error('private payload must not be logged')) }
     const logger = jest.spyOn(Logger.prototype, 'error').mockImplementation()
     const service = new CustomersService(
