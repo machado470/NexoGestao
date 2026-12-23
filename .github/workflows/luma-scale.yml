@@ -10,7 +10,7 @@ on:
       profile:
         description: "Perfil (p1 ou p24)"
         type: choice
-        options: [p24, p1]
+        options: [p24, p1, ui, ui-luma, ui-nav, ui-l3, ui-l4, ui-l5, ui-l6, ui-l7]
         default: p24
       reference:
         description: "SHA de referência (A)"
@@ -127,4 +127,56 @@ jobs:
             ${{ runner.temp }}/luma-scale-p24/*/*.log
             ${{ runner.temp }}/luma-scale-p24/*/*.metrics*
           retention-days: 14
+
+  # F1 — capturas reais das telas para a auditoria de UI/UX (pilha descartável; só leitura).
+  ui-audit:
+    if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'ui' || inputs.profile == 'ui-luma' || inputs.profile == 'ui-nav' || inputs.profile == 'ui-l3' || inputs.profile == 'ui-l4' || inputs.profile == 'ui-l5' || inputs.profile == 'ui-l6' || inputs.profile == 'ui-l7')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Capturas
+        env:
+          OUT: ${{ runner.temp }}/ui-audit
+          RUN_SPECS: ${{ inputs.profile == 'ui-l7' && '1' || '' }}
+          PER_ORG: ${{ (inputs.profile == 'ui-l5' || inputs.profile == 'ui-l6' || inputs.profile == 'ui-l7') && '5' || '2' }}
+          SCRIPT: ${{ inputs.profile == 'ui-l7' && 'lote7.mjs' || inputs.profile == 'ui-l6' && 'lote6.mjs' || inputs.profile == 'ui-l5' && 'lote5.mjs' || inputs.profile == 'ui-l4' && 'lote4.mjs' || inputs.profile == 'ui-l3' && 'lote3.mjs' || inputs.profile == 'ui-nav' && 'nav.mjs' || inputs.profile == 'ui-luma' && 'luma.mjs' || 'capture.mjs' }}
+        run: bash tools/ui-audit/run.sh
+      # ui-nav: capturas só como artefato do run (expira em 3 dias), sem branch pública.
+      - name: Capturas no log (pacote codificado, sem branch pública)
+        if: always() && (inputs.profile == 'ui-nav' || inputs.profile == 'ui-l3' || inputs.profile == 'ui-l4' || inputs.profile == 'ui-l5' || inputs.profile == 'ui-l6' || inputs.profile == 'ui-l7')
+        run: |
+          d="${{ runner.temp }}/ui-audit/capturas"
+          [ -d "$d" ] || exit 0
+          echo "==CAPTURAS-INICIO=="
+          tar -C "$d" -czf - . | base64 -w 0
+          echo
+          echo "==CAPTURAS-FIM=="
+      - name: Capturas como artefato
+        if: always() && (inputs.profile == 'ui-nav' || inputs.profile == 'ui-l3' || inputs.profile == 'ui-l4' || inputs.profile == 'ui-l5' || inputs.profile == 'ui-l6' || inputs.profile == 'ui-l7')
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-${{ github.run_id }}
+          path: ${{ runner.temp }}/ui-audit/capturas
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Publicar capturas na branch audit/f1-capturas
+        if: always() && inputs.profile != 'ui-nav' && inputs.profile != 'ui-l3' && inputs.profile != 'ui-l4' && inputs.profile != 'ui-l5' && inputs.profile != 'ui-l6' && inputs.profile != 'ui-l7'
+        env:
+          OUT: ${{ runner.temp }}/ui-audit
+        run: |
+          [ -n "$(ls -A "$OUT/capturas" 2>/dev/null)" ] || exit 0
+          cd "$OUT/capturas"
+          dest="${GITHUB_REF_NAME//\//-}-capturas"
+          git init -q && git checkout -q -b "$dest"
+          git -c user.name=github-actions -c user.email=actions@github.com add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "capturas de ${GITHUB_SHA::8}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$dest"
 

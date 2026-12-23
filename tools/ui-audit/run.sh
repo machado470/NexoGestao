@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# F1 — sobe a pilha descartável (mesma do luma-scale) com o código do checkout e captura as telas.
+# Uso: OUT=<dir> bash tools/ui-audit/run.sh   (runner do GitHub; não toca em ambientes reais)
+set -uo pipefail
+root="$(pwd)"; tools="$root/tools/luma-scale"; out="${OUT:?}"; mkdir -p "$out"
+export REDIS_PASSWORD=disposable-redis-password
+DB_URL="postgresql://nexo_scale:disposable-scale-password@127.0.0.1:55439/nexo_scale"
+JWT=disposable-scale-jwt-secret-at-least-32-characters
+key="$(openssl rand -hex 32)"
+cleanup() { pkill -f "node dist/main.js" || true; pkill -f "node dist/index.js" || true; docker rm -f p2db p2redis >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+corepack enable
+pnpm install --frozen-lockfile > "$out/build.log" 2>&1 \
+  && pnpm --dir apps/api exec prisma generate --schema ../../prisma/schema.prisma >> "$out/build.log" 2>&1 \
+  && pnpm --dir apps/api run build >> "$out/build.log" 2>&1 && pnpm --dir apps/web run build >> "$out/build.log" 2>&1 || { tail -40 "$out/build.log"; exit 1; }
+# F2 · Lote 7: testes de banco das consultas novas (Postgres isolado, descartado antes da pilha).
+if [ -n "${RUN_SPECS:-}" ] && [ -f apps/api/src/commerce/sales-orders-list.postgres.spec.ts ]; then
+  docker run -d --name pgspec -p 127.0.0.1:55439:5432 -e POSTGRES_USER=nexo -e POSTGRES_DB=postgres -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine >/dev/null
+  for _ in $(seq 1 60); do docker exec pgspec pg_isready -U nexo -d postgres >/dev/null 2>&1 && break; sleep 1; done
+  SPEC_URL="postgresql://nexo@127.0.0.1:55439/postgres"
+  (cd apps/api && DATABASE_URL="$SPEC_URL" pnpm exec prisma migrate deploy --schema ../../prisma/schema.prisma >/dev/null 2>&1 \
+    && SALES_LIST_TEST_DATABASE_URL="$SPEC_URL" RESTOCK_TEST_DATABASE_URL="$SPEC_URL" RETURNS_SALES_TEST_DATABASE_URL="$SPEC_URL" \
+       pnpm exec jest --config jest.config.js --runInBand src/commerce/sales-orders-list.postgres.spec.ts src/commerce/restock.postgres.spec.ts src/commerce/sales-returns.postgres.spec.ts 2>&1 | tail -40) | sed 's/^/[specs] /'
+  docker rm -f pgspec >/dev/null 2>&1
+fi
+docker run -d --name p2db -p 127.0.0.1:55439:5432 -e POSTGRES_USER=nexo_scale -e POSTGRES_DB=nexo_scale -e POSTGRES_PASSWORD=disposable-scale-password postgres:16-alpine >/dev/null
+docker run -d --name p2redis -p 127.0.0.1:56379:6379 redis:7-alpine redis-server --requirepass "$REDIS_PASSWORD" >/dev/null
+for _ in $(seq 1 60); do docker exec p2db pg_isready -U nexo_scale -d nexo_scale >/dev/null 2>&1 && break; sleep 1; done
+(cd apps/api && DATABASE_URL="$DB_URL" pnpm exec prisma migrate deploy --schema ../../prisma/schema.prisma) > "$out/migrate.log" 2>&1 || { tail -30 "$out/migrate.log"; exit 1; }
+JWT_SECRET=$JWT node "$tools/seed.mjs" 50 "${PER_ORG:-2}" "$out" > "$out/seed.log" 2>&1
+docker exec -i p2db psql -q -U nexo_scale -d nexo_scale -v ON_ERROR_STOP=1 < "$out/seed.sql" >> "$out/seed.log" 2>&1 || { tail -20 "$out/seed.log"; exit 1; }
+common=(NODE_ENV=development JWT_SECRET=$JWT LUMA_CHAT_ENABLED=true)
+(cd apps/api && env "${common[@]}" PORT=3000 API_PORT=3000 DATABASE_URL="$DB_URL" REDIS_URL="redis://:$REDIS_PASSWORD@127.0.0.1:56379" \
+  LUMA_USAGE_STORAGE=redis WHATSAPP_PROVIDER=disabled STRIPE_ENABLED=false FRONTEND_URL=http://127.0.0.1:3010 CORS_ORIGINS=http://127.0.0.1:3010 \
+  NEXO_INTERNAL_AUTH_MODE=observe NEXO_INTERNAL_AUTH_KEYS="scale1:$key" nohup node dist/main.js > "$out/api.log" 2>&1 &)
+for _ in $(seq 1 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/me)" = 401 ] && break; sleep 1; done
+# Web como na homologação: só a A1 ligada; demais opções experimentais desligadas.
+(cd apps/web && env "${common[@]}" LUMA_COMPOSITE_READS=true PORT=3010 NEXO_API_URL=http://127.0.0.1:3000/v1 NEXO_INTERNAL_AUTH_KEY_ID=scale1 \
+  NEXO_INTERNAL_AUTH_SECRET="$key" NEXO_INTERNAL_AUTH_SIGNING=true nohup node dist/index.js > "$out/web.log" 2>&1 &)
+for _ in $(seq 1 120); do curl -s -o /dev/null http://127.0.0.1:3010/ && break; sleep 1; done
+mkdir -p /tmp/pw && cp tools/ui-audit/*.mjs /tmp/pw/ && cd /tmp/pw && npm init -y >/dev/null && npm i --silent playwright@1.49.1 >/dev/null \
+  && npx playwright install --with-deps chromium >/dev/null 2>&1 && BASE=http://127.0.0.1:3010 API=http://127.0.0.1:3000/v1 TOKENS="$out/tokens.json" OUT="$out/capturas" node "${SCRIPT:-capture.mjs}" \
+  && { [ "${SCRIPT:-}" != "lote3.mjs" ] || { npx playwright install --with-deps webkit >/dev/null 2>&1 && ENGINE=webkit BASE=http://127.0.0.1:3010 TOKENS="$out/tokens.json" OUT="$out/capturas" node lote3.mjs || echo "webkit indisponível"; }; }
+code=$?
+rm -f "$out/tokens.json" "$out/seed.sql"
+exit $code
