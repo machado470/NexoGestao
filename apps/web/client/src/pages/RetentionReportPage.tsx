@@ -62,13 +62,25 @@ export default function RetentionReportPage() {
                       <span className="block break-words text-sm font-medium">{item.label}</span>
                       <span className="block break-words text-xs text-[var(--text-muted)]">{item.rule}{item.note ? ` · ${item.note}` : ""}</span>
                     </span>
-                    <span className="text-sm tabular-nums text-[var(--text-secondary)]"><span className="sm:hidden">Total: </span>{fmt(item.total)}{item.eligible === null ? "" : <> · <span className="font-semibold text-[var(--text-primary)]">{fmt(item.eligible)}</span> elegíveis</>}</span>
+                    <span className="text-sm tabular-nums text-[var(--text-secondary)]"><span className="sm:hidden">Total: </span>{fmt(item.total)}{item.eligible === null ? " · não vence por idade" : <> · <span className="font-semibold text-[var(--text-primary)]">{fmt(item.eligible)}</span> elegíveis</>}</span>
                     <span className={cn("w-fit rounded-full px-2 py-0.5 text-xs font-medium", item.action === "MANTER" ? "bg-[var(--surface-elevated)] text-[var(--text-secondary)]" : "bg-[var(--accent-soft)] text-[var(--accent-text)]")}>{RETENTION_ACTION_LABEL[item.action]}</span>
                   </li>
                 ))}
               </ul>
             </section>
           ))}
+          <section aria-label="Simulação por plano" className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-3 sm:p-4">
+            <h2 className="px-1 text-sm font-semibold">Simulação por plano</h2>
+            <p className="mt-1 px-1 text-xs text-[var(--text-muted)]">Quantos eventos do histórico operacional ficariam fora de cada janela em estudo. É uma hipótese: nenhuma janela está em vigor.</p>
+            <ul className="mt-2 grid min-w-0 grid-cols-2 gap-3 px-1 sm:grid-cols-4">
+              {report.data.planWindows.map(window => (
+                <li key={window.plan} className="min-w-0 py-1">
+                  <span className="block text-xs text-[var(--text-secondary)]">{window.plan}, {window.days} dias</span>
+                  <span className="block text-lg font-semibold tabular-nums">{fmt(window.outside)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
           <p className="px-1 text-xs text-[var(--text-muted)]">Calculado em {new Date(report.data.evaluatedAt).toLocaleString("pt-BR")}. Prazos legais a confirmar com a assessoria jurídica e contábil.</p>
         </>
       ) : null}

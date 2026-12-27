@@ -29,7 +29,8 @@ describe("F2 · Lote 12.1 — segurança, sessões, desempenho e retenção", ()
 
   it("offers a read-only retention report to administrators", () => {
     const service = read("../api/src/organization-settings/retention-report.service.ts");
-    expect(service).not.toMatch(/deleteMany|\.delete\(|updateMany|\$executeRaw/);
+    expect(service.replace("this.running.delete(orgId)", "")).not.toMatch(/deleteMany|\.delete\(|updateMany|\$executeRaw|DELETE FROM|UPDATE "|INSERT INTO/);
+    expect(service).toContain("set_config('transaction_read_only', 'on', true)");
     expect(service).toContain("readOnly: true as const");
     expect(read("client/src/App.tsx")).toContain('<Route path="/settings/retention" component={RetentionReportRoute} />');
   });

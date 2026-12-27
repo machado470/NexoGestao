@@ -28,6 +28,9 @@ const retentionReportSchema = z
         })
         .strict()
     ),
+    planWindows: z.array(
+      z.object({ plan: z.string(), days: z.number().int().positive(), outside: z.number().int().nonnegative() }).strict()
+    ),
   })
   .strict();
 
