@@ -9,6 +9,7 @@ datasource db {
 
 model Organization {
   userSessions                     UserSession[]
+  executionDiagnostics             ExecutionDiagnostic[]
   treasuryAccounts                 TreasuryAccount[]
   treasuryPayables                 TreasuryPayable[]
   appointmentSeries                AppointmentSeries[]
@@ -244,6 +245,34 @@ model TimelineEvent {
   @@index([orgId, serviceOrderId, createdAt])
   @@index([orgId, appointmentId, createdAt])
   @@index([orgId, chargeId, createdAt])
+}
+
+/// Estado das repetições do executor de automações: uma linha por ação parada, motivo e situação.
+/// É a memória compartilhada entre réplicas e reinícios que decide quando um novo evento entra na Timeline.
+model ExecutionDiagnostic {
+  orgId          String
+  /// SHA-256 do contexto (decisão, ação, entidade, motivo, situação, modo e, quando conta tentativas, a chave de execução).
+  fingerprint    String
+  actionId       String
+  decisionId     String
+  entityType     String
+  entityId       String
+  reasonCode     String
+  status         String
+  mode           String
+  firstAt        DateTime
+  lastAt         DateTime
+  occurrences    Int          @default(0)
+  /// Repetições ainda não contadas em nenhum evento da Timeline.
+  suppressed     Int          @default(0)
+  /// Eventos gravados na sequência atual; volta a contar quando a ação para e recomeça.
+  recorded       Int          @default(0)
+  lastRecordedAt DateTime
+  nextRecordAt   DateTime
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, fingerprint])
+  @@index([orgId, lastAt])
 }
 
 /// Entrega transacional de fatos operacionais. O registro permanece para
