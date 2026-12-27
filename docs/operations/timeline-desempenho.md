@@ -45,7 +45,7 @@ normais (20 clientes, 25 O.S., 30 cobranças, 200 eventos). Total de eventos: 32
 | Automações, eventos executados | 2,5 → 1,4 | 1,6 → 1,4 | 1,7 → 1,8 |
 | WhatsApp, evento já registrado? | 1,5 → 0,6 | 0,8 → 0,5 | 0,9 → 1,3 |
 | Equipe, resumo | 14,6 → 12,8 | 11,3 → 16,3 | 12,3 → 17,4 |
-| Clientes, resumo | 15,8 → 16,9 | 14 → 14,2 | não terminou em 85 s → 18,8 |
+| Clientes, resumo | 15,8 → 16,9 | 14 → 14,2 | não medido → 18,8 |
 | Risco de uma pessoa | 13 → 9,3 | 13,6 → 10,6 | 65,7 → 12,8 |
 | Diagnóstico operacional | 29,2 → 5,3 | 164,7 → 5,8 | 567,7 → 5,8 |
 

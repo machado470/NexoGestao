@@ -88,7 +88,9 @@ if $migrations; then
   applied=0; started=$(ms)
   while IFS= read -r name; do
     t=$(ms)
-    q -q -1 -c "SET lock_timeout = '10s'" -f "/migrations/$name/migration.sql" < /dev/null
+    # CREATE INDEX CONCURRENTLY não aceita transação; o Prisma também o executa fora de uma.
+    once=-1; ! grep -q '^CREATE INDEX CONCURRENTLY' "$repo/prisma/migrations/$name/migration.sql" || once=
+    q -q $once -c "SET lock_timeout = '10s'" -f "/migrations/$name/migration.sql" < /dev/null
     applied=$((applied + 1)); row "Migração $name" "$(( $(ms)-t )) ms"
   done < <(cd "$repo/prisma/migrations" && ls -d [0-9]*/ | tr -d / | LC_ALL=C sort | LC_ALL=C comm -23 - "$base.aplicadas.txt")
   q -Atq -f /scripts/db/table-fingerprint-columns.sql > "$base.depois-migracao.txt"

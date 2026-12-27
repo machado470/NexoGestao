@@ -97,6 +97,10 @@ model Organization {
   subscription     Subscription?
   executionConfig  OrganizationExecutionConfig?
   featureOverrides TenantFeatureOverride[]
+
+  retentionPolicies RetentionPolicy[]
+  dataArchives      DataArchive[]
+  maintenanceRuns   MaintenanceRun[]
 }
 
 model OrganizationExecutionConfig {
@@ -3049,4 +3053,59 @@ model UserSession {
 
   @@index([userId, revokedAt, expiresAt])
   @@index([orgId, createdAt])
+}
+
+/// TL-07: prazo de descarte por empresa e categoria. Nasce desligado; sem linha ligada nada é apagado.
+model RetentionPolicy {
+  orgId      String
+  category   String
+  days       Int
+  enabled    Boolean      @default(false)
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @default(now()) @updatedAt
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, category])
+}
+
+/// TL-08: manifesto de cada arquivo histórico (um por empresa e mês). O conteúdo e a chave nunca ficam no banco.
+model DataArchive {
+  id         String       @id @default(uuid())
+  orgId      String
+  category   String
+  fromAt     DateTime
+  toAt       DateTime
+  records    Int
+  bytes      BigInt
+  sha256     String
+  keyId      String
+  fileName   String
+  createdAt  DateTime     @default(now())
+  verifiedAt DateTime?
+  prunedAt   DateTime?
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, category, fromAt])
+}
+
+/// TL-07: histórico das manutenções. Só quantidades, nunca conteúdo. Sem empresa: registro da plataforma (cópia).
+model MaintenanceRun {
+  id         String        @id @default(uuid())
+  orgId      String?
+  kind       String
+  category   String
+  status     String
+  cutoffAt   DateTime?
+  affected   Int           @default(0)
+  skipped    Int           @default(0)
+  operator   String
+  detail     String?
+  startedAt  DateTime      @default(now())
+  finishedAt DateTime?
+  org        Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, startedAt])
+  @@index([kind, startedAt])
 }

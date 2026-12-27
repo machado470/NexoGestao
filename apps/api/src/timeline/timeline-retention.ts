@@ -8,7 +8,7 @@
 export type TimelineClass = 'OPERACIONAL' | 'TECNICO' | 'EVIDENCIA' | 'ESTADO'
 
 /** Histórico de telas; o registro de negócio continua na própria tabela. */
-const OPERACIONAL = [
+export const OPERACIONAL = [
   'CUSTOMER_CREATED', 'CUSTOMER_UPDATED',
   'APPOINTMENT_CREATED', 'APPOINTMENT_CONFIRMED', 'APPOINTMENT_UPDATED', 'APPOINTMENT_CANCELLED', 'APPOINTMENT_CANCELED', 'APPOINTMENT_COMPLETED',
   'SERVICE_ORDER_CREATED', 'SERVICE_ORDER_ASSIGNED', 'SERVICE_ORDER_STARTED', 'SERVICE_ORDER_CANCELED',
@@ -56,6 +56,9 @@ const EXECUTION_EVENTS: Record<string, TimelineClass> = {
   EXECUTION_BLOCKED: 'TECNICO',
   EXECUTION_FAILED: 'TECNICO',
 }
+
+/** Tipos do executor que podem vencer por idade (`action = EXECUTION_EVENT`). */
+export const TECNICO_EVENT_TYPES = Object.keys(EXECUTION_EVENTS).filter((type) => EXECUTION_EVENTS[type] === 'TECNICO')
 
 export function classifyTimelineEvent(action: string, eventType?: string | null, linkedToCharge = false): TimelineClass | null {
   if (action === 'EXECUTION_EVENT') return EXECUTION_EVENTS[eventType ?? ''] ?? null

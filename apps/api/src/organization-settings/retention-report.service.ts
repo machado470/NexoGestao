@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { DEMO_BOOTSTRAP_SCOPE } from '../demo/demo-inventory'
+import { RETENTION_RULES, type RetentionCategoryKey } from '../maintenance/retention-rules'
 import { PrismaService } from '../prisma/prisma.service'
 import { classifyTimelineEvent, type TimelineClass } from '../timeline/timeline-retention'
 
@@ -79,6 +79,9 @@ export class RetentionReportService {
       (await tx.$queryRaw<Counts[]>(Prisma.sql`SELECT ${count} AS total, ${countIf(old)} AS old FROM ${from}`))[0]
     const only = async (from: Prisma.Sql) => (await tx.$queryRaw<Array<{ total: number }>>(Prisma.sql`SELECT ${count} AS total FROM ${from}`))[0].total
 
+    /** A mesma condição que a manutenção usaria para apagar, no prazo proposto. */
+    const expiring = (key: RetentionCategoryKey) => counts(RETENTION_RULES[key].from(orgId), RETENTION_RULES[key].expired(now, RETENTION_RULES[key].days))
+
     let finance = 0
     for (const table of ['Charge', 'Payment', 'FinancialReceiptEntry', 'TreasuryMovement']) {
       finance += await only(Prisma.sql`${Prisma.raw(`"${table}"`)} WHERE "orgId" = ${orgId}`)
@@ -94,7 +97,7 @@ export class RetentionReportService {
     // O tipo só é lido do JSON nos eventos do executor.
     const timeline = await tx.$queryRaw<TimelineRow[]>(Prisma.sql`
       SELECT "action", CASE WHEN "action" = 'EXECUTION_EVENT' THEN "metadata"->>'eventType' END AS "eventType",
-        "chargeId" IS NOT NULL AS linked, ${count} AS total, ${countIf(Prisma.sql`"createdAt" < ${shift(24)}`)} AS old,
+        "chargeId" IS NOT NULL AS linked, ${count} AS total, ${countIf(Prisma.sql`"createdAt" < ${days(RETENTION_RULES.timeline.days)}`)} AS old,
         ${countIf(Prisma.sql`"createdAt" < ${days(7)}`)} AS d7, ${countIf(Prisma.sql`"createdAt" < ${days(30)}`)} AS d30,
         ${countIf(Prisma.sql`"createdAt" < ${days(90)}`)} AS d90, ${countIf(Prisma.sql`"createdAt" < ${days(365)}`)} AS d365
       FROM "TimelineEvent" WHERE "orgId" = ${orgId} GROUP BY 1, 2, 3`)
@@ -114,33 +117,18 @@ export class RetentionReportService {
       Prisma.sql`a."createdAt" < ${shift(60)} AND NOT p."active" AND p."offboardedAt" < ${shift(60)}`,
     )
     const notifications = await only(Prisma.sql`"Notification" WHERE "orgId" = ${orgId}`)
-    const recipients = await counts(
-      Prisma.sql`"NotificationRecipient" r JOIN "Notification" n ON n.id = r."notificationId" WHERE n."orgId" = ${orgId}`,
-      Prisma.sql`r."readAt" < ${days(180)} OR (r."readAt" IS NULL AND r."createdAt" < ${days(365)})`,
-    )
+    const recipients = await expiring('notifications')
     const messages = await counts(
       Prisma.sql`"WhatsAppMessage" WHERE "orgId" = ${orgId}`,
       Prisma.sql`"createdAt" < ${shift(24)} AND "status" NOT IN ('QUEUED', 'SENDING', 'UNCERTAIN')`,
     )
-    const received = await counts(
-      Prisma.sql`"WhatsAppWebhookEvent" WHERE "orgId" = ${orgId}`,
-      Prisma.sql`("status" = 'PROCESSED' AND COALESCE("processedAt", "createdAt") < ${days(30)}) OR ("status" = 'FAILED' AND "createdAt" < ${days(90)})`,
-    )
-    const outbox = await counts(
-      Prisma.sql`"OperationalOutboxEvent" WHERE "orgId" = ${orgId}`,
-      Prisma.sql`("status" = 'PROCESSED' AND "processedAt" < ${days(30)}) OR ("status" = 'FAILED' AND "updatedAt" < ${days(180)})`,
-    )
-    const deliveries = await counts(
-      Prisma.sql`"WebhookDelivery" d JOIN "WebhookEndpoint" e ON e.id = d."endpointId" WHERE e."orgId" = ${orgId}`,
-      Prisma.sql`d."status" IN ('SUCCESS', 'FAILED') AND COALESCE(d."lastAttemptAt", d."createdAt") < ${days(90)}`,
-    )
-    const idempotency = await counts(
-      Prisma.sql`"IdempotencyRecord" WHERE "orgId" = ${orgId}`,
-      Prisma.sql`"updatedAt" < ${days(30)} AND "status" <> 'PROCESSING' AND "scope" <> ${DEMO_BOOTSTRAP_SCOPE}`,
-    )
+    const received = await expiring('whatsapp-events')
+    const outbox = await expiring('outbox')
+    const deliveries = await expiring('webhook-deliveries')
+    const idempotency = await expiring('idempotency')
     const repetitions = await counts(Prisma.sql`"ExecutionDiagnostic" WHERE "orgId" = ${orgId}`, Prisma.sql`"lastAt" < ${days(7)}`)
     const usage = await counts(Prisma.sql`"UsageMetric" WHERE "orgId" = ${orgId}`, Prisma.sql`"createdAt" < ${shift(13)}`)
-    const sessions = await counts(Prisma.sql`"UserSession" WHERE "orgId" = ${orgId}`, Prisma.sql`"revokedAt" < ${days(90)} OR "expiresAt" < ${days(90)}`)
+    const sessions = await expiring('sessions')
 
     const history = 'Histórico e auditoria' as const
     const tech = 'Registros técnicos' as const
@@ -157,12 +145,12 @@ export class RetentionReportService {
       { key: 'notifications', group: 'Comunicação', label: 'Notificações, por destinatário', total: recipients.total, eligible: recipients.old, rule: 'Lidas há mais de 180 dias; não lidas criadas há mais de 365 dias', action: 'APAGAR', note: `São ${notifications.toLocaleString('pt-BR')} notificações; cada uma pode ter vários destinatários.` },
       { key: 'whatsapp-messages', group: 'Comunicação', label: 'Mensagens do WhatsApp', total: messages.total, eligible: messages.old, rule: 'Mais de 24 meses, com envio encerrado', action: 'ANONIMIZAR', note: 'O texto some; contagem e situação ficam.' },
       { key: 'whatsapp-events', group: tech, label: 'Eventos recebidos do WhatsApp (conteúdo bruto)', total: received.total, eligible: received.old, rule: 'Processados há mais de 30 dias; com falha há mais de 90 dias', action: 'APAGAR' },
-      { key: 'outbox', group: tech, label: 'Fila de saída', total: outbox.total, eligible: outbox.old, rule: 'Processados há mais de 30 dias; falha definitiva há mais de 180 dias', action: 'APAGAR' },
-      { key: 'webhook-deliveries', group: tech, label: 'Entregas de webhook', total: deliveries.total, eligible: deliveries.old, rule: 'Encerradas há mais de 90 dias', action: 'APAGAR', note: 'Entregas pendentes nunca entram.' },
-      { key: 'idempotency', group: tech, label: 'Registros de repetição segura (idempotência)', total: idempotency.total, eligible: idempotency.old, rule: 'Concluídos há mais de 30 dias', action: 'APAGAR', note: 'Não entram os que estão em andamento nem o da demonstração, que é permanente.' },
+      { key: 'outbox', group: tech, label: 'Fila de saída', total: outbox.total, eligible: outbox.old, rule: 'Processados há mais de 30 dias; falha definitiva há mais de 180 dias', action: 'APAGAR', note: 'Relatórios e alertas financeiros ficam: a chave deles impede reenviar.' },
+      { key: 'webhook-deliveries', group: tech, label: 'Entregas de webhook', total: deliveries.total, eligible: deliveries.old, rule: 'Encerradas há mais de 90 dias', action: 'APAGAR', note: 'Não entram as pendentes nem as que a fila de saída ainda pode repetir.' },
+      { key: 'idempotency', group: tech, label: 'Registros de repetição segura (idempotência)', total: idempotency.total, eligible: idempotency.old, rule: 'Criações concluídas há mais de 30 dias', action: 'APAGAR', note: 'Dinheiro, mensagens, demonstração e o que está em andamento nunca entram.' },
       { key: 'execution-repetitions', group: tech, label: 'Contadores de repetição do executor', total: repetitions.total, eligible: repetitions.old, rule: 'Sem ocorrência há mais de 7 dias', action: 'APAGAR', note: 'O executor já descarta sozinho: é só o estado da repetição, sem histórico.' },
       { key: 'usage', group: tech, label: 'Métricas de uso (detalhe)', total: usage.total, eligible: usage.old, rule: 'Mais de 13 meses', action: 'AGREGAR' },
-      { key: 'sessions', group: tech, label: 'Sessões de acesso', total: sessions.total, eligible: sessions.old, rule: 'Encerradas ou vencidas há mais de 90 dias', action: 'APAGAR' },
+      { key: 'sessions', group: tech, label: 'Sessões de acesso', total: sessions.total, eligible: sessions.old, rule: 'Vencidas há mais de 90 dias', action: 'APAGAR' },
     ]
     return {
       evaluatedAt: now.toISOString(),

@@ -34,7 +34,7 @@ describeRealIntegration('Relatório de retenção (PostgreSQL)', () => {
     ] } } })
     const endpoint = await db.webhookEndpoint.create({ data: { orgId, url: 'https://exemplo.invalid', secret: 's', events: [] } })
     await db.webhookDelivery.createMany({ data: (['PENDING', 'SUCCESS'] as const).map((status) => ({ endpointId: endpoint.id, eventType: 'e', payload: {}, status, createdAt: ago(200) })) })
-    await db.idempotencyRecord.createMany({ data: [['DEMO_BOOTSTRAP', 'COMPLETED'], ['x', 'PROCESSING'], ['x', 'COMPLETED']].map(([scope, status], i) => ({ orgId, scope, key: `k${i}`, payloadHash: 'h', status, createdAt: ago(60), updatedAt: ago(60) })) })
+    await db.idempotencyRecord.createMany({ data: [['DEMO_BOOTSTRAP', 'COMPLETED'], ['customers.create', 'PROCESSING'], ['customers.create', 'COMPLETED'], ['finance.pay_charge', 'COMPLETED']].map(([scope, status], i) => ({ orgId, scope, key: `k${i}`, payloadHash: 'h', status, createdAt: ago(60), updatedAt: ago(60) })) })
   })
   afterAll(async () => {
     const where = { orgId: { in: [orgId, other] } }
@@ -63,7 +63,7 @@ describeRealIntegration('Relatório de retenção (PostgreSQL)', () => {
     expect(timelineSum).toBe(await db.timelineEvent.count({ where: { orgId } }))
     expect(of('notifications')).toEqual({ total: 2, eligible: 1 })
     expect(of('webhook-deliveries')).toEqual({ total: 2, eligible: 1 })
-    expect(of('idempotency')).toEqual({ total: 3, eligible: 1 })
+    expect(of('idempotency')).toEqual({ total: 4, eligible: 1 })
     expect(report.planWindows.map((w) => w.outside)).toEqual([2, 2, 2, 1])
     for (const c of report.categories) expect(c.eligible ?? 0).toBeLessThanOrEqual(c.total)
   })
