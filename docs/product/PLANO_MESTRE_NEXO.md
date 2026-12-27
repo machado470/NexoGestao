@@ -3401,4 +3401,5 @@ Etapa operacional autorizada pelo proprietário, só com banco descartável. **N
 - **Volta:** `production-db.sh restore`, de todas ou de uma empresa. Só insere o que falta; não altera nem duplica o que existe.
 - **Travas:** esquema esperado, espaço livre lido no Railway, crescimento máximo do disco, backup do mesmo dia e conferência antes da recuperação física.
 - **CI:** um ensaio com 300 mil linhas (parcial, derrubada, retomada, recuperação física e volta) roda a cada mudança em `scripts/db`.
-- **Pendente:** backup novo e contagem exata, no computador do proprietário. Depois, três autorizações separadas: limpeza, recuperação física e, se for preciso, volta.
+- **Primeira execução real (27/12):** backup e comparação de 111 tabelas passaram; o relatório parou no limite de temporários, na cópia. Consulta corrigida, limite mantido. Uma falha depois da prova não apaga mais o backup: `production-db.sh resume` continua dele.
+- **Pendente:** concluir o ensaio na cópia e obter a contagem exata, no computador do proprietário. Depois, três autorizações separadas: limpeza, recuperação física e, se for preciso, volta.

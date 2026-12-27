@@ -17,7 +17,7 @@ tag="nexo-ensaio-timeline-$$"; pg="$tag-pg"; net="$tag"
 work="$(mktemp -d)"; report="${REPORT:-$work/relatorio.md}"
 finish() {
   rc=$?; touch "$work/stop"
-  [ "$rc" = 0 ] || { echo "FALHOU (código $rc)" >&2; tail -n 15 "$work"/*.log 2>/dev/null >&2 || true; }
+  [ "$rc" = 0 ] || { echo "FALHOU (código $rc)" >&2; tail -n 15 "$work"/*.log >&2 2>/dev/null || true; }
   docker ps -aq --filter "name=$tag" | xargs -r docker rm -fv >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
   if [ "$volume" != 0 ]; then umount "$work/disco" 2>/dev/null || true; fi
@@ -69,9 +69,10 @@ echo 'Gerando dados sintéticos'
 # Só durante a carga: o log de transações precisa partir pequeno, como está em produção.
 sql -c "ALTER SYSTEM SET max_wal_size = '128MB'" -c 'SELECT pg_reload_conf()' >/dev/null
 sql >/dev/null <<'SQL'
-INSERT INTO "Organization"(id, name, slug) SELECT 'empresa-'||g, 'Empresa '||g, 'empresa-'||g FROM generate_series(1, 7) g;
-INSERT INTO "Customer"(id, name, phone, "orgId", "updatedAt") SELECT 'cliente-'||g, 'Cliente '||g, '5511900000'||(100+g), 'empresa-'||(1 + g % 3), now() FROM generate_series(0, 5) g;
+INSERT INTO "Organization"(id, name, slug) SELECT '00000000-0000-4000-8000-00000000000'||g, 'Empresa '||g, 'empresa-'||g FROM generate_series(1, 7) g;
+INSERT INTO "Customer"(id, name, phone, "orgId", "updatedAt") SELECT '10000000-0000-4000-8000-00000000000'||g, 'Cliente '||g, '5511900000'||(100+g), '00000000-0000-4000-8000-00000000000'||(1 + g % 3), now() FROM generate_series(0, 5) g;
 SQL
+# Identificadores no formato real (UUID): com nomes curtos, uma ordenação grande coube no limite e passou despercebida.
 # Três empresas, uma gravação a cada 2 s, como o executor antigo fazia: ~1.800 por hora, até 3 horas atrás.
 chunk=20000
 for ((from = 1; from <= rows; from += chunk)); do
@@ -80,9 +81,9 @@ for ((from = 1; from <= rows; from += chunk)); do
 INSERT INTO "TimelineEvent"(id, action, description, metadata, "createdAt", "orgId", "customerId")
 SELECT gen_random_uuid(), 'EXECUTION_EVENT', 'EXECUTION_BLOCKED | action-charge-send-whatsapp => blocked',
   jsonb_build_object('eventType','EXECUTION_BLOCKED','status','blocked','reasonCode','feature_not_in_plan','actionId',(ARRAY['action-charge-send-whatsapp','action-generate-charge'])[1+g%2],
-    'decisionId','decision-overdue-charge-'||(g%6),'entityType','charge','entityId','cobranca-'||(g%6),'executionKey','empresa-'||(1+g%3)||':charge:'||(g%6),'orgId','empresa-'||(1+g%3),
-    'mode','automatic','cooldownUntil',null,'correlationId',gen_random_uuid(),'timestamp',now(),'explanation',jsonb_build_object('ruleReason',repeat('regra do plano ',18),'policy',repeat('p',210))),
-  date_trunc('hour', now() at time zone 'UTC') - interval '3 hours' - g * interval '2 seconds', 'empresa-'||(1+g%3), CASE WHEN g%6 < 3 THEN 'cliente-'||(g%6) END
+    'decisionId','decision-overdue-charge-'||(g%6),'entityType','charge','entityId','20000000-0000-4000-8000-00000000000'||(g%6),'executionKey','00000000-0000-4000-8000-00000000000'||(1+g%3)||':charge:'||(g%6),'orgId','00000000-0000-4000-8000-00000000000'||(1+g%3),
+    'mode','automatic','cooldownUntil',null,'correlationId',gen_random_uuid(),'timestamp',now(),'explanation',jsonb_build_object('ruleReason',repeat('regra do plano ',18),'policy',repeat('p',60))),
+  date_trunc('hour', now() at time zone 'UTC') - interval '3 hours' - g * interval '2 seconds', '00000000-0000-4000-8000-00000000000'||(1+g%3), CASE WHEN g%6 < 3 THEN '10000000-0000-4000-8000-00000000000'||(g%6) END
 FROM generate_series($from, $to) g;
 CHECKPOINT;
 SQL
@@ -90,7 +91,7 @@ done
 sql >/dev/null <<'SQL'
 -- O que não pode sair: vizinhos quase iguais aos elegíveis, em todas as formas que o critério precisa recusar.
 INSERT INTO "TimelineEvent"(id, action, description, metadata, "createdAt", "orgId")
-SELECT gen_random_uuid(), a, 'protegido', m, date_trunc('hour', now() at time zone 'UTC') - interval '3 hours' - g * interval '7 seconds', 'empresa-'||(1+g%4)
+SELECT gen_random_uuid(), a, 'protegido', m, date_trunc('hour', now() at time zone 'UTC') - interval '3 hours' - g * interval '7 seconds', '00000000-0000-4000-8000-00000000000'||(1+g%4)
 FROM generate_series(1, 100) g, (VALUES
   ('EXECUTION_EVENT', '{"eventType":"EXECUTION_STARTED","status":"executed","executionKey":"k"}'::jsonb),
   ('EXECUTION_EVENT', '{"eventType":"EXECUTION_FAILED","status":"failed","executionKey":"k"}'),
@@ -125,13 +126,23 @@ if [ -n "${OLD_REPORT_REF:-}" ]; then
 fi
 
 backup() { SOURCE_DATABASE_URL="$url" SOURCE_NETWORK="$net" OUT_DIR="$work/backup" POSTGRES_IMAGE="$image" bash scripts/db/backup-and-prove.sh "$@"; }
-step 'Backup, restauração isolada e prova' backup backup ${REHEARSE_ON_COPY:+--rehearse-cleanup}
-base="$(ls "$work"/backup/nexo-*.dump)"; base="${base%.dump}"; manifest="$base.manifesto.csv"
+# Primeiro uma falha depois da prova: a cópia fica, sem servir para limpar, e o ensaio continua dela sem a origem.
+fail_after_proof() { backup --rehearse-cleanup & local p=$!
+  for _ in $(seq 6000); do ! grep -qs '^| Integridade ' "$work"/backup/*.andamento.md || break; sleep 0.1; done
+  docker ps -q --filter "label=nexo.backup=$work/backup" --filter 'name=-banco$' | xargs -r docker kill >/dev/null; wait "$p"; }
+if step 'Backup que falha depois da prova de integridade' backup-failed fail_after_proof; then fail 'o backup deveria ter falhado'; fi
+base="$(ls "$work"/backup/nexo-*.dump)" || fail 'a falha apagou o backup já provado'
+base="${base%.dump}"; manifest="$base.manifesto.csv"
+[ ! -e "$base.relatorio.md" ] || fail 'um ensaio incompleto ficou com nome de completo'
+first="$(sha256sum < "$base.dump")"
+resume() { SOURCE_DATABASE_URL='' OUT_DIR="$work/backup" POSTGRES_IMAGE="$image" bash scripts/db/backup-and-prove.sh --resume "$(basename "$base")" "$@"; }
+step 'Ensaio retomado do backup guardado, sem a origem' backup resume ${REHEARSE_ON_COPY:+--rehearse-cleanup}
+[ "$first" = "$(sha256sum < "$base.dump")" ] || fail 'a retomada mudou o backup'
 sha="$(cut -d' ' -f1 "$base.dump.sha256")"
 taken="$(sed -n 's/^| Backup em | \(.*\) |$/\1/p' "$base.relatorio.md")"
 cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$manifest")"
 expected="$(awk -F, '!/^#/ {n += $3} END {printf "%d", n}' "$manifest")"
-grep -E '^\| (Integridade|Linhas no manifesto|Volta)' "$base.relatorio.md" | sed 's/^| /| Backup: /' | tee -a "$report"
+grep -E '^\| (Integridade|Arquivos temporários|Linhas no manifesto|Volta)' "$base.relatorio.md" | sed 's/^| /| Backup: /' | tee -a "$report"
 
 clean() { docker run --rm --name "$tag-cliente-$RANDOM" --network "$net" -e DATABASE_URL="$url" -v "$PWD/scripts/db:/db:ro" -v "${use_manifest:-$manifest}:/manifesto.csv:ro" "$image" bash /db/timeline-cleanup.sh "$@"; }
 execute() { local n="$1"; shift; clean --execute --older-than-hours 2 --manifest /manifesto.csv --confirm-database ensaio --expected "$n" --cutoff "$cutoff" --backup-sha256 "$sha" --backup-at "$taken" --authorized-by ensaio --pause-ms 5 "$@"; }
@@ -143,7 +154,12 @@ refused() { # motivo esperado, comando...
   grep -q "$reason" "$work/refused.log" || { cat "$work/refused.log" >&2; fail "recusou por outro motivo: $reason"; }
 }
 
+# Vale para qualquer quantidade: nenhuma etapa ordena a tabela em disco. O contador só anda quando a sessão termina.
+temporary() { sleep 1; sql -c "select temp_bytes from pg_stat_database where datname = current_database()"; }
+no_temp() { local used=$(( $(temporary) - $2 )); ((used < 1000000)) || fail "$1 gravou $(mb "$used") MB de arquivos temporários"; row "Arquivos temporários: $1" "$used bytes"; }
+mark=$(temporary)
 step 'Relatório por empresa, categoria e mês' report clean --older-than-hours 2 --backup-at "$taken"
+no_temp relatório "$mark"
 counted="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/report.log")"
 [ "$counted" = "$expected" ] || fail "relatório ($counted) e manifesto ($expected) divergem"
 by_group="$(awk -F'|' '/ apagar /{f=1; next} f && /^\(/{exit} f && NF>4 {gsub(/ /,"",$4); n+=$4} END{print n}' "$work/report.log")"
@@ -183,7 +199,9 @@ for _ in $(seq 20); do [ "$(sql -c "select count(*) from pg_stat_activity where 
 state2="$(verify)"; [[ "$state2" == *' divergentes=0' ]] || fail "derrubada deixou divergência: $state2"
 [ "$state2" != "$state" ] && [[ "$state2" != *' restantes=0 '* ]] || fail "a derrubada não caiu no meio: $state2"
 row 'Depois da derrubada' "${state2#CONFERÊNCIA: }; servidor parou sozinho"
+mark=$(temporary)
 step 'Limpeza retomada até o fim' resumed execute "$expected"
+no_temp limpeza "$mark"
 grep -q "$expected no total autorizado" "$work/resumed.log" || fail 'a retomada não fechou o total'
 state="$(verify)"; [[ "$state" == *' restantes=0 divergentes=0' ]] || fail "não terminou limpa: $state"
 gone=$(( ${everything%%|*} - $(sql -c 'select count(*) from "TimelineEvent"') ))
@@ -206,16 +224,16 @@ row 'Banco depois da recuperação' "$(sql -c "select pg_database_size(current_d
 
 # Depois do backup, a vida seguiu: eventos novos, um cliente removido e um bloqueio novo.
 sql >/dev/null <<'SQL'
-INSERT INTO "TimelineEvent"(id, action, description, metadata, "orgId") SELECT 'novo-'||g, 'CUSTOMER_UPDATED', 'criado depois do backup', '{"n":1}', 'empresa-'||(1+g%7) FROM generate_series(1, 500) g;
-INSERT INTO "TimelineEvent"(id, action, description, metadata, "orgId") VALUES ('novo-bloqueio', 'EXECUTION_EVENT', 'novo', '{"eventType":"EXECUTION_BLOCKED","status":"blocked","reasonCode":"feature_not_in_plan"}', 'empresa-1');
+INSERT INTO "TimelineEvent"(id, action, description, metadata, "orgId") SELECT 'novo-'||g, 'CUSTOMER_UPDATED', 'criado depois do backup', '{"n":1}', '00000000-0000-4000-8000-00000000000'||(1+g%7) FROM generate_series(1, 500) g;
+INSERT INTO "TimelineEvent"(id, action, description, metadata, "orgId") VALUES ('novo-bloqueio', 'EXECUTION_EVENT', 'novo', '{"eventType":"EXECUTION_BLOCKED","status":"blocked","reasonCode":"feature_not_in_plan"}', '00000000-0000-4000-8000-000000000001');
 SQL
 new="$(whole "id like 'novo-%'")"
-missing="$(restore --org empresa-2 | tee "$work/plan.log" | sed -n 's/.*FALTAM=//p')"
+missing="$(restore --org 00000000-0000-4000-8000-000000000002 | tee "$work/plan.log" | sed -n 's/.*FALTAM=//p')"
 [ "$missing" -gt 0 ] || fail 'nada a devolver para a empresa 2'
-others_before="$(whole "\"orgId\" <> 'empresa-2'")"
-refused 'o autorizado foi' restore --org empresa-2 --execute --expected $((missing + 1)) --confirm-database ensaio --authorized-by ensaio
-step 'Volta só da empresa 2' restore-org restore --org empresa-2 --execute --expected "$missing" --confirm-database ensaio --authorized-by ensaio
-[ "$others_before" = "$(whole "\"orgId\" <> 'empresa-2'")" ] || fail 'a volta de uma empresa mexeu em outra'
+others_before="$(whole "\"orgId\" <> '00000000-0000-4000-8000-000000000002'")"
+refused 'o autorizado foi' restore --org 00000000-0000-4000-8000-000000000002 --execute --expected $((missing + 1)) --confirm-database ensaio --authorized-by ensaio
+step 'Volta só da empresa 2' restore-org restore --org 00000000-0000-4000-8000-000000000002 --execute --expected "$missing" --confirm-database ensaio --authorized-by ensaio
+[ "$others_before" = "$(whole "\"orgId\" <> '00000000-0000-4000-8000-000000000002'")" ] || fail 'a volta de uma empresa mexeu em outra'
 row 'Isolamento' "$missing linhas da empresa 2; as outras empresas iguais"
 missing="$(restore | sed -n 's/.*FALTAM=//p')"
 kill_restore() { restore --execute --expected "$missing" --confirm-database ensaio --authorized-by ensaio & local p=$!
@@ -224,7 +242,9 @@ kill_restore() { restore --execute --expected "$missing" --confirm-database ensa
 if step 'Volta derrubada à força no meio' restore-killed kill_restore; then fail 'a volta derrubada terminou antes da hora'; fi
 left="$(restore | sed -n 's/.*FALTAM=//p')"; [ "$left" -gt 0 ] && [ "$left" -lt "$missing" ] || fail "a derrubada da volta não caiu no meio: faltavam $missing, faltam $left"
 row 'Depois da volta derrubada' "$((missing - left)) devolvidas, faltam $left"
+mark=$(temporary)
 step 'Volta retomada até o fim' restore-all restore --execute --expected "$left" --confirm-database ensaio --authorized-by ensaio
+no_temp volta "$mark"
 [ "$(whole "id not like 'novo-%'")" = "$everything" ] || fail 'a Timeline devolvida não é igual à de antes da limpeza'
 [ "$(whole "id like 'novo-%'")" = "$new" ] || fail 'eventos criados depois do backup mudaram'
 [ "$(restore | sed -n 's/.*FALTAM=//p')" = 0 ] || fail 'ainda falta linha'
@@ -232,9 +252,9 @@ row 'Depois da volta' "Timeline igual à de antes da limpeza, linha a linha; 501
 
 # Cliente removido e linha alterada depois do backup.
 execute "$expected" > "$work/again.log" 2>&1
-sql -c "update \"TimelineEvent\" set \"customerId\" = null where \"customerId\" = 'cliente-0'" -c "delete from \"Customer\" where id = 'cliente-0'"
-missing="$(restore --org empresa-1 | sed -n 's/.*FALTAM=//p')"
-restore --org empresa-1 --execute --expected "$missing" --confirm-database ensaio --authorized-by ensaio > "$work/customer.log" 2>&1
+sql -c "update \"TimelineEvent\" set \"customerId\" = null where \"customerId\" = '10000000-0000-4000-8000-000000000000'" -c "delete from \"Customer\" where id = '10000000-0000-4000-8000-000000000000'"
+missing="$(restore --org 00000000-0000-4000-8000-000000000001 | sed -n 's/.*FALTAM=//p')"
+restore --org 00000000-0000-4000-8000-000000000001 --execute --expected "$missing" --confirm-database ensaio --authorized-by ensaio > "$work/customer.log" 2>&1
 grep -Eq 'sem_cliente=[1-9]' "$work/customer.log" || fail 'a volta deveria tratar o cliente removido'
 row 'Cliente removido depois do backup' 'linhas voltam sem o vínculo; o cliente não reaparece'
 echo 'ENSAIO COMPLETO'

@@ -3,6 +3,7 @@
 #
 #   bash scripts/db/production-db.sh check     confere ferramentas, chave e túnel; não copia nem muda nada
 #   bash scripts/db/production-db.sh backup    copia, restaura sem rede, prova e ensaia na cópia
+#   bash scripts/db/production-db.sh resume    continua um ensaio que falhou, do backup já provado; não se conecta à produção
 #   bash scripts/db/production-db.sh report    conta o que a limpeza apagaria, por empresa e mês; somente leitura
 #   bash scripts/db/production-db.sh cleanup   apaga os bloqueios repetidos; exige backup provado de hoje; retomável
 #   bash scripts/db/production-db.sh verify    compara o banco com o backup usado; não apaga nada
@@ -25,7 +26,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 die() { printf '\nPAROU: %s\n' "$*" >&2; exit 1; }
 ok() { printf '  ok  %s\n' "$*"; }
 action="${1:-}"
-case "$action" in check|backup|report|cleanup|verify|reclaim|restore|discard) ;; *) die 'informe: check, backup, report, cleanup, verify, reclaim, restore ou discard' ;; esac
+case "$action" in check|backup|resume|report|cleanup|verify|reclaim|restore|discard) ;; *) die 'informe: check, backup, resume, report, cleanup, verify, reclaim, restore ou discard' ;; esac
 org=''
 if [ "$action" = restore ] && [ $# -eq 2 ]; then org="$2"; [[ "$org" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || die 'identificador de empresa inválido'
 else [ $# -eq 1 ] || die 'informe só a operação'; fi
@@ -52,6 +53,17 @@ if [ "$action" = discard ]; then
   find "$out" -maxdepth 1 -name 'nexo-*.dump*' -delete
   printf 'Apagado em %s por %s\n' "$(date -u +%FT%TZ)" "$(whoami)" | tee -a "$out/descarte.txt"
   echo 'Os relatórios, sem dados pessoais, ficaram. Esvazie também qualquer outra cópia que tenha feito.'
+  exit 0
+fi
+
+if [ "$action" = resume ]; then
+  for tool in docker sha256sum comm; do command -v "$tool" >/dev/null || die "falta instalar: $tool"; done
+  docker info >/dev/null 2>&1 || die 'o Docker não está respondendo. Abra o Docker Desktop ou inicie o serviço.'
+  last="$(ls -t "$out"/nexo-*.dump 2>/dev/null | head -n 1 || true)"
+  [ -n "$last" ] || die "não há backup guardado em $out. Rode: backup"
+  echo "Continuando de $(basename "$last"), neste computador, em um banco sem rede. A produção não é acessada."
+  unset SOURCE_DATABASE_URL
+  OUT_DIR="$out" POSTGRES_IMAGE="$image" bash "$here/backup-and-prove.sh" --resume "$(basename "$last" .dump)" --rehearse-migrations --rehearse-cleanup
   exit 0
 fi
 
@@ -106,6 +118,7 @@ if [ "$action" != backup ]; then
   load_proof() {
     local proof="$1"; prefix="${proof%.relatorio.md}"
     [ -f "$proof" ] && grep -q '^| Integridade | conteúdo igual' "$proof" || die 'não há backup provado. Rode antes: backup'
+    grep -q '^| Concluído em |' "$proof" || die 'este backup não terminou o ensaio na cópia. Rode: resume'
     [ -s "$prefix.manifesto.csv" ] || die 'este backup é de uma versão antiga, sem manifesto. Rode de novo: backup'
     (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").manifesto.csv.sha256") || die 'o manifesto mudou ou sumiu'
     if [ "${2:-}" = dump ]; then (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").dump.sha256") || die 'o arquivo do backup mudou ou sumiu'; fi

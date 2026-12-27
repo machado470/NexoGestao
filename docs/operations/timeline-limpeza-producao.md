@@ -70,6 +70,8 @@ O banco vai de 2,8 GB para 25 MB. O disco não cai tanto de imediato porque o lo
 - volta de uma empresa só, volta derrubada no meio e retomada;
 - 501 eventos criados depois do backup, intactos; cliente removido depois do backup, que não reaparece.
 
+**Falha na primeira execução real (27/12):** na cópia restaurada, o relatório passou do limite de 128 MB de arquivos temporários e parou. Contar empresas e horas distintas ordenava todas as linhas em disco. O ensaio usava identificadores curtos e não pegou; agora usa UUIDs e exige menos de 1 MB de temporários no relatório, na limpeza e na volta. O limite não mudou.
+
 A quantidade foi igual no relatório, na soma por empresa, no manifesto e em uma contagem independente. As outras 110 tabelas ficaram iguais.
 
 Repetir (Linux, como root, cerca de 20 minutos e 25 GB livres):
@@ -132,7 +134,15 @@ Lê a produção; restaura em um banco sem rede; compara tabela por tabela; e, n
 bash scripts/db/production-db.sh backup
 ```
 
-Conferir as linhas `Integridade`, `Linhas no manifesto` e `Volta das linhas na cópia`. Não enviar o arquivo `.dump`: ele tem os dados reais.
+Conferir as linhas `Integridade`, `Linhas no manifesto`, `Volta das linhas na cópia` e `Concluído em`. Não enviar o arquivo `.dump`: ele tem os dados reais.
+
+Se falhar **depois** de `Integridade`, a cópia fica guardada. Corrigida a causa, continuar dela, sem se conectar à produção:
+
+```bash
+bash scripts/db/production-db.sh resume
+```
+
+A retomada restaura o arquivo de novo, confere o SHA-256 e compara outra vez todas as tabelas com o retrato da origem. O manifesto é refeito. O prazo de 24 horas continua contando do backup original. Enquanto o ensaio não termina, a limpeza recusa esse backup. A cópia guardada também tem dados reais e entra no descarte de 7 dias.
 
 **3. Contagem exata, por empresa, categoria e mês**
 

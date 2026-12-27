@@ -81,8 +81,47 @@ const proved = (age = 0, content = 'dump', extra = {}) => (out) => {
   writeFileSync(join(out, 'nexo-x.manifesto.csv.sha256'), `${createHash('sha256').update('manifesto' in extra ? extra.manifesto : manifest).digest('hex')}  nexo-x.manifesto.csv\n`)
   writeFileSync(join(out, 'nexo-x.dump'), content)
   writeFileSync(join(out, 'nexo-x.dump.sha256'), `${createHash('sha256').update('dump').digest('hex')}  nexo-x.dump\n`)
-  writeFileSync(join(out, 'nexo-x.relatorio.md'), `| Backup em | ${at} |\n| Integridade | conteúdo igual em 102 tabelas |\n`)
+  writeFileSync(join(out, 'nexo-x.relatorio.md'), `| Backup em | ${at} |\n| Integridade | conteúdo igual em 102 tabelas |\n${extra.aberto ? '' : '| Concluído em | agora |\n'}`)
 }
+test('backup cujo ensaio não terminou não serve para limpar', () => {
+  const result = run({ args: ['cleanup'], input: 'APAGAR 900\n', prepare: proved(0, 'dump', { aberto: true }), free: 1700 })
+  assert.match(result.text, /não terminou o ensaio/)
+  assert.doesNotMatch(result.calls, /--execute/)
+})
+/** Um backup provado cujo ensaio parou, como a falha de 27/12 deixaria. */
+const stopped = ({ age = 60_000, content = 'dump', shift = 0, name = 'andamento', done = false } = {}) => (out) => {
+  mkdirSync(out)
+  const iso = (time) => new Date(time).toISOString().replace(/\.\d+Z/, 'Z')
+  const at = Date.now() - age, base = join(out, `nexo-${iso(at).replace(/[-:]/g, '')}`)
+  const hash = createHash('sha256').update('dump').digest('hex')
+  writeFileSync(`${base}.dump`, content); writeFileSync(`${base}.dump.sha256`, `${hash}  x.dump\n`); writeFileSync(`${base}.origem.txt`, 'Tabela|1|1\n')
+  writeFileSync(`${base}.${name}.md`, `| Verificação | Resultado |\n|---|---|\n| Backup em | ${iso(at + shift)} |\n| SHA-256 | \`${hash}\` |\n| Integridade | conteúdo igual em 1 tabelas |\n${done ? '| Concluído em | agora |\n' : ''}`)
+}
+test('resume continua do backup guardado sem se conectar à produção, e uma nova falha não o apaga', () => {
+  for (const options of [{}, { name: 'relatorio', shift: 1000 }]) {
+    const result = run({ args: ['resume'], prepare: stopped(options) })
+    assert.match(result.text, /Retomado em/)
+    assert.doesNotMatch(result.calls, /^(railway|ssh) /m)
+    assert.doesNotMatch(result.calls, /pg_dump/)
+    // O Docker de mentira não restaura nada: a comparação falha, e a cópia continua lá.
+    assert.notEqual(result.status, 0)
+    assert.ok(readdirSync(result.out).some((file) => file.endsWith('.dump')))
+    assert.ok(!readdirSync(result.out).some((file) => file.endsWith('.relatorio.md')))
+  }
+})
+test('resume recusa backup vencido, alterado, com horário trocado, já concluído ou ausente, sem apagar nada', () => {
+  for (const [options, reason] of [
+    [{ age: 86_460_000 }, /mais de 24 horas/], [{ content: 'outro' }, /arquivo do backup mudou/], [{ shift: 3_600_000 }, /horário do backup não confere/],
+    [{ name: 'relatorio', done: true }, /já terminou o ensaio/],
+  ]) {
+    const result = run({ args: ['resume'], prepare: stopped(options) })
+    assert.notEqual(result.status, 0)
+    assert.match(result.text, reason)
+    assert.doesNotMatch(result.calls, /docker run/)
+    assert.ok(readdirSync(result.out).some((file) => file.endsWith('.dump')))
+  }
+  assert.match(run({ args: ['resume'] }).text, /não há backup guardado/)
+})
 test('report só lê', () => {
   const result = run({ args: ['report'], free: 1700 })
   assert.equal(result.status, 0, result.text)
