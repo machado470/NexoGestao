@@ -145,7 +145,7 @@ test('restore mostra o que falta, desconta o espaço reaproveitável e só grava
   assert.doesNotMatch(wrong.calls, /confirm=/)
   const right = run({ ...options, input: 'DEVOLVER 600\n' })
   assert.match(right.calls, /confirm=railway .*max_growth=1200/)
-  assert.match(run({ ...options, free: 1100, input: 'DEVOLVER 600\n' }).text, /são necessários 1200 MB/)
+  assert.match(run({ ...options, free: 799, input: 'DEVOLVER 600\n' }).text, /são necessários 800 MB/)
 })
 test('restore recusa identificador inválido e argumento a mais', () => {
   assert.match(run({ args: ['restore', "x' or 1=1"], prepare: proved() }).text, /identificador de empresa inválido/)

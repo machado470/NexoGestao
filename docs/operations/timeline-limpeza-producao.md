@@ -1,102 +1,221 @@
-# Limpeza emergencial da Timeline em produção (TL-00)
+# Limpeza emergencial da Timeline em produção
 
-Situação em 27/12/2026, 15:23 UTC. **Nada foi apagado em produção.** A limpeza e a recuperação do espaço são duas operações, com duas autorizações separadas.
+Atualizado em 27/12/2026. **Nada foi apagado em produção.** Limpeza, recuperação do espaço e volta são três operações, cada uma com autorização própria.
 
-## O que foi medido (somente leitura)
+> **Não usar o `report` antigo**, da `main`. Ele ordena a tabela inteira em disco. No ensaio, com a ocupação de produção, encheu o volume e falhou. Em produção, na madrugada de 27/12, o volume chegou a 4.856 de 5.004 MB, no horário de uma medição.
 
-| Item | Valor |
+## O que foi medido em produção (somente leitura, 27/12, 17:10 UTC)
+
+| Item | Valor (MB de 1.000.000 de bytes) |
 |---|---|
-| Volume do PostgreSQL | 5.000 MB; 3.089 MB em uso, estável depois da publicação |
-| Banco | 2.793 MB |
-| `TimelineEvent` | 2.774 MB (99,3%): 1.507 MB de dados e 1.267 MB em nove índices |
-| Linhas | cerca de 1.445.857 (estimativa do PostgreSQL) |
-| Crescimento | Antes, cerca de 0,6 MB a cada 10 minutos; depois da publicação, praticamente zero |
-| API, Web, PostgreSQL, Redis | No ar, sem erro relevante nos registros |
+| Volume | 5.004 MB; 3.239 em uso; **1.765 livres** |
+| Banco | 2.793 MB; `TimelineEvent` com 1.507 de dados e 1.267 em nove índices |
+| Linhas | cerca de 1.445.862 (estimativa do PostgreSQL) |
+| Crescimento | praticamente zero depois da publicação |
 
-**A quantidade exata de linhas elegíveis ainda não foi medida.** Ela só sai do comando `report`, que roda no computador do proprietário.
+A quantidade exata de linhas elegíveis ainda não foi medida. Ela sai do passo 3, no computador do proprietário.
 
 ## O que a limpeza apaga
 
-Só bloqueios repetidos do executor com o motivo `feature_not_in_plan` e mais de 2 horas. De cada grupo igual (empresa, ação, item, motivo e modo), o **primeiro de cada hora fica**. Falhas, limitações, execuções feitas e qualquer evento de outra área não entram.
+Só bloqueios repetidos do executor, com motivo `feature_not_in_plan`, mais de 2 horas antes do backup e sem vínculo com pessoa, O.S., agendamento ou cobrança. De cada grupo igual (empresa, cliente, ação, item, motivo e modo), o **primeiro de cada hora fica**. Execuções feitas, falhas, limitações, pagamentos e eventos de outras áreas não entram. Nenhuma outra tabela é tocada.
 
-## Proteções
+O critério está em um só arquivo, `scripts/db/timeline-cleanup-criterio.sql`, lido por todas as etapas.
 
-- Exige backup provado há menos de 24 horas, com o SHA-256 conferido.
-- Exige o corte e o total exatos do relatório, sem margem. Uma linha a mais ou a menos recusa antes de apagar; durante a execução, para antes de passar do autorizado. Se parar no meio, é preciso novo relatório e nova autorização.
-- Recusa banco errado, segunda limpeza simultânea e executor antigo ainda gravando.
-- Apaga em lotes, com pausa; pode ser interrompida e retomada.
-- Se o computador perder a conexão, o banco para em segundos.
-- Compara o conteúdo do que deve ficar antes e depois, coluna por coluna, e não só a quantidade.
+## Como a quantidade é garantida
+
+1. O backup é restaurado sem rede e comparado com a origem.
+2. Dessa cópia sai o **manifesto**: por hora e empresa, quantas linhas saem, quantas ficam e o hash do conteúdo de cada conjunto. Ele não tem nomes nem conteúdo.
+3. A limpeza compara a produção com o manifesto antes de começar. Uma hora diferente recusa tudo.
+4. Cada hora é uma transação. O que foi apagado precisa ter a quantidade e o hash do manifesto; senão, aquela hora é desfeita e a limpeza para.
+5. No fim, tudo é conferido de novo, incluindo o conteúdo das linhas protegidas.
+
+Consequência: **só sai linha que está, idêntica, no backup provado.** Se parar no meio, basta repetir o comando; as horas já limpas são reconhecidas e puladas.
+
+## Quando ela recusa ou para
+
+| Situação | O que acontece |
+|---|---|
+| Backup sem prova, com mais de 24 h, ou arquivo/manifesto alterado | Não começa |
+| Total digitado diferente do manifesto, ou corte mais novo que o backup | Não começa |
+| Coluna nova, gatilho, tabela dependente ou índice inválido na Timeline | Não começa |
+| Executor antigo ainda gravando, ou outra limpeza em andamento | Não começa |
+| Menos de 1.200 MB livres (limpeza) ou 500 MB (recuperação), medidos no Railway | Não começa |
+| Disco cresce mais de 700 MB, ou 30 minutos | Para entre lotes; retomável |
+| Conexão perdida ou janela fechada | O banco para sozinho; retomável |
+
+Os arquivos temporários ficam limitados a 128 MB por sessão, se o usuário do banco tiver permissão para isso.
 
 ## Ensaio
 
-Banco descartável, PostgreSQL 18, 1.445.635 linhas sintéticas (2.145 MB):
+Banco descartável, PostgreSQL 18, 1.450.900 linhas sintéticas, 137 migrações do commit publicado (`c721fe00`), em um disco ext4 de 5.004 MB que parte com os 3.239 MB medidos em produção. O pico é do disco inteiro: dados, índices, temporários e log de transações.
 
-| Etapa | Resultado |
-|---|---|
-| Relatório | 13 s |
-| Limpeza | 1.437.855 linhas em cerca de 100 s; WAL até 304 MB |
-| Recuperação | cerca de 1 s com a tabela travada; o banco foi de 2.145 MB para 27 MB |
-| Comparação | 7.780 linhas mantidas idênticas por identificador e conteúdo; outras 110 tabelas iguais |
-| Falhas provocadas | Banco errado, total divergente, concorrência, conexão perdida e linha protegida alterada: todas barradas ou detectadas |
+| Etapa | Tempo | Pico do disco | Crescimento |
+|---|---|---|---|
+| **Relatório antigo** | falhou | **4.821 MB, disco cheio** | 1.582 MB |
+| Relatório novo, por empresa, categoria e mês | 28 s | 3.329 MB | 90 MB |
+| Backup, restauração isolada e prova | 110 s | 3.239 MB | 0 |
+| Limpeza de 1.445.164 linhas, em três execuções | 103 s | 3.743 MB | cerca de 420 MB somados |
+| Limpeza automática do PostgreSQL, em seguida | 1 a 2 min | 3.810 MB | 67 a 268 MB |
+| Recuperação física | 1,3 a 1,6 s, com a Timeline travada | 3.997 MB | 8 MB; o disco cai para 0,8 a 1,0 GB |
+| Volta de todas as linhas **antes** da recuperação física | 145 s | 3.991 MB | 181 MB |
+| Volta de uma empresa (481.722 linhas), depois da recuperação | 95 s | 1.970 MB | 959 MB |
+| Volta das demais, retomada depois de derrubada (886.236 linhas) | 129 s | 3.352 MB | 831 MB |
 
-O ensaio não usou dados reais nem o disco do Railway. Em produção o tempo pode ser maior.
+O banco vai de 2,8 GB para 25 MB. O disco não cai tanto de imediato porque o log de transações encolhe aos poucos.
 
-## Espaço esperado
+**Provocado de propósito, sem perda nem divergência:**
 
-- A **limpeza sozinha não devolve espaço ao disco**. Só a recuperação devolve.
-- Estimativa depois das duas: cerca de 2,7 GB devolvidos, com o volume entre 0,3 e 0,4 GB. Confirmar com o `report`.
+- limpeza parcial até um terço, derrubada à força no meio e retomada: 1.445.164 autorizadas, 1.445.164 apagadas;
+- total errado, manifesto adulterado, corte mais novo que o backup, linha alterada e gatilho na tabela: recusados sem apagar nada;
+- volta de uma empresa só, volta derrubada no meio e retomada;
+- 501 eventos criados depois do backup, intactos; cliente removido depois do backup, que não reaparece.
 
-## Procedimento
+A quantidade foi igual no relatório, na soma por empresa, no manifesto e em uma contagem independente. As outras 110 tabelas ficaram iguais.
 
-Usar os scripts desta frente, que têm as proteções acima.
+Repetir (Linux, como root, cerca de 20 minutos e 25 GB livres):
 
-1. Conferir ferramentas e conexão:
+```bash
+sudo env ROWS=1450000 VOLUME_BYTES=5003804672 START_BYTES=3238936576 SCHEMA_REF=c721fe00 WAIT_AUTOVACUUM=1 bash scripts/db/rehearse-timeline-cleanup.sh
+```
 
-   ```bash
-   bash scripts/db/production-db.sh check
-   ```
+Uma versão com 300 mil linhas roda no CI a cada mudança em `scripts/db`.
 
-2. Fazer um backup **novo**. O último, de 27/12 14:18 UTC, é anterior à publicação e às 9 migrações:
+## Procedimento no Windows (WSL)
 
-   ```bash
-   bash scripts/db/production-db.sh backup
-   ```
+Rodar tudo no terminal do Ubuntu (WSL), com o Docker Desktop aberto e a integração com o WSL ligada. O disco do Windows precisa estar com BitLocker, com 10 GB livres. Um comando por vez.
 
-3. Ver o total exato, sem mudar nada:
+**1. Preparar**
 
-   ```bash
-   bash scripts/db/production-db.sh report
-   ```
+No PowerShell, para abrir o Ubuntu:
 
-4. **Autorização 1.** Limpar:
+```powershell
+wsl
+```
 
-   ```bash
-   bash scripts/db/production-db.sh cleanup
-   ```
+Se ainda não tiver o repositório:
 
-5. Conferir Atividade, um cliente, uma O.S. e o Financeiro.
+```bash
+git clone https://github.com/machado470/NexoGestao.git ~/NexoGestao
+```
 
-6. **Autorização 2**, em horário de pouco uso. Devolver o espaço:
+Entrar e usar os scripts desta PR, não os da `main` antiga:
 
-   ```bash
-   bash scripts/db/production-db.sh reclaim
-   ```
+```bash
+cd ~/NexoGestao && git fetch origin claude/great-bardeen-meari6 && git switch --detach FETCH_HEAD
+```
+
+```bash
+railway login
+```
+
+Só na primeira vez, criar e registrar a chave:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/railway_nexo_producao -C nexo-producao-backup
+```
+
+```bash
+railway ssh keys add --key ~/.ssh/railway_nexo_producao.pub --name nexo-producao-backup
+```
+
+Conferir ferramentas e conexão. Não copia nada:
+
+```bash
+bash scripts/db/production-db.sh check
+```
+
+**2. Backup e restauração isolada**
+
+Lê a produção; restaura em um banco sem rede; compara tabela por tabela; e, na cópia, ensaia migrações, limpeza, recuperação e volta:
+
+```bash
+bash scripts/db/production-db.sh backup
+```
+
+Conferir as linhas `Integridade`, `Linhas no manifesto` e `Volta das linhas na cópia`. Não enviar o arquivo `.dump`: ele tem os dados reais.
+
+**3. Contagem exata, por empresa, categoria e mês**
+
+Somente leitura. Precisa terminar em `CONFERE`:
+
+```bash
+bash scripts/db/production-db.sh report
+```
+
+**4. Autorização 1: limpar**
+
+Pede para digitar `APAGAR` e o total exato. Se parar, repetir o mesmo comando:
+
+```bash
+bash scripts/db/production-db.sh cleanup
+```
+
+**5. Validar**
+
+Precisa mostrar `restantes=0 divergentes=0`:
+
+```bash
+bash scripts/db/production-db.sh verify
+```
+
+Abrir Atividade, um cliente, uma O.S. e o Financeiro.
+
+**6. Autorização 2: recuperação física**
+
+Em horário de pouco uso. A Timeline fica travada enquanto é reescrita. Se não conseguir a trava em 5 segundos, desiste sem efeito:
+
+```bash
+bash scripts/db/production-db.sh reclaim
+```
+
+**7. Só se for preciso voltar (autorização 3)**
+
+Todas as empresas:
+
+```bash
+bash scripts/db/production-db.sh restore
+```
+
+Uma empresa, com o identificador que aparece no relatório:
+
+```bash
+bash scripts/db/production-db.sh restore IDENTIFICADOR_DA_EMPRESA
+```
+
+**8. Descartar as cópias, em até 7 dias**
+
+Depois disto, as linhas apagadas não voltam mais:
+
+```bash
+bash scripts/db/production-db.sh discard
+```
+
+## Como funciona a volta
+
+- Usa o backup da própria limpeza, aberto em um banco sem rede e conferido contra o manifesto.
+- **Só insere o que falta.** Não atualiza nem apaga: o que nasceu depois do backup não é tocado.
+- Linha com o mesmo identificador não duplica. Se existir com outro conteúdo, a volta para.
+- Com uma empresa informada, qualquer linha de outra empresa interrompe o lote.
+- Cliente removido depois do backup não reaparece: a linha volta sem o vínculo. Empresa removida é pulada e contada.
+- Uma hora por transação; interrompida, basta repetir.
+- Precisa de cerca de 2,1 kB por linha, menos o espaço que a limpeza deixou dentro da tabela, mais 800 MB de folga. O script calcula e recusa se faltar. Logo depois da limpeza, esperar alguns minutos: o PostgreSQL precisa liberar esse espaço primeiro.
+- Se houve dois backups e duas limpezas, escolher qual com `NEXO_BACKUP=nexo-DATA` antes do comando. Os nomes estão em `~/nexo-backup/limpeza-usou.txt`.
 
 ## Critérios
 
 | | GO | NO-GO |
 |---|---|---|
-| Backup | Novo, restaurado e comparado, há menos de 24 h | Anterior à publicação, vencido ou sem prova |
-| Relatório | Total perto de 1,4 milhão | Muito diferente, ou protegidos entre os elegíveis |
-| Volume livre | 1.400 MB para limpar; 500 MB para recuperar | Menos que isso |
+| Backup | Do mesmo dia, restaurado, comparado e com a volta ensaiada | Vencido ou sem prova |
+| Contagem | `CONFERE`, perto de 1,4 milhão | Diferença, ou total muito distante |
+| Volume livre | 1.200 MB para limpar; 500 MB para recuperar | Menos que isso |
 | Executor | Poucos bloqueios por hora | Ainda perto de 30 por minuto |
 | Saúde | API e Web sem erro | Incidente ou publicação em andamento |
-| Recuperação | Limpeza concluída, zero restante, telas conferidas | Qualquer divergência |
+| Recuperação | `restantes=0 divergentes=0` e telas conferidas | Qualquer divergência |
 
-## Riscos
+## Riscos que ficam
 
-- **Trava na recuperação:** quem abrir ou gravar algo com Timeline espera até o fim. No ensaio foi 1 s.
-- **Volta:** depois da limpeza, as linhas só voltam pelo backup.
-- **Sem cópia contínua:** o banco não arquiva WAL. O ponto de recuperação é o último backup.
-- **Cópia fora do Railway:** o arquivo cifrado no Drive não foi aberto nesta auditoria; o SHA-256 e a restauração se comprovam no computador do proprietário.
+- **Dados sintéticos:** o ensaio não usou dados reais nem o disco do Railway. O passo 2 repete tudo na cópia real; em produção os tempos podem ser maiores.
+- **Conexão com a produção:** o túnel SSH e a leitura do volume pela CLI só se confirmam no computador do proprietário. Sem a leitura, o script pergunta o valor do painel.
+- **Sem cópia contínua:** o banco não arquiva WAL. O que for gravado depois do backup só existe em produção.
+- **Unificar clientes durante a limpeza** muda o conteúdo das linhas e faz a conferência parar. Evitar nesse intervalo.
+- **Depois de descartar o backup, não há volta.**

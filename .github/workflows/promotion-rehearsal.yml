@@ -41,6 +41,9 @@ jobs:
       - name: Rehearse Timeline cleanup and selective restore on disposable PostgreSQL 18
         env:
           REPORT: ${{ runner.temp }}/timeline.md
+          # Com poucas linhas, um plano de consulta ruim cabe na memória e passa despercebido.
+          ROWS: '300000'
+          KILL_PAUSE: '100'
           REHEARSE_ON_COPY: '1'
           RESTORE_BEFORE_RECLAIM: '1'
         run: |

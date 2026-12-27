@@ -163,11 +163,11 @@ if [ "$action" != backup ]; then
     back | tee "$log"
     missing="$(sed -n 's/.*FALTAM=\([0-9]*\).*/\1/p' "$log")"
     [[ "$missing" =~ ^[1-9][0-9]*$ ]] || die 'não falta nenhuma linha deste backup'
-    # Cada linha volta a ocupar cerca de 2 kB com os nove índices; 1.200 MB são log de transações e folga.
+    # Cada linha volta a ocupar cerca de 2 kB com os nove índices; 800 MB são log de transações e folga.
     reusable="$(sed -n 's/.*dentro da tabela: \([0-9]*\) MB.*/\1/p' "$log")"
     [ -n "$reusable" ] || { reusable=0; echo 'O PostgreSQL ainda não liberou o espaço da limpeza; em alguns minutos a volta exige menos disco.'; }
     needed=$((missing * 21 / 10000 - reusable)); ((needed > 0)) || needed=0
-    need_free $((needed + 1200))
+    need_free $((needed + 800))
     echo "Vai devolver $missing linhas à PRODUÇÃO, do backup de $taken_at. Nada que existe hoje é alterado."
     ask "Digite DEVOLVER $missing para continuar:" "DEVOLVER $missing"
     back --execute --expected "$missing" --confirm-database "$database" --max-growth-mb $((10#$free - 500)) --authorized-by "$(whoami)" 2>&1 | tee -a "$log" ;;

@@ -3304,7 +3304,7 @@ Fase de desenvolvimento encerrada com a aprovação do proprietário (23/12, 15:
 
 ## 17. Timeline, retenção por empresa e recuperação seletiva (27/12/2026)
 
-**Status: ferramentas implementadas e desligadas (§17.6 e §17.7); prazos, piloto e operação pendentes de aprovação.** Frente posterior à publicação e estabilização da F2, à limpeza seletiva autorizada e à validação dos backups. Não altera a candidata `c721fe00`, não autoriza deploy, exclusão de registros, nova infraestrutura paga ou alteração de contratos/planos. Complementa `PROPOSTA_RETENCAO_DADOS.md` e o relatório somente leitura do §16.35; os prazos abaixo são uma hipótese comercial a validar, não uma política em vigor.
+**Status: ferramentas implementadas e desligadas (§17.6 a §17.8); prazos, piloto e operação pendentes de aprovação.** Frente posterior à publicação e estabilização da F2, à limpeza seletiva autorizada e à validação dos backups. Não altera a candidata `c721fe00`, não autoriza deploy, exclusão de registros, nova infraestrutura paga ou alteração de contratos/planos. Complementa `PROPOSTA_RETENCAO_DADOS.md` e o relatório somente leitura do §16.35; os prazos abaixo são uma hipótese comercial a validar, não uma política em vigor.
 
 ### 17.1. Diagnóstico e objetivo
 
@@ -3390,3 +3390,15 @@ A missão que abriu esta entrega numerou os lotes de outra forma. A correspondê
 - **Decisão técnica:** o histórico só é descartado a partir do arquivo, comparando linha a linha. Evento alterado depois de arquivado fica no banco.
 - **Achado:** idempotência de dinheiro e de mensagens, chaves de relatórios financeiros e entregas de webhook ainda repetíveis não podem vencer por idade. O relatório as contava como elegíveis e foi corrigido.
 - **Pendente:** quantidade exata elegível em produção; prazos e janelas aprovados; aplicação das janelas por plano na consulta; anonimização de clientes, mensagens e auditoria; agregação de métricas; quotas; local definitivo dos arquivos e guarda da chave; piloto com uma empresa.
+
+### 17.8. Registro de execução: preparo da limpeza emergencial (27/12/2026; mesma PR)
+
+Etapa operacional autorizada pelo proprietário, só com banco descartável. **Nada foi apagado, publicado ou configurado em produção ou homologação.** Procedimento e números: `docs/operations/timeline-limpeza-producao.md`.
+
+- **Achado:** o relatório anterior ordenava a tabela em disco. No ensaio, com a ocupação de produção, encheu o volume e falhou. O volume real chegou a 4.856 de 5.004 MB na madrugada de 27/12. O script antigo não deve mais ser usado.
+- **Relatório:** por empresa, categoria e mês, hora a hora, quase sem arquivo temporário.
+- **Limpeza:** o backup provado gera um manifesto com quantidade e hash por hora e empresa. Só sai linha idêntica à do backup, no total exato autorizado. Interrompida, retoma com o mesmo comando.
+- **Volta:** `production-db.sh restore`, de todas ou de uma empresa. Só insere o que falta; não altera nem duplica o que existe.
+- **Travas:** esquema esperado, espaço livre lido no Railway, crescimento máximo do disco, backup do mesmo dia e conferência antes da recuperação física.
+- **CI:** um ensaio com 300 mil linhas (parcial, derrubada, retomada, recuperação física e volta) roda a cada mudança em `scripts/db`.
+- **Pendente:** backup novo e contagem exata, no computador do proprietário. Depois, três autorizações separadas: limpeza, recuperação física e, se for preciso, volta.

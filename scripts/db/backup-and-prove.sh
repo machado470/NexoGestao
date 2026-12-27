@@ -121,14 +121,14 @@ if $rehearse; then
     before="$(timeline_print)"
     t=$(ms)
     cleanup_sh --execute --older-than-hours 2 --manifest /manifesto.csv --confirm-database prova --expected "$expected" --cutoff "$cutoff" \
-      --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+      --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { grep -E "ERROR|RECUSADO|PAROU|FALHOU|INTERROMPIDA" "$base.limpeza.txt" | tail -5 >&2; exit 1; }
     row 'Limpeza na cópia' "$expected linhas em $(( $(ms)-t )) ms"
-    cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+    cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { grep -E "ERROR|RECUSADO|PAROU|FALHOU|INTERROMPIDA" "$base.limpeza.txt" | tail -5 >&2; exit 1; }
     row 'Banco depois da limpeza' "$(size)"
     t=$(ms)
     TARGET_DATABASE_URL="$proof_url" TARGET_NETWORK="container:$proof" POSTGRES_IMAGE="$image" bash "$here/db/timeline-restore.sh" --execute \
       --dump "$base.dump" --sha256 "$hash" --manifest "$base.manifesto.csv" --expected "$expected" --confirm-database prova \
-      --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+      --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { grep -E "ERROR|RECUSADO|PAROU|FALHOU|INTERROMPIDA" "$base.limpeza.txt" | tail -5 >&2; exit 1; }
     [ "$before" = "$(timeline_print)" ] || { echo 'A volta NÃO devolveu a Timeline igual' >&2; exit 1; }
     row 'Volta das linhas na cópia' "$expected linhas em $(( $(ms)-t )) ms; Timeline igual à de antes da limpeza"
   fi

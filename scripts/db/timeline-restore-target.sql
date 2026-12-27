@@ -1,6 +1,11 @@
 -- Prepara a sessão do destino. Só INSERE o que falta: nunca atualiza nem apaga, então o que nasceu depois do
 -- backup não é tocado. Tudo aqui é temporário, desta sessão.
 \ir timeline-cleanup-sessao.sql
+-- Cada linha é procurada pela chave. Sem isto, o plano escolhido com a tabela vazia montaria em memória a
+-- tabela inteira conforme ela volta a crescer, e o excesso iria para o disco do banco.
+SET enable_hashjoin = off;
+SET enable_mergejoin = off;
+SET enable_seqscan = off;
 SELECT set_config('cleanup.confirm', :'confirm', false), set_config('volta.org', :'org', false),
        set_config('volta.max_growth', :'max_growth', false) \g /dev/null
 \echo 'Autorização:' :who '| backup' :sha
