@@ -329,6 +329,13 @@ export class PeopleOperationalSummaryService {
 
     if (personIds.length === 0) return { dayReference, unassigned: await this.unassignedWork(orgId, now), people: [] };
 
+    // Os últimos de cada pessoa. Com um limite único para a equipe, quem trabalhava muito escondia a atividade dos outros.
+    const lastEventIds = (await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT e.id FROM unnest(${personIds}::text[]) AS p(id), LATERAL (
+        SELECT t."id" FROM "TimelineEvent" t WHERE t."personId" = p.id AND t."orgId" = ${orgId}
+        ORDER BY t."createdAt" DESC LIMIT ${PEOPLE_OPERATIONAL_SUMMARY_LIMITS.lastEvents}
+      ) e`).map((event) => event.id);
+
     const [
       serviceOrders,
       serviceOrdersInPeriod,
@@ -407,7 +414,7 @@ export class PeopleOperationalSummaryService {
           personIds.length * PEOPLE_OPERATIONAL_SUMMARY_LIMITS.nextAppointments,
       }),
       this.prisma.timelineEvent.findMany({
-        where: { orgId, personId: { in: personIds } },
+        where: { orgId, id: { in: lastEventIds } },
         select: {
           id: true,
           personId: true,
@@ -420,7 +427,6 @@ export class PeopleOperationalSummaryService {
           createdAt: true,
         },
         orderBy: { createdAt: "desc" },
-        take: personIds.length * PEOPLE_OPERATIONAL_SUMMARY_LIMITS.lastEvents,
       }),
       this.prisma.personAvailabilityException.findMany({
         where: { orgId, personId: { in: personIds }, endsAt: { gt: now } },

@@ -11,7 +11,7 @@ function buildPrisma(overrides: Record<string, unknown> = {}) {
     serviceOrder: { count: jest.fn() },
     whatsAppMessage: { count: jest.fn() },
     whatsAppConversation: { count: jest.fn() },
-    timelineEvent: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
+    timelineEvent: { count: jest.fn(), groupBy: jest.fn(), findFirst: jest.fn() },
     ...overrides,
   } as any
 }
@@ -88,7 +88,7 @@ describe('RiskService operational customer signals', () => {
     prisma = buildPrisma()
     prisma.customer.findFirst.mockResolvedValue({ id: 'c1', orgId: 'org-a' })
     prisma.charge.aggregate.mockResolvedValue({ _sum: { amountCents: 0 } })
-    prisma.timelineEvent.findMany.mockResolvedValue([])
+    prisma.timelineEvent.groupBy.mockResolvedValue([])
     prisma.timelineEvent.findFirst.mockResolvedValue(null)
     prisma.timelineEvent.count.mockResolvedValue(0)
     prisma.whatsAppMessage.count.mockResolvedValue(0)
@@ -137,10 +137,10 @@ describe('RiskService operational customer signals', () => {
 
   it('uses recurring APPOINTMENT_CANCELLED signal through normalized timeline events', async () => {
     prisma.appointment.count.mockImplementation(({ where }: any) => (where.status === 'CANCELED' ? 3 : 0))
-    prisma.timelineEvent.findMany.mockResolvedValue([
-      { action: 'APPOINTMENT_CANCELLED' },
-      { action: 'APPOINTMENT_CANCELED' },
-      { action: 'UNKNOWN_EVENT' },
+    prisma.timelineEvent.groupBy.mockResolvedValue([
+      { action: 'APPOINTMENT_CANCELLED', _count: { _all: 1 } },
+      { action: 'APPOINTMENT_CANCELED', _count: { _all: 1 } },
+      { action: 'UNKNOWN_EVENT', _count: { _all: 1 } },
     ])
 
     const result = await service.getCustomerOperationalRisk('org-a', 'c1')
@@ -176,7 +176,7 @@ describe('RiskService operational customer signals', () => {
   })
 
   it('accepts unknown timeline events without breaking calculation', async () => {
-    prisma.timelineEvent.findMany.mockResolvedValue([{ action: 'FUTURE_EVENT_CREATED' }])
+    prisma.timelineEvent.groupBy.mockResolvedValue([{ action: 'FUTURE_EVENT_CREATED', _count: { _all: 1 } }])
 
     await expect(service.getCustomerOperationalRisk('org-a', 'c1')).resolves.toEqual(
       expect.objectContaining({ score: 0, state: 'NORMAL' }),

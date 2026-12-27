@@ -9,7 +9,7 @@ function buildPrisma() {
     payment: { count: jest.fn() },
     serviceOrder: { count: jest.fn(), findFirst: jest.fn() },
     appointment: { count: jest.fn(), findFirst: jest.fn() },
-    timelineEvent: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
+    timelineEvent: { count: jest.fn(), groupBy: jest.fn(), findFirst: jest.fn() },
     whatsAppConversation: { count: jest.fn() },
   } as any
 }
@@ -38,7 +38,7 @@ describe('TemporalRiskService operational signals', () => {
     prisma.appointment.count.mockResolvedValue(0)
     prisma.appointment.findFirst.mockResolvedValue(null)
     prisma.timelineEvent.count.mockResolvedValue(0)
-    prisma.timelineEvent.findMany.mockResolvedValue([])
+    prisma.timelineEvent.groupBy.mockResolvedValue([])
     prisma.timelineEvent.findFirst.mockResolvedValue(null)
     prisma.whatsAppConversation.count.mockResolvedValue(0)
     service = new TemporalRiskService(prisma)
@@ -66,9 +66,9 @@ describe('TemporalRiskService operational signals', () => {
 
   it('accepts canonical MESSAGE_FAILED and legacy aliases from timeline events', async () => {
     prisma.timelineEvent.count.mockResolvedValue(2)
-    prisma.timelineEvent.findMany.mockResolvedValue([
-      { action: 'MESSAGE_FAILED' },
-      { action: 'WHATSAPP_MESSAGE_FAILED' },
+    prisma.timelineEvent.groupBy.mockResolvedValue([
+      { action: 'MESSAGE_FAILED', _count: { _all: 1 } },
+      { action: 'WHATSAPP_MESSAGE_FAILED', _count: { _all: 1 } },
     ])
 
     const result = await service.calculateDetailed('p1', 'org-a')
@@ -91,7 +91,7 @@ describe('TemporalRiskService operational signals', () => {
     expect(prisma.appointment.count).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ orgId: 'org-a' }) }),
     )
-    expect(prisma.timelineEvent.findMany).toHaveBeenCalledWith(
+    expect(prisma.timelineEvent.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ orgId: 'org-a', personId: 'p1' }) }),
     )
   })

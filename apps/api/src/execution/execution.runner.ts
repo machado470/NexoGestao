@@ -579,7 +579,12 @@ export class ExecutionRunner {
       }
     }
 
-    if (scopedOrgId === null) await this.diagnostics.pruneIdle()
+    if (scopedOrgId === null) {
+      // Manutenção: se falhar, o ciclo já feito continua valendo e a próxima tentativa vem depois.
+      await this.diagnostics.pruneIdle().catch((error: unknown) => this.logger.warn(
+        JSON.stringify(buildOperationalLogContext({ event: 'execution_diagnostic_prune_failed', correlationId, error })),
+      ))
+    }
 
     const cycleDelayMs = this.config.getCycleDelayMs()
     this.nextCycleAt = Date.now() + cycleDelayMs
@@ -715,7 +720,7 @@ export class ExecutionRunner {
         orgId,
         status: 'DONE',
         amountCents: { gt: 0 },
-        billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: {} },
+        billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: { orgId } },
       },
       select: {
         id: true,

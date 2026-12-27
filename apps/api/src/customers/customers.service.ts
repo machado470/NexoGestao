@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { csvRow } from '../common/csv'
+import { recentTimelineIds } from '../timeline/timeline-references'
 import { PrismaService } from '../prisma/prisma.service'
 import { TimelineService } from '../timeline/timeline.service'
 import { AuditService } from '../audit/audit.service'
@@ -283,18 +284,11 @@ export class CustomersService {
         orderBy: { createdAt: 'desc' },
         take: 50,
       }),
-      this.prisma.timelineEvent.findMany({
-        where: {
-          orgId,
-          OR: [
-            { customerId: id },
-            { metadata: { path: ['customerId'], equals: id } },
-            { metadata: { path: ['entityId'], equals: id } },
-          ],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-      }),
+      recentTimelineIds(this.prisma, { orgId, column: 'customerId', value: id, keys: ['customerId', 'entityId'], limit: 200 })
+        .then((ids) => this.prisma.timelineEvent.findMany({
+          where: { orgId, id: { in: ids } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        })),
       // §30 (R5/R2): what the customer paid, from the organization's financial authority, in its currency only.
       receiptsAuthority(this.prisma, orgId, { customerId: id }),
       // F2 · Lote 10: vendas do cliente no relacionamento; F2 · Lote 13: só quando pedidas (ver o controller).

@@ -14,7 +14,7 @@ function build(candidatesByOrg: Record<string, Array<{ orgId: string; actionId: 
   const commercial: any = {
     canUseFeatureBatch: jest.fn(async (ids: string[]) => new Map(ids.map((id) => [id, withoutRight.includes(id) ? { allowed: false, reasonCode: 'feature_not_in_plan' } : { allowed: true }]))),
   }
-  const runner = new ExecutionRunner(prisma, {} as any, config, {} as any, {} as any, {} as any, {} as any, commercial, { pruneIdle: jest.fn() } as any)
+  const runner = new ExecutionRunner(prisma, {} as any, config, {} as any, {} as any, {} as any, {} as any, commercial, { pruneIdle: jest.fn().mockResolvedValue(0) } as any)
   ;(runner as any).logger = { error: jest.fn(), warn: jest.fn(), log: jest.fn(), debug: jest.fn() }
   const load = jest.spyOn(runner as any, 'loadActionCandidates').mockImplementation(async (orgId: any) =>
     (candidatesByOrg[orgId] ?? []).map((c) => ({ ...c, priority: 'medium', entityId: `e-${c.actionId}`, decisionId: 'd', intent: 'i' })),

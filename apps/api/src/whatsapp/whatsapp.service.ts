@@ -12,6 +12,7 @@ import {
   WhatsAppMessageStatus,
   WhatsAppMessageType,
 } from '@prisma/client'
+import { timelineReferenceExists } from '../timeline/timeline-references'
 import { PrismaService } from '../prisma/prisma.service'
 import { QueueService } from '../queue/queue.service'
 import { WhatsAppObservabilityService } from '../common/metrics/whatsapp-observability.service'
@@ -1305,18 +1306,7 @@ export class WhatsAppService {
     context: OperationalContextSnapshot
     metadata: Record<string, unknown>
   }) {
-    const existing = await this.prisma.timelineEvent.findFirst({
-      where: {
-        orgId: input.orgId,
-        action: input.action,
-        metadata: {
-          path: ['dedupeKey'],
-          equals: input.dedupeKey,
-        },
-      },
-      select: { id: true },
-    })
-    if (existing?.id) return null
+    if (await timelineReferenceExists(this.prisma, { orgId: input.orgId, action: input.action, key: 'dedupeKey', value: input.dedupeKey })) return null
 
     return this.timeline.log({
       orgId: input.orgId,
@@ -1355,18 +1345,7 @@ export class WhatsAppService {
     })
     if (!message) return null
 
-    const existing = await this.prisma.timelineEvent.findFirst({
-      where: {
-        orgId: input.orgId,
-        action: input.action,
-        metadata: {
-          path: ['messageId'],
-          equals: input.messageId,
-        },
-      },
-      select: { id: true },
-    })
-    if (existing?.id) return null
+    if (await timelineReferenceExists(this.prisma, { orgId: input.orgId, action: input.action, key: 'messageId', value: input.messageId })) return null
 
     const communicationSignal = await buildCommunicationFailureSignal(this.prisma, {
       orgId: input.orgId,

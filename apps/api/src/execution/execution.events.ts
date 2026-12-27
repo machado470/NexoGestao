@@ -125,16 +125,13 @@ export class ExecutionEventsService {
   async getStateSummary(orgId: string, sinceMs = 1000 * 60 * 60 * 24): Promise<ExecutionStateSummary> {
     const since = new Date(Date.now() - sinceMs)
 
-    const rows = await this.prisma.timelineEvent.findMany({
-      where: {
-        orgId,
-        action: EXECUTION_EVENT_ACTION,
-        createdAt: { gte: since },
-      },
-      select: { metadata: true },
-      orderBy: { createdAt: 'desc' },
-      take: 2000,
-    })
+    // O banco conta: lendo as 2.000 linhas mais recentes, uma empresa movimentada via totais cortados.
+    const rows = await this.prisma.$queryRaw<Array<{ status: string; recent: boolean; count: number }>>`
+      SELECT COALESCE(btrim("metadata"->>'status'), '') AS status,
+        COALESCE("metadata"->>'reasonCode' = 'blocked_recent_execution', false) AS recent, count(*)::int AS count
+      FROM "TimelineEvent"
+      WHERE "orgId" = ${orgId} AND "action" = ${EXECUTION_EVENT_ACTION} AND "createdAt" >= ${since}
+      GROUP BY 1, 2`
 
     const summary: ExecutionStateSummary = {
       pending: 0,
@@ -146,19 +143,12 @@ export class ExecutionEventsService {
       throttled: 0,
     }
 
-    for (const row of rows) {
-      const metadata = (row.metadata ?? {}) as Record<string, unknown>
-      const status = String(metadata.status ?? '').trim()
-
-      if (status === 'executed') summary.executed += 1
-      else if (status === 'failed') summary.failed += 1
-      else if (status === 'blocked' || status === 'requires_confirmation') {
-        const reasonCode = String(metadata.reasonCode ?? '')
-        if (reasonCode === 'blocked_recent_execution') summary.blockedRecent += 1
-        else summary.blocked += 1
-      }
-      else if (status === 'throttled') summary.throttled += 1
-      else summary.pending += 1
+    for (const { status, recent, count } of rows) {
+      if (status === 'executed') summary.executed += count
+      else if (status === 'failed') summary.failed += count
+      else if (status === 'blocked' || status === 'requires_confirmation') summary[recent ? 'blockedRecent' : 'blocked'] += count
+      else if (status === 'throttled') summary.throttled += count
+      else summary.pending += count
     }
 
     return summary
@@ -180,6 +170,10 @@ export class ExecutionEventsService {
       where: {
         orgId,
         action: EXECUTION_EVENT_ACTION,
+        // O filtro vai para o banco: antes valia só para as últimas linhas lidas e escondia execuções mais antigas.
+        AND: Object.entries({ status: normalizedStatus, actionId: normalizedActionId, entityType: normalizedEntityType })
+          .filter(([, value]) => value !== null)
+          .map(([key, value]) => ({ metadata: { path: [key], equals: value as string } })),
       },
       select: {
         id: true,
@@ -187,7 +181,7 @@ export class ExecutionEventsService {
         metadata: true,
       },
       orderBy: { createdAt: 'desc' },
-      take: Math.max(normalizedLimit * 4, 100),
+      take: normalizedLimit,
     })
 
     return rows
@@ -225,13 +219,6 @@ export class ExecutionEventsService {
         },
       }
       })
-      .filter((event) => {
-        if (normalizedStatus && event.status !== normalizedStatus) return false
-        if (normalizedActionId && event.actionId !== normalizedActionId) return false
-        if (normalizedEntityType && event.entityType !== normalizedEntityType) return false
-        return true
-      })
-      .slice(0, normalizedLimit)
   }
 
   async listRecentExecutions(

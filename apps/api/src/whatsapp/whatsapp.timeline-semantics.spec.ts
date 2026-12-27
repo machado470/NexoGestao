@@ -1,5 +1,11 @@
 import { WhatsAppService } from './whatsapp.service'
 
+// A consulta real (SQL com índice) é provada em test/integration/timeline-references-postgres; aqui importa a decisão.
+jest.mock('../timeline/timeline-references', () => ({
+  timelineReferenceExists: async (prisma: any, { orgId, action, key, value }: any) =>
+    Boolean(await prisma.timelineEvent.findFirst({ where: { orgId, action, metadata: { path: [key], equals: value } } })),
+}))
+
 describe('WhatsApp timeline semantics', () => {
   it('não registra MESSAGE_SENT enquanto a mensagem está apenas QUEUED', async () => {
     const timeline = {

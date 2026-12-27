@@ -739,8 +739,7 @@ describe('FinanceService operational queue', () => {
   const buildQueueService = () => {
     const prisma = {
       charge: { findMany: jest.fn() },
-      timelineEvent: { findMany: jest.fn() },
-      whatsAppMessage: { findMany: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     } as any
     const timeline = { log: jest.fn().mockResolvedValue(undefined) } as any
     const service = new FinanceService(
@@ -772,10 +771,7 @@ describe('FinanceService operational queue', () => {
       { id: 'high', orgId: 'org-a', customerId: 'c-high', amountCents: 200000, status: 'OVERDUE', dueDate: new Date('2026-06-10T00:00:00Z'), payments: [], customer: { name: 'Alto' } },
       { id: 'future', orgId: 'org-a', customerId: 'c-future', amountCents: 300000, status: 'PENDING', dueDate: new Date('2026-07-10T00:00:00Z'), payments: [], customer: { name: 'Futuro' } },
     ])
-    prisma.timelineEvent.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ customerId: 'c-high', metadata: { nextState: 'RESTRICTED' } }])
-    prisma.whatsAppMessage.findMany.mockResolvedValue([])
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'c-high', lastEventAt: null, lastMessageAt: null, riskLevel: 'RESTRICTED' }])
 
     const result = await service.getOperationalQueue('org-a', { limit: 50 })
 
@@ -806,8 +802,6 @@ describe('FinanceService operational queue', () => {
       payments: [],
       customer: { name: `Cliente ${index}` },
     })))
-    prisma.timelineEvent.findMany.mockResolvedValue([])
-    prisma.whatsAppMessage.findMany.mockResolvedValue([])
 
     const result = await service.getOperationalQueue('org-safe', { limit: 999 })
 
