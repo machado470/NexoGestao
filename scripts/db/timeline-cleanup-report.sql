@@ -26,18 +26,23 @@ SELECT c."orgId" AS empresa, c.categoria, to_char(p.de, 'YYYY-MM') AS mes,
 FROM horas p CROSS JOIN LATERAL (:criterio) c GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
 
 \echo 'Resultado da limpeza'
+-- Primeiro uma linha por hora e empresa, depois o total. Contar valores distintos direto sobre as linhas
+-- ordenaria todas elas em disco: count(DISTINCT) ignora enable_sort.
 WITH horas AS (
   SELECT de, least(de + interval '1 hour', :'cutoff'::timestamp) AS ate, :'reason'::text AS motivo
   FROM generate_series((SELECT date_trunc('hour', min("createdAt")) FROM "TimelineEvent" WHERE action = 'EXECUTION_EVENT'),
                        :'cutoff'::timestamp - interval '1 hour', interval '1 hour') de
-), total AS (SELECT count(*) AS linhas FROM "TimelineEvent")
-SELECT max(linhas) AS linhas_hoje, count(*) FILTER (WHERE posicao > 1) AS a_apagar,
-       max(linhas) - count(*) FILTER (WHERE posicao > 1) AS ficam,
-       count(*) FILTER (WHERE posicao = 1) AS bloqueios_que_ficam_como_historico,
-       count(DISTINCT c."orgId") AS empresas,
-       pg_size_pretty(coalesce(sum(bytes) FILTER (WHERE posicao > 1), 0)) AS dados_repetidos,
-       count(DISTINCT p.de) AS lotes
-FROM total LEFT JOIN (horas p CROSS JOIN LATERAL (:criterio) c) ON true;
+), grupos AS MATERIALIZED (
+  SELECT p.de, c."orgId", count(*) FILTER (WHERE posicao > 1) AS apagar, count(*) FILTER (WHERE posicao = 1) AS ficam,
+         coalesce(sum(bytes) FILTER (WHERE posicao > 1), 0) AS bytes
+  FROM horas p CROSS JOIN LATERAL (:criterio) c GROUP BY 1, 2
+), total AS (SELECT count(*) AS linhas FROM "TimelineEvent"),
+soma AS (SELECT coalesce(sum(apagar), 0) AS apagar, coalesce(sum(ficam), 0) AS ficam, coalesce(sum(bytes), 0) AS bytes FROM grupos)
+SELECT linhas AS linhas_hoje, apagar AS a_apagar, linhas - apagar AS ficam, ficam AS bloqueios_que_ficam_como_historico,
+       (SELECT count(*) FROM (SELECT FROM grupos GROUP BY "orgId") e) AS empresas,
+       pg_size_pretty(bytes) AS dados_repetidos,
+       (SELECT count(*) FROM (SELECT FROM grupos GROUP BY de) h) AS lotes
+FROM total, soma;
 
 \echo 'Autorização: a limpeza só aceita este corte e este total, sem margem'
 SELECT 'corte=' || :'cutoff' AS autorizar;
