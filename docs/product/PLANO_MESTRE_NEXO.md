@@ -3300,3 +3300,63 @@ Fase de desenvolvimento encerrada com a aprovação do proprietário (23/12, 15:
 - As branches antigas de capturas não foram tocadas.
 
 **Pronta para autorização do merge.** Depois do merge, a publicação segue `docs/product/PUBLICACAO_F2.md` e o checklist do §16.36, e também depende de autorização.
+
+
+## 17. Timeline, retenção por empresa e recuperação seletiva (27/12/2026)
+
+**Status: incluído no roadmap por solicitação do proprietário. Implementação pendente.** Frente posterior à publicação e estabilização da F2, à limpeza seletiva autorizada e à validação dos backups. Não altera a candidata `c721fe00`, não autoriza deploy, exclusão de registros, nova infraestrutura paga ou alteração de contratos/planos. Complementa `PROPOSTA_RETENCAO_DADOS.md` e o relatório somente leitura do §16.35; os prazos abaixo são uma hipótese comercial a validar, não uma política em vigor.
+
+### 17.1. Diagnóstico e objetivo
+
+- Na medição de produção de 26/12 (27/12 00:08 UTC), o PostgreSQL ocupava 2.608 MB: 1.406 MB de dados da Timeline e 1.185 MB de índices. Juntos, aproximadamente 99% do tamanho medido do banco. Trata-se de espaço em disco, não de RAM.
+- Havia 1.418.698 registros em `TimelineEvent`, dos quais 1.418.626 eram bloqueios repetitivos `EXECUTION_BLOCKED / feature_not_in_plan`. O relatório somente leitura indicou 1.371.337 repetições antigas elegíveis pelo critério seletivo (24 h). Esses valores são históricos, não uma autorização nem uma contagem atual.
+- O executor antigo produz cerca de 43.200 eventos/dia; a candidata contém a correção da repetição. O detalhe de cliente também apresentou degradação em três das seis empresas; a limpeza ensaiada em clone isolado reduziu o banco de aproximadamente 2.208 MB para 24 MB. Não projetar essa redução como garantia para produção.
+- Objetivo: manter a Timeline útil para explicar quem fez o quê e quando, com consultas rápidas, isolamento entre empresas, custo previsível e recuperação de períodos específicos sem restaurar o banco inteiro. Corrigir a geração excessiva na origem é indispensável: expiração por idade sozinha não basta.
+
+### 17.2. Arquitetura proposta: separar finalidades e ciclos de vida
+
+| Camada | Conteúdo | Tratamento |
+|---|---|---|
+| Timeline operacional | Criação e alterações relevantes de clientes, O.S., agenda, estoque e demais ações de negócio | Histórico detalhado consultável por empresa, usuário, entidade e período, sujeito à janela comercial quando elegível |
+| Auditoria protegida | Autor, data, ação, entidade, mudança relevante, segurança, permissões, alterações críticas e trilha financeira | Registro íntegro e acesso autorizado, separado logicamente da política comercial; preservar evidências e vínculos necessários |
+| Diagnóstico técnico | Tentativas automáticas, bloqueios repetidos, falhas e contadores | Deduplicação/idempotência na origem; agregação por empresa, ação, motivo e janela (primeira/última ocorrência, total); retenção curta do detalhe elegível, proposta inicial de 7–30 dias |
+| Arquivo histórico | Eventos operacionais elegíveis fora da janela ativa | Avaliar exportação comprimida e cifrada por empresa/período, com manifesto, versão do formato, hash, contagem, política de expiração e possibilidade de consulta/restauração seletiva |
+
+Não duplicar dados indiscriminadamente entre camadas. Inventariar antes as escritas e leituras de `TimelineEvent`, `AuditEvent`, Atividade, detalhe de cliente, Luma, automações, notificações e integrações. Reutilizar as estruturas existentes quando comportarem os requisitos; separar tabelas apenas quando a medição e a semântica justificarem. Preservar identificadores de organização, autor e entidade sem expor segredos ou armazenar payloads desnecessários. A Timeline não substitui o registro de negócio, o razão financeiro ou o backup.
+
+### 17.3. Retenção por empresa e plano (proposta comercial)
+
+| Plano | Janela de histórico operacional detalhado na Timeline |
+|---|---:|
+| Free | 7 dias |
+| Starter | 30 dias |
+| Pro | 90 dias |
+| Business | 365 dias |
+| Personalizado | Conforme direitos contratados; avaliar extensão de histórico ou arquivo como adicional |
+
+- Resolver a janela na API a partir dos direitos da organização (Nexo Modular, §12); nunca confiar em um plano ou `orgId` informado pelo cliente. Isolamento obrigatório nas consultas, rotinas, arquivos, exportações e restaurações.
+- Essas janelas definem o acesso ao histórico operacional elegível, não o prazo de vida de todo o banco, nem limitam acesso aos registros próprios essenciais ou à auditoria exigida. Não expirar pagamentos, documentos, contratos, dados de negócio ativos ou evidências críticas pela assinatura. Revisar exigências de retenção, minimização, eliminação e privacidade com responsáveis jurídico/contábil antes de definir política definitiva.
+- Distinguir janela online, retenção do arquivo, exportação e descarte definitivo. Avaliar período de carência e aviso em caso de downgrade/cancelamento; upgrade só recupera períodos que ainda existirem. Não prometer recuperar dados expirados ou excluídos legitimamente. Preservar direitos contratados e fluxos de exportação/privacidade independentemente do adicional pago.
+- Medir por organização quantidade, bytes estimados, crescimento, custo, arquivo e previsão de saturação. Definir quotas/alertas graduais para diagnóstico e histórico elegível; nenhuma quota pode bloquear uma operação legítima ou suprimir auditoria obrigatória. Preços, prazos definitivos e carência dependem de aprovação.
+
+### 17.4. Recuperação e segurança
+
+- Separar recuperação de desastre (backup integral e RPO/RTO validados) de recuperação seletiva do histórico de uma única empresa.
+- Arquivar/devolver apenas o intervalo e a empresa autorizados: validar manifesto, hash, quantidade e formato; restaurar em área isolada/somente leitura ou reimportar de forma idempotente e controlada, sem sobrescrever dados atuais, ressuscitar dados eliminados por política válida ou afetar outra organização.
+- Arquivo cifrado com controle de acesso, chaves e ciclo de vida; não confundir o arquivo primário com uma segunda cópia de segurança. Testar leitura de arquivos e recuperação antes de qualquer expiração na base ativa. Escolher armazenamento e orçamento em etapa própria, reaproveitando infraestrutura existente quando viável; sem criar serviço Railway ou assumir despesa sem autorização.
+- Acesso por administrador autorizado da empresa conforme permissões, com registro de exportações/recuperações e autorização especial quando necessária. Testar tentativa de acessar arquivo de outra empresa, corrupção, indisponibilidade, repetição, interrupção e retomada.
+- Dados reais permanecem em ambiente autorizado, protegido e isolado; testes em CI usam dados sintéticos. Evitar arquivos ou informações pessoais em GitHub/logs.
+
+### 17.5. Lotes de execução e portões de aprovação
+
+| Lote | Entrega | Critério de saída |
+|---|---|---|
+| TL-01 | Auditoria somente leitura e baseline por empresa/categoria; mapear dependências e a proposta de retenção já existente | Relatório de volumes, custo, crescimento, índices, plano de consulta, endpoints e riscos |
+| TL-02 | Separação de eventos operacionais e técnicos; deduplicação e agregação; preservar auditoria crítica | Prova de que repetição não gera crescimento descontrolado, inclusive após reinício e concorrência; autoria e histórico úteis preservados |
+| TL-03 | Consulta eficiente com filtro por empresa/entidade/período, paginação por cursor, índices medidos; integrar direitos dos planos | Medição antes/depois, testes de isolamento e permissões, planos e downgrade/upgrade; nenhum acesso cruzado |
+| TL-04 | Arquivamento e recuperação seletiva em homologação/clone isolado | Arquivo verificado, recuperação fiel, idempotente, teste de falhas e sem impacto nas demais empresas |
+| TL-05 | Relatório de retenção evoluído, simulação por empresa, quotas/alertas e interface administrativa com histórico, arquivo e exportação | Diferenciar ativo/arquivado/expirado; contagens conferidas; planos e regras definitivos aprovados |
+| TL-06 | Rotina de retenção por categoria/empresa, desligada por padrão; piloto e operação | Backup/arquivo restaurável verificado, dry-run, autorização separada, lotes pequenos auditados, limites/pausa/retomada, monitoramento e rollback documentados |
+
+**Aceite transversal:** preservar 100% dos eventos críticos sujeitos à preservação, isolamento entre organizações, consistência dos registros de negócio, ausência de regressão no detalhe de cliente/Atividade/Luma e comprovação de recuperação seletiva. Medir p95 e crescimento por dia com cargas realistas antes de estabelecer metas numéricas definitivas; monitorar tamanho de tabela/índices, espaço livre, falhas e atraso de arquivamento. Nenhuma exclusão automática ampla antes da aprovação explícita, simulação e restauração comprovada. Planejar o trabalho em uma frente consolidada, com PR revisável, sem misturar com a publicação F2 em andamento.
+
