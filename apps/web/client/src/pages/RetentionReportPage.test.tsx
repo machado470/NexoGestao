@@ -20,7 +20,7 @@ vi.mock("@/lib/trpc", () => ({
       } }) },
       platformStorage: { useQuery: () => { state.platformQuery(); return { ...ready, data: {
         evaluatedAt: "2026-12-27T12:00:00.000Z", readOnly: true, databaseBytes: 734_003_200, volumeBytes: 1_048_576_000, alerts: [],
-        organizations: [{ orgId: "o1", name: "Oficina Um", rows: 10, bytes: 1024, timeline: 5 }], tables: [{ key: "TimelineEvent", bytes: 524_288_000 }], backups: [],
+        organizations: [{ id: "o1", name: "Oficina Um", rows: 10, bytes: 1024, timeline: 5 }], tables: [{ key: "TimelineEvent", bytes: 524_288_000 }], backups: [],
       } }; } },
       retentionReport: { useQuery: () => ({ ...ready, data: {
         evaluatedAt: "2026-12-27T12:00:00.000Z", readOnly: true, status: "PROPOSTA", notice: "Somente leitura.", totals: { records: 1520, eligible: 12 },

@@ -198,7 +198,7 @@ function Platform() {
       <Alerts items={data.alerts} />
       <Panel title="Consumo por empresa" note="Estimativa, da maior para a menor. Até 50 empresas.">
         {data.organizations.length
-          ? <Rows items={data.organizations.map(org => ({ key: org.orgId, label: org.name, detail: `${fmt(org.rows)} registros · ${fmt(org.timeline)} no histórico`, value: formatBytes(org.bytes), share: org.bytes / biggest }))} />
+          ? <Rows items={data.organizations.map(org => ({ key: org.id, label: org.name, detail: `${fmt(org.rows)} registros · ${fmt(org.timeline)} no histórico`, value: formatBytes(org.bytes), share: org.bytes / biggest }))} />
           : <StateBlock kind="empty" title="Ainda sem estimativa" description="O banco ainda não calculou o tamanho médio das linhas." />}
       </Panel>
       <Panel title="Cópias conferidas" note="Registradas pelo operador depois de restaurar e conferir.">

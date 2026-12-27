@@ -55,7 +55,7 @@ describeRealIntegration('Central de armazenamento (PostgreSQL)', () => {
     backupId = out[0].backup
     const view = await service.platform(now)
     expect(view.databaseBytes).toBeGreaterThan(0)
-    expect(view.organizations.find((o) => o.orgId === other)?.timeline ?? 30).toBe(30)
+    expect(view.organizations.find((o) => o.id === other)?.timeline ?? 30).toBe(30)
     expect(view.backups.map((b) => b.sha256)).toContain('a'.repeat(64))
     expect((await service.organization(orgId, now)).lastBackupAt).not.toBeNull()
     expect((await service.organization(randomUUID(), now)).totals.rows).toBe(0)

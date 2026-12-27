@@ -1,6 +1,6 @@
 # Proposta de retenção de dados por categoria (F2 · Lote 12)
 
-Status: **proposta para decisão**. Só o relatório somente leitura foi implementado. Nenhuma exclusão automática existe hoje e nenhuma foi criada neste lote.
+Status: **proposta para decisão**. O relatório é somente leitura. A rotina de descarte existe, nasce desligada e não tem agendamento.
 
 ## Reconciliação com o Plano Mestre §17 (27/12/2026)
 
@@ -23,7 +23,7 @@ Correções em relação ao texto original, já no relatório:
 - entregas de webhook pendentes, operações em andamento e o registro permanente da demonstração (`DEMO_BOOTSTRAP`) nunca são elegíveis;
 - sessões passaram a ser guardadas (`UserSession`), com proposta de 90 dias depois de encerradas.
 
-O item 1 de "Como implementar" (relatório somente leitura) está implementado. Os demais seguem pendentes.
+Os itens 1 (relatório) e 2 (rotina por categoria, desligada) de "Como implementar" estão implementados; ver `docs/operations/retencao-e-arquivo.md`. Continuam pendentes a aprovação dos prazos, a anonimização e a agregação.
 
 Os prazos legais citados são referências usuais e precisam ser confirmados com a assessoria jurídica e contábil antes de qualquer implementação.
 

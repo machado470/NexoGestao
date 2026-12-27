@@ -3304,7 +3304,7 @@ Fase de desenvolvimento encerrada com a aprovação do proprietário (23/12, 15:
 
 ## 17. Timeline, retenção por empresa e recuperação seletiva (27/12/2026)
 
-**Status: incluído no roadmap por solicitação do proprietário. Implementação pendente.** Frente posterior à publicação e estabilização da F2, à limpeza seletiva autorizada e à validação dos backups. Não altera a candidata `c721fe00`, não autoriza deploy, exclusão de registros, nova infraestrutura paga ou alteração de contratos/planos. Complementa `PROPOSTA_RETENCAO_DADOS.md` e o relatório somente leitura do §16.35; os prazos abaixo são uma hipótese comercial a validar, não uma política em vigor.
+**Status: ferramentas implementadas e desligadas (§17.6 e §17.7); prazos, piloto e operação pendentes de aprovação.** Frente posterior à publicação e estabilização da F2, à limpeza seletiva autorizada e à validação dos backups. Não altera a candidata `c721fe00`, não autoriza deploy, exclusão de registros, nova infraestrutura paga ou alteração de contratos/planos. Complementa `PROPOSTA_RETENCAO_DADOS.md` e o relatório somente leitura do §16.35; os prazos abaixo são uma hipótese comercial a validar, não uma política em vigor.
 
 ### 17.1. Diagnóstico e objetivo
 
@@ -3375,4 +3375,18 @@ A missão que abriu esta entrega numerou os lotes de outra forma. A correspondê
 - **Nada foi apagado em produção.** Limpeza e recuperação de espaço dependem de duas autorizações separadas.
 - **Decisão técnica:** o estado das repetições fica no PostgreSQL, na mesma transação do evento. Redis foi descartado porque uma queda dele voltaria a encher a Timeline.
 - **Achado:** a janela de 7 dias do Free não pode ser aplicada à tabela inteira. A franquia mensal, o estado das pessoas e a proteção contra repetição leem a Timeline. O relatório já separa esses eventos.
-- **Pendente:** quantidade exata de linhas elegíveis em produção, prazos e janelas aprovados, consulta por cursor com direitos do plano, arquivo e recuperação seletiva, rotina de retenção.
+
+### 17.7. Registro de execução: segunda entrega (27/12/2026; mesma PR)
+
+| Lote da missão | Entrega | Lote do §17.5 |
+|---|---|---|
+| TL-05 | Limpeza emergencial apaga a quantidade exata autorizada; `ExecutionDiagnostic` com crescimento limitado; validador do executor corrigido e no CI | Pré-requisito e TL-02 |
+| TL-06 | Consultas e índice medidos com 100, 1.000 e 10.000 empresas (`docs/operations/timeline-desempenho.md`) | TL-03, sem os direitos dos planos |
+| TL-07 | Descarte por empresa e categoria, desligado por padrão | TL-06, sem piloto |
+| TL-08 | Arquivo cifrado por empresa e mês, conferência e recuperação seletiva (`docs/operations/retencao-e-arquivo.md`) | TL-04, com dados sintéticos |
+| TL-09 | Central de Armazenamento, somente leitura | TL-05, sem quotas nem exportação |
+
+- **Nada foi apagado, arquivado ou ligado em produção.** O descarte exige variável, política da empresa e comando do operador; não há agendamento nem rota HTTP.
+- **Decisão técnica:** o histórico só é descartado a partir do arquivo, comparando linha a linha. Evento alterado depois de arquivado fica no banco.
+- **Achado:** idempotência de dinheiro e de mensagens, chaves de relatórios financeiros e entregas de webhook ainda repetíveis não podem vencer por idade. O relatório as contava como elegíveis e foi corrigido.
+- **Pendente:** quantidade exata elegível em produção; prazos e janelas aprovados; aplicação das janelas por plano na consulta; anonimização de clientes, mensagens e auditoria; agregação de métricas; quotas; local definitivo dos arquivos e guarda da chave; piloto com uma empresa.

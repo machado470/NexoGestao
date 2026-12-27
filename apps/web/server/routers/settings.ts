@@ -69,7 +69,7 @@ const platformStorageSchema = z
     databaseBytes: count,
     volumeBytes: count.nullable(),
     alerts: storageAlerts,
-    organizations: z.array(z.object({ orgId: z.string(), name: z.string(), rows: count, bytes: z.number().nonnegative(), timeline: count }).strict()),
+    organizations: z.array(z.object({ id: z.string(), name: z.string(), rows: count, bytes: z.number().nonnegative(), timeline: count }).strict()),
     tables: z.array(z.object({ key: z.string(), bytes: count }).strict()),
     backups: z.array(z.object({ finishedAt: when, sha256: z.string().nullable() }).strict()),
   })

@@ -119,8 +119,8 @@ export class StorageService {
       const sizes = await this.rowSizes(tx)
       const [{ bytes: databaseBytes }] = await tx.$queryRaw<Array<{ bytes: number }>>`SELECT pg_database_size(current_database())::float8 AS bytes`
       const usable = STORAGE_TABLES.filter(([table]) => (sizes.get(table)?.rows ?? 0) > 0)
-      const organizations = usable.length ? await tx.$queryRaw<Array<{ orgId: string; name: string; rows: number; bytes: number; timeline: number }>>(Prisma.sql`
-        SELECT u."orgId", o."name", SUM(u.rows)::float8 AS rows, SUM(u.rows * u.width)::float8 AS bytes, COALESCE(SUM(u.rows) FILTER (WHERE u.source = 'TimelineEvent'), 0)::float8 AS timeline
+      const organizations = usable.length ? await tx.$queryRaw<Array<{ id: string; name: string; rows: number; bytes: number; timeline: number }>>(Prisma.sql`
+        SELECT o.id, o."name", SUM(u.rows)::float8 AS rows, SUM(u.rows * u.width)::float8 AS bytes, COALESCE(SUM(u.rows) FILTER (WHERE u.source = 'TimelineEvent'), 0)::float8 AS timeline
         FROM (${Prisma.join(usable.map(([table]) => { const size = sizes.get(table)!; return Prisma.sql`SELECT "orgId", ${table} AS source, COUNT(*)::float8 AS rows, ${size.bytes / size.rows}::float8 AS width FROM ${Prisma.raw(`"${table}"`)} GROUP BY "orgId"` }), ' UNION ALL ')}) u
         JOIN "Organization" o ON o.id = u."orgId" GROUP BY 1, 2 ORDER BY bytes DESC, rows DESC LIMIT 50`) : []
       const backups = await tx.$queryRaw<Array<{ finishedAt: Date; sha256: string | null }>>`
