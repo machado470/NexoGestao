@@ -25,6 +25,9 @@ ok() { printf '  ok  %s\n' "$*"; }
 action="${1:-}"
 case "$action" in check|backup|report|cleanup|reclaim|discard) ;; *) die 'informe: check, backup, report, cleanup, reclaim ou discard' ;; esac
 [ $# -eq 1 ] || die 'informe só a operação'
+# O PostgreSQL não enxerga o tamanho do volume; quem opera lê no painel do Railway.
+need_free() { local free; read -r -p "Quantos MB livres o volume do PostgreSQL mostra no Railway agora? " free
+  [[ "$free" =~ ^[0-9]{1,7}$ ]] && ((10#$free >= $1)) || die "são necessários $1 MB livres no volume; nada foi feito."; }
 ask() { local answer; read -r -p "$1 " answer; [ "$answer" = "$2" ] || die 'não confirmado; nada foi feito.'; }
 
 if [ "$action" = discard ]; then
@@ -85,6 +88,7 @@ if [ "$action" != backup ]; then
   log="$out/operacao-$(date -u +%Y%m%dT%H%M%SZ)-$action.txt"
   if [ "$action" = reclaim ]; then
     echo 'Vai reescrever a tabela da Timeline e devolver o espaço ao disco. Ela fica travada por instantes.'
+    need_free 500
     ask 'Digite AUTORIZO RECUPERAR para continuar:' 'AUTORIZO RECUPERAR'
     clean --reclaim --confirm-database "$database" --authorized-by "$(whoami)" 2>&1 | tee "$log"
     exit 0
@@ -99,6 +103,7 @@ if [ "$action" != backup ]; then
   [ "$action" = cleanup ] || exit 0
   expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$log")"
   [[ "$expected" =~ ^[1-9][0-9]*$ ]] || die 'não há nada a apagar'
+  need_free 1400
   echo "Backup provado de $taken_at. A limpeza vai apagar $expected linhas repetidas da PRODUÇÃO."
   ask "Digite APAGAR $expected para continuar:" "APAGAR $expected"
   clean --execute --older-than-hours 2 --confirm-database "$database" --expected "$expected" \

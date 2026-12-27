@@ -41,3 +41,13 @@ test('a senha não fica na linha de comando do psql', () => {
   assert.match(script, /export PGPASSWORD/)
   assert.match(script, /-d "\$url"/)
 })
+test('a conferência compara conteúdo, não só quantidade, na limpeza e na recuperação', () => {
+  const execute = read('./timeline-cleanup-execute.sql')
+  assert.match(execute, /protected_hash_after <> protected_hash OR first_hash_after <> first_hash/)
+  const reclaim = read('./timeline-cleanup-reclaim.sql')
+  assert.match(reclaim, /:conteudo_antes = :conteudo_depois/)
+  assert.match(reclaim, /pg_try_advisory_lock\(hashtextextended\('nexo:timeline-cleanup', 0\)\)/)
+})
+test('perder a conexão interrompe a limpeza no servidor', () => {
+  assert.match(read('./timeline-cleanup-execute.sql'), /SET client_connection_check_interval = '2s';/)
+})

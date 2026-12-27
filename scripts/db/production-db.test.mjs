@@ -78,18 +78,27 @@ test('report só lê', () => {
 })
 test('cleanup recusa sem backup provado ou com o arquivo alterado', () => {
   for (const prepare of [undefined, proved(0, 'outro conteúdo')]) {
-    const result = run({ args: ['cleanup'], input: 'APAGAR 900\n', prepare })
+    const result = run({ args: ['cleanup'], input: '1900\nAPAGAR 900\n', prepare })
     assert.notEqual(result.status, 0)
     assert.doesNotMatch(result.calls, /--execute/)
   }
 })
 test('cleanup exige digitar a quantidade exata e então usa o hash do backup', () => {
-  const wrong = run({ args: ['cleanup'], input: 'APAGAR\n', prepare: proved() })
+  const wrong = run({ args: ['cleanup'], input: '1900\nAPAGAR\n', prepare: proved() })
   assert.notEqual(wrong.status, 0)
   assert.doesNotMatch(wrong.calls, /--execute/)
-  const right = run({ args: ['cleanup'], input: 'APAGAR 900\n', prepare: proved() })
+  const right = run({ args: ['cleanup'], input: '1900\nAPAGAR 900\n', prepare: proved() })
   assert.equal(right.status, 0, right.text)
   assert.match(right.calls, /--execute --older-than-hours 2 --confirm-database railway --expected 900 --backup-sha256 [0-9a-f]{64} --backup-at 20/)
+})
+test('sem espaço livre no volume, nem limpeza nem recuperação começam', () => {
+  for (const [action, free, phrase] of [['cleanup', '1399', 'APAGAR 900'], ['cleanup', '', 'APAGAR 900'], ['reclaim', '499', 'AUTORIZO RECUPERAR']]) {
+    const result = run({ args: [action], input: `${free}\n${phrase}\n`, prepare: proved() })
+    assert.notEqual(result.status, 0)
+    assert.match(result.text, /MB livres no volume/)
+    assert.doesNotMatch(result.calls, /--execute|--reclaim/)
+  }
+  assert.match(run({ args: ['reclaim'], input: '1900\nAUTORIZO RECUPERAR\n' }).calls, /--reclaim/)
 })
 test('reclaim e discard exigem confirmação', () => {
   assert.doesNotMatch(run({ args: ['reclaim'], input: 'sim\n' }).calls, /--reclaim/)
