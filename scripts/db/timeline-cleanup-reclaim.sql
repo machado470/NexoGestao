@@ -1,7 +1,9 @@
 -- Devolve o espaço ao disco. VACUUM FULL reescreve a tabela e trava leitura e gravação nela.
 -- Só é seguro DEPOIS da limpeza, quando sobra pouco para copiar; por isso o limite abaixo.
+\ir timeline-cleanup-sessao.sql
 SELECT set_config('cleanup.confirm', :'confirm', false) \g /dev/null
 \echo 'Autorização:' :who
+\ir timeline-cleanup-schema.sql
 DO $$
 DECLARE live bigint; needed bigint;
 BEGIN

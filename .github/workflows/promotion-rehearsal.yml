@@ -32,3 +32,17 @@ jobs:
         run: |
           bash scripts/rehearse-promotion.sh
           cat "$REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"
+  timeline-cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Dados sintéticos: limpeza parcial, derrubada, retomada, recuperação física e volta por empresa.
+      - name: Rehearse Timeline cleanup and selective restore on disposable PostgreSQL 18
+        env:
+          REPORT: ${{ runner.temp }}/timeline.md
+          REHEARSE_ON_COPY: '1'
+          RESTORE_BEFORE_RECLAIM: '1'
+        run: |
+          bash scripts/db/rehearse-timeline-cleanup.sh
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"

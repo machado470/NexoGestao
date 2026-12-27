@@ -169,9 +169,10 @@ pages > "$work/pages-base.json"
 seen="$(compare_pages "$work/pages-base.json" "$work/pages-base.json")"; row 'Consultas das páginas, Web e API de partida' "$seen"
 
 # A limpeza precisa se recusar enquanto o executor antigo grava.
-clean() { docker run --rm --network "$net" -v "$PWD/scripts/db:/db:ro" -e DATABASE_URL="$(url ensaio)" postgres:18 bash /db/timeline-cleanup.sh "$@"; }
+clean() { docker run --rm --network "$net" -v "$PWD/scripts/db:/db:ro" -v "$work:/ensaio:ro" -e DATABASE_URL="$(url ensaio)" postgres:18 bash /db/timeline-cleanup.sh "$@"; }
 fake_sha="$(printf '0%.0s' $(seq 64))"
-if clean --execute --confirm-database ensaio --expected 1 --cutoff 2020-01-01T00:00:00 --backup-sha256 "$fake_sha" --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/refused.log" 2>&1; then
+echo '#corte=2020-01-01T00:00:00 motivo=feature_not_in_plan' > "$work/manifesto-vazio.csv"
+if clean --execute --manifest /ensaio/manifesto-vazio.csv --confirm-database ensaio --expected 1 --cutoff 2020-01-01T00:00:00 --backup-sha256 "$fake_sha" --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/refused.log" 2>&1; then
   echo 'A limpeza rodou com o executor antigo no ar' >&2; exit 1
 fi
 grep -q 'ainda recebe bloqueios repetidos' "$work/refused.log"
@@ -185,7 +186,7 @@ probe conferir "$(cat "$work/state.json")" >/dev/null
 row 'Contenção: versão de partida com DISABLE_EXECUTION_RUNNER=1' '0 eventos em 40 s; aplicação funcionando'
 # O mesmo backup que o William roda na produção, antes da publicação: prova, migrações e limpeza na cópia.
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup-partida" bash scripts/db/backup-and-prove.sh --rehearse-migrations --rehearse-cleanup > "$work/prove-partida.log" 2>&1 || { tail -20 "$work/prove-partida.log" >&2; exit 1; }
-grep -E '^\| (Integridade|Migra|Limpeza|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
+grep -E '^\| (Integridade|Migra|Limpeza|Volta|Banco)' "$work/prove-partida.log" | sed 's/^| /| Backup antes da publicação: /' | tee -a "$report"
 # Quantas migrações a candidata traz além da versão de partida: calculado, para não envelhecer a cada PR.
 new_migrations=$(LC_ALL=C comm -23 <(ls -d prisma/migrations/[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) \
   <(ls -d "$work/base/prisma/migrations/"[0-9]*/ | xargs -n1 basename | LC_ALL=C sort) | wc -l)
@@ -240,9 +241,12 @@ sql ensaio -c "UPDATE \"TimelineEvent\" SET \"createdAt\"=\"createdAt\"-interval
 real_before=$(sql ensaio -c "select count(*) from \"TimelineEvent\" where action='EXECUTION_EVENT' and metadata->>'timestamp' like '____-__-__T%'")
 sql ensaio -c 'VACUUM ANALYZE "TimelineEvent"' -c CHECKPOINT >/dev/null
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup" bash scripts/db/backup-and-prove.sh --rehearse-cleanup > "$work/prove.log" || { tail -20 "$work/prove.log" >&2; exit 1; }
-grep -E '^\| (Backup|Restauração|Integridade|Limpeza|Banco)' "$work/prove.log" | sed 's/^| /| Prova de backup: /' | tee -a "$report"
+grep -E '^\| (Backup|Restauração|Integridade|Limpeza|Volta|Banco)' "$work/prove.log" | sed 's/^| /| Prova de backup: /' | tee -a "$report"
 backup_sha="$(cut -d' ' -f1 "$work"/backup/*.sha256)"
-clean --older-than-hours 2 > "$work/clean-report.txt"
+manifest="$(basename "$work"/backup/*.manifesto.csv)"
+backup_at="$(sed -n 's/^| Backup em | \(.*\) |$/\1/p' "$work"/backup/*.relatorio.md)"
+cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$work/backup/$manifest")"
+clean --cutoff "$cutoff" > "$work/clean-report.txt"
 expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/clean-report.txt")"
 everything_else() { sql ensaio -c "select count(*), sum(hashtextextended(t::text,0)::numeric) from \"TimelineEvent\" t where action<>'EXECUTION_EVENT' or metadata->>'reasonCode' is distinct from 'feature_not_in_plan'"; }
 data_size() { docker exec "$pg" sh -c 'du -sm "${PGDATA%/*}" | cut -f1'; }
@@ -252,8 +256,8 @@ rm -f "$work/stop"
 ( while [ ! -f "$work/stop" ]; do
     docker exec "$api" curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://localhost:3000/v1/health/readiness; sleep 0.2
   done > "$work/availability-clean.txt" ) & watcher=$!
-t=$(now); clean --execute --older-than-hours 2 --confirm-database ensaio --expected "$expected" --cutoff "$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$work/clean-report.txt" | head -n 1)" --backup-sha256 "$backup_sha" \
-  --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/clean.log" 2>&1 || { tail -20 "$work/clean.log" >&2; exit 1; }
+t=$(now); clean --execute --older-than-hours 2 --manifest "/ensaio/backup/$manifest" --confirm-database ensaio --expected "$expected" --cutoff "$cutoff" --backup-sha256 "$backup_sha" \
+  --backup-at "$backup_at" --authorized-by ensaio > "$work/clean.log" 2>&1 || { tail -20 "$work/clean.log" >&2; exit 1; }
 clean_ms=$(( $(now)-t ))
 size_deleted="$(sql ensaio -c "select pg_size_pretty(pg_database_size(current_database()))")"
 t=$(now); sql ensaio -c 'VACUUM (ANALYZE) "TimelineEvent"' >/dev/null; vacuum_ms=$(( $(now)-t ))
@@ -271,7 +275,7 @@ row 'VACUUM FULL' "$(grep -m1 -oE '(Time|Tempo): .*' "$work/reclaim.log"); banco
 row 'Disco do PostgreSQL (dados e WAL)' "${disk_before} MB antes, pico de $(sort -n "$work/disk.txt" | tail -1) MB, $(data_size) MB depois"
 row 'API durante a limpeza' "$(awk '$1!="200"{bad++} $2>m{m=$2} END{printf "%d consultas, %d falhas, pior resposta %.0f ms", NR, bad, m*1000}' "$work/availability-clean.txt")"
 awk '$1!="200"{exit 1}' "$work/availability-clean.txt"
-clean --older-than-hours 2 > "$work/clean-after.txt"
+clean --cutoff "$cutoff" > "$work/clean-after.txt"
 left="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$work/clean-after.txt")"
 [ "$left" = 0 ] || { echo "Ainda restam $left linhas repetidas" >&2; exit 1; }
 

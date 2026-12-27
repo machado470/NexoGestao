@@ -7,7 +7,7 @@
 #
 # No banco restaurado também roda a auditoria de pagamentos e o relatório da limpeza. Com
 # --rehearse-migrations, aplica ali as migrações pendentes deste repositório e confere os dados; com
-# --rehearse-cleanup, executa a limpeza e a recuperação de espaço ALI, nunca na origem.
+# --rehearse-cleanup, executa a limpeza, a recuperação de espaço e a volta das linhas ALI, nunca na origem.
 # Ficam em OUT_DIR: o backup (contém dados reais: guarde cifrado e apague no prazo), o hash e os relatórios.
 set -euo pipefail
 umask 077
@@ -76,8 +76,17 @@ cmp "$base.origem.txt" "$base.restaurado.txt" || { echo 'O conteúdo restaurado 
 row 'Integridade' "conteúdo igual em $(wc -l < "$base.origem.txt") tabelas"
 row 'Migrações no backup' "$(q -Atqc 'select count(*) from "_prisma_migrations" where finished_at is not null')"
 q -f /scripts/audits/manual-payments-consistency.sql > "$base.financeiro.txt"
-cleanup_sh() { docker exec -e DATABASE_URL='postgresql://postgres@127.0.0.1:5432/prova' "$proof" bash /scripts/db/timeline-cleanup.sh "$@"; }
-cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
+proof_url='postgresql://postgres@127.0.0.1:5432/prova'
+cleanup_sh() { docker exec -e DATABASE_URL="$proof_url" "$proof" bash /scripts/db/timeline-cleanup.sh "$@"; }
+cleanup_sh --older-than-hours 2 --backup-at "$taken_at" > "$base.limpeza.txt"
+# O que a limpeza poderá apagar, linha por linha, conferido por hash. Sai daqui, da cópia já provada.
+cleanup_sh --write-manifest --older-than-hours 2 --backup-at "$taken_at" > "$base.manifesto.csv"
+cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$base.manifesto.csv")"
+expected="$(awk -F, '!/^#/ {n += $3} END {printf "%d", n}' "$base.manifesto.csv")"
+[ -n "$cutoff" ] || { echo 'O manifesto da limpeza saiu vazio' >&2; exit 1; }
+row 'Corte da limpeza' "$cutoff"
+row 'Linhas no manifesto' "$expected"
+(cd "$OUT_DIR" && sha256sum "$(basename "$base").manifesto.csv") > "$base.manifesto.csv.sha256"
 
 if $migrations; then
   # As mesmas migrações que a publicação da API aplicará, na mesma ordem, cada uma em uma transação.
@@ -102,19 +111,27 @@ fi
 if $rehearse; then
   # Só na cópia: afasta os últimos minutos, para o bloqueio de "executor antigo no ar" não disparar aqui.
   q -qc "UPDATE \"TimelineEvent\" SET \"createdAt\" = \"createdAt\" - interval '20 minutes' WHERE action = 'EXECUTION_EVENT' AND \"createdAt\" > now() AT TIME ZONE 'UTC' - interval '20 minutes'"
-  cleanup_sh --older-than-hours 2 > "$base.limpeza.txt"
-  # A linha seguinte ao cabeçalho de "Resultado da limpeza"; segunda coluna = a_apagar.
-  expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$base.limpeza.txt")"
   size() { q -Atqc 'select pg_size_pretty(pg_database_size(current_database()))'; }
   row 'Banco antes da limpeza' "$(size)"
-  if [ "${expected:-0}" -gt 0 ]; then
+  if [ "$expected" -gt 0 ]; then
+    docker cp -q "$base.manifesto.csv" "$proof:/manifesto.csv"
+    docker exec "$proof" chmod 644 /manifesto.csv
+    # O histórico inteiro da Timeline, para provar que a volta devolve exatamente o que saiu.
+    timeline_print() { q -Atqc "SET datestyle='ISO, YMD'; SELECT count(*), sum(hashtextextended(t::text, 0)::numeric) FROM \"TimelineEvent\" t"; }
+    before="$(timeline_print)"
     t=$(ms)
-    cleanup_sh --execute --older-than-hours 2 --confirm-database prova --expected "$expected" --cutoff "$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$base.limpeza.txt" | head -n 1)" \
+    cleanup_sh --execute --older-than-hours 2 --manifest /manifesto.csv --confirm-database prova --expected "$expected" --cutoff "$cutoff" \
       --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
     row 'Limpeza na cópia' "$expected linhas em $(( $(ms)-t )) ms"
-    cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1
+    cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+    row 'Banco depois da limpeza' "$(size)"
+    t=$(ms)
+    TARGET_DATABASE_URL="$proof_url" TARGET_NETWORK="container:$proof" POSTGRES_IMAGE="$image" bash "$here/db/timeline-restore.sh" --execute \
+      --dump "$base.dump" --sha256 "$hash" --manifest "$base.manifesto.csv" --expected "$expected" --confirm-database prova \
+      --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
+    [ "$before" = "$(timeline_print)" ] || { echo 'A volta NÃO devolveu a Timeline igual' >&2; exit 1; }
+    row 'Volta das linhas na cópia' "$expected linhas em $(( $(ms)-t )) ms; Timeline igual à de antes da limpeza"
   fi
-  row 'Banco depois da limpeza' "$(size)"
 fi
 echo "Pronto. Backup restaurado e conferido. Relatórios em $base.*"
-echo "Para a limpeza real: --backup-sha256 $hash --backup-at $taken_at"
+echo "Para a limpeza real: --backup-sha256 $hash --backup-at $taken_at --cutoff $cutoff --expected $expected"

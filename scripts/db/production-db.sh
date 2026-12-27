@@ -3,9 +3,11 @@
 #
 #   bash scripts/db/production-db.sh check     confere ferramentas, chave e túnel; não copia nem muda nada
 #   bash scripts/db/production-db.sh backup    copia, restaura sem rede, prova e ensaia na cópia
-#   bash scripts/db/production-db.sh report    mostra o que a limpeza apagaria; somente leitura
-#   bash scripts/db/production-db.sh cleanup   apaga os bloqueios repetidos; exige backup provado de hoje
+#   bash scripts/db/production-db.sh report    conta o que a limpeza apagaria, por empresa e mês; somente leitura
+#   bash scripts/db/production-db.sh cleanup   apaga os bloqueios repetidos; exige backup provado de hoje; retomável
+#   bash scripts/db/production-db.sh verify    compara o banco com o backup usado; não apaga nada
 #   bash scripts/db/production-db.sh reclaim   devolve o espaço ao disco, depois da limpeza
+#   bash scripts/db/production-db.sh restore [empresa]   devolve as linhas apagadas, todas ou de uma empresa
 #   bash scripts/db/production-db.sh discard   apaga as cópias guardadas neste computador
 #
 # Conecta pela rede privada do Railway com a chave SSH do próprio William: não abre o banco para a
@@ -23,16 +25,29 @@ here="$(cd "$(dirname "$0")" && pwd)"
 die() { printf '\nPAROU: %s\n' "$*" >&2; exit 1; }
 ok() { printf '  ok  %s\n' "$*"; }
 action="${1:-}"
-case "$action" in check|backup|report|cleanup|reclaim|discard) ;; *) die 'informe: check, backup, report, cleanup, reclaim ou discard' ;; esac
-[ $# -eq 1 ] || die 'informe só a operação'
-# O PostgreSQL não enxerga o tamanho do volume; quem opera lê no painel do Railway.
-need_free() { local free; read -r -p "Quantos MB livres o volume do PostgreSQL mostra no Railway agora? " free
-  [[ "$free" =~ ^[0-9]{1,7}$ ]] && ((10#$free >= $1)) || die "são necessários $1 MB livres no volume; nada foi feito."; }
+case "$action" in check|backup|report|cleanup|verify|reclaim|restore|discard) ;; *) die 'informe: check, backup, report, cleanup, verify, reclaim, restore ou discard' ;; esac
+org=''
+if [ "$action" = restore ] && [ $# -eq 2 ]; then org="$2"; [[ "$org" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || die 'identificador de empresa inválido'
+else [ $# -eq 1 ] || die 'informe só a operação'; fi
+# O PostgreSQL não enxerga o tamanho do volume: quem informa é o Railway, em MB de 1.000.000 de bytes.
+volume_free() {
+  railway volume -p "$project" -e "$environment" list --json 2>/dev/null < /dev/null | tr -d '\r' | awk '
+    /"currentSizeMB":/ {gsub(/[^0-9.]/, "", $2); used = $2} /"serviceName":/ {pg = /"Postgres"/}
+    /"sizeMB":/ {gsub(/[^0-9.]/, "", $2); if (pg && used != "") {printf "%d", $2 - used; exit}}' || true
+}
+free=''
+need_free() {
+  free="$(volume_free)"
+  if [[ "$free" =~ ^[0-9]{1,7}$ ]]; then echo "Volume do PostgreSQL: $free MB livres, medidos no Railway."
+  else read -r -p "Quantos MB livres o volume do PostgreSQL mostra no Railway agora? " free; fi
+  [[ "$free" =~ ^[0-9]{1,7}$ ]] && ((10#$free >= $1)) || die "são necessários $1 MB livres no volume; nada foi feito."
+}
 ask() { local answer; read -r -p "$1 " answer; [ "$answer" = "$2" ] || die 'não confirmado; nada foi feito.'; }
 
 if [ "$action" = discard ]; then
   [ -d "$out" ] || die "não há cópias em $out"
   find "$out" -maxdepth 1 -name 'nexo-*.dump*' -printf '  %f  %s bytes\n'
+  [ ! -s "$out/limpeza-usou.txt" ] || echo 'Houve limpeza com um destes backups: sem ele, as linhas apagadas não voltam mais.'
   ask 'Digite APAGAR para remover os backups acima:' APAGAR
   find "$out" -maxdepth 1 -name 'nexo-*.dump*' -delete
   printf 'Apagado em %s por %s\n' "$(date -u +%FT%TZ)" "$(whoami)" | tee -a "$out/descarte.txt"
@@ -83,34 +98,80 @@ if [ "$action" = check ]; then echo; echo 'Tudo pronto. Nada foi copiado.'; exit
 export DATABASE_URL="$credentials$target:$port$path"
 
 if [ "$action" != backup ]; then
-  clean() { docker run --rm --network "$network" -e DATABASE_URL -v "$here:/db:ro" "$image" bash /db/timeline-cleanup.sh "$@"; }
   database="${path#/}"; database="${database%%\?*}"
   log="$out/operacao-$(date -u +%Y%m%dT%H%M%SZ)-$action.txt"
-  if [ "$action" = reclaim ]; then
-    echo 'Vai reescrever a tabela da Timeline e devolver o espaço ao disco. Ela fica travada por instantes.'
-    need_free 500
-    ask 'Digite AUTORIZO RECUPERAR para continuar:' 'AUTORIZO RECUPERAR'
-    clean --reclaim --confirm-database "$database" --authorized-by "$(whoami)" 2>&1 | tee "$log"
-    exit 0
-  fi
-  if [ "$action" = cleanup ]; then
-    proof="$(ls -t "$out"/nexo-*.relatorio.md 2>/dev/null | head -n 1 || true)"; prefix="${proof%.relatorio.md}"
-    [ -n "$proof" ] && grep -q '^| Integridade | conteúdo igual' "$proof" || die 'não há backup provado. Rode antes: backup'
-    (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").dump.sha256") || die 'o arquivo do backup mudou ou sumiu'
+  prefix='' manifest='' cutoff='' expected='' taken_at='' hash=''
+  clean() { docker run --rm --network "$network" -e DATABASE_URL -v "$here:/db:ro" ${manifest:+-v "$manifest:/manifesto.csv:ro"} "$image" bash /db/timeline-cleanup.sh "$@"; }
+  # Backup provado, com manifesto, e os arquivos ainda iguais aos daquele momento.
+  load_proof() {
+    local proof="$1"; prefix="${proof%.relatorio.md}"
+    [ -f "$proof" ] && grep -q '^| Integridade | conteúdo igual' "$proof" || die 'não há backup provado. Rode antes: backup'
+    [ -s "$prefix.manifesto.csv" ] || die 'este backup é de uma versão antiga, sem manifesto. Rode de novo: backup'
+    (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").manifesto.csv.sha256") || die 'o manifesto mudou ou sumiu'
+    if [ "${2:-}" = dump ]; then (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").dump.sha256") || die 'o arquivo do backup mudou ou sumiu'; fi
+    manifest="$prefix.manifesto.csv"
     taken_at="$(sed -n 's/^| Backup em | \(.*\) |$/\1/p' "$proof")"; hash="$(cut -d' ' -f1 "$prefix.dump.sha256")"
-  fi
-  clean --older-than-hours 2 | tee "$log"
-  [ "$action" = cleanup ] || exit 0
-  expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$log")"
-  [[ "$expected" =~ ^[1-9][0-9]*$ ]] || die 'não há nada a apagar'
-  cutoff="$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$log" | head -n 1)"
-  [ -n "$cutoff" ] || die 'o relatório não informou o corte'
-  need_free 1400
-  echo "Backup provado de $taken_at. A limpeza vai apagar exatamente $expected linhas repetidas da PRODUÇÃO, anteriores a $cutoff UTC."
-  ask "Digite APAGAR $expected para continuar:" "APAGAR $expected"
-  clean --execute --older-than-hours 2 --confirm-database "$database" --expected "$expected" --cutoff "$cutoff" \
-    --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by "$(whoami)" 2>&1 | tee -a "$log"
-  echo "Registro em $log. Confira a Timeline, um cliente e o Financeiro antes de rodar: reclaim"
+    cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$manifest")"
+    expected="$(awk -F, '!/^#/ {n += $3} END {printf "%d", n}' "$manifest")"
+    [ -n "$cutoff" ] || die 'o manifesto não informa o corte'
+  }
+  latest="$(ls -t "$out"/nexo-*.relatorio.md 2>/dev/null | head -n 1 || true)"
+  # Conferir, recuperar espaço e devolver usam o backup da limpeza, não um mais novo, que já não tem as linhas.
+  used="$(tail -n 1 "$out/limpeza-usou.txt" 2>/dev/null || true)"; used="${NEXO_BACKUP:-$used}"
+  used="${used:+$out/$used.relatorio.md}"; used="${used:-$latest}"
+  verify() { clean --verify --manifest /manifesto.csv --cutoff "$cutoff" --older-than-hours 2 | tee "$log"; summary="$(grep '^CONFERÊNCIA: ' "$log" || true)"; [ -n "$summary" ] || die 'a conferência não terminou'; }
+
+  case "$action" in
+  report)
+    need_free 300
+    if [ -n "$latest" ] && [ -s "${latest%.relatorio.md}.manifesto.csv" ]; then load_proof "$latest"; fi
+    clean --older-than-hours 2 ${cutoff:+--cutoff "$cutoff"} | tee "$log"
+    [ -n "$cutoff" ] || { echo 'Contagem sem backup: serve para consulta. A autorização sai do backup.'; exit 0; }
+    found="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$log")"
+    if [ "$found" = "$expected" ]; then echo "CONFERE: produção e backup de $taken_at têm as mesmas $expected linhas a apagar, anteriores a $cutoff UTC."
+    else echo "Diferença: produção tem $found e o backup de $taken_at, $expected. Normal só se a limpeza já começou; confira com: verify"; fi ;;
+  verify) load_proof "$used"; need_free 300; verify ;;
+  cleanup)
+    load_proof "$latest" dump
+    [[ "$expected" =~ ^[1-9][0-9]*$ ]] || die 'não há nada a apagar'
+    need_free 1200
+    verify
+    [[ "$summary" == *' divergentes=0' ]] || die 'a produção não está igual ao backup. Nada foi apagado; faça outro backup'
+    left="$(sed -n 's/.* restantes=\([0-9]*\) .*/\1/p' <<< "$summary")"
+    [ "$left" != 0 ] || die 'esta limpeza já terminou; não há nada a apagar'
+    [ "$left" = "$expected" ] || echo "RETOMADA: $((expected - left)) linhas já saíram; faltam $left."
+    # Para bem antes de encher o disco, com o que já saiu preservado e retomável.
+    growth=$((10#$free - 500)); ((growth <= 700)) || growth=700
+    echo "Backup provado de $taken_at. A limpeza vai apagar exatamente $expected linhas repetidas da PRODUÇÃO, anteriores a $cutoff UTC."
+    ask "Digite APAGAR $expected para continuar:" "APAGAR $expected"
+    basename "$prefix" >> "$out/limpeza-usou.txt"
+    clean --execute --older-than-hours 2 --manifest /manifesto.csv --confirm-database "$database" --expected "$expected" --cutoff "$cutoff" \
+      --backup-sha256 "$hash" --backup-at "$taken_at" --max-growth-mb "$growth" --authorized-by "$(whoami)" 2>&1 | tee -a "$log"
+    echo "Registro em $log. Confira a Timeline, um cliente e o Financeiro antes de rodar: reclaim" ;;
+  reclaim)
+    load_proof "$used"
+    need_free 500
+    verify
+    [[ "$summary" == *' restantes=0 divergentes=0' ]] || die 'a limpeza não terminou ou o banco está diferente do previsto'
+    echo 'Vai reescrever a tabela da Timeline e devolver o espaço ao disco. Ela fica travada por instantes.'
+    ask 'Digite AUTORIZO RECUPERAR para continuar:' 'AUTORIZO RECUPERAR'
+    clean --reclaim --confirm-database "$database" --authorized-by "$(whoami)" 2>&1 | tee -a "$log" ;;
+  restore)
+    load_proof "$used" dump
+    back() { TARGET_DATABASE_URL="$DATABASE_URL" TARGET_NETWORK="$network" POSTGRES_IMAGE="$image" bash "$here/timeline-restore.sh" \
+      --dump "$prefix.dump" --sha256 "$hash" --manifest "$manifest" ${org:+--org "$org"} "$@"; }
+    back | tee "$log"
+    missing="$(sed -n 's/.*FALTAM=\([0-9]*\).*/\1/p' "$log")"
+    [[ "$missing" =~ ^[1-9][0-9]*$ ]] || die 'não falta nenhuma linha deste backup'
+    # Cada linha volta a ocupar cerca de 2 kB com os nove índices; 1.200 MB são log de transações e folga.
+    reusable="$(sed -n 's/.*dentro da tabela: \([0-9]*\) MB.*/\1/p' "$log")"
+    [ -n "$reusable" ] || { reusable=0; echo 'O PostgreSQL ainda não liberou o espaço da limpeza; em alguns minutos a volta exige menos disco.'; }
+    needed=$((missing * 21 / 10000 - reusable)); ((needed > 0)) || needed=0
+    need_free $((needed + 1200))
+    echo "Vai devolver $missing linhas à PRODUÇÃO, do backup de $taken_at. Nada que existe hoje é alterado."
+    ask "Digite DEVOLVER $missing para continuar:" "DEVOLVER $missing"
+    back --execute --expected "$missing" --confirm-database "$database" --max-growth-mb $((10#$free - 500)) --authorized-by "$(whoami)" 2>&1 | tee -a "$log" ;;
+  esac
   exit 0
 fi
 
@@ -119,7 +180,7 @@ cat <<EOF
 3. Autorização
    Vou copiar TODOS os dados de produção para $out, neste computador.
    A cópia precisa ser apagada em até 7 dias, com: bash scripts/db/production-db.sh discard
-   Na cópia, sem rede, rodam: comparação, auditoria financeira, migrações e limpeza.
+   Na cópia, sem rede, rodam: comparação, auditoria financeira, migrações, limpeza e volta das linhas.
    A produção só é lida.
 EOF
 ask 'O disco deste computador está criptografado (BitLocker ou equivalente)? Digite SIM:' SIM
@@ -130,7 +191,7 @@ SOURCE_DATABASE_URL="$DATABASE_URL" SOURCE_NETWORK="$network" OUT_DIR="$out" POS
 
 latest="$(ls -t "$out"/nexo-*.relatorio.md | head -n 1)"; prefix="${latest%.relatorio.md}"
 bundle="$prefix-para-enviar.tar.gz"
-tar -czf "$bundle" -C "$out" "$(basename "$prefix").relatorio.md" "$(basename "$prefix").limpeza.txt" "$(basename "$prefix").financeiro.txt"
+tar -czf "$bundle" -C "$out" "$(basename "$prefix").relatorio.md" "$(basename "$prefix").limpeza.txt" "$(basename "$prefix").financeiro.txt" "$(basename "$prefix").manifesto.csv"
 echo
 echo "Envie na conversa só este arquivo: $bundle"
 echo "NÃO envie o arquivo .dump: ele tem os dados reais."
