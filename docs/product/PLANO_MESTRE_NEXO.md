@@ -3360,3 +3360,19 @@ Não duplicar dados indiscriminadamente entre camadas. Inventariar antes as escr
 
 **Aceite transversal:** preservar 100% dos eventos críticos sujeitos à preservação, isolamento entre organizações, consistência dos registros de negócio, ausência de regressão no detalhe de cliente/Atividade/Luma e comprovação de recuperação seletiva. Medir p95 e crescimento por dia com cargas realistas antes de estabelecer metas numéricas definitivas; monitorar tamanho de tabela/índices, espaço livre, falhas e atraso de arquivamento. Nenhuma exclusão automática ampla antes da aprovação explícita, simulação e restauração comprovada. Planejar o trabalho em uma frente consolidada, com PR revisável, sem misturar com a publicação F2 em andamento.
 
+### 17.6. Registro de execução: primeira entrega (27/12/2026; PR aberta para revisão)
+
+A missão que abriu esta entrega numerou os lotes de outra forma. A correspondência é:
+
+| Lote da missão | Entrega | Lote do §17.5 |
+|---|---|---|
+| TL-00 | Auditoria de produção, scripts de limpeza reforçados e ensaio; procedimento em `docs/operations/timeline-limpeza-producao.md` | Pré-requisito |
+| TL-01 | `MATRIZ_TIMELINE_AUDITORIA.md`: produtores, consumidores e dependências | TL-01, sem baseline exato por empresa em produção |
+| TL-02 | Relatório de retenção corrigido e proposta reconciliada, com simulação das janelas por plano | Parte do TL-05 |
+| TL-03 | Repetições do executor persistidas em `ExecutionDiagnostic`, válidas entre réplicas e reinícios | TL-02 |
+| TL-04 | Executor com rotação de empresas, direito conferido antes, limites por tentativa e ciclos sem sobreposição | Fora do §17.5 |
+
+- **Nada foi apagado em produção.** Limpeza e recuperação de espaço dependem de duas autorizações separadas.
+- **Decisão técnica:** o estado das repetições fica no PostgreSQL, na mesma transação do evento. Redis foi descartado porque uma queda dele voltaria a encher a Timeline.
+- **Achado:** a janela de 7 dias do Free não pode ser aplicada à tabela inteira. A franquia mensal, o estado das pessoas e a proteção contra repetição leem a Timeline. O relatório já separa esses eventos.
+- **Pendente:** quantidade exata de linhas elegíveis em produção, prazos e janelas aprovados, consulta por cursor com direitos do plano, arquivo e recuperação seletiva, rotina de retenção.
