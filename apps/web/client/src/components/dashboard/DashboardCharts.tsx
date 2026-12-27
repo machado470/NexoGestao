@@ -228,15 +228,16 @@ export function GroupedBars({
   const dataKey = data.map(item => item.label).join("|");
   useEffect(() => setActive(null), [dataKey]);
   const selected = active !== null && active < data.length ? active : null;
-  const left = 30;
   const bottom = 22;
   const top = 6;
   const plotBottom = height - bottom;
-  const plotWidth = Math.max(10, width - left - 4);
   const all = data.flatMap(item => item.values).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   if (!data.length || !all.length) return null;
   const niceMax = niceCeil(Math.max(1, ...all));
   const ticks = [0, 0.5, 1].map(step => Math.round(step * niceMax));
+  // Numbers from 1.000 up need more room than the original 30 px.
+  const left = Math.max(30, 8 + niceMax.toLocaleString("pt-BR").length * 6);
+  const plotWidth = Math.max(10, width - left - 4);
   const band = plotWidth / data.length;
   const barWidth = Math.max(1.5, Math.min(12, (band * 0.72) / series.length));
   const labelEvery = Math.max(1, Math.ceil(data.length / 7));

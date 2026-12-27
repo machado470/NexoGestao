@@ -82,3 +82,24 @@ Interrompido, basta repetir: mês já arquivado é só conferido, descarte conti
   [timeline-limpeza-producao.md](timeline-limpeza-producao.md), com autorização separada.
 - Medido com 17 mil eventos sintéticos: arquivar 1,9 s, conferir 0,2 s, descartar 1,6 s, recuperar 2,3 s, em 0,5 MB (cerca de
   20 vezes menor que as linhas; dados reais comprimem menos).
+
+## Central de Armazenamento (TL-09)
+
+Em **Configurações → Central de armazenamento** (`/settings/retention`), somente leitura:
+
+- **Consumo:** espaço estimado por tabela, crescimento das últimas 12 semanas e alertas.
+- **Retenção:** o relatório que já existia, agora com a situação do descarte por prazo.
+- **Arquivos e manutenção:** arquivos por mês e o que foi feito, com quantidades.
+- **Todas as empresas:** consumo por empresa, tamanho do banco e cópias conferidas. Só para quem está em
+  `PLATFORM_ADMIN_USER_IDS`; a API recusa os demais.
+
+O PostgreSQL não mede bytes por empresa: o valor é linhas da empresa × tamanho médio da linha, com índices.
+
+A cópia do banco só aparece depois que o operador a registra, já restaurada e conferida:
+
+```bash
+node dist/maintenance/maintenance.cli.js backup --finished 2026-12-27T14:18:00Z --sha256 HASH --operator NOME
+```
+
+`DATABASE_VOLUME_MB` (opcional, no serviço da API) informa o tamanho do volume e liga o alerta de 70%. Sem ela, a tela diz que
+o limite não foi informado.
