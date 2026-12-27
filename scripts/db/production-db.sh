@@ -59,11 +59,11 @@ fi
 if [ "$action" = resume ]; then
   for tool in docker sha256sum comm; do command -v "$tool" >/dev/null || die "falta instalar: $tool"; done
   docker info >/dev/null 2>&1 || die 'o Docker não está respondendo. Abra o Docker Desktop ou inicie o serviço.'
-  last="$(ls -t "$out"/nexo-*.dump 2>/dev/null | head -n 1 || true)"
-  [ -n "$last" ] || die "não há backup guardado em $out. Rode: backup"
-  echo "Continuando de $(basename "$last"), neste computador, em um banco sem rede. A produção não é acessada."
+  last="$(ls -t "$out"/nexo-*.andamento.md 2>/dev/null | head -n 1 || true)"
+  [ -n "$last" ] || die "não há ensaio interrompido em $out. Rode: backup"
+  echo "Continuando de $(basename "$last" .andamento.md), neste computador, em um banco sem rede. A produção não é acessada."
   unset SOURCE_DATABASE_URL
-  OUT_DIR="$out" POSTGRES_IMAGE="$image" bash "$here/backup-and-prove.sh" --resume "$(basename "$last" .dump)" --rehearse-migrations --rehearse-cleanup
+  OUT_DIR="$out" POSTGRES_IMAGE="$image" bash "$here/backup-and-prove.sh" --resume "$(basename "$last" .andamento.md)" --rehearse-migrations --rehearse-cleanup
   exit 0
 fi
 
@@ -118,7 +118,7 @@ if [ "$action" != backup ]; then
   load_proof() {
     local proof="$1"; prefix="${proof%.relatorio.md}"
     [ -f "$proof" ] && grep -q '^| Integridade | conteúdo igual' "$proof" || die 'não há backup provado. Rode antes: backup'
-    grep -q '^| Concluído em |' "$proof" || die 'este backup não terminou o ensaio na cópia. Rode: resume'
+    grep -q '^| Concluído em |' "$proof" || die 'este backup não terminou o ensaio na cópia. Rode: backup'
     [ -s "$prefix.manifesto.csv" ] || die 'este backup é de uma versão antiga, sem manifesto. Rode de novo: backup'
     (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").manifesto.csv.sha256") || die 'o manifesto mudou ou sumiu'
     if [ "${2:-}" = dump ]; then (cd "$out" && sha256sum -c --quiet "$(basename "$prefix").dump.sha256") || die 'o arquivo do backup mudou ou sumiu'; fi

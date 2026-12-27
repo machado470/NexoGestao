@@ -142,7 +142,7 @@ Se falhar **depois** de `Integridade`, a cópia fica guardada. Corrigida a causa
 bash scripts/db/production-db.sh resume
 ```
 
-A retomada restaura o arquivo de novo, confere o SHA-256 e compara outra vez todas as tabelas com o retrato da origem. O manifesto é refeito. O prazo de 24 horas continua contando do backup original. Enquanto o ensaio não termina, a limpeza recusa esse backup. A cópia guardada também tem dados reais e entra no descarte de 7 dias.
+A retomada restaura o arquivo de novo, confere o SHA-256 e compara outra vez todas as tabelas com o retrato da origem. O manifesto é refeito. Só um ensaio interrompido por esta versão é aceito: cópias antigas nunca são reaproveitadas. O prazo de 24 horas continua contando do backup original. Enquanto o ensaio não termina, a limpeza recusa esse backup. A cópia guardada também tem dados reais e entra no descarte de 7 dias.
 
 **3. Contagem exata, por empresa, categoria e mês**
 

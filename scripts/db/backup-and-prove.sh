@@ -51,17 +51,13 @@ row() { printf '| %s | %s |\n' "$1" "$2" | tee -a "$progress"; }
 
 if [ -n "$resume" ]; then
   stop() { echo "RECUSADO: $*" >&2; exit 2; }
-  ! grep -qs '^| \(Concluído em\|Volta das linhas na cópia\) |' "$base.relatorio.md" || stop 'este backup já terminou o ensaio'
-  # A versão anterior gravava o andamento já com o nome final.
-  [ -f "$progress" ] || [ ! -f "$base.relatorio.md" ] || mv "$base.relatorio.md" "$progress"
+  # Só um ensaio interrompido desta versão: cópias antigas, já com o relatório final, nunca são reaproveitadas.
+  [ -f "$progress" ] && [ ! -e "$base.relatorio.md" ] || stop 'este backup não é um ensaio interrompido; faça outro backup'
   for file in "$progress" "$base.dump" "$base.dump.sha256" "$base.origem.txt"; do [ -s "$file" ] || stop "falta $(basename "$file"); faça outro backup"; done
   # A comparação com a origem é refeita adiante de qualquer jeito.
   grep -q '^| \(Integridade | conteúdo igual\|Retomado em |\)' "$progress" || stop 'este backup não chegou a ser provado; faça outro'
-  # A versão anterior lia o relógio duas vezes: o relatório pode estar um segundo à frente do nome.
-  named="$(date -u -d "$taken_at" +%s)"; taken_at="$(sed -n 's/^| Backup em | \(20[0-9T:-]*Z\) |$/\1/p' "$progress")"
-  written="$(date -u -d "${taken_at:-1970-01-01}" +%s)"
-  ((written - named >= 0 && written - named <= 1)) || stop 'o horário do backup não confere com o nome do arquivo'
-  age=$(( $(date -u +%s) - written ))
+  grep -qxF "| Backup em | $taken_at |" "$progress" || stop 'o horário do backup não confere com o nome do arquivo'
+  age=$(( $(date -u +%s) - $(date -u -d "$taken_at" +%s) ))
   ((age >= 0 && age <= 86400)) || stop 'o backup tem mais de 24 horas; faça outro'
   hash="$(sha256sum "$base.dump" | cut -d' ' -f1)"
   [ "$hash" = "$(cut -d' ' -f1 "$base.dump.sha256")" ] && grep -qF "\`$hash\`" "$progress" || stop 'o arquivo do backup mudou'
