@@ -21,7 +21,8 @@ export class ExecutionScheduler implements OnModuleDestroy {
 
   @Cron('*/10 * * * * *')
   async tick() {
-    if (this.stopping || envBool('DISABLE_EXECUTION_RUNNER', false)) return
+    // Um ciclo mais longo que 10 s não pode se sobrepor ao próximo: o tique é pulado, não enfileirado.
+    if (this.stopping || this.inFlight || envBool('DISABLE_EXECUTION_RUNNER', false)) return
     const run = this.runner.runOnce()
     this.inFlight = run
     try {

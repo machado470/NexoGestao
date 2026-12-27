@@ -156,6 +156,7 @@ describe('ExecutionRunner multi-instance concurrency', () => {
                 allowed: true,
               }),
           } as any,
+          { record: jest.fn().mockResolvedValue(true) } as any,
         )
 
       const candidate: ExecutionActionCandidate = {

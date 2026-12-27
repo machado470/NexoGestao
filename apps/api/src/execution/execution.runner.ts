@@ -8,6 +8,8 @@ import { ExecutionConfigService } from './execution.config'
 import { ExecutionGovernanceService } from './execution.governance'
 import { ExecutionEventsService } from './execution.events'
 import { buildExecutionKey } from './execution.idempotency'
+import { BLOCKED_EVENT_WINDOW_MS, ExecutionDiagnosticsService } from './execution.diagnostics'
+import { ExpiringMap } from '../common/expiring-map'
 import type {
   ExecutionActionCandidate,
   ExecutionContext,
@@ -27,19 +29,18 @@ import {
 export type ExecutionRunScope = { orgId: string }
 
 
-/** Intervalo mínimo entre dois eventos iguais de bloqueio na Timeline. */
-export const BLOCKED_EVENT_WINDOW_MS = 60 * 60_000
-/**
- * Intervalo entre eventos que contam para o limite de tentativas. Com `maxRetries` + 1 intervalos
- * por janela e folga para o atraso do ciclo, a contagem nunca cai abaixo do limite por falta de
- * registro. Janela curta demais resulta em zero: grava sempre, como antes.
- */
-export function countedEventSpacingMs(policy: { maxRetries: number; throttleWindowMs: number }) {
-  return Math.max(0, Math.floor(policy.throttleWindowMs / (policy.maxRetries + 1)) - COUNTED_EVENT_SLACK_MS)
-}
-const COUNTED_EVENT_SLACK_MS = 30_000
-/** A partir deste tamanho, janelas vencidas saem da memória. */
-const BLOCKED_EVENT_KEYS_SWEEP = 5_000
+/** Empresas lidas por ciclo automático. As demais entram nos ciclos seguintes, a partir de onde este parou. */
+export const ORGANIZATIONS_PER_CYCLE = 200
+/** Empresa sem direito à automação: os candidatos só são reavaliados (e o motivo registrado) neste intervalo. */
+export const COMMERCIAL_BLOCK_RECHECK_MS = BLOCKED_EVENT_WINDOW_MS
+/** Empresas seguidas com erro antes de desistir do ciclo: a partir daí é falha geral, não de uma empresa. */
+const MAX_CONSECUTIVE_ORG_ERRORS = 3
+
+/** Contadores de UM ciclo. Ficam fora da instância porque um ciclo manual pode rodar junto com o automático. */
+type RunCounters = { attempts: number; blockedReasons: Map<string, number> }
+/** Contagens da empresa usadas pelos sinais gerais (alerta, atenção, equipe financeira e revisão de risco). */
+type OrganizationSignals = { overdueCount: number; stalledServiceOrders: number }
+const newCounters = (): RunCounters => ({ attempts: 0, blockedReasons: new Map() })
 
 /** Lote L: motivo interno do envio pulado pela porta comercial do WhatsApp (I-2). */
 const COMMERCIAL_MODULE_SKIP = 'commercial_module_not_included'
@@ -54,11 +55,12 @@ function isCommercialSkip(result: unknown): boolean {
 export class ExecutionRunner {
   private readonly logger = new Logger(ExecutionRunner.name)
   private nextCycleAt = 0
-  private readonly blockedRecentCooldownMap = new Map<string, number>()
-  private readonly blockedLogSuppression = new Map<string, { until: number; blockedCountDuringWindow: number }>()
-  private readonly blockedEventWindow = new Map<string, { until: number; repeated: number; recorded: number }>()
-  private readonly blockedReasonCounters = new Map<string, number>()
-  private readonly manualModeBlockedSummary = new Map<string, { count: number; nextLogAt: number }>()
+  /** Última empresa atendida quando o ciclo parou antes do fim; `null` recomeça a volta. */
+  private resumeAfterOrgId: string | null = null
+  private readonly blockedRecentCooldownMap = new ExpiringMap<number>()
+  private readonly blockedLogSuppression = new ExpiringMap<{ until: number; blockedCountDuringWindow: number }>()
+  private readonly manualModeBlockedSummary = new ExpiringMap<{ count: number; nextLogAt: number }>()
+  private readonly commerciallyBlockedOrgs = new ExpiringMap<true>()
   private readonly priorityOrder: Record<ExecutionPriority, number> = {
     critical: 0,
     high: 1,
@@ -95,19 +97,12 @@ export class ExecutionRunner {
   }
 
   private isCandidateInRecentCooldown(candidate: ExecutionActionCandidate) {
-    const key = this.buildCooldownKey(candidate)
-    const blockedUntil = this.blockedRecentCooldownMap.get(key)
-    if (!blockedUntil) return null
-    if (Date.now() >= blockedUntil) {
-      this.blockedRecentCooldownMap.delete(key)
-      return null
-    }
-    return blockedUntil
+    return this.blockedRecentCooldownMap.get(this.buildCooldownKey(candidate)) ?? null
   }
 
   private markCandidateRecentCooldown(candidate: ExecutionActionCandidate, blockedUntil: number) {
     const key = this.buildCooldownKey(candidate)
-    this.blockedRecentCooldownMap.set(key, blockedUntil)
+    this.blockedRecentCooldownMap.set(key, blockedUntil, blockedUntil - Date.now())
   }
 
   private shouldSuppressBlockedLog(params: {
@@ -122,7 +117,6 @@ export class ExecutionRunner {
 
     if (current && now < current.until) {
       current.blockedCountDuringWindow += 1
-      this.blockedLogSuppression.set(key, current)
       return {
         suppressed: true as const,
         suppressedCount: current.blockedCountDuringWindow,
@@ -133,49 +127,12 @@ export class ExecutionRunner {
     this.blockedLogSuppression.set(key, {
       until: now + params.suppressionWindowMs,
       blockedCountDuringWindow: 0,
-    })
+      // Vale por duas janelas, para o próximo log ainda dizer quantos foram omitidos.
+    }, params.suppressionWindowMs * 2)
     return {
       suppressed: false as const,
       previousSuppressedCount,
     }
-  }
-
-  /**
-   * A mesma ação parada pelo mesmo motivo é reavaliada a cada ciclo (10 s). Gravar um evento por
-   * ciclo enchia a Timeline: em produção eram ~43 mil linhas por dia com 5 cobranças e quase sem
-   * uso. O primeiro bloqueio é gravado na hora; depois, um por janela, com a quantidade repetida.
-   *
-   * `throttled` e `failed` seguem outro ritmo: `countRecentFailures` conta essas linhas para manter
-   * o limite de tentativas, então sempre precisa haver pelo menos `maxRetries` dentro de
-   * `throttleWindowMs` (ver `countedEventSpacingMs`). A janela vive na memória, então um reinício
-   * grava de novo os primeiros eventos de cada ação.
-   */
-  private claimBlockedEvent(
-    candidate: ExecutionActionCandidate,
-    reasonCode: string,
-    status: string,
-    mode: string,
-    policy: { maxRetries: number; throttleWindowMs: number },
-    executionKey: string,
-  ) {
-    const now = Date.now()
-    const counted = status === 'throttled' || status === 'failed'
-    // O limite de tentativas é contado por executionKey: cada uma precisa das próprias linhas.
-    const key = `${this.buildCooldownKey(candidate)}:${reasonCode}:${status}:${mode}${counted ? `:${executionKey}` : ''}`
-    const current = this.blockedEventWindow.get(key)
-    if (current && now < current.until) {
-      current.repeated += 1
-      return { record: false as const, repeated: current.repeated }
-    }
-    if (this.blockedEventWindow.size >= BLOCKED_EVENT_KEYS_SWEEP) {
-      for (const [other, value] of this.blockedEventWindow) if (now >= value.until) this.blockedEventWindow.delete(other)
-    }
-    // Parou e voltou: conta do começo, para gravar de novo a sequência inicial.
-    const continues = current !== undefined && now - current.until < COUNTED_EVENT_SLACK_MS
-    const recorded = (continues ? current.recorded : 0) + 1
-    const spacing = !counted ? BLOCKED_EVENT_WINDOW_MS : recorded < policy.maxRetries ? 0 : countedEventSpacingMs(policy)
-    this.blockedEventWindow.set(key, { until: now + spacing, repeated: 0, recorded })
-    return { record: true as const, repeated: current?.repeated ?? 0, release: () => this.blockedEventWindow.delete(key) }
   }
 
   private mapExpectedReasonFromError(error: unknown): string | null {
@@ -202,9 +159,8 @@ export class ExecutionRunner {
     return ['1', 'true', 'yes', 'y', 'on'].includes(raw)
   }
 
-  private incrementBlockedReason(reasonCode: string) {
-    const current = this.blockedReasonCounters.get(reasonCode) ?? 0
-    this.blockedReasonCounters.set(reasonCode, current + 1)
+  private incrementBlockedReason(counters: RunCounters, reasonCode: string) {
+    counters.blockedReasons.set(reasonCode, (counters.blockedReasons.get(reasonCode) ?? 0) + 1)
   }
 
   private maybeLogManualModeBlockedSummary(orgId: string, reasonCode: string) {
@@ -233,7 +189,7 @@ export class ExecutionRunner {
       current.nextLogAt = now + summaryIntervalMs
     }
 
-    this.manualModeBlockedSummary.set(orgId, current)
+    this.manualModeBlockedSummary.set(orgId, current, summaryIntervalMs * 2)
   }
 
   constructor(
@@ -245,6 +201,7 @@ export class ExecutionRunner {
     private readonly metrics: MetricsService,
     private readonly tenantOps: TenantOperationsService,
     private readonly commercial: CommercialPolicyService,
+    private readonly diagnostics: ExecutionDiagnosticsService,
   ) {}
 
   private countOperationalStatus(status: 'executed' | 'blocked' | 'requires_confirmation' | 'throttled' | 'failed') {
@@ -530,7 +487,7 @@ export class ExecutionRunner {
     const overrideCooldown = scopedOrgId === null && options?.overrideCooldown === true
     const debugExecution = this.isDebugExecutionEnabled(options)
     const correlationId = randomUUID()
-    this.blockedReasonCounters.clear()
+    const counters = newCounters()
     const now = Date.now()
     if (now < this.nextCycleAt) {
       return {
@@ -542,56 +499,84 @@ export class ExecutionRunner {
     }
 
     let manualOrgsSkipped = 0
-    let orgs: Array<{ id: string }> =
-      scopedOrgId !== null
-        ? [{ id: scopedOrgId }]
-        : await this.prisma.organization.findMany({
-            select: { id: true },
-            take: 200,
-          })
+    let commercialOrgsSkipped = 0
+    let orgs: Array<{ id: string }> = scopedOrgId !== null ? [{ id: scopedOrgId }] : await this.nextOrganizationsPage()
+    let blockedOrgs = new Set<string>()
     if (scopedOrgId === null) {
       // F2 · Lote 11: no ciclo automático, empresas em modo manual não são varridas. Antes, a cada ~10 s o executor
       // carregava os candidatos (8 consultas por empresa) só para registrar "bloqueado: modo manual" — cerca de 80% da
       // carga do banco com a pilha ociosa. A execução pedida para a própria empresa (escopo) continua igual.
       const automated = await this.organizationsWithAutomation(orgs)
       manualOrgsSkipped = orgs.length - automated.length
-      orgs = automated
+      // TL-04: o direito comercial vem antes dos candidatos. Sem ele nada pode executar, então a varredura completa
+      // só se repete a cada janela, para manter no histórico o que está parado e por quê. O direito é conferido em
+      // todo ciclo: contratar o plano libera no ciclo seguinte.
+      blockedOrgs = await this.organizationsWithoutAutomationRight(automated)
+      orgs = automated.filter((org) => !(blockedOrgs.has(org.id) && this.commerciallyBlockedOrgs.get(org.id)))
+      commercialOrgsSkipped = automated.length - orgs.length
     }
 
     let totalCandidates = 0
+    let evaluated = 0
     let executed = 0
     let blocked = 0
     let blockedRecent = 0
     let failed = 0
-    let skipped = 0
+    let orgErrors = 0
+    let consecutiveOrgErrors = 0
+    let orgsProcessed = 0
+    const skipped = 0
+    const maxExecutions = this.config.getMaxExecutionsPerCycle()
+    const maxCandidates = this.config.getMaxCandidatesPerCycle()
+    // Tentativas contam, não só sucessos: ação que sempre falha também gasta envio externo e banco.
+    const exhausted = () => executed >= maxExecutions || counters.attempts >= maxExecutions || evaluated >= maxCandidates
 
     for (const org of orgs) {
-      const loaded = await this.loadActionCandidates(org.id)
-      // Defense in depth for the scoped run: never act on a candidate of another organization.
-      const candidates = this.sortCandidatesByPriority(
-        scopedOrgId !== null ? loaded.filter((candidate) => candidate.orgId === scopedOrgId) : loaded,
-      )
-      if (candidates.length !== loaded.length) {
-        this.logger.warn(
-          JSON.stringify({ event: 'execution_runner_out_of_scope_candidates_dropped', dropped: loaded.length - candidates.length, correlationId }),
+      orgsProcessed += 1
+      try {
+        const loaded = await this.loadActionCandidates(org.id)
+        // Defense in depth for the scoped run: never act on a candidate of another organization.
+        const candidates = this.sortCandidatesByPriority(
+          scopedOrgId !== null ? loaded.filter((candidate) => candidate.orgId === scopedOrgId) : loaded,
+        )
+        if (candidates.length !== loaded.length) {
+          this.logger.warn(
+            JSON.stringify({ event: 'execution_runner_out_of_scope_candidates_dropped', dropped: loaded.length - candidates.length, correlationId }),
+          )
+        }
+        totalCandidates += candidates.length
+
+        for (const candidate of candidates) {
+          if (exhausted()) break
+          evaluated += 1
+          const result = await this.processCandidate(candidate, {
+            debugExecution,
+            overrideCooldown,
+            correlationId,
+            counters,
+          })
+          if (result === 'executed') executed += 1
+          else if (result === 'failed') failed += 1
+          else if (result === 'blocked' || result === 'requires_confirmation' || result === 'throttled') blocked += 1
+          else if (result === 'blocked_recent_execution') blockedRecent += 1
+        }
+        consecutiveOrgErrors = 0
+        if (blockedOrgs.has(org.id) && !exhausted()) this.commerciallyBlockedOrgs.set(org.id, true, COMMERCIAL_BLOCK_RECHECK_MS)
+      } catch (error) {
+        // Um erro em uma empresa não pode parar as seguintes; vários seguidos são falha geral (ex.: banco fora).
+        orgErrors += 1
+        consecutiveOrgErrors += 1
+        if (scopedOrgId !== null || consecutiveOrgErrors >= MAX_CONSECUTIVE_ORG_ERRORS) throw error
+        this.logger.error(
+          JSON.stringify(buildOperationalLogContext({ event: 'execution_runner_org_failed', orgId: org.id, correlationId, error })),
         )
       }
-      totalCandidates += candidates.length
 
-      for (const candidate of candidates) {
-        if (executed >= this.config.getMaxExecutionsPerCycle()) break
-        const result = await this.processCandidate(candidate, {
-          debugExecution,
-          overrideCooldown,
-          correlationId,
-        })
-        if (result === 'executed') executed += 1
-        else if (result === 'failed') failed += 1
-        else if (result === 'blocked' || result === 'requires_confirmation' || result === 'throttled') blocked += 1
-        else if (result === 'blocked_recent_execution') blockedRecent += 1
+      if (exhausted()) {
+        // Quem ficou para trás começa o próximo ciclo: uma empresa com muito trabalho não segura as outras.
+        if (scopedOrgId === null) this.resumeAfterOrgId = org.id
+        break
       }
-
-      if (executed >= this.config.getMaxExecutionsPerCycle()) break
     }
 
     const cycleDelayMs = this.config.getCycleDelayMs()
@@ -608,11 +593,11 @@ export class ExecutionRunner {
         blockedRecent,
         failed,
         skipped,
-        blockedByReason: Object.fromEntries(this.blockedReasonCounters.entries()),
+        blockedByReason: Object.fromEntries(counters.blockedReasons),
         blockedRecentVsConfig: {
-          blocked_recent: this.blockedReasonCounters.get('blocked_recent_execution') ?? 0,
+          blocked_recent: counters.blockedReasons.get('blocked_recent_execution') ?? 0,
           blocked_config:
-            Array.from(this.blockedReasonCounters.entries())
+            Array.from(counters.blockedReasons.entries())
               .filter(([reasonCode]) => reasonCode !== 'blocked_recent_execution')
               .reduce((total, [, count]) => total + count, 0),
         },
@@ -620,9 +605,11 @@ export class ExecutionRunner {
         overrideCooldown,
         scope: scopedOrgId !== null ? 'organization' : 'global',
         correlationId,
-        orgsProcessed: orgs.length,
+        orgsProcessed,
+        orgErrors,
         manualOrgsSkipped,
-        maxExecutionsPerCycle: this.config.getMaxExecutionsPerCycle(),
+        commercialOrgsSkipped,
+        maxExecutionsPerCycle: maxExecutions,
         cycleDelayMs,
       }),
     )
@@ -636,10 +623,37 @@ export class ExecutionRunner {
       failed,
       skipped,
       debugExecution,
-      blockedByReason: Object.fromEntries(this.blockedReasonCounters.entries()),
+      blockedByReason: Object.fromEntries(counters.blockedReasons),
       correlationId,
       manualOrgsSkipped,
+      commercialOrgsSkipped,
+      orgErrors,
     }
+  }
+
+  /**
+   * A próxima página de empresas, em ordem estável. Sem isto, a consulta trazia 200 empresas quaisquer e as demais
+   * nunca eram atendidas. O ponto de retomada vive na memória: um reinício só recomeça a volta.
+   */
+  private async nextOrganizationsPage() {
+    const read = (after: string | null) => this.prisma.organization.findMany({
+      ...(after ? { where: { id: { gt: after } } } : {}),
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: ORGANIZATIONS_PER_CYCLE,
+    })
+    let page = await read(this.resumeAfterOrgId)
+    // O ciclo anterior parou justamente na última empresa: a volta recomeça já, sem um ciclo vazio.
+    if (!page.length && this.resumeAfterOrgId) page = await read(null)
+    this.resumeAfterOrgId = page.length === ORGANIZATIONS_PER_CYCLE ? page[page.length - 1].id : null
+    return page
+  }
+
+  /** Empresas cujo plano ou assinatura não permite automação: número fixo de consultas por ciclo. */
+  private async organizationsWithoutAutomationRight(orgs: Array<{ id: string }>) {
+    if (!orgs.length) return new Set<string>()
+    const decisions = await this.commercial.canUseFeatureBatch(orgs.map((org) => org.id), 'advanced_automation')
+    return new Set([...decisions].filter(([, decision]) => isCommercialBlocked(decision)).map(([orgId]) => orgId))
   }
 
   /** Empresas cujo modo (configurado ou padrão) permite ao executor agir sozinho: uma consulta por ciclo. */
@@ -655,6 +669,11 @@ export class ExecutionRunner {
   }
 
   private async loadActionCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {
+    // Os quatro sinais gerais usam as mesmas duas contagens: uma leitura só, e todos decidem sobre o mesmo número.
+    const signals = Promise.all([
+      this.prisma.charge.count({ where: { orgId, status: 'OVERDUE' } }),
+      this.prisma.serviceOrder.count({ where: { orgId, status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } } }),
+    ]).then(([overdueCount, stalledServiceOrders]) => ({ overdueCount, stalledServiceOrders }))
     const [
       chargeCandidates,
       linkCandidates,
@@ -669,11 +688,11 @@ export class ExecutionRunner {
       this.loadGenerateChargeCandidates(orgId),
       this.loadSendPaymentLinkCandidates(orgId),
       this.loadOverdueReminderCandidates(orgId),
-      this.loadOperationalAlertCandidates(orgId),
-      this.loadNotifyFinanceTeamCandidates(orgId),
-      this.loadOperationalAttentionCandidates(orgId),
+      signals.then((s) => this.loadOperationalAlertCandidates(orgId, s)),
+      signals.then((s) => this.loadNotifyFinanceTeamCandidates(orgId, s)),
+      signals.then((s) => this.loadOperationalAttentionCandidates(orgId, s)),
       this.loadCreateChargeFollowupCandidates(orgId),
-      this.loadEscalateRiskReviewCandidates(orgId),
+      signals.then((s) => this.loadEscalateRiskReviewCandidates(orgId, s)),
     ])
 
     return [
@@ -780,12 +799,7 @@ export class ExecutionRunner {
       }))
   }
 
-  private async loadOperationalAlertCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {
-    const [overdueCount, stalledServiceOrders] = await Promise.all([
-      this.prisma.charge.count({ where: { orgId, status: 'OVERDUE' } }),
-      this.prisma.serviceOrder.count({ where: { orgId, status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } } }),
-    ])
-
+  private loadOperationalAlertCandidates(orgId: string, { overdueCount, stalledServiceOrders }: OrganizationSignals): ExecutionActionCandidate[] {
     if (overdueCount < 3 && stalledServiceOrders < 8) {
       return []
     }
@@ -849,11 +863,7 @@ export class ExecutionRunner {
       }))
   }
 
-  private async loadNotifyFinanceTeamCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {
-    const overdueCount = await this.prisma.charge.count({
-      where: { orgId, status: 'OVERDUE' },
-    })
-
+  private loadNotifyFinanceTeamCandidates(orgId: string, { overdueCount }: OrganizationSignals): ExecutionActionCandidate[] {
     if (overdueCount < 5) return []
 
     return [
@@ -873,11 +883,7 @@ export class ExecutionRunner {
     ]
   }
 
-  private async loadOperationalAttentionCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {
-    const stalledServiceOrders = await this.prisma.serviceOrder.count({
-      where: { orgId, status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } },
-    })
-
+  private loadOperationalAttentionCandidates(orgId: string, { stalledServiceOrders }: OrganizationSignals): ExecutionActionCandidate[] {
     if (stalledServiceOrders < 10) return []
 
     return [
@@ -931,12 +937,7 @@ export class ExecutionRunner {
     }))
   }
 
-  private async loadEscalateRiskReviewCandidates(orgId: string): Promise<ExecutionActionCandidate[]> {
-    const [overdueCount, stalledServiceOrders] = await Promise.all([
-      this.prisma.charge.count({ where: { orgId, status: 'OVERDUE' } }),
-      this.prisma.serviceOrder.count({ where: { orgId, status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } } }),
-    ])
-
+  private loadEscalateRiskReviewCandidates(orgId: string, { overdueCount, stalledServiceOrders }: OrganizationSignals): ExecutionActionCandidate[] {
     if (overdueCount < 8 || stalledServiceOrders < 12) return []
 
     return [
@@ -960,9 +961,10 @@ export class ExecutionRunner {
 
   private async processCandidate(
     candidate: ExecutionActionCandidate,
-    options?: { debugExecution?: boolean; overrideCooldown?: boolean; correlationId?: string },
+    options?: { debugExecution?: boolean; overrideCooldown?: boolean; correlationId?: string; counters?: RunCounters },
   ) {
     const debugExecution = options?.debugExecution === true
+    const counters = options?.counters ?? newCounters()
     const correlationId = options?.correlationId ?? randomUUID()
     const executionContext = this.buildExecutionContext(candidate, correlationId)
     const recordBlockedWithContext = (
@@ -980,7 +982,7 @@ export class ExecutionRunner {
         cooldownUntil?: string
       },
       eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
-    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId, policy)
+    ) => this.recordBlocked(candidate, executionKey, mode, reasonCode, status, explanation, eventType, correlationId, policy, counters)
     const mode = await this.config.getExecutionMode({ orgId: candidate.orgId })
     const policy = await this.config.getPolicyConfig({ orgId: candidate.orgId })
 
@@ -1007,13 +1009,10 @@ export class ExecutionRunner {
         entityId: candidate.entityId,
         customerId: contextValidation.customerId ?? null,
       }
-      const claim = this.claimBlockedEvent(candidate, `invalid_execution_context:${contextValidation.reason}`, 'failed', mode, policy, executionKey)
-      if (!claim.record) {
-        this.countOperationalStatus('failed')
-        return 'failed'
-      }
-      this.logger.error(JSON.stringify(detail))
-      await this.events.recordEvent(candidate.orgId, {
+      const recorded = await this.diagnostics.record({
+        candidate, executionKey, mode, policy, status: 'failed',
+        reason: `invalid_execution_context:${contextValidation.reason}`,
+        payload: {
         eventType: 'EXECUTION_FAILED',
         entityType: candidate.entityType,
         entityId: candidate.entityId,
@@ -1036,10 +1035,9 @@ export class ExecutionRunner {
           ruleReason: contextValidation.reason,
           trigger: candidate.metadata ?? {},
         },
-      }).catch((error: unknown) => {
-        claim.release()
-        throw error
+        },
       })
+      if (recorded) this.logger.error(JSON.stringify(detail))
       this.countOperationalStatus('failed')
       return 'failed'
     }
@@ -1244,6 +1242,8 @@ export class ExecutionRunner {
           contextValidation.customerId ?? undefined,
       })
 
+      if (reservation.status === 'reserved') counters.attempts += 1
+
       if (reservation.status === 'recent') {
       const cooldownMs =
         this.config.getBlockedRecentCooldownMs()
@@ -1438,38 +1438,32 @@ export class ExecutionRunner {
     eventType: 'EXECUTION_BLOCKED' | 'AUTH_BLOCKED_EXECUTION' = 'EXECUTION_BLOCKED',
     correlationId?: string,
     policy: { maxRetries: number; throttleWindowMs: number } = { maxRetries: 0, throttleWindowMs: 0 },
+    counters: RunCounters = newCounters(),
   ) {
-    this.incrementBlockedReason(reasonCode)
+    this.incrementBlockedReason(counters, reasonCode)
     this.maybeLogManualModeBlockedSummary(candidate.orgId, reasonCode)
-    const claim = this.claimBlockedEvent(candidate, reasonCode, status, mode, policy, executionKey)
-    if (claim.record) {
-      try {
-        await this.events.recordEvent(candidate.orgId, {
-          eventType,
-          entityType: candidate.entityType,
-          entityId: candidate.entityId,
-          actionId: candidate.actionId,
-          decisionId: candidate.decisionId,
-          executionKey,
-          mode,
-          status,
-          intent: candidate.intent,
-          priority: candidate.priority,
-          correlationId: correlationId ?? randomUUID(),
-          reasonCode,
-          result: { outcome: status },
-          reasonDetail: explanation?.ruleReason,
-          cooldownUntil: explanation?.cooldownUntil,
-          timestamp: new Date().toISOString(),
-          explanation,
-          ...(claim.repeated > 0 ? { metadata: { repeatedSinceLastEvent: claim.repeated } } : {}),
-        })
-      } catch (error) {
-        // Sem a gravação, a janela não vale: o próximo ciclo tenta de novo.
-        claim.release()
-        throw error
-      }
-    }
+    await this.diagnostics.record({
+      candidate, executionKey, mode, policy, status, reason: reasonCode,
+      payload: {
+        eventType,
+        entityType: candidate.entityType,
+        entityId: candidate.entityId,
+        actionId: candidate.actionId,
+        decisionId: candidate.decisionId,
+        executionKey,
+        mode,
+        status,
+        intent: candidate.intent,
+        priority: candidate.priority,
+        correlationId: correlationId ?? randomUUID(),
+        reasonCode,
+        result: { outcome: status },
+        reasonDetail: explanation?.ruleReason,
+        cooldownUntil: explanation?.cooldownUntil,
+        timestamp: new Date().toISOString(),
+        explanation,
+      },
+    })
 
     const suppressionWindowMs = this.config.getBlockedRecentCooldownMs()
     const suppression = this.shouldSuppressBlockedLog({

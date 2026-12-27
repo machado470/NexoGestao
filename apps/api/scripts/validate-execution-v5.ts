@@ -2,6 +2,9 @@ import 'reflect-metadata'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient, Prisma } from '@prisma/client'
+import { ExecutionDiagnosticsService } from '../src/execution/execution.diagnostics'
+import { ExecutionEventsService } from '../src/execution/execution.events'
+import { TimelineService } from '../src/timeline/timeline.service'
 import { ExecutionRunner } from '../src/execution/execution.runner'
 import { ExecutionConfigService } from '../src/execution/execution.config'
 import { ExecutionGovernanceService } from '../src/execution/execution.governance'
@@ -79,56 +82,6 @@ function getDatabaseTargetLabel(databaseUrl: string | undefined): string {
     return `${parsed.hostname}:${parsed.port || '5432'}`
   } catch {
     return 'DATABASE_URL inválida'
-  }
-}
-
-class ScriptExecutionEventsAdapter {
-  constructor(private readonly prisma: PrismaClient) {}
-
-  async recordEvent(orgId: string, payload: Record<string, unknown>) {
-    await this.prisma.timelineEvent.create({
-      data: {
-        orgId,
-        action: 'EXECUTION_EVENT',
-        description: `${getStringValue(payload.actionId)} => ${getStringValue(payload.status)}`,
-        metadata: payload as Prisma.InputJsonValue,
-      },
-    })
-  }
-
-  async hasRecentExecution(params: { orgId: string; executionKey: string; withinMs: number }) {
-    const since = new Date(Date.now() - params.withinMs)
-    const row = await this.prisma.timelineEvent.findFirst({
-      where: {
-        orgId: params.orgId,
-        action: 'EXECUTION_EVENT',
-        createdAt: { gte: since },
-        metadata: { path: ['executionKey'], equals: params.executionKey },
-        OR: [
-          { metadata: { path: ['status'], equals: 'executed' } },
-          { metadata: { path: ['eventType'], equals: 'EXECUTION_ACTION_REQUESTED' } },
-        ],
-      },
-      select: { id: true },
-    })
-
-    return Boolean(row?.id)
-  }
-
-  async countRecentFailures(params: { orgId: string; executionKey: string; withinMs: number }) {
-    const since = new Date(Date.now() - params.withinMs)
-    return this.prisma.timelineEvent.count({
-      where: {
-        orgId: params.orgId,
-        action: 'EXECUTION_EVENT',
-        createdAt: { gte: since },
-        metadata: { path: ['executionKey'], equals: params.executionKey },
-        OR: [
-          { metadata: { path: ['status'], equals: 'failed' } },
-          { metadata: { path: ['status'], equals: 'throttled' } },
-        ],
-      },
-    })
   }
 }
 
@@ -318,7 +271,7 @@ async function main() {
 
     const executionConfig = new ExecutionConfigService(prisma as never)
     const governance = new ExecutionGovernanceService()
-    const eventsAdapter = new ScriptExecutionEventsAdapter(prisma)
+    const eventsAdapter = new ExecutionEventsService(prisma as never, new TimelineService(prisma as never, {} as never, { dispatchTimelineEvent: async () => undefined } as never))
     const financeStub = new ScriptFinanceStub(prisma)
     const metricsStub = { increment: () => undefined } as any
 
@@ -327,8 +280,16 @@ async function main() {
       financeStub as never,
       executionConfig,
       governance,
-      eventsAdapter as never,
+      eventsAdapter,
       metricsStub,
+      { increment: () => undefined, enforceLimit: async () => ({ allowed: true }) } as never,
+      {
+        canUseFeature: async () => ({ allowed: true }),
+        canUseFeatureBatch: async (ids: string[]) => new Map(ids.map((id) => [id, { allowed: true }])),
+        assertMeterInTransaction: async () => undefined,
+        enforceMeter: async () => ({ allowed: true }),
+      } as never,
+      new ExecutionDiagnosticsService(prisma as never, eventsAdapter),
     )
 
     const org = await prisma.organization.create({
