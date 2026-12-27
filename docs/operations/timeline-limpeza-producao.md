@@ -53,7 +53,7 @@ Banco descartável, PostgreSQL 18, 1.450.900 linhas sintéticas, 137 migrações
 |---|---|---|---|
 | **Relatório antigo** | falhou | **4.821 MB, disco cheio** | 1.582 MB |
 | Relatório novo, por empresa, categoria e mês | 28 s | 3.329 MB | 90 MB |
-| Backup, restauração isolada e prova | 110 s | 3.239 MB | 0 |
+| Backup, restauração isolada e prova (373 s com limpeza e volta ensaiadas na cópia) | 110 s | 3.239 MB | 0 |
 | Limpeza de 1.445.164 linhas, em três execuções | 103 s | 3.743 MB | cerca de 420 MB somados |
 | Limpeza automática do PostgreSQL, em seguida | 1 a 2 min | 3.810 MB | 67 a 268 MB |
 | Recuperação física | 1,3 a 1,6 s, com a Timeline travada | 3.997 MB | 8 MB; o disco cai para 0,8 a 1,0 GB |

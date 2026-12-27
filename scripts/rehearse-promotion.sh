@@ -242,7 +242,7 @@ real_before=$(sql ensaio -c "select count(*) from \"TimelineEvent\" where action
 sql ensaio -c 'VACUUM ANALYZE "TimelineEvent"' -c CHECKPOINT >/dev/null
 SOURCE_DATABASE_URL="$(url ensaio)" SOURCE_NETWORK="$net" OUT_DIR="$work/backup" bash scripts/db/backup-and-prove.sh --rehearse-cleanup > "$work/prove.log" || { tail -20 "$work/prove.log" >&2; exit 1; }
 grep -E '^\| (Backup|Restauração|Integridade|Limpeza|Volta|Banco)' "$work/prove.log" | sed 's/^| /| Prova de backup: /' | tee -a "$report"
-backup_sha="$(cut -d' ' -f1 "$work"/backup/*.sha256)"
+backup_sha="$(cut -d' ' -f1 "$work"/backup/*.dump.sha256)"
 manifest="$(basename "$work"/backup/*.manifesto.csv)"
 backup_at="$(sed -n 's/^| Backup em | \(.*\) |$/\1/p' "$work"/backup/*.relatorio.md)"
 cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$work/backup/$manifest")"
