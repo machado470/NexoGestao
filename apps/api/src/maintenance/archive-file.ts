@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import { open, rename, unlink } from 'node:fs/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
@@ -25,13 +25,16 @@ const fileKey = (key: Buffer, salt: string) => Buffer.from(hkdfSync('sha256', ke
 function nonce(index: number) { const iv = Buffer.alloc(12); iv.writeUInt32BE(index, 8); return iv }
 const aad = (header: Buffer, index: number, last: boolean) => Buffer.concat([header, Buffer.from(`|${index}|${last ? 'fim' : 'bloco'}`)])
 
-/** Grava em `.parcial` e só dá o nome final depois de tudo no disco. */
+/**
+ * Grava em um `.parcial` só desta execução. Quem chama confere e publica (`publish`) ou descarta (`discard`): duas
+ * execuções do mesmo mês nunca escrevem no mesmo arquivo.
+ */
 export async function writeArchive(path: string, key: Buffer, meta: ArchiveMeta, batches: AsyncIterable<string[]>) {
   const headerData: ArchiveHeader = { ...meta, keyId: keyIdOf(key), salt: randomBytes(16).toString('hex') }
   const header = Buffer.from(JSON.stringify(headerData))
   const derived = fileKey(key, headerData.salt)
   const hash = createHash('sha256')
-  const partial = `${path}.parcial`
+  const partial = `${path}.${randomUUID()}.parcial`
   const file = await open(partial, 'w', 0o600)
   let bytes = 0, index = 0, records = 0
   const put = async (chunk: Buffer) => { hash.update(chunk); bytes += chunk.length; await file.writeFile(chunk) }
@@ -54,8 +57,7 @@ export async function writeArchive(path: string, key: Buffer, meta: ArchiveMeta,
     throw error
   }
   await file.close()
-  await rename(partial, path)
-  return { records, bytes, sha256: hash.digest('hex'), keyId: headerData.keyId }
+  return { partial, publish: () => rename(partial, path), discard: () => unlink(partial).catch(() => undefined), records, bytes, sha256: hash.digest('hex'), keyId: headerData.keyId }
 }
 
 /** Entrega os registros bloco a bloco, cada um já autenticado. Só termina sem erro se o arquivo estiver completo. */

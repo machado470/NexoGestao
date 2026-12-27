@@ -57,6 +57,8 @@ export class ExecutionRunner {
   private nextCycleAt = 0
   /** Última empresa atendida quando o ciclo parou antes do fim; `null` recomeça a volta. */
   private resumeAfterOrgId: string | null = null
+  /** Empresa cuja lista não coube no ciclo: o que já foi avaliado nesta volta espera o restante. */
+  private readonly evaluatedInRound = new Map<string, Set<string>>()
   private readonly blockedRecentCooldownMap = new ExpiringMap<number>()
   private readonly blockedLogSuppression = new ExpiringMap<{ until: number; blockedCountDuringWindow: number }>()
   private readonly manualModeBlockedSummary = new ExpiringMap<{ count: number; nextLogAt: number }>()
@@ -78,6 +80,24 @@ export class ExecutionRunner {
 
   private sortCandidatesByPriority(candidates: ExecutionActionCandidate[]) {
     return [...candidates].sort((a, b) => this.priorityOrder[a.priority] - this.priorityOrder[b.priority])
+  }
+
+  private readonly candidateKey = (c: ExecutionActionCandidate) => JSON.stringify([c.actionId, c.decisionId, c.entityId])
+
+  /** Quem ainda não foi avaliado nesta volta vem primeiro; dentro de cada grupo, a prioridade continua valendo. */
+  private pendingFirst(orgId: string, candidates: ExecutionActionCandidate[]) {
+    const seen = this.evaluatedInRound.get(orgId)
+    if (!seen) return candidates
+    const wasSeen = (candidate: ExecutionActionCandidate) => seen.has(this.candidateKey(candidate))
+    return [...candidates.filter((candidate) => !wasSeen(candidate)), ...candidates.filter(wasSeen)]
+  }
+
+  /** Sem isto, os bloqueados do começo da lista gastariam o limite em todo ciclo e o fim dela nunca seria avaliado. */
+  private rememberRound(orgId: string, candidates: ExecutionActionCandidate[], evaluated: number) {
+    const before = this.evaluatedInRound.get(orgId)
+    const seen = new Set(candidates.filter((c, i) => i < evaluated || before?.has(this.candidateKey(c))).map(this.candidateKey))
+    if (candidates.every((candidate) => seen.has(this.candidateKey(candidate)))) this.evaluatedInRound.delete(orgId)
+    else this.evaluatedInRound.set(orgId, seen)
   }
 
   private buildExecutionContext(candidate: ExecutionActionCandidate, correlationId: string): ExecutionContext {
@@ -536,9 +556,9 @@ export class ExecutionRunner {
       try {
         const loaded = await this.loadActionCandidates(org.id)
         // Defense in depth for the scoped run: never act on a candidate of another organization.
-        const candidates = this.sortCandidatesByPriority(
+        const candidates = this.pendingFirst(org.id, this.sortCandidatesByPriority(
           scopedOrgId !== null ? loaded.filter((candidate) => candidate.orgId === scopedOrgId) : loaded,
-        )
+        ))
         if (candidates.length !== loaded.length) {
           this.logger.warn(
             JSON.stringify({ event: 'execution_runner_out_of_scope_candidates_dropped', dropped: loaded.length - candidates.length, correlationId }),
@@ -546,9 +566,11 @@ export class ExecutionRunner {
         }
         totalCandidates += candidates.length
 
+        let evaluatedHere = 0
         for (const candidate of candidates) {
           if (exhausted()) break
           evaluated += 1
+          evaluatedHere += 1
           const result = await this.processCandidate(candidate, {
             debugExecution,
             overrideCooldown,
@@ -560,6 +582,7 @@ export class ExecutionRunner {
           else if (result === 'blocked' || result === 'requires_confirmation' || result === 'throttled') blocked += 1
           else if (result === 'blocked_recent_execution') blockedRecent += 1
         }
+        this.rememberRound(org.id, candidates, evaluatedHere)
         consecutiveOrgErrors = 0
         if (blockedOrgs.has(org.id) && !exhausted()) this.commerciallyBlockedOrgs.set(org.id, true, COMMERCIAL_BLOCK_RECHECK_MS)
       } catch (error) {

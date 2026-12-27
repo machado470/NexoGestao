@@ -127,6 +127,15 @@ describe('ExecutionRunner.runOnce em escala (TL-04)', () => {
     expect(await runner.runOnce()).toMatchObject({ blocked: 12 })
   })
 
+  it('bloqueados do começo da lista não impedem que o fim dela seja avaliado', async () => {
+    const { runner, process } = platform(1, { executions: 50, candidates: 4 }, 10)
+    process.mockResolvedValue('blocked')
+    for (let i = 0; i < 4; i += 1) await runner.runOnce()
+    const order = process.mock.calls.map((c: any[]) => c[0].actionId)
+    // Uma volta inteira antes de repetir; a última visita da volta completa o limite com os primeiros da lista.
+    expect(order).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a0', 'a1', 'a0', 'a1', 'a2', 'a3'])
+  })
+
   it('sem o direito no plano, os candidatos são lidos uma vez por janela; contratar libera no ciclo seguinte', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-27T10:00:00Z'), advanceTimers: true })
     const { runner, load, process, commercial, withoutRight } = build(PLATFORM, [], 'automatic', ['org-a'])

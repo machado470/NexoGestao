@@ -67,9 +67,20 @@ export async function archiveMonth(db: Db, input: Common & Month & { now?: Date 
     }
     const written = await writeArchive(join(input.dir, fileName), key, metaOf(input.orgId, input.month), rows())
     records = written.records
-    // Lido de volta do disco antes de existir para o sistema.
-    for await (const _ of readArchive(join(input.dir, fileName), key, metaOf(input.orgId, input.month))) { /* autentica cada bloco */ }
-    await db.dataArchive.create({ data: { orgId: input.orgId, category: CATEGORY, fromAt: from, toAt: to, records, bytes: BigInt(written.bytes), sha256: written.sha256, keyId: written.keyId, fileName, verifiedAt: new Date() } })
+    try {
+      // Lido de volta do disco antes de existir para o sistema.
+      for await (const _ of readArchive(written.partial, key, metaOf(input.orgId, input.month))) { /* autentica cada bloco */ }
+      // Manifesto e nome final na mesma trava: quem chega depois não troca um arquivo já registrado.
+      await db.$transaction(async (tx) => {
+        await lockMaintenance(tx, input.orgId, CATEGORY)
+        if (await tx.dataArchive.findUnique({ where })) throw new Error('Este mês já foi arquivado por outra execução.')
+        await tx.dataArchive.create({ data: { orgId: input.orgId, category: CATEGORY, fromAt: from, toAt: to, records, bytes: BigInt(written.bytes), sha256: written.sha256, keyId: written.keyId, fileName, verifiedAt: new Date() } })
+        await written.publish()
+      })
+    } catch (error) {
+      await written.discard()
+      throw error
+    }
     return { affected: records, skipped: 0, detail: input.month }
   })
   return { month: input.month, records, skipped: false }

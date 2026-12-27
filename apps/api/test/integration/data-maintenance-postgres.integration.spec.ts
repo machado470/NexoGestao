@@ -201,6 +201,21 @@ describeRealIntegration('Retenção e arquivo histórico (PostgreSQL)', () => {
     await expect(archiveMonth(db, { ...input, month: '2026-12' })).rejects.toThrow('mês já encerrado')
   })
 
+  it('duas execuções do mesmo mês: a atrasada não troca o arquivo já registrado nem deixa resto', async () => {
+    await seedJanuary(orgId, 1_500)
+    const input = { orgId, dir, month: '2024-01', operator, key, now }
+    let release!: () => void, reached!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve }), reading = new Promise<void>((resolve) => { reached = resolve })
+    const late = new Proxy(db, { get: (target, prop) => prop === '$queryRaw' ? async (...args: unknown[]) => { reached(); await gate; return (target.$queryRaw as any)(...args) } : (target as any)[prop] })
+    const second = archiveMonth(late, input).catch((error: Error) => error)
+    await reading
+    expect(await archiveMonth(db, input)).toMatchObject({ records: 1_500, skipped: false })
+    release()
+    expect(await second).toMatchObject({ message: 'Este mês já foi arquivado por outra execução.' })
+    expect((await verifyMonth(db, input)).records).toBe(1_500)
+    expect((await readdir(dir)).filter((name) => name.includes(orgId))).toEqual([`timeline-${orgId}-2024-01.nexoarq`])
+  })
+
   it('a ferramenta do operador faz o ciclo completo e exige os dados obrigatórios', async () => {
     await seedJanuary(orgId, 30)
     const [oldKey, out] = [process.env.ARCHIVE_ENCRYPTION_KEY, [] as any[]]
