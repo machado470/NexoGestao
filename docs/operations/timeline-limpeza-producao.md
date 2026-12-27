@@ -22,7 +22,7 @@ Só bloqueios repetidos do executor com o motivo `feature_not_in_plan` e mais de
 ## Proteções
 
 - Exige backup provado há menos de 24 horas, com o SHA-256 conferido.
-- Pede o total exato mostrado pelo relatório; se mudar, para.
+- Exige o corte e o total exatos do relatório, sem margem. Uma linha a mais ou a menos recusa antes de apagar; durante a execução, para antes de passar do autorizado. Se parar no meio, é preciso novo relatório e nova autorização.
 - Recusa banco errado, segunda limpeza simultânea e executor antigo ainda gravando.
 - Apaga em lotes, com pausa; pode ser interrompida e retomada.
 - Se o computador perder a conexão, o banco para em segundos.

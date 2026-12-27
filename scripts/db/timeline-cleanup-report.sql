@@ -41,6 +41,9 @@ SELECT (SELECT count(*) FROM "TimelineEvent") AS linhas_hoje,
        count(DISTINCT date_trunc('hour', "createdAt")) AS lotes
 FROM alvo;
 
+\echo 'Autorização: a limpeza só aceita este corte e este total, sem margem'
+SELECT 'corte=' || to_char(date_trunc('hour', (now() AT TIME ZONE 'UTC') - make_interval(hours => :hours)), 'YYYY-MM-DD"T"HH24:MI:SS') AS autorizar;
+
 \echo 'Ritmo dos últimos 10 minutos (mais de 3 por ação = a correção ainda não está publicada)'
 SELECT count(*) AS eventos, coalesce(max(n), 0) AS maior_repeticao FROM (
   SELECT count(*) AS n FROM "TimelineEvent"

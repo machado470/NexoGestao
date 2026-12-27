@@ -8,15 +8,16 @@
 # Uso (DATABASE_URL no ambiente, nunca na linha de comando):
 #   timeline-cleanup.sh                       relatório; transação somente leitura, não apaga nada
 #   timeline-cleanup.sh --execute \
-#     --confirm-database NOME --expected N --backup-sha256 HASH --backup-at 2026-12-21T12:00:00Z \
+#     --confirm-database NOME --expected N --cutoff CORTE --backup-sha256 HASH --backup-at 2026-12-21T12:00:00Z \
 #     --authorized-by "Nome"                  apaga em lotes, uma hora de eventos por transação
 #   timeline-cleanup.sh --reclaim --confirm-database NOME --authorized-by "Nome"
 #                                             devolve o espaço ao disco; trava a tabela por instantes
+# --expected e --cutoff vêm do relatório e são exatos: qualquer diferença recusa a limpeza.
 # Opções: --older-than-hours 24 (mínimo 2) | --reason feature_not_in_plan | --max-rows 2000000
 #         --max-minutes 30 | --pause-ms 50
 set -euo pipefail
 mode=report hours=24 reason=feature_not_in_plan max_rows=2000000 max_minutes=30 pause_ms=50
-confirm='' expected='' sha='' backup_at='' who=''
+confirm='' expected='' cutoff='' sha='' backup_at='' who=''
 die() { echo "RECUSADO: $*" >&2; exit 2; }
 while (($#)); do
   case "$1" in
@@ -32,6 +33,7 @@ while (($#)); do
     --pause-ms) pause_ms="$2" ;;
     --confirm-database) confirm="$2" ;;
     --expected) expected="$2" ;;
+    --cutoff) cutoff="$2" ;;
     --backup-sha256) sha="$2" ;;
     --backup-at) backup_at="$2" ;;
     --authorized-by) who="$2" ;;
@@ -50,6 +52,7 @@ if [ "$mode" != report ]; then
 fi
 if [ "$mode" = execute ]; then
   [[ "$expected" =~ ^[1-9][0-9]{0,8}$ ]] || die '--expected é obrigatório: use o total do relatório'
+  [[ "$cutoff" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00$ ]] || die '--cutoff é obrigatório: use o corte do relatório'
   [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die '--backup-sha256 é obrigatório: o hash do backup restaurado com sucesso'
   [[ "$backup_at" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z$ ]] || die '--backup-at é obrigatório, em UTC'
   age=$(( $(date -u +%s) - $(date -u -d "$backup_at" +%s) ))
@@ -66,7 +69,7 @@ fi
 run() {
   psql -X -q -v ON_ERROR_STOP=1 -d "$url" \
     -v hours="$hours" -v reason="$reason" -v max_rows="$max_rows" -v max_minutes="$max_minutes" -v pause_ms="$pause_ms" \
-    -v confirm="$confirm" -v expected="${expected:-0}" -v sha="$sha" -v backup_at="$backup_at" -v who="$who" "$@"
+    -v confirm="$confirm" -v expected="${expected:-0}" -v cutoff="$cutoff" -v sha="$sha" -v backup_at="$backup_at" -v who="$who" "$@"
 }
 dir="$(cd "$(dirname "$0")" && pwd)"
 case "$mode" in

@@ -8,6 +8,18 @@ import type { ExecutionActionCandidate, ExecutionEventPayload } from './executio
 
 /** Intervalo mínimo entre dois eventos iguais de bloqueio na Timeline. */
 export const BLOCKED_EVENT_WINDOW_MS = 60 * 60_000
+/**
+ * Ação parada há muito tempo: depois dos primeiros registros de hora em hora, um a cada 12 h. O resumo do executor
+ * olha as últimas 24 h, então a ação continua aparecendo nele; a quantidade vai em `occurrences`.
+ */
+export const LONG_BLOCK_WINDOW_MS = 12 * 60 * 60_000
+const HOURLY_RECORDS = 3
+/** Folga para reconhecer a continuação: empresa sem direito à automação só é reavaliada de hora em hora. */
+const LONG_BLOCK_SLACK_MS = 2 * BLOCKED_EVENT_WINDOW_MS
+/** Sem ocorrência por este tempo, a linha de estado sai: a próxima ocorrência já seria tratada como nova. */
+export const IDLE_DIAGNOSTIC_MS = 7 * 24 * 60 * 60_000
+const PRUNE_INTERVAL_MS = 60 * 60_000
+const PRUNE_BATCH = 1_000
 /** De quanto em quanto tempo as repetições somadas na memória vão para o banco. */
 export const REPETITION_FLUSH_MS = 5 * 60_000
 const COUNTED_EVENT_SLACK_MS = 30_000
@@ -28,7 +40,7 @@ export type RepetitionState = { nextRecordAt: number; suppressed: number; record
 /**
  * Decide se esta ocorrência entra na Timeline. Pura: recebe o estado guardado e devolve o próximo.
  *
- * Bloqueio comum: o primeiro na hora, depois um por janela. `throttled` e `failed` (`counted`) seguem outro ritmo,
+ * Bloqueio comum: o primeiro na hora, os seguintes de hora em hora e depois a cada 12 h. `throttled` e `failed` (`counted`) seguem outro ritmo,
  * porque `countRecentFailures` conta essas linhas para manter o limite de tentativas: sempre precisa haver pelo
  * menos `maxRetries` dentro de `throttleWindowMs`.
  */
@@ -43,9 +55,10 @@ export function nextRepetition(
     return { ...state, suppressed: state.suppressed + count, record: false, repeated: 0 }
   }
   // Parou e voltou: conta do começo, para gravar de novo a sequência inicial.
-  const continues = state !== null && now - state.nextRecordAt < COUNTED_EVENT_SLACK_MS
+  const continues = state !== null && now - state.nextRecordAt < (counted ? COUNTED_EVENT_SLACK_MS : LONG_BLOCK_SLACK_MS)
   const recorded = (continues ? state.recorded : 0) + 1
-  const spacing = !counted ? BLOCKED_EVENT_WINDOW_MS : recorded < policy.maxRetries ? 0 : countedEventSpacingMs(policy)
+  const blockSpacing = recorded <= HOURLY_RECORDS ? BLOCKED_EVENT_WINDOW_MS : LONG_BLOCK_WINDOW_MS
+  const spacing = !counted ? blockSpacing : recorded < policy.maxRetries ? 0 : countedEventSpacingMs(policy)
   return {
     nextRecordAt: now + spacing,
     suppressed: 0,
@@ -80,6 +93,8 @@ export type DiagnosticInput = {
 export class ExecutionDiagnosticsService {
   private readonly local = new ExpiringMap<{ until: number; pending: number }>()
 
+  private nextPruneAt = 0
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: ExecutionEventsService,
@@ -111,6 +126,25 @@ export class ExecutionDiagnosticsService {
       await this.events.dispatchRecordedEventWebhook(candidate.orgId, outcome.payload, outcome.event.id)
     }
     return outcome.event !== null
+  }
+
+  /**
+   * Mantém a tabela do tamanho do que está parado AGORA. Não é a limpeza de histórico: a linha é só o estado da
+   * repetição, os eventos ficam na Timeline, e sem ela a ação volta a gravar do começo, que é o que já aconteceria.
+   * Um lote pequeno por vez; se veio cheio, continua no próximo ciclo.
+   */
+  async pruneIdle(): Promise<number> {
+    if (Date.now() < this.nextPruneAt) return 0
+    this.nextPruneAt = Date.now() + PRUNE_INTERVAL_MS
+    const removed = await this.prisma.$executeRaw`
+      DELETE FROM "ExecutionDiagnostic" d USING (
+        SELECT "orgId", "fingerprint" FROM "ExecutionDiagnostic"
+        WHERE "lastAt" < (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(secs => ${IDLE_DIAGNOSTIC_MS / 1000}::float8)
+          AND "nextRecordAt" < (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(secs => ${LONG_BLOCK_SLACK_MS / 1000}::float8)
+        ORDER BY "lastAt" LIMIT ${PRUNE_BATCH} FOR UPDATE SKIP LOCKED
+      ) idle WHERE d."orgId" = idle."orgId" AND d."fingerprint" = idle."fingerprint"`
+    if (removed === PRUNE_BATCH) this.nextPruneAt = 0
+    return removed
   }
 
   private async advance(

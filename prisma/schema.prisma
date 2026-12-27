@@ -272,7 +272,7 @@ model ExecutionDiagnostic {
   org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@id([orgId, fingerprint])
-  @@index([orgId, lastAt])
+  @@index([lastAt])
 }
 
 /// Entrega transacional de fatos operacionais. O registro permanece para

@@ -22,7 +22,7 @@ CREATE TABLE "ExecutionDiagnostic" (
 );
 
 -- CreateIndex
-CREATE INDEX "ExecutionDiagnostic_orgId_lastAt_idx" ON "ExecutionDiagnostic"("orgId", "lastAt");
+CREATE INDEX "ExecutionDiagnostic_lastAt_idx" ON "ExecutionDiagnostic"("lastAt");
 
 -- AddForeignKey
 ALTER TABLE "ExecutionDiagnostic" ADD CONSTRAINT "ExecutionDiagnostic_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;

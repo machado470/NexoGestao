@@ -171,7 +171,7 @@ seen="$(compare_pages "$work/pages-base.json" "$work/pages-base.json")"; row 'Co
 # A limpeza precisa se recusar enquanto o executor antigo grava.
 clean() { docker run --rm --network "$net" -v "$PWD/scripts/db:/db:ro" -e DATABASE_URL="$(url ensaio)" postgres:18 bash /db/timeline-cleanup.sh "$@"; }
 fake_sha="$(printf '0%.0s' $(seq 64))"
-if clean --execute --confirm-database ensaio --expected 1 --backup-sha256 "$fake_sha" --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/refused.log" 2>&1; then
+if clean --execute --confirm-database ensaio --expected 1 --cutoff 2020-01-01T00:00:00 --backup-sha256 "$fake_sha" --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/refused.log" 2>&1; then
   echo 'A limpeza rodou com o executor antigo no ar' >&2; exit 1
 fi
 grep -q 'ainda recebe bloqueios repetidos' "$work/refused.log"
@@ -252,7 +252,7 @@ rm -f "$work/stop"
 ( while [ ! -f "$work/stop" ]; do
     docker exec "$api" curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://localhost:3000/v1/health/readiness; sleep 0.2
   done > "$work/availability-clean.txt" ) & watcher=$!
-t=$(now); clean --execute --older-than-hours 2 --confirm-database ensaio --expected "$expected" --backup-sha256 "$backup_sha" \
+t=$(now); clean --execute --older-than-hours 2 --confirm-database ensaio --expected "$expected" --cutoff "$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$work/clean-report.txt" | head -n 1)" --backup-sha256 "$backup_sha" \
   --backup-at "$(date -u +%FT%TZ)" --authorized-by ensaio > "$work/clean.log" 2>&1 || { tail -20 "$work/clean.log" >&2; exit 1; }
 clean_ms=$(( $(now)-t ))
 size_deleted="$(sql ensaio -c "select pg_size_pretty(pg_database_size(current_database()))")"

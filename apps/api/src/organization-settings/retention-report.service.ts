@@ -138,7 +138,7 @@ export class RetentionReportService {
       Prisma.sql`"IdempotencyRecord" WHERE "orgId" = ${orgId}`,
       Prisma.sql`"updatedAt" < ${days(30)} AND "status" <> 'PROCESSING' AND "scope" <> ${DEMO_BOOTSTRAP_SCOPE}`,
     )
-    const repetitions = await counts(Prisma.sql`"ExecutionDiagnostic" WHERE "orgId" = ${orgId}`, Prisma.sql`"lastAt" < ${days(90)}`)
+    const repetitions = await counts(Prisma.sql`"ExecutionDiagnostic" WHERE "orgId" = ${orgId}`, Prisma.sql`"lastAt" < ${days(7)}`)
     const usage = await counts(Prisma.sql`"UsageMetric" WHERE "orgId" = ${orgId}`, Prisma.sql`"createdAt" < ${shift(13)}`)
     const sessions = await counts(Prisma.sql`"UserSession" WHERE "orgId" = ${orgId}`, Prisma.sql`"revokedAt" < ${days(90)} OR "expiresAt" < ${days(90)}`)
 
@@ -160,7 +160,7 @@ export class RetentionReportService {
       { key: 'outbox', group: tech, label: 'Fila de saída', total: outbox.total, eligible: outbox.old, rule: 'Processados há mais de 30 dias; falha definitiva há mais de 180 dias', action: 'APAGAR' },
       { key: 'webhook-deliveries', group: tech, label: 'Entregas de webhook', total: deliveries.total, eligible: deliveries.old, rule: 'Encerradas há mais de 90 dias', action: 'APAGAR', note: 'Entregas pendentes nunca entram.' },
       { key: 'idempotency', group: tech, label: 'Registros de repetição segura (idempotência)', total: idempotency.total, eligible: idempotency.old, rule: 'Concluídos há mais de 30 dias', action: 'APAGAR', note: 'Não entram os que estão em andamento nem o da demonstração, que é permanente.' },
-      { key: 'execution-repetitions', group: tech, label: 'Contadores de repetição do executor', total: repetitions.total, eligible: repetitions.old, rule: 'Sem ocorrência há mais de 90 dias', action: 'APAGAR' },
+      { key: 'execution-repetitions', group: tech, label: 'Contadores de repetição do executor', total: repetitions.total, eligible: repetitions.old, rule: 'Sem ocorrência há mais de 7 dias', action: 'APAGAR', note: 'O executor já descarta sozinho: é só o estado da repetição, sem histórico.' },
       { key: 'usage', group: tech, label: 'Métricas de uso (detalhe)', total: usage.total, eligible: usage.old, rule: 'Mais de 13 meses', action: 'AGREGAR' },
       { key: 'sessions', group: tech, label: 'Sessões de acesso', total: sessions.total, eligible: sessions.old, rule: 'Encerradas ou vencidas há mais de 90 dias', action: 'APAGAR' },
     ]

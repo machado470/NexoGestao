@@ -21,7 +21,7 @@ function run({ args = ['backup'], prepare, input = '', target = 'production/@nex
   tool('docker', `case "$*" in
     *"--network host"*pg_isready*) exit 1 ;;
     *--execute*) echo "RESULTADO: terminou" ;;
-    *timeline-cleanup.sh*) printf ' linhas_hoje | a_apagar | ficam\\n---+---+---\\n 1000 | 900 | 100\\n' ;;
+    *timeline-cleanup.sh*) printf ' linhas_hoje | a_apagar | ficam\\n---+---+---\\n 1000 | 900 | 100\\n corte=2026-12-27T13:00:00\\n' ;;
   esac`)
   tool('ssh', '')
   tool('df', 'printf "h\\nd 1 1 99999999 1%% /\\n"')
@@ -89,7 +89,7 @@ test('cleanup exige digitar a quantidade exata e então usa o hash do backup', (
   assert.doesNotMatch(wrong.calls, /--execute/)
   const right = run({ args: ['cleanup'], input: '1900\nAPAGAR 900\n', prepare: proved() })
   assert.equal(right.status, 0, right.text)
-  assert.match(right.calls, /--execute --older-than-hours 2 --confirm-database railway --expected 900 --backup-sha256 [0-9a-f]{64} --backup-at 20/)
+  assert.match(right.calls, /--execute --older-than-hours 2 --confirm-database railway --expected 900 --cutoff 2026-12-27T13:00:00 --backup-sha256 [0-9a-f]{64} --backup-at 20/)
 })
 test('sem espaço livre no volume, nem limpeza nem recuperação começam', () => {
   for (const [action, free, phrase] of [['cleanup', '1399', 'APAGAR 900'], ['cleanup', '', 'APAGAR 900'], ['reclaim', '499', 'AUTORIZO RECUPERAR']]) {

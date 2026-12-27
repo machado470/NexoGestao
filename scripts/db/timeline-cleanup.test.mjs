@@ -9,7 +9,7 @@ const run = (...args) => spawnSync('bash', [new URL('./timeline-cleanup.sh', imp
 })
 const criterion = (sql) => sql.split('-- criterio:inicio')[1].split('-- criterio:fim')[0].replace(/\s+/g, ' ').trim()
 const now = new Date().toISOString().replace(/\.\d+Z/, 'Z')
-const ok = ['--execute', '--confirm-database', 'db', '--expected', '10', '--backup-sha256', 'a'.repeat(64), '--backup-at', now, '--authorized-by', 'x']
+const ok = ['--execute', '--confirm-database', 'db', '--expected', '10', '--cutoff', '2026-12-20T10:00:00', '--backup-sha256', 'a'.repeat(64), '--backup-at', now, '--authorized-by', 'x']
 const without = (flag) => { const copy = [...ok]; copy.splice(copy.indexOf(flag), 2); return copy }
 
 test('o relatório e a execução usam o mesmo critério', () => {
@@ -23,7 +23,7 @@ test('o relatório é somente leitura', () => {
 test('sem --execute ou --reclaim nada além do relatório é chamado', () => {
   assert.match(read('./timeline-cleanup.sh'), /^mode=report /m)
 })
-for (const flag of ['--confirm-database', '--expected', '--backup-sha256', '--backup-at', '--authorized-by']) {
+for (const flag of ['--confirm-database', '--expected', '--cutoff', '--backup-sha256', '--backup-at', '--authorized-by']) {
   test(`recusa executar sem ${flag}`, () => {
     const result = run(...without(flag))
     assert.equal(result.status, 2)

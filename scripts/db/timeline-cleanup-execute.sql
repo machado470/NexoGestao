@@ -13,11 +13,12 @@ END $$;
 SELECT set_config('cleanup.hours', :'hours', false), set_config('cleanup.reason', :'reason', false),
        set_config('cleanup.max_rows', :'max_rows', false), set_config('cleanup.max_minutes', :'max_minutes', false),
        set_config('cleanup.pause_ms', :'pause_ms', false), set_config('cleanup.confirm', :'confirm', false),
-       set_config('cleanup.expected', :'expected', false) \g /dev/null
+       set_config('cleanup.expected', :'expected', false), set_config('cleanup.cutoff', :'cutoff', false) \g /dev/null
 \echo 'Autorização:' :who '| backup' :sha 'de' :backup_at
 DO $$
 DECLARE
-  cutoff timestamp := date_trunc('hour', (now() AT TIME ZONE 'UTC') - make_interval(hours => current_setting('cleanup.hours')::int));
+  -- O corte é o do relatório, fixo: com o relógio andando, o conjunto autorizado mudaria.
+  cutoff timestamp := current_setting('cleanup.cutoff')::timestamp;
   reason text := current_setting('cleanup.reason');
   expected bigint := current_setting('cleanup.expected')::bigint;
   max_rows bigint := current_setting('cleanup.max_rows')::bigint;
@@ -31,6 +32,9 @@ DECLARE
 BEGIN
   IF current_database() <> current_setting('cleanup.confirm') THEN
     RAISE EXCEPTION 'RECUSADO: o banco conectado é "%", não "%"', current_database(), current_setting('cleanup.confirm');
+  END IF;
+  IF cutoff <> date_trunc('hour', cutoff) OR cutoff > date_trunc('hour', (now() AT TIME ZONE 'UTC') - make_interval(hours => current_setting('cleanup.hours')::int)) THEN
+    RAISE EXCEPTION 'RECUSADO: o corte % não é o de um relatório com esta idade mínima', cutoff;
   END IF;
   IF NOT pg_try_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0)) THEN
     RAISE EXCEPTION 'RECUSADO: outra limpeza está em andamento';
@@ -76,9 +80,9 @@ BEGIN
   IF first_after <> first_before THEN
     RAISE EXCEPTION 'RECUSADO: as duas contagens do que fica divergem (% e %)', first_before, first_after;
   END IF;
-  -- O corte anda com o relógio, então o total pode crescer um pouco entre o relatório e a execução.
-  IF deleted > expected * 1.05 + 5000 OR deleted < expected * 0.95 - 5000 THEN
-    RAISE EXCEPTION 'RECUSADO: agora seriam % linhas e o relatório mostrou %. Rode o relatório de novo', deleted, expected;
+  -- Autorizado é exatamente o que o relatório mostrou. Uma linha a mais ou a menos já é outro conjunto.
+  IF deleted <> expected THEN
+    RAISE EXCEPTION 'RECUSADO: agora seriam % linhas e o autorizado foi %. Rode o relatório de novo', deleted, expected;
   END IF;
   RAISE NOTICE 'Início: % linhas repetidas, % bloqueios ficam, % outras linhas protegidas', deleted, first_before, protected_before;
   COMMIT;
@@ -108,6 +112,9 @@ BEGIN
     )
     DELETE FROM "TimelineEvent" t USING alvo WHERE t.id = alvo.id AND alvo.posicao > 1;
     GET DIAGNOSTICS deleted = ROW_COUNT;
+    IF total + deleted > expected THEN
+      ROLLBACK; RAISE EXCEPTION 'PAROU: o próximo lote passaria do total autorizado (%). Apagadas até aqui: %', expected, total;
+    END IF;
     IF total + deleted > max_rows THEN
       ROLLBACK; stop_reason := 'parou no limite de linhas'; EXIT;
     END IF;
@@ -123,6 +130,10 @@ BEGIN
     hour_start := hour_next;
     IF deleted > 0 THEN PERFORM pg_sleep(pause); END IF;
   END LOOP;
+
+  IF stop_reason = 'terminou' AND total <> expected THEN
+    RAISE EXCEPTION 'CONFERÊNCIA FALHOU: apagadas % linhas, autorizadas %. Pare e investigue', total, expected;
+  END IF;
 
   SELECT count(*), coalesce(sum(hashtextextended(e::text, 0)::numeric), 0) INTO protected_after, protected_hash_after FROM "TimelineEvent" e
   WHERE e."createdAt" < cutoff AND NOT (

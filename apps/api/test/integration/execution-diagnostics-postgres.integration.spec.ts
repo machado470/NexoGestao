@@ -102,6 +102,20 @@ describeRealIntegration('Repetições do executor (PostgreSQL)', () => {
     spy.mockRestore()
   })
 
+  it('a tabela fica do tamanho do que está parado agora: estado ocioso sai, o ativo e os eventos ficam', async () => {
+    for (const id of ['ocioso', 'ativo', 'janela-longa']) await replica(a).diagnostics.record(input(id))
+    await a.$executeRaw`UPDATE "ExecutionDiagnostic" SET "lastAt" = "lastAt" - interval '8 days', "nextRecordAt" = "nextRecordAt" - interval '8 days' WHERE "orgId" = ${orgId} AND "actionId" = 'ocioso'`
+    // Política com janela maior que o prazo: ainda conta para o limite de tentativas.
+    await a.$executeRaw`UPDATE "ExecutionDiagnostic" SET "lastAt" = "lastAt" - interval '8 days', "nextRecordAt" = "nextRecordAt" + interval '1 day' WHERE "orgId" = ${orgId} AND "actionId" = 'janela-longa'`
+    const { diagnostics } = replica(b)
+    expect(await diagnostics.pruneIdle()).toBeGreaterThanOrEqual(1)
+    expect(await diagnostics.pruneIdle()).toBe(0)
+    const left = await a.executionDiagnostic.findMany({ where: { orgId, actionId: { in: ['ocioso', 'ativo', 'janela-longa'] } }, select: { actionId: true } })
+    expect(left.map((row) => row.actionId).sort()).toEqual(['ativo', 'janela-longa'])
+    expect(await eventsOf('ocioso')).toHaveLength(1)
+    await expect(replica(a).diagnostics.record(input('ocioso'))).resolves.toBe(true)
+  })
+
   it('falhas repetidas alcançam o limite de tentativas, mesmo com uma réplica nova a cada vez', async () => {
     const failed = input('limite', { status: 'failed', reason: 'invalid_execution_context' })
     for (let i = 0; i < 10; i += 1) await replica(i % 2 ? a : b).diagnostics.record(failed)

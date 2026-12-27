@@ -579,6 +579,8 @@ export class ExecutionRunner {
       }
     }
 
+    if (scopedOrgId === null) await this.diagnostics.pruneIdle()
+
     const cycleDelayMs = this.config.getCycleDelayMs()
     this.nextCycleAt = Date.now() + cycleDelayMs
     await this.sleep(cycleDelayMs)
@@ -1115,6 +1117,26 @@ export class ExecutionRunner {
         ruleId: candidate.decisionId,
         policyKey: 'allowAutomaticCharge',
         policyValue: policy.allowAutomaticCharge,
+      })
+      this.countOperationalStatus('blocked')
+      return 'blocked'
+    }
+
+    if (candidate.actionId === 'action-send-whatsapp-payment-link' && !policy.allowWhatsAppAuto) {
+      await recordBlockedWithContext(executionKey, mode, 'policy_whatsapp_automatic_disabled', 'blocked', {
+        ruleId: candidate.decisionId,
+        policyKey: 'allowWhatsAppAuto',
+        policyValue: policy.allowWhatsAppAuto,
+      })
+      this.countOperationalStatus('blocked')
+      return 'blocked'
+    }
+
+    if (candidate.actionId === 'action-send-overdue-charge-reminder' && !policy.allowOverdueReminderAuto) {
+      await recordBlockedWithContext(executionKey, mode, 'policy_overdue_reminder_automatic_disabled', 'blocked', {
+        ruleId: candidate.decisionId,
+        policyKey: 'allowOverdueReminderAuto',
+        policyValue: policy.allowOverdueReminderAuto,
       })
       this.countOperationalStatus('blocked')
       return 'blocked'

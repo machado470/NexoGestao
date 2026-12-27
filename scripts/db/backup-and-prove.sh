@@ -107,7 +107,7 @@ if $rehearse; then
   row 'Banco antes da limpeza' "$(size)"
   if [ "${expected:-0}" -gt 0 ]; then
     t=$(ms)
-    cleanup_sh --execute --older-than-hours 2 --confirm-database prova --expected "$expected" \
+    cleanup_sh --execute --older-than-hours 2 --confirm-database prova --expected "$expected" --cutoff "$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$base.limpeza.txt" | head -n 1)" \
       --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1 || { tail -5 "$base.limpeza.txt" >&2; exit 1; }
     row 'Limpeza na cópia' "$expected linhas em $(( $(ms)-t )) ms"
     cleanup_sh --reclaim --confirm-database prova --authorized-by 'ensaio na cópia' >> "$base.limpeza.txt" 2>&1

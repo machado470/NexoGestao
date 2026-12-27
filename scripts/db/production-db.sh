@@ -103,10 +103,12 @@ if [ "$action" != backup ]; then
   [ "$action" = cleanup ] || exit 0
   expected="$(awk -F'|' '/a_apagar/{getline; getline; gsub(/ /,"",$2); print $2; exit}' "$log")"
   [[ "$expected" =~ ^[1-9][0-9]*$ ]] || die 'não há nada a apagar'
+  cutoff="$(sed -n 's/.*corte=\([0-9T:-]*\).*/\1/p' "$log" | head -n 1)"
+  [ -n "$cutoff" ] || die 'o relatório não informou o corte'
   need_free 1400
-  echo "Backup provado de $taken_at. A limpeza vai apagar $expected linhas repetidas da PRODUÇÃO."
+  echo "Backup provado de $taken_at. A limpeza vai apagar exatamente $expected linhas repetidas da PRODUÇÃO, anteriores a $cutoff UTC."
   ask "Digite APAGAR $expected para continuar:" "APAGAR $expected"
-  clean --execute --older-than-hours 2 --confirm-database "$database" --expected "$expected" \
+  clean --execute --older-than-hours 2 --confirm-database "$database" --expected "$expected" --cutoff "$cutoff" \
     --backup-sha256 "$hash" --backup-at "$taken_at" --authorized-by "$(whoami)" 2>&1 | tee -a "$log"
   echo "Registro em $log. Confira a Timeline, um cliente e o Financeiro antes de rodar: reclaim"
   exit 0
