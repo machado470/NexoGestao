@@ -13,6 +13,7 @@ import {
   routeMatches,
   type TenantEntitlements,
 } from "./commercial-navigation";
+import { NAVIGATION_AREAS } from "./navigation-areas";
 
 const catalog = getCommercialCatalog();
 const source = (file: string) => readFileSync(path.resolve(__dirname, "..", file), "utf8");
@@ -39,8 +40,9 @@ function legacyEntitlements(overrides: Partial<Record<string, boolean>> = {}, ac
   };
 }
 
-const sidebarRoutes = () =>
-  [...source("components/MainLayout.tsx").matchAll(/route: "([^"]+)"/g)].map(match => match[1]);
+/** Itens diretos do menu e páginas das áreas com abas. */
+const directRoutes = () => [...source("components/MainLayout.tsx").matchAll(/route: "([^"]+)"/g)].map(match => match[1]);
+const sidebarRoutes = () => [...directRoutes(), ...Object.values(NAVIGATION_AREAS).flatMap(area => area.map(page => page.route))];
 
 describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
   it("o interruptor de ocultação está desligado", () => {
@@ -60,6 +62,8 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
       "/service-catalog": "gestao_servicos",
       "/service-orders": "gestao_servicos",
       "/finances": "financeiro",
+      "/financial-health": "financeiro",
+      "/financial-ledger": "financeiro",
       "/inventory": "estoque_produtos",
       "/pos": "vendas_pdv",
       "/sales-orders": "vendas_pdv",
@@ -82,9 +86,9 @@ describe("MOD-06a: navegação modular a partir dos direitos efetivos", () => {
 
   it("centraliza o Financeiro no menu sem remover a classificação das rotas internas", () => {
     const entitlements = legacyEntitlements();
-    const internalRoutes = [...source("components/FinanceAreaNavigation.tsx").matchAll(/path: "([^"]+)"/g)].map(match => match[1]);
+    const internalRoutes = NAVIGATION_AREAS.finances.map(page => page.route);
     expect(internalRoutes).toEqual(["/finances", "/financial-health", "/financial-ledger"]);
-    expect(sidebarRoutes().filter(route => internalRoutes.includes(route))).toEqual(["/finances"]);
+    expect(source("components/FinanceAreaNavigation.tsx")).toContain('areaDestinations("finances"');
     for (const route of internalRoutes) {
       expect(describeNavigationRoute(route, entitlements).area).toBe("financeiro");
       expect(source("App.tsx")).toContain(`<Route path="${route}"`);

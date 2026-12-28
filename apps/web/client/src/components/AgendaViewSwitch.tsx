@@ -1,11 +1,6 @@
-import { CalendarDays, ListChecks } from "lucide-react";
 import { Link } from "wouter";
+import { NAVIGATION_AREAS } from "@/lib/navigation-areas";
 import { cn } from "@/lib/utils";
-
-const views = [
-  { path: "/appointments", label: "Lista", Icon: ListChecks },
-  { path: "/calendar", label: "Calendário", Icon: CalendarDays },
-] as const;
 
 export type AgendaPeriod = "day" | "week" | "month";
 /** Período equivalente da Lista para a visão aberta no Calendário. */
@@ -16,7 +11,7 @@ export function AgendaViewSwitch({ current, day, period }: { current: "/appointm
   const query = day ? `?${new URLSearchParams({ date: day, ...(period ? { view: period } : {}) })}` : "";
   return (
     <nav aria-label="Visões da agenda" className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1 sm:max-w-sm">
-      {views.map(({ path, label, Icon }) => (
+      {NAVIGATION_AREAS.appointments.map(({ route: path, label, icon: Icon }) => (
         <Link
           key={path}
           href={path + query}

@@ -24,6 +24,10 @@ describe("mobile route permissions", () => {
       ).toBe(true);
     }
   );
+  it.each(["/billing", "/audit", "/cockpit/operations"])("keeps %s exclusive to ADMIN, as in App.tsx", path => {
+    expect(canVisitMobileRoute("ADMIN", path)).toBe(true);
+    for (const role of ["MANAGER", "STAFF", "VIEWER", "CONTRACTOR"] as const) expect(canVisitMobileRoute(role, path)).toBe(false);
+  });
   it.each([
     "https://example.com",
     "//example.com",

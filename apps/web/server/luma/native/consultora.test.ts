@@ -73,10 +73,11 @@ describe("orientação operacional (telas que já existem)", () => {
   it("cada tópico aponta rota e botão que existem no código do cliente (a orientação não fica velha)", () => {
     const client = join(__dirname, "../../../client/src");
     const app = readFileSync(join(client, "App.tsx"), "utf8");
-    const layout = readFileSync(join(client, "components/MainLayout.tsx"), "utf8");
+    // O menu é formado pelos itens diretos e pelas áreas com abas internas.
+    const menu = ["components/MainLayout.tsx", "lib/navigation-areas.ts"].map((file) => readFileSync(join(client, file), "utf8")).join("\n");
     for (const topic of LUMA_GUIDE_TOPICS) {
       expect(app.includes(`path="${topic.route}"`)).toBe(true);
-      expect(layout.includes(`"${topic.route}"`)).toBe(true);
+      expect(menu.includes(`"${topic.route}"`)).toBe(true);
       const sources = topic.sources.map((s) => readFileSync(join(client, s), "utf8")).join("\n");
       for (const action of [...topic.actions, ...Object.values(topic.operations ?? {}).flat()]) expect(sources.includes(action)).toBe(true);
     }
