@@ -77,6 +77,7 @@ hours="$(cut -d, -f1 "$work/faltam" | sort -u | paste -sd, -)"
     -f /db/timeline-restore-export.sql || echo "DO \$\$ BEGIN RAISE EXCEPTION 'PAROU: a leitura do backup falhou'; END \$\$;"
   # Sem a última linha, o roteiro foi cortado no meio, e o resultado não é apresentado como completo.
   echo "SELECT 'VOLTA: lidas=' || coalesce(sum(lidas), 0) || ' devolvidas=' || coalesce(sum(devolvidas), 0) || ' ja_existiam=' || coalesce(sum(ja_existiam), 0) || ' empresa_removida=' || coalesce(sum(empresa_removida), 0) || ' sem_cliente=' || coalesce(sum(sem_cliente), 0) FROM volta;"
+  echo "SELECT pg_advisory_unlock(hashtextextended('nexo:timeline-cleanup', 0)) \\g /dev/null"
 } | target -At -v org="$org" -v confirm="$confirm" -v who="$who" -v sha="$sha" -v max_growth="$max_growth" -f - | tee "$work/resultado"
 result="$(grep '^VOLTA: ' "$work/resultado")" || { echo 'PAROU: a volta não terminou. O que já voltou fica; rode de novo para continuar.' >&2; exit 1; }
 number() { sed -n "s/.* $1=\([0-9]*\).*/\1/p" <<< "$result"; }
