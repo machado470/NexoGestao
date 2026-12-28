@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildIndicators, type IndicatorInput } from "./indicators";
 import { buildAlertGroups, OperationAlertsCard } from "./OperationAlertsCard";
 import { dashboardDisplayName } from "./DashboardCommandCenter";
-import { isDrawableSeries, niceCeil } from "./DashboardCharts";
+import { GroupedBars, isDrawableSeries, niceCeil } from "./DashboardCharts";
 import { AlertRow, MetricCard, TrendCapsule, UserAvatar, avatarInitial, formatTrend, trendTone } from "@/components/nexo-ui";
 
 const base: IndicatorInput = {
@@ -163,6 +163,22 @@ describe("Dashboard V5 kit", () => {
     expect(html).toMatch(/aspect-square shrink-0 grow-0[^"]*rounded-full/);
     expect(renderToStaticMarkup(<UserAvatar name="William" photoUrl="https://example.test/a.jpg" />)).toContain('src="https://example.test/a.jpg"');
     expect(dashboardDisplayName("william machado")).toBe("William");
+  });
+
+  it("supports compact cash charts without changing the default sales chart", () => {
+    const props = {
+      data: [{ label: "01/12", values: [120] }, { label: "02/12", values: [250] }],
+      series: [{ name: "Recebimentos", color: "orange" }],
+      label: "Pagamentos por dia",
+    };
+    const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+    const compact = renderToStaticMarkup(<GroupedBars {...props} formatValue={value => currency.format(value)} formatAxisValue={value => currency.format(value)} plotClassName="h-28 sm:h-32" />);
+    expect(compact).toContain("h-28 sm:h-32");
+    expect(compact).toContain(currency.format(250));
+    expect(compact).toContain(currency.format(125));
+    const regular = renderToStaticMarkup(<GroupedBars {...props} />);
+    expect(regular).toContain("h-40 sm:h-48");
+    expect(regular).not.toContain("R$");
   });
 
   it("keeps chart helpers honest", () => {

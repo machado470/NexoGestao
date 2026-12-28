@@ -4579,8 +4579,7 @@ html {
 .nexo-dashboard-performance { order: 1; }
 .nexo-dashboard-alerts { order: 2; }
 .nexo-dashboard-assistant { order: 3; }
-.nexo-dashboard-overview { order: 4; }
-.nexo-dashboard-secondary { order: 5; }
+.nexo-dashboard-secondary { order: 4; }
 @container dashboard-workspace (min-width: 800px) {
   .nexo-dashboard-stacks {
     display: grid;

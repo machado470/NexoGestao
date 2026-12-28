@@ -28,11 +28,14 @@ export function DashboardHistoryCharts({
   canSeeAppointments,
   canSeeOrders,
   featured = false,
+  embedded = false,
 }: {
   canSeeFinance: boolean;
   canSeeAppointments: boolean;
   canSeeOrders: boolean;
   featured?: boolean;
+  /** The overview already supplies its own panel; do not nest additional card surfaces. */
+  embedded?: boolean;
 }) {
   const [days, setDays] = useState<Period>("30");
   const history = trpc.dashboard.history.useQuery({ days }, { retry: false });
@@ -49,9 +52,13 @@ export function DashboardHistoryCharts({
     (canSeeOrders && point.completedOrders > 0)
   );
 
-  return (
-    <AppSectionBlock title="Indicadores da operação" compact>
-      <div className="mb-2 flex justify-end">
+  const ChartPanel = embedded ? "section" : OperationalInnerCard;
+  const ChartHeading = embedded ? "h3" : "h4";
+  const inlineFinance = embedded && canSeeFinance && !showOperations;
+  const content = (
+    <>
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
+        {inlineFinance ? <h3 className="mr-auto text-sm font-semibold">Recebimentos por semana</h3> : null}
         <select
           aria-label="Período dos gráficos"
           className="min-h-10 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
@@ -72,11 +79,11 @@ export function DashboardHistoryCharts({
       ) : (
         <div className={`grid min-w-0 gap-3 ${showFinance && showOperations ? "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : ""}`}>
           {showFinance ? (
-            <OperationalInnerCard className="min-w-0 bg-[var(--surface-elevated)] p-3 sm:p-4">
-              <h4 className="text-sm font-semibold">Recebimentos por semana</h4>
+            <ChartPanel className={embedded ? "min-w-0" : "min-w-0 bg-[var(--surface-elevated)] p-3 sm:p-4"}>
+              {!inlineFinance ? <ChartHeading className="text-sm font-semibold">Recebimentos por semana</ChartHeading> : null}
               <p className="mb-3 mt-1 text-xs text-[var(--text-secondary)]">Pagamentos registrados em reais (BRL)</p>
               {hasReceipts ? (
-                <div className="h-40 min-w-0 sm:h-56" role="img" aria-label="Gráfico de recebimentos em reais por semana">
+                <div className={embedded ? "h-40 min-w-0 sm:h-44" : "h-40 min-w-0 sm:h-56"} role="img" aria-label="Gráfico de recebimentos em reais por semana">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={points} margin={{ left: 0, right: 12, top: 12 }}>
                       <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
@@ -92,11 +99,11 @@ export function DashboardHistoryCharts({
                 <summary className="cursor-pointer">Valores por semana</summary>
                 <ul>{points.map(point => <li key={point.week}>{point.label}: {point.received === null ? "Indisponível" : currency.format(point.received)}</li>)}</ul>
               </details> : null}
-            </OperationalInnerCard>
+            </ChartPanel>
           ) : null}
           {showOperations ? (
-            <OperationalInnerCard className="min-w-0 bg-[var(--surface-elevated)] p-3 sm:p-4">
-              <h4 className="text-sm font-semibold">{canSeeAppointments && canSeeOrders ? "Agendamentos e ordens de serviço" : canSeeAppointments ? "Agendamentos" : "Ordens de serviço concluídas"}</h4>
+            <ChartPanel className={embedded ? "min-w-0" : "min-w-0 bg-[var(--surface-elevated)] p-3 sm:p-4"}>
+              <ChartHeading className="text-sm font-semibold">{canSeeAppointments && canSeeOrders ? "Agendamentos e ordens de serviço" : canSeeAppointments ? "Agendamentos" : "Ordens de serviço concluídas"}</ChartHeading>
               <p className="mb-3 mt-1 text-xs text-[var(--text-secondary)]">Contagens por semana</p>
               {hasOperations ? (
                 <div className="h-40 min-w-0 sm:h-56" role="img" aria-label="Gráfico de contagens operacionais por semana">
@@ -119,10 +126,11 @@ export function DashboardHistoryCharts({
                   {point.label}{canSeeAppointments ? ` · ${point.appointments} agendamentos` : ""}{canSeeOrders ? ` · ${point.completedOrders} O.S. concluídas` : ""}
                 </li>)}</ul>
               </details> : null}
-            </OperationalInnerCard>
+            </ChartPanel>
           ) : null}
         </div>
       )}
-    </AppSectionBlock>
+    </>
   );
+  return embedded ? <div className="min-w-0">{content}</div> : <AppSectionBlock title="Indicadores da operação" compact>{content}</AppSectionBlock>;
 }
