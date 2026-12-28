@@ -24,6 +24,10 @@ export function canVisitMobileRoute(role: Role | null, target: string) {
     "/governance": "governance:read",
     "/people": "people:read",
     "/settings": "settings:manage",
+    "/billing": "settings:manage",
+    // Telas só de ADMIN no App.tsx; settings:manage é exclusiva desse papel.
+    "/audit": "settings:manage",
+    "/cockpit/operations": "settings:manage",
   };
   const route = Object.keys(required).find(
     key => path === key || path.startsWith(key + "/")

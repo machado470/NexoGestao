@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
+import { areaDestinations } from "@/lib/navigation-areas";
+import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
 import { DetailModal, MetricCard, ModuleBanner } from "@/components/nexo-ui";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { ProductShowcaseCard } from "@/components/inventory/ProductShowcaseCard";
@@ -159,6 +161,8 @@ export function Workspace({
   station?: ReactNode;
 }) {
   const [location] = useLocation();
+  const { role } = useAuth();
+  const commerceTabs = areaDestinations("commerce", role, useCommercialEntitlements());
   const stationed = Boolean(station) && isPremiumSkinEnabled();
   const hero = inventoryPremium || salesPremium || financePremium || stationed;
 
@@ -167,19 +171,12 @@ export function Workspace({
       {hero ? <ModuleBanner title={title} description={description} icon={stationed ? station : financePremium ? <ArrowUpFromLine /> : salesPremium ? <ShoppingCart /> : <Package />} action={action} /> : <AppPageHeader title={title} description={description} actions={action} />}
       {hideCommerceNav && location === "/financial-health" && <FinanceAreaNavigation current="/financial-health" />}
       {!hideCommerceNav && <nav
-        aria-label="Estoque, pedidos, separação, compras, indicadores e fiscal"
+        aria-label="Comercial"
         // F2 · Lote 6: nas páginas com banner (Estoque, Pedidos e estações) os módulos ficam em uma linha rolável no celular.
         data-commerce-nav={hero ? "strip" : undefined}
         className={cn("flex gap-2", hero ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap")}
       >
-        {[
-          ["/inventory", "Estoque"],
-          ["/sales-orders", "Pedidos de venda"],
-          ["/picking", "Separação"],
-          ["/purchases", "Compras"],
-          ["/commercial-insights", "Indicadores"],
-          ["/fiscal", "Notas fiscais"],
-        ].map(([href, label]) => (
+        {commerceTabs.map(({ route: href, label }) => (
           <Link
             key={href}
             href={href}

@@ -446,7 +446,7 @@ export default function CalendarPage() {
           </span>
         </div>
       </AppOperationalHeader>
-      {premiumSkin && <AgendaViewSwitch current="/calendar" day={shownDay} period={agendaPeriodOf(viewMode)} />}
+      <AgendaViewSwitch current="/calendar" day={shownDay} period={agendaPeriodOf(viewMode)} />
 
       {partialSources.length > 0 && !appointmentsQuery.isError ? (
         <div

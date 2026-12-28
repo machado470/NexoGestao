@@ -852,7 +852,7 @@ export default function AppointmentsPage() {
         />
         </div>
         </>}
-        {premiumSkin ? <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} /> : null}
+        <AgendaViewSwitch current="/appointments" day={dateFilter || undefined} />
         </div>
         <div className={cn("grid min-w-0", premiumSkin ? "gap-3" : "gap-4")}>
           {premiumSkin ? (
