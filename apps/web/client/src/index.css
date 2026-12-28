@@ -4178,18 +4178,6 @@ html {
   .app-root.dark .nexo-dash {
     --dash-purple: #b990ef;
   }
-  .nexo-dash .nexo-dash-hero {
-    background-image:
-      radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--accent-primary) 34%, transparent) 0%, transparent 55%),
-      linear-gradient(115deg, var(--surface-primary) 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-primary)) 100%);
-  }
-  .nexo-dash .nexo-dash-monogram {
-    background-image: linear-gradient(160deg, #ffb347 0%, var(--accent-primary) 55%, #e65c00 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    padding-left: 0.1em;
-  }
   /* V5 premium kit: brand gradient (featured action, active period, modal CTA). */
   .nexo-brand-gradient,
   .nexo-brand-action {
@@ -4244,7 +4232,7 @@ html {
     background: var(--accent-primary);
   }
   .nexo-dash .nexo-dash-luma {
-    background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 30%, transparent) 0%, transparent 60%);
+    background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 18%, transparent) 0%, transparent 60%);
   }
   @media (min-width: 768px) {
     .app-root .nexo-page-shell[data-dashboard="original"],
@@ -4582,4 +4570,26 @@ html {
   @media (min-width: 1024px) {
     .pos-mobile-summary { left: auto; right: 1.5rem; width: min(24rem, 34vw); }
   }
+}
+
+/* Dashboard: layout responds to available workspace width, not viewport/sidebar width. */
+.nexo-dash { container: dashboard-workspace / inline-size; }
+.nexo-dashboard-stacks { display: flex; flex-direction: column; min-width: 0; gap: .75rem; reading-flow: flex-visual; }
+.nexo-dashboard-stack { display: contents; }
+.nexo-dashboard-performance { order: 1; }
+.nexo-dashboard-alerts { order: 2; }
+.nexo-dashboard-assistant { order: 3; }
+.nexo-dashboard-overview { order: 4; }
+.nexo-dashboard-secondary { order: 5; }
+@container dashboard-workspace (min-width: 800px) {
+  .nexo-dashboard-stacks {
+    display: grid;
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  .nexo-dashboard-stack { display: flex; min-width: 0; flex-direction: column; gap: 1rem; }
+  .nexo-dashboard-stack > * { order: unset; }
+  .nexo-dashboard-stack:empty { display: none; }
+  .nexo-dashboard-stacks:has(> .nexo-dashboard-stack:empty) { grid-template-columns: minmax(0, 1fr); }
 }

@@ -27,7 +27,9 @@ describe("F2 · Lote 3 — celular em paisagem e textos estreitos", () => {
   it("atalhos (ActionTile) também não partem palavra em 320 px", () => {
     const tile = read("components/nexo-ui/ActionTile.tsx");
     expect(tile).not.toContain("min-w-0 flex-1 break-words");
-    expect(tile).toContain("size-3.5 shrink-0 max-[379px]:hidden");
+    expect(tile).toContain("[overflow-wrap:break-word] [hyphens:auto]");
+    expect(tile).toContain("flex-col items-center justify-center");
+    expect(tile).not.toContain("compact =");
   });
 });
 
@@ -51,17 +53,32 @@ describe("F2 · Lote 3 — primeira utilização", () => {
     expect(sales).toContain("Nenhum pedido nesta situação");
   });
 
-  it("Dashboard: faixa Hoje no lugar do banner, só com leituras já existentes e por perfil", () => {
+  it("Dashboard: cabeçalho aprovado, sem faixa Hoje e sem consulta nova", () => {
     const center = read("components/dashboard/DashboardCommandCenter.tsx");
     const page = read("pages/ExecutiveDashboard.tsx");
     expect(center).not.toContain("nexo-dash-hero");
-    expect(center).toContain("export function TodayStrip");
-    expect(center).toContain('unavailable ? "—"');
-    expect(page).toContain("const countOf = (record: unknown) => (alertsReady ?");
-    expect(page).toContain('canVisitMobileRoute(role, "/appointments") ? [{ key: "appointments"');
-    expect(page).toContain('...(canSeeFinance ? [{ key: "overdue-charges"');
-    // Nenhuma consulta nova: a faixa reaproveita dashboard.alerts.
+    expect(center).not.toContain("TodayStrip");
+    expect(page).not.toContain("todayItems");
+    expect(center).toContain("nexo-dashboard-greeting");
+    expect(center).toContain("font-normal text-[var(--text-secondary)]");
+    expect(page).toContain("dateLabel={isAuthenticated ? dateLabel : undefined}");
+    expect(page).toContain('allowedRoute("/finances") && unchargedCount !== null && unchargedCount > 0');
     expect(page.match(/trpc\.[a-zA-Z.]+\.useQuery\(/g)?.length).toBe(7);
+  });
+
+  it("Dashboard: colunas independentes e ações sem duplicação", () => {
+    const center = read("components/dashboard/DashboardCommandCenter.tsx");
+    const css = read("index.css");
+    const panel = read("components/AssistantEntryPanel.tsx");
+    expect(center).toContain('data-dashboard-column="analysis"');
+    expect(center).toContain('data-dashboard-column="operation"');
+    expect(css).toContain("@container dashboard-workspace (min-width: 800px)");
+    expect(css).toContain("grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr)");
+    expect(css).toContain("nexo-dashboard-stack { display: flex;");
+    expect(center).toContain("!assistant && !empty && actions.length");
+    expect(panel).not.toContain("mt-4 hidden lg:block");
+    expect(panel).toContain('<Link href="/luma"');
+    expect(panel).toContain("{chat ?? (");
   });
 
   it("Desempenho compacta o gráfico quando não há pagamentos (zero real), mantendo o erro separado", () => {

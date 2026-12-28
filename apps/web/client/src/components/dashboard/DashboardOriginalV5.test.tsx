@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { buildIndicators, type IndicatorInput } from "./indicators";
-import { buildAlertGroups } from "./OperationAlertsCard";
+import { buildAlertGroups, OperationAlertsCard } from "./OperationAlertsCard";
 import { dashboardDisplayName } from "./DashboardCommandCenter";
 import { isDrawableSeries, niceCeil } from "./DashboardCharts";
 import { AlertRow, MetricCard, TrendCapsule, UserAvatar, avatarInitial, formatTrend, trendTone } from "@/components/nexo-ui";
@@ -97,6 +97,20 @@ describe("Dashboard V5 alerts", () => {
     expect(groups[0]).toMatchObject({ count: 2, severity: "danger" });
     expect(groups[0].items.map(item => item.id)).toEqual(["o1", "o2"]);
     expect(groups[2]).toMatchObject({ title: "Estoque baixo", count: 3, path: "/inventory" });
+  });
+
+  it("only highlights an authorized overdue balance when the alert data is available", () => {
+    const queue = [{ type: "OVERDUE_CHARGE", id: "c1", title: "Cobrança" }];
+    const groups = buildAlertGroups(queue, "ADMIN", null, { OVERDUE_CHARGE: 2 });
+    const render = (error: boolean, riskAmount?: string) => renderToStaticMarkup(
+      <OperationAlertsCard groups={groups} loading={false} error={error} onRetry={() => {}} navigate={() => {}} role="ADMIN" riskAmount={riskAmount} />
+    );
+    expect(render(false, "R$ 350,00")).toContain("Recebimentos em atraso");
+    expect(render(false, "R$ 350,00")).toContain("R$ 350,00");
+    expect(render(false)).not.toContain("Recebimentos em atraso");
+    expect(render(true, "R$ 350,00")).not.toContain("R$ 350,00");
+    const restricted = renderToStaticMarkup(<OperationAlertsCard groups={buildAlertGroups(queue, "STAFF")} loading={false} error={false} onRetry={() => {}} navigate={() => {}} role="STAFF" riskAmount="R$ 350,00" />);
+    expect(restricted).not.toContain("R$ 350,00");
   });
 
   it("omits low stock without a source or without access to inventory", () => {

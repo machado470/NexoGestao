@@ -71,6 +71,7 @@ export function OperationAlertsCard({
   onRetry,
   navigate,
   role,
+  riskAmount,
 }: {
   groups: AlertGroup[];
   loading: boolean;
@@ -78,20 +79,24 @@ export function OperationAlertsCard({
   onRetry: () => void;
   navigate: (path: string) => void;
   role: Role | null;
+  /** Existing dashboard overdue balance, shown only when the authorized alert source succeeded. */
+  riskAmount?: string;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const open = groups.find(group => group.key === openKey) ?? null;
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const canSeeAll = canVisitMobileRoute(role, "/timeline");
+  const overdue = groups.find(group => group.key === "OVERDUE_CHARGE");
   return (
     <DashboardCard
       title="Alertas da operação"
       icon={<Bell />}
+      className="[&>div:first-child]:flex-wrap"
       action={
         <span className="flex items-center gap-1">
-          {total > 0 ? <span aria-label={`${total} pendências`} className="grid h-6 min-w-6 place-items-center rounded-full bg-[var(--accent-primary)] px-1.5 text-xs font-bold text-[var(--nx-on-brand,#fff)]">{total}</span> : null}
-          {canSeeAll && total > 0 ? (
-            <button type="button" onClick={() => navigate("/timeline")} className="hidden min-h-11 items-center sm:inline-flex gap-0.5 rounded-lg px-1.5 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+          {!loading && !error && total > 0 ? <span aria-label={`${total} pendências`} className="grid h-6 min-w-6 place-items-center rounded-full bg-[var(--accent-primary)] px-1.5 text-xs font-bold text-[var(--nx-on-brand,#fff)]">{total}</span> : null}
+          {canSeeAll && !loading && !error && total > 0 ? (
+            <button type="button" onClick={() => navigate("/timeline")} className="inline-flex min-h-11 items-center gap-0.5 rounded-lg px-1.5 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
               Ver todos<ChevronRight aria-hidden="true" className="size-4" />
             </button>
           ) : null}
@@ -105,16 +110,27 @@ export function OperationAlertsCard({
       ) : groups.length === 0 ? (
         <StateBlock kind="empty" title="Nenhuma pendência para o seu perfil." description="Quando surgir algo que precise de atenção, aparece aqui." />
       ) : (
-        <ul aria-label="Alertas por categoria" className="-mx-1.5 divide-y divide-[var(--border-subtle)]">
+        <div className="space-y-2">
+          {overdue && riskAmount ? (
+            <button type="button" aria-haspopup="dialog" onClick={() => setOpenKey(overdue.key)} className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[color-mix(in_srgb,var(--danger)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--danger)_7%,var(--surface-primary))] px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+              <span className="min-w-0">
+                <span className="block text-xs text-[var(--text-secondary)]">Recebimentos em atraso</span>
+                <strong className="mt-0.5 block break-words text-xl font-bold tracking-tight tabular-nums text-[var(--danger)]">{riskAmount}</strong>
+              </span>
+              <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-[var(--text-secondary)]">Conferir<ChevronRight aria-hidden="true" className="size-4" /></span>
+            </button>
+          ) : null}
+          <ul aria-label="Alertas por categoria" className="-mx-1.5 divide-y divide-[var(--border-subtle)]">
           {groups.map(group => {
             const Icon = icons[group.key] ?? Clock;
             return (
               <li key={group.key}>
-                <AlertRow icon={<Icon />} title={group.title} description={group.description} count={group.count} severity={group.severity} onOpen={() => setOpenKey(group.key)} />
+                <AlertRow icon={<Icon />} title={group.title} description={group.key === "OVERDUE_CHARGE" && riskAmount ? `${group.count} ${group.count === 1 ? "cobrança" : "cobranças"} · ${riskAmount}` : group.description} count={group.count} severity={group.severity} onOpen={() => setOpenKey(group.key)} />
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </div>
       )}
       {open ? (
         <DetailModal

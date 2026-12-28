@@ -11,7 +11,6 @@ import { commercialRouteAccess } from "@/lib/commercial-route-access";
 import { useMemo } from "react";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
-import type { TodayItem } from "@/components/dashboard/DashboardCommandCenter";
 import {
   CalendarClock,
   Package,
@@ -258,9 +257,9 @@ export default function ExecutiveDashboard() {
     },
     {
       label: "Caixa em risco",
-      value: alertsQuery.isError
+      value: alertsQuery.isLoading ? "…" : alertsQuery.isError || readNullableNumber(asRecord(alerts.overdueCharges), "totalAmountCents") === null
         ? "Indisponível"
-        : formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0),
+        : formatCurrencyFromCents(alerts.overdueCharges!.totalAmountCents!),
       context: alertsQuery.isError
         ? "Não foi possível consultar os alertas agora. Os números não foram zerados; tente atualizar."
         : overdueCharges > 0
@@ -590,24 +589,23 @@ export default function ExecutiveDashboard() {
 
   if (!premiumSkin) return legacyLayout;
 
-  // Dashboard Original V5 (Premium skin, every width): header and bottom navigation come from
-  // MainLayout; the command center composes greeting, banner, indicators (with detail windows),
+  // Premium dashboard: header and bottom navigation come from MainLayout.
+  // The command center composes greeting, indicators (with detail windows),
   // performance, alerts, quick actions (modules' own forms), overview and Luma. Data, RBAC and
   // commercial gates are unchanged; the user leaves only through "Acessar módulo completo".
   // Indicators already represented by the four main cards are not repeated below them.
   const coveredByCards = new Set(["O.S. em aberto", "Clientes", ...indicators.map(indicator => indicator.label)]);
-  const secondary = hasOperationalData ? legacySummary.filter(item => !coveredByCards.has(item.label)) : [];
-  // F2 · Lote 3 — faixa "Hoje": só dados que esta tela já consulta (dashboard.alerts), sem chamada nova.
-  // Cada item respeita o perfil; erro de leitura vira "indisponível", nunca zero.
+  const secondary = hasOperationalData ? legacySummary.filter(item => !coveredByCards.has(item.label) && allowedRoute(item.path.split("?")[0])) : [];
+  // Preserve the actionable readings from the removed Today strip, without introducing a new query.
   const alertsReady = !alertsQuery.isLoading && !alertsQuery.isError;
-  const countOf = (record: unknown) => (alertsReady ? readNullableNumber(asRecord(record), "count") : null);
-  const todayItems: TodayItem[] = [
-    ...(canVisitMobileRoute(role, "/appointments") ? [{ key: "appointments", label: "Atendimentos hoje", value: countOf(alerts.todayServices), path: "/appointments", tone: "neutral" as const }] : []),
-    ...(canSeeFinance ? [{ key: "overdue-charges", label: "Cobranças vencidas", value: countOf(alerts.overdueCharges), detail: alertsReady && (alerts.overdueCharges?.count ?? 0) > 0 ? formatCurrencyFromCents(alerts.overdueCharges?.totalAmountCents ?? 0) : undefined, path: "/finances?status=overdue", tone: "attention" as const }] : []),
-    ...(canSeeOrders ? [{ key: "overdue-orders", label: "O.S. atrasadas", value: countOf(alerts.overdueOrders), path: "/service-orders", tone: "attention" as const }] : []),
-    ...(canSeeFinance ? [{ key: "uncharged", label: "Concluídas sem cobrança", value: countOf(alerts.doneOrdersWithoutCharge), path: "/finances", tone: "attention" as const }] : []),
-  ];
-  const todayLabel = formatOrganizationDate(new Date(), organizationTimezone, "", { weekday: "long", day: "numeric", month: "long" });
+  const unchargedCount = alertsReady ? readNullableNumber(asRecord(alerts.doneOrdersWithoutCharge), "count") : null;
+  if (hasOperationalData && allowedRoute("/finances") && unchargedCount !== null && unchargedCount > 0) {
+    secondary.push({ label: "Concluídas sem cobrança", value: String(unchargedCount), path: "/finances", icon: <CircleDollarSign aria-hidden="true" className="size-4 shrink-0" />, trend: null });
+  }
+  const riskCents = alertsReady && allowedRoute("/finances") && overdueCharges > 0
+    ? readNullableNumber(asRecord(alerts.overdueCharges), "totalAmountCents") : null;
+  const riskAmount = riskCents !== null ? formatCurrencyFromCents(riskCents) : undefined;
+  const dateLabel = formatOrganizationDate(new Date(), organizationTimezone, "", { weekday: "long", day: "numeric", month: "long" });
   return (
     <AppPageShell className="gap-3 sm:gap-4" data-dashboard="original">
       <DashboardCommandCenter
@@ -623,12 +621,12 @@ export default function ExecutiveDashboard() {
         onRetry={retryAll}
         notice={receiptsNotice}
         indicators={indicators}
-        alerts={hasOperationalData ? { groups: alertGroups, loading: alertsQuery.isLoading, error: alertsQuery.isError, onRetry: () => void alertsQuery.refetch() } : null}
+        alerts={hasOperationalData ? { groups: alertGroups, loading: alertsQuery.isLoading, error: alertsQuery.isError, onRetry: () => void alertsQuery.refetch(), riskAmount } : null}
         performanceEnabled={isAuthenticated && allowedRoute("/finances")}
         overview={isAuthenticated ? <DashboardOverview role={role} metrics={metrics} loading={kpisQuery.isLoading} error={kpisQuery.isError} onRetry={() => void kpisQuery.refetch()} /> : null}
         assistant={premiumSkin && isAuthenticated && role ? (actions => <LumaAssistant role={role} actions={actions} />) : undefined}
         secondary={secondary}
-        today={isAuthenticated && hasOperationalData ? { items: todayItems, loading: alertsQuery.isLoading, dateLabel: todayLabel } : undefined}
+        dateLabel={isAuthenticated ? dateLabel : undefined}
         firstSteps={!pageLoading && !pageError && !hasOperationalData ? (
           <AppSectionBlock
             title="Primeiros passos"
