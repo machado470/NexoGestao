@@ -3403,3 +3403,29 @@ Etapa operacional autorizada pelo proprietário, só com banco descartável. **N
 - **CI:** um ensaio com 300 mil linhas (parcial, derrubada, retomada, recuperação física e volta) roda a cada mudança em `scripts/db`.
 - **Primeira execução real (27/12):** backup e comparação de 111 tabelas passaram; o relatório parou no limite de temporários, na cópia. Consulta corrigida, limite mantido. Uma falha depois da prova não apaga mais o backup: `production-db.sh resume` continua dele.
 - **Pendente:** concluir o ensaio na cópia e obter a contagem exata, no computador do proprietário. Depois, três autorizações separadas: limpeza, recuperação física e, se for preciso, volta.
+
+## 18. Consolidação da navegação (28/12/2026; PR #1441, rascunho)
+
+Autorizada pelo proprietário em 28/12/2026. Referência técnica: `docs/frontend/navigation.md`. Dashboard, Timeline e Luma não foram alterados.
+
+- **Resultado:** o menu do ADMIN passa de 26 para 18 itens. MANAGER vai de 16 para 15; STAFF e VIEWER, de 13 para 12.
+- **Agenda, Comercial e Conta e configurações** reúnem páginas que já tinham abas. O PDV continua direto. Nenhuma página, rota ou permissão foi removida.
+- **Fonte única:** menu lateral, menu do celular e abas leem `navigation-areas.ts`. As abas do Comercial, antes sempre completas, agora respeitam papel e plano.
+- **Busca:** a do menu do celular encontra as páginas internas e ignora acentos. A global passou a incluir Assinatura, Auditoria e Cockpit, só para ADMIN.
+- **Ordem salva:** migrada na leitura, sem trocar a chave.
+- **Limpeza:** removidos `finance-navigation.ts` e `toggleFavoriteId`, sem consumidores.
+
+**Oportunidades, sem mudança até aprovação:**
+
+| Área | Observação | Proposta |
+|---|---|---|
+| Governança, Timeline, Auditoria e Cockpit | Governança já abre a Timeline filtrada; Auditoria e Cockpit são só de ADMIN; as demais têm permissões diferentes | Área "Controle" com abas, mantendo cada permissão: ADMIN cairia de 18 para 15 |
+| Orçamentos e Catálogo de serviços | Mesma permissão de leitura, diferente da de O.S. | Área "Serviços"; manter O.S. direta, porque é o atalho do celular para quem não lê o Financeiro |
+| Pessoas e Equipe e acessos | Pessoas já leva a `/settings/access`; uma trata da equipe, a outra do login | Manter separadas |
+| WhatsApp e integrações | Conversas são de uso diário; conexões ficam em Configurações | Manter separadas |
+| Atividade e Timeline | Atividade já leva ao histórico completo | Manter; Atividade é da barra V9 |
+
+**Pendente:**
+- aprovação visual e merge pelo proprietário;
+- validação autenticada na homologação, depois do merge;
+- textos de orientação da Luma: citam caminhos antigos do menu (parte já estava desatualizada antes desta entrega). A correção depende de autorização, porque a Luma ficou fora do escopo.

@@ -68,6 +68,7 @@ Status: `current` descreve a referência vigente; `review` explicita conteúdo �
 | Documento                                                                           | Finalidade                              | Status  | source_of_truth | Substitui / substituído por     | Última revisão |
 | ----------------------------------------------------------------------------------- | --------------------------------------- | ------- | --------------- | ------------------------------- | -------------- |
 | [Arquitetura frontend/BFF](frontend/architecture.md)                                | Limite entre client, BFF e API          | current | true            | `apps/web/FRONTEND_DELIVERY.md` | 2026-09-06     |
+| [Navegação do app](frontend/navigation.md) | Menu, áreas com abas, permissões e busca | current | true | — | 2026-12-28 |
 | [DEV_RULES](DEV_RULES.md)                                                           | Regras gerais de desenvolvimento        | current | true            | —                               | 2026-09-06     |
 | [FRONT_RULES](FRONT_RULES.md)                                                       | Regras normativas do frontend           | current | true            | —                               | 2026-09-06     |
 | [Arquitetura visual](VISUAL_ARCHITECTURE_RULES.md)                                  | Separação visual Public/Auth/App        | current | true            | —                               | 2026-09-06     |
