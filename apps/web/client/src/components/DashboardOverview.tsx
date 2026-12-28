@@ -27,12 +27,12 @@ function money(cents: number, currency: string) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
 }
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2.5">
+  return <div className="min-w-0 px-3 py-2">
     <p className="text-xs text-[var(--text-secondary)]">{label}</p>
     <strong className="mt-1 block break-words text-lg font-bold tracking-tight tabular-nums sm:text-xl">{value}</strong>
   </div>;
 }
-const metricGrid = "grid min-w-0 grid-cols-2 gap-2";
+const metricGrid = "grid min-w-0 grid-cols-2 divide-x divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)]";
 const detailLink = "inline-flex min-h-11 items-center text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline underline-offset-4";
 
 /** Approved overview, using existing authoritative reads only. */
@@ -72,11 +72,11 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
   </span> : undefined;
 
   return <DashboardCard title="Visão geral" icon={<BarChart3 />} action={monthSelect}>
-    <div className="space-y-4">
-      <div className="flex min-w-0 gap-1 overflow-x-auto rounded-xl bg-[var(--surface-elevated)] p-1 [scrollbar-width:none]" role="group" aria-label="Área da visão geral">
+    <div className="space-y-3">
+      <div className="flex min-w-0 flex-wrap gap-1 rounded-xl bg-[var(--surface-elevated)] p-1 [scrollbar-width:none]" role="group" aria-label="Área da visão geral">
         {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={tab.id === active.id}
           onClick={() => setPreferred(tab.id)}
-          className={`min-h-11 min-w-0 flex-auto whitespace-nowrap rounded-lg px-1.5 text-[13px] font-semibold min-[380px]:px-2 min-[380px]:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "bg-[var(--accent-primary)] text-[var(--nx-on-brand,#fff)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          className={`min-h-11 min-w-0 flex-auto rounded-lg px-1.5 text-[12px] font-semibold min-[380px]:px-2 min-[380px]:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ring)] ${tab.id === active.id ? "bg-[var(--accent-primary)] text-[var(--nx-on-brand,#fff)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
           {tab.label}
         </button>)}
       </div>
@@ -125,7 +125,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
       </div> : null}
       {active.id === "customers" ? loading ? <AppPageLoadingState title="Carregando clientes" /> : error ? <AppPageErrorState title="Clientes indisponíveis" description="Não foi possível consultar os indicadores de clientes." onAction={onRetry} /> : <div className="space-y-3">
         <div className={metricGrid}><Metric label="Clientes cadastrados" value={number(metrics.createdCustomers)} /><Metric label="Clientes ativos" value={number(metrics.totalCustomers)} /></div>
-        <div className="flex items-start gap-2 text-xs text-[var(--text-secondary)]"><BarChart3 aria-hidden="true" className="size-4 shrink-0" /><p>Novos clientes por período e recorrência precisam de uma leitura específica. Os totais acima representam a carteira atual.</p></div>
+        <p className="border-t border-[var(--border-subtle)] pt-2 text-xs text-[var(--text-secondary)]">Carteira atual. Os totais não representam novos clientes por período nem recorrência.</p>
         <Link href="/customers" className={detailLink}>Explorar clientes →</Link>
       </div> : null}
     </div>

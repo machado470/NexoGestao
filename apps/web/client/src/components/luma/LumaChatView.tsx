@@ -216,21 +216,6 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
             </ul> : null}
           </div>
         </div>
-      ) : suggestions.length ? (
-        <ul aria-label="Sugestões de perguntas" className="-mx-4 flex min-w-0 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
-          {suggestions.map((suggestion) => (
-            <li key={suggestion} className="shrink-0 snap-start">
-              <button
-                type="button"
-                onClick={() => onAsk(suggestion)}
-                disabled={pending}
-                className="inline-flex min-h-11 max-w-full items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-left text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--nx-line-strong,var(--border-subtle))] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
-              >
-                {suggestion}
-              </button>
-            </li>
-          ))}
-        </ul>
       ) : null}
 
       {workspace ? (
@@ -261,7 +246,7 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
             </button>
           </div>
         </form>
-      ) : <form onSubmit={submit} className="mt-3 flex min-w-0 items-center gap-2" aria-label="Pergunta para a Luma">
+      ) : <form onSubmit={submit} className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--accent-primary)_40%,var(--border-subtle))] bg-[var(--surface-base)] p-1.5 focus-within:ring-1 focus-within:ring-[var(--ring)]" aria-label="Pergunta para a Luma">
         <label htmlFor="luma-question" className="sr-only">Pergunte à Luma</label>
         <input
           id="luma-question"
@@ -273,17 +258,33 @@ export function LumaChatView({ messages, pending, draft, suggestions, onDraftCha
           autoComplete="off"
           enterKeyHint="send"
           aria-describedby="luma-question-hint"
-          className="min-h-11 min-w-0 flex-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+          className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent px-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
         />
         <button
           type="submit"
           disabled={!question || pending}
           aria-label="Enviar pergunta"
-          className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-foreground,white)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+          className="grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--accent-primary)] text-[var(--nx-on-brand,#fff)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
         >
           {pending ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" /> : <ArrowUp aria-hidden="true" className="size-5" />}
         </button>
       </form>}
+      {!workspace && !messages.length && suggestions.length ? (
+        <ul aria-label="Sugestões de perguntas" className="mt-2 flex min-w-0 flex-wrap gap-1.5">
+          {suggestions.map((suggestion) => (
+            <li key={suggestion} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => onAsk(suggestion)}
+                disabled={pending}
+                className="inline-flex min-h-11 max-w-full items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--nx-line-strong,var(--border-subtle))] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+              >
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className={workspace ? "luma-privacy-note shrink-0 py-2 text-center text-[11px] text-[var(--text-muted)]" : "mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]"}>
         <p id="luma-question-hint">A Luma só consulta dados e mostra a fonte de cada número. A conversa não fica salva.</p>
         <div className="flex items-center gap-3">
