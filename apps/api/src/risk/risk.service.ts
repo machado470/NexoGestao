@@ -375,7 +375,7 @@ export class RiskService {
         _sum: { amountCents: true },
       }),
       this.prisma.charge.count({
-        where: { orgId, customerId, status: 'PENDING', payments: { none: {} } },
+        where: { orgId, customerId, status: 'PENDING', payments: { none: { orgId } } },
       }),
       this.prisma.payment.count({
         where: {
@@ -401,7 +401,7 @@ export class RiskService {
         },
       }),
       this.prisma.serviceOrder.count({
-        where: { orgId, customerId, status: 'DONE', billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: {} } },
+        where: { orgId, customerId, status: 'DONE', billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: { orgId } } },
       }),
       this.prisma.serviceOrder.count({
         where: { orgId, customerId, status: 'CANCELED', updatedAt: { gte: recentSince } },
@@ -439,7 +439,8 @@ export class RiskService {
       this.prisma.whatsAppConversation.count({
         where: { orgId, customerId, status: 'WAITING_OPERATOR', responseDueAt: { lt: now } },
       }),
-      this.prisma.timelineEvent.findMany({
+      this.prisma.timelineEvent.groupBy({
+        by: ['action'],
         where: {
           orgId,
           customerId,
@@ -457,14 +458,14 @@ export class RiskService {
           },
           createdAt: { gte: timelineSince },
         },
-        select: { action: true },
+        _count: { _all: true },
       }),
     ])
 
     const failedMessages = Math.max(failedMessagesByRow, failedMessagesByTimeline)
     const overdueAmountCents = overdueChargesAgg._sum.amountCents ?? 0
-    const normalizedTimelineEvents = canonicalTimelineEvents.map((event) =>
-      normalizeTimelineEventType(event.action),
+    const normalizedTimelineEvents = canonicalTimelineEvents.flatMap((group) =>
+      Array.from({ length: group._count._all }, () => normalizeTimelineEventType(group.action)),
     )
     return evaluateCustomerOperationalRisk({
       overdueCharges,

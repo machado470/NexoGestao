@@ -8,6 +8,8 @@ import { JwtStrategy } from '../auth/jwt.strategy'
 import { PLATFORM_ADMIN_USER_IDS_ENV } from '../auth/guards/platform-admin.guard'
 import { PrismaService } from '../prisma/prisma.service'
 import { PlatformAccessController } from './platform-access.controller'
+import { PlatformStorageController, StorageController } from '../organization-settings/storage.controller'
+import { StorageService } from '../organization-settings/storage.service'
 
 // C7.2c: the BFF diagnostic is authorized here. Only a verified session of an active ADMIN whose
 // id is in PLATFORM_ADMIN_USER_IDS passes; an organization ADMIN alone is refused.
@@ -34,8 +36,9 @@ describe('C7.2c: GET /admin/platform-access', () => {
     process.env.JWT_SECRET = SECRET
     const module = await Test.createTestingModule({
       imports: [PassportModule],
-      controllers: [PlatformAccessController],
+      controllers: [PlatformAccessController, StorageController, PlatformStorageController],
       providers: [
+        { provide: StorageService, useValue: { organization: async (orgId: string) => ({ orgId }), platform: async () => ({ all: true }) } },
         JwtStrategy,
         { provide: ConfigService, useValue: { get: (key: string) => ({ JWT_SECRET: SECRET, NODE_ENV: 'test' } as Record<string, string>)[key] } },
         { provide: PrismaService, useValue: { user: {
@@ -101,5 +104,18 @@ describe('C7.2c: GET /admin/platform-access', () => {
     const forgedOrg = jwt.sign({ sub: 'platform', orgId: 'org-b', role: 'ADMIN', personId: 'person-platform', sessionVersion: 0 })
     const res = await call(forgedOrg)
     expect([401, 403]).toContain(res.status)
+  })
+
+  // TL-09: cada empresa vê só o próprio armazenamento; todas as empresas, só a plataforma.
+  it('storage: the organization comes from the session and the platform view needs the allowlist', async () => {
+    const get = (path: string, u: U) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token(u)}`)
+    expect((await get('/organization-settings/storage?orgId=org-a', users.orgAdmin).expect(200)).body).toEqual({ orgId: 'org-b', platform: false })
+    expect((await get('/organization-settings/storage', users.platform).expect(200)).body).toEqual({ orgId: 'org-a', platform: true })
+    await get('/organization-settings/storage', users.staff).expect(403)
+    await request(app.getHttpServer()).get('/organization-settings/storage').expect(401)
+    await get('/admin/storage', users.orgAdmin).expect(403)
+    await get('/admin/storage', users.staff).expect(403)
+    await request(app.getHttpServer()).get('/admin/storage').expect(401)
+    expect((await get('/admin/storage', users.platform).expect(200)).body).toEqual({ all: true })
   })
 })

@@ -1,6 +1,12 @@
 import { WhatsAppService } from './whatsapp.service'
 import { WhatsAppIntelligenceService } from './whatsapp-intelligence.service'
 
+// A consulta real (SQL com índice) é provada em test/integration/timeline-references-postgres; aqui importa a decisão.
+jest.mock('../timeline/timeline-references', () => ({
+  timelineReferenceExists: async (prisma: any, { orgId, action, key, value }: any) =>
+    Boolean(await prisma.timelineEvent.findFirst({ where: { orgId, action, metadata: { path: [key], equals: value } } })),
+}))
+
 describe('WhatsAppService operational intelligence timeline', () => {
   function buildService(existingTimeline: any[] = []) {
     const timelineEvents = [...existingTimeline]

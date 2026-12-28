@@ -325,44 +325,30 @@ export class FinanceService {
     const customerIds = [...new Set(charges.map((item) => item.customerId).filter(Boolean))]
     const chargeIds = charges.map((item) => item.id)
 
-    const [timelineEvents, whatsappMessages, riskEvents] = await Promise.all([
-      this.prisma.timelineEvent.findMany({
-        where: { orgId, OR: [{ customerId: { in: customerIds } }, { chargeId: { in: chargeIds } }] },
-        orderBy: { createdAt: 'desc' },
-        take: 500,
-      }),
-      this.prisma.whatsAppMessage.findMany({
-        where: { orgId, customerId: { in: customerIds } },
-        orderBy: { createdAt: 'desc' },
-        take: 500,
-      }),
-      this.prisma.timelineEvent.findMany({
-        where: { orgId, customerId: { in: customerIds }, action: { in: ['RISK_UPDATED', 'CUSTOMER_OPERATIONAL_RISK_UPDATED'] } },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-      }),
+    // O último de cada cliente e de cada cobrança, direto do índice. Antes vinham os 500 eventos e as 500 mensagens
+    // mais recentes da empresa: numa carteira ativa, os clientes menos movimentados apareciam como "sem contato".
+    const [customerSignals, chargeSignals] = await Promise.all([
+      customerIds.length ? this.prisma.$queryRaw<Array<{ id: string; lastEventAt: Date | null; lastMessageAt: Date | null; riskLevel: string | null }>>`
+        SELECT c.id,
+          (SELECT e."createdAt" FROM "TimelineEvent" e WHERE e."orgId" = ${orgId} AND e."customerId" = c.id
+            AND NOT starts_with(e."action", 'COLLECTION_') AND e."action" NOT IN ('RISK_UPDATED', 'CUSTOMER_OPERATIONAL_RISK_UPDATED')
+            ORDER BY e."createdAt" DESC LIMIT 1) AS "lastEventAt",
+          (SELECT m."createdAt" FROM "WhatsAppMessage" m WHERE m."orgId" = ${orgId} AND m."customerId" = c.id
+            ORDER BY m."createdAt" DESC LIMIT 1) AS "lastMessageAt",
+          (SELECT COALESCE(e."metadata"->>'nextState', e."metadata"->>'riskLevel') FROM "TimelineEvent" e
+            WHERE e."orgId" = ${orgId} AND e."customerId" = c.id AND e."action" IN ('RISK_UPDATED', 'CUSTOMER_OPERATIONAL_RISK_UPDATED')
+            ORDER BY e."createdAt" DESC LIMIT 1) AS "riskLevel"
+        FROM unnest(${customerIds}::text[]) AS c(id)` : Promise.resolve([]),
+      chargeIds.length ? this.prisma.$queryRaw<Array<{ id: string; lastReminderAt: Date | null; recommendation: unknown }>>`
+        SELECT h.id,
+          (SELECT e."createdAt" FROM "TimelineEvent" e WHERE e."orgId" = ${orgId} AND e."chargeId" = h.id
+            AND e."action" IN ('CHARGE_REMINDER_SENT', 'COLLECTION_REMINDER_SENT') ORDER BY e."createdAt" DESC LIMIT 1) AS "lastReminderAt",
+          (SELECT e."metadata" FROM "TimelineEvent" e WHERE e."orgId" = ${orgId} AND e."chargeId" = h.id
+            AND e."action" = 'COLLECTION_ACTION_RECOMMENDED' ORDER BY e."createdAt" DESC LIMIT 1) AS recommendation
+        FROM unnest(${chargeIds}::text[]) AS h(id)` : Promise.resolve([]),
     ])
-
-    const lastTimelineByCustomer = new Map<string, any>()
-    const lastReminderByCharge = new Map<string, any>()
-    const lastRecommendationByCharge = new Map<string, any>()
-    for (const event of timelineEvents as any[]) {
-      const isSystemCollectionEvent = String(event.action ?? '').startsWith('COLLECTION_') || ['RISK_UPDATED', 'CUSTOMER_OPERATIONAL_RISK_UPDATED'].includes(String(event.action ?? ''))
-      if (event.customerId && !isSystemCollectionEvent && !lastTimelineByCustomer.has(event.customerId)) lastTimelineByCustomer.set(event.customerId, event)
-      if (event.chargeId && ['CHARGE_REMINDER_SENT', 'COLLECTION_REMINDER_SENT'].includes(event.action) && !lastReminderByCharge.has(event.chargeId)) lastReminderByCharge.set(event.chargeId, event)
-      if (event.chargeId && event.action === 'COLLECTION_ACTION_RECOMMENDED' && !lastRecommendationByCharge.has(event.chargeId)) lastRecommendationByCharge.set(event.chargeId, event)
-    }
-
-    const lastWhatsappByCustomer = new Map<string, any>()
-    for (const message of whatsappMessages as any[]) {
-      if (message.customerId && !lastWhatsappByCustomer.has(message.customerId)) lastWhatsappByCustomer.set(message.customerId, message)
-    }
-
-    const riskByCustomer = new Map<string, CollectionRiskLevel | null>()
-    for (const event of riskEvents as any[]) {
-      if (!event.customerId || riskByCustomer.has(event.customerId)) continue
-      riskByCustomer.set(event.customerId, asRiskLevel(metadataValue(event.metadata, 'nextState') ?? metadataValue(event.metadata, 'riskLevel')))
-    }
+    const signalsByCustomer = new Map(customerSignals.map((row) => [row.id, row] as const))
+    const signalsByCharge = new Map(chargeSignals.map((row) => [row.id, row] as const))
 
     const riskWeight: Record<CollectionRiskLevel, number> = { NORMAL: 0, WARNING: 1, RESTRICTED: 2, SUSPENDED: 3 }
     const priorityWeight: Record<CollectionPriority, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 }
@@ -372,11 +358,11 @@ export class FinanceService {
       const isOverdue = dueDate.getTime() < now.getTime() || charge.status === 'OVERDUE'
       const daysOverdue = isOverdue ? daysBetweenUtc(dueDate, now) : 0
       const lastPaymentDate = charge.payments?.[0]?.paidAt ?? charge.paidAt ?? null
-      const lastTimelineDate = lastTimelineByCustomer.get(charge.customerId)?.createdAt ?? null
-      const lastWhatsappDate = lastWhatsappByCustomer.get(charge.customerId)?.createdAt ?? lastWhatsappByCustomer.get(charge.customerId)?.sentAt ?? null
+      const lastTimelineDate = signalsByCustomer.get(charge.customerId)?.lastEventAt ?? null
+      const lastWhatsappDate = signalsByCustomer.get(charge.customerId)?.lastMessageAt ?? null
       const lastContactDate = [lastTimelineDate, lastWhatsappDate].filter(Boolean).sort((a: Date, b: Date) => b.getTime() - a.getTime())[0] ?? null
-      const lastChargeReminderDate = lastReminderByCharge.get(charge.id)?.createdAt ?? null
-      const riskLevel = riskByCustomer.get(charge.customerId) ?? null
+      const lastChargeReminderDate = signalsByCharge.get(charge.id)?.lastReminderAt ?? null
+      const riskLevel = asRiskLevel(signalsByCustomer.get(charge.customerId)?.riskLevel)
       const riskScore = riskLevel ? riskWeight[riskLevel] : 0
       const noRecentContact = !lastContactDate || daysBetweenUtc(new Date(lastContactDate), now) >= 3
 
@@ -406,9 +392,9 @@ export class FinanceService {
     }).slice(0, limit)
 
     await Promise.all(items.map(async (item: any) => {
-      const previous = lastRecommendationByCharge.get(item.id)
-      const previousPriority = metadataValue(previous?.metadata, 'priority')
-      const previousAction = metadataValue(previous?.metadata, 'recommendedAction')
+      const previous = signalsByCharge.get(item.id)?.recommendation
+      const previousPriority = metadataValue(previous, 'priority')
+      const previousAction = metadataValue(previous, 'recommendedAction')
       const summary = item.financialOperationalSummary
       if (previousPriority === summary.priority && previousAction === summary.recommendedAction) return
       await this.safeTimelineLog({

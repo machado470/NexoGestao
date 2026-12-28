@@ -271,6 +271,7 @@ describeReal(
                   allowed: true,
                 }),
             } as any,
+            { record: jest.fn().mockResolvedValue(true) } as any,
           )
 
         const eventsA = makeEvents(prismaA)

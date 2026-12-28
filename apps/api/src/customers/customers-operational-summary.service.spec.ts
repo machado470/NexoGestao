@@ -49,9 +49,7 @@ describe('CustomersOperationalSummaryService', () => {
       whatsAppConversation: {
         groupBy: jest.fn().mockResolvedValue([]),
       },
-      timelineEvent: {
-        findMany: jest.fn().mockResolvedValue([]),
-      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     }
   }
 
@@ -70,7 +68,7 @@ describe('CustomersOperationalSummaryService', () => {
     expect(prisma.appointment.findMany).toHaveBeenCalledTimes(1)
     expect(prisma.whatsAppMessage.groupBy).toHaveBeenCalledTimes(1)
     expect(prisma.whatsAppConversation.groupBy).toHaveBeenCalledTimes(1)
-    expect(prisma.timelineEvent.findMany).toHaveBeenCalledTimes(1)
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
 
     expect(result.customers).toHaveLength(2)
 

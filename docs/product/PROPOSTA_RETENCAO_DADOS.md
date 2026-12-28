@@ -1,6 +1,29 @@
 # Proposta de retenção de dados por categoria (F2 · Lote 12)
 
-Status: **proposta para decisão**. Nada foi implementado. Nenhuma exclusão automática existe hoje e nenhuma foi criada neste lote.
+Status: **proposta para decisão**. O relatório é somente leitura. A rotina de descarte existe, nasce desligada e não tem agendamento.
+
+## Reconciliação com o Plano Mestre §17 (27/12/2026)
+
+Os dois documentos tratam de coisas diferentes e nenhum é política aprovada:
+
+| Tema | Esta proposta | Plano Mestre §17 | Como ficam juntos |
+|---|---|---|---|
+| Histórico operacional | 24 meses e depois agregação | 7, 30, 90 ou 365 dias conforme o plano | A janela do plano é o que a empresa **consulta**; os 24 meses são o limite do que se **guarda**. O descarte só vem depois do arquivo verificado (§17.4) |
+| Bloqueios do executor | 90 dias | 7 a 30 dias | Decisão pendente. O relatório usa 90, o mais conservador. A repetição já é evitada na origem |
+| Dinheiro, segurança, pessoas, governança | Seguem o financeiro | Fora da janela comercial | Iguais: não vencem por idade nem por plano |
+| Eventos que o sistema ainda consulta | Não previa | Pede inventário | Categoria nova, protegida (ver `MATRIZ_TIMELINE_AUDITORIA.md`) |
+| Auditoria | 5 anos, anonimizar autor desligado | Preservar | Iguais: o registro fica |
+
+Correções em relação ao texto original, já no relatório:
+
+- os bloqueios são `action = EXECUTION_EVENT` com `metadata.eventType = EXECUTION_BLOCKED`;
+- evento financeiro é reconhecido pelo tipo, não só pelo vínculo com a cobrança;
+- cada registro entra em uma única categoria;
+- notificações são contadas por destinatário, e o prazo das lidas corre da leitura;
+- entregas de webhook pendentes, operações em andamento e o registro permanente da demonstração (`DEMO_BOOTSTRAP`) nunca são elegíveis;
+- sessões passaram a ser guardadas (`UserSession`), com proposta de 90 dias depois de encerradas.
+
+Os itens 1 (relatório) e 2 (rotina por categoria, desligada) de "Como implementar" estão implementados; ver `docs/operations/retencao-e-arquivo.md`. Continuam pendentes a aprovação dos prazos, a anonimização e a agregação.
 
 Os prazos legais citados são referências usuais e precisam ser confirmados com a assessoria jurídica e contábil antes de qualquer implementação.
 

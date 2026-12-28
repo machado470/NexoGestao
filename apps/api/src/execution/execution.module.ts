@@ -11,6 +11,7 @@ import { ExecutionScheduler } from './execution.scheduler'
 import { ExecutionConfigService } from './execution.config'
 import { ExecutionGovernanceService } from './execution.governance'
 import { ExecutionEventsService } from './execution.events'
+import { ExecutionDiagnosticsService } from './execution.diagnostics'
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { ExecutionEventsService } from './execution.events'
     ExecutionConfigService,
     ExecutionGovernanceService,
     ExecutionEventsService,
+    ExecutionDiagnosticsService,
   ],
   exports: [ExecutionService, ExecutionRunner, ExecutionConfigService],
 })

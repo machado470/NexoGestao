@@ -95,14 +95,7 @@ Esperar 15 minutos. O disco deve parar de subir. Se continuar subindo no ritmo d
 
 No dia seguinte, com autorização específica, executada pelo William.
 
-1. Backup novo: `bash scripts/db/production-db.sh backup`. A limpeza exige um com menos de 24 horas.
-2. Conferir pelo menos 1,5 GB livres no volume do Railway.
-3. Relatório, só leitura: `bash scripts/db/production-db.sh report`.
-4. Limpeza: `bash scripts/db/production-db.sh cleanup`. Ela confere o backup, mostra o total e só segue se você digitar `APAGAR` com o número exato.
-5. Conferir a linha `RESULTADO`. Ela precisa dizer `terminou`. Se parou por limite, repetir o passo 4.
-6. Abrir a Timeline, um cliente e o Financeiro.
-7. Recuperar o disco: `bash scripts/db/production-db.sh reclaim`. Trava a tabela por instantes; se não conseguir em 5 segundos, desiste sem efeito, e basta repetir.
-8. Anotar o disco antes, logo depois e em 24 horas.
+> **Atualizado em 27/12/2026:** seguir [Limpeza emergencial da Timeline em produção](../operations/timeline-limpeza-producao.md). O `report` da versão antiga, que ainda está na `main`, pode encher o volume: não usar.
 
 `CONFERÊNCIA FALHOU` significa parar, não repetir e avaliar o backup.
 

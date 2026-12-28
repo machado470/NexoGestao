@@ -4,6 +4,12 @@ import { WhatsAppWebhookService } from './whatsapp-webhook.service'
 import { normalizePhone } from './phone.util'
 import { QUEUE_NAMES, WHATSAPP_QUEUE_JOB_NAMES } from '../queue/queue.constants'
 
+// A consulta real (SQL com índice) é provada em test/integration/timeline-references-postgres; aqui importa a decisão.
+jest.mock('../timeline/timeline-references', () => ({
+  timelineReferenceExists: async (prisma: any, { orgId, action, key, value }: any) =>
+    Boolean(await prisma.timelineEvent.findFirst({ where: { orgId, action, metadata: { path: [key], equals: value } } })),
+}))
+
 jest.mock('./providers/provider.factory', () => ({
   createWhatsAppProvider: () => ({
     getProviderName: () => 'meta_cloud',

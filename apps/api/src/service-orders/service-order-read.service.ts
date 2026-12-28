@@ -144,7 +144,7 @@ export class ServiceOrderReadService {
     const now = new Date()
     const active: Prisma.ServiceOrderWhereInput = { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] } }
     const overdue: Prisma.ServiceOrderWhereInput = { AND: [active, { OR: [{ dueDate: { not: null, lt: now } }, { dueDate: null, scheduledFor: { not: null, lt: now } }] }] }
-    const withoutCharge: Prisma.ServiceOrderWhereInput = { status: 'DONE', billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: {} } }
+    const withoutCharge: Prisma.ServiceOrderWhereInput = { status: 'DONE', billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: { orgId } } }
     const chargeOverdue: Prisma.ServiceOrderWhereInput = { charges: { some: { OR: [{ status: 'OVERDUE' }, { status: 'PENDING', dueDate: { lt: now } }] } } }
     const withoutOwner: Prisma.ServiceOrderWhereInput = { ...active, assignedToPersonId: null }
     const stalled: Prisma.ServiceOrderWhereInput = { status: 'IN_PROGRESS', dueDate: null, scheduledFor: null }

@@ -16,6 +16,10 @@ const TIMELINE_WINDOW_DAYS = 90
 const OLD_OPEN_SERVICE_ORDER_DAYS = 7
 const STUCK_EXECUTION_DAYS = 2
 const MAX_CUSTOMERS = 500
+const RISK_EVENT_ACTIONS = (['APPOINTMENT_CANCELLED', 'SERVICE_ORDER_STARTED', 'SERVICE_ORDER_COMPLETED', 'CHARGE_CREATED', 'PAYMENT_RECEIVED', 'MESSAGE_FAILED', 'GOVERNANCE_RUN_COMPLETED', 'OPERATIONAL_STATE_CHANGED'] as const)
+  .flatMap((event) => timelineEventFilterValues(event))
+const BY_CUSTOMER = [{ customerId: 'asc' as const }, { id: 'asc' as const }]
+const BY_PAYMENT_DATE = [{ paidAt: 'asc' as const }, { id: 'asc' as const }]
 
 export type CustomerOperationalStatus =
   | 'NORMAL'
@@ -164,10 +168,14 @@ function highestPortfolioStatus(
 export class CustomersOperationalSummaryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async *readRows<T extends { id: string }>(load: (page: { take: number; orderBy: { id: 'asc' }; cursor?: { id: string }; skip?: number }) => Promise<T[]>) {
+  /**
+   * A ordem começa pela coluna do filtro. Só por `id`, o PostgreSQL percorria a chave primária da tabela inteira, de
+   * todas as empresas: com mil empresas, o resumo de uma carteira de 5 mil clientes levava mais de um minuto.
+   */
+  private async *readRows<T extends { id: string }, O>(orderBy: O, load: (page: { take: number; orderBy: O; cursor?: { id: string }; skip?: number }) => Promise<T[]>) {
     let cursor: string | undefined
     while (true) {
-      const rows = await load({ orderBy: { id: 'asc' }, take: 1000, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) })
+      const rows = await load({ orderBy, take: 1000, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) })
       for (const row of rows) yield row
       if (rows.length < 1000) return
       cursor = rows[rows.length - 1].id
@@ -244,7 +252,7 @@ export class CustomersOperationalSummaryService {
       }
     }
 
-    const charges = this.readRows(page => this.prisma.charge.findMany({ ...page,
+    const charges = this.readRows(BY_CUSTOMER, page => this.prisma.charge.findMany({ ...page,
         where: {
           orgId,
           customerId: { in: customerIds },
@@ -262,7 +270,7 @@ export class CustomersOperationalSummaryService {
         },
       }))
 
-    const recentPayments = this.readRows(page => this.prisma.payment.findMany({ ...page,
+    const recentPayments = this.readRows(BY_PAYMENT_DATE, page => this.prisma.payment.findMany({ ...page,
         where: {
           orgId,
           paidAt: { gte: recentSince },
@@ -280,7 +288,7 @@ export class CustomersOperationalSummaryService {
         },
       }))
 
-    const serviceOrders = this.readRows(page => this.prisma.serviceOrder.findMany({ ...page,
+    const serviceOrders = this.readRows(BY_CUSTOMER, page => this.prisma.serviceOrder.findMany({ ...page,
         where: {
           orgId,
           customerId: { in: customerIds },
@@ -302,7 +310,7 @@ export class CustomersOperationalSummaryService {
         },
       }))
 
-    const appointments = this.readRows(page => this.prisma.appointment.findMany({ ...page,
+    const appointments = this.readRows(BY_CUSTOMER, page => this.prisma.appointment.findMany({ ...page,
         where: {
           orgId,
           customerId: { in: customerIds },
@@ -320,31 +328,14 @@ export class CustomersOperationalSummaryService {
         },
       }))
 
-    const timelineEvents = this.readRows(page => this.prisma.timelineEvent.findMany({ ...page,
-        where: {
-          orgId,
-          customerId: { in: customerIds },
-          action: {
-            in: [
-              ...timelineEventFilterValues('APPOINTMENT_CANCELLED'),
-              ...timelineEventFilterValues('SERVICE_ORDER_STARTED'),
-              ...timelineEventFilterValues('SERVICE_ORDER_COMPLETED'),
-              ...timelineEventFilterValues('CHARGE_CREATED'),
-              ...timelineEventFilterValues('PAYMENT_RECEIVED'),
-              ...timelineEventFilterValues('MESSAGE_FAILED'),
-              ...timelineEventFilterValues('GOVERNANCE_RUN_COMPLETED'),
-              ...timelineEventFilterValues('OPERATIONAL_STATE_CHANGED'),
-            ],
-          },
-          createdAt: { gte: timelineSince },
-        },
-        select: {
-          id: true,
-          customerId: true,
-          action: true,
-          createdAt: true,
-        },
-      }))
+    // Só a quantidade por tipo alimenta a regra: o banco conta, em vez de mandar cada evento de 90 dias.
+    // Cliente a cliente pelo índice: com a lista inteira em um IN, o plano piorava conforme a tabela de todas crescia.
+    const timelineCounts = await this.prisma.$queryRaw<Array<{ customerId: string; action: string; count: number }>>`
+      SELECT c.id AS "customerId", e."action", e.count FROM unnest(${customerIds}::text[]) AS c(id), LATERAL (
+        SELECT t."action", count(*)::int AS count FROM "TimelineEvent" t
+        WHERE t."orgId" = ${orgId} AND t."customerId" = c.id AND t."createdAt" >= ${timelineSince} AND t."action" = ANY(${RISK_EVENT_ACTIONS})
+        GROUP BY 1
+      ) e`
 
     const signals = new Map<string, CustomerRiskInput>(
       customerIds.map((id) => [id, createRiskInput()]),
@@ -492,15 +483,11 @@ export class CustomersOperationalSummaryService {
       if (current) current.awaitingResponseConversations += group._count._all
     }
 
-    for await (const event of timelineEvents) {
-      if (!event.customerId) continue
-      const current = signals.get(event.customerId)
-      if (!current) continue
-
-      const normalized = normalizeTimelineEventType(event.action)
-      if (normalized) {
-        current.canonicalTimelineEvents.push(String(normalized))
-      }
+    for (const group of timelineCounts) {
+      const current = signals.get(group.customerId)
+      const normalized = normalizeTimelineEventType(group.action)
+      if (!current || !normalized) continue
+      for (let i = 0; i < group.count; i += 1) current.canonicalTimelineEvents.push(String(normalized))
     }
 
     const summaries = customers.map((customer) => {
