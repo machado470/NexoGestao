@@ -119,7 +119,7 @@ export function DashboardOverview({ role, metrics, loading, error, onRetry }: {
           <Link href="/inventory" className={detailLink}>Explorar estoque →</Link>
         </div> : null}
       {active.id === "finance" ? <div className="space-y-3">
-        <DashboardHistoryCharts canSeeFinance canSeeAppointments={false} canSeeOrders={false} />
+        <DashboardHistoryCharts canSeeFinance canSeeAppointments={false} canSeeOrders={false} embedded />
         <p className="text-xs text-[var(--text-secondary)]">Recebimentos registrados; saídas e resultado líquido não estão neste histórico.</p>
         <Link href="/finances" className={detailLink}>Explorar financeiro →</Link>
       </div> : null}

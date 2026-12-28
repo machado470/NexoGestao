@@ -17,6 +17,13 @@ describe("approved dashboard overview integration", () => {
     expect(overview).toContain("enabled: commercialRead");
     expect(dashboard).toContain("<DashboardOverview role={role} metrics={metrics}");
   });
+  it("uses the same financial history without duplicated card surfaces", () => {
+    const history = readFileSync(new URL("./DashboardHistoryCharts.tsx", import.meta.url), "utf8");
+    expect(overview).toContain("<DashboardHistoryCharts canSeeFinance canSeeAppointments={false} canSeeOrders={false} embedded />");
+    expect(history).toContain('const ChartPanel = embedded ? "section" : OperationalInnerCard;');
+    expect(history).toContain('return embedded ? <div className="min-w-0">{content}</div> : <AppSectionBlock');
+    expect(history.match(/trpc\.dashboard\.history\.useQuery\(/g)).toHaveLength(1);
+  });
   it("labels unavailable data instead of simulating it", () => {
     expect(overview).toContain("data.registered.orders > 0");
     expect(overview).toContain("Distribuição por integração ainda indisponível");

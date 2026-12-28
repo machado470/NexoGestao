@@ -23,6 +23,7 @@ export function PerformanceCard({ enabled, onOpenFinance }: { enabled: boolean; 
   const performance = trpc.dashboard.performance.useQuery({ days }, { enabled, retry: false });
   const data = performance.data;
   const currency = data ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: data.currency }) : null;
+  const compactCurrency = data ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: data.currency, notation: "compact", maximumFractionDigits: 1 }) : null;
   const previousLabel = days === "7" ? "7 dias anteriores" : days === "30" ? "30 dias anteriores" : "90 dias anteriores";
   return (
     <DashboardCard
@@ -51,32 +52,37 @@ export function PerformanceCard({ enabled, onOpenFinance }: { enabled: boolean; 
         <div className="flex min-w-0 flex-col">
           <p className="text-xs text-[var(--text-secondary)]">Pagamentos registrados</p>
           <strong className="mt-0.5 block text-[28px] font-bold leading-tight tracking-tight tabular-nums sm:text-[32px]">{currency.format(data.current.totalCents / 100)}</strong>
-          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-            vs. período anterior
-            <TrendCapsule changePct={data.changePct} basis={`em relação aos ${previousLabel} até o mesmo horário`} />
-          </p>
-          {data.changePct === null ? <p className="mt-1 text-[11px] text-[var(--text-muted)]">Sem pagamentos no período anterior para comparar.</p> : null}
-          <div className="mt-3 min-w-0">
+          {data.changePct === null ? (
+            <p className="mt-1 text-xs text-[var(--text-muted)]">Sem pagamentos no período anterior para comparar.</p>
+          ) : (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
+              vs. período anterior
+              <TrendCapsule changePct={data.changePct} basis={`em relação aos ${previousLabel} até o mesmo horário`} />
+            </p>
+          )}
+          <div className="mt-2 min-w-0">
             <GroupedBars
               label={`Pagamentos registrados por dia nos últimos ${days} dias (${data.currency})`}
               data={data.daily.map(day => ({ label: shortDate(day.date), values: [day.receivedCents / 100] }))}
               series={[{ name: `Recebimentos (${data.currency})`, color: "var(--accent-primary)" }]}
+              formatValue={value => currency.format(value)}
+              formatAxisValue={value => (compactCurrency ?? currency).format(value)}
+              plotClassName="h-28 sm:h-32"
             />
             <details className="mt-1 text-xs text-[var(--text-secondary)]">
-              <summary className="min-h-11 cursor-pointer py-3">Detalhes por dia</summary>
+              <summary className="min-h-11 cursor-pointer py-2.5">Detalhes por dia</summary>
               <ul className="max-h-52 divide-y divide-[var(--border-subtle)] overflow-auto">
                 {data.daily.map(day => <li key={day.date} className="flex flex-wrap justify-between gap-2 py-2"><span>{shortDate(day.date)} · {day.payments} {day.payments === 1 ? "pagamento" : "pagamentos"}</span><strong className="tabular-nums">{currency.format(day.receivedCents / 100)}</strong></li>)}
               </ul>
             </details>
           </div>
-          <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             {data.current.payments} {data.current.payments === 1 ? "pagamento" : "pagamentos"} no período · período anterior: {currency.format(data.previous.totalCents / 100)}
           </p>
         </div>
       )}
       {onOpenFinance && data && !performance.isError && !performance.isLoading && (data.current.payments !== 0 || data.current.totalCents !== 0 || data.previous.totalCents !== 0) ? (
-        <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-x-3 border-t border-[var(--border-subtle)] pt-1">
-          <span className="text-xs text-[var(--text-muted)]">Histórico financeiro</span>
+        <div className="mt-2 flex min-w-0 flex-wrap items-center justify-end gap-x-3 border-t border-[var(--border-subtle)] pt-1">
           <button type="button" onClick={onOpenFinance} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-[var(--nx-brand-text,var(--accent-primary))] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">Explorar financeiro <ArrowRight aria-hidden="true" className="size-3.5" /></button>
         </div>
       ) : null}

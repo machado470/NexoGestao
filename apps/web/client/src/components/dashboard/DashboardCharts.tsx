@@ -215,12 +215,19 @@ export function GroupedBars({
   series,
   label,
   detailLabel,
+  formatValue,
+  formatAxisValue,
+  plotClassName = "h-40 sm:h-48",
 }: {
   data: { label: string; values: (number | null)[] }[];
   series: { name: string; color: string }[];
   label: string;
   /** Long form of a category label for the selection line ("06" → "06/12"). */
   detailLabel?: (label: string) => string;
+  /** Optional currency formatting for exact selected values and compact axis labels. */
+  formatValue?: (value: number) => string;
+  formatAxisValue?: (value: number) => string;
+  plotClassName?: string;
 }) {
   const [box, { width, height }] = useBoxSize({ width: 320, height: 160 });
   const [active, setActive] = useState<number | null>(null);
@@ -234,16 +241,17 @@ export function GroupedBars({
   const all = data.flatMap(item => item.values).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   if (!data.length || !all.length) return null;
   const niceMax = niceCeil(Math.max(1, ...all));
-  const ticks = [0, 0.5, 1].map(step => Math.round(step * niceMax));
-  // Numbers from 1.000 up need more room than the original 30 px.
-  const left = Math.max(30, 8 + niceMax.toLocaleString("pt-BR").length * 6);
+  const ticks = [...new Set([0, 0.5, 1].map(step => formatAxisValue ? step * niceMax : Math.round(step * niceMax)))];
+  const axisText = (value: number) => formatAxisValue ? formatAxisValue(value) : value.toLocaleString("pt-BR");
+  // Reserve space for the actual localized labels (including currency symbols).
+  const left = Math.max(30, 8 + Math.max(...ticks.map(tick => axisText(tick).length)) * 6);
   const plotWidth = Math.max(10, width - left - 4);
   const band = plotWidth / data.length;
   const barWidth = Math.max(1.5, Math.min(12, (band * 0.72) / series.length));
   const labelEvery = Math.max(1, Math.ceil(data.length / 7));
   return (
     <div className="min-w-0">
-      <div ref={box} className="h-40 w-full min-w-0 sm:h-48">
+      <div ref={box} className={`w-full min-w-0 ${plotClassName}`}>
       <svg
         role="group"
         aria-label={`${label}. Toque em uma coluna ou use as setas para ver os valores.`}
@@ -261,6 +269,9 @@ export function GroupedBars({
           const index = Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left - left) / band);
           if (index >= 0 && index < data.length) setActive(index);
         }}
+        onPointerLeave={event => {
+          if (event.pointerType === "mouse") setActive(null);
+        }}
         onKeyDown={event => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
@@ -272,7 +283,7 @@ export function GroupedBars({
           return (
             <g key={tick}>
               <line x1={left} x2={width - 4} y1={y} y2={y} stroke="var(--border-subtle)" strokeWidth="1" strokeDasharray={tick === 0 ? undefined : "2 4"} vectorEffect="non-scaling-stroke" />
-              <text x={left - 5} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--text-secondary)">{tick.toLocaleString("pt-BR")}</text>
+              <text x={left - 5} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--text-secondary)">{axisText(tick)}</text>
             </g>
           );
         })}
@@ -299,7 +310,10 @@ export function GroupedBars({
         ))}
       </ul>
       <p aria-live="polite" className="mt-1.5 min-h-5 text-xs font-medium text-[var(--text-primary)]">
-        {selected !== null ? `${detailLabel ? detailLabel(data[selected].label) : data[selected].label}: ${series.map((item, i) => `${item.name} ${data[selected].values[i] ?? "—"}`).join(" · ")}` : ""}
+        {selected !== null ? `${detailLabel ? detailLabel(data[selected].label) : data[selected].label}: ${series.map((item, i) => {
+          const value = data[selected].values[i];
+          return `${item.name} ${typeof value === "number" && Number.isFinite(value) ? formatValue ? formatValue(value) : value.toLocaleString("pt-BR") : "—"}`;
+        }).join(" · ")}` : ""}
       </p>
     </div>
   );

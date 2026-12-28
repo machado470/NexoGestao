@@ -70,11 +70,22 @@ describe("F2 · Lote 3 — primeira utilização", () => {
     const center = read("components/dashboard/DashboardCommandCenter.tsx");
     const css = read("index.css");
     const panel = read("components/AssistantEntryPanel.tsx");
-    expect(center).toContain('data-dashboard-column="analysis"');
+    expect(center).toContain('data-dashboard-column="summary"');
     expect(center).toContain('data-dashboard-column="operation"');
     expect(css).toContain("@container dashboard-workspace (min-width: 800px)");
     expect(css).toContain("grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr)");
     expect(css).toContain("nexo-dashboard-stack { display: flex;");
+    // The secondary list stays with performance; overview is after BOTH columns.
+    const summaryIndex = center.indexOf('data-dashboard-column="summary"');
+    const secondaryIndex = center.indexOf('className="nexo-dashboard-secondary');
+    const operationIndex = center.indexOf('data-dashboard-column="operation"');
+    const overviewIndex = center.indexOf('className="nexo-dashboard-overview');
+    expect(secondaryIndex).toBeGreaterThan(summaryIndex);
+    expect(operationIndex).toBeGreaterThan(secondaryIndex);
+    expect(overviewIndex).toBeGreaterThan(operationIndex);
+    expect(center).toContain('</div>\n      {overview ?');
+    expect(css).not.toContain(".nexo-dashboard-overview { order:");
+    expect(css).toContain(".nexo-dashboard-secondary { order: 4; }");
     expect(center).toContain("!assistant && !empty && actions.length");
     expect(panel).not.toContain("mt-4 hidden lg:block");
     expect(panel).toContain('<Link href="/luma"');
@@ -86,6 +97,9 @@ describe("F2 · Lote 3 — primeira utilização", () => {
     expect(card).toContain('data-performance="empty"');
     expect(card).toContain("data.current.payments === 0 && data.current.totalCents === 0 && data.previous.totalCents === 0");
     expect(card.indexOf('kind="error"')).toBeLessThan(card.indexOf('data-performance="empty"'));
+    expect(card).toContain('plotClassName="h-28 sm:h-32"');
+    expect(card).toContain("formatValue={value => currency.format(value)}");
+    expect(card).toContain("data.changePct === null ? (");
   });
 
   it("Atividade: cabeçalho padrão, estado vazio único e dica contextual", () => {

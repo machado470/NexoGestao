@@ -21,7 +21,7 @@ export function dashboardDisplayName(name: string | null | undefined) {
  * Dashboard — approved command center. Indicators open detail windows, quick actions
  * open the modules' own forms over the dashboard, alerts open their lists; the user only
  * leaves the page through "Acessar módulo completo". Mobile order follows the approved
- * layout; independent columns avoid synchronizing panel heights.
+ * layout; operational columns stay independent and the analytical overview spans the workspace.
  */
 export function DashboardCommandCenter({
   role,
@@ -100,12 +100,11 @@ export function DashboardCommandCenter({
 
       {!empty && indicators.length ? <IndicatorCards indicators={indicators} onOpen={setIndicatorKey} /> : null}
 
-      {/* Two independent stacks: a changing tab or a longer Luma answer never pushes
-          the next card in the other column down. On narrow screens the panels flow in one column. */}
+      {/* Independent operational stacks. The analytical overview is a separate full-width
+          section, so switching its tabs cannot leave an empty column beside Luma. */}
       <div className="nexo-dashboard-stacks">
-        <div className="nexo-dashboard-stack" data-dashboard-column="analysis">
+        <div className="nexo-dashboard-stack" data-dashboard-column="summary">
           {!empty && performanceEnabled ? <div className="nexo-dashboard-performance min-w-0"><PerformanceCard enabled={performanceEnabled} onOpenFinance={() => navigate("/finances")} /></div> : null}
-          {overview ? <div className="nexo-dashboard-overview min-w-0">{overview}</div> : null}
           {secondary.length ? (
             <div className="nexo-dashboard-secondary min-w-0">
               <DashboardCard title="Outros indicadores e riscos" icon={<Layers />} bodyClassName="mt-1">
@@ -133,6 +132,7 @@ export function DashboardCommandCenter({
           ) : null}
         </div>
       </div>
+      {overview ? <div className="nexo-dashboard-overview min-w-0">{overview}</div> : null}
       {firstSteps ? <div className="min-w-0">{firstSteps}</div> : null}
 
       <IndicatorWindow
