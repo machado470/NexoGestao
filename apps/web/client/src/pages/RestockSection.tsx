@@ -22,9 +22,9 @@ const statusTone: Record<Restock["items"][number]["status"], string> = {
 };
 
 /** ECOM-18 — sugestão de reposição explicável. Somente leitura: nenhuma compra é criada automaticamente. */
-export function RestockSection({ onBuy, onBuyMany }: { onBuy?: (item: Restock["items"][number]) => void; onBuyMany?: (items: Restock["items"]) => void }) {
+export function RestockSection({ active, onBuy, onBuyMany }: { active: boolean; onBuy?: (item: Restock["items"][number]) => void; onBuyMany?: (items: Restock["items"]) => void }) {
   const [windowDays, setWindowDays] = useState(30);
-  const restock = trpc.commerce.restock.useQuery({ windowDays, reviewDays: 7 }, transientReadOptions);
+  const restock = trpc.commerce.restock.useQuery({ windowDays, reviewDays: 7 }, { ...transientReadOptions, enabled: active });
   const data = restock.data;
   const actionable = data?.items.filter(i => i.suggestedQuantity > 0) ?? [];
   const rest = data?.items.filter(i => i.suggestedQuantity === 0) ?? [];

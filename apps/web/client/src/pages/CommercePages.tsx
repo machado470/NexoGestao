@@ -46,7 +46,13 @@ import { monthLabel, shiftMonth } from "@/lib/month-nav";
 import { MonthNavigator } from "@/components/MonthNavigator";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastKnown } from "@/hooks/useLastKnown";
+import { useRouteView } from "@/hooks/useRouteView";
+import { blocksImplicitSubmit } from "@/lib/implicit-submit";
 import { normalizeArrayPayload } from "@/lib/query-helpers";
+import { Pager } from "@/components/commerce/Pager";
+import { ProductSearchStatus, useSeenRecords, withChosen } from "@/components/commerce/SearchPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -326,6 +332,7 @@ export function Editor({
         footer={
           <>
             <Button
+              type="button"
               variant="outline"
               disabled={form.busy}
               onClick={form.guard.requestClose}
@@ -338,7 +345,14 @@ export function Editor({
           </>
         }
       >
-        <form id={id} onSubmit={form.submit} className="min-w-0 space-y-4">
+        <form
+          id={id}
+          onSubmit={form.submit}
+          onKeyDown={event => {
+            if (blocksImplicitSubmit(event.key, event.target as HTMLInputElement)) event.preventDefault();
+          }}
+          className="min-w-0 space-y-4"
+        >
           {form.error ? (
             <p role="alert" className="text-sm text-[var(--danger)]">
               {form.error}
@@ -387,7 +401,7 @@ export function InventoryPage() {
   const canSell = Boolean(role && can(role, "pos:operate"));
   // Ação pedida pela reposição: abre o produto ou a entrada assim que ele aparecer na lista filtrada.
   const [pendingAction, setPendingAction] = useState<{ id: string; sku: string; action: "detail" | "entry" } | null>(null);
-  const [inventoryView, setInventoryView] = useState<"radar" | "products" | "movements">("products");
+  const [inventoryView, setInventoryView] = useRouteView(["products", "radar", "movements"] as const, "products");
   const [radarView, setRadarView] = useState<RadarKey>("restock");
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailOrigin = useRef<HTMLElement | null>(null);
@@ -438,12 +452,11 @@ export function InventoryPage() {
   // ECOM-01: category names for the product cards.
   const categories = trpc.commerce.productCategories.useQuery(undefined, transientReadOptions);
   const categoryNames = new Map((categories.data ?? []).map(c => [c.id, c.path ?? c.name]));
-  const brands = trpc.commerce.productBrands.useQuery(undefined, transientReadOptions);
-  const brandNames = new Map((brands.data ?? []).map(b => [b.id, b.name]));
   const movements = trpc.commerce.movements.useQuery(
     undefined,
-    transientReadOptions
+    { ...transientReadOptions, enabled: !premiumSkin || inventoryView === "movements" }
   );
+  const utils = trpc.useUtils();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const create = trpc.commerce.createProduct.useMutation(),
     move = trpc.commerce.move.useMutation(),
@@ -451,9 +464,10 @@ export function InventoryPage() {
     withdrawKit = trpc.commerce.withdrawKit.useMutation();
   const saved = () => {
     setNotice("Registro confirmado.");
-    void products.refetch();
-    void movements.refetch();
-    if (premiumSkin) void radar.refetch();
+    // Invalidar relê só o que está na tela; a aba fechada relê quando for aberta.
+    void utils.commerce.products.invalidate();
+    void utils.commerce.movements.invalidate();
+    void utils.commerce.restock.invalidate();
   };
   const productDefaults = {
     kind: "SIMPLE",
@@ -544,6 +558,9 @@ export function InventoryPage() {
     saved
   );
   useCreateFromRoute("inventory:manage", open => { if (open) productForm.start(); });
+  // As marcas aparecem na lista detalhada e no cadastro; a galeria não as mostra.
+  const brands = trpc.commerce.productBrands.useQuery(undefined, { ...transientReadOptions, enabled: productForm.open || (!gallery && showsColumn("brand")) });
+  const brandNames = new Map((brands.data ?? []).map(b => [b.id, b.name]));
   const moveForm = useCommerceForm(
     { product: "", direction: "IN", quantity: "1", reason: "", order: "" },
     v => {
@@ -1719,6 +1736,8 @@ function SalesOrderDetail({
   const premiumSkin = isPremiumSkinEnabled();
   const journey = premiumSkin && order ? salesJourney(order) : null;
   const next = premiumSkin && order ? salesNextStep(order) : null;
+  const activeCharge = order?.charges.find(c => c.status !== "CANCELED");
+  const financeLink = activeCharge ? `/finances?chargeId=${encodeURIComponent(activeCharge.id)}` : "/finances";
   const openActions = order ? (
     <>
           {order.status === "OPEN" ? (
@@ -1789,7 +1808,7 @@ function SalesOrderDetail({
                 <div data-next-step={next.kind} role="note" className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm", next.kind === "overdue" ? "border-[var(--danger)]" : next.kind === "done" ? "border-[var(--border-subtle)]" : "border-[var(--accent-primary)] bg-[var(--accent-soft)]")}>
                   <span className="min-w-0"><strong className="block">Próxima ação: {next.label.toLocaleLowerCase("pt-BR")}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
                   {next.kind === "pick" || next.kind === "ship-rest" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Abrir na separação</Link></Button>
-                    : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href="/finances">Abrir o Financeiro</Link></Button>
+                    : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
                     : next.kind === "charge" ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => chargeForm.start()}>Gerar cobrança</Button> : null}
                 </div>
               ) : null}
@@ -1986,7 +2005,7 @@ function SalesOrderDetail({
               <p className={muted}>Nenhuma cobrança gerada para este pedido.</p>
             )}
             {order.charges.some(c => c.status !== "CANCELED") ? (
-              <Link href="/finances" className="inline-flex min-h-11 items-center underline">
+              <Link href={financeLink} className="inline-flex min-h-11 items-center underline">
                 Acompanhar no Financeiro
               </Link>
             ) : order.channel === "POS" ? (
@@ -2053,8 +2072,8 @@ export function abcHasSales(data: Pick<AbcReport, "rows" | "unidentified" | "leg
 
 const abcDimensionTitle = { product: "produtos", customer: "clientes", category: "categorias" } as const;
 
-function AbcSection() {
-  const [month, setMonth] = useState("");
+function AbcSection({ active, initialMonth }: { active: boolean; initialMonth: string | null }) {
+  const [month, setMonth] = useState(() => (/^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth ?? "") ? initialMonth! : ""));
   const [metric, setMetric] = useState<"revenue" | "quantity" | "margin">(
     "revenue"
   );
@@ -2063,7 +2082,7 @@ function AbcSection() {
   const [categoryView, setCategoryView] = useState<"analytic" | "tree">("analytic");
   const report = trpc.commerce.salesAbc.useQuery(
     { month: month || undefined, metric, dimension, legacyPolicy, categoryView },
-    transientReadOptions
+    { ...transientReadOptions, enabled: active }
   );
   const data: AbcReport | undefined = report.data;
   const utils = trpc.useUtils();
@@ -2320,11 +2339,17 @@ function AbcSection() {
 
 export function SalesOrdersPage() {
   const premiumSkin = isPremiumSkinEnabled();
-  const [salesView, setSalesView] = useState<"orders" | "monitor" | "abc">("orders");
+  const [salesView, setSalesView] = useRouteView(["orders", "monitor", "abc"] as const, "orders");
+  const routeParams = new URLSearchParams(useSearch());
+  const routeOrder = routeParams.get("order");
+  const routeStatus = (["OPEN", "FULFILLED", "CANCELED"] as const).find(value => value === routeParams.get("status"));
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>("");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>(routeStatus ?? "");
+  const [expanded, setExpanded] = useState<string | null>(routeOrder);
+  // Atalhos de outras telas: ?order= abre o pedido, ?status= filtra a carteira.
+  useEffect(() => { if (routeOrder) { setSalesView("orders"); setExpanded(routeOrder); } }, [routeOrder, setSalesView]);
+  useEffect(() => { if (routeStatus) { setStatus(routeStatus); setPage(1); } }, [routeStatus]);
   const orderOrigin = useRef<HTMLElement | null>(null);
   const restoreFocus = (event: Event, origin: HTMLElement | null) => {
     event.preventDefault();
@@ -2340,17 +2365,6 @@ export function SalesOrdersPage() {
     { page, status: status || undefined },
     transientReadOptions
   );
-  const products = trpc.commerce.products.useQuery(
-    { page: 1, q: productSearch.trim() },
-    transientReadOptions
-  );
-  const customers = trpc.customers.list.useQuery(
-    undefined,
-    transientReadOptions
-  );
-  // F2 · Lote 6: a fila de separação (leitura que já existe) diz quanto falta enviar de cada pedido aberto.
-  const pickingQueue = trpc.commerce.pickingQueue.useQuery(undefined, { ...transientReadOptions, enabled: isPremiumSkinEnabled() });
-  const pendingByOrder = new Map((pickingQueue.data ?? []).map(entry => [entry.id, { units: entry.lines.reduce((n, line) => n + line.pending, 0), partial: entry.partiallyShipped }]));
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
   const refresh = () => {
@@ -2358,12 +2372,9 @@ export function SalesOrdersPage() {
     void utils.commerce.salesAbc.invalidate();
     void utils.commerce.products.invalidate();
     void utils.commerce.pickingQueue.invalidate();
+    void utils.commerce.pickingOrder.invalidate();
+    void utils.commerce.salesMonitor.invalidate();
   };
-  const sellable = (products.data?.items ?? []).filter(
-    p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT")
-  );
-  const available = (p: Product) =>
-    p.kind === "KIT" ? (p.availableKits ?? 0) : p.onHand - p.reservedQuantity;
   const emptyLine: OrderLineDraft = { productId: "", quantity: "1", price: "" };
   const form = useCommerceForm(
     {
@@ -2397,9 +2408,21 @@ export function SalesOrdersPage() {
     (payload, entryKey) => create.mutateAsync({ ...payload, entryKey }),
     () => {
       setNotice("Pedido registrado e estoque reservado.");
+      setProductSearch("");
       refresh();
     }
   );
+  // Produtos e clientes só interessam ao formulário: a carteira abre sem essas consultas.
+  const productTerm = useDebouncedValue(productSearch).trim();
+  const products = trpc.commerce.products.useQuery({ page: 1, q: productTerm }, { ...transientReadOptions, enabled: form.open });
+  const customers = trpc.customers.list.useQuery(undefined, { ...transientReadOptions, enabled: form.open });
+  const sellable = (products.data?.items ?? []).filter(
+    p => p.active !== false && (p.kind === "SIMPLE" || p.kind === "VARIANT" || p.kind === "KIT")
+  );
+  const seenProducts = useSeenRecords<Product>(sellable);
+  const available = (p: Product) =>
+    p.kind === "KIT" ? (p.availableKits ?? 0) : p.onHand - p.reservedQuantity;
+  const saleOption = (p: Product) => ({ value: p.id, label: `${p.sku} · ${p.name} (${available(p)} disp.)` });
   const lines: OrderLineDraft[] = JSON.parse(form.values.lines);
   const setLines = (next: OrderLineDraft[]) =>
     form.edit("lines", JSON.stringify(next));
@@ -2421,17 +2444,14 @@ export function SalesOrdersPage() {
       return null;
     }
   })();
-  // Totais da carteira inteira, pela própria lista oficial; não dependem da página aberta.
-  const totalOptions = { ...transientReadOptions, enabled: premiumSkin };
-  const openTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "OPEN" }, totalOptions);
-  const fulfilledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, totalOptions);
-  const canceledTotal = trpc.commerce.salesOrders.useQuery({ page: 1, status: "CANCELED" }, totalOptions);
+  // Totais da carteira inteira: vêm na própria resposta da lista e não dependem da página nem do filtro.
+  const totals = useLastKnown(orders.data?.totals);
   const orderMetrics = [
-    { status: "OPEN", label: "A enviar", query: openTotal, tone: "orange", icon: <Clock /> },
-    { status: "FULFILLED", label: "Enviados", query: fulfilledTotal, tone: "green", icon: <Truck /> },
-    { status: "CANCELED", label: "Cancelados", query: canceledTotal, tone: "red", icon: <XCircle /> },
+    { status: "OPEN", label: "A enviar", tone: "orange", icon: <Clock /> },
+    { status: "FULFILLED", label: "Enviados", tone: "green", icon: <Truck /> },
+    { status: "CANCELED", label: "Cancelados", tone: "red", icon: <XCircle /> },
   ] as const;
-  const metricValue = (metric: typeof orderMetrics[number]) => metric.query.isError ? "Indisponível" : metric.query.isSuccess ? String(metric.query.data.total) : "—";
+  const metricValue = (metric: typeof orderMetrics[number]) => orders.isError ? "Indisponível" : totals ? String(totals[metric.status]) : "—";
   return (
     <Workspace
       salesPremium={premiumSkin}
@@ -2457,7 +2477,7 @@ export function SalesOrdersPage() {
         </nav>
       ) : null}
       <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "hidden")}>
-        <SalesMonitorSection />
+        <SalesMonitorSection active={!premiumSkin || salesView === "monitor"} />
       </div>
       <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "hidden")}>
       {premiumSkin ? (
@@ -2531,9 +2551,9 @@ export function SalesOrdersPage() {
                 <strong className={cn("block text-xl", premiumSkin && "break-words tabular-nums")}>
                   {money(order.totalCents, order.currency)}
                 </strong>
-                {premiumSkin && order.status === "OPEN" && pendingByOrder.get(order.id)?.units ? (
+                {premiumSkin && order.status === "OPEN" && order.pendingUnits ? (
                   <div data-order-next="ship" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
-                    <span className="min-w-0"><strong>{pendingByOrder.get(order.id)!.partial ? "Enviar o restante" : "Separar e enviar"}</strong> · {pendingByOrder.get(order.id)!.units} un. reservada(s)</span>
+                    <span className="min-w-0"><strong>{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong> · {order.pendingUnits} un. reservada(s)</span>
                     <Button asChild size="sm" className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Separar</Link></Button>
                   </div>
                 ) : null}
@@ -2548,7 +2568,7 @@ export function SalesOrdersPage() {
                         : order.charge.status === "OVERDUE" ? <><strong>Cobrança vencida</strong> em {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>
                         : <>A receber · vence {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>}
                     </span>
-                    {order.channel !== "POS" && (order.charge?.status === "OVERDUE" || order.charge?.status === "PENDING") ? <Button asChild size="sm" variant="outline" className="min-h-11"><Link href="/finances">Financeiro</Link></Button> : null}
+                    {order.channel !== "POS" && (order.charge?.status === "OVERDUE" || order.charge?.status === "PENDING") ? <Button asChild size="sm" variant="outline" className="min-h-11"><Link href={`/finances?chargeId=${encodeURIComponent(order.charge.id)}`}>Financeiro</Link></Button> : null}
                   </div>
                 ) : null}
                 <Button
@@ -2569,34 +2589,11 @@ export function SalesOrdersPage() {
             ))}
           </ul>
         )}
-        {orders.data && orders.data.pages > 1 ? (
-          <nav
-            aria-label="Páginas de pedidos"
-            className="mt-3 flex items-center gap-2"
-          >
-            <Button
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage(p => p - 1)}
-            >
-              Anterior
-            </Button>
-            <span className={muted}>
-              Página {orders.data.page} de {orders.data.pages}
-            </span>
-            <Button
-              variant="outline"
-              disabled={page >= orders.data.pages}
-              onClick={() => setPage(p => p + 1)}
-            >
-              Próxima
-            </Button>
-          </nav>
-        ) : null}
+        <Pager label="Páginas de pedidos" page={page} pages={orders.data?.pages ?? 1} onPage={setPage} />
       </ReadState>
       </section>
       <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "hidden")}>
-        <AbcSection />
+        <AbcSection active={!premiumSkin || salesView === "abc"} initialMonth={routeParams.get("month")} />
       </div>
       {premiumSkin && <>
         <DetailModal open={Boolean(expanded)} onOpenChange={next => { if (!next) setExpanded(null); }} onCloseAutoFocus={event => restoreFocus(event, orderOrigin.current)} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />} size="lg">
@@ -2629,10 +2626,11 @@ export function SalesOrdersPage() {
           value={productSearch}
           onChange={e => setProductSearch(e.target.value)}
         />
+        <ProductSearchStatus query={products} found={sellable.length} />
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-sm font-medium">Itens</legend>
           {lines.map((line, index) => {
-            const selected = sellable.find(p => p.id === line.productId);
+            const selected = seenProducts.get(line.productId);
             return (
               <div
                 key={index}
@@ -2645,7 +2643,7 @@ export function SalesOrdersPage() {
                     placeholder="Selecione o produto"
                     value={line.productId}
                     onValueChange={v => {
-                      const product = sellable.find(p => p.id === v);
+                      const product = seenProducts.get(v);
                       const next = [...lines];
                       next[index] = {
                         ...line,
@@ -2658,10 +2656,7 @@ export function SalesOrdersPage() {
                       };
                       setLines(next);
                     }}
-                    options={sellable.map(p => ({
-                      value: p.id,
-                      label: `${p.sku} · ${p.name} (${available(p)} disp.)`,
-                    }))}
+                    options={withChosen(sellable.map(saleOption), [selected && saleOption(selected)])}
                   />
                 </label>
                 <label className="grid min-w-0 gap-1 text-xs font-medium">
@@ -2697,6 +2692,7 @@ export function SalesOrdersPage() {
                 ) : null}
                 {lines.length > 1 ? (
                   <Button
+                    type="button"
                     variant="outline"
                     className="sm:col-span-3 sm:justify-self-start"
                     onClick={() =>
@@ -2711,6 +2707,7 @@ export function SalesOrdersPage() {
           })}
           {lines.length < 100 ? (
             <Button
+              type="button"
               variant="outline"
               className="justify-self-start"
               onClick={() => setLines([...lines, emptyLine])}

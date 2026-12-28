@@ -7,12 +7,12 @@ const monitor = readFileSync(new URL("./SalesMonitorSection.tsx", import.meta.ur
 
 describe("Premium sales presentation", () => {
   it("separates mobile and desktop views without unmounting the existing monitor or ABC section", () => {
-    expect(sales).toContain('useState<"orders" | "monitor" | "abc">("orders")');
+    expect(sales).toContain('useRouteView(["orders", "monitor", "abc"] as const, "orders")');
     expect(sales).toContain('premiumSkin && salesView !== "monitor" && "hidden"');
     expect(sales).toContain('premiumSkin && salesView !== "orders" && "hidden"');
     expect(sales).toContain('premiumSkin && salesView !== "abc" && "hidden"');
-    expect(sales).toContain("<SalesMonitorSection />");
-    expect(sales).toContain("<AbcSection />");
+    expect(sales).toContain('<SalesMonitorSection active={!premiumSkin || salesView === "monitor"} />');
+    expect(sales).toContain('<AbcSection active={!premiumSkin || salesView === "abc"}');
     expect(sales).toContain("salesPremium={premiumSkin}");
     expect(sales).toContain('id={`sales-${view}-tab`}');
     expect(sales).toContain("<MetricCard");
@@ -20,8 +20,10 @@ describe("Premium sales presentation", () => {
     expect(sales).toContain("<SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />");
   });
   it("counts the whole portfolio from the official list and preserves reservation flow", () => {
-    for (const status of ["OPEN", "FULFILLED", "CANCELED"]) expect(sales).toContain(`useQuery({ page: 1, status: "${status}" }, totalOptions)`);
-    expect(sales).toContain('metric.query.isError ? "Indisponível"');
+    // Comercial · Lote 1: os totais vêm na resposta da lista; antes eram três leituras completas a mais.
+    expect(sales).toContain("useLastKnown(orders.data?.totals)");
+    expect(sales.match(/trpc\.commerce\.salesOrders\.useQuery/g)).toHaveLength(1);
+    expect(sales).toContain('orders.isError ? "Indisponível"');
     expect(sales).not.toContain("pageOrders.filter");
     expect(sales).toContain("create.mutateAsync({ ...payload, entryKey })");
     expect(sales).toContain("expectedCurrency: requiredCurrency(currency)");
@@ -29,6 +31,7 @@ describe("Premium sales presentation", () => {
   });
   it("keeps the authoritative monitor, polling, currency, and TV mode", () => {
     expect(monitor).toContain("trpc.commerce.salesMonitor.useQuery");
+    expect(monitor).toContain("enabled: active,");
     expect(monitor).toContain("refetchInterval: 60_000");
     expect(monitor).toContain("refetchIntervalInBackground: false");
     expect(monitor).toContain("void monitor.refetch()");

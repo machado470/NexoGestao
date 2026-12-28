@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, ScanLine, Minus, PackageOpen, Plus, TriangleAlert } from "lucide-react";
-import { useSearch } from "wouter";
+import { Link, useSearch } from "wouter";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -12,29 +12,32 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppEmptyState } from "@/components/app-system";
-import type { PickingQueue } from "@shared/commerce";
-import { Field, ReadState, Workspace, muted, panel } from "./CommercePages";
+import { AppPageErrorState, AppPageLoadingState } from "@/components/internal-page-system";
+import { Pager } from "@/components/commerce/Pager";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastKnown } from "@/hooks/useLastKnown";
+import type { PickingOrder } from "@shared/commerce";
+import { Field, Workspace, muted, panel } from "./CommercePages";
 import { formatVolume, formatWeight, mmToCmInput } from "./productPhysical";
 
-type QueueOrder = PickingQueue[number];
-/** A API devolve os 50 pedidos abertos mais antigos. */
-const QUEUE_LIMIT = 50;
 
 /** Conferência limitada ao saldo atual: a fila pode mudar enquanto a separação está aberta. */
 export function pickedUnits(lines: readonly { id: string; pending: number }[], picked: Readonly<Record<string, number>>) {
   return lines.reduce((total, line) => total + Math.min(picked[line.id] ?? 0, line.pending), 0);
 }
 
-/** Busca na fila por cliente, produto, SKU ou código de barras: ler um item mostra os pedidos que o levam. */
-export function matchesQueue(order: Pick<QueueOrder, "customer" | "lines">, search: string) {
-  const term = search.trim().toLocaleLowerCase("pt-BR");
-  if (!term) return true;
-  return [order.customer?.name, ...order.lines.filter(line => line.pending > 0).flatMap(line => [line.name, line.sku, line.barcode])]
-    .some(value => value?.toLocaleLowerCase("pt-BR").includes(term));
+type Notice = { text: string; tone: "ok" | "info"; order?: string };
+
+/** O que dizer quando o pedido pedido por atalho não tem o que separar: só a situação registrada, nunca uma suposição. */
+export function pickingUnavailable(status: "OPEN" | "FULFILLED" | "CANCELED" | "NOT_FOUND") {
+  if (status === "FULFILLED") return "Esse pedido já foi enviado por completo.";
+  if (status === "CANCELED") return "Esse pedido foi cancelado. Não há nada a enviar.";
+  if (status === "OPEN") return "Esse pedido está aberto, mas não tem unidades a enviar.";
+  return "Pedido não encontrado nesta empresa. Confira o endereço ou abra Pedidos de venda.";
 }
 
 /** Separação de um pedido: leitura de código de barras/SKU, quantidades parciais e registro do envio. */
-function PickOrder({ order, onDone, onDraft }: { order: QueueOrder; onDone: (message: string) => void; onDraft: (id: string, draft: boolean) => void }) {
+function PickOrder({ order, onDone, onDraft }: { order: PickingOrder; onDone: (message: string) => void; onDraft: (id: string, draft: boolean) => void }) {
   const ship = trpc.commerce.shipSalesOrder.useMutation();
   const lines = order.lines.filter(l => l.pending > 0);
   const [picked, setPicked] = useState<Record<string, number>>({});
@@ -190,41 +193,122 @@ function PickOrder({ order, onDone, onDraft }: { order: QueueOrder; onDone: (mes
   );
 }
 
+/**
+ * Um pedido da fila. Aberto fora da página mostrada (atalho, busca ou troca de página), ele é consultado pelo
+ * identificador e continua montado com os últimos dados: a conferência em andamento não se perde.
+ */
+function PickingCard({ id, listed, active, opened, onToggle, onDraft, onDone, onUnavailable }: {
+  id: string;
+  listed: PickingOrder | undefined;
+  active: boolean;
+  opened: boolean;
+  onToggle: () => void;
+  onDraft: (id: string, draft: boolean) => void;
+  onDone: (message: string) => void;
+  onUnavailable: (id: string, status: "OPEN" | "FULFILLED" | "CANCELED" | "NOT_FOUND") => void;
+}) {
+  const premiumSkin = isPremiumSkinEnabled();
+  const { timezone } = useOrganizationLocale();
+  const lookup = trpc.commerce.pickingOrder.useQuery({ id }, { ...transientReadOptions, staleTime: 0, enabled: opened && !listed });
+  const code = lookup.error?.data?.code;
+  const missing = code === "NOT_FOUND" || code === "BAD_REQUEST";
+  // Só uma resposta nova decide: a guardada pode ser de antes de um envio.
+  const status = listed || lookup.isFetching ? undefined : missing ? "NOT_FOUND" as const : lookup.data && !lookup.data.order ? lookup.data.status : undefined;
+  useEffect(() => { if (status) onUnavailable(id, status); }, [id, status, onUnavailable]);
+  const order = useLastKnown(listed ?? lookup.data?.order ?? undefined);
+  const pending = order?.lines.reduce((n, l) => n + l.pending, 0) ?? 0;
+  return (
+    <li id={`picking-order-${id}`} className={cn(panel, "space-y-2 scroll-mt-20", premiumSkin && active && "border-[var(--accent-primary)]")}>
+      {!order ? (
+        lookup.isError && !missing && !lookup.isFetching ? (
+          <div role="alert" className="space-y-2 text-sm">
+            <p>Não foi possível consultar esse pedido agora. A situação dele não mudou.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => void lookup.refetch()}>Tentar novamente</Button>
+              <Button type="button" variant="ghost" className="min-h-11" onClick={onToggle}>Fechar</Button>
+            </div>
+          </div>
+        ) : <p role="status" className={muted}>Consultando o pedido…</p>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="break-words font-semibold">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
+              <p className={muted}>
+                {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}
+                {" · "}
+                {pending} un. pendente(s)
+              </p>
+            </div>
+            {order.partiallyShipped ? (
+              <span className="rounded-lg border border-[var(--accent-primary)] px-2 py-1 text-xs">Envio parcial</span>
+            ) : null}
+          </div>
+          <Button type="button" variant="outline" aria-expanded={active} className={premiumSkin ? "min-h-11" : undefined} onClick={onToggle}>
+            {premiumSkin ? <PackageOpen aria-hidden="true" className="size-4" /> : null}
+            {active ? "Fechar separação" : opened ? "Continuar separação" : "Separar"}
+          </Button>
+          {opened ? (
+            <div hidden={!active}>
+              <PickOrder order={order} onDraft={onDraft} onDone={onDone} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </li>
+  );
+}
+
 /** ECOM-11 — fila de separação e envio. */
 export function PickingPage() {
-  const { timezone } = useOrganizationLocale();
-  const queue = trpc.commerce.pickingQueue.useQuery(undefined, transientReadOptions);
   const utils = trpc.useUtils();
   const premiumSkin = isPremiumSkinEnabled();
-  const [active, setActive] = useState<string | null>(null);
-  // Trocar de pedido não apaga a conferência: cada pedido aberto continua montado, só escondido.
-  const [opened, setOpened] = useState<readonly string[]>([]);
-  const openOrder = (id: string) => {
-    setActive(current => (current === id ? null : id));
-    setOpened(previous => (previous.includes(id) ? previous : [...previous, id]));
-  };
-  const closeOrder = (id: string) => {
-    setActive(current => (current === id ? null : current));
-    setOpened(previous => previous.filter(value => value !== id));
-  };
-  const orders = queue.data ?? [];
-  const pendingUnits = orders.reduce((n, order) => n + order.lines.reduce((sum, line) => sum + line.pending, 0), 0);
-  const partial = orders.filter(order => order.partiallyShipped).length;
-  const [notice, setNotice] = useState("");
   // F2 · Lote 6: Pedidos de venda abre a separação de um pedido (?order=) e o Estoque abre a fila filtrada pelo SKU (?q=).
   const params = new URLSearchParams(useSearch());
   const routeOrder = params.get("order");
-  const [search, setSearch] = useState(() => params.get("q")?.trim().slice(0, 120) ?? "");
-  const routed = useRef<string | null>(null);
+  const routeTerm = params.get("q")?.trim().slice(0, 120) ?? "";
+  const [search, setSearch] = useState(routeTerm);
+  const term = useDebouncedValue(search).trim();
+  const [page, setPage] = useState(1);
+  // Trocar de página ou de busca mantém a lista na tela até a próxima chegar.
+  const queue = trpc.commerce.pickingQueue.useQuery({ page, q: term }, { ...transientReadOptions, placeholderData: previous => previous });
+  const summary = useLastKnown(queue.data?.summary);
+  const [active, setActive] = useState<string | null>(routeOrder);
+  // Trocar de pedido não apaga a conferência: cada pedido aberto continua montado, só escondido.
+  const [opened, setOpened] = useState<readonly string[]>(routeOrder ? [routeOrder] : []);
+  const toggleOrder = (id: string) => {
+    setActive(current => (current === id ? null : id));
+    setOpened(previous => (previous.includes(id) ? previous : [...previous, id]));
+  };
+  const closeOrder = useCallback((id: string) => {
+    setActive(current => (current === id ? null : current));
+    setOpened(previous => previous.filter(value => value !== id));
+  }, []);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const reportUnavailable = useCallback((id: string, status: Parameters<typeof pickingUnavailable>[0]) => {
+    setNotice({ text: pickingUnavailable(status), tone: "info", order: status === "NOT_FOUND" ? undefined : id });
+    closeOrder(id);
+  }, [closeOrder]);
   useEffect(() => {
-    if (!routeOrder || routed.current === routeOrder || !queue.data) return;
-    routed.current = routeOrder;
-    if (!queue.data.some(order => order.id === routeOrder)) { setNotice("Esse pedido não está mais na fila: já foi enviado ou cancelado."); return; }
+    if (!routeOrder) return;
+    setNotice(null);
     setActive(routeOrder);
     setOpened(previous => (previous.includes(routeOrder) ? previous : [...previous, routeOrder]));
     requestAnimationFrame(() => document.getElementById(`picking-order-${routeOrder}`)?.scrollIntoView({ block: "start" }));
-  }, [routeOrder, queue.data]);
-  const shown = premiumSkin ? orders.filter(order => opened.includes(order.id) || matchesQueue(order, search)) : orders;
+  }, [routeOrder]);
+  useEffect(() => { if (routeTerm) { setSearch(routeTerm); setPage(1); } }, [routeTerm]);
+  // A última página some quando os pedidos dela são enviados.
+  const pages = queue.data?.pages ?? 1;
+  useEffect(() => { if (queue.isSuccess && !queue.isPlaceholderData && page > pages) setPage(pages); }, [queue.isSuccess, queue.isPlaceholderData, page, pages]);
+
+  const items = queue.data?.items ?? [];
+  const listed = new Map(items.map(order => [order.id, order]));
+  // Os pedidos abertos que a página não mostra vêm primeiro; o do atalho fica sempre no topo.
+  const shown = [...new Set([
+    ...(routeOrder && opened.includes(routeOrder) ? [routeOrder] : []),
+    ...opened.filter(id => !listed.has(id)),
+    ...items.map(order => order.id),
+  ])];
   // Conferência em andamento só existe nesta tela: sair pede confirmação.
   const [drafts, setDrafts] = useState<readonly string[]>([]);
   const reportDraft = useCallback((id: string, draft: boolean) => {
@@ -237,6 +321,17 @@ export function PickingPage() {
     guardNavigation: true,
     onDiscard: () => { setActive(null); setOpened([]); setDrafts([]); },
   });
+  const shipped = (id: string, message: string) => {
+    setNotice({ text: message, tone: "ok", order: id });
+    closeOrder(id);
+    void utils.commerce.pickingQueue.invalidate();
+    void utils.commerce.pickingOrder.invalidate();
+    void utils.commerce.salesOrders.invalidate();
+    void utils.commerce.salesOrder.invalidate();
+    void utils.commerce.products.invalidate();
+    void utils.commerce.movements.invalidate();
+    void utils.commerce.restock.invalidate();
+  };
   return (
     <Workspace
       title="Separação e envio"
@@ -244,75 +339,48 @@ export function PickingPage() {
       description="Pedidos a enviar, do mais antigo ao mais novo. O que não sai agora continua reservado."
     >
       {guard.confirmation}
-      {notice ? <p role="status" className={premiumSkin ? "flex items-center gap-2 rounded-xl border border-[var(--success)] px-3 py-2 text-sm font-medium text-[var(--success)]" : muted}>{premiumSkin ? <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> : null}{notice}</p> : null}
-      <ReadState query={queue}>
-        {queue.data?.length === 0 ? (
-          <AppEmptyState title="Nada a separar" description="Todos os pedidos abertos já foram enviados ou não há pedidos abertos." />
-        ) : (
-          <>
-          {premiumSkin ? (
-            <dl aria-label="Situação da fila" className="mb-3 grid grid-cols-3 divide-x divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] py-3 text-center">
-              {[["Na fila", orders.length >= QUEUE_LIMIT ? `${QUEUE_LIMIT}+` : orders.length], ["Com envio parcial", partial], ["Unidades a enviar", pendingUnits]].map(([label, value]) => (
-                <div key={label} className="flex min-w-0 flex-col-reverse justify-end px-2"><dt className="text-xs leading-tight text-[var(--text-secondary)]">{label}</dt><dd className="text-2xl font-bold leading-tight tabular-nums">{value}</dd></div>
-              ))}
-            </dl>
-          ) : null}
-          {premiumSkin && orders.length >= QUEUE_LIMIT ? <p className={`${muted} mb-3`}>Mostrando os {QUEUE_LIMIT} pedidos mais antigos; os totais acima são desta lista.</p> : null}
-          {premiumSkin && orders.length > 1 ? (
-            <div className="mb-3">
-              <Field label="Buscar na fila" type="search" maxLength={120} autoComplete="off" placeholder="Cliente, produto, SKU ou código de barras" value={search} onChange={e => setSearch(e.target.value)} />
-            </div>
-          ) : null}
-          {premiumSkin && !shown.length ? <p role="status" className={muted}>Nenhum pedido da fila corresponde à busca.</p> : null}
-          <ol className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
-            {shown.map(order => {
-              const pending = order.lines.reduce((n, l) => n + l.pending, 0);
-              return (
-                <li key={order.id} id={`picking-order-${order.id}`} className={cn(panel, "space-y-2 scroll-mt-20", premiumSkin && active === order.id && "border-[var(--accent-primary)]")}>
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="break-words font-semibold">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
-                      <p className={muted}>
-                        {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}
-                        {" · "}
-                        {pending} un. pendente(s)
-                      </p>
-                    </div>
-                    {order.partiallyShipped ? (
-                      <span className="rounded-lg border border-[var(--accent-primary)] px-2 py-1 text-xs">Envio parcial</span>
-                    ) : null}
-                  </div>
-                  <Button
-                    variant="outline"
-                    aria-expanded={active === order.id}
-                    className={premiumSkin ? "min-h-11" : undefined}
-                    onClick={() => openOrder(order.id)}
-                  >
-                    {premiumSkin ? <PackageOpen aria-hidden="true" className="size-4" /> : null}
-                    {active === order.id ? "Fechar separação" : opened.includes(order.id) ? "Continuar separação" : "Separar"}
-                  </Button>
-                  {opened.includes(order.id) ? (
-                    <div hidden={active !== order.id}>
-                    <PickOrder
-                      order={order}
-                      onDraft={reportDraft}
-                      onDone={message => {
-                        setNotice(message);
-                        closeOrder(order.id);
-                        void queue.refetch();
-                        void utils.commerce.salesOrders.invalidate();
-                        void utils.commerce.products.invalidate();
-                      }}
-                    />
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-          </>
-        )}
-      </ReadState>
+      {notice ? (
+        <p role="status" data-picking-notice={notice.tone} className={premiumSkin ? cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium", notice.tone === "ok" ? "border-[var(--success)] text-[var(--success)]" : "border-[var(--border-subtle)]") : muted}>
+          {premiumSkin && notice.tone === "ok" ? <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> : null}
+          <span className="min-w-0">{notice.text}</span>
+          {notice.order ? <Link href={`/sales-orders?order=${encodeURIComponent(notice.order)}`} className="inline-flex min-h-11 items-center underline">Ver o pedido</Link> : null}
+        </p>
+      ) : null}
+      {premiumSkin && summary?.orders ? (
+        <dl aria-label="Situação da fila" className="mb-3 grid grid-cols-3 divide-x divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] py-3 text-center">
+          {[["Na fila", summary.orders], ["Com envio parcial", summary.partiallyShipped], ["Unidades a enviar", summary.pendingUnits]].map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-col-reverse justify-end px-2"><dt className="text-xs leading-tight text-[var(--text-secondary)]">{label}</dt><dd className="text-2xl font-bold leading-tight tabular-nums">{value}</dd></div>
+          ))}
+        </dl>
+      ) : null}
+      {search || (summary && summary.orders > 1) ? (
+        <div className="mb-3">
+          <Field label="Buscar na fila" type="search" maxLength={120} autoComplete="off" placeholder="Cliente, produto, SKU ou código de barras" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+      ) : null}
+      {queue.isLoading || (queue.isFetching && queue.isError) ? <AppPageLoadingState title="Consultando a fila" />
+        : queue.isError ? <AppPageErrorState title="Não foi possível consultar a fila" description="Nenhum pedido mudou de situação. Tente novamente." onAction={() => void queue.refetch()} />
+        : queue.isPlaceholderData ? <p role="status" className={muted}>Atualizando a fila…</p>
+        : !items.length && term ? <p role="status" className={muted}>Nenhum pedido da fila corresponde à busca.</p>
+        : !items.length && !opened.length ? <AppEmptyState title="Nada a separar" description="Todos os pedidos abertos já foram enviados ou não há pedidos abertos." /> : null}
+      {shown.length ? (
+        <ol className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")} aria-busy={queue.isFetching}>
+          {shown.map(id => (
+            <PickingCard
+              key={id}
+              id={id}
+              listed={listed.get(id)}
+              active={active === id}
+              opened={opened.includes(id)}
+              onToggle={() => toggleOrder(id)}
+              onDraft={reportDraft}
+              onDone={message => shipped(id, message)}
+              onUnavailable={reportUnavailable}
+            />
+          ))}
+        </ol>
+      ) : null}
+      <Pager label="Páginas da fila" page={page} pages={pages} busy={queue.isPlaceholderData} onPage={setPage} />
     </Workspace>
   );
 }
@@ -321,7 +389,7 @@ export function PickingPage() {
  * ECOM-11 — package estimate for the pending units, from the catalog's packaged weight and dimensions.
  * It prepares freight quotes; no carrier is called. Missing data is listed, never guessed.
  */
-export function PackageEstimate({ estimate }: { estimate: NonNullable<QueueOrder["packageEstimate"]> }) {
+export function PackageEstimate({ estimate }: { estimate: NonNullable<PickingOrder["packageEstimate"]> }) {
   const missing = [...new Set([...estimate.missingWeight, ...estimate.missingDimensions])];
   return (
     <section aria-label="Estimativa do pacote" className="space-y-1 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">

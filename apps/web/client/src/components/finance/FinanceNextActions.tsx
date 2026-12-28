@@ -63,7 +63,7 @@ export function financeNextActions(input: {
   }
   if (input.shippedOrders) {
     const uncharged = input.shippedOrders.filter(order => order.status === "FULFILLED" && order.channel !== "POS" && order.charge === null && Boolean(order.customer));
-    if (uncharged.length) list.push({ key: "uncharged", tone: "warning", title: `${uncharged.length} ${uncharged.length === 1 ? "venda enviada sem cobrança" : "vendas enviadas sem cobrança"}`, detail: "Entre os últimos pedidos enviados. Gere a cobrança no pedido.", action: { label: "Abrir pedidos", href: "/sales-orders" } });
+    if (uncharged.length) list.push({ key: "uncharged", tone: "warning", title: `${uncharged.length} ${uncharged.length === 1 ? "venda enviada sem cobrança" : "vendas enviadas sem cobrança"}`, detail: "Entre os últimos pedidos enviados. Gere a cobrança no pedido.", action: { label: "Abrir pedidos", href: "/sales-orders?status=FULFILLED" } });
   }
   if (input.payables) {
     const late = input.payables.items.filter(payable => payable.balanceCents > 0 && payable.dueDate < input.today);

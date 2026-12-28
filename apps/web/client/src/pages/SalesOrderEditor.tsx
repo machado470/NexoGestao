@@ -2,13 +2,13 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AppSelect } from "@/components/app-system";
+import { SearchPicker } from "@/components/commerce/SearchPicker";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { FormModal } from "@/components/app-modal-system";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import type { SalesOrder, SalesOrderEditPreview } from "@shared/commerce";
 
 const muted = "text-sm text-[var(--text-muted)]";
-const NONE = "none";
 type Draft = { productId: string; sku: string; name: string; quantity: string; price: string };
 
 const changeLabel: Record<SalesOrderEditPreview["lines"][number]["change"], string> = {
@@ -48,10 +48,12 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [discount, setDiscount] = useState("0,00");
   const [notes, setNotes] = useState("");
-  const [adding, setAdding] = useState(NONE);
   const [error, setError] = useState("");
   const [review, setReview] = useState<{ preview: SalesOrderEditPreview; entryKey: string; payload: ReturnType<typeof payloadOf> } | null>(null);
-  const products = trpc.commerce.products.useQuery({ page: 1, q: "" }, { enabled: open });
+  // A busca é no servidor: sem ela, só os produtos da primeira página podiam entrar no pedido.
+  const [search, setSearch] = useState("");
+  const term = useDebouncedValue(search).trim();
+  const products = trpc.commerce.products.useQuery({ page: 1, q: term }, { enabled: open });
   const preview = trpc.commerce.previewSalesOrderEdit.useMutation();
   const edit = trpc.commerce.editSalesOrder.useMutation();
   const busy = preview.isPending || edit.isPending;
@@ -67,6 +69,7 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
     setDrafts(order.lines.map(l => ({ productId: l.productId, sku: l.sku, name: l.name, quantity: String(l.quantity), price: centsText(l.unitPriceCents) })));
     setDiscount(centsText(order.discountCents));
     setNotes(order.notes ?? "");
+    setSearch("");
     setReview(null);
     setError("");
     setOpen(true);
@@ -78,7 +81,6 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
     const p = candidates.find(c => c.id === id);
     if (!p) return;
     setDrafts(list => [...list, { productId: p.id, sku: p.sku, name: p.name, quantity: "1", price: centsText(p.saleCents) }]);
-    setAdding(NONE);
   };
   const toReview = async () => {
     setError("");
@@ -163,15 +165,20 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
                   </li>
                 ))}
               </ul>
-              <label className="grid gap-1 font-medium">
-                Adicionar produto
-                <AppSelect
-                  ariaLabel="Adicionar produto ao pedido"
-                  value={adding}
-                  onValueChange={addProduct}
-                  options={[{ value: NONE, label: products.isLoading ? "Carregando…" : "Escolha um produto" }, ...candidates.map(c => ({ value: c.id, label: `${c.sku} · ${c.name}` }))]}
-                />
-              </label>
+              <SearchPicker
+                label="Adicionar produto"
+                searchLabel="Buscar por nome, SKU ou código"
+                placeholder="Escolha um produto"
+                search={search}
+                onSearch={setSearch}
+                value=""
+                onChange={addProduct}
+                options={candidates.map(c => ({ value: c.id, label: `${c.sku} · ${c.name}` }))}
+                loading={products.isFetching}
+                failed={products.isError}
+                emptyText="Nenhum produto encontrado fora do pedido."
+                more={products.data && products.data.pages > 1 ? "Há mais produtos. Refine a busca." : null}
+              />
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <label className="grid gap-1 font-medium">
                   Desconto do pedido

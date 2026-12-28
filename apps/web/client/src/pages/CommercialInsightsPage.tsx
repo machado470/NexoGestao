@@ -257,8 +257,8 @@ export function CommercialInsightsPage() {
                   {data.stock.belowMinimum
                     ? `${data.stock.belowMinimum} de ${data.stock.products} produto(s) com disponível abaixo do mínimo.`
                     : `Nenhum dos ${data.stock.products} produto(s) está abaixo do mínimo.`}{" "}
-                  <Link href="/inventory" className={linkClass}>
-                    Abrir Estoque
+                  <Link href="/inventory?view=radar" className={linkClass}>
+                    Ver reposição no Estoque
                   </Link>
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">{data.definitions.stock}</p>
@@ -293,7 +293,7 @@ export function CommercialInsightsPage() {
                 ) : (
                   <p className={muted}>Sem vendas expedidas no mês.</p>
                 )}
-                <Link href="/sales-orders" className={linkClass}>
+                <Link href={`/sales-orders?view=abc&month=${encodeURIComponent(data.month)}`} className={linkClass}>
                   Ver curva completa e pedidos
                 </Link>
               </section>

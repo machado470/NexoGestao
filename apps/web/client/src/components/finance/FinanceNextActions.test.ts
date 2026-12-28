@@ -44,7 +44,7 @@ describe("próximas ações do financeiro (F2 · Lote 7)", () => {
     ];
     const items = financeNextActions({ ...base, shippedOrders: orders });
     expect(items.map(item => item.title)).toEqual(["1 venda enviada sem cobrança"]);
-    expect(items[0].action?.href).toBe("/sales-orders");
+    expect(items[0].action?.href).toBe("/sales-orders?status=FULFILLED");
   });
 
   it("mostra contas a pagar vencidas e próximas, avisando quando a lista é parcial", () => {

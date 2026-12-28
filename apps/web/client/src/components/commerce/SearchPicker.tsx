@@ -47,3 +47,16 @@ export function SearchPicker({
     </fieldset>
   );
 }
+
+/** Situação da busca de produtos de um formulário: carregando, falha, vazio ou lista parcial. */
+export function ProductSearchStatus({ query, found }: { query: { isFetching: boolean; isError: boolean; data?: { pages: number } }; found: number }) {
+  return (
+    <p role="status" className="text-xs text-[var(--text-muted)] empty:hidden">
+      {query.isError ? "Não foi possível consultar os produtos agora. Tente buscar de novo."
+        : query.isFetching ? "Buscando produtos…"
+        : !query.data ? null
+        : !found ? "Nenhum produto encontrado."
+        : query.data.pages > 1 ? "Há mais produtos. Refine a busca." : null}
+    </p>
+  );
+}
