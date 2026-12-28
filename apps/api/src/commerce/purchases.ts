@@ -359,7 +359,7 @@ export class PurchasesService {
       throw new BadRequestException("Situação inválida");
     }
     const where: Prisma.PurchaseOrderWhereInput = { orgId, ...(status ? { status: status as any } : {}) };
-    const [items, total] = await Promise.all([
+    const [items, byStatus] = await Promise.all([
       this.db.purchaseOrder.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -370,8 +370,12 @@ export class PurchasesService {
           lines: { select: { quantityOrdered: true, quantityReceived: true } },
         },
       }),
-      this.db.purchaseOrder.count({ where }),
+      // Uma agregação serve à paginação e aos indicadores da tela, que antes liam a lista mais duas vezes.
+      this.db.purchaseOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
     ]);
+    const totals = { OPEN: 0, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
+    for (const row of byStatus) totals[row.status] = row._count._all;
+    const total = status ? totals[status as keyof typeof totals] : Object.values(totals).reduce((sum, value) => sum + value, 0);
     return {
       items: items.map(({ lines, ...item }) => ({
         ...item,
@@ -379,6 +383,7 @@ export class PurchasesService {
         unitsOrdered: lines.reduce((sum, l) => sum + l.quantityOrdered, 0),
         unitsReceived: lines.reduce((sum, l) => sum + l.quantityReceived, 0),
       })),
+      totals,
       total,
       page,
       pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),

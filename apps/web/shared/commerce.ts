@@ -365,6 +365,7 @@ export const salesOrderSchema = salesOrderBase.extend({
     })
   ),
 });
+const count = z.number().int().min(0);
 export const salesOrdersSchema = z.object({
   items: z.array(salesOrderBase.extend({
     lineCount: z.number().int().min(0),
@@ -375,7 +376,12 @@ export const salesOrdersSchema = z.object({
       amountCents: cents,
       dueDate: z.string(),
     }).nullable().optional(),
+    /** Comercial · Lote 1: unidades ainda reservadas para envio e se já houve envio (opcional: APIs antigas não enviam). */
+    pendingUnits: z.number().int().min(0).optional(),
+    partiallyShipped: z.boolean().optional(),
   })),
+  /** Pedidos da empresa por situação, sem o filtro da lista (opcional: APIs antigas não enviam). */
+  totals: z.object({ OPEN: count, FULFILLED: count, CANCELED: count }).optional(),
   total: z.number().int().min(0),
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
@@ -623,6 +629,8 @@ export const purchaseOrdersSchema = z.object({
       unitsReceived: z.number().int().min(0),
     })
   ),
+  /** Compras da empresa por situação, sem o filtro da lista (opcional: APIs antigas não enviam). */
+  totals: z.object({ OPEN: count, PARTIALLY_RECEIVED: count, RECEIVED: count, CANCELED: count }).optional(),
   total: z.number().int().min(0),
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
@@ -849,6 +857,8 @@ export const restockSchema = z.object({
       supplierName: z.string().nullable(),
       /** F2 · Lote 7: fornecedor mais rápido, ativo e da mesma empresa (opcional para compatibilidade). */
       supplierId: z.string().uuid().nullable().optional(),
+      /** Comercial · Lote 1: custo cadastrado, para a compra sugerida já abrir com o custo (opcional: APIs antigas não enviam). */
+      costCents: cents.optional(),
       available: z.number().int(),
       dailyAverage: z.number(),
       coverageDays: z.number().nullable(),
@@ -914,65 +924,84 @@ export const shipmentInput = z.object({
   trackingCode: z.string().trim().max(100).optional(),
   notes: z.string().trim().max(500).optional(),
 });
-export const pickingQueueSchema = z.array(
-  z.object({
-    id: z.string().uuid(),
-    createdAt: z.string(),
-    customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
-    partiallyShipped: z.boolean(),
-    lines: z.array(
+const pickingOrderSchema = z.object({
+  id: z.string().uuid(),
+  createdAt: z.string(),
+  customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+  partiallyShipped: z.boolean(),
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      sku: z.string(),
+      name: z.string(),
+      quantity: z.number().int().positive(),
+      shippedQuantity: z.number().int().min(0),
+      pending: z.number().int().min(0),
+      barcode: z.string().nullable(),
+      kind: z.string(),
+      binLocation: z.string().nullable().default(null),
+      components: z
+        .array(
+          z.object({
+            productId: z.string().uuid(),
+            sku: z.string(),
+            name: z.string(),
+            barcode: z.string().nullable(),
+            binLocation: z.string().nullable(),
+            quantityPerKit: z.number().int().positive(),
+          })
+        )
+        .default([]),
+    })
+  ),
+  pickingRoute: z
+    .array(
       z.object({
-        id: z.string().uuid(),
+        productId: z.string().uuid(),
         sku: z.string(),
         name: z.string(),
-        quantity: z.number().int().positive(),
-        shippedQuantity: z.number().int().min(0),
-        pending: z.number().int().min(0),
         barcode: z.string().nullable(),
-        kind: z.string(),
-        binLocation: z.string().nullable().default(null),
-        components: z
-          .array(
-            z.object({
-              productId: z.string().uuid(),
-              sku: z.string(),
-              name: z.string(),
-              barcode: z.string().nullable(),
-              binLocation: z.string().nullable(),
-              quantityPerKit: z.number().int().positive(),
-            })
-          )
-          .default([]),
+        binLocation: z.string().nullable(),
+        quantity: z.number().int().positive(),
       })
-    ),
-    pickingRoute: z
-      .array(
-        z.object({
-          productId: z.string().uuid(),
-          sku: z.string(),
-          name: z.string(),
-          barcode: z.string().nullable(),
-          binLocation: z.string().nullable(),
-          quantity: z.number().int().positive(),
-        })
-      )
-      .default([]),
-    // ECOM-11: estimate from catalog data (no carrier is called); null when the API predates it.
-    packageEstimate: z
-      .object({
-        units: z.number().int().min(0),
-        weightGrams: z.number().int().min(0).nullable(),
-        volumeCm3: z.number().int().min(0).nullable(),
-        maxSideMm: z.number().int().positive().nullable(),
-        complete: z.boolean(),
-        missingWeight: z.array(z.string()),
-        missingDimensions: z.array(z.string()),
-      })
-      .nullable()
-      .default(null),
-  })
-);
-export type PickingQueue = z.infer<typeof pickingQueueSchema>;
+    )
+    .default([]),
+  // ECOM-11: estimate from catalog data (no carrier is called); null when the API predates it.
+  packageEstimate: z
+    .object({
+      units: z.number().int().min(0),
+      weightGrams: z.number().int().min(0).nullable(),
+      volumeCm3: z.number().int().min(0).nullable(),
+      maxSideMm: z.number().int().positive().nullable(),
+      complete: z.boolean(),
+      missingWeight: z.array(z.string()),
+      missingDimensions: z.array(z.string()),
+    })
+    .nullable()
+    .default(null),
+});
+/** Comercial · Lote 1: a fila é paginada e pesquisada no servidor; `summary` cobre a fila inteira, sem o filtro. */
+export const pickingQueueSchema = z.object({
+  items: z.array(pickingOrderSchema),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+  summary: z.object({
+    orders: z.number().int().min(0),
+    partiallyShipped: z.number().int().min(0),
+    pendingUnits: z.number().int().min(0),
+  }),
+});
+export const pickingQueueInput = z
+  .object({ page: z.number().int().positive().max(100000).default(1), q: z.string().trim().max(120).default("") })
+  .default({ page: 1, q: "" });
+/** Um pedido pelo identificador. `order` é nulo quando não há o que separar; `status` diz por quê. */
+export const pickingLookupSchema = z.object({
+  id: z.string().uuid(),
+  status: salesOrderStatus,
+  order: pickingOrderSchema.nullable(),
+});
+export type PickingOrder = z.infer<typeof pickingOrderSchema>;
 
 // ECOM-01 — edição de produto (SKU, tipo e saldos não são editáveis).
 export const productUpdateInput = z.object({

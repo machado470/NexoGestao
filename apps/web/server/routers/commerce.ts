@@ -27,6 +27,8 @@ import {
   costHistorySchema,
   productUpdateInput,
   shipmentInput,
+  pickingLookupSchema,
+  pickingQueueInput,
   pickingQueueSchema,
   kitCostSchema,
   kitCompositionSchema,
@@ -395,8 +397,13 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
     ),
-  pickingQueue: adminProcedure.query(async ({ ctx }) =>
-    pickingQueueSchema.parse(await read(ctx, "sales-orders/picking-queue"))
+  pickingQueue: adminProcedure.input(pickingQueueInput).query(async ({ ctx, input }) =>
+    pickingQueueSchema.parse(
+      await read(ctx, `sales-orders/picking-queue?page=${input.page}${input.q ? `&q=${encodeURIComponent(input.q)}` : ""}`)
+    )
+  ),
+  pickingOrder: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) =>
+    pickingLookupSchema.parse(await read(ctx, `sales-orders/${input.id}/picking`))
   ),
   shipSalesOrder: adminProcedure
     .input(shipmentInput)

@@ -157,6 +157,51 @@ export function pickingRoute(
   );
 }
 
+const PICKING_PAGE_SIZE = 50;
+const pickingSelect = {
+  id: true,
+  status: true,
+  createdAt: true,
+  customer: { select: { id: true, name: true } },
+  lines: {
+    orderBy: { sku: "asc" },
+    select: {
+      id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+      // ECOM-03: the composition recorded on the sale line is what must be picked.
+      kitRevision: {
+        select: {
+          components: {
+            orderBy: { component: { sku: "asc" } },
+            select: {
+              quantity: true,
+              component: {
+                select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
+              },
+            },
+          },
+        },
+      },
+      product: {
+        select: {
+          barcode: true, kind: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
+          kitComponents: {
+            // Stable, readable order for the picker (UUID order would be random).
+            orderBy: { component: { sku: "asc" } },
+            select: {
+              quantity: true,
+              component: {
+                select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  shipments: { select: { id: true } },
+} satisfies Prisma.SalesOrderSelect;
+type PickingRow = Prisma.SalesOrderGetPayload<{ select: typeof pickingSelect }>;
+
 export class AbcQueryDto {
   @IsOptional() @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/) month?: string;
   @IsOptional() @IsIn(["revenue", "quantity", "margin"]) metric?:
@@ -323,7 +368,7 @@ export class SalesOrdersService {
       orgId,
       ...(status ? { status: status as any } : {}),
     };
-    const [items, total] = await Promise.all([
+    const [items, byStatus] = await Promise.all([
       this.db.salesOrder.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -331,7 +376,7 @@ export class SalesOrdersService {
         take: PAGE_SIZE,
         include: {
           customer: { select: { id: true, name: true } },
-          _count: { select: { lines: true } },
+          lines: { select: { quantity: true, shippedQuantity: true } },
           // F2 · Lote 7: situação da cobrança na lista. Uma consulta a mais por página (IN dos ≤30 pedidos,
           // índice Charge[salesOrderId, orgId]); sem N+1. Mesma regra do detalhe: a cobrança não cancelada mais recente.
           charges: {
@@ -341,10 +386,21 @@ export class SalesOrdersService {
           },
         },
       }),
-      this.db.salesOrder.count({ where }),
+      // Uma agregação serve à paginação e aos indicadores da tela, que antes liam a lista mais três vezes.
+      this.db.salesOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
     ]);
+    const totals = { OPEN: 0, FULFILLED: 0, CANCELED: 0 };
+    for (const row of byStatus) totals[row.status] = row._count._all;
+    const total = status ? totals[status as keyof typeof totals] : totals.OPEN + totals.FULFILLED + totals.CANCELED;
     return {
-      items: items.map(({ _count, charges, ...item }) => ({ ...item, lineCount: _count.lines, charge: charges[0] ?? null })),
+      items: items.map(({ lines, charges, ...item }) => ({
+        ...item,
+        lineCount: lines.length,
+        charge: charges[0] ?? null,
+        pendingUnits: item.status === "OPEN" ? lines.reduce((sum, line) => sum + line.quantity - line.shippedQuantity, 0) : 0,
+        partiallyShipped: item.status === "OPEN" && lines.some((line) => line.shippedQuantity > 0),
+      })),
+      totals,
       total,
       page,
       pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -725,83 +781,96 @@ export class SalesOrdersService {
     }
   }
 
-  /** ECOM-11 — picking queue: open orders with units still to ship, oldest first. */
-  async pickingQueue(orgId: string) {
-    const orders = await this.db.salesOrder.findMany({
-      where: { orgId, status: "OPEN" },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      take: 50,
-      select: {
-        id: true,
-        createdAt: true,
-        customer: { select: { id: true, name: true } },
-        lines: {
-          orderBy: { sku: "asc" },
-          select: {
-            id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
-            // ECOM-03: the composition recorded on the sale line is what must be picked.
-            kitRevision: {
-              select: {
-                components: {
-                  orderBy: { component: { sku: "asc" } },
-                  select: {
-                    quantity: true,
-                    component: {
-                      select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
-                    },
-                  },
-                },
-              },
-            },
-            product: {
-              select: {
-                barcode: true, kind: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true,
-                kitComponents: {
-                  // Stable, readable order for the picker (UUID order would be random).
-                  orderBy: { component: { sku: "asc" } },
-                  select: {
-                    quantity: true,
-                    component: {
-                      select: { id: true, sku: true, name: true, barcode: true, binLocation: true, weightGrams: true, lengthMm: true, widthMm: true, heightMm: true },
-                    },
-                  },
-                },
+  private pendingOrders(orgId: string): Prisma.SalesOrderWhereInput {
+    return { orgId, status: "OPEN", lines: { some: { orgId, shippedQuantity: { lt: this.db.salesOrderLine.fields.quantity } } } };
+  }
+
+  /** ECOM-11 — what must be collected for one open order: pending units, route and package estimate. */
+  private pickingEntry({ shipments, lines, status: _status, ...order }: PickingRow) {
+    const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
+      weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
+    });
+    const mapped = lines.map(({ product, kitRevision, ...line }) => ({
+      ...line,
+      barcode: product.barcode,
+      kind: product.kind,
+      binLocation: product.binLocation,
+      ...physical(product),
+      pending: line.quantity - line.shippedQuantity,
+      components: product.kind === "KIT"
+        ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
+            productId: c.component.id, sku: c.component.sku, name: c.component.name,
+            barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
+            ...physical(c.component),
+          }))
+        : [],
+    }));
+    return {
+      ...order,
+      partiallyShipped: shipments.length > 0,
+      lines: mapped,
+      pickingRoute: pickingRoute(mapped).map(({ weightGrams, lengthMm, widthMm, heightMm, ...stop }: any) => stop),
+      packageEstimate: packageEstimate(mapped),
+    };
+  }
+
+  /**
+   * ECOM-11 — picking queue: open orders with units still to ship, oldest first. Comercial · Lote 1: every order is
+   * reachable (pages of 50 and server search); `summary` describes the whole queue regardless of the search.
+   */
+  async pickingQueue(orgId: string, page = 1, q = "") {
+    if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
+    const term = q.trim();
+    if (term.length > 120) throw new BadRequestException("Busca inválida: use até 120 caracteres.");
+    const queue = this.pendingOrders(orgId);
+    const contains = { contains: term, mode: "insensitive" as const };
+    const component = { some: { orgId, component: { OR: [{ name: contains }, { sku: contains }, { barcode: contains }] } } };
+    const where: Prisma.SalesOrderWhereInput = !term ? queue : {
+      AND: [queue, {
+        OR: [
+          { customer: { name: contains } },
+          {
+            lines: {
+              some: {
+                orgId,
+                shippedQuantity: { lt: this.db.salesOrderLine.fields.quantity },
+                OR: [
+                  { name: contains }, { sku: contains }, { product: { barcode: contains } },
+                  // A kit is found by the components that will be collected (the composition sold, when recorded).
+                  { kitRevision: { components: component } },
+                  { kitRevisionId: null, product: { kitComponents: component } },
+                ],
               },
             },
           },
-        },
-        shipments: { select: { id: true } },
-      },
-    });
-    return orders
-      .map(({ shipments, lines, ...order }) => {
-        const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
-          weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
-        });
-        const mapped = lines.map(({ product, kitRevision, ...line }) => ({
-          ...line,
-          barcode: product.barcode,
-          kind: product.kind,
-          binLocation: product.binLocation,
-          ...physical(product),
-          pending: line.quantity - line.shippedQuantity,
-          components: product.kind === "KIT"
-            ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
-                productId: c.component.id, sku: c.component.sku, name: c.component.name,
-                barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
-                ...physical(c.component),
-              }))
-            : [],
-        }));
-        return {
-          ...order,
-          partiallyShipped: shipments.length > 0,
-          lines: mapped,
-          pickingRoute: pickingRoute(mapped).map(({ weightGrams, lengthMm, widthMm, heightMm, ...stop }: any) => stop),
-          packageEstimate: packageEstimate(mapped),
-        };
-      })
-      .filter((order) => order.lines.some((line) => line.pending > 0));
+        ],
+      }],
+    };
+    const [rows, orders, matches, partiallyShipped, units] = await Promise.all([
+      this.db.salesOrder.findMany({
+        where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (page - 1) * PICKING_PAGE_SIZE, take: PICKING_PAGE_SIZE, select: pickingSelect,
+      }),
+      this.db.salesOrder.count({ where: queue }),
+      term ? this.db.salesOrder.count({ where }) : null,
+      this.db.salesOrder.count({ where: { AND: [queue, { shipments: { some: { orgId } } }] } }),
+      this.db.salesOrderLine.aggregate({ where: { orgId, salesOrder: { orgId, status: "OPEN" } }, _sum: { quantity: true, shippedQuantity: true } }),
+    ]);
+    const total = matches ?? orders;
+    return {
+      items: rows.map((row) => this.pickingEntry(row)),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / PICKING_PAGE_SIZE)),
+      summary: { orders, partiallyShipped, pendingUnits: (units._sum.quantity ?? 0) - (units._sum.shippedQuantity ?? 0) },
+    };
+  }
+
+  /** Comercial · Lote 1 — one order by id, wherever it is in the queue. `order` is null when nothing is left to pick. */
+  async pickingOrder(orgId: string, id: string) {
+    const row = await this.db.salesOrder.findFirst({ where: { id, orgId }, select: pickingSelect });
+    if (!row) throw new NotFoundException("Pedido não encontrado nesta empresa.");
+    const pending = row.status === "OPEN" && row.lines.some((line) => line.shippedQuantity < line.quantity);
+    return { id: row.id, status: row.status, order: pending ? this.pickingEntry(row) : null };
   }
 
   /** Releases reservations exactly once. Fulfilled orders require a return flow instead. */
@@ -1513,8 +1582,8 @@ export class SalesOrdersController {
   @Get() list(@Org() org: string, @Query("page") page?: string, @Query("status") status?: string) {
     return this.service.list(org, page ? Number(page) : 1, status || undefined);
   }
-  @Get("picking-queue") pickingQueue(@Org() org: string) {
-    return this.service.pickingQueue(org);
+  @Get("picking-queue") pickingQueue(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
+    return this.service.pickingQueue(org, page ? Number(page) : 1, typeof q === "string" ? q : "");
   }
   @Get("abc") abc(@Org() org: string, @Query() query: AbcQueryDto) {
     return this.service.abc(org, query);
@@ -1524,6 +1593,9 @@ export class SalesOrdersController {
   }
   @Get(":id") get(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.get(org, id);
+  }
+  @Get(":id/picking") pickingOrder(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
+    return this.service.pickingOrder(org, id);
   }
   @Post() create(@Org() org: string, @User() user: any, @Body() body: CreateSalesOrderDto) {
     return this.service.create(org, this.actor(user), body);

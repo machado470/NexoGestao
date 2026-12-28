@@ -82,7 +82,7 @@ export class RestockService {
     const [products, consumption, returns, openLines, leadTimes] = await Promise.all([
       this.db.inventoryProduct.findMany({
         where: { orgId, kind: { in: ["SIMPLE", "VARIANT"] } },
-        select: { id: true, sku: true, name: true, onHand: true, reservedQuantity: true, damagedQuantity: true, minQuantity: true },
+        select: { id: true, sku: true, name: true, onHand: true, reservedQuantity: true, damagedQuantity: true, minQuantity: true, costCents: true },
         orderBy: [{ sku: "asc" }],
       }),
       // Demand = real exits caused by sales, service orders and kit withdrawals (not manual adjustments).
@@ -143,6 +143,7 @@ export class RestockService {
         supplierName: supplier?.supplier ?? null,
         // F2 · Lote 6/7: identificador do mesmo fornecedor (mesma empresa, ativo), para a compra não depender do nome.
         supplierId: supplier?.supplierId ?? null,
+        costCents: p.costCents,
         ...result,
       };
     });
