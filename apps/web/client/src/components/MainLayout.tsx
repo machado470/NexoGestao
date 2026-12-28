@@ -1,7 +1,7 @@
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { requestAppNavigation } from "@/lib/navigation-guard";
-import { isFinanceAreaRoute } from "@/lib/finance-navigation";
+import { areaDestinations, isMenuItemActive, type NavigationAreaId, type NavigationDestination } from "@/lib/navigation-areas";
 import { MobileAppNavigation } from "@/components/MobileAppNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -16,12 +16,9 @@ import {
   Bell,
   BookOpen,
   Briefcase,
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ReceiptText,
-  CreditCard,
   DollarSign,
   History,
   ClipboardList,
@@ -39,16 +36,12 @@ import {
   User,
   Users,
   X,
-  Truck,
   CalendarClock,
   ScanBarcode,
   ShoppingBag,
-  Warehouse,
-  PackagePlus,
   ScrollText,
   Contact,
   Sparkles,
-  ChartNoAxesColumn,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -95,14 +88,27 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type MenuItem = {
+type MenuEntry = {
   id: string;
   label: string;
-  route: string;
   icon: React.ComponentType<{ className?: string }>;
+};
+
+type MenuPage = MenuEntry & {
+  route: string;
   permissions?: Permission[];
   requiredRoles?: Role[];
 };
+
+/** Área com abas internas: rota e visibilidade vêm das páginas que a pessoa pode abrir. */
+type MenuArea = MenuEntry & {
+  id: NavigationAreaId;
+  area: true;
+  /** Nome e ícone quando só uma página da área está disponível. */
+  single?: Pick<MenuEntry, "label" | "icon">;
+};
+
+type MenuItem = MenuPage | MenuArea;
 
 type MenuSection = {
   id: string;
@@ -111,7 +117,7 @@ type MenuSection = {
 };
 
 function isRouteActive(location: string, route: string) {
-  return location === route || location.startsWith(`${route}/`) || (route === "/finances" && isFinanceAreaRoute(location));
+  return location === route || location.startsWith(`${route}/`);
 }
 
 interface MainLayoutProps {
@@ -295,20 +301,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           icon: Users,
           permissions: ["customers:read"],
         },
-        {
-          id: "appointments",
-          label: "Agendamentos",
-          route: "/appointments",
-          icon: CalendarClock,
-          permissions: ["appointments:read"],
-        },
-        {
-          id: "calendar",
-          label: "Calendário",
-          route: "/calendar",
-          icon: CalendarDays,
-          permissions: ["appointments:read"],
-        },
+        { id: "appointments", label: "Agenda", icon: CalendarClock, area: true },
         {
           id: "service-orders",
           label: "Ordens de Serviço",
@@ -337,44 +330,14 @@ export function MainLayout({ children }: MainLayoutProps) {
         {
           id: "pos", label: "PDV (caixa)", route: "/pos", icon: ScanBarcode, permissions: ["pos:operate"],
         },
-        {
-          id: "sales-orders", label: "Pedidos de venda", route: "/sales-orders", icon: ShoppingBag, permissions: ["inventory:manage"],
-        },
-        {
-          id: "picking", label: "Separação e envio", route: "/picking", icon: Truck, permissions: ["inventory:manage"],
-        },
-        {
-          id: "purchases", label: "Compras", route: "/purchases", icon: PackagePlus, permissions: ["inventory:manage"],
-        },
-        {
-          id: "inventory", label: "Estoque", route: "/inventory", icon: Warehouse, permissions: ["inventory:manage"],
-        },
-        {
-          id: "commercial-insights", label: "Indicadores comerciais", route: "/commercial-insights", icon: ChartNoAxesColumn, permissions: ["inventory:manage"],
-        },
+        { id: "commerce", label: "Comercial", icon: ShoppingBag, area: true },
       ],
     },
     {
       id: "financeiro",
       label: "Financeiro",
       items: [
-        {
-          id: "finances",
-          label: "Financeiro",
-          route: "/finances",
-          icon: DollarSign,
-          permissions: ["finance:read"],
-        },
-        {
-          id: "fiscal", label: "Notas fiscais", route: "/fiscal", icon: ReceiptText, permissions: ["fiscal:manage"],
-        },
-        {
-          id: "billing",
-          label: "Planos",
-          route: "/billing",
-          icon: CreditCard,
-          permissions: ["settings:manage"],
-        },
+        { id: "finances", label: "Financeiro", icon: DollarSign, area: true },
       ],
     },
     {
@@ -417,17 +380,11 @@ export function MainLayout({ children }: MainLayoutProps) {
           requiredRoles: ["ADMIN"],
         },
         {
-          id: "profile",
-          label: "Perfil",
-          route: "/profile",
-          icon: User,
-        },
-        {
-          id: "settings",
-          label: "Configurações",
-          route: "/settings",
+          id: "account",
+          label: "Conta e configurações",
           icon: Settings,
-          requiredRoles: ["ADMIN"],
+          area: true,
+          single: { label: "Meu perfil", icon: User },
         },
       ],
     },
@@ -438,8 +395,14 @@ export function MainLayout({ children }: MainLayoutProps) {
       annotateNavigationSections(
         sections.map(section => ({
           ...section,
-          items: section.items.filter(item => {
-            if (!premiumSkin && PREMIUM_ONLY_NAVIGATION.has(item.id)) return false;
+          items: section.items.flatMap((item): Array<MenuEntry & { route: string; destinations?: NavigationDestination[] }> => {
+            if ("area" in item) {
+              const destinations = areaDestinations(item.id, role, entitlements);
+              if (!destinations.length) return [];
+              const { id, label, icon } = item;
+              return [{ id, label, icon, ...(destinations.length === 1 ? item.single : null), route: destinations[0].route, destinations }];
+            }
+            if (!premiumSkin && PREMIUM_ONLY_NAVIGATION.has(item.id)) return [];
             const rbacVisible = (() => {
               if (
                 item.requiredRoles?.length &&
@@ -455,7 +418,7 @@ export function MainLayout({ children }: MainLayoutProps) {
               rbacVisible,
               describeNavigationRoute(item.route, entitlements),
               entitlements
-            );
+            ) ? [item] : [];
           }),
         })),
         entitlements
@@ -704,7 +667,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                     )}
                     <div className="space-y-1">
                       {section.items.map(item => {
-                        const active = isRouteActive(location, item.route);
+                        const active = isMenuItemActive(location, item);
                         const Icon = item.icon;
 
                         return (

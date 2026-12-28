@@ -8,7 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isFinanceAreaRoute } from "@/lib/finance-navigation";
+import { isMenuItemActive, type NavigationDestination } from "@/lib/navigation-areas";
+import { pageLabel, plainText } from "@/lib/search-destinations";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { useOperationalMemoryState } from "@/hooks/useOperationalMemory";
 import { MOBILE_TAB_LABELS, mobileTabIds, moveMenuItem, orderedMenuItems } from "@/lib/mobile-tabs";
@@ -24,6 +25,8 @@ type Item = {
   route: string;
   icon: ComponentType<{ className?: string }>;
   commercial?: NavigationCommercialInfo;
+  /** Páginas internas da área que a pessoa pode abrir. */
+  destinations?: readonly NavigationDestination[];
 };
 type Section = { id: string; label: string; items: Item[] };
 export function MobileAppNavigation({
@@ -82,17 +85,20 @@ export function MobileAppNavigation({
   const tabs = ids.flatMap(id =>
     sections.flatMap(section => section.items).filter(item => item.id === id)
   );
-  const active = (item: Item) =>
-    location === item.route ||
-    location.startsWith(item.route + "/") ||
-    (item.id === "appointments" && location === "/calendar") ||
-    (item.id === "finances" && isFinanceAreaRoute(location));
+  const active = (item: Item) => isMenuItemActive(location, item);
   const moreActive = !tabs.some(active);
   const menuItems = sections.flatMap(section => section.items);
-  const query = menuQuery.trim().toLocaleLowerCase("pt-BR");
-  const matches = (item: Item) => item.label.toLocaleLowerCase("pt-BR").includes(query);
+  const query = plainText(menuQuery);
+  const matches = (item: Item) => plainText(item.label).includes(query);
   const orderedItems = orderedMenuItems(savedOrder, menuItems);
-  const filteredItems = orderedItems.filter(matches);
+  // Na busca, as páginas internas aparecem com o nome completo ao lado da área que as reúne.
+  const searchableItems = orderedItems.flatMap(item => [
+    item,
+    ...(item.destinations ?? [])
+      .map((page): Item => ({ id: `page-${page.id}`, label: pageLabel(page.route) ?? page.label, route: page.route, icon: page.icon }))
+      .filter(page => page.label !== item.label),
+  ]);
+  const filteredItems = query ? searchableItems.filter(matches) : orderedItems;
   const renderTile = (item: Item, index: number) => {
     const Icon = item.id === "luma" ? LumaLogo : item.icon;
     return (
@@ -106,7 +112,7 @@ export function MobileAppNavigation({
         >
           <Icon className="size-5 shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]" />
           <span className="w-full min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
-          {item.id === "billing" && entitlements?.plan.name ? (
+          {item.destinations?.some(page => page.id === "billing") && entitlements?.plan.name ? (
             <span className="w-full min-w-0 text-[11px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">{entitlements.plan.name}</span>
           ) : null}
         </button>

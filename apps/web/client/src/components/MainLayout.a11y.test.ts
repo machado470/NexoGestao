@@ -58,10 +58,11 @@ describe("MainLayout navigation accessibility guardrails", () => {
     const groups = [...block.matchAll(/^ {6}label: "([^"]+)",$/gm)].map(match => match[1]);
     expect(groups).toEqual(["Operação", "Comercial", "Financeiro", "Gestão"]);
     const icons = [...block.matchAll(/icon: (\w+)/g)].map(match => match[1]);
-    expect(icons.length).toBeGreaterThanOrEqual(26);
+    // 18 itens; "User" é o ícone de Conta quando só o próprio perfil está disponível.
+    expect(icons).toHaveLength(19);
     expect(new Set(icons).size).toBe(icons.length);
     expect(block).toMatch(/id: "pos"[^}]*icon: ScanBarcode/);
-    expect(block).toMatch(/id: "sales-orders"[^}]*icon: ShoppingBag/);
+    expect(block).toMatch(/id: "commerce"[^}]*icon: ShoppingBag/);
   });
 
   it("F2 · Lote 2: sidebar nav signals hidden items and keeps the toggle visible", () => {

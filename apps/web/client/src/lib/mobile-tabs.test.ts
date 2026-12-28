@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MOBILE_TAB_LABELS, mobileTabIds, moveMenuItem, orderedMenuItems, toggleFavoriteId, visibleFavorites } from "./mobile-tabs";
+import { MOBILE_TAB_LABELS, mobileTabIds, moveMenuItem, orderedMenuItems, visibleFavorites } from "./mobile-tabs";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -39,11 +39,12 @@ describe("favoritos do menu", () => {
   it("ignora memória corrompida", () => {
     expect(visibleFavorites({ a: 1 }, items)).toEqual([]);
     expect(visibleFavorites([null, 3, "customers"], items)).toEqual([{ id: "customers" }]);
-    expect(toggleFavoriteId("x", "customers")).toEqual(["customers"]);
   });
-  it("marca e desmarca sem perder favoritos de áreas hoje sem acesso", () => {
-    expect(toggleFavoriteId(["people"], "customers")).toEqual(["people", "customers"]);
-    expect(toggleFavoriteId(["people", "customers"], "customers")).toEqual(["people"]);
+  it("leva a ordem salva das páginas que viraram abas para a área que as reúne", () => {
+    const areas = [{ id: "customers" }, { id: "appointments" }, { id: "commerce" }, { id: "account" }];
+    const saved = ["fiscal", "calendar", "inventory", "settings", "people"];
+    expect(visibleFavorites(saved, areas).map(item => item.id)).toEqual(["commerce", "appointments", "account"]);
+    expect(moveMenuItem(saved, areas, "account", -1)).toEqual(["commerce", "account", "appointments", "customers", "people"]);
   });
   it("fica guardado por empresa e usuário, não no estado do layout (remontado a cada rota)", () => {
     expect(read("../components/MobileAppNavigation.tsx")).toContain('useOperationalMemoryState<string[]>("nexo.menu.favorites.v1", [])');

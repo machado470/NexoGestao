@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/trpc",()=>({trpc:{}}));
 import { CashFlowRecords, projectedReceivables } from "./TreasuryCashFlowSection";
-import { isFinanceAreaRoute } from "@/lib/finance-navigation";
+import { isMenuItemActive } from "@/lib/navigation-areas";
 import type { TreasuryCashFlow } from "@shared/treasury";
 
 const data:TreasuryCashFlow={currency:"BRL",timezone:"America/Sao_Paulo",today:"2026-12-14",start:"2026-11-15",horizon:"2027-01-13",accountId:null,accountCount:1,openingCents:1000,balanceCents:850,incomingCents:100,outgoingCents:250,realized:[],accountOptions:[],accountOptionsLimited:false,currencies:["BRL"],projection:{overdueCents:0,dueCents:250,future:[{day:"2026-12-20",amountCents:250}],projectedBalanceCents:600,incomingAssumedCents:0}};
@@ -31,7 +31,7 @@ describe("V9 cash flow and navigation",()=>{
     expect(html).toContain("isso não significa saldo zero no banco");
   });
   it("recognizes all three finance workspaces without matching unrelated prefixes",()=>{
-    for(const path of ["/finances","/financial-health","/financial-ledger?month=2026-12"])expect(isFinanceAreaRoute(path)).toBe(true);
-    for(const path of ["/expenses","/finances-other","/financial-ledgers"])expect(isFinanceAreaRoute(path)).toBe(false);
+    for(const path of ["/finances","/financial-health","/financial-ledger?month=2026-12"])expect(isMenuItemActive(path,{id:"finances",route:"/finances"})).toBe(true);
+    for(const path of ["/expenses","/finances-other","/financial-ledgers"])expect(isMenuItemActive(path,{id:"finances",route:"/finances"})).toBe(false);
   });
 });

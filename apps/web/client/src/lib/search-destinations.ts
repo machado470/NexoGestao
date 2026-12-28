@@ -6,7 +6,7 @@ import type { Role } from "./rbac";
 
 export type SearchDestination = { key: string; label: string; route: string; kind: "page" | "create" };
 
-/** Páginas que já existem no menu, com os nomes que as pessoas costumam digitar. */
+/** Páginas do menu e das abas internas, com os nomes que as pessoas costumam digitar. */
 const PAGES: readonly { label: string; route: string; words: string }[] = [
   { label: "Clientes", route: "/customers", words: "carteira contatos" },
   { label: "Agendamentos", route: "/appointments", words: "agenda horarios visitas" },
@@ -14,12 +14,12 @@ const PAGES: readonly { label: string; route: string; words: string }[] = [
   { label: "Ordens de Serviço", route: "/service-orders", words: "os o.s. servicos" },
   { label: "Orçamentos", route: "/quotes", words: "propostas" },
   { label: "Catálogo de serviços", route: "/service-catalog", words: "precos servicos" },
-  { label: "Estoque", route: "/inventory", words: "produtos itens" },
+  { label: "Estoque", route: "/inventory", words: "comercial produtos itens" },
   { label: "PDV (caixa)", route: "/pos", words: "vendas balcao" },
-  { label: "Pedidos de venda", route: "/sales-orders", words: "vendas pedidos" },
-  { label: "Separação e envio", route: "/picking", words: "expedicao entrega picking" },
-  { label: "Compras", route: "/purchases", words: "fornecedores reposicao" },
-  { label: "Indicadores comerciais", route: "/commercial-insights", words: "vendas relatorios" },
+  { label: "Pedidos de venda", route: "/sales-orders", words: "comercial vendas pedidos" },
+  { label: "Separação e envio", route: "/picking", words: "comercial expedicao entrega picking" },
+  { label: "Compras", route: "/purchases", words: "comercial fornecedores reposicao" },
+  { label: "Indicadores comerciais", route: "/commercial-insights", words: "comercial vendas relatorios" },
   { label: "Financeiro", route: "/finances", words: "cobrancas receber pagamentos" },
   { label: "Conciliação", route: "/financial-ledger", words: "razao fechamento taxas" },
   { label: "Saúde financeira", route: "/financial-health", words: "despesas resultado" },
@@ -28,8 +28,11 @@ const PAGES: readonly { label: string; route: string; words: string }[] = [
   { label: "Governança", route: "/governance", words: "risco" },
   { label: "Timeline", route: "/timeline", words: "historico eventos" },
   { label: "WhatsApp", route: "/whatsapp", words: "mensagens conversas" },
-  { label: "Configurações", route: "/settings", words: "empresa ajustes" },
-  { label: "Perfil", route: "/profile", words: "conta senha" },
+  { label: "Auditoria", route: "/audit", words: "registros historico alteracoes" },
+  { label: "Cockpit operacional", route: "/cockpit/operations", words: "falhas filas webhooks" },
+  { label: "Configurações", route: "/settings", words: "conta empresa ajustes" },
+  { label: "Assinatura e planos", route: "/billing", words: "conta plano modulos" },
+  { label: "Meu perfil", route: "/profile", words: "conta senha" },
 ];
 
 export const plainText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
