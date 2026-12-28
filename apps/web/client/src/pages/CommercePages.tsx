@@ -15,13 +15,13 @@ import {
   Columns3,
   LayoutGrid,
   Rows3,
-  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert, ScanBarcode,
+  Package, Boxes, ShoppingCart, Truck, XCircle, Clock, TriangleAlert, ScanBarcode, Search, X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
 import { areaDestinations } from "@/lib/navigation-areas";
 import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
-import { DetailModal, MetricCard, ModuleBanner } from "@/components/nexo-ui";
+import { DetailModal, MetricCard, ModuleBanner, SegmentedTabs } from "@/components/nexo-ui";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { ProductShowcaseCard } from "@/components/inventory/ProductShowcaseCard";
 import { OrderPicker } from "@/components/inventory/OrderPicker";
@@ -76,6 +76,7 @@ import {
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { SalesJourney } from "@/components/sales/SalesJourney";
+import { SalesOrderRow, SalesStatusFilter } from "@/components/sales/SalesPortfolio";
 import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
@@ -90,6 +91,7 @@ import {
   rawMaterialUnit,
   type Product,
   type AbcReport,
+  type SalesOrderChargeFilter,
   type SalesOrderListItem,
 } from "@shared/commerce";
 
@@ -1629,17 +1631,6 @@ export function FinancialHealthPage() {
   );
 }
 
-const orderStatusLabel: Record<SalesOrderListItem["status"], string> = {
-  OPEN: "Aberto · estoque reservado",
-  FULFILLED: "Expedido",
-  CANCELED: "Cancelado",
-};
-const orderStatusTone: Record<SalesOrderListItem["status"], string> = {
-  OPEN: "border-[var(--accent-primary)] bg-[var(--accent-soft)]",
-  FULFILLED:
-    "border-[var(--border-subtle)] bg-[var(--surface-base,transparent)]",
-  CANCELED: "border-[var(--border-subtle)] text-[var(--text-muted)]",
-};
 const chargeStatusLabel = {
   PENDING: "pendente",
   PAID: "paga",
@@ -1733,9 +1724,8 @@ function SalesOrderDetail({
       );
     }
   };
-  const premiumSkin = isPremiumSkinEnabled();
-  const journey = premiumSkin && order ? salesJourney(order) : null;
-  const next = premiumSkin && order ? salesNextStep(order) : null;
+  const journey = order ? salesJourney(order) : null;
+  const next = order ? salesNextStep(order) : null;
   const activeCharge = order?.charges.find(c => c.status !== "CANCELED");
   const financeLink = activeCharge ? `/finances?chargeId=${encodeURIComponent(activeCharge.id)}` : "/finances";
   const openActions = order ? (
@@ -1764,12 +1754,9 @@ function SalesOrderDetail({
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button disabled={busy} onClick={() => setConfirming(true)}>
+                <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
                   {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
                 </Button>
-                <Link href={`/picking?order=${order.id}`} className="inline-flex min-h-11 items-center px-2 text-sm underline">
-                  Separar parcialmente
-                </Link>
                 {order.lines.some(line => line.shippedQuantity > 0) ? (
                   <p className={`${muted} w-full`}>
                     Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
@@ -1793,8 +1780,7 @@ function SalesOrderDetail({
   return (
     <ReadState query={detail}>
       {order ? (
-        <div className={premiumSkin ? "space-y-4" : "mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3"}>
-          {premiumSkin ? (
+        <div className="space-y-5 [&_h3]:text-sm [&_h3]:font-semibold">
             <div className="min-w-0 space-y-4">
               <div className="flex min-w-0 flex-wrap items-end justify-between gap-2">
                 <div className="min-w-0">
@@ -1814,12 +1800,13 @@ function SalesOrderDetail({
               ) : null}
               {openActions}
             </div>
-          ) : null}
-          <ul className="space-y-2" aria-label="Itens do pedido">
+          <section aria-label="Itens e valores" className="space-y-3 rounded-xl bg-[var(--surface-elevated)] p-4">
+          <h3>Itens</h3>
+          <ul className="divide-y divide-[var(--border-subtle)]" aria-label="Itens do pedido">
             {order.lines.map(line => (
               <li
                 key={line.id}
-                className="flex min-w-0 flex-wrap justify-between gap-2 text-sm"
+                className="flex min-w-0 flex-wrap justify-between gap-2 py-2.5 text-sm first:pt-0"
               >
                 <span className="min-w-0 break-words">
                   {line.quantity} × {line.name}{" "}
@@ -1831,11 +1818,11 @@ function SalesOrderDetail({
                     </span>
                   ) : null}
                 </span>
-                <span>{money(line.totalCents, order.currency)}</span>
+                <span className="tabular-nums">{money(line.totalCents, order.currency)}</span>
               </li>
             ))}
           </ul>
-          <dl className="grid grid-cols-2 gap-1 text-sm">
+          <dl className="grid grid-cols-2 gap-1 border-t border-[var(--border-subtle)] pt-3 text-sm tabular-nums">
             <dt className="text-[var(--text-muted)]">Itens</dt>
             <dd className="text-right">
               {money(order.subtotalCents, order.currency)}
@@ -1853,6 +1840,7 @@ function SalesOrderDetail({
               {money(order.totalCents, order.currency)}
             </dd>
           </dl>
+          </section>
           <details className="text-sm">
             <summary className="min-h-11 cursor-pointer py-2">
               Reservas de estoque ({order.reservations.length})
@@ -1901,7 +1889,7 @@ function SalesOrderDetail({
           ) : null}
           {order.returns.length ? (
             <section aria-label="Devoluções do pedido" className="space-y-1 text-sm">
-              <h3 className="font-medium">Devoluções</h3>
+              <h3>Devoluções</h3>
               <ul className="space-y-1">
                 {order.returns.map(r => (
                   <li key={r.id} className={muted}>
@@ -1974,7 +1962,7 @@ function SalesOrderDetail({
           </Editor>
           {order.shipments.length ? (
             <section aria-label="Envios do pedido" className="space-y-1 text-sm">
-              <h3 className="font-medium">Envios</h3>
+              <h3>Envios</h3>
               <ul className="space-y-1">
                 {order.shipments.map(sh => (
                   <li key={sh.id} className={muted}>
@@ -1989,6 +1977,7 @@ function SalesOrderDetail({
             </section>
           ) : null}
           <section aria-label="Cobrança do pedido" className="space-y-2 text-sm">
+            <h3>Cobrança</h3>
             {order.charges.length ? (
               <ul className="space-y-1">
                 {order.charges.map(c => (
@@ -2038,7 +2027,6 @@ function SalesOrderDetail({
               {error}
             </p>
           ) : null}
-          {premiumSkin ? null : openActions}
           <Editor
             form={cancelForm}
             title="Cancelar pedido"
@@ -2066,6 +2054,23 @@ function SalesOrderDetail({
  * The month has shipped sales when any row exists, classified or not: sales without customer/category and
  * old sales without a recorded category (ECOM-15) also count — otherwise the screen would wrongly say "no sales".
  */
+const salesViews = [
+  { key: "orders", label: "Pedidos" },
+  { key: "monitor", label: "Monitor" },
+  { key: "abc", label: "Curva ABC" },
+] as const;
+type SalesView = (typeof salesViews)[number]["key"];
+const salesViewIds = { tabId: (key: string) => `sales-${key}-tab`, panelId: (key: string) => `sales-${key}-panel` };
+const chargeFilterOptions: { value: "ALL" | SalesOrderChargeFilter; label: string }[] = [
+  { value: "ALL", label: "Qualquer cobrança" },
+  { value: "NONE", label: "Sem cobrança" },
+  { value: "OVERDUE", label: "Cobrança vencida" },
+  { value: "PENDING", label: "A receber" },
+  { value: "PAID", label: "Cobrança paga" },
+];
+/** Com largura para as duas coisas, o pedido abre ao lado da lista; sem ela, em janela. */
+const fitsBeside = () => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
+
 export function abcHasSales(data: Pick<AbcReport, "rows" | "unidentified" | "legacyUnclassified">) {
   return data.rows.length > 0 || Boolean(data.unidentified) || Boolean(data.legacyUnclassified);
 }
@@ -2338,32 +2343,45 @@ function AbcSection({ active, initialMonth }: { active: boolean; initialMonth: s
 }
 
 export function SalesOrdersPage() {
-  const premiumSkin = isPremiumSkinEnabled();
-  const [salesView, setSalesView] = useRouteView(["orders", "monitor", "abc"] as const, "orders");
+  const [salesView, setSalesView] = useRouteView<SalesView>(["orders", "monitor", "abc"], "orders");
   const routeParams = new URLSearchParams(useSearch());
   const routeOrder = routeParams.get("order");
   const routeStatus = (["OPEN", "FULFILLED", "CANCELED"] as const).find(value => value === routeParams.get("status"));
   const { currency, timezone } = useOrganizationLocale();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"" | SalesOrderListItem["status"]>(routeStatus ?? "");
-  const [expanded, setExpanded] = useState<string | null>(routeOrder);
+  const routeTerm = routeParams.get("q")?.trim().slice(0, 120) ?? "";
+  const [search, setSearch] = useState(routeTerm);
+  const term = useDebouncedValue(search).trim();
+  const [charge, setCharge] = useState<"" | SalesOrderChargeFilter>("");
+  // A posição é decidida ao abrir: girar ou redimensionar a janela não desmonta um pedido em uso.
+  const [detail, setDetail] = useState<{ id: string; beside: boolean } | null>(() => (routeOrder ? { id: routeOrder, beside: fitsBeside() } : null));
   // Atalhos de outras telas: ?order= abre o pedido, ?status= filtra a carteira.
-  useEffect(() => { if (routeOrder) { setSalesView("orders"); setExpanded(routeOrder); } }, [routeOrder, setSalesView]);
+  useEffect(() => { if (routeOrder) { setSalesView("orders"); setDetail({ id: routeOrder, beside: fitsBeside() }); } }, [routeOrder, setSalesView]);
   useEffect(() => { if (routeStatus) { setStatus(routeStatus); setPage(1); } }, [routeStatus]);
+  useEffect(() => { if (routeTerm) { setSearch(routeTerm); setPage(1); } }, [routeTerm]);
   const orderOrigin = useRef<HTMLElement | null>(null);
-  const restoreFocus = (event: Event, origin: HTMLElement | null) => {
-    event.preventDefault();
+  const focusOrigin = () => {
+    const origin = orderOrigin.current;
     if (origin?.isConnected && origin !== document.body) {
       origin.focus({ preventScroll: true });
       if (document.activeElement === origin) return;
     }
     document.getElementById("sales-orders-tab")?.focus({ preventScroll: true });
   };
+  const openOrder = (id: string, origin: HTMLElement) => {
+    orderOrigin.current = origin;
+    setDetail({ id, beside: fitsBeside() });
+  };
+  const closeBeside = () => { setDetail(null); focusOrigin(); };
+  const besideId = detail?.beside ? detail.id : null;
+  const beside = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (besideId) beside.current?.focus({ preventScroll: true }); }, [besideId]);
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const orders = trpc.commerce.salesOrders.useQuery(
-    { page, status: status || undefined },
-    transientReadOptions
+    { page, status: status || undefined, q: term || undefined, charge: charge || undefined },
+    { ...transientReadOptions, placeholderData: previous => previous }
   );
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
@@ -2444,162 +2462,125 @@ export function SalesOrdersPage() {
       return null;
     }
   })();
-  // Totais da carteira inteira: vêm na própria resposta da lista e não dependem da página nem do filtro.
+  // As contagens vêm na própria resposta da lista: seguem a busca e a cobrança, nunca a situação escolhida.
   const totals = useLastKnown(orders.data?.totals);
-  const orderMetrics = [
-    { status: "OPEN", label: "A enviar", tone: "orange", icon: <Clock /> },
-    { status: "FULFILLED", label: "Enviados", tone: "green", icon: <Truck /> },
-    { status: "CANCELED", label: "Cancelados", tone: "red", icon: <XCircle /> },
-  ] as const;
-  const metricValue = (metric: typeof orderMetrics[number]) => orders.isError ? "Indisponível" : totals ? String(totals[metric.status]) : "—";
+  const narrowed = Boolean(search.trim() || charge);
+  const clearFilters = () => { setSearch(""); setCharge(""); setStatus(""); setPage(1); };
   return (
     <Workspace
-      salesPremium={premiumSkin}
+      salesPremium
       title="Pedidos de venda"
-      description="Venda de mercadorias com reserva imediata no estoque. A expedição baixa as unidades reservadas; o cancelamento devolve a reserva."
+      description={null}
       action={
-        <Button className={premiumSkin ? "nexo-brand-action min-h-11 w-full rounded-xl sm:w-auto" : undefined} onClick={() => form.start()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo pedido
-        </Button>
+        <>
+          <SegmentedTabs tabs={salesViews} value={salesView} onChange={setSalesView} label="Visualizações de vendas" ids={salesViewIds} className="w-full sm:w-auto" />
+          <Button onClick={() => form.start()}>
+            <Plus className="h-4 w-4" />
+            Novo pedido
+          </Button>
+        </>
       }
     >
       {notice ? (
-        <p role="status" className={muted}>
+        <p role="status" className="rounded-xl border border-[var(--success)] px-3 py-2 text-sm font-medium text-[var(--success)]">
           {notice}
         </p>
       ) : null}
-      {premiumSkin ? (
-        <nav aria-label="Visualizações de vendas" className="grid min-w-0 grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] p-1">
-          {([["orders", "Pedidos"], ["monitor", "Monitor de vendas"], ["abc", "Curva ABC"]] as const).map(([view, label]) => (
-            <button key={view} id={`sales-${view}-tab`} type="button" className={cn("min-h-11 min-w-0 rounded-lg px-1 text-xs font-semibold sm:text-sm focus-visible:outline-2 focus-visible:outline-[var(--ring)]", salesView === view ? "nexo-brand-action" : "text-[var(--text-secondary)]")} aria-pressed={salesView === view} onClick={() => setSalesView(view)}>{label}</button>
-          ))}
-        </nav>
-      ) : null}
-      <div className={cn("min-w-0", premiumSkin && salesView !== "monitor" && "hidden")}>
-        <SalesMonitorSection active={!premiumSkin || salesView === "monitor"} />
+      <div role="tabpanel" id={salesViewIds.panelId("monitor")} aria-labelledby={salesViewIds.tabId("monitor")} hidden={salesView !== "monitor"} className="min-w-0">
+        <SalesMonitorSection active={salesView === "monitor"} />
       </div>
-      <section aria-label="Carteira de pedidos" className={cn("min-w-0 space-y-4", premiumSkin && salesView !== "orders" && "hidden")}>
-      {premiumSkin ? (
-        <section aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
-          {orderMetrics.map(metric => <MetricCard key={metric.status} label={metric.label} value={metricValue(metric)} note={status === metric.status ? "Filtro ativo" : "Carteira inteira"} tone={metric.tone} icon={metric.icon} onOpen={() => { setStatus(status === metric.status ? "" : metric.status); setPage(1); }} />)}
+      <div role="tabpanel" id={salesViewIds.panelId("abc")} aria-labelledby={salesViewIds.tabId("abc")} hidden={salesView !== "abc"} className="min-w-0">
+        <AbcSection active={salesView === "abc"} initialMonth={routeParams.get("month")} />
+      </div>
+      <div
+        role="tabpanel"
+        id={salesViewIds.panelId("orders")}
+        aria-labelledby={salesViewIds.tabId("orders")}
+        hidden={salesView !== "orders"}
+        className={cn("min-w-0 items-start gap-4", salesView === "orders" && "grid", detail?.beside && "xl:grid-cols-[minmax(0,1fr)_26rem]")}
+      >
+        <section aria-label="Carteira de pedidos" className="@container min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
+          <SalesStatusFilter totals={totals} failed={orders.isError} value={status} onChange={value => { setStatus(value); setPage(1); }} />
+          <div role="search" aria-label="Buscar e filtrar pedidos" className="flex min-w-0 flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] p-3">
+            <div className="relative min-w-0 flex-1 basis-56">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <Input
+                type="search"
+                aria-label="Buscar pedidos"
+                placeholder="Cliente, produto, SKU ou código"
+                maxLength={120}
+                autoComplete="off"
+                className="min-h-11 pl-9"
+                value={search}
+                onChange={e => { setSearch(e.target.value); setPage(1); }}
+              />
+            </div>
+            <div className="min-w-0 flex-1 basis-40 sm:max-w-56">
+              <AppSelect
+                ariaLabel="Filtrar pedidos por cobrança"
+                value={charge || "ALL"}
+                onValueChange={v => { setCharge(v === "ALL" ? "" : (v as SalesOrderChargeFilter)); setPage(1); }}
+                options={chargeFilterOptions}
+              />
+            </div>
+            {narrowed || status ? <Button type="button" variant="ghost" className="min-h-11" onClick={clearFilters}>Limpar filtros</Button> : null}
+          </div>
+          <p role="status" className="px-4 pt-3 text-[13px] text-[var(--text-secondary)] empty:hidden">
+            {orders.isPlaceholderData ? "Atualizando a lista…" : orders.data?.total ? `${orders.data.total.toLocaleString("pt-BR")} ${orders.data.total === 1 ? "pedido" : "pedidos"}${narrowed ? " na busca" : ""}, do mais novo ao mais antigo` : null}
+          </p>
+          <ReadState query={orders}>
+            {orders.data?.items.length === 0 ? (
+              // F2 · Lote 3: com filtro é "sem resultado"; sem filtro é primeira utilização, com a ação de registrar.
+              <div className="p-4">
+                {status || narrowed ? (
+                  <AppEmptyState
+                    title={narrowed ? "Nenhum pedido encontrado" : "Nenhum pedido nesta situação"}
+                    description={narrowed ? "Nenhum pedido de venda corresponde à busca e aos filtros escolhidos." : "Nenhum pedido de venda corresponde ao filtro escolhido."}
+                    action={<Button type="button" variant="outline" className="min-h-11" onClick={clearFilters}>Limpar filtros</Button>}
+                  />
+                ) : (
+                  <AppEmptyState
+                    title="Nenhum pedido de venda"
+                    description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
+                    action={<Button type="button" className="min-h-11" data-empty-cta="sales-order" onClick={() => form.start()}><Plus className="mr-2 h-4 w-4" />Novo pedido</Button>}
+                  />
+                )}
+              </div>
+            ) : (
+              <ul aria-busy={orders.isPlaceholderData} className={cn("mt-2 min-w-0 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] transition-opacity", orders.isPlaceholderData && "opacity-60")}>
+                {orders.data?.items.map(order => (
+                  <SalesOrderRow key={order.id} order={order} selected={detail?.id === order.id} timezone={timezone} money={money} onOpen={origin => openOrder(order.id, origin)} />
+                ))}
+              </ul>
+            )}
+            {(orders.data?.pages ?? 1) > 1 ? (
+              <div className="border-t border-[var(--border-subtle)] px-4 pb-4 pt-1">
+                <Pager label="Páginas de pedidos" page={page} pages={orders.data?.pages ?? 1} busy={orders.isPlaceholderData} onPage={setPage} />
+              </div>
+            ) : null}
+          </ReadState>
         </section>
-      ) : null}
-      <AppFiltersBar>
-        <label className="grid min-w-0 gap-2 text-sm font-medium">
-          <span>Situação</span>
-          <AppSelect
-            ariaLabel="Filtrar pedidos por situação"
-            value={status || "ALL"}
-            onValueChange={v => {
-              setStatus(v === "ALL" ? "" : (v as SalesOrderListItem["status"]));
-              setPage(1);
-            }}
-            options={[
-              { value: "ALL", label: "Todas" },
-              { value: "OPEN", label: "Abertos" },
-              { value: "FULFILLED", label: "Expedidos" },
-              { value: "CANCELED", label: "Cancelados" },
-            ]}
-          />
-        </label>
-        {premiumSkin && status ? <Button type="button" variant="ghost" onClick={() => { setStatus(""); setPage(1); }}>Limpar filtro</Button> : null}
-      </AppFiltersBar>
-      <ReadState query={orders}>
-        {orders.data?.items.length === 0 ? (
-          // F2 · Lote 3: com filtro de situação é "sem resultado"; sem filtro é primeira utilização, com a ação de registrar.
-          status ? (
-            <AppEmptyState
-              title="Nenhum pedido nesta situação"
-              description="Nenhum pedido de venda corresponde ao filtro escolhido."
-              action={<Button type="button" variant="outline" className="min-h-11" onClick={() => { setStatus(""); setPage(1); }}>Limpar filtro</Button>}
-            />
-          ) : (
-            <AppEmptyState
-              title="Nenhum pedido de venda"
-              description="Registre um pedido para reservar mercadorias do estoque. Ordens de serviço continuam no módulo próprio."
-              action={<Button type="button" className="min-h-11" data-empty-cta="sales-order" onClick={() => form.start()}><Plus className="mr-2 h-4 w-4" />Novo pedido</Button>}
-            />
-          )
-        ) : (
-          <ul className={cn("grid gap-3 lg:grid-cols-2", premiumSkin && "items-start")}>
-            {orders.data?.items.map(order => (
-              <li key={order.id} className={`${panel} space-y-2`}>
-                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className={cn("font-semibold", premiumSkin ? "break-words" : "truncate")}>
-                      {order.customer?.name ?? "Venda sem cliente identificado"}
-                    </h2>
-                    <p className={muted}>
-                      {formatOrganizationDate(
-                        order.createdAt,
-                        timezone,
-                        "Data indisponível",
-                        { dateStyle: "short", timeStyle: "short" }
-                      )}
-                      {" · "}
-                      {order.lineCount}{" "}
-                      {order.lineCount === 1 ? "item" : "itens"}
-                    </p>
-                  </div>
-                  <span
-                    className={`rounded-lg border px-2 py-1 text-xs ${orderStatusTone[order.status]}`}
-                  >
-                    {orderStatusLabel[order.status]}
-                  </span>
-                </div>
-                <strong className={cn("block text-xl", premiumSkin && "break-words tabular-nums")}>
-                  {money(order.totalCents, order.currency)}
-                </strong>
-                {premiumSkin && order.status === "OPEN" && order.pendingUnits ? (
-                  <div data-order-next="ship" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
-                    <span className="min-w-0"><strong>{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong> · {order.pendingUnits} un. reservada(s)</span>
-                    <Button asChild size="sm" className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Separar</Link></Button>
-                  </div>
-                ) : null}
-                {premiumSkin && order.status === "FULFILLED" && order.charge !== undefined ? (
-                  // F2 · Lote 7: situação da cobrança vinda da própria lista (a cobrança não cancelada mais recente).
-                  <div data-order-charge={order.channel === "POS" ? "pos" : order.charge?.status ?? "none"} className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm",
-                    order.charge?.status === "OVERDUE" ? "border-[var(--danger)] text-[var(--danger)]" : !order.charge && order.channel !== "POS" ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]" : "border-[var(--border-subtle)]")}>
-                    <span className="min-w-0">
-                      {order.channel === "POS" ? "Recebido no caixa do PDV"
-                        : !order.charge ? <><strong>Sem cobrança</strong>{order.customer ? " · gere a cobrança no detalhe" : " · sem cliente identificado"}</>
-                        : order.charge.status === "PAID" ? <>Cobrança <strong>paga</strong> · {money(order.charge.amountCents, order.currency)}</>
-                        : order.charge.status === "OVERDUE" ? <><strong>Cobrança vencida</strong> em {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>
-                        : <>A receber · vence {formatOrganizationDate(order.charge.dueDate, timezone, "data indisponível", { dateStyle: "short" })}</>}
-                    </span>
-                    {order.channel !== "POS" && (order.charge?.status === "OVERDUE" || order.charge?.status === "PENDING") ? <Button asChild size="sm" variant="outline" className="min-h-11"><Link href={`/finances?chargeId=${encodeURIComponent(order.charge.id)}`}>Financeiro</Link></Button> : null}
-                  </div>
-                ) : null}
-                <Button
-                  variant="outline"
-                  aria-expanded={!premiumSkin ? expanded === order.id : undefined}
-                  aria-haspopup={premiumSkin ? "dialog" : undefined}
-                  onClick={event => {
-                    if (premiumSkin) { orderOrigin.current = event.currentTarget; setExpanded(order.id); }
-                    else setExpanded(expanded === order.id ? null : order.id);
-                  }}
-                >
-                  {!premiumSkin && expanded === order.id ? "Ocultar detalhes" : "Ver detalhes"}
-                </Button>
-                {!premiumSkin && expanded === order.id ? (
-                  <SalesOrderDetail id={order.id} onChanged={refresh} />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Pager label="Páginas de pedidos" page={page} pages={orders.data?.pages ?? 1} onPage={setPage} />
-      </ReadState>
-      </section>
-      <div className={cn("min-w-0", premiumSkin && salesView !== "abc" && "hidden")}>
-        <AbcSection active={!premiumSkin || salesView === "abc"} initialMonth={routeParams.get("month")} />
+        {detail?.beside ? (
+          <aside
+            ref={beside}
+            tabIndex={-1}
+            aria-label="Detalhes do pedido"
+            data-order-beside
+            // Só a própria coluna fecha com Esc: as janelas abertas a partir dela têm o seu.
+            onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) closeBeside(); }}
+            className="order-first min-w-0 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] outline-none xl:sticky xl:top-4 xl:order-none xl:max-h-[calc(100dvh-2rem)]"
+          >
+            <div className="sticky top-0 z-[2] flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] py-1.5 pl-4 pr-1.5">
+              <span className="text-sm font-semibold">Detalhes do pedido</span>
+              <Button type="button" variant="ghost" size="icon-lg" aria-label="Fechar detalhes" onClick={closeBeside}><X className="size-5" /></Button>
+            </div>
+            <div className="p-4"><SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /></div>
+          </aside>
+        ) : null}
       </div>
-      {premiumSkin && <>
-        <DetailModal open={Boolean(expanded)} onOpenChange={next => { if (!next) setExpanded(null); }} onCloseAutoFocus={event => restoreFocus(event, orderOrigin.current)} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />} size="lg">
-          {expanded && <SalesOrderDetail key={expanded} id={expanded} onChanged={refresh} />}
-        </DetailModal>
-      </>}
+      <DetailModal open={Boolean(detail && !detail.beside)} onOpenChange={next => { if (!next) setDetail(null); }} onCloseAutoFocus={event => { event.preventDefault(); focusOrigin(); }} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />} size="lg">
+        {detail && !detail.beside ? <SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /> : null}
+      </DetailModal>
       <Editor
         form={form}
         title="Novo pedido de venda"

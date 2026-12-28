@@ -27,7 +27,7 @@ describe("F2 · Lote 7 — API ampliada com compatibilidade", () => {
   });
 
   it("shows the charge situation on shipped orders", () => {
-    expect(commerce).toContain('data-order-charge={order.channel === "POS" ? "pos" : order.charge?.status ?? "none"}');
+    expect(read("client/src/components/sales/SalesPortfolio.tsx")).toContain('order.channel === "POS" ? "pos" : order.charge?.status ?? "none"');
   });
 });
 

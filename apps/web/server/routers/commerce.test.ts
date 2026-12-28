@@ -353,6 +353,21 @@ describe("product import and variants boundary (ECOM-02)", () => {
   });
 });
 
+describe("sales portfolio boundary (Comercial · Lote 2)", () => {
+  it("forwards only the known filters and refuses unknown charge states", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1, totals: { OPEN: 0, FULFILLED: 0, CANCELED: 0 } });
+    await caller.salesOrders({ page: 1 });
+    await caller.salesOrders({ page: 2, status: "FULFILLED", q: " ateliê & cia ", charge: "NONE" });
+    expect(fetch.mock.calls.map(call => call[1])).toEqual([
+      "/commerce/sales-orders?page=1",
+      "/commerce/sales-orders?page=2&status=FULFILLED&q=ateli%C3%AA%20%26%20cia&charge=NONE",
+    ]);
+    await expect(caller.salesOrders({ page: 1, charge: "CANCELED" as any })).rejects.toThrow();
+    await expect(caller.salesOrders({ page: 1, q: "x".repeat(121) })).rejects.toThrow();
+  });
+});
+
 const queuePage = (items: unknown[]) => ({ items, total: items.length, page: 1, pages: 1, summary: { orders: items.length, partiallyShipped: 0, pendingUnits: 0 } });
 describe("shipments boundary (ECOM-11)", () => {
   const id = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";

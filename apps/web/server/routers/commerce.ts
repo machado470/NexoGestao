@@ -27,6 +27,7 @@ import {
   costHistorySchema,
   productUpdateInput,
   shipmentInput,
+  salesOrderChargeFilter,
   pickingLookupSchema,
   pickingQueueInput,
   pickingQueueSchema,
@@ -196,13 +197,15 @@ export const commerceRouter = router({
       z.object({
         page: z.number().int().positive().max(100000).default(1),
         status: salesOrderStatus.optional(),
+        q: z.string().trim().max(120).optional(),
+        charge: salesOrderChargeFilter.optional(),
       })
     )
     .query(async ({ ctx, input }) =>
       salesOrdersSchema.parse(
         await read(
           ctx,
-          `sales-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
+          `sales-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}${input.q ? `&q=${encodeURIComponent(input.q)}` : ""}${input.charge ? `&charge=${input.charge}` : ""}`
         )
       )
     ),

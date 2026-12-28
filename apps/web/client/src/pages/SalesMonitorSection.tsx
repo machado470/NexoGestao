@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { isPremiumSkinEnabled } from "@/theme/premium/flag";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
@@ -17,11 +15,10 @@ const pct = (value: number | null) =>
     : `${value > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value)}% vs. ontem no mesmo horário`;
 
 function Tile({ label, value, detail, tv }: { label: string; value: string; detail: string; tv: boolean }) {
-  const premiumSkin = isPremiumSkinEnabled();
   return (
-    <div className={cn("min-w-0 rounded-xl border border-[var(--border-subtle)] p-3", premiumSkin && "space-y-2 bg-[var(--surface-elevated)] md:p-4")}>
+    <div className={"min-w-0 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 md:p-4"}>
       <p className={muted}>{label}</p>
-      <p className={`sales-monitor-value text-2xl font-semibold tabular-nums ${tv || premiumSkin ? "break-words" : "truncate"}`}
+      <p className="sales-monitor-value break-words text-2xl font-semibold tabular-nums"
         style={tv ? { fontSize: "clamp(1.5rem, 3vw, 3rem)" } : undefined}
         title={value}>
         {value}
@@ -123,7 +120,6 @@ function HourlyChart({ data, tv }: { data: SalesMonitor; tv: boolean }) {
 
 /** ECOM-14 — monitor de vendas do dia; com a aba aberta, atualiza a cada minuto e mostra a hora da última consulta. */
 export function SalesMonitorSection({ active }: { active: boolean }) {
-  const premiumSkin = isPremiumSkinEnabled();
   const [tvOpen, setTvOpen] = useState(false);
   const { timezone } = useOrganizationLocale();
   const monitor = trpc.commerce.salesMonitor.useQuery(undefined, {
@@ -143,7 +139,7 @@ export function SalesMonitorSection({ active }: { active: boolean }) {
     <ReadState query={monitor}>
       {data ? (
         <>
-          <div className={cn("grid grid-cols-1 gap-3 min-[420px]:grid-cols-2", premiumSkin ? "xl:grid-cols-4" : "lg:grid-cols-4")}>
+          <div className={"grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-4"}>
             <Tile tv={tvOpen} label="Faturamento" value={money(data.today.revenueCents, data.currency)} detail={pct(data.comparison.revenuePct)} />
             <Tile tv={tvOpen} label="Pedidos" value={integer.format(data.today.orders)} detail={pct(data.comparison.ordersPct)} />
             <Tile
@@ -202,12 +198,12 @@ export function SalesMonitorSection({ active }: { active: boolean }) {
       <section aria-labelledby="monitor-title" className={`${panel} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 id="monitor-title" className="text-lg font-semibold">{premiumSkin ? "Monitor de vendas ao vivo" : "Vendas de hoje"}</h2>
-            {premiumSkin ? <p className={muted}>Acompanhe os pedidos internos de hoje e compare com ontem.</p> : null}
+            <h2 id="monitor-title" className="text-lg font-semibold">Monitor de vendas ao vivo</h2>
+            <p className={muted}>Acompanhe os pedidos internos de hoje e compare com ontem.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {!tvOpen && updatedAt}
-            {premiumSkin ? <Button type="button" variant="outline" disabled={monitor.isFetching} onClick={() => void monitor.refetch()}>{monitor.isFetching ? "Atualizando…" : "Atualizar"}</Button> : null}
+            <Button type="button" variant="outline" disabled={monitor.isFetching} onClick={() => void monitor.refetch()}>{monitor.isFetching ? "Atualizando…" : "Atualizar"}</Button>
             <DialogTrigger asChild>
               <Button variant="outline">Modo TV</Button>
             </DialogTrigger>
