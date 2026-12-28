@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
+import { ExpiringMap } from '../common/expiring-map'
 import type { ExecutionMode, ExecutionPolicyConfig } from './execution.types'
 
 const DEFAULT_POLICY: ExecutionPolicyConfig = {
@@ -34,10 +35,14 @@ function readPositiveIntEnv(name: string, fallback: number, bounds?: { min?: num
   return normalized
 }
 
+/** Por quanto tempo uma réplica pode usar a configuração lida antes de conferir de novo. */
+export const EXECUTION_CONFIG_CACHE_MS = 30_000
+
 @Injectable()
 export class ExecutionConfigService {
-  private readonly modeCache = new Map<string, ExecutionMode>()
-  private readonly policyCache = new Map<string, Partial<ExecutionPolicyConfig>>()
+  // Validade curta: uma mudança feita em outra réplica (ex.: sair do automático) precisa valer aqui também.
+  private readonly modeCache = new ExpiringMap<ExecutionMode>()
+  private readonly policyCache = new ExpiringMap<Partial<ExecutionPolicyConfig>>()
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -50,6 +55,11 @@ export class ExecutionConfigService {
 
   getMaxExecutionsPerCycle(): number {
     return readPositiveIntEnv('EXECUTION_MAX_PER_CYCLE', 5, { min: 1, max: 200 })
+  }
+
+  /** Teto de candidatos avaliados por ciclo, executados ou não: cada um custa várias consultas. */
+  getMaxCandidatesPerCycle(): number {
+    return readPositiveIntEnv('EXECUTION_MAX_CANDIDATES_PER_CYCLE', 1_000, { min: 1, max: 100_000 })
   }
 
   getCycleDelayMs(): number {
@@ -108,9 +118,9 @@ export class ExecutionConfigService {
     })
 
     const mode = config?.mode ?? this.getDefaultMode()
-    this.modeCache.set(context.orgId, mode)
+    this.modeCache.set(context.orgId, mode, EXECUTION_CONFIG_CACHE_MS)
     if (config?.policy) {
-      this.policyCache.set(context.orgId, this.sanitizePolicy(config.policy))
+      this.policyCache.set(context.orgId, this.sanitizePolicy(config.policy), EXECUTION_CONFIG_CACHE_MS)
     }
     return mode
   }
@@ -127,7 +137,7 @@ export class ExecutionConfigService {
     })
 
     const persisted = this.sanitizePolicy(config?.policy)
-    this.policyCache.set(context.orgId, persisted)
+    this.policyCache.set(context.orgId, persisted, EXECUTION_CONFIG_CACHE_MS)
 
     return {
       ...DEFAULT_POLICY,
@@ -143,7 +153,7 @@ export class ExecutionConfigService {
       update: { mode: nextMode },
       create: { orgId, mode: nextMode },
     })
-    this.modeCache.set(orgId, nextMode)
+    this.modeCache.set(orgId, nextMode, EXECUTION_CONFIG_CACHE_MS)
     return { before, after: nextMode }
   }
 
@@ -160,7 +170,7 @@ export class ExecutionConfigService {
         policy: sanitized,
       },
     })
-    this.policyCache.set(orgId, sanitized)
+    this.policyCache.set(orgId, sanitized, EXECUTION_CONFIG_CACHE_MS)
     return { before, after, persistedOverride: sanitized }
   }
 

@@ -29,8 +29,15 @@ describe("F2 · Lote 12.1 — segurança, sessões, desempenho e retenção", ()
 
   it("offers a read-only retention report to administrators", () => {
     const service = read("../api/src/organization-settings/retention-report.service.ts");
-    expect(service).not.toMatch(/deleteMany|\.delete\(|updateMany|\$executeRaw/);
+    expect(service.replace("this.running.delete(orgId)", "")).not.toMatch(/deleteMany|\.delete\(|updateMany|\$executeRaw|DELETE FROM|UPDATE "|INSERT INTO/);
+    expect(service).toContain("set_config('transaction_read_only', 'on', true)");
     expect(service).toContain("readOnly: true as const");
+    // TL-09: a Central também só lê, e nenhuma rota HTTP alcança a manutenção.
+    const storage = read("../api/src/organization-settings/storage.service.ts");
+    expect(storage).not.toMatch(/deleteMany|\.delete\(|updateMany|\$executeRaw|DELETE FROM|UPDATE "|INSERT INTO/);
+    expect(storage).toContain("set_config('transaction_read_only', 'on', true)");
+    for (const file of ["retention-report.controller.ts", "storage.controller.ts", "storage.service.ts"]) expect(read(`../api/src/organization-settings/${file}`)).not.toMatch(/maintenance\/(retention'|timeline-archive|maintenance\.cli)/);
+    expect(read("../api/src/organization-settings/storage.controller.ts")).not.toMatch(/@(Post|Put|Patch|Delete)\(/);
     expect(read("client/src/App.tsx")).toContain('<Route path="/settings/retention" component={RetentionReportRoute} />');
   });
 });

@@ -186,7 +186,7 @@ export class TemporalRiskService {
           orgId: resolvedOrgId,
           status: 'PENDING',
           serviceOrder: { assignedToPersonId: personId },
-          payments: { none: {} },
+          payments: { none: { orgId: resolvedOrgId } },
         },
       }),
       this.prisma.payment.count({
@@ -217,7 +217,7 @@ export class TemporalRiskService {
           orgId: resolvedOrgId,
           assignedToPersonId: personId,
           status: 'DONE',
-          billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: {} },
+          billingTreatment: { in: [...BILLABLE_TREATMENTS] }, charges: { none: { orgId: resolvedOrgId } },
         },
       }),
       this.prisma.serviceOrder.count({
@@ -288,7 +288,8 @@ export class TemporalRiskService {
           },
         },
       }),
-      this.prisma.timelineEvent.findMany({
+      this.prisma.timelineEvent.groupBy({
+        by: ['action'],
         where: {
           orgId: resolvedOrgId,
           personId,
@@ -306,7 +307,7 @@ export class TemporalRiskService {
           },
           createdAt: { gte: timelineSince },
         },
-        select: { action: true },
+        _count: { _all: true },
       }),
       this.prisma.serviceOrder.count({
         where: {
@@ -342,8 +343,8 @@ export class TemporalRiskService {
     ])
 
     const overdueAmountCents = overdueChargesAgg._sum.amountCents ?? 0
-    const normalizedTimelineEvents = canonicalCriticalTimelineEvents.map((event) =>
-      normalizeTimelineEventType(event.action),
+    const normalizedTimelineEvents = canonicalCriticalTimelineEvents.flatMap((group) =>
+      Array.from({ length: group._count._all }, () => normalizeTimelineEventType(group.action)),
     )
     const criticalTimelineEventCount = normalizedTimelineEvents.filter((action) =>
       ['APPOINTMENT_CANCELLED', 'MESSAGE_FAILED', 'OPERATIONAL_STATE_CHANGED'].includes(

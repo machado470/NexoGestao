@@ -28,6 +28,21 @@ describe('ExecutionScheduler graceful shutdown', () => {
     await expect(scheduler.onModuleDestroy()).resolves.toBeUndefined()
   })
 
+  it('TL-04: um ciclo longo não se sobrepõe ao próximo tique', async () => {
+    let finish!: () => void
+    const runner = { runOnce: jest.fn(() => new Promise<void>((resolve) => { finish = resolve })) }
+    const scheduler = new ExecutionScheduler(runner as any)
+    const first = scheduler.tick()
+    await scheduler.tick()
+    expect(runner.runOnce).toHaveBeenCalledTimes(1)
+    finish()
+    await first
+    const second = scheduler.tick()
+    expect(runner.runOnce).toHaveBeenCalledTimes(2)
+    finish()
+    await second
+  })
+
   it('respects DISABLE_EXECUTION_RUNNER', async () => {
     process.env.DISABLE_EXECUTION_RUNNER = 'true'
     const runner = { runOnce: jest.fn() }

@@ -135,6 +135,18 @@ jobs:
               --runInBand \
               test/integration/bootstrap-first-admin-postgres.integration.spec.ts
 
+      # Prova o executor de automações de ponta a ponta: execução, políticas e idempotência.
+      - name: Execution validator on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/execution_v5_test?schema=public
+        run: |
+          postgres_container="$(docker ps --filter ancestor=postgres:15 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec "$postgres_container" createdb -U postgres execution_v5_test
+          pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
+          pnpm --filter ./apps/api exec ts-node --project tsconfig.json --transpile-only \
+            scripts/validate-execution-v5.ts --output="$RUNNER_TEMP/execution-v5.json"
+
       # The API command covers every API test except the real integration suites already run above;
       # the web command covers the complete Vitest suite, avoiding duplicate integration execution.
       - name: Complete test suites

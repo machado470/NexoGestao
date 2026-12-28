@@ -6,6 +6,7 @@ import { WebhookDispatcher } from '../webhooks/webhook.dispatcher'
 import { Prisma } from '@prisma/client'
 import { timelineEventFilterValues } from './timeline-events'
 import { presentTimelineEvent } from './timeline.presenter'
+import { recentTimelineIds } from './timeline-references'
 
 type TimelineLogInput = {
   orgId: string
@@ -400,17 +401,17 @@ export class TimelineService {
   }
 
   async listByCustomerInOrg(orgId: string, customerId: string, limit = 100) {
+    return this.listByIds(orgId, await recentTimelineIds(this.prisma, {
+      orgId, column: 'customerId', value: customerId, keys: ['customerId', 'entityId'],
+      limit: Math.min(Math.max(limit, 1), 300),
+    }))
+  }
+
+  private async listByIds(orgId: string, ids: string[]) {
+    if (!ids.length) return []
     const events = await this.prisma.timelineEvent.findMany({
-      where: {
-        orgId,
-        OR: [
-          { customerId },
-          { metadata: { path: ['customerId'], equals: customerId } },
-          { metadata: { path: ['entityId'], equals: customerId } },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Math.max(limit, 1), 300),
+      where: { orgId, id: { in: ids } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: { person: { select: { name: true } } },
     })
     return events.map(presentTimelineEvent)
@@ -421,20 +422,9 @@ export class TimelineService {
     serviceOrderId: string,
     limit = 100,
   ) {
-    const events = await this.prisma.timelineEvent.findMany({
-      where: {
-        orgId,
-        OR: [
-          { serviceOrderId },
-          { metadata: { path: ['serviceOrderId'], equals: serviceOrderId } },
-          { metadata: { path: ['entityId'], equals: serviceOrderId } },
-          { metadata: { path: ['executionId'], equals: serviceOrderId } },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Math.max(limit, 1), 300),
-      include: { person: { select: { name: true } } },
-    })
-    return events.map(presentTimelineEvent)
+    return this.listByIds(orgId, await recentTimelineIds(this.prisma, {
+      orgId, column: 'serviceOrderId', value: serviceOrderId, keys: ['serviceOrderId', 'entityId', 'executionId'],
+      limit: Math.min(Math.max(limit, 1), 300),
+    }))
   }
 }

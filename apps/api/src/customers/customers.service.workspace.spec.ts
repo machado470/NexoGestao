@@ -1,5 +1,7 @@
 import { CustomersService } from './customers.service'
 
+jest.mock('../timeline/timeline-references', () => ({ recentTimelineIds: jest.fn().mockResolvedValue([]) }))
+
 describe('CustomersService workspace financial summary', () => {
   it('calcula total gasto pela autoridade financeira, somente do cliente e na moeda da empresa (§30)', async () => {
     // Documents and ledger answer with the same rows (reconciled); a USD receipt must never be added to BRL.

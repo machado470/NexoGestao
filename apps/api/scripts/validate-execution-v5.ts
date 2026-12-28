@@ -2,6 +2,9 @@ import 'reflect-metadata'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { PrismaClient, Prisma } from '@prisma/client'
+import { ExecutionDiagnosticsService } from '../src/execution/execution.diagnostics'
+import { ExecutionEventsService } from '../src/execution/execution.events'
+import { TimelineService } from '../src/timeline/timeline.service'
 import { ExecutionRunner } from '../src/execution/execution.runner'
 import { ExecutionConfigService } from '../src/execution/execution.config'
 import { ExecutionGovernanceService } from '../src/execution/execution.governance'
@@ -13,6 +16,8 @@ type ScriptArgs = {
 type ExecutionEventRow = {
   id: string
   createdAt: string
+  eventType: string
+  executionKey: string
   actionId: string
   decisionId: string
   entityType: string
@@ -82,56 +87,6 @@ function getDatabaseTargetLabel(databaseUrl: string | undefined): string {
   }
 }
 
-class ScriptExecutionEventsAdapter {
-  constructor(private readonly prisma: PrismaClient) {}
-
-  async recordEvent(orgId: string, payload: Record<string, unknown>) {
-    await this.prisma.timelineEvent.create({
-      data: {
-        orgId,
-        action: 'EXECUTION_EVENT',
-        description: `${getStringValue(payload.actionId)} => ${getStringValue(payload.status)}`,
-        metadata: payload as Prisma.InputJsonValue,
-      },
-    })
-  }
-
-  async hasRecentExecution(params: { orgId: string; executionKey: string; withinMs: number }) {
-    const since = new Date(Date.now() - params.withinMs)
-    const row = await this.prisma.timelineEvent.findFirst({
-      where: {
-        orgId: params.orgId,
-        action: 'EXECUTION_EVENT',
-        createdAt: { gte: since },
-        metadata: { path: ['executionKey'], equals: params.executionKey },
-        OR: [
-          { metadata: { path: ['status'], equals: 'executed' } },
-          { metadata: { path: ['eventType'], equals: 'EXECUTION_ACTION_REQUESTED' } },
-        ],
-      },
-      select: { id: true },
-    })
-
-    return Boolean(row?.id)
-  }
-
-  async countRecentFailures(params: { orgId: string; executionKey: string; withinMs: number }) {
-    const since = new Date(Date.now() - params.withinMs)
-    return this.prisma.timelineEvent.count({
-      where: {
-        orgId: params.orgId,
-        action: 'EXECUTION_EVENT',
-        createdAt: { gte: since },
-        metadata: { path: ['executionKey'], equals: params.executionKey },
-        OR: [
-          { metadata: { path: ['status'], equals: 'failed' } },
-          { metadata: { path: ['status'], equals: 'throttled' } },
-        ],
-      },
-    })
-  }
-}
-
 class ScriptFinanceStub {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -191,6 +146,8 @@ async function loadExecutionEvents(prisma: PrismaClient, orgId: string) {
     return {
       id: row.id,
       createdAt: row.createdAt.toISOString(),
+      eventType: getStringValue(metadata.eventType),
+      executionKey: getStringValue(metadata.executionKey),
       actionId: getStringValue(metadata.actionId),
       decisionId: getStringValue(metadata.decisionId),
       entityType: getStringValue(metadata.entityType),
@@ -266,12 +223,12 @@ function assertScenario(events: ExecutionEventRow[]): ScenarioAssertion[] {
     'executed',
     'policy_overdue_reminder_automatic_disabled',
     'policy_charge_followup_creation_disabled',
-    'idempotency_recent_execution',
+    'blocked_recent_execution',
   ]
   const riskReasonCodes = [
     'executed',
     'policy_risk_review_escalation_disabled',
-    'idempotency_recent_execution',
+    'blocked_recent_execution',
   ]
 
   return [
@@ -294,12 +251,17 @@ function assertScenario(events: ExecutionEventRow[]): ScenarioAssertion[] {
       required: false,
       events,
       actionIds: ['action-mark-operational-attention'],
-      expectedReasonCodesWhenBlocked: ['idempotency_recent_execution', 'policy_operational_attention_disabled'],
+      expectedReasonCodesWhenBlocked: ['blocked_recent_execution', 'policy_operational_attention_disabled'],
     }),
   ]
 }
 
+/** Cobranças do cenário: uma tentativa de link pelo WhatsApp por cobrança, que a política precisa barrar. */
+const PENDING_CHARGES = 8
+
 async function main() {
+  // O cenário inteiro precisa caber em um ciclo, para a repetição provar a idempotência.
+  process.env.EXECUTION_MAX_PER_CYCLE = '200'
   const args = parseArgs(process.argv.slice(2))
 
   if (!process.env.DATABASE_URL) {
@@ -318,7 +280,7 @@ async function main() {
 
     const executionConfig = new ExecutionConfigService(prisma as never)
     const governance = new ExecutionGovernanceService()
-    const eventsAdapter = new ScriptExecutionEventsAdapter(prisma)
+    const eventsAdapter = new ExecutionEventsService(prisma as never, new TimelineService(prisma as never, {} as never, { dispatchTimelineEvent: async () => undefined } as never))
     const financeStub = new ScriptFinanceStub(prisma)
     const metricsStub = { increment: () => undefined } as any
 
@@ -327,8 +289,16 @@ async function main() {
       financeStub as never,
       executionConfig,
       governance,
-      eventsAdapter as never,
+      eventsAdapter,
       metricsStub,
+      { increment: () => undefined, enforceLimit: async () => ({ allowed: true }) } as never,
+      {
+        canUseFeature: async () => ({ allowed: true }),
+        canUseFeatureBatch: async (ids: string[]) => new Map(ids.map((id) => [id, { allowed: true }])),
+        assertMeterInTransaction: async () => undefined,
+        enforceMeter: async () => ({ allowed: true }),
+      } as never,
+      new ExecutionDiagnosticsService(prisma as never, eventsAdapter),
     )
 
     const org = await prisma.organization.create({
@@ -366,7 +336,7 @@ async function main() {
     })
 
     await prisma.charge.createMany({
-      data: Array.from({ length: 8 }).map((_, idx) => ({
+      data: Array.from({ length: PENDING_CHARGES }).map((_, idx) => ({
         orgId: org.id,
         customerId: customer.id,
         amountCents: 10000 + idx * 1000,
@@ -402,7 +372,7 @@ async function main() {
     const allEvents = await loadExecutionEvents(prisma, org.id)
     const scenarioAssertions = assertScenario(allEvents)
 
-    const idempotencyBlockedCount = allEvents.filter((event) => event.reasonCode === 'idempotency_recent_execution').length
+    const idempotencyBlockedCount = allEvents.filter((event) => event.reasonCode === 'blocked_recent_execution').length
     const configHistoryCount = await prisma.timelineEvent.count({
       where: { orgId: org.id, action: 'EXECUTION_CONFIG_CHANGED' },
     })
@@ -463,9 +433,18 @@ async function main() {
       throw new Error(`Cenário obrigatório inválido: ${failingScenario.id} - ${failingScenario.details}`)
     }
 
-    if (idempotencyBlockedCount === 0) {
-      throw new Error('Validação de idempotência falhou: nenhum bloqueio por idempotency_recent_execution foi registrado.')
-    }
+    // Cada regra abaixo já foi quebrada uma vez sem que nada avisasse; por isso são exatas, e não "pelo menos um".
+    const check = (ok: boolean, message: string) => { if (!ok) throw new Error(message) }
+    const executions = allEvents.filter((event) => event.status === 'executed')
+    const eligible = firstRun.totalCandidates - PENDING_CHARGES
+    check(executions.length === eligible && firstRun.executed === eligible, `Execução: esperadas ${eligible} ações, executadas ${executions.length}.`)
+    check(secondRun.executed === 0, `Idempotência: a repetição imediata executou ${secondRun.executed} ações de novo.`)
+    check(new Set(executions.map((event) => event.executionKey)).size === executions.length, 'Idempotência: a mesma ação foi executada mais de uma vez.')
+    check(allEvents.filter((event) => event.eventType === 'EXECUTION_STARTED').length === executions.length, 'Auditoria: toda execução precisa de um início registrado.')
+    check(idempotencyBlockedCount === eligible, `Idempotência: esperados ${eligible} bloqueios blocked_recent_execution, registrados ${idempotencyBlockedCount}.`)
+    check(allEvents.every((event) => event.status !== 'failed' && event.status !== 'throttled'), 'Houve falha ou limitação inesperada.')
+    check(result.policyEvidence.whatsappAutoDisabledBlocked, 'Política: allowWhatsAppAuto=false não bloqueou o envio automático.')
+    check(!executions.some((event) => event.actionId === 'action-send-whatsapp-payment-link'), 'Política: link enviado pelo WhatsApp com o envio automático desligado.')
 
     if (configHistoryCount === 0) {
       throw new Error('Validação de histórico de config falhou: nenhum evento EXECUTION_CONFIG_CHANGED encontrado.')

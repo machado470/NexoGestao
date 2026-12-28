@@ -336,7 +336,7 @@ export class DashboardService {
       orgId,
       status: 'DONE',
       billingTreatment: { in: [...BILLABLE_TREATMENTS] },
-      charges: { none: {} },
+      charges: { none: { orgId } },
     } satisfies Prisma.ServiceOrderWhereInput
     const failedMessagesWhere = { orgId, status: 'FAILED' } satisfies Prisma.WhatsAppMessageWhereInput
     const awaitingResponseWhere = { orgId, status: 'WAITING_OPERATOR' } satisfies Prisma.WhatsAppConversationWhereInput

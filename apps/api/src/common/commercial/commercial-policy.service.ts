@@ -138,7 +138,16 @@ export class CommercialPolicyService {
   }
 
   async canUseFeature(orgId: string, feature: CommercialFeatureKey): Promise<CommercialDecision> {
-    const context = await this.getContext(orgId)
+    return this.featureDecision(await this.getContext(orgId), feature)
+  }
+
+  /** A mesma decisão de `canUseFeature` para várias organizações, com número fixo de consultas e sem gravar nada. */
+  async canUseFeatureBatch(orgIds: readonly string[], feature: CommercialFeatureKey): Promise<Map<string, CommercialDecision>> {
+    const contexts = await this.getContextsReadOnly(orgIds)
+    return new Map([...contexts].map(([orgId, context]) => [orgId, this.featureDecision(context, feature)]))
+  }
+
+  private featureDecision(context: ReturnType<CommercialPolicyService['buildContext']>, feature: CommercialFeatureKey): CommercialDecision {
     const access = subscriptionAccess(context.subscription)
     if (isCommercialBlocked(access)) return access
 

@@ -9,7 +9,7 @@ function build(finance: Record<string, jest.Mock>) {
   const prisma: any = {
     charge: { findFirst: jest.fn(async () => ({ id: 'charge-1', customer: { phone: '+5511999990000' } })) },
   }
-  const runner = new ExecutionRunner(prisma, finance as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
+  const runner = new ExecutionRunner(prisma, finance as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any)
   return { runner: runner as any, prisma }
 }
 
