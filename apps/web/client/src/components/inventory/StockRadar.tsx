@@ -84,7 +84,7 @@ export function StockRadar({ query, view, onViewChange, onOpenProduct, onEntry }
       )}
       <div className="flex min-w-0 flex-wrap gap-2">
         {items.length > limit ? <Button type="button" variant="outline" className="min-h-11" onClick={() => setLimit(value => value + PAGE)}>Mostrar mais ({items.length - limit})</Button> : null}
-        <Button type="button" variant="outline" className="min-h-11" onClick={() => navigate("/purchases")}>Abrir Compras</Button>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => navigate("/purchases?view=restock")}>Abrir Compras</Button>
       </div>
       <p className="text-xs text-[var(--text-muted)]">Consumo dos últimos 30 dias, com 7 de revisão. É sugestão: nenhuma compra é criada. Kits e matérias-primas não entram neste cálculo.</p>
     </section>

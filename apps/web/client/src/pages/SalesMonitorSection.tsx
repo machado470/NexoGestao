@@ -121,13 +121,14 @@ function HourlyChart({ data, tv }: { data: SalesMonitor; tv: boolean }) {
   );
 }
 
-/** ECOM-14 — monitor de vendas do dia; atualiza a cada minuto e mostra a hora da última consulta. */
-export function SalesMonitorSection() {
+/** ECOM-14 — monitor de vendas do dia; com a aba aberta, atualiza a cada minuto e mostra a hora da última consulta. */
+export function SalesMonitorSection({ active }: { active: boolean }) {
   const premiumSkin = isPremiumSkinEnabled();
   const [tvOpen, setTvOpen] = useState(false);
   const { timezone } = useOrganizationLocale();
   const monitor = trpc.commerce.salesMonitor.useQuery(undefined, {
     ...transientReadOptions,
+    enabled: active,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });

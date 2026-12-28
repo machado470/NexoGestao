@@ -8,7 +8,10 @@ import { organizationToday } from "@/lib/local-date-time";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { SearchPicker, useSeenRecords, withChosen } from "@/components/commerce/SearchPicker";
+import { useLastKnown } from "@/hooks/useLastKnown";
+import { useRouteView } from "@/hooks/useRouteView";
+import { Pager } from "@/components/commerce/Pager";
+import { ProductSearchStatus, SearchPicker, useSeenRecords, withChosen } from "@/components/commerce/SearchPicker";
 import { DetailModal, SegmentedTabs, useSegmentedTabsIds } from "@/components/nexo-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -306,12 +309,12 @@ function SupplierProductLink({ supplier, onSaved }: { supplier: Supplier; onSave
   );
 }
 
-function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | undefined; onSaved: () => void; onBuy: (supplier: Supplier) => void }) {
+function SuppliersSection({ active, currency, onSaved, onBuy }: { active: boolean; currency: string | undefined; onSaved: () => void; onBuy: (supplier: Supplier) => void }) {
   const create = trpc.commerce.createSupplier.useMutation();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const term = useDebouncedValue(search).trim();
-  const suppliers = trpc.commerce.suppliers.useQuery({ page, q: term }, transientReadOptions);
+  const suppliers = trpc.commerce.suppliers.useQuery({ page, q: term }, { ...transientReadOptions, enabled: active });
   const refresh = () => { void suppliers.refetch(); onSaved(); };
   const form = useCommerceForm(
     { name: "", document: "", email: "", phone: "" },
@@ -443,17 +446,6 @@ function SuppliersSection({ currency, onSaved, onBuy }: { currency: string | und
   );
 }
 
-function Pager({ label, page, pages, onPage }: { label: string; page: number; pages: number; onPage: (page: number) => void }) {
-  if (pages <= 1) return null;
-  return (
-    <nav aria-label={label} className="mt-3 flex items-center gap-2">
-      <Button variant="outline" className="min-h-11" disabled={page <= 1} onClick={() => onPage(page - 1)}>Anterior</Button>
-      <span className={muted}>Página {page} de {pages}</span>
-      <Button variant="outline" className="min-h-11" disabled={page >= pages} onClick={() => onPage(page + 1)}>Próxima</Button>
-    </nav>
-  );
-}
-
 function ExpectedDelivery({ order, today }: { order: PurchaseOrderListItem; today: string }) {
   const expected = expectedDelivery(order, today);
   if (!expected) return null;
@@ -476,16 +468,15 @@ export function PurchasesPage() {
   const productTerm = useDebouncedValue(productSearch).trim();
   const [supplierSearch, setSupplierSearch] = useState("");
   const supplierTerm = useDebouncedValue(supplierSearch).trim();
-  const [view, setView] = useState<PurchasesView>("orders");
+  const [view, setView] = useRouteView(purchaseViews.map(item => item.key), "orders");
   const viewIds = useSegmentedTabsIds("purchases");
   const panelProps = (key: PurchasesView) =>
     premiumSkin ? { role: "tabpanel", id: viewIds.panelId(key), "aria-labelledby": viewIds.tabId(key), hidden: view !== key } : {};
   const today = organizationToday(timezone);
   const orders = trpc.commerce.purchaseOrders.useQuery({ page, status: status || undefined }, transientReadOptions);
-  const waiting = trpc.commerce.purchaseOrders.useQuery({ page: 1, status: "OPEN" }, transientReadOptions);
-  const partial = trpc.commerce.purchaseOrders.useQuery({ page: 1, status: "PARTIALLY_RECEIVED" }, transientReadOptions);
+  // Totais da carteira inteira, na própria resposta da lista.
+  const totals = useLastKnown(orders.data?.totals);
   const suppliers = trpc.commerce.suppliers.useQuery({ page: 1, q: supplierTerm }, transientReadOptions);
-  const products = trpc.commerce.products.useQuery({ page: 1, q: productTerm }, transientReadOptions);
   const create = trpc.commerce.createPurchaseOrder.useMutation();
   const openOrder = useSeenRecords<PurchaseOrderListItem>(orders.data?.items ?? []).get(expanded ?? "");
   const utils = trpc.useUtils();
@@ -495,9 +486,7 @@ export function PurchasesPage() {
     void utils.commerce.restock.invalidate();
     void utils.commerce.products.invalidate();
   };
-  const purchasable = (products.data?.items ?? []).filter(isPurchasable);
   const supplierList = suppliers.data?.items ?? [];
-  const seenProducts = useSeenRecords<{ id: string; sku: string; name: string; costCents?: number }>(purchasable);
   const seenSuppliers = useSeenRecords<{ id: string; name: string }>(supplierList);
   const hasSuppliers = supplierList.length > 0 || seenSuppliers.size > 0;
   const emptyLine: LineDraft = { productId: "", quantity: "1", cost: "" };
@@ -527,6 +516,10 @@ export function PurchasesPage() {
       refresh();
     }
   );
+  // O catálogo só é consultado com o formulário aberto.
+  const products = trpc.commerce.products.useQuery({ page: 1, q: productTerm }, { ...transientReadOptions, enabled: form.open });
+  const purchasable = (products.data?.items ?? []).filter(isPurchasable);
+  const seenProducts = useSeenRecords<{ id: string; sku: string; name: string; costCents?: number }>(purchasable);
   const lines: LineDraft[] = JSON.parse(form.values.lines);
   const draft = purchaseDraftTotal(lines);
   const startPurchase = (context: { supplier?: string; line?: LineDraft; lines?: LineDraft[] } = {}) => {
@@ -547,8 +540,9 @@ export function PurchasesPage() {
   };
   const suggestionLine = (item: Restock["items"][number]): LineDraft => {
     const known = seenProducts.get(item.productId);
-    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name });
-    return { productId: item.productId, quantity: String(item.suggestedQuantity), cost: known?.costCents === undefined ? "" : centsToInput(known.costCents) };
+    const costCents = item.costCents ?? known?.costCents;
+    if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name, costCents });
+    return { productId: item.productId, quantity: String(item.suggestedQuantity), cost: costCents === undefined ? "" : centsToInput(costCents) };
   };
   const buySuggestions = (items: Restock["items"]) => {
     if (!hasSuppliers) {
@@ -609,9 +603,10 @@ export function PurchasesPage() {
         </p>
       ) : null}
       {premiumSkin ? <SegmentedTabs tabs={purchaseViews} value={view} onChange={setView} label="Áreas de Compras" ids={viewIds} /> : null}
-      <div className="min-w-0" {...panelProps("restock")}><RestockSection onBuy={buySuggestion} onBuyMany={buySuggestions} /></div>
+      <div className="min-w-0" {...panelProps("restock")}><RestockSection active={!premiumSkin || view === "restock"} onBuy={buySuggestion} onBuyMany={buySuggestions} /></div>
       <div className="min-w-0" {...panelProps("suppliers")}>
         <SuppliersSection
+          active={!premiumSkin || view === "suppliers"}
           currency={currency}
           onSaved={refresh}
           onBuy={supplier => { seenSuppliers.set(supplier.id, supplier); startPurchase({ supplier: supplier.id }); }}
@@ -621,9 +616,9 @@ export function PurchasesPage() {
       {premiumSkin ? (
         <div role="group" aria-label="Compras a receber" className="grid grid-cols-2 gap-3">
           {([
-            ["OPEN", "A receber", waiting, <Truck key="i" aria-hidden="true" className="size-5" />],
-            ["PARTIALLY_RECEIVED", "Recebidas em parte", partial, <PackageOpen key="i" aria-hidden="true" className="size-5" />],
-          ] as const).map(([key, label, query, icon]) => (
+            ["OPEN", "A receber", <Truck key="i" aria-hidden="true" className="size-5" />],
+            ["PARTIALLY_RECEIVED", "Recebidas em parte", <PackageOpen key="i" aria-hidden="true" className="size-5" />],
+          ] as const).map(([key, label, icon]) => (
             <button
               key={key}
               type="button"
@@ -633,7 +628,7 @@ export function PurchasesPage() {
             >
               <span className="shrink-0 text-[var(--nx-brand-text,var(--accent-primary))]">{icon}</span>
               <span className="min-w-0">
-                <strong className="block text-xl leading-tight tabular-nums">{query.data ? query.data.total : query.isError ? "—" : "…"}</strong>
+                <strong className="block text-xl leading-tight tabular-nums">{orders.isError ? "—" : totals ? totals[key] : "…"}</strong>
                 <span className="block text-xs leading-tight text-[var(--text-secondary)]">{label}</span>
               </span>
             </button>
@@ -742,6 +737,7 @@ export function PurchasesPage() {
           value={productSearch}
           onChange={e => setProductSearch(e.target.value)}
         />
+        <ProductSearchStatus query={products} found={purchasable.length} />
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-sm font-medium">Itens</legend>
           {lines.map((line, index) => (
@@ -782,6 +778,7 @@ export function PurchasesPage() {
               </label>
               {lines.length > 1 ? (
                 <Button
+                  type="button"
                   variant="outline"
                   className="sm:col-span-3 sm:justify-self-start"
                   onClick={() => setLines(lines.filter((_, i) => i !== index))}
@@ -792,7 +789,7 @@ export function PurchasesPage() {
             </div>
           ))}
           {lines.length < 100 ? (
-            <Button variant="outline" className="justify-self-start" onClick={() => setLines([...lines, emptyLine])}>
+            <Button type="button" variant="outline" className="justify-self-start" onClick={() => setLines([...lines, emptyLine])}>
               <Plus className="mr-2 h-4 w-4" />
               Adicionar item
             </Button>

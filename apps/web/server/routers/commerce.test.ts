@@ -353,15 +353,26 @@ describe("product import and variants boundary (ECOM-02)", () => {
   });
 });
 
+const queuePage = (items: unknown[]) => ({ items, total: items.length, page: 1, pages: 1, summary: { orders: items.length, partiallyShipped: 0, pendingUnits: 0 } });
 describe("shipments boundary (ECOM-11)", () => {
   const id = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
   it("is ADMIN-only, forwards only lines and shipping data and validates the queue", async () => {
     await expect(commerceRouter.createCaller(context("STAFF")).pickingQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetch).not.toHaveBeenCalled();
     const caller = commerceRouter.createCaller(context("ADMIN"));
-    fetch.mockResolvedValue([{ id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] }]);
-    expect((await caller.pickingQueue())[0].lines[0].pending).toBe(2);
-    fetch.mockResolvedValue([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [{ id, sku: "C", name: "C", quantity: 2, shippedQuantity: 0, pending: -1, barcode: null, kind: "SIMPLE" }] }]);
+    const open = { id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] };
+    fetch.mockResolvedValue(queuePage([open]));
+    expect((await caller.pickingQueue()).items[0].lines[0].pending).toBe(2);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/picking-queue?page=1");
+    await caller.pickingQueue({ page: 2, q: " cabo & fio " });
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/sales-orders/picking-queue?page=2&q=cabo%20%26%20fio");
+    // Comercial · Lote 1: um pedido pelo identificador, com a situação real quando não há o que separar.
+    await expect(commerceRouter.createCaller(context("STAFF")).pickingOrder({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    fetch.mockResolvedValue({ id, status: "CANCELED", order: null });
+    expect(await caller.pickingOrder({ id })).toEqual({ id, status: "CANCELED", order: null });
+    expect(fetch.mock.calls[2][1]).toBe(`/commerce/sales-orders/${id}/picking`);
+    await expect(caller.pickingOrder({ id: "outro" })).rejects.toThrow();
+    fetch.mockResolvedValue(queuePage([{ ...open, lines: [{ ...open.lines[0], pending: -1 }] }]));
     await expect(caller.pickingQueue()).rejects.toThrow();
     fetch.mockReset();
     await expect(caller.shipSalesOrder({ id, entryKey: "ship-00001", lines: [{ orderLineId: id, quantity: 0 }] })).rejects.toThrow();
@@ -410,7 +421,7 @@ describe("pick location boundary (ECOM-19)", () => {
     await caller.updateProduct({ id, expectedVersion: 0, binLocation: "a-03-02" });
     expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ expectedVersion: 0, binLocation: "a-03-02" });
     await expect(caller.updateProduct({ id, expectedVersion: 0, binLocation: "##" })).rejects.toThrow();
-    const queue = [{ id, createdAt: "2026-12-03T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [{ productId: id, sku: "CABO", name: "Cabo", barcode: null, binLocation: "A-1", quantity: 0 }] }];
+    const queue = queuePage([{ id, createdAt: "2026-12-03T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [{ productId: id, sku: "CABO", name: "Cabo", barcode: null, binLocation: "A-1", quantity: 0 }] }]);
     fetch.mockResolvedValue(queue);
     await expect(caller.pickingQueue()).rejects.toThrow();
   });
@@ -510,9 +521,9 @@ describe("ABC by category and package estimate boundary (ECOM-15/11)", () => {
     fetch.mockResolvedValue({ filename: "curva-abc-categorias-2026-11-revenue.csv", csv: "x" });
     expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "category" })).filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
     const estimate = { units: 2, weightGrams: 400, volumeCm3: 1000, maxSideMm: 100, complete: false, missingWeight: ["X"], missingDimensions: [] };
-    fetch.mockResolvedValue([{ id, createdAt: "2026-12-05T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [], packageEstimate: estimate }]);
-    expect((await caller.pickingQueue())[0].packageEstimate).toEqual(estimate);
-    fetch.mockResolvedValue([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [], packageEstimate: { ...estimate, weightGrams: -1 } }]);
+    fetch.mockResolvedValue(queuePage([{ id, createdAt: "2026-12-05T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [], packageEstimate: estimate }]));
+    expect((await caller.pickingQueue()).items[0].packageEstimate).toEqual(estimate);
+    fetch.mockResolvedValue(queuePage([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [], packageEstimate: { ...estimate, weightGrams: -1 } }]));
     await expect(caller.pickingQueue()).rejects.toThrow();
   });
 });

@@ -71,7 +71,7 @@ function factualLabel(value: unknown, fallback: string) {
 /** F2 · Lote 7: de onde a cobrança veio (O.S., pedido de venda ou lançamento avulso), pelos vínculos registrados. */
 function chargeOrigin(charge: Charge): { label: string; href?: string } {
   if (charge.serviceOrderId || charge.serviceOrder?.id) return { label: `O.S. · ${serviceOrderLabel(charge)}`, href: `/service-orders?id=${charge.serviceOrderId ?? charge.serviceOrder?.id}` };
-  if (charge.salesOrderId) return { label: "Pedido de venda", href: "/sales-orders" };
+  if (charge.salesOrderId) return { label: "Pedido de venda", href: `/sales-orders?order=${encodeURIComponent(charge.salesOrderId)}` };
   return { label: "Cobrança avulsa" };
 }
 

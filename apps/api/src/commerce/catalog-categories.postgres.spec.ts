@@ -297,7 +297,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ],
     });
     const o = await order([{ product: p.plugue, quantity: 3, price: 500, cost: 100 }, { product: kit, quantity: 1, price: 3000, cost: 900 }], "OPEN");
-    const queue = await sales.pickingQueue(org);
+    const queue = (await sales.pickingQueue(org)).items;
     const entry = queue.find((q: any) => q.id === o.id)!;
     expect(entry.packageEstimate).toEqual({
       units: 4,

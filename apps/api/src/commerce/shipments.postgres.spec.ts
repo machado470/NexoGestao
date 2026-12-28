@@ -96,7 +96,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await api("get", "picking-queue", role).expect(403);
     }
     await api("post", `${order.id}/shipments`, "ADMIN", foreign).send(shipment([["CABO", 1]])).expect(404);
-    expect((await api("get", "picking-queue", "ADMIN", foreign).expect(200)).body).toEqual([]);
+    expect((await api("get", "picking-queue", "ADMIN", foreign).expect(200)).body).toEqual({ items: [], total: 0, page: 1, pages: 1, summary: { orders: 0, partiallyShipped: 0, pendingUnits: 0 } });
     await api("post", `${order.id}/shipments`).send({ ...shipment([["CABO", 1]]), lines: [{ orderLineId: uuid(), quantity: 1 }] }).expect(400);
     await api("post", `${order.id}/shipments`).send(shipment([["CABO", 0]])).expect(400);
     await api("post", `${order.id}/shipments`).send({ ...shipment([["CABO", 1]]), orgId: foreign }).expect(400);
@@ -136,7 +136,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   });
 
   it("lists pending units in the picking queue and protects cancel and returns", async () => {
-    const queue = (await api("get", "picking-queue").expect(200)).body;
+    const queue = (await api("get", "picking-queue").expect(200)).body.items;
     const entry = queue.find((o: any) => o.id === order.id);
     expect(entry.partiallyShipped).toBe(true);
     expect(entry.lines.map((l: any) => [l.sku, l.pending, l.barcode])).toEqual([["CABO", 1, "7890000000001"], ["KIT", 1, null]]);
@@ -165,7 +165,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const consumed = await db.stockReservation.aggregate({ where: { orgId: org, salesOrderId: order.id, productId: p.cable.id, consumedAt: { not: null } }, _sum: { quantity: true } });
     expect(consumed._sum.quantity).toBe(9);
     await api("post", `${order.id}/shipments`).send(shipment([["CABO", 1]])).expect(409);
-    expect((await api("get", "picking-queue").expect(200)).body.find((o: any) => o.id === order.id)).toBeUndefined();
+    expect((await api("get", "picking-queue").expect(200)).body.items.find((o: any) => o.id === order.id)).toBeUndefined();
     await expect(db.salesOrderLine.update({ where: { id: line("CABO") }, data: { shippedQuantity: 6 } })).rejects.toThrow();
     // ECOM-16 keeps shipments apart from completed orders: 4 shipments, 2 + 2 + 1 kit + (1 cable + 1 kit) = 7 units.
     const insights = await new CommercialInsightsService(db as any, new SalesOrdersService(db as any, {} as any)).insights(org);

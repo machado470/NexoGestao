@@ -542,7 +542,7 @@ export function CustomerDetailWindow({
               <Section title="Pedidos de venda">
                 <ul className={rowsBox} data-customer-sales>
                   {detail.services.sales.map(order => (
-                    <li key={order.id}><button type="button" onClick={() => ops.onOpenModule(`/sales-orders?q=${encodeURIComponent(detail.name)}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span><span className="font-medium">{order.when}</span><span className="block text-xs text-[var(--text-secondary)]">{order.status}</span></span><span className="tabular-nums">{order.total}</span></button></li>
+                    <li key={order.id}><button type="button" onClick={() => ops.onOpenModule(`/sales-orders?order=${encodeURIComponent(order.id)}`)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"><span><span className="font-medium">{order.when}</span><span className="block text-xs text-[var(--text-secondary)]">{order.status}</span></span><span className="tabular-nums">{order.total}</span></button></li>
                   ))}
                 </ul>
               </Section>

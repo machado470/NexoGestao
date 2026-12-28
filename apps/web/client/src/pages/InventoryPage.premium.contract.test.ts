@@ -37,6 +37,6 @@ describe("Premium inventory presentation", () => {
     expect(purchases).toContain("value={order.unitsReceived} max={order.unitsOrdered}");
     expect(purchases).toContain("commerce.receivePurchase.useMutation");
     expect(purchases).toContain("receive.mutateAsync({ id, entryKey, ...payload })");
-    expect(purchases).toContain("<RestockSection onBuy={buySuggestion} onBuyMany={buySuggestions} />");
+    expect(purchases).toContain('<RestockSection active={!premiumSkin || view === "restock"} onBuy={buySuggestion} onBuyMany={buySuggestions} />');
   });
 });

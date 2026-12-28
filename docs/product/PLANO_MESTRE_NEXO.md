@@ -3404,7 +3404,7 @@ Etapa operacional autorizada pelo proprietário, só com banco descartável. **N
 - **Primeira execução real (27/12):** backup e comparação de 111 tabelas passaram; o relatório parou no limite de temporários, na cópia. Consulta corrigida, limite mantido. Uma falha depois da prova não apaga mais o backup: `production-db.sh resume` continua dele.
 - **Pendente:** concluir o ensaio na cópia e obter a contagem exata, no computador do proprietário. Depois, três autorizações separadas: limpeza, recuperação física e, se for preciso, volta.
 
-## 18. Consolidação da navegação (28/12/2026; PR #1441, rascunho)
+## 18. Consolidação da navegação (28/12/2026; PR #1441, integrada)
 
 Autorizada pelo proprietário em 28/12/2026. Referência técnica: `docs/frontend/navigation.md`. Dashboard, Timeline e Luma não foram alterados.
 
@@ -3426,6 +3426,19 @@ Autorizada pelo proprietário em 28/12/2026. Referência técnica: `docs/fronten
 | Atividade e Timeline | Atividade já leva ao histórico completo | Manter; Atividade é da barra V9 |
 
 **Pendente:**
-- aprovação visual e merge pelo proprietário;
-- validação autenticada na homologação, depois do merge;
+- validação autenticada na homologação;
 - textos de orientação da Luma: citam caminhos antigos do menu (parte já estava desatualizada antes desta entrega). A correção depende de autorização, porque a Luma ficou fora do escopo.
+
+## 19. Evolução do Comercial, Lote 1 (28/12/2026; PR #1442, rascunho)
+
+Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma não foram alterados.
+
+- **Formulários:** só o botão de confirmação grava. "Adicionar item" e "Remover item" enviavam pedidos de venda e compras; Enter em um campo, que o leitor de código de barras envia sozinho, também. Um teste cobre todos os formulários do app.
+- **Produtos escolhidos** ficam no pedido ao mudar a busca, como já acontecia em Compras. A edição de pedido passa a buscar no catálogo inteiro.
+- **Separação:** a fila tem páginas de 50 e busca no servidor, inclusive por componente de kit. `GET /commerce/sales-orders/:id/picking` abre qualquer pedido e informa a situação registrada. A conferência em andamento continua ao trocar de página ou de busca.
+- **Listas:** pedidos e compras devolvem `totals` por situação em uma agregação, e cada pedido traz `pendingUnits`. A lista não depende mais da fila para mostrar "Separar".
+- **Consultas ao abrir a tela:** Pedidos, de 9 para 1; Estoque, de 5 para 3; Compras, de 6 para 2. Monitor, Curva ABC, Movimentos, Reposição e Fornecedores consultam só com a aba aberta.
+- **Endereços aceitos:** `/sales-orders?order=`, `?status=`, `?view=abc&month=`; `/inventory?view=radar`; `/purchases?view=restock`; `/picking?order=` e `?q=`.
+- **CI:** as suítes comerciais com PostgreSQL, antes executadas só em máquina local, rodam em banco descartável.
+
+**Pendente:** aprovação e merge pelo proprietário; validação autenticada na homologação. O Lote 2 (modernização visual) depende de aprovação.

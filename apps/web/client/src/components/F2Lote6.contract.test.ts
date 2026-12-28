@@ -13,8 +13,10 @@ const pos = read("pages/PosPage.tsx");
 const css = read("index.css");
 
 describe("F2 · Lote 6 — pedidos e separação", () => {
-  it("shows the next action of each order from the existing picking queue and registered facts", () => {
-    expect(commerce).toContain("trpc.commerce.pickingQueue.useQuery(undefined, { ...transientReadOptions, enabled: isPremiumSkinEnabled() })");
+  it("shows the next action of each order from the order list and registered facts", () => {
+    // Comercial · Lote 1: a pendência vem na própria lista; a fila cobria só os 50 pedidos mais antigos.
+    expect(commerce).not.toContain("trpc.commerce.pickingQueue.useQuery");
+    expect(commerce).toContain("order.pendingUnits");
     expect(commerce).toContain('data-order-next="ship"');
     expect(commerce).toContain("void utils.commerce.pickingQueue.invalidate();");
     expect(journey).toContain("export function salesNextStep(");
@@ -22,11 +24,13 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
     expect(commerce).toContain("data-next-step={next.kind}");
   });
 
-  it("opens the picking of one order, or the queue filtered by a product, without new reads", () => {
+  it("opens the picking of one order, even outside the first page, or the queue filtered by a product", () => {
     expect(commerce).toContain("href={`/picking?order=${order.id}`}");
     expect(picking).toContain('const routeOrder = params.get("order");');
     expect(picking).toContain('params.get("q")');
-    expect(picking).toContain("id={`picking-order-${order.id}`}");
+    expect(picking).toContain("id={`picking-order-${id}`}");
+    expect(picking).toContain("trpc.commerce.pickingOrder.useQuery({ id }");
+    expect(picking).not.toContain("QUEUE_LIMIT");
     expect(commerce).toContain("href={`/picking?q=${encodeURIComponent(detailProduct.sku)}`}");
   });
 });
@@ -43,7 +47,7 @@ describe("F2 · Lote 6 — reposição e compras", () => {
     expect(restock).toContain("onBuyMany?: (items: Restock[\"items\"]) => void");
     expect(restock).toContain(".filter(([, items]) => items.length > 1)");
     expect(purchases).toContain("return matches.length === 1 ? matches[0].id : \"\";");
-    expect(purchases).toContain("<RestockSection onBuy={buySuggestion} onBuyMany={buySuggestions} />");
+    expect(purchases).toContain('<RestockSection active={!premiumSkin || view === "restock"} onBuy={buySuggestion} onBuyMany={buySuggestions} />');
     // Nada é criado automaticamente: o formulário de compra continua sendo a confirmação.
     expect(purchases).toContain("(payload, entryKey) => create.mutateAsync({ ...payload, entryKey })");
   });

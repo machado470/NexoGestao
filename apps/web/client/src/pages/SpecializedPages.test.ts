@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { matchesQueue, pickedUnits } from "./PickingPage";
+import { pickedUnits, pickingUnavailable } from "./PickingPage";
 import { expectedDelivery, purchaseDraftTotal } from "./PurchasesPage";
 import { quoteStageFromRoute, quoteTrail } from "./QuotesPage";
 
@@ -52,16 +52,16 @@ describe("Expedição: conferência", () => {
   it("nunca conta além do saldo atual do pedido", () => {
     expect(pickedUnits([{ id: "a", pending: 2 }, { id: "b", pending: 3 }], { a: 5, b: 1 })).toBe(3);
   });
-  it("acha na fila o pedido que leva o produto lido", () => {
-    const order = { customer: { id: "c", name: "Ateliê Sol" }, lines: [{ name: "Tinta", sku: "TIN-1", barcode: "789", pending: 1 }, { name: "Pincel", sku: "PIN-1", barcode: null, pending: 0 }] } as never;
-    expect(matchesQueue(order, "789")).toBe(true);
-    expect(matchesQueue(order, "ateliê")).toBe(true);
-    expect(matchesQueue(order, "PIN-1")).toBe(false);
+  it("diz a situação registrada do pedido e nunca confunde enviado, cancelado e não encontrado", () => {
+    expect(pickingUnavailable("FULFILLED")).toMatch(/já foi enviado/);
+    expect(pickingUnavailable("CANCELED")).toMatch(/foi cancelado/);
+    expect(pickingUnavailable("NOT_FOUND")).toMatch(/não encontrado/);
+    for (const status of ["OPEN", "NOT_FOUND"] as const) expect(pickingUnavailable(status)).not.toMatch(/já foi|cancelado/);
   });
   it("trocar de pedido esconde a separação em vez de desmontá-la", () => {
     const page = read("./PickingPage.tsx");
-    expect(page).toContain("opened.includes(order.id) ? (");
-    expect(page).toContain("<div hidden={active !== order.id}>");
-    expect(page).toContain("closeOrder(order.id)");
+    expect(page).toContain("<div hidden={!active}>");
+    expect(page).toContain("opened.filter(id => !listed.has(id))");
+    expect(page).toContain("closeOrder(id)");
   });
 });

@@ -110,6 +110,30 @@ jobs:
           pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
           pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand src/finance/financial-stabilization.postgres.spec.ts
 
+      # Comercial · Lote 1: pedidos, separação, compras e reposição em um PostgreSQL próprio e descartável.
+      # Estas suítes só rodavam na máquina de quem desenvolvia; o endereço exato é a trava de segurança delas.
+      - name: Commercial suites on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://nexo@127.0.0.1:55439/postgres
+        run: |
+          docker run -d --name commerce-postgres -p 127.0.0.1:55439:5432 \
+            -e POSTGRES_USER=nexo -e POSTGRES_DB=postgres -e POSTGRES_HOST_AUTH_METHOD=trust postgres:15
+          trap 'docker rm -f commerce-postgres >/dev/null' EXIT
+          for _ in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 55439 -U nexo -d postgres >/dev/null && break; sleep 1; done
+          pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
+          export COMMERCIAL_VOLUME_TEST_DATABASE_URL="$DATABASE_URL" SHIPMENTS_TEST_DATABASE_URL="$DATABASE_URL" \
+            SALES_LIST_TEST_DATABASE_URL="$DATABASE_URL" BIN_LOCATION_TEST_DATABASE_URL="$DATABASE_URL" \
+            CATALOG_CATEGORIES_TEST_DATABASE_URL="$DATABASE_URL" PURCHASES_TEST_DATABASE_URL="$DATABASE_URL" \
+            RESTOCK_TEST_DATABASE_URL="$DATABASE_URL"
+          report="$RUNNER_TEMP/commerce-postgres.json"
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand --json --outputFile="$report" \
+            src/commerce/commercial-volume.postgres.spec.ts src/commerce/shipments.postgres.spec.ts \
+            src/commerce/sales-orders-list.postgres.spec.ts src/commerce/bin-location.postgres.spec.ts \
+            src/commerce/catalog-categories.postgres.spec.ts src/commerce/purchases.postgres.spec.ts \
+            src/commerce/restock.postgres.spec.ts
+          # Suíte pulada por engano não pode parecer aprovação.
+          node -e 'const r = require(process.argv[1]); console.log(`comercial: total=${r.numTotalTests} aprovados=${r.numPassedTests} pulados=${r.numPendingTests}`); if (!r.success || !r.numTotalTests || r.numPendingTests) process.exit(1)' "$report"
+
       # Outbox requires an isolated PostgreSQL database and has its own safety guard.
       - name: Real PostgreSQL Outbox integration
         run: bash scripts/run-outbox-integration.sh
