@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowDownToLine, ChevronRight, Package } from "lucide-react";
+import { SituationFilter } from "@/components/commerce/SituationFilter";
 import { Button } from "@/components/ui/button";
 import type { StockSituation, StockSituations } from "@shared/commerce";
 import { cn } from "@/lib/utils";
@@ -13,35 +14,9 @@ const situations: readonly { key: StockSituation; label: string; color: string }
   { key: "damaged", label: "Com avaria", color: "var(--warning)" },
 ];
 
-/** As contagens são o próprio filtro e valem para o recorte inteiro. Um produto pode estar em mais de uma situação. */
+/** Um produto pode estar em mais de uma situação. */
 export function StockSituationFilter({ totals, failed, value, onChange }: { totals: StockSituations | undefined; failed: boolean; value: "" | StockSituation; onChange: (value: "" | StockSituation) => void }) {
-  const shown = (count: number | undefined) => (failed ? "Indisponível" : count === undefined ? "—" : count.toLocaleString("pt-BR"));
-  return (
-    <div role="group" aria-label="Situação do estoque" className="flex min-w-0 gap-1 overflow-x-auto p-2 [scrollbar-width:none] sm:grid sm:grid-cols-5">
-      {[{ key: "" as const, label: "Todos", color: "var(--text-primary)" }, ...situations].map(option => {
-        const active = value === option.key;
-        return (
-          <button
-            key={option.key || "all"}
-            type="button"
-            data-stock-situation={option.key || "all"}
-            aria-pressed={active}
-            onClick={() => onChange(active ? "" : option.key)}
-            className={cn(
-              "flex min-h-14 shrink-0 flex-col justify-center rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)] sm:min-w-0 sm:shrink sm:px-4",
-              active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-elevated)]"
-            )}
-          >
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-[var(--text-secondary)]">
-              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: option.color }} />
-              {option.label}
-            </span>
-            <strong className={cn("tabular-nums leading-tight tracking-tight", failed ? "text-sm" : "text-2xl sm:text-[28px]", active && "text-[var(--nx-brand-text,var(--accent-primary))]")}>{shown(totals?.[option.key || "all"])}</strong>
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <SituationFilter label="Situação do estoque" all={{ label: "Todos", count: totals?.all }} options={situations} counts={totals} failed={failed} value={value} onChange={onChange} />;
 }
 
 /** Uma linha do catálogo. A linha inteira abre o detalhe; a ação rápida fica à parte. */

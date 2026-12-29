@@ -119,7 +119,9 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await api("post", `suppliers/${supplier.id}/products`, "ADMIN", foreign).send({ productId: products.cable.id }).expect(404);
       const list = (await api("get", "suppliers?q=fict").expect(200)).body;
       expect(list.items.map((s: any) => s.id)).toEqual([supplier.id]);
-      expect(list.items[0].products[0]).toMatchObject({ supplierSku: "CB-01", leadTimeDays: 7 });
+      expect(list.items[0]).toMatchObject({ linkedProducts: 1, openPurchaseOrders: 0 });
+      const linked = (await api("get", `suppliers/${supplier.id}/products`).expect(200)).body;
+      expect(linked.items).toEqual([{ productId: products.cable.id, supplierSku: "CB-01", leadTimeDays: 7, lastCostCents: null, product: { sku: "CABO", name: "CABO", active: true } }]);
     });
 
     it("validates purchase orders and isolates tenants", async () => {

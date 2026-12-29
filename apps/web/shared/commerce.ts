@@ -527,21 +527,34 @@ export const supplierSchema = z.object({
   notes: z.string().nullable().optional(),
   updatedAt: z.string().optional(),
   active: z.boolean(),
-  products: z
-    .array(
-      z.object({
-        productId: z.string().uuid(),
-        supplierSku: z.string().nullable(),
-        leadTimeDays: z.number().int().nullable(),
-        lastCostCents: cents.nullable(),
-        product: z.object({ sku: z.string(), name: z.string() }),
-      })
-    )
-    .default([]),
+});
+export const suppliersInput = z.object({
+  page: z.number().int().positive().max(100000).default(1),
+  q: z.string().trim().max(120).default(""),
+  active: z.enum(["active", "inactive", "all"]).default("all"),
 });
 export const suppliersSchema = z.object({
-  items: z.array(supplierSchema),
+  items: z.array(supplierSchema.extend({ linkedProducts: count, openPurchaseOrders: count })),
   total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export const supplierProductsInput = z.object({
+  id: z.string().uuid(),
+  page: z.number().int().positive().max(100000).default(1),
+  q: z.string().trim().max(120).default(""),
+});
+export const supplierProductsSchema = z.object({
+  items: z.array(
+    z.object({
+      productId: z.string().uuid(),
+      supplierSku: z.string().nullable(),
+      leadTimeDays: z.number().int().nullable(),
+      lastCostCents: cents.nullable(),
+      product: z.object({ sku: z.string(), name: z.string(), active: z.boolean() }),
+    })
+  ),
+  total: count,
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
 });
@@ -552,6 +565,22 @@ export const supplierProductInput = z.object({
   leadTimeDays: z.number().int().min(0).max(3650).optional(),
 });
 export const purchaseStatus = z.enum(["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"]);
+export const supplierDetailSchema = z.object({
+  supplier: supplierSchema.extend({ linkedProducts: count }),
+  openPurchaseOrders: count,
+  totalPurchaseOrders: count,
+  purchaseOrders: z.array(
+    z.object({ id: z.string().uuid(), status: purchaseStatus, currency, totalCents: cents, createdAt: z.string(), expectedAt: z.string().nullable() })
+  ),
+});
+export const purchaseOrdersInput = z.object({
+  page: z.number().int().positive().max(100000).default(1),
+  status: purchaseStatus.optional(),
+  q: z.string().trim().max(120).default(""),
+  supplierId: z.string().uuid().optional(),
+  delivery: z.enum(["late", "next", "none"]).optional(),
+  days: z.number().int().min(1).max(3650).optional(),
+});
 export const purchaseOrderInput = z.object({
   entryKey: key,
   expectedCurrency: currency,
@@ -616,6 +645,8 @@ export const purchaseOrderSchema = purchaseBase.extend({
       valueCents: cents,
       notes: z.string().nullable(),
       createdAt: z.string(),
+      /** Quem recebeu. Ausente na resposta de uma compra recém-criada. */
+      author: z.string().nullable().optional(),
       lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().positive() })),
       payables: z
         .array(z.object({ id: z.string().uuid(), installmentNumber: z.number().int().positive(), installmentCount: z.number().int().positive(), amountCents: cents, dueDate: z.string() }))
@@ -631,8 +662,9 @@ export const purchaseOrdersSchema = z.object({
       unitsReceived: z.number().int().min(0),
     })
   ),
-  /** Compras da empresa por situação, sem o filtro da lista (opcional: APIs antigas não enviam). */
-  totals: z.object({ OPEN: count, PARTIALLY_RECEIVED: count, RECEIVED: count, CANCELED: count }).optional(),
+  /** Compras por situação no recorte da busca e dos filtros; `late` conta as atrasadas do que está na lista. */
+  totals: z.object({ OPEN: count, PARTIALLY_RECEIVED: count, RECEIVED: count, CANCELED: count }),
+  late: count,
   total: z.number().int().min(0),
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
@@ -648,6 +680,8 @@ export const purchaseReceiptInput = z.object({
     .max(100),
 });
 export type Supplier = z.infer<typeof supplierSchema>;
+export type SupplierListItem = z.infer<typeof suppliersSchema>["items"][number];
+export type PurchaseOrdersFilter = z.infer<typeof purchaseOrdersInput>;
 export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
 export type PurchaseOrderListItem = z.infer<typeof purchaseOrdersSchema>["items"][number];
 
@@ -912,6 +946,17 @@ export const stockRestockSchema = restockSchema.omit({ items: true }).extend({
   items: z.array(restockItem),
 });
 export type StockRestock = z.infer<typeof stockRestockSchema>;
+/** Sugestões que abrem o formulário de compra: um produto ou um fornecedor inteiro. */
+export const restockDraftInput = z
+  .object({ productId: id.optional(), supplierId: id.optional(), windowDays: z.number().int().min(7).max(180).default(30) })
+  .refine(input => Boolean(input.productId) !== Boolean(input.supplierId), "Informe o produto ou o fornecedor.");
+export const restockDraftSchema = z.object({
+  total,
+  items: z.array(
+    z.object({ productId: id, sku: z.string(), name: z.string(), suggestedQuantity: z.number().int().positive(), costCents: cents, supplierId: id.nullable(), supplierName: z.string().nullable() })
+  ),
+});
+export type RestockDraft = z.infer<typeof restockDraftSchema>;
 export const stockMovementOrigin = z.enum(["SALE", "RETURN", "PURCHASE", "SERVICE_ORDER", "ADJUSTMENT", "KIT", "MANUAL"]);
 export type StockMovementOrigin = z.infer<typeof stockMovementOrigin>;
 export const stockMovementsInput = z.object({

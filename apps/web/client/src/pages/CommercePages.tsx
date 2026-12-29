@@ -6,11 +6,11 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { Plus, ArrowUpFromLine, CheckCircle2, Package, ShoppingCart, Clock, TriangleAlert, Search, X } from "lucide-react";
+import { Plus, ArrowUpFromLine, CheckCircle2, Package, ShoppingCart, Clock, TriangleAlert, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { areaDestinations } from "@/lib/navigation-areas";
 import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
-import { DetailModal, ModuleBanner, SegmentedTabs } from "@/components/nexo-ui";
+import { ModuleBanner, SegmentedTabs } from "@/components/nexo-ui";
 import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceComparison } from "./FinanceComparison";
 import { refreshStock } from "@/lib/stock-refresh";
@@ -52,6 +52,7 @@ import {
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { SalesJourney } from "@/components/sales/SalesJourney";
+import { BesideDetail, besideGrid, useBesideDetail } from "@/components/commerce/BesideDetail";
 import { orderCode, SalesOrderRow, SalesStatusFilter } from "@/components/sales/SalesPortfolio";
 import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
@@ -1102,9 +1103,6 @@ const chargeFilterOptions: { value: "ALL" | SalesOrderChargeFilter; label: strin
   { value: "PENDING", label: "A receber" },
   { value: "PAID", label: "Cobrança paga" },
 ];
-/** Com largura para as duas coisas, o pedido abre ao lado da lista; sem ela, em janela. */
-export const fitsBeside = () => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
-
 export function abcHasSales(data: Pick<AbcReport, "rows" | "unidentified" | "legacyUnclassified">) {
   return data.rows.length > 0 || Boolean(data.unidentified) || Boolean(data.legacyUnclassified);
 }
@@ -1388,29 +1386,12 @@ export function SalesOrdersPage() {
   const [search, setSearch] = useState(routeTerm);
   const term = useDebouncedValue(search).trim();
   const [charge, setCharge] = useState<"" | SalesOrderChargeFilter>("");
-  // A posição é decidida ao abrir: girar ou redimensionar a janela não desmonta um pedido em uso.
-  const [detail, setDetail] = useState<{ id: string; beside: boolean } | null>(() => (routeOrder ? { id: routeOrder, beside: fitsBeside() } : null));
+  const record = useBesideDetail<{ id: string }>(routeOrder ? { id: routeOrder } : null, "sales-orders-tab");
+  const { detail, open: openDetail } = record;
   // Atalhos de outras telas: ?order= abre o pedido, ?status= filtra a carteira.
-  useEffect(() => { if (routeOrder) { setSalesView("orders"); setDetail({ id: routeOrder, beside: fitsBeside() }); } }, [routeOrder, setSalesView]);
+  useEffect(() => { if (routeOrder) { setSalesView("orders"); openDetail({ id: routeOrder }); } }, [routeOrder, setSalesView, openDetail]);
   useEffect(() => { if (routeStatus) { setStatus(routeStatus); setPage(1); } }, [routeStatus]);
   useEffect(() => { if (routeTerm) { setSearch(routeTerm); setPage(1); } }, [routeTerm]);
-  const orderOrigin = useRef<HTMLElement | null>(null);
-  const focusOrigin = () => {
-    const origin = orderOrigin.current;
-    if (origin?.isConnected && origin !== document.body) {
-      origin.focus({ preventScroll: true });
-      if (document.activeElement === origin) return;
-    }
-    document.getElementById("sales-orders-tab")?.focus({ preventScroll: true });
-  };
-  const openOrder = (id: string, origin: HTMLElement) => {
-    orderOrigin.current = origin;
-    setDetail({ id, beside: fitsBeside() });
-  };
-  const closeBeside = () => { setDetail(null); focusOrigin(); };
-  const besideId = detail?.beside ? detail.id : null;
-  const beside = useRef<HTMLElement | null>(null);
-  useEffect(() => { if (besideId) beside.current?.focus({ preventScroll: true }); }, [besideId]);
   const [notice, setNotice] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const orders = trpc.commerce.salesOrders.useQuery(
@@ -1531,7 +1512,7 @@ export function SalesOrdersPage() {
         id={salesViewIds.panelId("orders")}
         aria-labelledby={salesViewIds.tabId("orders")}
         hidden={salesView !== "orders"}
-        className={cn("min-w-0 items-start gap-4", salesView === "orders" && "grid", detail?.beside && "xl:grid-cols-[minmax(0,1fr)_26rem]")}
+        className={cn("min-w-0 items-start gap-4", salesView === "orders" && "grid", detail?.beside && besideGrid)}
       >
         <section aria-label="Carteira de pedidos" className="@container min-w-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
           <SalesStatusFilter totals={totals} failed={orders.isError} value={status} onChange={value => { setStatus(value); setPage(1); }} />
@@ -1583,7 +1564,7 @@ export function SalesOrdersPage() {
             ) : (
               <ul aria-busy={orders.isPlaceholderData} className={cn("mt-2 min-w-0 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] transition-opacity", orders.isPlaceholderData && "opacity-60")}>
                 {orders.data?.items.map(order => (
-                  <SalesOrderRow key={order.id} order={order} selected={detail?.id === order.id} timezone={timezone} money={money} onOpen={origin => openOrder(order.id, origin)} />
+                  <SalesOrderRow key={order.id} order={order} selected={detail?.id === order.id} timezone={timezone} money={money} onOpen={origin => openDetail({ id: order.id }, origin)} />
                 ))}
               </ul>
             )}
@@ -1594,27 +1575,10 @@ export function SalesOrdersPage() {
             ) : null}
           </ReadState>
         </section>
-        {detail?.beside ? (
-          <aside
-            ref={beside}
-            tabIndex={-1}
-            aria-label="Detalhes do pedido"
-            data-order-beside
-            // Só a própria coluna fecha com Esc: as janelas abertas a partir dela têm o seu.
-            onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) closeBeside(); }}
-            className="order-first min-w-0 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] outline-none xl:sticky xl:top-4 xl:order-none xl:max-h-[calc(100dvh-2rem)]"
-          >
-            <div className="sticky top-0 z-[2] flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] py-1.5 pl-4 pr-1.5">
-              <span className="text-sm font-semibold">Detalhes do pedido</span>
-              <Button type="button" variant="ghost" size="icon-lg" aria-label="Fechar detalhes" onClick={closeBeside}><X className="size-5" /></Button>
-            </div>
-            <div className="p-4"><SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /></div>
-          </aside>
-        ) : null}
+        <BesideDetail record={record} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />}>
+          {detail ? <SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /> : null}
+        </BesideDetail>
       </div>
-      <DetailModal open={Boolean(detail && !detail.beside)} onOpenChange={next => { if (!next) setDetail(null); }} onCloseAutoFocus={event => { event.preventDefault(); focusOrigin(); }} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />} size="lg">
-        {detail && !detail.beside ? <SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /> : null}
-      </DetailModal>
       <Editor
         form={form}
         title="Novo pedido de venda"

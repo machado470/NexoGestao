@@ -23,10 +23,11 @@ describe("Premium sales presentation", () => {
     expect(sales).not.toContain("<MetricCard");
   });
   it("opens the order beside the list or in a window, never both, and returns the focus", () => {
-    expect(sales).toContain("{detail?.beside ? (");
-    expect(sales).toContain("open={Boolean(detail && !detail.beside)}");
-    expect(sales).toContain("event.currentTarget.contains(event.target as Node)");
-    expect(sales).toContain("event.preventDefault(); focusOrigin();");
+    const shared = readFileSync(new URL("../components/commerce/BesideDetail.tsx", import.meta.url), "utf8");
+    expect(sales).toContain("<BesideDetail record={record}");
+    expect(shared).toContain("if (detail?.beside)");
+    expect(shared).toContain("event.currentTarget.contains(event.target as Node)");
+    expect(shared).toContain("event.preventDefault(); focusOrigin();");
   });
   it("uses the official counts as the filter and preserves the reservation flow", () => {
     // Comercial · Lote 1: os totais vêm na resposta da lista; antes eram três leituras completas a mais.

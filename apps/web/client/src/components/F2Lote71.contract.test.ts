@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { paymentTermsHint, purchasePaymentTerms } from "../pages/PurchasesPage";
+import { paymentTermsHint, purchasePaymentTerms } from "./purchases/purchase-rules";
 
 const read = (path: string) => readFileSync(path, "utf8");
 

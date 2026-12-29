@@ -78,7 +78,7 @@ export function StockProductDetail({ id, timezone, categoryName, brandName, canS
       </div>
       {restock && restock.suggestedQuantity > 0 ? (
         <div role="note" data-restock-suggestion className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-soft)] p-3 text-sm">
-          <span className="min-w-0 flex-1 basis-44"><strong className="block">Próxima ação: comprar {restock.suggestedQuantity.toLocaleString("pt-BR")} un.</strong><span className="text-[var(--text-secondary)]">Alvo de {restock.target} un.{restock.openPurchaseUnits ? `, ${restock.openPurchaseUnits} já a receber` : ""}{restock.supplierName ? `, ${restock.supplierName}` : ""}</span></span>
+          <span className="min-w-0 flex-1 basis-44"><strong className="block">Próxima ação: comprar {restock.suggestedQuantity.toLocaleString("pt-BR")} un.</strong><span className="text-[var(--text-secondary)]">Alvo de {restock.target} un.{restock.openPurchaseUnits ? `, ${restock.openPurchaseUnits} já a receber` : ""}{restock.supplierName ? <>, {restock.supplierId ? <Link href={`/purchases?supplier=${restock.supplierId}`} className="font-medium underline underline-offset-4">{restock.supplierName}</Link> : restock.supplierName}</> : null}</span></span>
           <Button asChild className="nexo-brand-action min-h-11"><Link href={`/purchases?buy=${product.id}`}>Montar compra</Link></Button>
         </div>
       ) : low ? (

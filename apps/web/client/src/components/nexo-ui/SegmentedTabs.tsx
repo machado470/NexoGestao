@@ -55,7 +55,7 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(tab.key)}
             onKeyDown={event => onKeyDown(event, index)}
             className={cn(
-              "flex min-h-10 min-w-fit flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:text-sm",
+              "flex min-h-10 min-w-fit flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 max-[359px]:px-1 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--ring)] sm:text-sm",
               active ? "nexo-brand-gradient text-[var(--nx-on-brand,#fff)] shadow-sm" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >

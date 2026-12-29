@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(path, "utf8");
 const finances = read("client/src/pages/FinancesPage.tsx");
 const commerce = read("client/src/pages/CommercePages.tsx");
-const purchases = read("client/src/pages/PurchasesPage.tsx");
-const restock = read("client/src/pages/RestockSection.tsx");
+const purchaseForm = read("client/src/components/purchases/PurchaseForm.tsx");
+const restock = read("client/src/components/inventory/StockRestockPlan.tsx");
 const shared = read("shared/commerce.ts");
 const ordersApi = read("../api/src/commerce/sales-orders.ts");
 const restockApi = read("../api/src/commerce/restock.ts");
@@ -22,8 +22,8 @@ describe("F2 · Lote 7 — API ampliada com compatibilidade", () => {
     expect(restockApi).toContain("supplier: { select: { id: true, name: true } }");
     expect(restockApi).toContain("supplierId: supplier?.supplierId ?? null");
     expect(shared).toContain("supplierId: z.string().uuid().nullable().optional()");
-    expect(purchases).toContain("if (item.supplierId) {");
-    expect(restock).toContain("const key = item.supplierId ?? `nome:${item.supplierName}`;");
+    expect(purchaseForm).toContain("items.every(item => item.supplierId === supplierId)");
+    expect(restock).toContain('const key = item.supplierId ?? "none";');
   });
 
   it("shows the charge situation on shipped orders", () => {

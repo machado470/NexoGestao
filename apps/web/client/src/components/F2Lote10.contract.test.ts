@@ -32,7 +32,7 @@ describe("F2 · Lote 10 — Clientes, fornecedores e relacionamento", () => {
     expect(api).toContain('@Patch("suppliers/:id")');
     expect(api).toContain("SUPPLIER_DOCUMENT_LOCKED");
     expect(api).toContain("updatedAt: new Date(input.expectedUpdatedAt)");
-    expect(read("client/src/pages/PurchasesPage.tsx")).toContain("data-supplier-edit");
+    expect(read("client/src/components/purchases/Suppliers.tsx")).toContain("data-supplier-edit");
     expect(read("server/routers/commerce.ts")).toContain("updateSupplier: adminProcedure");
   });
 });

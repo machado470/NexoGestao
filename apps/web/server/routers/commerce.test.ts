@@ -405,6 +405,54 @@ describe("stock reads boundary (Comercial · Lote 3)", () => {
   });
 });
 
+describe("purchase lists boundary (Comercial · Lote 4)", () => {
+  const id = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d02";
+  const page = { total: 1, page: 1, pages: 1 };
+  const supplier = { id, name: "Fornecedor fictício", document: null, email: null, phone: null, notes: null, active: true, updatedAt: "2026-12-29T12:00:00.000Z" };
+
+  it("is ADMIN-only on every read and never reaches the API for other roles", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      const caller = commerceRouter.createCaller(context(role));
+      for (const read of [() => caller.purchaseOrders({}), () => caller.purchaseOrder({ id }), () => caller.suppliers({}), () => caller.supplier({ id }), () => caller.supplierProducts({ id }), () => caller.restockDraft({ productId: id })])
+        await expect(read()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("forwards only validated filters, never the company", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    const totals = { OPEN: 0, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
+    fetch.mockResolvedValue({ ...page, total: 0, items: [], totals, late: 0 });
+    await caller.purchaseOrders({ page: 2, q: "fio & cabo", status: "OPEN", supplierId: id, delivery: "late", days: 30, orgId: "outra" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/purchase-orders?page=2&status=OPEN&q=fio+%26+cabo&supplierId=${id}&delivery=late&days=30`);
+    await caller.purchaseOrders({});
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/purchase-orders?page=1");
+    fetch.mockResolvedValue({ ...page, items: [{ ...supplier, linkedProducts: 230, openPurchaseOrders: 2 }] });
+    expect((await caller.suppliers({ active: "active" })).items[0]).toMatchObject({ linkedProducts: 230, openPurchaseOrders: 2 });
+    expect(fetch.mock.calls[2][1]).toBe("/commerce/suppliers?page=1&active=active");
+    fetch.mockResolvedValue({ total: 1, items: [{ productId: id, sku: "A", name: "A", suggestedQuantity: 3, costCents: 100, supplierId: null, supplierName: null }] });
+    expect((await caller.restockDraft({ productId: id, windowDays: 60 })).items).toHaveLength(1);
+    expect(fetch.mock.calls[3][1]).toBe(`/commerce/stock/restock/draft?productId=${id}&windowDays=60`);
+    for (const refused of [
+      () => caller.purchaseOrders({ delivery: "ontem" } as any), () => caller.purchaseOrders({ supplierId: "../x" }), () => caller.suppliers({ active: "talvez" } as any),
+      () => caller.supplier({ id: "../purchase-orders" }), () => caller.restockDraft({}), () => caller.restockDraft({ productId: id, supplierId: id }),
+    ]) await expect(refused()).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("validates the supplier detail and its products page", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ supplier: { ...supplier, linkedProducts: 1, orgId: "interno" }, openPurchaseOrders: 0, totalPurchaseOrders: 1, purchaseOrders: [{ id, status: "RECEIVED", currency: "BRL", totalCents: 100, createdAt: "2026-12-29T12:00:00Z", expectedAt: null }] });
+    expect((await caller.supplier({ id })).supplier).not.toHaveProperty("orgId");
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/suppliers/${id}`);
+    fetch.mockResolvedValue({ ...page, items: [{ productId: id, supplierSku: null, leadTimeDays: 5, lastCostCents: null, product: { sku: "A", name: "A", active: true } }] });
+    await caller.supplierProducts({ id, page: 3, q: "cabo" });
+    expect(fetch.mock.calls[1][1]).toBe(`/commerce/suppliers/${id}/products?page=3&q=cabo`);
+    fetch.mockResolvedValue({ ...page, items: [{ productId: id }] });
+    await expect(caller.supplierProducts({ id })).rejects.toThrow();
+  });
+});
+
 describe("product import and variants boundary (ECOM-02)", () => {
   const parentId = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
   it("is ADMIN-only, forwards only the file, key and reviewed hash and validates results", async () => {
