@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { SalesOrdersService } from "./sales-orders";
 import { RestockService } from "./restock";
+import { prismaQueryCounter } from "./prisma-query-counter";
 
 // F2 · Lote 7 — situação da cobrança na lista de pedidos e fornecedor da reposição:
 // consultas constantes por página (sem N+1), isolamento por empresa e mesma regra do detalhe.
@@ -9,7 +10,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 (process.env.SALES_LIST_TEST_DATABASE_URL === url ? describe : describe.skip)("Sales order list charge and restock supplier with isolated PostgreSQL", () => {
   let db: PrismaClient, orders: SalesOrdersService;
   const org = uuid(), foreign = uuid(), actor = uuid();
-  let queries = 0;
+  let count: ReturnType<typeof prismaQueryCounter>;
   let customer: any, foreignCustomer: any;
   const order = (orgId = org) =>
     db.salesOrder.create({ data: { orgId, entryKey: uuid(), currency: "BRL", subtotalCents: 1000, totalCents: 1000, actorUserId: actor, status: "FULFILLED", fulfilledAt: new Date() } });
@@ -18,7 +19,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   beforeAll(async () => {
     db = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: "event", level: "query" }] });
-    (db as any).$on("query", () => { queries += 1; });
+    count = prismaQueryCounter(db);
     await db.organization.createMany({
       data: [
         { id: org, name: "A", slug: org, currency: "BRL", timezone: "America/Sao_Paulo" },
@@ -63,12 +64,9 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   });
 
   it("keeps a constant number of queries per page (no N+1)", async () => {
-    queries = 0;
-    await orders.list(org, 1);
-    const few = queries;
+    const few = (await count(() => orders.list(org, 1))).queries;
     for (let i = 0; i < 20; i += 1) { const o = await order(); await charge(o.id, i % 2 ? "PENDING" : "OVERDUE"); }
-    queries = 0;
-    const page = await orders.list(org, 1);
+    const { result: page, queries } = await count(() => orders.list(org, 1));
     expect(page.items.length).toBeGreaterThan(20);
     expect(queries).toBe(few);
     expect(queries).toBeLessThanOrEqual(5);

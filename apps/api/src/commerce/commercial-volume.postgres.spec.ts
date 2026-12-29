@@ -3,6 +3,7 @@ import { randomUUID as uuid } from "crypto";
 import { SalesOrdersService } from "./sales-orders";
 import { PurchasesService } from "./purchases";
 import { RestockService } from "./restock";
+import { prismaQueryCounter } from "./prisma-query-counter";
 
 // Comercial · Lote 1 — volume fictício pelo fluxo real (reserva, envio, cancelamento e recebimento): 150 produtos,
 // 100 pedidos (65 aguardando envio), compras recebidas em parte e uma segunda empresa com os mesmos SKUs.
@@ -12,8 +13,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   const org = uuid(), foreign = uuid(), actor = uuid();
   const open: any[] = [], canceled: any[] = [], fulfilled: any[] = [];
   let foreignOrder: any, kits: any[], simple: any[], variants: any[];
-  let queries = 0;
-  const count = async <T>(run: () => Promise<T>) => { queries = 0; const result = await run(); return { result, queries }; };
+  let count: ReturnType<typeof prismaQueryCounter>;
   const place = (orgId: string, lines: Array<[string, number]>, customerId?: string) =>
     sales.create(orgId, actor, { entryKey: "so-" + uuid(), expectedCurrency: "BRL", customerId, lines: lines.map(([productId, quantity]) => ({ productId, quantity })) } as any) as Promise<any>;
   const wholeQueue = async (q = "") => {
@@ -24,7 +24,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   beforeAll(async () => {
     db = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: "event", level: "query" }] });
-    (db as any).$on("query", () => { queries += 1; });
+    count = prismaQueryCounter(db);
     await db.organization.createMany({
       data: [
         { id: org, name: "A", slug: org, currency: "BRL", timezone: "America/Sao_Paulo" },
@@ -108,6 +108,16 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const list = await count(() => sales.list(org, 1));
     expect(list.queries).toBeLessThanOrEqual(5);
     console.log(`consultas SQL: fila=${large.queries} lista de pedidos=${list.queries} lista de compras=${(await count(() => purchases.list(org, 1))).queries}`);
+  });
+
+  it("measures the same operation the same way every time, without borrowing queries from the previous one", async () => {
+    // A late event used to turn the 10 queries of each page into 9 and 11 in about one of every ten pairs.
+    const expected = (await count(() => sales.pickingQueue(org, 1))).queries;
+    const measured = new Set<number>();
+    for (let i = 0; i < 40; i += 1) measured.add((await count(() => sales.pickingQueue(org, 1 + (i % 2)))).queries);
+    expect([...measured]).toEqual([expected]);
+    // And it still notices a single extra query.
+    expect((await count(async () => { await sales.pickingQueue(org, 1); await db.salesOrder.count({ where: { orgId: org } }); })).queries).toBe(expected + 1);
   });
 
   it("searches the whole queue by customer, SKU, barcode and by the components of a kit", async () => {
