@@ -139,10 +139,10 @@ function searchTerm(value: string | undefined) {
 }
 /** Só dígitos e pontuação: documento ou chave da NF-e, digitados com ou sem máscara. */
 const numericTerm = (term: string) => (/^[\d.\-/\s]+$/.test(term) ? onlyDigits(term) : "");
-const pagesOf = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
+export const pagesOf = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
 
 /** A página pedida pode ter deixado de existir (outro filtro, cadastro inativado): a resposta é a última válida. */
-async function existingPage<T extends { pages: number }>(page: number, read: (page: number) => Promise<T>) {
+export async function existingPage<T extends { pages: number }>(page: number, read: (page: number) => Promise<T>) {
   if (!Number.isInteger(page) || page < 1 || page > 1_000_000) throw new BadRequestException("Página inválida");
   const result = await read(page);
   return page > result.pages ? read(result.pages) : result;

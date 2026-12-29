@@ -13,7 +13,7 @@ import { useCommercialEntitlements } from "@/lib/commercial-module-gate";
 import { ModuleBanner, SegmentedTabs } from "@/components/nexo-ui";
 import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceComparison } from "./FinanceComparison";
-import { refreshStock } from "@/lib/stock-refresh";
+import { refreshShipping } from "@/lib/stock-refresh";
 import { trpc } from "@/lib/trpc";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
@@ -686,7 +686,6 @@ function SalesOrderDetail({
     { id },
     transientReadOptions
   );
-  const fulfill = trpc.commerce.fulfillSalesOrder.useMutation();
   const cancel = trpc.commerce.cancelSalesOrder.useMutation();
   const charge = trpc.commerce.chargeSalesOrder.useMutation();
   const giveBack = trpc.commerce.returnSalesOrder.useMutation();
@@ -731,8 +730,6 @@ function SalesOrderDetail({
       onChanged();
     }
   );
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
   const cancelForm = useCommerceForm(
     { reason: "" },
     v => ({ reason: text(v.reason, 3, "Motivo") }),
@@ -743,55 +740,16 @@ function SalesOrderDetail({
     }
   );
   const order = detail.data;
-  const busy = fulfill.isPending || cancel.isPending || charge.isPending || giveBack.isPending;
-  const runFulfill = async () => {
-    setError("");
-    try {
-      await fulfill.mutateAsync({ id });
-      setConfirming(false);
-      void detail.refetch();
-      onChanged();
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Não foi possível confirmar a expedição."
-      );
-    }
-  };
+  const busy = cancel.isPending || charge.isPending || giveBack.isPending;
   const journey = order ? salesJourney(order) : null;
   const next = order ? salesNextStep(order) : null;
   const activeCharge = order?.charges.find(c => c.status !== "CANCELED");
   const financeLink = activeCharge ? `/finances?chargeId=${encodeURIComponent(activeCharge.id)}` : "/finances";
   const openActions = order ? (
     <>
+          {/* O envio é feito só na bancada: o atalho está na próxima ação, acima. */}
           {order.status === "OPEN" ? (
-            confirming ? (
-              <div
-                role="group"
-                aria-label="Confirmar expedição"
-                className="flex flex-wrap items-center gap-2"
-              >
-                <p className="w-full text-sm">
-                  A expedição baixa o estoque reservado e não pode ser desfeita
-                  por cancelamento.
-                </p>
-                <Button disabled={busy} onClick={() => void runFulfill()}>
-                  {fulfill.isPending ? "Confirmando…" : "Confirmar expedição"}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setConfirming(false)}
-                >
-                  Voltar
-                </Button>
-              </div>
-            ) : (
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
-                  {order.shipments.length ? "Enviar o restante" : "Expedir pedido"}
-                </Button>
                 {order.lines.some(line => line.shippedQuantity > 0) ? (
                   <p className={`${muted} w-full`}>
                     Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
@@ -808,7 +766,6 @@ function SalesOrderDetail({
                   </>
                 )}
               </div>
-            )
           ) : null}
     </>
   ) : null;
@@ -1000,12 +957,11 @@ function SalesOrderDetail({
               <h3>Envios</h3>
               <ul className="space-y-1">
                 {order.shipments.map(sh => (
-                  <li key={sh.id} className={muted}>
-                    {formatOrganizationDate(sh.shippedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}
-                    {" · "}
-                    {sh.lines.reduce((n, l) => n + l.quantity, 0)} un.
-                    {sh.carrier ? ` · ${sh.carrier}` : ""}
-                    {sh.trackingCode ? ` · rastreio ${sh.trackingCode}` : ""}
+                  <li key={sh.id} className={cn(muted, "break-words")}>
+                    {/* A entrega no balcão do PDV não entra no histórico de envios. */}
+                    {order.channel === "POS" ? formatOrganizationDate(sh.shippedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })
+                      : <Link href={`/picking?shipment=${sh.id}`} className="font-medium underline underline-offset-4">{formatOrganizationDate(sh.shippedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}<span className="sr-only">, ver o envio</span></Link>}
+                    {`, ${sh.lines.reduce((n, l) => n + l.quantity, 0)} un.${sh.carrier ? `, ${sh.carrier}` : ""}${sh.trackingCode ? `, rastreio ${sh.trackingCode}` : ""}`}
                   </li>
                 ))}
               </ul>
@@ -1057,11 +1013,6 @@ function SalesOrderDetail({
               onChange={e => chargeForm.edit("due", e.target.value)}
             />
           </Editor>
-          {error ? (
-            <p role="alert" className="text-sm text-[var(--danger)]">
-              {error}
-            </p>
-          ) : null}
           <Editor
             form={cancelForm}
             title="Cancelar pedido"
@@ -1401,12 +1352,7 @@ export function SalesOrdersPage() {
   const create = trpc.commerce.createSalesOrder.useMutation();
   const utils = trpc.useUtils();
   const refresh = () => {
-    void utils.commerce.salesOrders.invalidate();
-    void utils.commerce.salesAbc.invalidate();
-    void refreshStock(utils);
-    void utils.commerce.pickingQueue.invalidate();
-    void utils.commerce.pickingOrder.invalidate();
-    void utils.commerce.salesMonitor.invalidate();
+    void refreshShipping(utils);
   };
   const emptyLine: OrderLineDraft = { productId: "", quantity: "1", price: "" };
   const form = useCommerceForm(

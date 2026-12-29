@@ -39,6 +39,7 @@ describe('MOD-03a: classificação das rotas por área comercial', () => {
   it('o prefixo mais específico vence dentro de /commerce', () => {
     expect(classifyRoutePath('/commerce/pos/sessions/:id/close')).toBe('vendas_pdv')
     expect(classifyRoutePath('/commerce/sales-orders')).toBe('vendas_pdv')
+    expect(classifyRoutePath('/commerce/shipping/shipments/:id')).toBe('vendas_pdv')
     expect(classifyRoutePath('/commerce/purchase-orders/:id/receive')).toBe('compras_fornecedores')
     expect(classifyRoutePath('/commerce/fiscal-drafts')).toBe('gestao_fiscal')
     expect(classifyRoutePath('/commerce/insights')).toBe('inteligencia_empresarial')

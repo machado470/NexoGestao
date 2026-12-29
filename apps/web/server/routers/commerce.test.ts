@@ -1036,3 +1036,82 @@ describe("publicação separada da PR #1446", () => {
     await expect(admin().supplier({ id })).rejects.toThrow();
   });
 });
+
+describe("Comercial · Lote 5 — Separação e envio", () => {
+  const id = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d02", other = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d03";
+  const admin = () => commerceRouter.createCaller(context("ADMIN"));
+  const meta = { total: 1, page: 1, pages: 1 };
+  const row = { id, createdAt: "2026-12-29T12:00:00Z", customer: null, hasNotes: true, charge: null, lineCount: 1, quantity: 5, shippedQuantity: 2 };
+  const queue = { ...meta, items: [row], totals: { ALL: 1, NEW: 0, PARTIAL: 1, CHECKING: 0 }, pendingUnits: 3 };
+  const detail = {
+    id, shippedAt: "2026-12-29T12:00:00Z", carrier: "Correios", trackingCode: null, notes: null, author: null, lines: [{ id, productId: id, sku: "CABO", name: "Cabo", quantity: 2 }],
+    order: { id, status: "OPEN", customer: null, charge: null, pendingUnits: 3 }, changes: [],
+  };
+
+  it("é só para administrador, e nada chega à API sem isso", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      const caller = commerceRouter.createCaller(context(role));
+      for (const call of [() => caller.shippingQueue(), () => caller.shippingOrder({ id }), () => caller.shipments(), () => caller.shipment({ id }),
+        () => caller.updateShipmentTracking({ id, carrier: "", trackingCode: "", expectedCarrier: null, expectedTrackingCode: null })])
+        await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("repassa só filtros validados e recusa identificador inválido", async () => {
+    fetch.mockResolvedValue(queue);
+    await admin().shippingQueue({ page: 2, q: " cabo & fio ", situation: "CHECKING", waitDays: 7, charge: "NONE", checking: [id, other], orgId: "alheia" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/shipping/queue?page=2&q=cabo+%26+fio&situation=CHECKING&waitDays=7&charge=NONE&checking=${id}%2C${other}`);
+    await admin().shippingQueue();
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/shipping/queue?page=1");
+    fetch.mockReset();
+    await expect(admin().shippingQueue({ checking: ["../products"] })).rejects.toThrow();
+    await expect(admin().shippingQueue({ checking: Array(51).fill(id) })).rejects.toThrow();
+    await expect(admin().shippingOrder({ id: "../products" })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a fila não carrega itens, e a bancada traz só o que a conferência usa", async () => {
+    fetch.mockResolvedValue({ ...queue, items: [{ ...row, lines: [{ id }], notes: "texto" }] });
+    const [item] = (await admin().shippingQueue()).items;
+    expect(item).not.toHaveProperty("lines");
+    expect(item).not.toHaveProperty("notes");
+    const line = { id, productId: id, sku: "CABO", name: "Cabo", quantity: 5, shippedQuantity: 2, pending: 3, barcode: "789", kind: "SIMPLE", binLocation: null, components: [], unitCostCents: 999 };
+    const order = { id, createdAt: "x", notes: null, customer: { id, name: "Ateliê", address: null, cpfCnpj: "interno", phone: "interno" }, charge: null, lines: [line], packageEstimate: null, sharedBarcodes: [{ barcode: "789", products: [{ productId: id, sku: "CABO", name: "Cabo" }, { productId: other, sku: "FIO", name: "Fio" }] }] };
+    fetch.mockResolvedValue({ id, status: "OPEN", order });
+    const bench = await admin().shippingOrder({ id });
+    expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/shipping/orders/${id}`);
+    expect(JSON.stringify(bench)).not.toMatch(/interno|unitCostCents/);
+    expect(bench.order!.sharedBarcodes[0].products).toHaveLength(2);
+    // Sem saber dos códigos repetidos a leitura poderia contar o produto errado: a resposta é recusada.
+    const { sharedBarcodes: _shared, ...incomplete } = order;
+    fetch.mockResolvedValue({ id, status: "OPEN", order: incomplete });
+    await expect(admin().shippingOrder({ id })).rejects.toThrow();
+  });
+
+  it("a correção de rastreio leva só transportadora, rastreio e o que a pessoa viu", async () => {
+    fetch.mockResolvedValue({ ...detail, trackingCode: "BR1" });
+    await admin().updateShipmentTracking({ id, carrier: " Correios ", trackingCode: " BR1 ", expectedCarrier: "Correios", expectedTrackingCode: null, lines: [{ orderLineId: id, quantity: 9 }], notes: "x" } as any);
+    const [, path, init] = fetch.mock.calls[0];
+    expect([path, init!.method]).toEqual([`/commerce/shipping/shipments/${id}`, "PATCH"]);
+    expect(JSON.parse(init!.body as string)).toEqual({ carrier: "Correios", trackingCode: "BR1", expectedCarrier: "Correios", expectedTrackingCode: null });
+    fetch.mockReset();
+    await expect(admin().updateShipmentTracking({ id, carrier: "x".repeat(81), trackingCode: "", expectedCarrier: null, expectedTrackingCode: null })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("aba anterior com a Web nova: fila, pedido e envio direto continuam no contrato antigo", async () => {
+    const old = { id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] };
+    fetch.mockResolvedValue(queuePage([old]));
+    const answer = await admin().pickingQueue({ page: 1, q: "" });
+    expect(answer.items[0]).toMatchObject({ pickingRoute: [], packageEstimate: null, lines: [{ pending: 2, components: [] }] });
+    fetch.mockResolvedValue({ id, status: "OPEN", order: old });
+    expect((await admin().pickingOrder({ id })).order?.id).toBe(id);
+    expect(commerceRouter._def.procedures).toHaveProperty("fulfillSalesOrder");
+  });
+
+  it("Web nova com API anterior: falha de leitura, nunca uma fila no formato antigo", async () => {
+    fetch.mockResolvedValue(queuePage([]));
+    await expect(admin().shippingQueue()).rejects.toThrow();
+  });
+});

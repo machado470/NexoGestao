@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { pickedUnits, pickingUnavailable } from "./PickingPage";
 import { expectedDelivery, purchaseDraftTotal } from "../components/purchases/purchase-rules";
 import { quoteStageFromRoute, quoteTrail } from "./QuotesPage";
 
@@ -45,23 +44,5 @@ describe("Compras: total do formulário", () => {
       { productId: "", quantity: "1", cost: "5,00" },
       { productId: "c", quantity: "x", cost: "5,00" },
     ])).toEqual({ cents: 3150, incomplete: 2 });
-  });
-});
-
-describe("Expedição: conferência", () => {
-  it("nunca conta além do saldo atual do pedido", () => {
-    expect(pickedUnits([{ id: "a", pending: 2 }, { id: "b", pending: 3 }], { a: 5, b: 1 })).toBe(3);
-  });
-  it("diz a situação registrada do pedido e nunca confunde enviado, cancelado e não encontrado", () => {
-    expect(pickingUnavailable("FULFILLED")).toMatch(/já foi enviado/);
-    expect(pickingUnavailable("CANCELED")).toMatch(/foi cancelado/);
-    expect(pickingUnavailable("NOT_FOUND")).toMatch(/não encontrado/);
-    for (const status of ["OPEN", "NOT_FOUND"] as const) expect(pickingUnavailable(status)).not.toMatch(/já foi|cancelado/);
-  });
-  it("trocar de pedido esconde a separação em vez de desmontá-la", () => {
-    const page = read("./PickingPage.tsx");
-    expect(page).toContain("<div hidden={!active}>");
-    expect(page).toContain("opened.filter(id => !listed.has(id))");
-    expect(page).toContain("closeOrder(id)");
   });
 });

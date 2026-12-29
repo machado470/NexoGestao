@@ -1047,6 +1047,101 @@ export const variantGenerationInput = z.object({
 });
 export type ProductImportPreview = z.infer<typeof productImportPreviewSchema>;
 
+// Comercial · Lote 5 — Separação e envio. Filtros, contagens e páginas são da API.
+const chargeStatus = z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]);
+export const shippingSituation = z.enum(["NEW", "PARTIAL", "CHECKING"]);
+export type ShippingSituation = z.infer<typeof shippingSituation>;
+export const shippingQueueInput = z
+  .object({
+    page: z.number().int().positive().max(100000).default(1),
+    q: z.string().trim().max(120).default(""),
+    situation: shippingSituation.optional(),
+    waitDays: z.number().int().min(1).max(365).optional(),
+    charge: z.enum(["NONE", "PENDING", "OVERDUE", "PAID"]).optional(),
+    /** Pedidos com conferência guardada neste aparelho. */
+    checking: z.array(z.string().uuid()).max(50).default([]),
+  })
+  .default({ page: 1, q: "", checking: [] });
+const pageMeta = { total: z.number().int().min(0), page: z.number().int().positive(), pages: z.number().int().positive() };
+const partyName = z.object({ id: z.string().uuid(), name: z.string() });
+export const shippingQueueSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      createdAt: z.string(),
+      customer: partyName.nullable(),
+      hasNotes: z.boolean(),
+      charge: chargeStatus.nullable(),
+      lineCount: z.number().int().min(0),
+      quantity: z.number().int().min(0),
+      shippedQuantity: z.number().int().min(0),
+    })
+  ),
+  totals: z.object({ ALL: z.number().int().min(0), NEW: z.number().int().min(0), PARTIAL: z.number().int().min(0), CHECKING: z.number().int().min(0) }),
+  pendingUnits: z.number().int().min(0),
+  ...pageMeta,
+});
+export type ShippingQueueItem = z.infer<typeof shippingQueueSchema>["items"][number];
+export const shipmentsInput = z
+  .object({
+    page: z.number().int().positive().max(100000).default(1),
+    q: z.string().trim().max(120).default(""),
+    tracking: z.enum(["with", "without"]).optional(),
+    days: z.number().int().min(1).max(3650).optional(),
+  })
+  .default({ page: 1, q: "" });
+export const shipmentsSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      shippedAt: z.string(),
+      carrier: z.string().nullable(),
+      trackingCode: z.string().nullable(),
+      author: z.string().nullable(),
+      units: z.number().int().min(0),
+      partial: z.boolean(),
+      order: z.object({ id: z.string().uuid(), customer: partyName.nullable() }),
+    })
+  ),
+  totals: z.object({ ALL: z.number().int().min(0), WITH: z.number().int().min(0), WITHOUT: z.number().int().min(0) }),
+  ...pageMeta,
+});
+export type ShipmentListItem = z.infer<typeof shipmentsSchema>["items"][number];
+export const shipmentDetailSchema = z.object({
+  id: z.string().uuid(),
+  shippedAt: z.string(),
+  carrier: z.string().nullable(),
+  trackingCode: z.string().nullable(),
+  notes: z.string().nullable(),
+  author: z.string().nullable(),
+  lines: z.array(z.object({ id: z.string().uuid(), productId: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive() })),
+  order: z.object({
+    id: z.string().uuid(),
+    status: z.enum(["OPEN", "FULFILLED", "CANCELED"]),
+    customer: partyName.nullable(),
+    charge: chargeStatus.nullable(),
+    pendingUnits: z.number().int().min(0),
+  }),
+  /** Correções de transportadora e rastreio, da mais nova à mais antiga. */
+  changes: z.array(
+    z.object({
+      id: z.string(),
+      createdAt: z.string(),
+      author: z.string().nullable(),
+      before: z.object({ carrier: z.string().nullable(), trackingCode: z.string().nullable() }).nullable(),
+    })
+  ),
+});
+export type ShipmentDetail = z.infer<typeof shipmentDetailSchema>;
+/** Só transportadora e rastreio. O que a pessoa viu vai junto, para não sobrescrever a correção de outra. */
+export const shipmentTrackingInput = z.object({
+  id: z.string().uuid(),
+  carrier: z.string().trim().max(80),
+  trackingCode: z.string().trim().max(100),
+  expectedCarrier: z.string().max(80).nullable(),
+  expectedTrackingCode: z.string().max(100).nullable(),
+});
+
 // ECOM-11 — fila de separação e envios parciais.
 export const shipmentInput = z.object({
   id: z.string().uuid(),
@@ -1112,7 +1207,27 @@ const pickingOrderSchema = z.object({
     .nullable()
     .default(null),
 });
-/** Comercial · Lote 1: a fila é paginada e pesquisada no servidor; `summary` cobre a fila inteira, sem o filtro. */
+/** Bancada: um pedido pelo identificador. `order` é nulo quando não há o que separar; `status` diz por quê. */
+export const benchSchema = z.object({
+  id: z.string().uuid(),
+  status: salesOrderStatus,
+  order: pickingOrderSchema
+    .pick({ id: true, createdAt: true, packageEstimate: true })
+    .extend({
+      notes: z.string().nullable(),
+      customer: partyName.extend({ address: z.string().nullable() }).nullable(),
+      charge: chargeStatus.nullable(),
+      lines: z.array(pickingOrderSchema.shape.lines.element.extend({ productId: z.string().uuid() })),
+      /** Códigos que mais de um produto da empresa usa: a leitura pede para identificar o produto. */
+      sharedBarcodes: z.array(z.object({ barcode: z.string(), products: z.array(z.object({ productId: z.string().uuid(), sku: z.string(), name: z.string() })).min(2) })),
+    })
+    .nullable(),
+});
+export type BenchOrder = NonNullable<z.infer<typeof benchSchema>["order"]>;
+/**
+ * TEMPORÁRIO, até `PickingOrder`: contrato das abas anteriores ao Lote 5. Remoção: Plano Mestre, seção 23.1.
+ * Comercial · Lote 1: a fila é paginada e pesquisada no servidor; `summary` cobre a fila inteira, sem o filtro.
+ */
 export const pickingQueueSchema = z.object({
   items: z.array(pickingOrderSchema),
   total: z.number().int().min(0),

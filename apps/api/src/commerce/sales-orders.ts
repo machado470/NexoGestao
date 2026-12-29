@@ -158,7 +158,7 @@ export function pickingRoute(
 }
 
 const PICKING_PAGE_SIZE = 50;
-const pickingSelect = {
+export const pickingSelect = {
   id: true,
   status: true,
   createdAt: true,
@@ -200,7 +200,59 @@ const pickingSelect = {
   },
   shipments: { select: { id: true } },
 } satisfies Prisma.SalesOrderSelect;
-type PickingRow = Prisma.SalesOrderGetPayload<{ select: typeof pickingSelect }>;
+export type PickingRow = Prisma.SalesOrderGetPayload<{ select: typeof pickingSelect }>;
+
+/** ECOM-11 — what must be collected for the pending units of an order: lines, kit components as sold and package estimate. */
+export function pickingLines(lines: PickingRow["lines"]) {
+  const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
+    weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
+  });
+  return lines.map(({ product, kitRevision, ...line }) => ({
+    ...line,
+    barcode: product.barcode,
+    kind: product.kind,
+    binLocation: product.binLocation,
+    ...physical(product),
+    pending: line.quantity - line.shippedQuantity,
+    components: product.kind === "KIT"
+      ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
+          productId: c.component.id, sku: c.component.sku, name: c.component.name,
+          barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
+          ...physical(c.component),
+        }))
+      : [],
+  }));
+}
+
+/** Open orders with units still to ship. */
+export const pendingOrders = (db: PrismaService, orgId: string): Prisma.SalesOrderWhereInput =>
+  ({ orgId, status: "OPEN", lines: { some: { orgId, shippedQuantity: { lt: db.salesOrderLine.fields.quantity } } } });
+
+/** Pending orders found by customer, product, SKU, barcode or a component that will be collected. */
+export function pendingOrdersMatching(db: PrismaService, orgId: string, term: string): Prisma.SalesOrderWhereInput[] {
+  const contains = { contains: term, mode: "insensitive" as const };
+  const component = { some: { orgId, component: { OR: [{ name: contains }, { sku: contains }, { barcode: contains }] } } };
+  return [
+    { customer: { name: contains } },
+    {
+      lines: {
+        some: {
+          orgId,
+          shippedQuantity: { lt: db.salesOrderLine.fields.quantity },
+          OR: [
+            { name: contains }, { sku: contains }, { product: { barcode: contains } },
+            // A kit is found by the components that will be collected (the composition sold, when recorded).
+            { kitRevision: { components: component } },
+            { kitRevisionId: null, product: { kitComponents: component } },
+          ],
+        },
+      },
+    },
+  ];
+}
+
+/** The identifier people see is the start of the order id: "#A1B2C3D4" on the lists, "PDV-A1B2C3D4" on the receipt. */
+export const orderIdentifier = (term: string) => /^(?:#|PDV-)?([0-9a-f]{4}[0-9a-f-]{0,32})$/i.exec(term)?.[1].toLowerCase();
 
 export class AbcQueryDto {
   @IsOptional() @Matches(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/) month?: string;
@@ -372,8 +424,7 @@ export class SalesOrdersService {
     const term = q.trim();
     if (term.length > 120) throw new BadRequestException("Busca inválida: use até 120 caracteres.");
     const contains = { contains: term, mode: "insensitive" as const };
-    // The identifier people see is the start of the order id: "#A1B2C3D4" on the list, "PDV-A1B2C3D4" on the receipt.
-    const identifier = /^(?:#|PDV-)?([0-9a-f]{4}[0-9a-f-]{0,32})$/i.exec(term)?.[1].toLowerCase();
+    const identifier = orderIdentifier(term);
     const portfolio: Prisma.SalesOrderWhereInput = {
       orgId,
       AND: [
@@ -806,30 +857,9 @@ export class SalesOrdersService {
     }
   }
 
-  private pendingOrders(orgId: string): Prisma.SalesOrderWhereInput {
-    return { orgId, status: "OPEN", lines: { some: { orgId, shippedQuantity: { lt: this.db.salesOrderLine.fields.quantity } } } };
-  }
-
-  /** ECOM-11 — what must be collected for one open order: pending units, route and package estimate. */
+  /** Shape read by the previous Web: route and lines together. */
   private pickingEntry({ shipments, lines, status: _status, ...order }: PickingRow) {
-    const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
-      weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
-    });
-    const mapped = lines.map(({ product, kitRevision, ...line }) => ({
-      ...line,
-      barcode: product.barcode,
-      kind: product.kind,
-      binLocation: product.binLocation,
-      ...physical(product),
-      pending: line.quantity - line.shippedQuantity,
-      components: product.kind === "KIT"
-        ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
-            productId: c.component.id, sku: c.component.sku, name: c.component.name,
-            barcode: c.component.barcode, binLocation: c.component.binLocation, quantityPerKit: c.quantity,
-            ...physical(c.component),
-          }))
-        : [],
-    }));
+    const mapped = pickingLines(lines);
     return {
       ...order,
       partiallyShipped: shipments.length > 0,
@@ -840,6 +870,7 @@ export class SalesOrdersService {
   }
 
   /**
+   * TEMPORÁRIO — lido pela Web anterior ao Lote 5 e por abas já abertas; a tela usa `/commerce/shipping`. Remoção: Plano Mestre, 23.1.
    * ECOM-11 — picking queue: open orders with units still to ship, oldest first. Comercial · Lote 1: every order is
    * reachable (pages of 50 and server search); `summary` describes the whole queue regardless of the search.
    */
@@ -847,30 +878,8 @@ export class SalesOrdersService {
     if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
     const term = q.trim();
     if (term.length > 120) throw new BadRequestException("Busca inválida: use até 120 caracteres.");
-    const queue = this.pendingOrders(orgId);
-    const contains = { contains: term, mode: "insensitive" as const };
-    const component = { some: { orgId, component: { OR: [{ name: contains }, { sku: contains }, { barcode: contains }] } } };
-    const where: Prisma.SalesOrderWhereInput = !term ? queue : {
-      AND: [queue, {
-        OR: [
-          { customer: { name: contains } },
-          {
-            lines: {
-              some: {
-                orgId,
-                shippedQuantity: { lt: this.db.salesOrderLine.fields.quantity },
-                OR: [
-                  { name: contains }, { sku: contains }, { product: { barcode: contains } },
-                  // A kit is found by the components that will be collected (the composition sold, when recorded).
-                  { kitRevision: { components: component } },
-                  { kitRevisionId: null, product: { kitComponents: component } },
-                ],
-              },
-            },
-          },
-        ],
-      }],
-    };
+    const queue = pendingOrders(this.db, orgId);
+    const where: Prisma.SalesOrderWhereInput = !term ? queue : { AND: [queue, { OR: pendingOrdersMatching(this.db, orgId, term) }] };
     const [rows, orders, matches, partiallyShipped, units] = await Promise.all([
       this.db.salesOrder.findMany({
         where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (page - 1) * PICKING_PAGE_SIZE, take: PICKING_PAGE_SIZE, select: pickingSelect,
@@ -890,7 +899,7 @@ export class SalesOrdersService {
     };
   }
 
-  /** Comercial · Lote 1 — one order by id, wherever it is in the queue. `order` is null when nothing is left to pick. */
+  /** TEMPORÁRIO, como a fila acima. Comercial · Lote 1 — one order by id, wherever it is in the queue. `order` is null when nothing is left to pick. */
   async pickingOrder(orgId: string, id: string) {
     const row = await this.db.salesOrder.findFirst({ where: { id, orgId }, select: pickingSelect });
     if (!row) throw new NotFoundException("Pedido não encontrado nesta empresa.");
@@ -1613,6 +1622,7 @@ export class SalesOrdersController {
   ) {
     return this.service.list(org, page ? Number(page) : 1, status || undefined, typeof q === "string" ? q : "", charge || undefined);
   }
+  /** TEMPORÁRIO, com `:id/picking`. Remoção: Plano Mestre, 23.1. */
   @Get("picking-queue") pickingQueue(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
     return this.service.pickingQueue(org, page ? Number(page) : 1, typeof q === "string" ? q : "");
   }
@@ -1639,6 +1649,7 @@ export class SalesOrdersController {
   ) {
     return this.service.ship(org, this.actor(user), id, body);
   }
+  /** TEMPORÁRIO: só a Web anterior ao Lote 5 envia tudo por aqui. Remoção: Plano Mestre, 23.1. */
   @Post(":id/fulfill") fulfill(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.fulfill(org, this.actor(user), id);
   }

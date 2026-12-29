@@ -13,7 +13,7 @@ export function SituationFilter<K extends string>({ label, all, options, counts,
 }) {
   const shown = (count: number | undefined) => (failed ? "Indisponível" : count === undefined ? "—" : count.toLocaleString("pt-BR"));
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 gap-1 overflow-x-auto p-2 [scrollbar-width:none] sm:grid sm:grid-cols-5">
+    <div role="group" aria-label={label} className="flex min-w-0 gap-1 overflow-x-auto p-2 [scrollbar-width:none] sm:grid sm:auto-cols-fr sm:grid-flow-col">
       {[{ key: "" as const, label: all.label, color: "var(--text-primary)", count: all.count }, ...options.map(option => ({ ...option, count: counts?.[option.key] }))].map(option => {
         const active = value === option.key;
         return (
