@@ -51,6 +51,13 @@ describe("publicação da Web antes da API", () => {
     expect(seen).toEqual(Array(3).fill({ url: `/v1${REQUIRED_API_ROUTE}`, authorization: undefined }));
   });
 
+  it("exige uma rota que existe na API deste mesmo código", () => {
+    const api = readFileSync(new URL("../../../api/src/commerce/stock-overview.ts", import.meta.url), "utf8");
+    expect(REQUIRED_API_ROUTE).toBe("/commerce/stock/movements");
+    expect(api).toContain('@Controller("commerce/stock")');
+    expect(api).toContain('@Get("movements")');
+  });
+
   it("vale só para o servidor publicado e acontece antes de abrir a porta", () => {
     const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
     expect(index).toContain('if (process.env.NODE_ENV === "production")');
