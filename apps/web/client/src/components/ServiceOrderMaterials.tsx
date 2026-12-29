@@ -3,6 +3,7 @@ import { AppSelect } from "@/components/app-system";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useModuleAvailable } from "@/lib/commercial-module-gate";
+import { refreshStock } from "@/lib/stock-refresh";
 import { trpc } from "@/lib/trpc";
 
 /**
@@ -59,8 +60,7 @@ function ServiceOrderMaterialsSection({ serviceOrderId, status }: {
     } finally {
       await Promise.allSettled([
         reservations.refetch(),
-        utils.commerce.products.invalidate(),
-        utils.commerce.movements.invalidate(),
+        refreshStock(utils),
       ]);
       lock.current = false;
       setBusy(false);

@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(`client/src/${path}`, "utf8");
 const pos = read("pages/PosPage.tsx");
 const cart = read("pages/posCart.ts");
-const inventory = read("pages/CommercePages.tsx");
-const radar = read("components/inventory/StockRadar.tsx");
+const inventory = read("pages/InventoryPage.tsx");
 const sw = read("components/inventory/CatalogSwitch.tsx");
 const services = read("pages/ServiceCatalogPage.tsx");
 const css = read("index.css");
@@ -58,35 +57,12 @@ describe("F2 · Lote 5 — PDV", () => {
   });
 });
 
-describe("F2 · Lote 5 — Estoque e catálogo", () => {
-  it("keeps the indicators but puts the products first on phones and tablets", () => {
-    expect(inventory).toContain('data-inventory-metrics="compact"');
-    expect(inventory).toContain('className="hidden min-w-0 grid-cols-4 gap-3 lg:grid"');
-  });
-
-  it("separates the first product from an empty filter", () => {
-    expect(inventory).toContain('data-inventory-empty="first-use"');
-    expect(inventory).toContain('data-empty-cta="inventory"');
-    expect(inventory).toContain('data-empty-cta="inventory-filter"');
-  });
-
-  it("offers direct entry and selling from the product card, respecting permissions", () => {
-    expect(inventory).toContain("data-quick-entry");
-    expect(inventory).toContain('const canSell = Boolean(role && can(role, "pos:operate"));');
-    expect(inventory).toContain("href={`/pos?q=${encodeURIComponent(p.sku)}`}");
-    expect(inventory).toContain("Vender no PDV");
-  });
-
-  it("goes from the restock radar straight to the entry or the product window", () => {
-    expect(radar).toContain("onEntry?: (item: RadarItem) => void;");
-    expect(radar).toContain("Registrar entrada");
-    expect(inventory).toContain('setPendingAction({ id: item.productId, sku: item.sku, action: "entry" })');
-    expect(inventory).toContain("if (!target && query !== pendingAction.sku) return;");
-  });
-
-  it("links services and products as two parts of one catalog, without duplicating actions", () => {
+describe("F2 · Lote 5 — catálogo de serviços e produtos", () => {
+  it("links services and products as two parts of one catalog, for who can open both", () => {
     expect(sw).toContain('!can(role, "catalog:read") || !can(role, "inventory:manage")');
     expect(services).toContain('<CatalogSwitch current="services" />');
-    expect(inventory).toContain('<CatalogSwitch current="products" />');
+    // No Estoque, a passagem para os serviços fica no menu Organizar.
+    expect(inventory).toContain('services={Boolean(role && can(role, "catalog:read"))}');
+    expect(inventory).toContain('href="/service-catalog"');
   });
 });

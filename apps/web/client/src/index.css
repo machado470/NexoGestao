@@ -4249,8 +4249,8 @@ html {
 }
 
 /* Comercial · Lote 2: quem rola é a janela, mas o conteúdo principal declara overflow e prende o position: sticky.
-   Só enquanto o pedido está aberto ao lado da lista, o conteúdo recorta na horizontal e libera a vertical. */
-.app-root .nexo-app-content:has([data-order-beside]) {
+   Só enquanto o pedido ou o produto está aberto ao lado da lista, o conteúdo recorta na horizontal e libera a vertical. */
+.app-root .nexo-app-content:has([data-order-beside], [data-product-beside]) {
   overflow: clip visible;
 }
 
