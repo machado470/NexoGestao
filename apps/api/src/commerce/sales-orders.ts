@@ -1623,8 +1623,10 @@ export class SalesOrdersController {
     return this.service.list(org, page ? Number(page) : 1, status || undefined, typeof q === "string" ? q : "", charge || undefined);
   }
   /** TEMPORÁRIO, com `:id/picking`. Remoção: Plano Mestre, 23.1. */
-  @Get("picking-queue") pickingQueue(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
-    return this.service.pickingQueue(org, page ? Number(page) : 1, typeof q === "string" ? q : "");
+  /** Sem `page`, responde a lista simples que a Web anterior ao Lote 1 (produção `c721fe0`) lê. */
+  @Get("picking-queue") async pickingQueue(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
+    const queue = await this.service.pickingQueue(org, page ? Number(page) : 1, typeof q === "string" ? q : "");
+    return page === undefined ? queue.items : queue;
   }
   @Get("abc") abc(@Org() org: string, @Query() query: AbcQueryDto) {
     return this.service.abc(org, query);

@@ -6,6 +6,7 @@ import { randomUUID as uuid } from "crypto";
 import { FinanceService } from "../finance/finance.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { PrismaService } from "../prisma/prisma.service";
+import { PosController, PosService } from "./pos";
 import { SalesOrdersController, SalesOrdersService } from "./sales-orders";
 import { ShippingController, ShippingService } from "./shipping";
 
@@ -62,8 +63,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await db.person.create({ data: { orgId: org, userId: actor, name: "Marina", role: "ADMIN" } as any });
     await db.person.create({ data: { orgId: foreign, userId: stranger, name: "Pessoa de outra empresa", role: "ADMIN" } as any });
     const module = await Test.createTestingModule({
-      controllers: [ShippingController, SalesOrdersController],
-      providers: [ShippingService, SalesOrdersService, { provide: PrismaService, useValue: db }, { provide: FinanceService, useValue: {} }],
+      controllers: [ShippingController, SalesOrdersController, PosController],
+      providers: [ShippingService, SalesOrdersService, PosService, { provide: PrismaService, useValue: db }, { provide: FinanceService, useValue: {} }],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({
@@ -87,7 +88,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   afterAll(async () => {
     await app?.close();
     const where = { orgId: { in: [org, foreign] } };
-    for (const model of ["auditEvent", "stockMovement", "salesReturnLine", "salesReturn", "shipmentLine", "shipment", "stockReservation", "charge", "salesOrderLine", "salesOrder", "cashRegisterSession",
+    for (const model of ["auditEvent", "posPayment", "stockMovement", "salesReturnLine", "salesReturn", "shipmentLine", "shipment", "stockReservation", "charge", "salesOrderLine", "salesOrder", "cashMovement", "cashRegisterSession",
       "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent", "customer", "person", "user"]) await (db as any)[model].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where });
     await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } });
@@ -274,10 +275,13 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await db.shipment.update({ where: { id: blank.id }, data: { actorUserId: stranger } });
     expect((await service.shipment(org, blank.id)).author).toBeNull();
     // Venda do balcão: sai do histórico e não pode ter o rastreio corrigido.
-    const session = await db.cashRegisterSession.create({ data: { orgId: org, operatorUserId: actor, openingCashCents: 0, currency: "BRL", openEntryKey: "cx-" + uuid() } });
-    await db.salesOrder.update({ where: { id: blank.order.id }, data: { channel: "POS", cashSessionId: session.id } });
-    expect((await service.shipments(org, { page: 1 } as any)).total).toBe(all.total - 1);
-    await http("get", `shipping/shipments/${blank.id}`).expect(404);
-    await http("patch", `shipping/shipments/${blank.id}`).send({ carrier: "X", trackingCode: "", expectedCarrier: null, expectedTrackingCode: null }).expect(404);
+    await http("post", "pos/session").send({ entryKey: "cx-" + uuid(), expectedCurrency: "BRL", openingCashCents: 0 }).expect(201);
+    await http("post", "pos/sales").send({ entryKey: "sale-" + uuid(), expectedCurrency: "BRL", lines: [{ productId: p.cable.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 1000 }] }).expect(201);
+    const counter = await db.shipment.findFirstOrThrow({ where: { orgId: org, salesOrder: { channel: "POS" } } });
+    const after = await service.shipments(org, { page: 1 } as any);
+    expect(after.total).toBe(all.total);
+    expect(after.items.map((item) => item.id)).not.toContain(counter.id);
+    await http("get", `shipping/shipments/${counter.id}`).expect(404);
+    await http("patch", `shipping/shipments/${counter.id}`).send({ carrier: "X", trackingCode: "", expectedCarrier: null, expectedTrackingCode: null }).expect(404);
   });
 });

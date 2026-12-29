@@ -35,6 +35,7 @@ import {
   shipmentsSchema,
   shipmentDetailSchema,
   shipmentTrackingInput,
+  pickingListSchema,
   pickingLookupSchema,
   pickingQueueInput,
   pickingQueueSchema,
@@ -468,7 +469,8 @@ export const commerceRouter = router({
   ),
   /** TEMPORÁRIO, com `pickingOrder` e `fulfillSalesOrder`: só as abas anteriores ao Lote 5 chamam. Remoção: Plano Mestre, seção 23.1. */
   pickingQueue: adminProcedure.input(pickingQueueInput).query(async ({ ctx, input }) =>
-    pickingQueueSchema.parse(
+    // Sem entrada é a aba da produção (c721fe0), que lê uma lista. O tipo publicado continua o da página.
+    !input ? (pickingListSchema.parse(await read(ctx, "sales-orders/picking-queue")) as never) : pickingQueueSchema.parse(
       await read(ctx, `sales-orders/picking-queue?page=${input.page}${input.q ? `&q=${encodeURIComponent(input.q)}` : ""}`)
     )
   ),

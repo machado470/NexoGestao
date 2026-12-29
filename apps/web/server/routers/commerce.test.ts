@@ -488,12 +488,12 @@ const queuePage = (items: unknown[]) => ({ items, total: items.length, page: 1, 
 describe("shipments boundary (ECOM-11)", () => {
   const id = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
   it("is ADMIN-only, forwards only lines and shipping data and validates the queue", async () => {
-    await expect(commerceRouter.createCaller(context("STAFF")).pickingQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(commerceRouter.createCaller(context("STAFF")).pickingQueue({ page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetch).not.toHaveBeenCalled();
     const caller = commerceRouter.createCaller(context("ADMIN"));
     const open = { id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] };
     fetch.mockResolvedValue(queuePage([open]));
-    expect((await caller.pickingQueue()).items[0].lines[0].pending).toBe(2);
+    expect((await caller.pickingQueue({ page: 1 })).items[0].lines[0].pending).toBe(2);
     expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-orders/picking-queue?page=1");
     await caller.pickingQueue({ page: 2, q: " cabo & fio " });
     expect(fetch.mock.calls[1][1]).toBe("/commerce/sales-orders/picking-queue?page=2&q=cabo%20%26%20fio");
@@ -504,7 +504,7 @@ describe("shipments boundary (ECOM-11)", () => {
     expect(fetch.mock.calls[2][1]).toBe(`/commerce/sales-orders/${id}/picking`);
     await expect(caller.pickingOrder({ id: "outro" })).rejects.toThrow();
     fetch.mockResolvedValue(queuePage([{ ...open, lines: [{ ...open.lines[0], pending: -1 }] }]));
-    await expect(caller.pickingQueue()).rejects.toThrow();
+    await expect(caller.pickingQueue({ page: 1 })).rejects.toThrow();
     fetch.mockReset();
     await expect(caller.shipSalesOrder({ id, entryKey: "ship-00001", lines: [{ orderLineId: id, quantity: 0 }] })).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
@@ -554,7 +554,7 @@ describe("pick location boundary (ECOM-19)", () => {
     await expect(caller.updateProduct({ id, expectedVersion: 0, binLocation: "##" })).rejects.toThrow();
     const queue = queuePage([{ id, createdAt: "2026-12-03T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [{ productId: id, sku: "CABO", name: "Cabo", barcode: null, binLocation: "A-1", quantity: 0 }] }]);
     fetch.mockResolvedValue(queue);
-    await expect(caller.pickingQueue()).rejects.toThrow();
+    await expect(caller.pickingQueue({ page: 1 })).rejects.toThrow();
   });
 });
 
@@ -653,9 +653,9 @@ describe("ABC by category and package estimate boundary (ECOM-15/11)", () => {
     expect((await caller.exportSalesAbc({ month: "2026-11", metric: "revenue", dimension: "category" })).filename).toBe("curva-abc-categorias-2026-11-revenue.csv");
     const estimate = { units: 2, weightGrams: 400, volumeCm3: 1000, maxSideMm: 100, complete: false, missingWeight: ["X"], missingDimensions: [] };
     fetch.mockResolvedValue(queuePage([{ id, createdAt: "2026-12-05T12:00:00Z", customer: null, partiallyShipped: false, lines: [], pickingRoute: [], packageEstimate: estimate }]));
-    expect((await caller.pickingQueue()).items[0].packageEstimate).toEqual(estimate);
+    expect((await caller.pickingQueue({ page: 1 })).items[0].packageEstimate).toEqual(estimate);
     fetch.mockResolvedValue(queuePage([{ id, createdAt: "x", customer: null, partiallyShipped: false, lines: [], packageEstimate: { ...estimate, weightGrams: -1 } }]));
-    await expect(caller.pickingQueue()).rejects.toThrow();
+    await expect(caller.pickingQueue({ page: 1 })).rejects.toThrow();
   });
 });
 
@@ -1105,6 +1105,10 @@ describe("Comercial · Lote 5 — Separação e envio", () => {
     fetch.mockResolvedValue(queuePage([old]));
     const answer = await admin().pickingQueue({ page: 1, q: "" });
     expect(answer.items[0]).toMatchObject({ pickingRoute: [], packageEstimate: null, lines: [{ pending: 2, components: [] }] });
+    // A aba da produção (c721fe0) chama sem entrada e percorre uma lista.
+    fetch.mockResolvedValue([old]);
+    expect(await admin().pickingQueue()).toEqual([expect.objectContaining({ id, pickingRoute: [], packageEstimate: null })]);
+    expect(fetch.mock.calls.at(-1)?.[1]).toBe("/commerce/sales-orders/picking-queue");
     fetch.mockResolvedValue({ id, status: "OPEN", order: old });
     expect((await admin().pickingOrder({ id })).order?.id).toBe(id);
     expect(commerceRouter._def.procedures).toHaveProperty("fulfillSalesOrder");

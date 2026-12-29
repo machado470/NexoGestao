@@ -1239,9 +1239,11 @@ export const pickingQueueSchema = z.object({
     pendingUnits: z.number().int().min(0),
   }),
 });
+/** Aba anterior ao Lote 1: chama sem entrada e lê a lista simples. */
+export const pickingListSchema = z.array(pickingOrderSchema);
 export const pickingQueueInput = z
   .object({ page: z.number().int().positive().max(100000).default(1), q: z.string().trim().max(120).default("") })
-  .default({ page: 1, q: "" });
+  .optional();
 /** Um pedido pelo identificador. `order` é nulo quando não há o que separar; `status` diz por quê. */
 export const pickingLookupSchema = z.object({
   id: z.string().uuid(),
