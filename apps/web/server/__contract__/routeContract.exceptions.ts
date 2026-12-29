@@ -27,7 +27,7 @@ export const CONTRACT_EXCEPTIONS: ContractException[] = [
   { kind: "EXTERNAL_FETCH", file: "apps/web/server/_core/voiceTranscription.ts", fn: "transcribeAudio.response", reason: "Download do áudio e serviço de transcrição (Forge); duas chamadas na mesma função." },
   { kind: "EXTERNAL_FETCH", file: "apps/web/server/storage.ts", fn: "buildDownloadUrl.response", reason: "Proxy de armazenamento (Forge), URL de download." },
   { kind: "EXTERNAL_FETCH", file: "apps/web/server/storage.ts", fn: "storagePut.response", reason: "Proxy de armazenamento (Forge), upload." },
-  { kind: "EXTERNAL_FETCH", file: "apps/web/server/_core/apiVersionGate.ts", fn: "probe", reason: "Sondagem da própria API antes de abrir a porta, sem sessão nem credencial, só pelo código da resposta. nexoFetch exige o contexto de uma requisição." },
+  { kind: "EXTERNAL_FETCH", file: "apps/web/server/_core/apiVersionGate.ts", fn: "probeApi", reason: "Sondagem da própria API antes de abrir a porta, sem sessão nem credencial, só pelo código da resposta. nexoFetch exige o contexto de uma requisição." },
 
   // --- API routes intentionally reachable without a JWT and without @Public().
   { kind: "ROUTE_WITHOUT_ACCESS_DECLARATION", file: "apps/api/src/health/health.controller.ts", route: "GET /health", reason: "Health check público da plataforma (sem dados de tenant)." },
