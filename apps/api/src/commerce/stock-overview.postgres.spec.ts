@@ -3,6 +3,7 @@ import { UnauthorizedException, ValidationPipe } from "@nestjs/common";
 import request from "supertest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
+import { join } from "path";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CommerceController } from "./commerce.controller";
@@ -246,6 +247,20 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect((await stock.movements(org, { ...moves, q: "ok-7" })).total).toBe(130);
     expect((await stock.movements(org, { ...moves, productId, days: 1 })).total).toBe(0);
     expect((await stock.movements(org, { ...moves, productId, days: 90 })).total).toBeLessThan(130);
+  });
+
+  it("answers exactly what the web validates, with the schemas the web uses", async () => {
+    // Caminho em variável: o esquema é da Web e não entra na compilação da API.
+    const web = jest.requireActual(join(__dirname, "../../../web/shared/commerce"));
+    const read = async (path: string) => (await get(path).expect(200)).body;
+    const list = web.productsSchema.parse(await read("stock/products?active=all"));
+    expect(new Set(list.items.map((item: any) => item.kind)).size).toBeGreaterThan(1);
+    for (const sku of ["SIM-001", "KIT-OK", "KIT-FALTA", "MAT", "PAI", "VAR-AZUL", "INA-1"]) web.stockProductSchema.parse(await read(`stock/products/${by[sku].id}`));
+    web.stockSituationsSchema.parse(await read("stock/situations"));
+    expect(web.stockRestockSchema.parse(await read("stock/restock?view=minimum")).items.length).toBeGreaterThan(0);
+    for (const origin of web.stockMovementOrigin.options) expect(web.stockMovementsSchema.parse(await read(`stock/movements?origin=${origin}`)).items.length).toBeGreaterThan(0);
+    // Compras e Luma continuam lendo a resposta com o esquema de antes.
+    expect(web.restockSchema.parse(await read("restock?windowDays=30&reviewDays=7")).items).toHaveLength(56);
   });
 
   it("never crosses companies, even with the same SKU or a known id", async () => {
