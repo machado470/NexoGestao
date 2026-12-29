@@ -48,7 +48,7 @@ export function usePurchaseForm(onCreated: (id: string) => void) {
     // Só depois de o formulário fechar: a compra abre no detalhe.
     () => onCreated(created.current)
   );
-  const suppliers = trpc.commerce.suppliers.useQuery({ page: 1, q: supplierTerm, active: "active" }, { ...transientReadOptions, enabled: form.open });
+  const suppliers = trpc.commerce.supplierDirectory.useQuery({ page: 1, q: supplierTerm, active: "active" }, { ...transientReadOptions, enabled: form.open });
   const products = trpc.commerce.products.useQuery({ page: 1, q: productTerm }, { ...transientReadOptions, enabled: form.open });
   const purchasable = (products.data?.items ?? []).filter(isPurchasable);
   const seenSuppliers = useSeenRecords<Named>(suppliers.data?.items ?? []);

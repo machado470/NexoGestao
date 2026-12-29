@@ -42,7 +42,9 @@ describe("Compras — consultas sob demanda", () => {
     expect(form.match(/enabled: form\.open/g)).toHaveLength(2);
     expect(suppliers).toContain("commerce.supplierProducts.useQuery({ id, page, q: term }");
     expect(page).toContain("enabled: suggesting");
-    expect(page).not.toMatch(/commerce\.(purchaseOrders|suppliers|products)\.useQuery/);
+    expect(page).not.toMatch(/commerce\.(purchaseOrders|supplierDirectory|products)\.useQuery/);
+    // `commerce.suppliers`, com todos os produtos, só existe para abas anteriores à PR #1446.
+    for (const source of [page, form, suppliers, read("../lib/stock-refresh.ts")]) expect(source).not.toMatch(/commerce\.suppliers\b|\bsuppliers[,\]] ?.*= utils/);
   });
 
   it("só oferece fornecedor ativo em compra nova", () => {

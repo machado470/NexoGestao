@@ -97,7 +97,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     });
 
     it("guards roles and authentication", async () => {
-      await request(app.getHttpServer()).get("/commerce/suppliers").expect(401);
+      await request(app.getHttpServer()).get("/commerce/suppliers/directory").expect(401);
       for (const role of ["MANAGER", "STAFF", "VIEWER"]) {
         await api("get", "suppliers", role).expect(403);
         await api("get", "purchase-orders", role).expect(403);
@@ -117,7 +117,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await api("post", `suppliers/${supplier.id}/products`).send({ productId: products.foreign.id }).expect(404);
       await api("post", `suppliers/${supplier.id}/products`).send({ productId: products.parent.id }).expect(404);
       await api("post", `suppliers/${supplier.id}/products`, "ADMIN", foreign).send({ productId: products.cable.id }).expect(404);
-      const list = (await api("get", "suppliers?q=fict").expect(200)).body;
+      const list = (await api("get", "suppliers/directory?q=fict").expect(200)).body;
       expect(list.items.map((s: any) => s.id)).toEqual([supplier.id]);
       expect(list.items[0]).toMatchObject({ linkedProducts: 1, openPurchaseOrders: 0 });
       const linked = (await api("get", `suppliers/${supplier.id}/products`).expect(200)).body;

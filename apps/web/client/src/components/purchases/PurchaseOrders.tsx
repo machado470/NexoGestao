@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { AppEmptyState, AppSelect } from "@/components/app-system";
 import { Pager } from "@/components/commerce/Pager";
@@ -11,6 +11,7 @@ import { useExistingPage } from "@/hooks/useExistingPage";
 import { useLastKnown } from "@/hooks/useLastKnown";
 import { organizationToday } from "@/lib/local-date-time";
 import { transientReadOptions } from "@/lib/read-query-retry";
+import { reloadOutdatedTab } from "@/lib/stale-build";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ReadState, money } from "@/pages/CommercePages";
@@ -104,6 +105,9 @@ export function PurchaseOrders({ active, timezone, selectedId, supplier, onClear
     { ...transientReadOptions, enabled: active, placeholderData: previous => previous }
   );
   useExistingPage(page, setPage, orders);
+  // Um servidor anterior ignora os filtros em silêncio e não envia `late`: melhor não mostrar a lista do que mostrar a errada.
+  const outdated = orders.data !== undefined && typeof orders.data.late !== "number";
+  useEffect(() => { if (outdated) reloadOutdatedTab(); }, [outdated]);
   const totals = useLastKnown(orders.data?.totals);
   const choose = (change: () => void) => { change(); setPage(1); };
   const narrowed = Boolean(search.trim() || status || supplier || delivery !== ALL || days !== ALL);
@@ -114,7 +118,7 @@ export function PurchaseOrders({ active, timezone, selectedId, supplier, onClear
       <SituationFilter
         label="Situação das compras"
         all={{ label: "Todas", count: totals ? purchaseStatuses.reduce((sum, item) => sum + totals[item.key], 0) : undefined }}
-        options={purchaseStatuses} counts={totals} failed={orders.isError} value={status} onChange={value => choose(() => setStatus(value))}
+        options={purchaseStatuses} counts={totals} failed={orders.isError || outdated} value={status} onChange={value => choose(() => setStatus(value))}
       />
       <div role="search" aria-label="Buscar e filtrar compras" className="flex min-w-0 flex-wrap items-center gap-2 border-y border-[var(--border-subtle)] p-3">
         <div className="relative min-w-0 flex-1 basis-60 @max-[42rem]:basis-full">
@@ -133,9 +137,9 @@ export function PurchaseOrders({ active, timezone, selectedId, supplier, onClear
         {narrowed ? <Button type="button" variant="ghost" className="min-h-11" onClick={clear}>Limpar filtros</Button> : null}
       </div>
       <p role="status" className="px-4 py-3 text-[13px] text-[var(--text-secondary)] empty:hidden">
-        {orders.isPlaceholderData ? "Atualizando a lista…" : orders.data?.total ? `${plural(orders.data.total, "compra", "compras")}${narrowed ? " com estes filtros" : ""}, da mais nova à mais antiga${orders.data.late && delivery !== "late" ? `. ${orders.data.late.toLocaleString("pt-BR")} com entrega atrasada` : ""}` : null}
+        {outdated ? null : orders.isPlaceholderData ? "Atualizando a lista…" : orders.data?.total ? `${plural(orders.data.total, "compra", "compras")}${narrowed ? " com estes filtros" : ""}, da mais nova à mais antiga${orders.data.late && delivery !== "late" ? `. ${orders.data.late.toLocaleString("pt-BR")} com entrega atrasada` : ""}` : null}
       </p>
-      <ReadState query={orders}>
+      <ReadState query={outdated ? { isLoading: false, isFetching: orders.isFetching, isError: true, refetch: orders.refetch } : orders}>
         {orders.data?.total === 0 ? (
           <div className="p-4">
             {narrowed ? (

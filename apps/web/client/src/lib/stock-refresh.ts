@@ -8,6 +8,6 @@ export function refreshStock(utils: ReturnType<typeof trpc.useUtils>) {
 
 /** Uma compra, um recebimento ou um cadastro muda listas, contagens, o fornecedor e a reposição. */
 export function refreshPurchases(utils: ReturnType<typeof trpc.useUtils>) {
-  const { purchaseOrders, purchaseOrder, suppliers, supplier, supplierProducts } = utils.commerce;
-  return Promise.all([refreshStock(utils), ...[purchaseOrders, purchaseOrder, suppliers, supplier, supplierProducts].map(query => query.invalidate())]);
+  const { purchaseOrders, purchaseOrder, supplierDirectory, supplier, supplierProducts } = utils.commerce;
+  return Promise.all([refreshStock(utils), ...[purchaseOrders, purchaseOrder, supplierDirectory, supplier, supplierProducts].map(query => query.invalidate())]);
 }

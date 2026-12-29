@@ -528,12 +528,12 @@ export const supplierSchema = z.object({
   updatedAt: z.string().optional(),
   active: z.boolean(),
 });
-export const suppliersInput = z.object({
+export const supplierDirectoryInput = z.object({
   page: z.number().int().positive().max(100000).default(1),
   q: z.string().trim().max(120).default(""),
   active: z.enum(["active", "inactive", "all"]).default("all"),
 });
-export const suppliersSchema = z.object({
+export const supplierDirectorySchema = z.object({
   items: z.array(supplierSchema.extend({ linkedProducts: count, openPurchaseOrders: count })),
   total: z.number().int().min(0),
   page: z.number().int().positive(),
@@ -557,6 +557,20 @@ export const supplierProductsSchema = z.object({
   total: count,
   page: z.number().int().positive(),
   pages: z.number().int().positive(),
+});
+/**
+ * TEMPORÁRIO — contrato anterior à PR #1446, com todos os produtos de cada fornecedor, para as abas que já estavam abertas.
+ * A tela atual não usa. Remoção: Plano Mestre, seção 22.2.
+ */
+export const legacySuppliersInput = supplierDirectoryInput.pick({ page: true, q: true });
+export const legacySuppliersSchema = supplierDirectorySchema.extend({
+  items: z.array(
+    supplierSchema.extend({
+      products: z.array(
+        supplierProductsSchema.shape.items.element.extend({ product: z.object({ sku: z.string(), name: z.string() }) })
+      ),
+    })
+  ),
 });
 export const supplierProductInput = z.object({
   supplierId: z.string().uuid(),
@@ -680,7 +694,7 @@ export const purchaseReceiptInput = z.object({
     .max(100),
 });
 export type Supplier = z.infer<typeof supplierSchema>;
-export type SupplierListItem = z.infer<typeof suppliersSchema>["items"][number];
+export type SupplierListItem = z.infer<typeof supplierDirectorySchema>["items"][number];
 export type PurchaseOrdersFilter = z.infer<typeof purchaseOrdersInput>;
 export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
 export type PurchaseOrderListItem = z.infer<typeof purchaseOrdersSchema>["items"][number];

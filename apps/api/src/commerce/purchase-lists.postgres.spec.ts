@@ -3,6 +3,7 @@ import { UnauthorizedException, ValidationPipe } from "@nestjs/common";
 import request from "supertest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
+import { LegacySuppliersController } from "./legacy-suppliers";
 import { PurchasesController, PurchasesService } from "./purchases";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -61,7 +62,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       else await order(i, { status: "CANCELED", canceledAt: now, cancelReason: "teste" });
     }
     foreignOrder = await order(0, { expectedAt: day(-3) }, foreign, foreignSupplier.id, foreignProduct);
-    const module = await Test.createTestingModule({ controllers: [PurchasesController], providers: [PurchasesService, { provide: PrismaService, useValue: db }] })
+    const module = await Test.createTestingModule({ controllers: [PurchasesController, LegacySuppliersController], providers: [PurchasesService, { provide: PrismaService, useValue: db }] })
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (context: any) => {
@@ -88,7 +89,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   }, 120_000);
 
   it("requires an administrator on every read and refuses invalid filters", async () => {
-    for (const path of ["purchase-orders", "suppliers", `suppliers/${suppliers[0].id}`, `suppliers/${suppliers[0].id}/products`]) {
+    for (const path of ["purchase-orders", "suppliers", "suppliers/directory", `suppliers/${suppliers[0].id}`, `suppliers/${suppliers[0].id}/products`]) {
       await request(app.getHttpServer()).get("/commerce/" + path).expect(401);
       for (const role of ["MANAGER", "STAFF", "VIEWER"]) await get(path, role).expect(403);
       await get(path).expect(200);
@@ -96,7 +97,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const long = "a".repeat(121);
     for (const path of [
       "purchase-orders?page=0", "purchase-orders?page=x", "purchase-orders?page=1e300", "purchase-orders?status=BOGUS", "purchase-orders?delivery=ontem", "purchase-orders?days=0", "purchase-orders?days=x",
-      "purchase-orders?supplierId=x", `purchase-orders?q=${long}`, "suppliers?active=talvez", "suppliers?page=0", `suppliers?q=${long}`,
+      "purchase-orders?supplierId=x", `purchase-orders?q=${long}`, "suppliers/directory?active=talvez", "suppliers/directory?page=0", `suppliers/directory?q=${long}`, "suppliers?page=0", `suppliers?q=${long}`,
       "suppliers/x", "suppliers/x/products", `suppliers/${suppliers[0].id}/products?page=0`,
     ]) await get(path).expect(400);
   });
@@ -158,10 +159,37 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(active[0]).toMatchObject({ name: "Fornecedor 01", linkedProducts: 230 });
     expect(active[0].openPurchaseOrders).toBe(await db.purchaseOrder.count({ where: { orgId: org, supplierId: suppliers[0].id, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } }));
     expect((await service.suppliers(org, 1, "12.345.678/0001-95")).items.map((item) => item.id)).toEqual([suppliers[0].id]);
-    const body = (await get("suppliers").expect(200)).text;
+    const body = (await get("suppliers/directory").expect(200)).text;
     console.log(`fornecedores: ${Buffer.byteLength(body)} bytes com 230 produtos vinculados`);
     expect(Buffer.byteLength(body)).toBeLessThan(16_000);
     expect(body).not.toContain("SKU-");
+  });
+
+  // Compatibilidade temporária: remover com legacy-suppliers.ts (Plano Mestre, seção 22.2).
+  it("keeps the previous supplier list, with every linked product, for the Web published before this API", async () => {
+    const body = (await get("suppliers?page=1&q=").expect(200)).body;
+    expect(Object.keys(body).sort()).toEqual(["items", "page", "pages", "total"]);
+    expect(body).toMatchObject({ total: 38, page: 1, pages: 2 });
+    expect(body.items).toHaveLength(30);
+    // Os campos de antes, sem nenhum a mais nem a menos.
+    const supplierFields = ["active", "createdAt", "document", "email", "id", "name", "notes", "orgId", "phone", "products", "updatedAt"];
+    for (const item of body.items) expect(Object.keys(item).sort()).toEqual(supplierFields);
+    const [first, second] = body.items;
+    expect(first).toMatchObject({ id: suppliers[0].id, name: "Fornecedor 01", document: "12345678000195", active: true });
+    expect(second.products).toEqual([]);
+    expect(first.products).toHaveLength(230);
+    expect(first.products.map((link: any) => link.productId)).toEqual(products.map((product) => product.id).sort());
+    expect(first.products.find((link: any) => link.productId === products[7].id)).toEqual({ productId: products[7].id, supplierSku: "COD-ESPECIAL", leadTimeDays: 5, lastCostCents: null, product: { sku: "SKU-008", name: "Peça fictícia 8" } });
+    expect((await get("suppliers?page=2").expect(200)).body.items.some((item: any) => item.active === false)).toBe(true);
+    expect((await get("suppliers?q=12.345.678").expect(200)).body.items.map((item: any) => item.id)).toEqual([suppliers[0].id]);
+    const alien = (await get("suppliers", "ADMIN", foreign).expect(200)).body;
+    expect(alien.items).toEqual([expect.objectContaining({ id: foreignSupplier.id, products: [] })]);
+  });
+
+  it("answers the previous purchase list request with the same meaning", async () => {
+    const body = (await get("purchase-orders?page=1&status=OPEN").expect(200)).body;
+    expect(body).toMatchObject({ total: 20, page: 1, pages: 1, totals: { OPEN: 20, PARTIALLY_RECEIVED: 10, RECEIVED: 35, CANCELED: 5 } });
+    expect(body.items[0]).toMatchObject({ lineCount: 1, unitsOrdered: 10, unitsReceived: 0, supplier: { id: expect.any(String), name: expect.any(String) } });
   });
 
   it("opens a supplier by id, with recent purchases and its products page by page", async () => {

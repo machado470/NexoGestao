@@ -71,8 +71,10 @@ import {
   salesMonitorSchema,
   supplierInput,
   supplierSchema,
-  suppliersInput,
-  suppliersSchema,
+  supplierDirectoryInput,
+  supplierDirectorySchema,
+  legacySuppliersInput,
+  legacySuppliersSchema,
   supplierDetailSchema,
   supplierProductsInput,
   supplierProductsSchema,
@@ -276,10 +278,16 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/returns`, input))
     ),
+  /** TEMPORÁRIO: só as abas anteriores à PR #1446 chamam. Remoção: Plano Mestre, seção 22.2. */
   suppliers: adminProcedure
-    .input(suppliersInput)
+    .input(legacySuppliersInput)
     .query(async ({ ctx, input }) =>
-      suppliersSchema.parse(await read(ctx, `suppliers?${stockParams(input)}`))
+      legacySuppliersSchema.parse(await read(ctx, `suppliers?page=${input.page}&q=${encodeURIComponent(input.q)}`))
+    ),
+  supplierDirectory: adminProcedure
+    .input(supplierDirectoryInput)
+    .query(async ({ ctx, input }) =>
+      supplierDirectorySchema.parse(await read(ctx, `suppliers/directory?${stockParams(input)}`))
     ),
   supplier: adminProcedure
     .input(z.object({ id: z.string().uuid() }))

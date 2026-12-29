@@ -413,7 +413,7 @@ describe("purchase lists boundary (Comercial · Lote 4)", () => {
   it("is ADMIN-only on every read and never reaches the API for other roles", async () => {
     for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
       const caller = commerceRouter.createCaller(context(role));
-      for (const read of [() => caller.purchaseOrders({}), () => caller.purchaseOrder({ id }), () => caller.suppliers({}), () => caller.supplier({ id }), () => caller.supplierProducts({ id }), () => caller.restockDraft({ productId: id })])
+      for (const read of [() => caller.purchaseOrders({}), () => caller.purchaseOrder({ id }), () => caller.suppliers({}), () => caller.supplierDirectory({}), () => caller.supplier({ id }), () => caller.supplierProducts({ id }), () => caller.restockDraft({ productId: id })])
         await expect(read()).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     expect(fetch).not.toHaveBeenCalled();
@@ -428,13 +428,13 @@ describe("purchase lists boundary (Comercial · Lote 4)", () => {
     await caller.purchaseOrders({});
     expect(fetch.mock.calls[1][1]).toBe("/commerce/purchase-orders?page=1");
     fetch.mockResolvedValue({ ...page, items: [{ ...supplier, linkedProducts: 230, openPurchaseOrders: 2 }] });
-    expect((await caller.suppliers({ active: "active" })).items[0]).toMatchObject({ linkedProducts: 230, openPurchaseOrders: 2 });
-    expect(fetch.mock.calls[2][1]).toBe("/commerce/suppliers?page=1&active=active");
+    expect((await caller.supplierDirectory({ active: "active" })).items[0]).toMatchObject({ linkedProducts: 230, openPurchaseOrders: 2 });
+    expect(fetch.mock.calls[2][1]).toBe("/commerce/suppliers/directory?page=1&active=active");
     fetch.mockResolvedValue({ total: 1, items: [{ productId: id, sku: "A", name: "A", suggestedQuantity: 3, costCents: 100, supplierId: null, supplierName: null }] });
     expect((await caller.restockDraft({ productId: id, windowDays: 60 })).items).toHaveLength(1);
     expect(fetch.mock.calls[3][1]).toBe(`/commerce/stock/restock/draft?productId=${id}&windowDays=60`);
     for (const refused of [
-      () => caller.purchaseOrders({ delivery: "ontem" } as any), () => caller.purchaseOrders({ supplierId: "../x" }), () => caller.suppliers({ active: "talvez" } as any),
+      () => caller.purchaseOrders({ delivery: "ontem" } as any), () => caller.purchaseOrders({ supplierId: "../x" }), () => caller.supplierDirectory({ active: "talvez" } as any),
       () => caller.supplier({ id: "../purchase-orders" }), () => caller.restockDraft({}), () => caller.restockDraft({ productId: id, supplierId: id }),
     ]) await expect(refused()).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(4);
@@ -981,5 +981,58 @@ describe("product content boundary (ECOM-02)", () => {
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockResolvedValue({ ...product, id });
     expect((await caller.updateProduct({ id, expectedVersion: 1, name: "Filtro" })).technicalSheet).toBeNull(); // older API without the fields
+  });
+});
+
+/**
+ * Comercial · Lote 4 — API e Web são publicadas em separado, e uma aba aberta continua com o código que já carregou.
+ * Os contratos abaixo são cópias congeladas do que a Web anterior (2875923; igual em produção, c721fe0) aceita e lê.
+ * Remover junto com a compatibilidade: Plano Mestre, seção 22.2.
+ */
+describe("publicação separada da PR #1446", () => {
+  const id = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d02";
+  const page = { total: 1, page: 1, pages: 1 };
+  const supplier = { id, orgId: "interno", name: "Fornecedor fictício", document: null, email: null, phone: null, notes: null, active: true, updatedAt: "2026-12-29T12:00:00.000Z" };
+  const link = { productId: id, supplierSku: "CB-01", leadTimeDays: 7, lastCostCents: null, product: { sku: "CABO", name: "Cabo" } };
+  const order = {
+    id, status: "OPEN", currency: "BRL", totalCents: 100, notes: null, createdAt: "2026-12-29T12:00:00Z", expectedAt: null,
+    supplier: { id, name: "Fornecedor fictício", document: null }, lineCount: 1, unitsOrdered: 1, unitsReceived: 0,
+    paymentCondition: null, installmentCount: null, firstDueDays: null, intervalDays: null,
+  };
+  const totals = { OPEN: 1, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
+  const admin = () => commerceRouter.createCaller(context("ADMIN"));
+  /** Trecho de tela da Web anterior: quebra se algum fornecedor vier sem a lista. */
+  const oldScreen = (items: any[]) => items.map(s => [s.name, s.products.length, s.products.map((p: any) => `${p.product.sku} ${p.product.name} ${p.supplierSku} ${p.leadTimeDays}`)]);
+
+  it("aba anterior com a Web nova: fornecedores continuam com os produtos vinculados", async () => {
+    fetch.mockResolvedValue({ ...page, items: [{ ...supplier, products: [link] }, { ...supplier, products: [] }] });
+    const answer = await admin().suppliers({ page: 1, q: "fio & cabo" });
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/suppliers?page=1&q=fio%20%26%20cabo");
+    expect(oldScreen(answer.items)).toEqual([["Fornecedor fictício", 1, ["CABO Cabo CB-01 7"]], ["Fornecedor fictício", 0, []]]);
+    expect(answer.items[0]).not.toHaveProperty("orgId");
+    // Sem a lista a tela anterior quebraria: a resposta é recusada em vez de seguir incompleta.
+    fetch.mockResolvedValue({ ...page, items: [supplier] });
+    await expect(admin().suppliers({})).rejects.toThrow();
+  });
+
+  it("aba anterior com a Web nova: a lista de compras aceita o pedido antigo e mantém os campos lidos", async () => {
+    fetch.mockResolvedValue({ ...page, items: [order], totals, late: 0 });
+    const answer = await admin().purchaseOrders({ page: 1, status: "OPEN" });
+    expect(answer).toMatchObject({ total: 1, page: 1, pages: 1, totals, items: [{ id, lineCount: 1, unitsOrdered: 1, unitsReceived: 0, supplier: { name: "Fornecedor fictício" } }] });
+  });
+
+  it("a tela nova nunca recebe a lista de produtos", async () => {
+    fetch.mockResolvedValue({ ...page, items: [{ ...supplier, linkedProducts: 1, openPurchaseOrders: 0, products: [link] }] });
+    expect((await admin().supplierDirectory({})).items[0]).not.toHaveProperty("products");
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/suppliers/directory?page=1&active=all");
+  });
+
+  it("Web nova com API anterior: falha de leitura, nunca uma lista que ignorou os filtros", async () => {
+    // A API anterior desconhece os filtros novos e responde a empresa inteira, sem `late`.
+    fetch.mockResolvedValue({ ...page, items: [order], totals });
+    await expect(admin().purchaseOrders({ delivery: "late" })).rejects.toThrow();
+    // Na API anterior, `suppliers/:id` ainda trazia os produtos e não o total de compras.
+    fetch.mockResolvedValue({ supplier: { ...supplier, products: [link] }, openPurchaseOrders: 0, purchaseOrders: [] });
+    await expect(admin().supplier({ id })).rejects.toThrow();
   });
 });

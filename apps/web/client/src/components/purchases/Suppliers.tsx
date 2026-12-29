@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useExistingPage } from "@/hooks/useExistingPage";
 import { transientReadOptions } from "@/lib/read-query-retry";
+import { isMissingProcedure } from "@/lib/stale-build";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Editor, Field, ReadState, integer, money, muted, text, useCommerceForm } from "@/pages/CommercePages";
@@ -43,7 +44,7 @@ export function SupplierList({ active, selectedId, onOpen, onBuy, onChanged }: {
   const [registration, setRegistration] = useState<Registration>("active");
   const [page, setPage] = useState(1);
   const term = useDebouncedValue(search).trim();
-  const suppliers = trpc.commerce.suppliers.useQuery({ page, q: term, active: registration }, { ...transientReadOptions, enabled: active, placeholderData: previous => previous });
+  const suppliers = trpc.commerce.supplierDirectory.useQuery({ page, q: term, active: registration }, { ...transientReadOptions, enabled: active, placeholderData: previous => previous });
   useExistingPage(page, setPage, suppliers);
   const choose = (change: () => void) => { change(); setPage(1); };
   const narrowed = Boolean(search.trim() || registration !== "active");
@@ -235,7 +236,7 @@ export function SupplierDetail({ id, timezone, currency, onBuy, onOpenOrder, onA
     payload => update.mutateAsync(payload),
     onChanged
   );
-  if (detail.error?.data?.code === "NOT_FOUND")
+  if (detail.error?.data?.code === "NOT_FOUND" && !isMissingProcedure(detail.error))
     return <AppEmptyState title="Fornecedor não encontrado" description="Este fornecedor não existe ou não pertence a esta empresa." />;
   if (!supplier || !detail.data) return <ReadState query={detail}>{null}</ReadState>;
   const { openPurchaseOrders, totalPurchaseOrders, purchaseOrders } = detail.data;

@@ -864,7 +864,8 @@ export class PurchasesController {
     if (!id) throw new UnauthorizedException();
     return String(id);
   }
-  @Get("suppliers") suppliers(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string, @Query("active") active?: string) {
+  /** Lista da tela atual. `GET /commerce/suppliers`, com os produtos, é o contrato anterior: legacy-suppliers.ts. */
+  @Get("suppliers/directory") suppliers(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string, @Query("active") active?: string) {
     return this.service.suppliers(org, page ? Number(page) : 1, q, oneOf(REGISTRATION, active, "Situação do cadastro") ?? "all");
   }
   @Post("suppliers") createSupplier(@Org() org: string, @Body() body: SupplierDto) {

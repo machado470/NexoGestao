@@ -95,6 +95,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "GET /commerce/suppliers | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /commerce/suppliers/:id | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /commerce/suppliers/:id/products | ADMIN | JwtAuthGuard,RolesGuard",
+  "GET /commerce/suppliers/directory | ADMIN | JwtAuthGuard,RolesGuard",
   "GET /commercial/context | - | JwtAuthGuard",
   "GET /commercial/entitlements | - | JwtAuthGuard",
   "GET /corrective-actions/person/:personId | - | JwtAuthGuard,RolesGuard",

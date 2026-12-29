@@ -23,3 +23,15 @@ export function installStaleBuildRecovery(target: Window = window) {
     target.location.reload();
   });
 }
+
+/** O servidor não conhece a consulta: a Web voltou para uma versão anterior e esta aba ficou à frente dela. */
+export function isMissingProcedure(error: unknown) {
+  const { data, message } = (error ?? {}) as { data?: { code?: string } | null; message?: string };
+  return data?.code === "NOT_FOUND" && /^No procedure found on path /.test(message ?? "");
+}
+
+/** Busca a versão que está no ar. Com uma janela aberta não recarrega: o que foi digitado não pode se perder. */
+export function reloadOutdatedTab(target: Window = window) {
+  if (target.document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+  if (shouldReloadStaleBuild(target.sessionStorage, Date.now())) target.location.reload();
+}
