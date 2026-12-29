@@ -15,7 +15,7 @@ describe("Criar universal", () => {
   it("cada destino abre o formulário oficial, com a mesma permissão do botão", () => {
     const pages: Record<string, string> = {
       "/customers": "CustomersPage", "/appointments": "AppointmentsPage", "/service-orders": "ServiceOrdersPage",
-      "/quotes": "QuotesPage", "/finances": "FinancesPage", "/purchases": "PurchasesPage", "/inventory": "CommercePages",
+      "/quotes": "QuotesPage", "/finances": "FinancesPage", "/purchases": "PurchasesPage", "/inventory": "InventoryPage",
       "/financial-health": "CommercePages", "/service-catalog": "ServiceCatalogPage", "/people": "PeoplePage",
     };
     for (const action of CREATE_ACTIONS) {

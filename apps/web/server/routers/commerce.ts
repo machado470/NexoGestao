@@ -54,6 +54,14 @@ import {
   productImportResultSchema,
   variantGenerationInput,
   restockSchema,
+  stockMovementsInput,
+  stockMovementsSchema,
+  stockProductSchema,
+  stockProductsInput,
+  stockRestockInput,
+  stockRestockSchema,
+  stockSituationsInput,
+  stockSituationsSchema,
   commercialInsightsSchema,
   stockCountInput,
   stockDamageInput,
@@ -99,6 +107,12 @@ function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
   const params = new URLSearchParams({ days: String(input.days), status: input.status, sort: input.sort, class: input.class });
   if (input.categoryId) params.set("categoryId", input.categoryId);
   if (input.brandId) params.set("brandId", input.brandId);
+  return params.toString();
+}
+/** Comercial · Lote 3: só filtros validados seguem para a API (nunca orgId); campo vazio não é enviado. */
+function stockParams(input: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) if (value !== undefined && value !== "") params.set(key, String(value));
   return params.toString();
 }
 const photoInput = z.string().max(Math.ceil(MAX_CATALOG_PHOTO_BYTES / 3) * 4 + 32).optional();
@@ -147,8 +161,27 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input }) =>
       movementSchema.parse(await write(ctx, `reservations/${input.id}/consume`, {}))
     ),
+  /** TEMPORÁRIO: telas abertas antes da publicação da PR #1445. Remoção: Plano Mestre, seção 21.1. */
   movements: adminProcedure.query(async ({ ctx }) =>
-    z.array(movementSchema).parse(await read(ctx, "movements"))
+    z.array(movementSchema.extend({ product: stockMovementsSchema.shape.items.element.shape.product })).parse(await read(ctx, "movements"))
+  ),
+  // Comercial · Lote 3: leituras do Estoque, filtradas e paginadas na API.
+  stockProducts: adminProcedure.input(stockProductsInput).query(async ({ ctx, input }) => {
+    const result = productsSchema.parse(await read(ctx, `stock/products?${stockParams(input)}`));
+    return { ...result, items: await withCatalogPhotoPreviews(ctx, result.items) };
+  }),
+  stockSituations: adminProcedure.input(stockSituationsInput).query(async ({ ctx, input }) =>
+    stockSituationsSchema.parse(await read(ctx, `stock/situations?${stockParams(input)}`))
+  ),
+  stockProduct: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const result = stockProductSchema.parse(await read(ctx, `stock/products/${input.id}`));
+    return { ...result, product: (await withCatalogPhotoPreviews(ctx, [result.product]))[0] };
+  }),
+  stockRestock: adminProcedure.input(stockRestockInput).query(async ({ ctx, input }) =>
+    stockRestockSchema.parse(await read(ctx, `stock/restock?${stockParams(input)}`))
+  ),
+  stockMovements: adminProcedure.input(stockMovementsInput).query(async ({ ctx, input }) =>
+    stockMovementsSchema.parse(await read(ctx, `stock/movements?${stockParams(input)}`))
   ),
   move: adminProcedure
     .input(movementInput)

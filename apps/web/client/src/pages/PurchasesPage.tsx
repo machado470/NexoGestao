@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { CircleCheck, PackageCheck, PackageOpen, Plus, Truck } from "lucide-react";
+import { refreshStock } from "@/lib/stock-refresh";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
@@ -483,8 +484,7 @@ export function PurchasesPage() {
   const refresh = () => {
     void utils.commerce.purchaseOrders.invalidate();
     void utils.commerce.suppliers.invalidate();
-    void utils.commerce.restock.invalidate();
-    void utils.commerce.products.invalidate();
+    void refreshStock(utils);
   };
   const supplierList = suppliers.data?.items ?? [];
   const seenSuppliers = useSeenRecords<{ id: string; name: string }>(supplierList);
@@ -544,28 +544,35 @@ export function PurchasesPage() {
     if (!known) seenProducts.set(item.productId, { id: item.productId, sku: item.sku, name: item.name, costCents });
     return { productId: item.productId, quantity: String(item.suggestedQuantity), cost: costCents === undefined ? "" : centsToInput(costCents) };
   };
-  const buySuggestions = (items: Restock["items"]) => {
+  const buySuggestions = (all: Restock["items"]) => {
+    // Uma compra aceita até 100 itens: os mais urgentes entram primeiro (a sugestão já vem nessa ordem).
+    const items = all.slice(0, 100);
     if (!hasSuppliers) {
       setView("suppliers");
       setNotice("Cadastre um fornecedor para registrar a primeira compra.");
       return;
     }
     const suppliersOf = [...new Set(items.map(item => item.supplierId ?? `nome:${item.supplierName ?? ""}`))];
+    if (all.length > items.length) setNotice(`A compra leva os ${items.length} itens mais urgentes. Depois de registrar, monte outra com os ${all.length - items.length} restantes.`);
     startPurchase({ supplier: suppliersOf.length === 1 ? supplierFor(items[0]) : "", lines: items.map(suggestionLine) });
   };
   const buySuggestion = (item: Restock["items"][number]) => buySuggestions([item]);
-  // F2 · Lote 6: a Reposição do Estoque abre Compras com a sugestão do produto (?buy=). Mesma leitura da seção de reposição.
-  const routeBuy = new URLSearchParams(useSearch()).get("buy");
-  const restockForRoute = trpc.commerce.restock.useQuery({ windowDays: 30, reviewDays: 7 }, { ...transientReadOptions, enabled: Boolean(routeBuy) });
+  // F2 · Lote 6: a Reposição do Estoque abre Compras com a sugestão do produto (?buy=) ou do fornecedor inteiro
+  // (?buySupplier=), na mesma janela de consumo. Mesma leitura da seção de reposição.
+  const routeParams = new URLSearchParams(useSearch());
+  const routeBuy = routeParams.get("buy");
+  const routeSupplier = routeParams.get("buySupplier");
+  const routeWindow = [14, 30, 60, 90].find(days => String(days) === routeParams.get("window")) ?? 30;
+  const restockForRoute = trpc.commerce.restock.useQuery({ windowDays: routeWindow, reviewDays: 7 }, { ...transientReadOptions, enabled: Boolean(routeBuy || routeSupplier) });
   const [, navigateTo] = useLocation();
   useEffect(() => {
-    if (!routeBuy || !restockForRoute.data || !suppliers.isSuccess) return;
-    const item = restockForRoute.data.items.find(entry => entry.productId === routeBuy && entry.suggestedQuantity > 0);
+    if ((!routeBuy && !routeSupplier) || !restockForRoute.data || !suppliers.isSuccess) return;
+    const chosen = restockForRoute.data.items.filter(entry => entry.suggestedQuantity > 0 && (routeBuy ? entry.productId === routeBuy : entry.supplierId === routeSupplier));
     navigateTo("/purchases", { replace: true });
-    if (item) buySuggestion(item);
-    else setNotice("Esse produto não tem sugestão de compra agora. Monte a compra manualmente, se precisar.");
+    if (chosen.length) buySuggestions(chosen);
+    else setNotice(routeSupplier ? "Esse fornecedor não tem sugestão de compra agora." : "Esse produto não tem sugestão de compra agora. Monte a compra manualmente, se precisar.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeBuy, restockForRoute.data, suppliers.isSuccess]);
+  }, [routeBuy, routeSupplier, restockForRoute.data, suppliers.isSuccess]);
   const chosenSupplier = seenSuppliers.get(form.values.supplier);
   const setLines = (next: LineDraft[]) => form.edit("lines", JSON.stringify(next));
   const update = (index: number, patch: Partial<LineDraft>) => {

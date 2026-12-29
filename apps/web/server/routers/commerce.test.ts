@@ -337,6 +337,74 @@ describe("restock boundary (ECOM-18)", () => {
   });
 });
 
+describe("stock reads boundary (Comercial · Lote 3)", () => {
+  const id = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d01";
+  const item = {
+    productId: id, sku: "A", name: "A", onHand: 1, reservedQuantity: 0, damagedQuantity: 0, minQuantity: 5, openPurchaseUnits: 0, leadTimeDays: null, supplierName: null,
+    supplierId: null, costCents: 400, available: 1, dailyAverage: 0, coverageDays: null, target: 5, suggestedQuantity: 4, status: "BELOW_MINIMUM", reasons: [],
+  };
+  const page = { total: 1, page: 1, pages: 1 };
+
+  it("is ADMIN-only on every read and never reaches the API for other roles", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      const caller = commerceRouter.createCaller(context(role));
+      for (const read of [() => caller.stockProducts({}), () => caller.stockSituations({}), () => caller.stockProduct({ id }), () => caller.stockRestock({}), () => caller.stockMovements({})])
+        await expect(read()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("forwards only validated filters and leaves empty ones out", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ ...page, items: [product] });
+    await caller.stockProducts({ page: 2, q: "fio & cabo", active: "active", situation: "out", categoryId: id, orgId: "outra" } as any);
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/stock/products?q=fio+%26+cabo&categoryId=${id}&active=active&page=2&situation=out`);
+    fetch.mockResolvedValue({ all: 9, restock: 4, out: 2, reserved: 1, damaged: 0 });
+    expect(await caller.stockSituations({ active: "inactive" })).toMatchObject({ all: 9 });
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/stock/situations?active=inactive");
+    await expect(caller.stockProducts({ situation: "tudo" } as any)).rejects.toThrow();
+    await expect(caller.stockRestock({ windowDays: 365 })).rejects.toThrow();
+    await expect(caller.stockRestock({ supplier: "x" })).rejects.toThrow();
+    await expect(caller.stockMovements({ pageSize: 500 })).rejects.toThrow();
+    await expect(caller.stockProduct({ id: "../suppliers" })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the previous history read for screens opened before the publication", async () => {
+    const movement = { id: "m1", productId: id, direction: "IN", quantity: 2, reason: "Entrada", serviceOrderId: null, bucket: "SELLABLE", createdAt: "2026-12-28T12:00:00.000Z", product: { name: "A", sku: "A", rawMaterialUnit: null } };
+    fetch.mockResolvedValue([movement]);
+    expect(await commerceRouter.createCaller(context("ADMIN")).movements()).toEqual([movement]);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/movements");
+    await expect(commerceRouter.createCaller(context("STAFF")).movements()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("validates the product, the restock groups and the movements returned by the service", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue({ product, restock: item });
+    expect(await caller.stockProduct({ id })).toMatchObject({ product: { sku: "FILTRO" }, restock: { suggestedQuantity: 4 } });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/stock/products/${id}`);
+    const plan = {
+      ...page, generatedAt: "2026-12-28T12:00:00Z", windowDays: 60, reviewDays: 7, formula: "f", demandDefinition: "d", automaticPurchases: false,
+      totals: { restock: 1, rupture: 0, leadTime: 0, minimum: 1 }, suppliers: [{ key: "none", name: null, items: 1, toBuy: 1, units: 4, costCents: 1600, withoutCost: 0 }], items: [item],
+    };
+    fetch.mockResolvedValue(plan);
+    expect((await caller.stockRestock({ windowDays: 60, supplier: "none" })).suppliers[0].items).toBe(1);
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/stock/restock?windowDays=60&reviewDays=7&supplier=none&page=1");
+    fetch.mockResolvedValue({ ...plan, automaticPurchases: true });
+    await expect(caller.stockRestock({})).rejects.toThrow();
+    const movement = {
+      id: "m1", productId: id, direction: "OUT", quantity: 2, reason: "Venda", bucket: "SELLABLE", createdAt: "2026-12-28T12:00:00Z", product: { name: "A", sku: "A", rawMaterialUnit: null },
+      author: "Marina", origin: { type: "SALE", id, adjustment: null }, actorUserId: "interno",
+    };
+    fetch.mockResolvedValue({ ...page, items: [movement] });
+    const history = await caller.stockMovements({ direction: "OUT", days: 30 });
+    expect(history.items[0]).not.toHaveProperty("actorUserId");
+    expect(fetch.mock.calls[3][1]).toBe("/commerce/stock/movements?page=1&pageSize=30&direction=OUT&days=30");
+    fetch.mockResolvedValue({ ...page, items: [{ ...movement, origin: { type: "OUTRA", id: null, adjustment: null } }] });
+    await expect(caller.stockMovements({})).rejects.toThrow();
+  });
+});
+
 describe("product import and variants boundary (ECOM-02)", () => {
   const parentId = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
   it("is ADMIN-only, forwards only the file, key and reviewed hash and validates results", async () => {

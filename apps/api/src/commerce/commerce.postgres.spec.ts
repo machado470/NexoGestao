@@ -5,6 +5,8 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
+import { RestockService } from "./restock";
+import { StockOverviewController, StockOverviewService } from "./stock-overview";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 const url = "postgresql://nexo@127.0.0.1:55439/postgres";
@@ -71,8 +73,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
         data: { orgId: org, customerId: customer.id, title: "Serviço" },
       });
       const module = await Test.createTestingModule({
-        controllers: [CommerceController],
-        providers: [CommerceService, { provide: PrismaService, useValue: db }],
+        controllers: [StockOverviewController, CommerceController],
+        providers: [StockOverviewService, RestockService, CommerceService, { provide: PrismaService, useValue: db }],
       })
         .overrideGuard(JwtAuthGuard)
         .useValue({
@@ -599,8 +601,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await api("post", "movements").send({ ...withdrawal, quantity: 351 }).expect(400);
       await api("post", "movements").send({ ...withdrawal, quantity: 125 }).expect(201);
       expect(await db.inventoryProduct.findUnique({ where: { id: material.id } })).toMatchObject({ onHand: 225 });
-      const history = await api("get", "movements").expect(200);
-      expect(history.body).toEqual(expect.arrayContaining([
+      const history = await api("get", "stock/movements").expect(200);
+      expect(history.body.items).toEqual(expect.arrayContaining([
         expect.objectContaining({ id: first.body.id, quantity: 350, product: expect.objectContaining({ rawMaterialUnit: "KG" }) }),
       ]));
     });

@@ -3443,7 +3443,7 @@ Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma n
 
 **Pendente:** validação autenticada na homologação.
 
-## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, rascunho)
+## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, integrada)
 
 Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais telas do Comercial não mudaram.
 
@@ -3455,4 +3455,26 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 - **Edição de pedido:** fechar com alterações não salvas pede confirmação. Era a pendência registrada no Lote 1.
 - **Limpeza:** saiu a versão antiga da tela, do detalhe e do monitor. Não há opção para alternar entre modelos.
 
-**Pendente:** aprovação visual e merge pelo proprietário; validação autenticada na homologação.
+**Pendente:** validação autenticada na homologação.
+
+## 21. Evolução do Comercial, Lote 3 (28/12/2026; rascunho, sem merge)
+
+Modernização do Estoque, pelo modelo aprovado pelo proprietário. Sem migração. Dashboard, Timeline e código da Luma não mudaram.
+
+- **Um modelo só:** saiu a interface anterior, que só aparecia com `VITE_PREMIUM_SKIN=false`, e o radar que baixava o catálogo inteiro. Lista, galeria e colunas continuam, com as escolhas já salvas no aparelho.
+- **Produtos:** as contagens (a repor, sem saldo, com reserva, com avaria) são o próprio filtro. Cada produto tem uma régua com livre, reservado, avariado e o estoque mínimo. O filtro de cadastro abre em "Ativos".
+- **Detalhe pelo identificador:** `/inventory?product=` abre um produto. O detalhe e os formulários não dependem mais da página da lista.
+- **Reposição:** janela de 14, 30, 60 ou 90 dias, com grupos por fornecedor. "Comprar N itens" leva ao formulário de Compras todas as sugestões do fornecedor (`/purchases?buySupplier=`), até 100 itens por compra. Nada é gravado sem confirmar.
+- **Movimentos:** histórico completo, com filtros por texto, entrada ou saída, origem, período e produto, além do autor e do link para a origem. Antes eram só os 50 mais recentes.
+- **API (ADMIN):** `GET /commerce/stock/products`, `/stock/products/:id`, `/stock/situations`, `/stock/restock` e `/stock/movements`. Filtros, contagens, grupos e páginas são calculados sobre todos os registros. Quando a página pedida deixa de existir, a resposta é a última página válida, e a tela acompanha sem perder os filtros.
+- **Inativos fora da reposição:** `GET /commerce/restock` passa a considerar só produtos ativos. O formato da resposta é o mesmo para Compras e Luma; os números delas deixam de contar itens que não podem ser comprados.
+- **CI:** 11 suítes de estoque entraram no PostgreSQL descartável, incluindo a nova `stock-overview`, que cobre isolamento entre empresas, permissões, concorrência, páginas, inativos e volume.
+
+**Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação. Em entrega separada: "Abaixo do mínimo" do Dashboard e de Indicadores ainda conta produtos inativos (`commercial-insights.ts`).
+
+### 21.1. Publicação separada da API e da Web
+
+- **API nova, Web anterior:** `GET /commerce/movements` continua atendendo a Web anterior. É só a tradução da primeira página do histórico novo, sem consulta própria. O procedimento `commerce.movements` do BFF atende as telas que já estavam abertas.
+- **Web nova, API anterior:** o servidor da Web só abre a porta quando a API já tem `/commerce/stock/movements` (`apps/web/server/_core/apiVersionGate.ts`). Até lá o healthcheck não responde e o Railway mantém a Web anterior no ar. Só o 401 da própria API para essa rota comprova a versão; nenhuma outra resposta HTTP libera. Se a API não vier em 300 s, a publicação da Web falha sem trocar a versão, e em 10 minutos o processo encerra com erro. Uma queda depois da primeira resposta não libera. A Web só sobe sem a API quando ela não deu nenhuma resposta nos primeiros 30 s.
+- **Retorno de versão:** primeiro a Web, depois a API. Voltar só a API deixa o Estoque sem leitura até a Web voltar.
+- **Remoção do que é temporário:** no primeiro lote depois que a Web da PR #1445 estiver na homologação e na produção, sem previsão de retorno. Apagar `apps/api/src/commerce/legacy-stock-movements.ts` e o registro no módulo, `commerce.movements` no BFF, os dois testes de compatibilidade e a linha do inventário de permissões. A espera pela API é permanente: basta trocar a rota exigida quando a Web passar a depender de outra.

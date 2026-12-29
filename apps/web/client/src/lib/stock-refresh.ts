@@ -1,0 +1,7 @@
+import type { trpc } from "@/lib/trpc";
+
+/** Tudo que mostra saldo é relido depois de uma operação. Só as consultas que estão na tela voltam à rede na hora. */
+export function refreshStock(utils: ReturnType<typeof trpc.useUtils>) {
+  const { products, restock, stockProducts, stockSituations, stockProduct, stockRestock, stockMovements } = utils.commerce;
+  return Promise.all([products, restock, stockProducts, stockSituations, stockProduct, stockRestock, stockMovements].map(query => query.invalidate()));
+}

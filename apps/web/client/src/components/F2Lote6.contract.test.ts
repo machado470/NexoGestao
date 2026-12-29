@@ -8,7 +8,7 @@ const portfolio = read("components/sales/SalesPortfolio.tsx");
 const picking = read("pages/PickingPage.tsx");
 const purchases = read("pages/PurchasesPage.tsx");
 const restock = read("pages/RestockSection.tsx");
-const radar = read("components/inventory/StockRadar.tsx");
+const plan = read("components/inventory/StockRestockPlan.tsx");
 const journey = read("lib/sales-journey.ts");
 const pos = read("pages/PosPage.tsx");
 const css = read("index.css");
@@ -32,15 +32,15 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
     expect(picking).toContain("id={`picking-order-${id}`}");
     expect(picking).toContain("trpc.commerce.pickingOrder.useQuery({ id }");
     expect(picking).not.toContain("QUEUE_LIMIT");
-    expect(commerce).toContain("href={`/picking?q=${encodeURIComponent(detailProduct.sku)}`}");
+    expect(read("components/inventory/StockProductDetail.tsx")).toContain("href={`/picking?q=${encodeURIComponent(product.sku)}`}");
   });
 });
 
 describe("F2 · Lote 6 — reposição e compras", () => {
   it("takes a restock suggestion straight to a purchase draft that the person confirms", () => {
-    expect(radar).toContain("navigate(`/purchases?buy=${item.productId}`)");
-    expect(purchases).toContain('new URLSearchParams(useSearch()).get("buy")');
-    expect(purchases).toContain("trpc.commerce.restock.useQuery({ windowDays: 30, reviewDays: 7 }");
+    expect(plan).toContain("navigate(`/purchases?buy=${item.productId}&window=${windowDays}`)");
+    expect(purchases).toContain('routeParams.get("buy")');
+    expect(purchases).toContain("trpc.commerce.restock.useQuery({ windowDays: routeWindow, reviewDays: 7 }");
     expect(purchases).toContain("entry.suggestedQuantity > 0");
   });
 
@@ -54,12 +54,10 @@ describe("F2 · Lote 6 — reposição e compras", () => {
   });
 });
 
-describe("F2 · Lote 6 — cabeçalho do Estoque e PDV em 1024 px", () => {
-  it("keeps the commerce modules in one scrollable row and compacts the inventory header on phones", () => {
+describe("F2 · Lote 6 — módulos do Comercial e PDV em 1024 px", () => {
+  it("keeps the commerce modules in one scrollable row on phones", () => {
     expect(commerce).toContain('data-commerce-nav={hero ? "strip" : undefined}');
     expect(commerce).toContain('hero ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap"');
-    expect(commerce).toContain('<span data-mobile-hidden className="hidden sm:inline">');
-    expect(commerce).toContain("grid w-full grid-cols-2 items-start gap-2 sm:flex sm:w-auto sm:flex-wrap [&>details[open]]:col-span-2");
   });
 
   it("lets the sale be finished from the summary whenever the main button is out of view, with the same guards", () => {

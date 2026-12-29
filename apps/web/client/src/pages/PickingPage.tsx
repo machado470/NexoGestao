@@ -3,6 +3,7 @@ import { CheckCircle2, ScanLine, Minus, PackageOpen, Plus, TriangleAlert } from 
 import { Link, useSearch } from "wouter";
 import { isPremiumSkinEnabled } from "@/theme/premium/flag";
 import { cn } from "@/lib/utils";
+import { refreshStock } from "@/lib/stock-refresh";
 import { trpc } from "@/lib/trpc";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { formatOrganizationDate } from "@/lib/organization-locale";
@@ -328,9 +329,7 @@ export function PickingPage() {
     void utils.commerce.pickingOrder.invalidate();
     void utils.commerce.salesOrders.invalidate();
     void utils.commerce.salesOrder.invalidate();
-    void utils.commerce.products.invalidate();
-    void utils.commerce.movements.invalidate();
-    void utils.commerce.restock.invalidate();
+    void refreshStock(utils);
   };
   return (
     <Workspace

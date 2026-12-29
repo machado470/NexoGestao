@@ -24,6 +24,15 @@ import {
   RecordedExpenseDto,
 } from "./commerce.dto";
 
+const withComponents = {
+  kitComponents: {
+    orderBy: { componentId: "asc" },
+    select: { quantity: true, component: {
+      select: { sku: true, name: true, onHand: true, reservedQuantity: true },
+    } },
+  },
+} satisfies Prisma.InventoryProductInclude;
+
 @Injectable()
 export class CommerceService {
   constructor(private readonly db: PrismaService) {}
@@ -65,9 +74,8 @@ export class CommerceService {
     };
   }
 
-  async products(orgId: string, page = 1, q = "", categoryId?: string) {
-    if (!Number.isInteger(page) || page < 1)
-      throw new BadRequestException("Página inválida");
+  /** Recorte do catálogo por busca e categoria. A lista, as contagens e os filtros do Estoque usam o mesmo recorte. */
+  async catalogWhere(orgId: string, q = "", categoryId?: string, extra: Prisma.InventoryProductWhereInput[] = []): Promise<Prisma.InventoryProductWhereInput> {
     if (q.length > 120) throw new BadRequestException("Busca muito longa");
     // ECOM-01: category filter includes its subcategories; a variant without its own category follows the parent's.
     let categoryIds: string[] | null = null;
@@ -83,11 +91,12 @@ export class CommerceService {
         SELECT id FROM tree`;
       categoryIds = rows.map((r) => r.id);
     }
-    const where = {
+    return {
       orgId,
-      ...(categoryIds
-        ? { AND: [{ OR: [{ categoryId: { in: categoryIds } }, { categoryId: null, parent: { categoryId: { in: categoryIds } } }] }] }
-        : {}),
+      AND: [
+        ...(categoryIds ? [{ OR: [{ categoryId: { in: categoryIds } }, { categoryId: null, parent: { categoryId: { in: categoryIds } } }] }] : []),
+        ...extra,
+      ],
       ...(q.trim()
         ? {
             OR: [
@@ -99,37 +108,44 @@ export class CommerceService {
           }
         : {}),
     };
+  }
+
+  async products(orgId: string, page = 1, q = "", categoryId?: string, extra: Prisma.InventoryProductWhereInput[] = []) {
+    if (!Number.isInteger(page) || page < 1)
+      throw new BadRequestException("Página inválida");
+    const where = await this.catalogWhere(orgId, q, categoryId, extra);
     const [items, total] = await Promise.all([
       this.db.inventoryProduct.findMany({
         where,
         orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * 30,
         take: 30,
-        include: {
-          kitComponents: {
-            orderBy: { componentId: "asc" },
-            select: { quantity: true, component: {
-              select: { sku: true, name: true, onHand: true, reservedQuantity: true },
-            } },
-          },
-        },
+        include: withComponents,
       }),
       this.db.inventoryProduct.count({ where }),
     ]);
+    return { items: await this.present(orgId, items), total, page, pages: Math.max(1, Math.ceil(total / 30)) };
+  }
+
+  /** Um produto da empresa, com o mesmo formato da lista. Não depende da página em que ele aparece. */
+  async product(orgId: string, id: string) {
+    const item = await this.db.inventoryProduct.findFirst({ where: { id, orgId }, include: withComponents });
+    if (!item) throw new NotFoundException("Produto não encontrado nesta empresa");
+    return (await this.present(orgId, [item]))[0];
+  }
+
+  private async present(orgId: string, items: Array<Prisma.InventoryProductGetPayload<{ include: typeof withComponents }>>) {
     // ECOM-03: derived cost of the kits on this page (composition × component costs, flagged when incomplete).
     const kitCosts = await currentKitCosts(this.db, orgId, items.filter((item) => item.kind === "KIT").map((item) => item.id));
-    return {
-      items: items.map(({ kitComponents, ...item }) => {
-        if (item.kind !== "KIT") return item;
-        const cost = kitCosts.get(item.id)!;
-        return {
-          ...item,
-          ...this.kitAvailability(kitComponents),
-          kitCost: { totalCents: cost.totalCents, complete: cost.complete, unknownComponents: cost.unknownComponents },
-        };
-      }),
-      total, page, pages: Math.max(1, Math.ceil(total / 30)),
-    };
+    return items.map(({ kitComponents, ...item }) => {
+      if (item.kind !== "KIT") return item;
+      const cost = kitCosts.get(item.id)!;
+      return {
+        ...item,
+        ...this.kitAvailability(kitComponents),
+        kitCost: { totalCents: cost.totalCents, complete: cost.complete, unknownComponents: cost.unknownComponents },
+      };
+    });
   }
   async createProduct(orgId: string, input: ProductDto, actorUserId: string | null = null) {
     const { currency } = await this.organization(orgId);
@@ -322,14 +338,6 @@ export class CommerceService {
     }
   }
 
-  async movements(orgId: string) {
-    return this.db.stockMovement.findMany({
-      where: { orgId },
-      include: { product: { select: { name: true, sku: true, rawMaterialUnit: true } } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 50,
-    });
-  }
   async reservations(orgId: string, serviceOrderId: string) {
     const order = await this.db.serviceOrder.findFirst({
       where: { id: serviceOrderId, orgId }, select: { id: true },

@@ -5,6 +5,7 @@ import { getNexoApiResolutionMetadata } from "./nexoApiUrl";
 import { serveStatic } from "./static";
 import { createBffApp } from "./app";
 import { internalAuthSigner } from "./internalAuth";
+import { waitForApiVersion } from "./apiVersionGate";
 
 async function startServer() {
   const app = createBffApp();
@@ -30,6 +31,11 @@ async function startServer() {
     }
     throw error;
   });
+
+  if (process.env.NODE_ENV === "production") {
+    const gate = await waitForApiVersion(getNexoApiResolutionMetadata().resolved);
+    console.log(`[web] API ${gate.status} depois de ${Math.round(gate.waitedMs / 1000)} s`);
+  }
 
   server.listen(port, () => {
     const address = server.address() as AddressInfo | null;
