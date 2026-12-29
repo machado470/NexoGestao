@@ -997,7 +997,7 @@ describe("publicação separada da PR #1446", () => {
   const order = {
     id, status: "OPEN", currency: "BRL", totalCents: 100, notes: null, createdAt: "2026-12-29T12:00:00Z", expectedAt: null,
     supplier: { id, name: "Fornecedor fictício", document: null }, lineCount: 1, unitsOrdered: 1, unitsReceived: 0,
-    paymentCondition: null, installmentCount: null, firstDueDays: null, intervalDays: null,
+    receivedAt: null, canceledAt: null, cancelReason: null, paymentCondition: null, installmentCount: null, firstDueDays: null, intervalDays: null,
   };
   const totals = { OPEN: 1, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
   const admin = () => commerceRouter.createCaller(context("ADMIN"));
