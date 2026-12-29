@@ -3443,7 +3443,7 @@ Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma n
 
 **Pendente:** validação autenticada na homologação.
 
-## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, rascunho)
+## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, integrada)
 
 Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais telas do Comercial não mudaram.
 
@@ -3455,4 +3455,19 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 - **Edição de pedido:** fechar com alterações não salvas pede confirmação. Era a pendência registrada no Lote 1.
 - **Limpeza:** saiu a versão antiga da tela, do detalhe e do monitor. Não há opção para alternar entre modelos.
 
-**Pendente:** aprovação visual e merge pelo proprietário; validação autenticada na homologação.
+**Pendente:** validação autenticada na homologação.
+
+## 21. Evolução do Comercial, Lote 3 (28/12/2026; rascunho, sem merge)
+
+Modernização do Estoque, pelo modelo aprovado pelo proprietário. Sem migração. Dashboard, Timeline e código da Luma não mudaram.
+
+- **Um modelo só:** saiu a interface anterior, que só aparecia com `VITE_PREMIUM_SKIN=false`, e o radar que baixava o catálogo inteiro. Lista, galeria e colunas continuam, com as escolhas já salvas no aparelho.
+- **Produtos:** as contagens (a repor, sem saldo, com reserva, com avaria) são o próprio filtro. Cada produto tem uma régua com livre, reservado, avariado e o estoque mínimo. O filtro de cadastro abre em "Ativos".
+- **Detalhe pelo identificador:** `/inventory?product=` abre um produto. O detalhe e os formulários não dependem mais da página da lista.
+- **Reposição:** janela de 14, 30, 60 ou 90 dias, com grupos por fornecedor. "Comprar N itens" leva ao formulário de Compras todas as sugestões do fornecedor (`/purchases?buySupplier=`), até 100 itens por compra. Nada é gravado sem confirmar.
+- **Movimentos:** histórico completo, com filtros por texto, entrada ou saída, origem, período e produto, além do autor e do link para a origem. Antes eram só os 50 mais recentes.
+- **API (ADMIN):** `GET /commerce/stock/products`, `/stock/products/:id`, `/stock/situations`, `/stock/restock` e `/stock/movements`. Filtros, contagens, grupos e páginas são calculados sobre todos os registros. `GET /commerce/movements` saiu, porque só a tela antiga o usava.
+- **Inativos fora da reposição:** `GET /commerce/restock` passa a considerar só produtos ativos. O formato da resposta é o mesmo para Compras e Luma; os números delas deixam de contar itens que não podem ser comprados.
+- **CI:** 11 suítes de estoque entraram no PostgreSQL descartável, incluindo a nova `stock-overview`, que cobre isolamento entre empresas, permissões, concorrência, páginas, inativos e volume.
+
+**Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação. Em entrega separada: "Abaixo do mínimo" do Dashboard e de Indicadores ainda conta produtos inativos (`commercial-insights.ts`).
