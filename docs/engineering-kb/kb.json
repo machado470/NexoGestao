@@ -15,8 +15,8 @@
   "modelo_banco": 114,
   "modulo_api": 62,
   "pacote": 3,
-  "plano_mestre": 96,
-  "rota_api": 463,
+  "plano_mestre": 97,
+  "rota_api": 464,
   "tela_web": 52,
   "testes": 3,
   "variavel_ambiente": 132,
@@ -3562,6 +3562,7 @@
     "CostHistoryController",
     "KitCompositionController",
     "KitCostController",
+    "LegacyStockMovementsController",
     "PosController",
     "PosRefundsController",
     "PosReportsController",
@@ -3585,8 +3586,8 @@
    ],
    "source": {
     "path": "apps/api/src/commerce/commerce.module.ts",
-    "line": 35,
-    "commit": "119388b"
+    "line": 36,
+    "commit": "9765a0a"
    }
   },
   {
@@ -4546,7 +4547,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 10,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4556,7 +4557,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 337,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4566,7 +4567,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 341,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4576,7 +4577,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 358,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4586,7 +4587,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 387,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4596,7 +4597,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 394,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4606,7 +4607,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 409,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4616,7 +4617,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 788,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4626,7 +4627,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 792,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4636,7 +4637,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 945,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4646,7 +4647,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 953,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4656,7 +4657,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 800,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4666,7 +4667,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 855,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4676,7 +4677,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 872,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4686,7 +4687,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 890,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4696,7 +4697,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 899,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4706,7 +4707,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 903,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4716,7 +4717,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 917,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4726,7 +4727,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 933,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4736,7 +4737,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 966,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4746,7 +4747,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 970,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4756,7 +4757,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 986,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4766,7 +4767,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1007,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4776,7 +4777,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1019,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4786,7 +4787,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1023,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4796,7 +4797,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1195,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4806,7 +4807,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1214,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4816,7 +4817,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1316,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4826,7 +4827,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1335,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4836,7 +4837,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1345,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4846,7 +4847,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1355,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4856,7 +4857,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1371,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4866,7 +4867,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1450,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4876,7 +4877,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1587,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4886,7 +4887,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1640,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4896,7 +4897,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1769,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4906,7 +4907,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1858,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4916,7 +4917,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1906,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4926,7 +4927,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1910,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4936,7 +4937,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2058,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4946,7 +4947,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2068,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4956,7 +4957,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2079,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4966,7 +4967,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2089,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4976,7 +4977,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2098,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4986,7 +4987,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2108,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -4996,7 +4997,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2118,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5006,7 +5007,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2127,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5016,7 +5017,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2131,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5026,7 +5027,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2182,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5036,7 +5037,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1918,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5046,7 +5047,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2197,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5056,7 +5057,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2285,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5066,7 +5067,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2352,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5076,7 +5077,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2412,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5086,7 +5087,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2494,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5096,7 +5097,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2566,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5106,7 +5107,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2612,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5116,7 +5117,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2670,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5126,7 +5127,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2728,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5136,7 +5137,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2793,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5146,7 +5147,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1931,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5156,7 +5157,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2818,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5166,7 +5167,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2866,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5176,7 +5177,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2929,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5186,7 +5187,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2990,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5196,7 +5197,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3060,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5206,7 +5207,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3113,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5216,7 +5217,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3174,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5226,7 +5227,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3257,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5236,7 +5237,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1941,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5246,7 +5247,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1986,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5256,7 +5257,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2003,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5266,7 +5267,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2023,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5276,7 +5277,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2035,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5286,7 +5287,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2045,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5296,7 +5297,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3305,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5306,7 +5307,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3309,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5316,7 +5317,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3316,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5326,7 +5327,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3327,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5336,7 +5337,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3342,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5346,7 +5347,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3350,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5356,7 +5357,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3363,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5366,7 +5367,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3379,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5376,7 +5377,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3394,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5386,7 +5387,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3407,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5396,7 +5397,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3432,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5406,7 +5407,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 25,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5416,7 +5417,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3446,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5426,7 +5427,17 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3460,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "21.1. Publicação separada da API e da Web",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 3475,
+    "commit": "9765a0a"
    }
   },
   {
@@ -5436,7 +5447,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 40,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5446,7 +5457,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 58,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5456,7 +5467,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 260,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5466,7 +5477,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 286,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5476,7 +5487,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 304,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5486,7 +5497,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 312,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5496,7 +5507,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 320,
-    "commit": "ac4e2f2"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5507,7 +5518,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 5,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5518,7 +5529,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 6,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5529,7 +5540,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 7,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5540,7 +5551,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 8,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5551,7 +5562,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 9,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5562,7 +5573,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 10,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5573,7 +5584,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 11,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5584,7 +5595,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 12,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5595,7 +5606,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 13,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5606,7 +5617,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 14,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5617,7 +5628,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 15,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5628,7 +5639,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 16,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5639,7 +5650,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 17,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5650,7 +5661,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 18,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5661,7 +5672,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 19,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5672,7 +5683,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 20,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5683,7 +5694,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 21,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5694,7 +5705,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 22,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5705,7 +5716,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 23,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5716,7 +5727,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 24,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5727,7 +5738,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 25,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5738,7 +5749,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 26,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5749,7 +5760,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 27,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5760,7 +5771,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 28,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5771,7 +5782,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 29,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5782,7 +5793,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 30,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5793,7 +5804,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 31,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5804,7 +5815,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 32,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5815,7 +5826,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 33,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5826,7 +5837,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 34,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5837,7 +5848,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 35,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5848,7 +5859,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 36,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5859,7 +5870,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 37,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5870,7 +5881,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 38,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5881,7 +5892,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 39,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5892,7 +5903,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 40,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5903,7 +5914,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 41,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5914,7 +5925,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 42,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5925,7 +5936,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 43,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5936,7 +5947,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 44,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5947,7 +5958,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 45,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5958,7 +5969,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 46,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5969,7 +5980,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 47,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5980,7 +5991,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 48,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -5991,7 +6002,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 49,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -6002,7 +6013,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 50,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -6013,7 +6024,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 51,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -6024,7 +6035,7 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 52,
-    "commit": "119388b"
+    "commit": "9765a0a"
    }
   },
   {
@@ -6035,7 +6046,18 @@
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
     "line": 53,
-    "commit": "119388b"
+    "commit": "9765a0a"
+   }
+  },
+  {
+   "kind": "rota_api",
+   "id": "GET /commerce/movements",
+   "state": "implementado",
+   "access": "| ADMIN | JwtAuthGuard,RolesGuard",
+   "source": {
+    "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
+    "line": 54,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6045,8 +6067,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 54,
-    "commit": "119388b"
+    "line": 55,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6056,8 +6078,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 55,
-    "commit": "119388b"
+    "line": 56,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6067,8 +6089,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 56,
-    "commit": "119388b"
+    "line": 57,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6078,8 +6100,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 57,
-    "commit": "119388b"
+    "line": 58,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6089,8 +6111,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 58,
-    "commit": "119388b"
+    "line": 59,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6100,8 +6122,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 59,
-    "commit": "119388b"
+    "line": 60,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6111,8 +6133,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 60,
-    "commit": "119388b"
+    "line": 61,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6122,8 +6144,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 61,
-    "commit": "119388b"
+    "line": 62,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6133,8 +6155,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 62,
-    "commit": "119388b"
+    "line": 63,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6144,8 +6166,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 63,
-    "commit": "119388b"
+    "line": 64,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6155,8 +6177,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 64,
-    "commit": "119388b"
+    "line": 65,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6166,8 +6188,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 65,
-    "commit": "119388b"
+    "line": 66,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6177,8 +6199,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 66,
-    "commit": "119388b"
+    "line": 67,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6188,8 +6210,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 67,
-    "commit": "119388b"
+    "line": 68,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6199,8 +6221,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 68,
-    "commit": "119388b"
+    "line": 69,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6210,8 +6232,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 69,
-    "commit": "119388b"
+    "line": 70,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6221,8 +6243,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 70,
-    "commit": "119388b"
+    "line": 71,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6232,8 +6254,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 71,
-    "commit": "119388b"
+    "line": 72,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6243,8 +6265,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 72,
-    "commit": "119388b"
+    "line": 73,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6254,8 +6276,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 73,
-    "commit": "119388b"
+    "line": 74,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6265,8 +6287,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 74,
-    "commit": "119388b"
+    "line": 75,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6276,8 +6298,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 75,
-    "commit": "119388b"
+    "line": 76,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6287,8 +6309,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 76,
-    "commit": "119388b"
+    "line": 77,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6298,8 +6320,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 77,
-    "commit": "119388b"
+    "line": 78,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6309,8 +6331,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 78,
-    "commit": "119388b"
+    "line": 79,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6320,8 +6342,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 79,
-    "commit": "119388b"
+    "line": 80,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6331,8 +6353,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 80,
-    "commit": "119388b"
+    "line": 81,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6342,8 +6364,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 81,
-    "commit": "119388b"
+    "line": 82,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6353,8 +6375,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 82,
-    "commit": "119388b"
+    "line": 83,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6364,8 +6386,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 83,
-    "commit": "119388b"
+    "line": 84,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6375,8 +6397,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 84,
-    "commit": "119388b"
+    "line": 85,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6386,8 +6408,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 85,
-    "commit": "119388b"
+    "line": 86,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6397,8 +6419,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 86,
-    "commit": "119388b"
+    "line": 87,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6408,8 +6430,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 87,
-    "commit": "119388b"
+    "line": 88,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6419,8 +6441,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 88,
-    "commit": "119388b"
+    "line": 89,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6430,8 +6452,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 89,
-    "commit": "119388b"
+    "line": 90,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6441,8 +6463,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 90,
-    "commit": "119388b"
+    "line": 91,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6452,8 +6474,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 91,
-    "commit": "119388b"
+    "line": 92,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6463,8 +6485,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 92,
-    "commit": "119388b"
+    "line": 93,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6474,8 +6496,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 93,
-    "commit": "119388b"
+    "line": 94,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6485,8 +6507,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 94,
-    "commit": "119388b"
+    "line": 95,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6496,8 +6518,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 95,
-    "commit": "119388b"
+    "line": 96,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6507,8 +6529,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 96,
-    "commit": "119388b"
+    "line": 97,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6518,8 +6540,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 97,
-    "commit": "119388b"
+    "line": 98,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6529,8 +6551,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 98,
-    "commit": "119388b"
+    "line": 99,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6540,8 +6562,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 99,
-    "commit": "119388b"
+    "line": 100,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6551,8 +6573,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 100,
-    "commit": "119388b"
+    "line": 101,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6562,8 +6584,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 101,
-    "commit": "119388b"
+    "line": 102,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6573,8 +6595,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 102,
-    "commit": "119388b"
+    "line": 103,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6584,8 +6606,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 103,
-    "commit": "119388b"
+    "line": 104,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6595,8 +6617,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 104,
-    "commit": "119388b"
+    "line": 105,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6606,8 +6628,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 105,
-    "commit": "119388b"
+    "line": 106,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6617,8 +6639,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 106,
-    "commit": "119388b"
+    "line": 107,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6628,8 +6650,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 107,
-    "commit": "119388b"
+    "line": 108,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6639,8 +6661,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 108,
-    "commit": "119388b"
+    "line": 109,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6650,8 +6672,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 109,
-    "commit": "119388b"
+    "line": 110,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6661,8 +6683,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 110,
-    "commit": "119388b"
+    "line": 111,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6672,8 +6694,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 111,
-    "commit": "119388b"
+    "line": 112,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6683,8 +6705,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 112,
-    "commit": "119388b"
+    "line": 113,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6694,8 +6716,8 @@
    "access": "| ADMIN,MANAGER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 113,
-    "commit": "119388b"
+    "line": 114,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6705,8 +6727,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 114,
-    "commit": "119388b"
+    "line": 115,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6716,8 +6738,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 115,
-    "commit": "119388b"
+    "line": 116,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6727,8 +6749,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 116,
-    "commit": "119388b"
+    "line": 117,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6738,8 +6760,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 117,
-    "commit": "119388b"
+    "line": 118,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6749,8 +6771,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 118,
-    "commit": "119388b"
+    "line": 119,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6760,8 +6782,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 119,
-    "commit": "119388b"
+    "line": 120,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6771,8 +6793,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 120,
-    "commit": "119388b"
+    "line": 121,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6782,8 +6804,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 121,
-    "commit": "119388b"
+    "line": 122,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6793,8 +6815,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 122,
-    "commit": "119388b"
+    "line": 123,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6804,8 +6826,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 123,
-    "commit": "119388b"
+    "line": 124,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6815,8 +6837,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 124,
-    "commit": "119388b"
+    "line": 125,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6826,8 +6848,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 125,
-    "commit": "119388b"
+    "line": 126,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6837,8 +6859,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 126,
-    "commit": "119388b"
+    "line": 127,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6848,8 +6870,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 127,
-    "commit": "119388b"
+    "line": 128,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6859,8 +6881,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 128,
-    "commit": "119388b"
+    "line": 129,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6870,8 +6892,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 129,
-    "commit": "119388b"
+    "line": 130,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6881,8 +6903,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 130,
-    "commit": "119388b"
+    "line": 131,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6892,8 +6914,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 131,
-    "commit": "119388b"
+    "line": 132,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6903,8 +6925,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 132,
-    "commit": "119388b"
+    "line": 133,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6914,8 +6936,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 133,
-    "commit": "119388b"
+    "line": 134,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6925,8 +6947,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 134,
-    "commit": "119388b"
+    "line": 135,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6936,8 +6958,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 135,
-    "commit": "119388b"
+    "line": 136,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6947,8 +6969,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 136,
-    "commit": "119388b"
+    "line": 137,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6958,8 +6980,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 137,
-    "commit": "119388b"
+    "line": 138,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6969,8 +6991,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 138,
-    "commit": "119388b"
+    "line": 139,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6980,8 +7002,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 139,
-    "commit": "119388b"
+    "line": 140,
+    "commit": "9765a0a"
    }
   },
   {
@@ -6991,8 +7013,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 140,
-    "commit": "119388b"
+    "line": 141,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7002,8 +7024,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 141,
-    "commit": "119388b"
+    "line": 142,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7013,8 +7035,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 142,
-    "commit": "119388b"
+    "line": 143,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7024,8 +7046,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 143,
-    "commit": "119388b"
+    "line": 144,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7035,8 +7057,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 144,
-    "commit": "119388b"
+    "line": 145,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7046,8 +7068,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 145,
-    "commit": "119388b"
+    "line": 146,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7057,8 +7079,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 146,
-    "commit": "119388b"
+    "line": 147,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7068,8 +7090,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 147,
-    "commit": "119388b"
+    "line": 148,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7079,8 +7101,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 148,
-    "commit": "119388b"
+    "line": 149,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7090,8 +7112,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 149,
-    "commit": "119388b"
+    "line": 150,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7101,8 +7123,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 150,
-    "commit": "119388b"
+    "line": 151,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7112,8 +7134,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 151,
-    "commit": "119388b"
+    "line": 152,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7123,8 +7145,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 152,
-    "commit": "119388b"
+    "line": 153,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7134,8 +7156,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 153,
-    "commit": "119388b"
+    "line": 154,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7145,8 +7167,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 154,
-    "commit": "119388b"
+    "line": 155,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7156,8 +7178,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 155,
-    "commit": "119388b"
+    "line": 156,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7167,8 +7189,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 156,
-    "commit": "119388b"
+    "line": 157,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7178,8 +7200,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 157,
-    "commit": "119388b"
+    "line": 158,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7189,8 +7211,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 158,
-    "commit": "119388b"
+    "line": 159,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7200,8 +7222,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 159,
-    "commit": "119388b"
+    "line": 160,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7211,8 +7233,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 160,
-    "commit": "119388b"
+    "line": 161,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7222,8 +7244,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 161,
-    "commit": "119388b"
+    "line": 162,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7233,8 +7255,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 162,
-    "commit": "119388b"
+    "line": 163,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7244,8 +7266,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 163,
-    "commit": "119388b"
+    "line": 164,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7255,8 +7277,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 164,
-    "commit": "119388b"
+    "line": 165,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7266,8 +7288,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 165,
-    "commit": "119388b"
+    "line": 166,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7277,8 +7299,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 166,
-    "commit": "119388b"
+    "line": 167,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7288,8 +7310,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 167,
-    "commit": "119388b"
+    "line": 168,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7299,8 +7321,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 168,
-    "commit": "119388b"
+    "line": 169,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7310,8 +7332,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 169,
-    "commit": "119388b"
+    "line": 170,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7321,8 +7343,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 170,
-    "commit": "119388b"
+    "line": 171,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7332,8 +7354,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 171,
-    "commit": "119388b"
+    "line": 172,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7343,8 +7365,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 172,
-    "commit": "119388b"
+    "line": 173,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7354,8 +7376,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 173,
-    "commit": "119388b"
+    "line": 174,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7365,8 +7387,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 174,
-    "commit": "119388b"
+    "line": 175,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7376,8 +7398,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 175,
-    "commit": "119388b"
+    "line": 176,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7387,8 +7409,8 @@
    "access": "| - | ActiveUserGuard,JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 176,
-    "commit": "119388b"
+    "line": 177,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7398,8 +7420,8 @@
    "access": "| - | ActiveUserGuard,JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 177,
-    "commit": "119388b"
+    "line": 178,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7409,8 +7431,8 @@
    "access": "| - | ActiveUserGuard,JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 178,
-    "commit": "119388b"
+    "line": 179,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7420,8 +7442,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 179,
-    "commit": "119388b"
+    "line": 180,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7431,8 +7453,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 180,
-    "commit": "119388b"
+    "line": 181,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7442,8 +7464,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 181,
-    "commit": "119388b"
+    "line": 182,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7453,8 +7475,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 182,
-    "commit": "119388b"
+    "line": 183,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7464,8 +7486,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 183,
-    "commit": "119388b"
+    "line": 184,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7475,8 +7497,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 184,
-    "commit": "119388b"
+    "line": 185,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7486,8 +7508,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 185,
-    "commit": "119388b"
+    "line": 186,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7497,8 +7519,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 186,
-    "commit": "119388b"
+    "line": 187,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7508,8 +7530,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 187,
-    "commit": "119388b"
+    "line": 188,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7519,8 +7541,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 188,
-    "commit": "119388b"
+    "line": 189,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7530,8 +7552,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 189,
-    "commit": "119388b"
+    "line": 190,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7541,8 +7563,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 190,
-    "commit": "119388b"
+    "line": 191,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7552,8 +7574,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 191,
-    "commit": "119388b"
+    "line": 192,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7563,8 +7585,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 192,
-    "commit": "119388b"
+    "line": 193,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7574,8 +7596,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 193,
-    "commit": "119388b"
+    "line": 194,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7585,8 +7607,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 194,
-    "commit": "119388b"
+    "line": 195,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7596,8 +7618,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 195,
-    "commit": "119388b"
+    "line": 196,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7607,8 +7629,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 196,
-    "commit": "119388b"
+    "line": 197,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7618,8 +7640,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 197,
-    "commit": "119388b"
+    "line": 198,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7629,8 +7651,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 198,
-    "commit": "119388b"
+    "line": 199,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7640,8 +7662,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 199,
-    "commit": "119388b"
+    "line": 200,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7651,8 +7673,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 200,
-    "commit": "119388b"
+    "line": 201,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7662,8 +7684,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 201,
-    "commit": "119388b"
+    "line": 202,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7673,8 +7695,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 202,
-    "commit": "119388b"
+    "line": 203,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7684,8 +7706,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 203,
-    "commit": "119388b"
+    "line": 204,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7695,8 +7717,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 204,
-    "commit": "119388b"
+    "line": 205,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7706,8 +7728,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 205,
-    "commit": "119388b"
+    "line": 206,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7717,8 +7739,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 206,
-    "commit": "119388b"
+    "line": 207,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7728,8 +7750,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 207,
-    "commit": "119388b"
+    "line": 208,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7739,8 +7761,8 @@
    "access": "| ADMIN,MANAGER,VIEWER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 208,
-    "commit": "119388b"
+    "line": 209,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7750,8 +7772,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 209,
-    "commit": "119388b"
+    "line": 210,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7761,8 +7783,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 210,
-    "commit": "119388b"
+    "line": 211,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7772,8 +7794,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 211,
-    "commit": "119388b"
+    "line": 212,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7783,8 +7805,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 212,
-    "commit": "119388b"
+    "line": 213,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7794,8 +7816,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 213,
-    "commit": "119388b"
+    "line": 214,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7805,8 +7827,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 214,
-    "commit": "119388b"
+    "line": 215,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7816,8 +7838,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 215,
-    "commit": "119388b"
+    "line": 216,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7827,8 +7849,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 216,
-    "commit": "119388b"
+    "line": 217,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7838,8 +7860,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 217,
-    "commit": "119388b"
+    "line": 218,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7849,8 +7871,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 218,
-    "commit": "119388b"
+    "line": 219,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7860,8 +7882,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 219,
-    "commit": "119388b"
+    "line": 220,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7871,8 +7893,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 220,
-    "commit": "119388b"
+    "line": 221,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7882,8 +7904,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 221,
-    "commit": "119388b"
+    "line": 222,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7893,8 +7915,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 222,
-    "commit": "119388b"
+    "line": 223,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7904,8 +7926,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 223,
-    "commit": "119388b"
+    "line": 224,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7915,8 +7937,8 @@
    "access": "| CONTRACTOR | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 224,
-    "commit": "119388b"
+    "line": 225,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7926,8 +7948,8 @@
    "access": "| CONTRACTOR | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 225,
-    "commit": "119388b"
+    "line": 226,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7937,8 +7959,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 226,
-    "commit": "119388b"
+    "line": 227,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7948,8 +7970,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 227,
-    "commit": "119388b"
+    "line": 228,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7959,8 +7981,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 228,
-    "commit": "119388b"
+    "line": 229,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7970,8 +7992,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 229,
-    "commit": "119388b"
+    "line": 230,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7981,8 +8003,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 230,
-    "commit": "119388b"
+    "line": 231,
+    "commit": "9765a0a"
    }
   },
   {
@@ -7992,8 +8014,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 231,
-    "commit": "119388b"
+    "line": 232,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8003,8 +8025,8 @@
    "access": "| - | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 232,
-    "commit": "119388b"
+    "line": 233,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8014,8 +8036,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 233,
-    "commit": "119388b"
+    "line": 234,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8025,8 +8047,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 234,
-    "commit": "119388b"
+    "line": 235,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8036,8 +8058,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 235,
-    "commit": "119388b"
+    "line": 236,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8047,8 +8069,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 236,
-    "commit": "119388b"
+    "line": 237,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8058,8 +8080,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 237,
-    "commit": "119388b"
+    "line": 238,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8069,8 +8091,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 238,
-    "commit": "119388b"
+    "line": 239,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8080,8 +8102,8 @@
    "access": "| ADMIN,MANAGER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 239,
-    "commit": "119388b"
+    "line": 240,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8091,8 +8113,8 @@
    "access": "| ADMIN,MANAGER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 240,
-    "commit": "119388b"
+    "line": 241,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8102,8 +8124,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 241,
-    "commit": "119388b"
+    "line": 242,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8113,8 +8135,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 242,
-    "commit": "119388b"
+    "line": 243,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8124,8 +8146,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 243,
-    "commit": "119388b"
+    "line": 244,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8135,8 +8157,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 244,
-    "commit": "119388b"
+    "line": 245,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8146,8 +8168,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 245,
-    "commit": "119388b"
+    "line": 246,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8157,8 +8179,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 246,
-    "commit": "119388b"
+    "line": 247,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8168,8 +8190,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 247,
-    "commit": "119388b"
+    "line": 248,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8179,8 +8201,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 248,
-    "commit": "119388b"
+    "line": 249,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8190,8 +8212,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 249,
-    "commit": "119388b"
+    "line": 250,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8201,8 +8223,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 250,
-    "commit": "119388b"
+    "line": 251,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8212,8 +8234,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 251,
-    "commit": "119388b"
+    "line": 252,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8223,8 +8245,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 252,
-    "commit": "119388b"
+    "line": 253,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8234,8 +8256,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 253,
-    "commit": "119388b"
+    "line": 254,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8245,8 +8267,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 254,
-    "commit": "119388b"
+    "line": 255,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8256,8 +8278,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 255,
-    "commit": "119388b"
+    "line": 256,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8267,8 +8289,8 @@
    "access": "| ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 256,
-    "commit": "119388b"
+    "line": 257,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8278,8 +8300,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 257,
-    "commit": "119388b"
+    "line": 258,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8289,8 +8311,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 258,
-    "commit": "119388b"
+    "line": 259,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8300,8 +8322,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 259,
-    "commit": "119388b"
+    "line": 260,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8311,8 +8333,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 260,
-    "commit": "119388b"
+    "line": 261,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8322,8 +8344,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 261,
-    "commit": "119388b"
+    "line": 262,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8333,8 +8355,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 262,
-    "commit": "119388b"
+    "line": 263,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8344,8 +8366,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 263,
-    "commit": "119388b"
+    "line": 264,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8355,8 +8377,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 264,
-    "commit": "119388b"
+    "line": 265,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8366,8 +8388,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 265,
-    "commit": "119388b"
+    "line": 266,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8377,8 +8399,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 266,
-    "commit": "119388b"
+    "line": 267,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8388,8 +8410,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 267,
-    "commit": "119388b"
+    "line": 268,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8399,8 +8421,8 @@
    "access": "| - | ActiveUserGuard,JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 268,
-    "commit": "119388b"
+    "line": 269,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8410,8 +8432,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 269,
-    "commit": "119388b"
+    "line": 270,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8421,8 +8443,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 270,
-    "commit": "119388b"
+    "line": 271,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8432,8 +8454,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 271,
-    "commit": "119388b"
+    "line": 272,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8443,8 +8465,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard,ServiceOrderTenantAccessGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 272,
-    "commit": "119388b"
+    "line": 273,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8454,8 +8476,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 273,
-    "commit": "119388b"
+    "line": 274,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8465,8 +8487,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 274,
-    "commit": "119388b"
+    "line": 275,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8476,8 +8498,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 275,
-    "commit": "119388b"
+    "line": 276,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8487,8 +8509,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 276,
-    "commit": "119388b"
+    "line": 277,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8498,8 +8520,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 277,
-    "commit": "119388b"
+    "line": 278,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8509,8 +8531,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,PlatformAdminGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 278,
-    "commit": "119388b"
+    "line": 279,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8520,8 +8542,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,PlatformAdminGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 279,
-    "commit": "119388b"
+    "line": 280,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8531,8 +8553,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 280,
-    "commit": "119388b"
+    "line": 281,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8542,8 +8564,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 281,
-    "commit": "119388b"
+    "line": 282,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8553,8 +8575,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 282,
-    "commit": "119388b"
+    "line": 283,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8564,8 +8586,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 283,
-    "commit": "119388b"
+    "line": 284,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8575,8 +8597,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 284,
-    "commit": "119388b"
+    "line": 285,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8586,8 +8608,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 285,
-    "commit": "119388b"
+    "line": 286,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8597,8 +8619,8 @@
    "access": "| ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 286,
-    "commit": "119388b"
+    "line": 287,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8608,8 +8630,8 @@
    "access": "| - | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 287,
-    "commit": "119388b"
+    "line": 288,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8619,8 +8641,8 @@
    "access": "| ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 288,
-    "commit": "119388b"
+    "line": 289,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8630,8 +8652,8 @@
    "access": "| - | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 289,
-    "commit": "119388b"
+    "line": 290,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8641,8 +8663,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 290,
-    "commit": "119388b"
+    "line": 291,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8652,8 +8674,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 291,
-    "commit": "119388b"
+    "line": 292,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8663,8 +8685,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 292,
-    "commit": "119388b"
+    "line": 293,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8674,8 +8696,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 293,
-    "commit": "119388b"
+    "line": 294,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8685,8 +8707,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 294,
-    "commit": "119388b"
+    "line": 295,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8696,8 +8718,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 295,
-    "commit": "119388b"
+    "line": 296,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8707,8 +8729,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 296,
-    "commit": "119388b"
+    "line": 297,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8718,8 +8740,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 297,
-    "commit": "119388b"
+    "line": 298,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8729,8 +8751,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 298,
-    "commit": "119388b"
+    "line": 299,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8740,8 +8762,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 299,
-    "commit": "119388b"
+    "line": 300,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8751,8 +8773,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 300,
-    "commit": "119388b"
+    "line": 301,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8762,8 +8784,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 301,
-    "commit": "119388b"
+    "line": 302,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8773,8 +8795,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF,VIEWER | JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 302,
-    "commit": "119388b"
+    "line": 303,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8784,8 +8806,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 303,
-    "commit": "119388b"
+    "line": 304,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8795,8 +8817,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 304,
-    "commit": "119388b"
+    "line": 305,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8806,8 +8828,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 305,
-    "commit": "119388b"
+    "line": 306,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8817,8 +8839,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 306,
-    "commit": "119388b"
+    "line": 307,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8828,8 +8850,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 307,
-    "commit": "119388b"
+    "line": 308,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8839,8 +8861,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 308,
-    "commit": "119388b"
+    "line": 309,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8850,8 +8872,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 309,
-    "commit": "119388b"
+    "line": 310,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8861,8 +8883,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 310,
-    "commit": "119388b"
+    "line": 311,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8872,8 +8894,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 311,
-    "commit": "119388b"
+    "line": 312,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8883,8 +8905,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 312,
-    "commit": "119388b"
+    "line": 313,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8894,8 +8916,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 313,
-    "commit": "119388b"
+    "line": 314,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8905,8 +8927,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 314,
-    "commit": "119388b"
+    "line": 315,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8916,8 +8938,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 315,
-    "commit": "119388b"
+    "line": 316,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8927,8 +8949,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 316,
-    "commit": "119388b"
+    "line": 317,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8938,8 +8960,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 317,
-    "commit": "119388b"
+    "line": 318,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8949,8 +8971,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 318,
-    "commit": "119388b"
+    "line": 319,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8960,8 +8982,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 319,
-    "commit": "119388b"
+    "line": 320,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8971,8 +8993,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 320,
-    "commit": "119388b"
+    "line": 321,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8982,8 +9004,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 321,
-    "commit": "119388b"
+    "line": 322,
+    "commit": "9765a0a"
    }
   },
   {
@@ -8993,8 +9015,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 322,
-    "commit": "119388b"
+    "line": 323,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9004,8 +9026,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 323,
-    "commit": "119388b"
+    "line": 324,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9015,8 +9037,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 324,
-    "commit": "119388b"
+    "line": 325,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9026,8 +9048,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 325,
-    "commit": "119388b"
+    "line": 326,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9037,8 +9059,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 326,
-    "commit": "119388b"
+    "line": 327,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9048,8 +9070,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 327,
-    "commit": "119388b"
+    "line": 328,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9059,8 +9081,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 328,
-    "commit": "119388b"
+    "line": 329,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9070,8 +9092,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 329,
-    "commit": "119388b"
+    "line": 330,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9081,8 +9103,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 330,
-    "commit": "119388b"
+    "line": 331,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9092,8 +9114,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 331,
-    "commit": "119388b"
+    "line": 332,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9103,8 +9125,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 332,
-    "commit": "119388b"
+    "line": 333,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9114,8 +9136,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 333,
-    "commit": "119388b"
+    "line": 334,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9125,8 +9147,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 334,
-    "commit": "119388b"
+    "line": 335,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9136,8 +9158,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 335,
-    "commit": "119388b"
+    "line": 336,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9147,8 +9169,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 336,
-    "commit": "119388b"
+    "line": 337,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9158,8 +9180,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 337,
-    "commit": "119388b"
+    "line": 338,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9169,8 +9191,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 338,
-    "commit": "119388b"
+    "line": 339,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9180,8 +9202,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 339,
-    "commit": "119388b"
+    "line": 340,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9191,8 +9213,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 340,
-    "commit": "119388b"
+    "line": 341,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9202,8 +9224,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 341,
-    "commit": "119388b"
+    "line": 342,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9213,8 +9235,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 342,
-    "commit": "119388b"
+    "line": 343,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9224,8 +9246,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 343,
-    "commit": "119388b"
+    "line": 344,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9235,8 +9257,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 344,
-    "commit": "119388b"
+    "line": 345,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9246,8 +9268,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 345,
-    "commit": "119388b"
+    "line": 346,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9257,8 +9279,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 346,
-    "commit": "119388b"
+    "line": 347,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9268,8 +9290,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 347,
-    "commit": "119388b"
+    "line": 348,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9279,8 +9301,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 348,
-    "commit": "119388b"
+    "line": 349,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9290,8 +9312,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 349,
-    "commit": "119388b"
+    "line": 350,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9301,8 +9323,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 350,
-    "commit": "119388b"
+    "line": 351,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9312,8 +9334,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 351,
-    "commit": "119388b"
+    "line": 352,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9323,8 +9345,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 352,
-    "commit": "119388b"
+    "line": 353,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9334,8 +9356,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 353,
-    "commit": "119388b"
+    "line": 354,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9345,8 +9367,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 354,
-    "commit": "119388b"
+    "line": 355,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9356,8 +9378,8 @@
    "access": "| ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 355,
-    "commit": "119388b"
+    "line": 356,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9367,8 +9389,8 @@
    "access": "| ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 356,
-    "commit": "119388b"
+    "line": 357,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9378,8 +9400,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 357,
-    "commit": "119388b"
+    "line": 358,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9389,8 +9411,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 358,
-    "commit": "119388b"
+    "line": 359,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9400,8 +9422,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 359,
-    "commit": "119388b"
+    "line": 360,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9411,8 +9433,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 360,
-    "commit": "119388b"
+    "line": 361,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9422,8 +9444,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 361,
-    "commit": "119388b"
+    "line": 362,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9433,8 +9455,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 362,
-    "commit": "119388b"
+    "line": 363,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9444,8 +9466,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 363,
-    "commit": "119388b"
+    "line": 364,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9455,8 +9477,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 364,
-    "commit": "119388b"
+    "line": 365,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9466,8 +9488,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 365,
-    "commit": "119388b"
+    "line": 366,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9477,8 +9499,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 366,
-    "commit": "119388b"
+    "line": 367,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9488,8 +9510,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 367,
-    "commit": "119388b"
+    "line": 368,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9499,8 +9521,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 368,
-    "commit": "119388b"
+    "line": 369,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9510,8 +9532,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 369,
-    "commit": "119388b"
+    "line": 370,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9521,8 +9543,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 370,
-    "commit": "119388b"
+    "line": 371,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9532,8 +9554,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 371,
-    "commit": "119388b"
+    "line": 372,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9543,8 +9565,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 372,
-    "commit": "119388b"
+    "line": 373,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9554,8 +9576,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 373,
-    "commit": "119388b"
+    "line": 374,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9565,8 +9587,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 374,
-    "commit": "119388b"
+    "line": 375,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9576,8 +9598,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 375,
-    "commit": "119388b"
+    "line": 376,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9587,8 +9609,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 376,
-    "commit": "119388b"
+    "line": 377,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9598,8 +9620,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 377,
-    "commit": "119388b"
+    "line": 378,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9609,8 +9631,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 378,
-    "commit": "119388b"
+    "line": 379,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9620,8 +9642,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 379,
-    "commit": "119388b"
+    "line": 380,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9631,8 +9653,8 @@
    "access": "| ADMIN | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 380,
-    "commit": "119388b"
+    "line": 381,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9642,8 +9664,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 381,
-    "commit": "119388b"
+    "line": 382,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9653,8 +9675,8 @@
    "access": "| ADMIN,MANAGER,STAFF | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 382,
-    "commit": "119388b"
+    "line": 383,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9664,8 +9686,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 383,
-    "commit": "119388b"
+    "line": 384,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9675,8 +9697,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 384,
-    "commit": "119388b"
+    "line": 385,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9686,8 +9708,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 385,
-    "commit": "119388b"
+    "line": 386,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9697,8 +9719,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 386,
-    "commit": "119388b"
+    "line": 387,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9708,8 +9730,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 387,
-    "commit": "119388b"
+    "line": 388,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9719,8 +9741,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 388,
-    "commit": "119388b"
+    "line": 389,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9730,8 +9752,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 389,
-    "commit": "119388b"
+    "line": 390,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9741,8 +9763,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 390,
-    "commit": "119388b"
+    "line": 391,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9752,8 +9774,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 391,
-    "commit": "119388b"
+    "line": 392,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9763,8 +9785,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 392,
-    "commit": "119388b"
+    "line": 393,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9774,8 +9796,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 393,
-    "commit": "119388b"
+    "line": 394,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9785,8 +9807,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 394,
-    "commit": "119388b"
+    "line": 395,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9796,8 +9818,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 395,
-    "commit": "119388b"
+    "line": 396,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9807,8 +9829,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 396,
-    "commit": "119388b"
+    "line": 397,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9818,8 +9840,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 397,
-    "commit": "119388b"
+    "line": 398,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9829,8 +9851,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 398,
-    "commit": "119388b"
+    "line": 399,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9840,8 +9862,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 399,
-    "commit": "119388b"
+    "line": 400,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9851,8 +9873,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 400,
-    "commit": "119388b"
+    "line": 401,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9862,8 +9884,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 401,
-    "commit": "119388b"
+    "line": 402,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9873,8 +9895,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 402,
-    "commit": "119388b"
+    "line": 403,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9884,8 +9906,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 403,
-    "commit": "119388b"
+    "line": 404,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9895,8 +9917,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | ActiveUserGuard,JwtAuthGuard,LumaInternalCallGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 404,
-    "commit": "119388b"
+    "line": 405,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9906,8 +9928,8 @@
    "access": "| - | ActiveUserGuard,JwtAuthGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 405,
-    "commit": "119388b"
+    "line": 406,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9917,8 +9939,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 406,
-    "commit": "119388b"
+    "line": 407,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9928,8 +9950,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 407,
-    "commit": "119388b"
+    "line": 408,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9939,8 +9961,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 408,
-    "commit": "119388b"
+    "line": 409,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9950,8 +9972,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,OperationalStateGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 409,
-    "commit": "119388b"
+    "line": 410,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9961,8 +9983,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 410,
-    "commit": "119388b"
+    "line": 411,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9972,8 +9994,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 411,
-    "commit": "119388b"
+    "line": 412,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9983,8 +10005,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 412,
-    "commit": "119388b"
+    "line": 413,
+    "commit": "9765a0a"
    }
   },
   {
@@ -9994,8 +10016,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 413,
-    "commit": "119388b"
+    "line": 414,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10005,8 +10027,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 414,
-    "commit": "119388b"
+    "line": 415,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10016,8 +10038,8 @@
    "access": "| ADMIN | JwtAuthGuard,PlatformAdminGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 415,
-    "commit": "119388b"
+    "line": 416,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10027,8 +10049,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 416,
-    "commit": "119388b"
+    "line": 417,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10038,8 +10060,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 417,
-    "commit": "119388b"
+    "line": 418,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10049,8 +10071,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 418,
-    "commit": "119388b"
+    "line": 419,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10060,8 +10082,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 419,
-    "commit": "119388b"
+    "line": 420,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10071,8 +10093,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 420,
-    "commit": "119388b"
+    "line": 421,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10082,8 +10104,8 @@
    "access": "| - | -",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 421,
-    "commit": "119388b"
+    "line": 422,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10093,8 +10115,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 422,
-    "commit": "119388b"
+    "line": 423,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10104,8 +10126,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 423,
-    "commit": "119388b"
+    "line": 424,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10115,8 +10137,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 424,
-    "commit": "119388b"
+    "line": 425,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10126,8 +10148,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 425,
-    "commit": "119388b"
+    "line": 426,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10137,8 +10159,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 426,
-    "commit": "119388b"
+    "line": 427,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10148,8 +10170,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 427,
-    "commit": "119388b"
+    "line": 428,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10159,8 +10181,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 428,
-    "commit": "119388b"
+    "line": 429,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10170,8 +10192,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 429,
-    "commit": "119388b"
+    "line": 430,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10181,8 +10203,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 430,
-    "commit": "119388b"
+    "line": 431,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10192,8 +10214,8 @@
    "access": "| ADMIN,CONTRACTOR,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 431,
-    "commit": "119388b"
+    "line": 432,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10203,8 +10225,8 @@
    "access": "| ADMIN,MANAGER,STAFF | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 432,
-    "commit": "119388b"
+    "line": 433,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10214,8 +10236,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 433,
-    "commit": "119388b"
+    "line": 434,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10225,8 +10247,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 434,
-    "commit": "119388b"
+    "line": 435,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10236,8 +10258,8 @@
    "access": "| ADMIN,MANAGER,STAFF,VIEWER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 435,
-    "commit": "119388b"
+    "line": 436,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10247,8 +10269,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 436,
-    "commit": "119388b"
+    "line": 437,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10258,8 +10280,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 437,
-    "commit": "119388b"
+    "line": 438,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10269,8 +10291,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 438,
-    "commit": "119388b"
+    "line": 439,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10280,8 +10302,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 439,
-    "commit": "119388b"
+    "line": 440,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10291,8 +10313,8 @@
    "access": "| ADMIN,MANAGER | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 440,
-    "commit": "119388b"
+    "line": 441,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10302,8 +10324,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 441,
-    "commit": "119388b"
+    "line": 442,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10313,8 +10335,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 442,
-    "commit": "119388b"
+    "line": 443,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10324,8 +10346,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 443,
-    "commit": "119388b"
+    "line": 444,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10335,8 +10357,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 444,
-    "commit": "119388b"
+    "line": 445,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10346,8 +10368,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 445,
-    "commit": "119388b"
+    "line": 446,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10357,8 +10379,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 446,
-    "commit": "119388b"
+    "line": 447,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10368,8 +10390,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 447,
-    "commit": "119388b"
+    "line": 448,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10379,8 +10401,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 448,
-    "commit": "119388b"
+    "line": 449,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10390,8 +10412,8 @@
    "access": "| ADMIN,MANAGER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 449,
-    "commit": "119388b"
+    "line": 450,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10401,8 +10423,8 @@
    "access": "| ADMIN | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 450,
-    "commit": "119388b"
+    "line": 451,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10412,8 +10434,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 451,
-    "commit": "119388b"
+    "line": 452,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10423,8 +10445,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 452,
-    "commit": "119388b"
+    "line": 453,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10434,8 +10456,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 453,
-    "commit": "119388b"
+    "line": 454,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10445,8 +10467,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 454,
-    "commit": "119388b"
+    "line": 455,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10456,8 +10478,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 455,
-    "commit": "119388b"
+    "line": 456,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10467,8 +10489,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 456,
-    "commit": "119388b"
+    "line": 457,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10478,8 +10500,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 457,
-    "commit": "119388b"
+    "line": 458,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10489,8 +10511,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 458,
-    "commit": "119388b"
+    "line": 459,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10500,8 +10522,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 459,
-    "commit": "119388b"
+    "line": 460,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10511,8 +10533,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 460,
-    "commit": "119388b"
+    "line": 461,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10522,8 +10544,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard,TestEndpointsEnabledGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 461,
-    "commit": "119388b"
+    "line": 462,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10533,8 +10555,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 462,
-    "commit": "119388b"
+    "line": 463,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10544,8 +10566,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 463,
-    "commit": "119388b"
+    "line": 464,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10555,8 +10577,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 464,
-    "commit": "119388b"
+    "line": 465,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10566,8 +10588,8 @@
    "access": "| - | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 465,
-    "commit": "119388b"
+    "line": 466,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10577,8 +10599,8 @@
    "access": "| ADMIN | JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 466,
-    "commit": "119388b"
+    "line": 467,
+    "commit": "9765a0a"
    }
   },
   {
@@ -10588,8 +10610,8 @@
    "access": "| ADMIN,MANAGER | ActiveUserGuard,JwtAuthGuard,RolesGuard",
    "source": {
     "path": "apps/api/src/auth/__snapshots__/permissions-inventory.spec.ts.snap",
-    "line": 467,
-    "commit": "119388b"
+    "line": 468,
+    "commit": "9765a0a"
    }
   },
   {
@@ -11179,7 +11201,7 @@
    "kind": "testes",
    "id": "apps/web",
    "state": "implementado",
-   "files": 275,
+   "files": 277,
    "source": {
     "path": "apps/web",
     "line": null,
@@ -12696,8 +12718,8 @@
    "flag": false,
    "source": {
     "path": "apps/web/server/_core/index.ts",
-    "line": 22,
-    "commit": "09fe1f9"
+    "line": 23,
+    "commit": "9765a0a"
    }
   },
   {
@@ -13789,5 +13811,5 @@
    }
   }
  ],
- "contentDigest": "8a39e7610710a77c"
+ "contentDigest": "8980a2cd2041d953"
 }
