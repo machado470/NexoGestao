@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, BriefcaseBusiness, ChevronDown, Columns3, Package, Plus, ScanBarcode, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, BriefcaseBusiness, ChevronDown, Columns3, Package, Plus, ScanBarcode, Search, SlidersHorizontal } from "lucide-react";
 import { Link, useSearch } from "wouter";
 import { AppEmptyState, AppSelect } from "@/components/app-system";
+import { BesideDetail, besideGrid, useBesideDetail } from "@/components/commerce/BesideDetail";
 import { Pager } from "@/components/commerce/Pager";
 import { useSeenRecords, withChosen } from "@/components/commerce/SearchPicker";
 import { OrderPicker } from "@/components/inventory/OrderPicker";
@@ -11,7 +12,7 @@ import { StockProductRow, StockSituationFilter } from "@/components/inventory/St
 import { StockMovements } from "@/components/inventory/StockMovements";
 import { StockProductDetail, kindLabel, quantityWithUnit } from "@/components/inventory/StockProductDetail";
 import { StockRestockPlan } from "@/components/inventory/StockRestockPlan";
-import { DetailModal, SegmentedTabs } from "@/components/nexo-ui";
+import { SegmentedTabs } from "@/components/nexo-ui";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,7 +37,7 @@ import { refreshStock } from "@/lib/stock-refresh";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { Product, StockActive, StockSituation } from "@shared/commerce";
-import { Editor, Field, ReadState, Workspace, fitsBeside, integer, materialQuantity, materialUnitLabels, money, muted, text, useCommerceForm } from "./CommercePages";
+import { Editor, Field, ReadState, Workspace, integer, materialQuantity, materialUnitLabels, money, muted, text, useCommerceForm } from "./CommercePages";
 import { KitCompositionButton } from "./KitCompositionEditor";
 import { CostHistoryButton, EditProductButton, GenerateVariantsButton, KitCostButton, ProductCatalogTools } from "./ProductCatalogTools";
 import { ProductBrandsManager, ProductCategoriesManager } from "./ProductCategoriesManager";
@@ -163,26 +164,11 @@ export function InventoryPage() {
   });
   const chooseLayout = (next: "gallery" | "list") => { setLayout(next); remember(catalogLayoutStorageKey, next); };
 
-  // O detalhe não depende da lista. A posição é decidida ao abrir: girar a janela não desmonta um formulário em uso.
-  const [detail, setDetail] = useState<{ id: string; beside: boolean } | null>(() => (routeProduct ? { id: routeProduct, beside: fitsBeside() } : null));
-  useEffect(() => { if (routeProduct) setDetail({ id: routeProduct, beside: fitsBeside() }); }, [routeProduct]);
-  const detailOrigin = useRef<HTMLElement | null>(null);
-  const focusOrigin = () => {
-    const origin = detailOrigin.current;
-    if (origin?.isConnected && origin !== document.body) {
-      origin.focus({ preventScroll: true });
-      if (document.activeElement === origin) return;
-    }
-    document.getElementById(viewIds.tabId(view))?.focus({ preventScroll: true });
-  };
-  const openProduct = (id: string, origin: HTMLElement) => {
-    detailOrigin.current = origin;
-    setDetail({ id, beside: fitsBeside() });
-  };
-  const closeBeside = () => { setDetail(null); focusOrigin(); };
-  const beside = useRef<HTMLElement | null>(null);
-  const besideId = detail?.beside ? detail.id : null;
-  useEffect(() => { if (besideId) beside.current?.focus({ preventScroll: true }); }, [besideId]);
+  // O detalhe não depende da lista.
+  const record = useBesideDetail<{ id: string }>(routeProduct ? { id: routeProduct } : null, viewIds.tabId(view));
+  const { detail, open: openDetail, dismiss } = record;
+  useEffect(() => { if (routeProduct) openDetail({ id: routeProduct }); }, [routeProduct, openDetail]);
+  const openProduct = (id: string, origin: HTMLElement) => openDetail({ id }, origin);
 
   const filter = { q: term, categoryId: category === "all" ? undefined : category, active };
   const products = trpc.commerce.stockProducts.useQuery(
@@ -261,7 +247,7 @@ export function InventoryPage() {
   const showVariants = (sku: string) => {
     choose(() => { setSearch(sku); setCategory("all"); setSituation(""); setActive("all"); });
     setView("products");
-    setDetail(null);
+    dismiss();
   };
   const operations = (product: CatalogProduct) => (
     <div className="flex min-w-0 flex-wrap gap-2 [&>button]:min-h-11">
@@ -300,7 +286,7 @@ export function InventoryPage() {
       brandName={id => brandNames.get(id)}
       canSell={canSell}
       operations={operations}
-      onAllMovements={product => { setMovementProduct({ id: product.id, name: product.name }); setView("movements"); if (!detail.beside) setDetail(null); }}
+      onAllMovements={product => { setMovementProduct({ id: product.id, name: product.name }); setView("movements"); if (!detail.beside) dismiss(); }}
     />
   ) : null;
   const priceOf = (product: Product) => (product.kind === "PARENT" || product.kind === "RAW_MATERIAL" ? null : money(product.saleCents, product.currency));
@@ -324,7 +310,7 @@ export function InventoryPage() {
       }
     >
       {notice ? <p role="status" className="rounded-xl border border-[var(--success)] px-3 py-2 text-sm font-medium text-[var(--success)]">{notice}</p> : null}
-      <div className={cn("grid min-w-0 items-start gap-4", detail?.beside && "xl:grid-cols-[minmax(0,1fr)_26rem]")}>
+      <div className={cn("grid min-w-0 items-start gap-4", detail?.beside && besideGrid)}>
         <div className="min-w-0">
           <div role="tabpanel" id={viewIds.panelId("products")} aria-labelledby={viewIds.tabId("products")} hidden={view !== "products"} className="min-w-0">
             <section aria-label="Produtos em estoque" className="@container min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
@@ -443,27 +429,8 @@ export function InventoryPage() {
             <StockMovements key={movementProduct?.id ?? "all"} active={view === "movements"} timezone={timezone} product={movementProduct} onClearProduct={() => setMovementProduct(null)} onOpenProduct={openProduct} />
           </div>
         </div>
-        {detail?.beside ? (
-          <aside
-            ref={beside}
-            tabIndex={-1}
-            aria-label="Detalhes do produto"
-            data-product-beside
-            // Só a própria coluna fecha com Esc: as janelas abertas a partir dela têm o seu.
-            onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) closeBeside(); }}
-            className="order-first min-w-0 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] outline-none xl:sticky xl:top-4 xl:order-none xl:max-h-[calc(100dvh-2rem)]"
-          >
-            <div className="sticky top-0 z-[2] flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] py-1.5 pl-4 pr-1.5">
-              <span className="text-sm font-semibold">Detalhes do produto</span>
-              <Button type="button" variant="ghost" size="icon-lg" aria-label="Fechar detalhes" onClick={closeBeside}><X className="size-5" /></Button>
-            </div>
-            <div className="p-4">{detailContent}</div>
-          </aside>
-        ) : null}
+        <BesideDetail record={record} title="Detalhes do produto" description="Saldo, reposição, operações e movimentos" icon={<Package />}>{detailContent}</BesideDetail>
       </div>
-      <DetailModal open={Boolean(detail && !detail.beside)} onOpenChange={next => { if (!next) setDetail(null); }} onCloseAutoFocus={event => { event.preventDefault(); focusOrigin(); }} title="Detalhes do produto" description="Saldo, reposição, operações e movimentos" icon={<Package />} size="lg">
-        {detail && !detail.beside ? detailContent : null}
-      </DetailModal>
       <ProductCreateEditor form={create.form} />
       <Editor form={kitForm} title="Saída do kit" submitLabel="Confirmar saída">
         <Field label="Quantidade de kits" inputMode="numeric" required value={kitForm.values.quantity} onChange={event => kitForm.edit("quantity", event.target.value)} />

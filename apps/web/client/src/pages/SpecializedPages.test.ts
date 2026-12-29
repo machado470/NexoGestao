@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pickedUnits, pickingUnavailable } from "./PickingPage";
-import { expectedDelivery, purchaseDraftTotal } from "./PurchasesPage";
+import { expectedDelivery, purchaseDraftTotal } from "../components/purchases/purchase-rules";
 import { quoteStageFromRoute, quoteTrail } from "./QuotesPage";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");

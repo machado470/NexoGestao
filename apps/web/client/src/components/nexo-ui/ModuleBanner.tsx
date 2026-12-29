@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function ModuleBanner({ title, description, icon, action, children, footer }: { title: ReactNode; description?: ReactNode; icon: ReactNode; action?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
   return (
     <div className="nexo-dash min-w-0">
-      <section aria-label={typeof title === "string" ? title : undefined} className="nexo-dash-hero min-w-0 rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
+      <section aria-label={typeof title === "string" ? title : undefined} className="nexo-dash-hero relative min-w-0 rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--nx-brand-text,var(--accent-primary))] [&_svg]:size-5">{icon}</span>
           <div className="min-w-0 flex-1 basis-44 lg:min-w-72">

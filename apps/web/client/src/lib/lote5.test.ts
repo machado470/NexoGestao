@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { centsToMoneyInput } from "@/components/ChargeSettlementDialogs";
 import { parseMoneyInputToCents } from "./money-input";
 import { isOperationalSeverity, statusBadgeText } from "./operational-semantics";
-import { shouldReloadStaleBuild } from "./stale-build";
+import { isMissingProcedure, reloadOutdatedTab, shouldReloadStaleBuild } from "./stale-build";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -28,6 +28,25 @@ describe("aba aberta durante uma publicação", () => {
     expect(shouldReloadStaleBuild(storage, 1_000_000)).toBe(true);
     expect(shouldReloadStaleBuild(storage, 1_030_000)).toBe(false);
     expect(shouldReloadStaleBuild(storage, 1_070_000)).toBe(true);
+  });
+  it("reconhece a consulta que o servidor no ar não tem, sem confundir com registro inexistente", () => {
+    expect(isMissingProcedure({ message: 'No procedure found on path "commerce.supplierDirectory"', data: { code: "NOT_FOUND" } })).toBe(true);
+    expect(isMissingProcedure({ message: "Fornecedor não encontrado", data: { code: "NOT_FOUND" } })).toBe(false);
+    for (const error of [undefined, null, new Error("rede"), { message: "No procedure found on path x", data: null }]) expect(isMissingProcedure(error)).toBe(false);
+  });
+  it("não recarrega com uma janela aberta, para não perder o que foi digitado", () => {
+    const data = new Map<string, string>();
+    let reloads = 0;
+    const tab = (dialog: boolean) => ({
+      document: { querySelector: () => (dialog ? {} : null) },
+      sessionStorage: { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) },
+      location: { reload: () => { reloads += 1; } },
+    }) as unknown as Window;
+    reloadOutdatedTab(tab(true));
+    expect(reloads).toBe(0);
+    reloadOutdatedTab(tab(false));
+    reloadOutdatedTab(tab(false));
+    expect(reloads).toBe(1);
   });
   it("sem armazenamento, não recarrega", () => {
     const blocked = { getItem: () => { throw new Error("bloqueado"); }, setItem: () => undefined };

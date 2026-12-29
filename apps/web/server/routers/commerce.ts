@@ -60,6 +60,8 @@ import {
   stockProductsInput,
   stockRestockInput,
   stockRestockSchema,
+  restockDraftInput,
+  restockDraftSchema,
   stockSituationsInput,
   stockSituationsSchema,
   commercialInsightsSchema,
@@ -69,10 +71,16 @@ import {
   salesMonitorSchema,
   supplierInput,
   supplierSchema,
-  suppliersSchema,
+  supplierDirectoryInput,
+  supplierDirectorySchema,
+  legacySuppliersInput,
+  legacySuppliersSchema,
+  supplierDetailSchema,
+  supplierProductsInput,
+  supplierProductsSchema,
   supplierUpdateInput,
   supplierProductInput,
-  purchaseStatus,
+  purchaseOrdersInput,
   purchaseOrderInput,
   purchaseOrderSchema,
   purchaseOrdersSchema,
@@ -180,6 +188,9 @@ export const commerceRouter = router({
   stockRestock: adminProcedure.input(stockRestockInput).query(async ({ ctx, input }) =>
     stockRestockSchema.parse(await read(ctx, `stock/restock?${stockParams(input)}`))
   ),
+  restockDraft: adminProcedure.input(restockDraftInput).query(async ({ ctx, input }) =>
+    restockDraftSchema.parse(await read(ctx, `stock/restock/draft?${stockParams(input)}`))
+  ),
   stockMovements: adminProcedure.input(stockMovementsInput).query(async ({ ctx, input }) =>
     stockMovementsSchema.parse(await read(ctx, `stock/movements?${stockParams(input)}`))
   ),
@@ -267,17 +278,26 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/returns`, input))
     ),
+  /** TEMPORÁRIO: só as abas anteriores à PR #1446 chamam. Remoção: Plano Mestre, seção 22.2. */
   suppliers: adminProcedure
-    .input(
-      z.object({
-        page: z.number().int().positive().max(100000).default(1),
-        q: z.string().trim().max(120).default(""),
-      })
-    )
+    .input(legacySuppliersInput)
     .query(async ({ ctx, input }) =>
-      suppliersSchema.parse(
-        await read(ctx, `suppliers?page=${input.page}&q=${encodeURIComponent(input.q)}`)
-      )
+      legacySuppliersSchema.parse(await read(ctx, `suppliers?page=${input.page}&q=${encodeURIComponent(input.q)}`))
+    ),
+  supplierDirectory: adminProcedure
+    .input(supplierDirectoryInput)
+    .query(async ({ ctx, input }) =>
+      supplierDirectorySchema.parse(await read(ctx, `suppliers/directory?${stockParams(input)}`))
+    ),
+  supplier: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) =>
+      supplierDetailSchema.parse(await read(ctx, `suppliers/${input.id}`))
+    ),
+  supplierProducts: adminProcedure
+    .input(supplierProductsInput)
+    .query(async ({ ctx, input: { id, ...input } }) =>
+      supplierProductsSchema.parse(await read(ctx, `suppliers/${id}/products?${stockParams(input)}`))
     ),
   createSupplier: adminProcedure
     .input(supplierInput)
@@ -297,19 +317,9 @@ export const commerceRouter = router({
         .parse(await write(ctx, `suppliers/${supplierId}/products`, input))
     ),
   purchaseOrders: adminProcedure
-    .input(
-      z.object({
-        page: z.number().int().positive().max(100000).default(1),
-        status: purchaseStatus.optional(),
-      })
-    )
+    .input(purchaseOrdersInput)
     .query(async ({ ctx, input }) =>
-      purchaseOrdersSchema.parse(
-        await read(
-          ctx,
-          `purchase-orders?page=${input.page}${input.status ? `&status=${input.status}` : ""}`
-        )
-      )
+      purchaseOrdersSchema.parse(await read(ctx, `purchase-orders?${stockParams(input)}`))
     ),
   purchaseOrder: adminProcedure
     .input(z.object({ id: z.string().uuid() }))

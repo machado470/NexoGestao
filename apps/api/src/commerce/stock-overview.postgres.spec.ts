@@ -27,7 +27,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   const all = { q: "", active: "all" as const };
   const plan = { windowDays: 30, reviewDays: 7, q: "", page: 1 };
   const moves = { page: 1, pageSize: 30, q: "" };
-  const routes = () => ["products", "situations", `products/${by["SIM-001"].id}`, "restock", "movements"];
+  const routes = () => ["products", "situations", `products/${by["SIM-001"].id}`, "restock", `restock/draft?productId=${by["SIM-001"].id}`, "movements"];
   const get = (path: string, role = "ADMIN", tenant = org) =>
     request(app.getHttpServer()).get("/commerce/" + path).set("x-test-actor", actor).set("x-test-org", tenant).set("x-test-role", role);
   const post = (body: object, tenant = org) =>
@@ -112,8 +112,26 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     }
     for (const path of [
       "products?page=0", "products?page=x", "products?situation=tudo", "products?active=talvez", "products?categoryId=x", `products?q=${"a".repeat(121)}`,
-      "products/x", "restock?windowDays=3", "restock?view=OK", "restock?supplier=x", "movements?pageSize=500", "movements?direction=UP", "movements?origin=x", "movements?productId=x", "movements?days=0",
+      "products/x", "restock?windowDays=3", "restock?view=OK", "restock?supplier=x", "restock/draft", "restock/draft?productId=x", `restock/draft?productId=${by["SIM-001"].id}&supplierId=${by.supplier.id}`, `restock/draft?productId=${by["SIM-001"].id}&windowDays=3`, "movements?pageSize=500", "movements?direction=UP", "movements?origin=x", "movements?productId=x", "movements?days=0",
     ]) await get("stock/" + path).expect(400);
+  });
+
+  it("drafts a purchase for one product or a whole active supplier, never for another company", async () => {
+    const plan = await stock.restockPlan(org, { windowDays: 30, reviewDays: 7, q: "", supplier: by.supplier.id, page: 1 });
+    const draft = await stock.restockDraft(org, { supplierId: by.supplier.id }, 30);
+    expect(draft.total).toBe(plan.suppliers.find((item) => item.key === by.supplier.id)!.toBuy);
+    expect(draft.items).toHaveLength(draft.total);
+    expect(draft.items.slice(0, plan.items.length).map((item) => [item.productId, item.suggestedQuantity])).toEqual(plan.items.filter((item) => item.suggestedQuantity > 0).map((item) => [item.productId, item.suggestedQuantity]));
+    expect((await stock.restockDraft(org, { productId: by["SIM-001"].id }, 30)).items).toEqual([expect.objectContaining({ sku: "SIM-001", supplierId: by.supplier.id, supplierName: "Distribuidora Fictícia" })]);
+    expect(await stock.restockDraft(org, { productId: by["INA-1"].id }, 30)).toEqual({ total: 0, items: [] });
+    for (const target of [{ supplierId: by.supplier.id }, { productId: by["SIM-001"].id }]) expect(await stock.restockDraft(foreign, target, 30)).toEqual({ total: 0, items: [] });
+    await db.supplier.update({ where: { id: by.supplier.id }, data: { active: false } });
+    try {
+      expect(await stock.restockDraft(org, { supplierId: by.supplier.id }, 30)).toEqual({ total: 0, items: [] });
+      expect((await stock.restockDraft(org, { productId: by["SIM-001"].id }, 30)).items[0]).toMatchObject({ supplierId: null, supplierName: null });
+    } finally {
+      await db.supplier.update({ where: { id: by.supplier.id }, data: { active: true } });
+    }
   });
 
   it("filters the whole catalog, not the page, and the counts match every page of each filter", async () => {

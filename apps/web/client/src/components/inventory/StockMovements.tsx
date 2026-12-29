@@ -32,7 +32,7 @@ export function MovementOrigin({ origin }: { origin: StockMovement["origin"] }):
   if (origin.type === "SALE" && origin.id) return <Link href={`/sales-orders?order=${origin.id}`} className={link}>Pedido {orderCode(origin.id)}</Link>;
   if (origin.type === "RETURN" && origin.id) return <Link href={`/sales-orders?order=${origin.id}`} className={link}>Devolução do pedido {orderCode(origin.id)}</Link>;
   if (origin.type === "SERVICE_ORDER" && origin.id) return <Link href={`/service-orders?id=${origin.id}`} className={link}>Abrir O.S.</Link>;
-  if (origin.type === "PURCHASE") return <Link href="/purchases" className={link}>Recebimento de compra</Link>;
+  if (origin.type === "PURCHASE" && origin.id) return <Link href={`/purchases?order=${origin.id}`} className={link}>Compra {orderCode(origin.id)}</Link>;
   if (origin.type === "ADJUSTMENT") return adjustmentLabels[origin.adjustment ?? ""] ?? "Ajuste";
   return originLabels[origin.type];
 }

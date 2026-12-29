@@ -10,7 +10,6 @@ const catalog = read("../components/inventory/StockCatalog.tsx");
 const plan = read("../components/inventory/StockRestockPlan.tsx");
 const movements = read("../components/inventory/StockMovements.tsx");
 const detail = read("../components/inventory/StockProductDetail.tsx");
-const purchases = read("./PurchasesPage.tsx");
 const css = read("../index.css");
 
 describe("Estoque — um modelo só", () => {
@@ -53,8 +52,6 @@ describe("Estoque — dados do catálogo inteiro", () => {
     expect(movements).toContain("commerce.stockMovements.useQuery(");
     // A compra do fornecedor leva todas as sugestões dele, não as da página.
     expect(plan).toContain("/purchases?buySupplier=${group.key}&window=${windowDays}");
-    expect(purchases).toContain("entry.supplierId === routeSupplier");
-    expect(purchases).toContain("all.slice(0, 100)");
   });
 
   it("abre o detalhe pelo identificador e lê o saldo do formulário pelo produto escolhido", () => {
@@ -77,16 +74,8 @@ describe("Estoque — dados do catálogo inteiro", () => {
   });
 
   it("mantém o detalhe ao lado da lista visível durante a rolagem", () => {
-    expect(page).toContain("data-product-beside");
-    expect(css).toContain(".app-root .nexo-app-content:has([data-order-beside], [data-product-beside])");
-  });
-});
-
-describe("Compras — recebimento", () => {
-  it("mostra o andamento pelas quantidades registradas e mantém o fluxo compartilhado", () => {
-    expect(purchases).toContain("value={order.unitsReceived} max={order.unitsOrdered}");
-    expect(purchases).toContain("commerce.receivePurchase.useMutation");
-    expect(purchases).toContain("receive.mutateAsync({ id, entryKey, ...payload })");
-    expect(purchases).toContain('<RestockSection active={!premiumSkin || view === "restock"} onBuy={buySuggestion} onBuyMany={buySuggestions} />');
+    expect(page).toContain("<BesideDetail record={record}");
+    expect(read("../components/commerce/BesideDetail.tsx")).toContain("data-detail-beside");
+    expect(css).toContain(".app-root .nexo-app-content:has([data-detail-beside])");
   });
 });

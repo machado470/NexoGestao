@@ -4,6 +4,7 @@ import { createTRPCReact, httpBatchLink } from "@trpc/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "../../../server/routers";
 import { reportCommercialDenial, shouldRetryQuery } from "./commercial-denial-events";
+import { isMissingProcedure, reloadOutdatedTab } from "./stale-build";
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -24,7 +25,12 @@ export function getQueryClient() {
     // Lote L (I-3): recusa comercial da API (só com `enforce`) relê os direitos, avisa a tela e não é
     // repetida. Qualquer outro erro segue exatamente como antes.
     const client: QueryClient = new QueryClient({
-      queryCache: new QueryCache({ onError: (error) => void reportCommercialDenial(error, client) }),
+      queryCache: new QueryCache({
+        onError: (error) => {
+          if (isMissingProcedure(error)) return reloadOutdatedTab();
+          void reportCommercialDenial(error, client);
+        },
+      }),
       mutationCache: new MutationCache({ onError: (error) => void reportCommercialDenial(error, client) }),
       defaultOptions: {
         queries: {

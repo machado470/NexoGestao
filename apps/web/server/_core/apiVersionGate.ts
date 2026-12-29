@@ -6,7 +6,11 @@
  * da própria API e para este caminho. Página de proxy, limite de requisições, redirecionamento, erro interno e até um 200
  * não provam nada.
  */
-export const REQUIRED_API_ROUTE = "/commerce/stock/movements";
+/**
+ * Precisa ser desconhecida pela API anterior. `/commerce/suppliers/directory` não serviria: lá ela cai em `suppliers/:id`,
+ * que também recusa sem sessão, e a versão antiga passaria por nova.
+ */
+export const REQUIRED_API_ROUTE = "/commerce/stock/restock/draft";
 
 /** Maior que o healthcheck da hospedagem (300 s): a publicação fora de ordem falha sozinha, sem trocar a versão no ar. */
 const MAX_WAIT_MS = 10 * 60_000;

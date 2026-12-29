@@ -4231,6 +4231,12 @@ html {
     border-radius: 9999px;
     background: var(--accent-primary);
   }
+  .nexo-progress[data-done]::-webkit-progress-value {
+    background: var(--success);
+  }
+  .nexo-progress[data-done]::-moz-progress-bar {
+    background: var(--success);
+  }
   .nexo-dash .nexo-dash-luma {
     background-image: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent-primary) 18%, transparent) 0%, transparent 60%);
   }
@@ -4249,8 +4255,8 @@ html {
 }
 
 /* Comercial · Lote 2: quem rola é a janela, mas o conteúdo principal declara overflow e prende o position: sticky.
-   Só enquanto o pedido ou o produto está aberto ao lado da lista, o conteúdo recorta na horizontal e libera a vertical. */
-.app-root .nexo-app-content:has([data-order-beside], [data-product-beside]) {
+   Só enquanto um registro está aberto ao lado da lista, o conteúdo recorta na horizontal e libera a vertical. */
+.app-root .nexo-app-content:has([data-detail-beside]) {
   overflow: clip visible;
 }
 

@@ -26,6 +26,9 @@ const DIRECTIONS = ["IN", "OUT"] as const;
 const RESTOCK_PAGE = 30;
 /** Grupo dos produtos sem fornecedor ativo com prazo cadastrado. */
 const NO_SUPPLIER = "none";
+/** Uma compra aceita até 100 itens. */
+const DRAFT_ITEMS = 100;
+const UUID = /^[0-9a-f-]{36}$/i;
 
 const originWhere: Record<Origin, Prisma.StockMovementWhereInput> = {
   SALE: { salesOrderId: { not: null } },
@@ -162,6 +165,17 @@ export class StockOverviewService {
     };
   }
 
+  /** Sugestões que abrem o formulário de compra: um produto ou um fornecedor inteiro, os mais urgentes primeiro. */
+  async restockDraft(orgId: string, target: { productId?: string; supplierId?: string }, windowDays: number, now = new Date()) {
+    if (Boolean(target.productId) === Boolean(target.supplierId)) throw new BadRequestException("Informe o produto ou o fornecedor.");
+    const { items } = await this.restock.suggestions(orgId, windowDays, 7, now, target.productId);
+    const chosen = items.filter((item) => item.suggestedQuantity > 0 && (!target.supplierId || item.supplierId === target.supplierId));
+    return {
+      total: chosen.length,
+      items: chosen.slice(0, DRAFT_ITEMS).map(({ productId, sku, name, suggestedQuantity, costCents, supplierId, supplierName }) => ({ productId, sku, name, suggestedQuantity, costCents, supplierId, supplierName })),
+    };
+  }
+
   async movements(orgId: string, filter: MovementFilter, now = new Date()) {
     const result = await this.movementPage(orgId, filter, now);
     return filter.page > result.pages ? this.movementPage(orgId, { ...filter, page: result.pages }, now) : result;
@@ -256,17 +270,23 @@ export class StockOverviewController {
     @Org() org: string, @Query("windowDays") windowDays?: string, @Query("reviewDays") reviewDays?: string,
     @Query("view") view?: string, @Query("q") q?: string, @Query("supplier") supplier?: string, @Query("page") page?: string,
   ) {
-    if (supplier && !/^[0-9a-f-]{36}$/i.test(supplier) && supplier !== NO_SUPPLIER) throw new BadRequestException("Fornecedor inválido.");
+    if (supplier && !UUID.test(supplier) && supplier !== NO_SUPPLIER) throw new BadRequestException("Fornecedor inválido.");
     return this.service.restockPlan(org, {
       windowDays: parseDays(windowDays, 30), reviewDays: parseDays(reviewDays, 7), view: oneOf(RESTOCK_VIEW_KEYS, view, "Situação da reposição"),
       q: term(q), supplier: supplier || undefined, page: positive(page, 1),
     });
   }
+  @Get("restock/draft") restockDraft(
+    @Org() org: string, @Query("productId") productId?: string, @Query("supplierId") supplierId?: string, @Query("windowDays") windowDays?: string,
+  ) {
+    if ([productId, supplierId].some((value) => value && !UUID.test(value))) throw new BadRequestException("Produto ou fornecedor inválido.");
+    return this.service.restockDraft(org, { productId: productId || undefined, supplierId: supplierId || undefined }, parseDays(windowDays, 30));
+  }
   @Get("movements") movements(
     @Org() org: string, @Query("page") page?: string, @Query("pageSize") pageSize?: string, @Query("direction") direction?: string,
     @Query("origin") origin?: string, @Query("productId") productId?: string, @Query("days") days?: string, @Query("q") q?: string,
   ) {
-    if (productId && !/^[0-9a-f-]{36}$/i.test(productId)) throw new BadRequestException("Produto inválido.");
+    if (productId && !UUID.test(productId)) throw new BadRequestException("Produto inválido.");
     return this.service.movements(org, {
       page: positive(page, 1), pageSize: positive(pageSize, 30, 50), direction: oneOf(DIRECTIONS, direction, "Direção"),
       origin: oneOf(ORIGINS, origin, "Origem"), productId: productId || undefined, days: days ? positive(days, 30, 3650) : undefined, q: term(q),

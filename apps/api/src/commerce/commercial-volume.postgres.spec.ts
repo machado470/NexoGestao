@@ -170,7 +170,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(rows).toHaveLength(65);
     expect(rows.filter((row) => row.partiallyShipped)).toHaveLength(5);
     expect(rows.reduce((sum, row) => sum + row.pendingUnits, 0)).toBe((await sales.pickingQueue(org)).summary.pendingUnits);
-    const partial = await purchases.list(org, 1, "PARTIALLY_RECEIVED");
+    const partial = await purchases.list(org, 1, { status: "PARTIALLY_RECEIVED" });
     expect(partial).toMatchObject({ total: 5, totals: { OPEN: 4, PARTIALLY_RECEIVED: 5, RECEIVED: 3, CANCELED: 0 } });
     expect(partial.items.every((item) => item.unitsReceived === 3 && item.unitsOrdered === 14)).toBe(true);
     const restock = await new RestockService(db as any).suggestions(org, 30, 7);

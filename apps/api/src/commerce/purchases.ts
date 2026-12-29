@@ -100,6 +100,53 @@ export function receiptDueDates(receivedAt: Date, timeZone: string, terms: { ins
 
 const INT_MAX = 2147483647;
 const PAGE_SIZE = 30;
+const SUPPLIER_PRODUCTS_PAGE = 10;
+const RECENT_ORDERS = 5;
+const DAY = 86_400_000;
+const ORDER_STATUS = ["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"] as const;
+const TO_RECEIVE = { in: ["OPEN", "PARTIALLY_RECEIVED"] } satisfies Prisma.EnumPurchaseOrderStatusFilter;
+/** Entrega das compras a receber: atrasada, nos próximos 7 dias ou sem previsão. */
+const DELIVERY = ["late", "next", "none"] as const;
+const REGISTRATION = ["active", "inactive", "all"] as const;
+
+export interface PurchaseFilter {
+  status?: (typeof ORDER_STATUS)[number];
+  q?: string;
+  supplierId?: string;
+  delivery?: (typeof DELIVERY)[number];
+  /** Compras feitas nos últimos N dias. */
+  days?: number;
+}
+export type SupplierRegistration = (typeof REGISTRATION)[number];
+
+function oneOf<T extends string>(values: readonly T[], value: string | undefined, label: string): T | undefined {
+  if (value === undefined || value === "") return undefined;
+  const found = values.find((item) => item === value);
+  if (!found) throw new BadRequestException(`${label} inválida`);
+  return found;
+}
+function whole(value: string | undefined, label: string, max = 1_000_000): number | undefined {
+  if (value === undefined || value === "") return undefined;
+  const n = /^\d{1,7}$/.test(value) ? Number(value) : NaN;
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new BadRequestException(`${label} inválido`);
+  return n;
+}
+function searchTerm(value: string | undefined) {
+  if (value !== undefined && typeof value !== "string") throw new BadRequestException("Busca inválida");
+  const term = (value ?? "").trim();
+  if (term.length > 120) throw new BadRequestException("Busca muito longa");
+  return term;
+}
+/** Só dígitos e pontuação: documento ou chave da NF-e, digitados com ou sem máscara. */
+const numericTerm = (term: string) => (/^[\d.\-/\s]+$/.test(term) ? onlyDigits(term) : "");
+const pagesOf = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
+
+/** A página pedida pode ter deixado de existir (outro filtro, cadastro inativado): a resposta é a última válida. */
+async function existingPage<T extends { pages: number }>(page: number, read: (page: number) => Promise<T>) {
+  if (!Number.isInteger(page) || page < 1 || page > 1_000_000) throw new BadRequestException("Página inválida");
+  const result = await read(page);
+  return page > result.pages ? read(result.pages) : result;
+}
 
 export class SupplierDto {
   @IsString() @MinLength(2) @MaxLength(180) name!: string;
@@ -182,6 +229,7 @@ const orderInclude = {
       valueCents: true,
       notes: true,
       createdAt: true,
+      actorUserId: true,
       lines: { select: { lineId: true, quantity: true } },
       // F2 · Lote 7.1: contas a pagar geradas por este recebimento (rastreabilidade).
       payables: { orderBy: { installmentNumber: "asc" }, select: { id: true, installmentNumber: true, installmentCount: true, amountCents: true, dueDate: true } },
@@ -211,43 +259,35 @@ export class PurchasesService {
   }
 
   // ---------- Fornecedores ----------
-  async suppliers(orgId: string, page = 1, q = "") {
-    if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
-    if (q.length > 120) throw new BadRequestException("Busca muito longa");
-    const term = q.trim();
+  /** Lista leve: a contagem de vínculos no lugar dos produtos, que são lidos por página no detalhe. */
+  async suppliers(orgId: string, page = 1, q = "", registration: SupplierRegistration = "all") {
+    const term = searchTerm(q);
+    const digits = numericTerm(term);
     const where: Prisma.SupplierWhereInput = {
       orgId,
+      ...(registration === "all" ? {} : { active: registration === "active" }),
       ...(term
-        ? {
-            OR: [
-              { name: { contains: term, mode: "insensitive" } },
-              { document: { contains: term.replace(/\D/g, "") || term } },
-            ],
-          }
+        ? { OR: [{ name: { contains: term, mode: "insensitive" } }, ...(digits ? [{ document: { contains: digits } }] : [])] }
         : {}),
     };
-    const [items, total] = await Promise.all([
-      this.db.supplier.findMany({
-        where,
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-        include: {
-          products: {
-            orderBy: { productId: "asc" },
-            select: {
-              productId: true,
-              supplierSku: true,
-              leadTimeDays: true,
-              lastCostCents: true,
-              product: { select: { sku: true, name: true } },
-            },
-          },
-        },
-      }),
-      this.db.supplier.count({ where }),
-    ]);
-    return { items, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+    return existingPage(page, async (current) => {
+      const [rows, total] = await Promise.all([
+        this.db.supplier.findMany({
+          where,
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+          skip: (current - 1) * PAGE_SIZE,
+          take: PAGE_SIZE,
+          include: { _count: { select: { products: true, purchaseOrders: { where: { status: TO_RECEIVE } } } } },
+        }),
+        this.db.supplier.count({ where }),
+      ]);
+      return {
+        items: rows.map(({ _count, ...supplier }) => ({ ...supplier, linkedProducts: _count.products, openPurchaseOrders: _count.purchaseOrders })),
+        total,
+        page: current,
+        pages: pagesOf(total, PAGE_SIZE),
+      };
+    });
   }
 
   async createSupplier(orgId: string, input: SupplierDto) {
@@ -273,32 +313,56 @@ export class PurchasesService {
     }
   }
 
-  /** F2 · Lote 10: fornecedor com as compras recentes, contas a pagar ligadas e produtos fornecidos. */
+  /** Fornecedor pelo identificador, com as compras recentes e as contagens. Os produtos vêm em `supplierProducts`. */
   async supplierDetail(orgId: string, id: string) {
-    const supplier = await this.db.supplier.findFirst({
-      where: { id, orgId },
-      include: { products: { select: { productId: true, supplierSku: true, leadTimeDays: true, product: { select: { name: true, sku: true } } }, orderBy: { productId: "asc" }, take: 100 } },
-    });
-    if (!supplier) throw new NotFoundException("Fornecedor não encontrado");
-    const [orders, openOrders] = await Promise.all([
+    const [supplier, orders] = await Promise.all([
+      this.db.supplier.findFirst({
+        where: { id, orgId },
+        include: { _count: { select: { products: true, purchaseOrders: true } } },
+      }),
       this.db.purchaseOrder.findMany({
         where: { orgId, supplierId: id },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 10,
-        select: { id: true, status: true, currency: true, createdAt: true, expectedAt: true, paymentCondition: true, lines: { select: { quantityOrdered: true, quantityReceived: true, unitCostCents: true } } },
+        take: RECENT_ORDERS,
+        select: { id: true, status: true, currency: true, totalCents: true, createdAt: true, expectedAt: true },
       }),
-      this.db.purchaseOrder.count({ where: { orgId, supplierId: id, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } }),
     ]);
+    if (!supplier) throw new NotFoundException("Fornecedor não encontrado");
+    const openPurchaseOrders = await this.db.purchaseOrder.count({ where: { orgId, supplierId: id, status: TO_RECEIVE } });
+    const { _count, ...data } = supplier;
     return {
-      supplier,
-      openPurchaseOrders: openOrders,
-      purchaseOrders: orders.map(({ lines, ...order }) => ({
-        ...order,
-        totalCents: lines.reduce((sum, line) => sum + line.quantityOrdered * line.unitCostCents, 0),
-        receivedUnits: lines.reduce((sum, line) => sum + line.quantityReceived, 0),
-        orderedUnits: lines.reduce((sum, line) => sum + line.quantityOrdered, 0),
-      })),
+      supplier: { ...data, linkedProducts: _count.products },
+      openPurchaseOrders,
+      totalPurchaseOrders: _count.purchaseOrders,
+      purchaseOrders: orders,
     };
+  }
+
+  /** Produtos vinculados, uma página por vez, com busca pelo produto ou pelo código do fornecedor. */
+  async supplierProducts(orgId: string, supplierId: string, page = 1, q = "") {
+    const term = searchTerm(q);
+    if (!(await this.db.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } }))) {
+      throw new NotFoundException("Fornecedor não encontrado");
+    }
+    const contains = { contains: term, mode: "insensitive" as const };
+    const where: Prisma.SupplierProductWhereInput = {
+      orgId,
+      supplierId,
+      ...(term ? { OR: [{ supplierSku: contains }, { product: { OR: [{ sku: contains }, { name: contains }] } }] } : {}),
+    };
+    return existingPage(page, async (current) => {
+      const [items, total] = await Promise.all([
+        this.db.supplierProduct.findMany({
+          where,
+          orderBy: [{ product: { name: "asc" } }, { productId: "asc" }],
+          skip: (current - 1) * SUPPLIER_PRODUCTS_PAGE,
+          take: SUPPLIER_PRODUCTS_PAGE,
+          select: { productId: true, supplierSku: true, leadTimeDays: true, lastCostCents: true, product: { select: { sku: true, name: true, active: true } } },
+        }),
+        this.db.supplierProduct.count({ where }),
+      ]);
+      return { items, total, page: current, pages: pagesOf(total, SUPPLIER_PRODUCTS_PAGE) };
+    });
   }
 
   /** F2 · Lote 10: edição com controle de concorrência; documento único e válido, preenchido uma vez. */
@@ -333,13 +397,14 @@ export class PurchasesService {
 
   async linkProduct(orgId: string, supplierId: string, input: SupplierProductDto) {
     const [supplier, product] = await Promise.all([
-      this.db.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true } }),
+      this.db.supplier.findFirst({ where: { id: supplierId, orgId }, select: { id: true, active: true } }),
       this.db.inventoryProduct.findFirst({
         where: { id: input.productId, orgId, kind: { in: ["SIMPLE", "VARIANT"] } },
         select: { id: true },
       }),
     ]);
     if (!supplier) throw new NotFoundException("Fornecedor não encontrado nesta empresa.");
+    if (!supplier.active) throw conflict("Fornecedor inativo. Reative o cadastro antes de vincular produtos.");
     if (!product) throw new NotFoundException("Produto simples ou variação não encontrado nesta empresa.");
     const values = {
       supplierSku: input.supplierSku?.trim() || null,
@@ -353,47 +418,94 @@ export class PurchasesService {
   }
 
   // ---------- Ordens de compra ----------
-  async list(orgId: string, page = 1, status?: string) {
-    if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
-    if (status && !["OPEN", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELED"].includes(status)) {
-      throw new BadRequestException("Situação inválida");
+  /** Recorte da lista sem a situação: ele também define as contagens que servem de filtro. */
+  private async listWhere(orgId: string, filter: PurchaseFilter, now: Date): Promise<{ where: Prisma.PurchaseOrderWhereInput; late: Prisma.PurchaseOrderWhereInput }> {
+    const org = await this.db.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
+    if (!org) throw new NotFoundException("Empresa não encontrada");
+    // A previsão é um dia civil gravado ao meio-dia UTC: compara o dia no fuso da empresa, nunca o horário.
+    const today = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)}T00:00:00.000Z`);
+    const late: Prisma.PurchaseOrderWhereInput = { status: TO_RECEIVE, expectedAt: { lt: today } };
+    const delivery: Record<(typeof DELIVERY)[number], Prisma.PurchaseOrderWhereInput> = {
+      late,
+      next: { status: TO_RECEIVE, expectedAt: { gte: today, lt: new Date(today.getTime() + 8 * DAY) } },
+      none: { status: TO_RECEIVE, expectedAt: null },
+    };
+    const and: Prisma.PurchaseOrderWhereInput[] = [];
+    if (filter.supplierId) and.push({ supplierId: filter.supplierId });
+    if (filter.days) and.push({ createdAt: { gte: new Date(now.getTime() - filter.days * DAY) } });
+    if (filter.delivery) and.push(delivery[filter.delivery]);
+    const term = searchTerm(filter.q);
+    if (term) {
+      const contains = { contains: term, mode: "insensitive" as const };
+      const digits = numericTerm(term);
+      const code = term.replace(/^#/, "").toLowerCase();
+      and.push({
+        OR: [
+          { supplier: { name: contains } },
+          { lines: { some: { OR: [{ sku: contains }, { name: contains }] } } },
+          ...(digits ? [{ supplier: { document: { contains: digits } } }, { receipts: { some: { invoiceKey: { contains: digits } } } }] : []),
+          // O código mostrado na tela é o começo do identificador da compra.
+          ...(/^[0-9a-f-]{4,36}$/.test(code) ? [{ id: { startsWith: code } }] : []),
+        ],
+      });
     }
-    const where: Prisma.PurchaseOrderWhereInput = { orgId, ...(status ? { status: status as any } : {}) };
-    const [items, byStatus] = await Promise.all([
-      this.db.purchaseOrder.findMany({
+    return { where: { orgId, AND: and }, late };
+  }
+
+  async list(orgId: string, page = 1, filter: PurchaseFilter = {}, now = new Date()) {
+    const { where: base, late } = await this.listWhere(orgId, filter, now);
+    const where: Prisma.PurchaseOrderWhereInput = filter.status ? { AND: [base, { status: filter.status }] } : base;
+    // Uma agregação serve à paginação e às contagens, sempre no recorte da busca e dos filtros.
+    const [byStatus, lateOrders] = await Promise.all([
+      this.db.purchaseOrder.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+      this.db.purchaseOrder.count({ where: { AND: [where, late] } }),
+    ]);
+    const totals = { OPEN: 0, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
+    for (const row of byStatus) totals[row.status] = row._count._all;
+    const total = filter.status ? totals[filter.status] : Object.values(totals).reduce((sum, value) => sum + value, 0);
+    const pages = pagesOf(total, PAGE_SIZE);
+    return existingPage(page, async (current) => {
+      const items = current > pages ? [] : await this.db.purchaseOrder.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip: (page - 1) * PAGE_SIZE,
+        skip: (current - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
         include: {
           supplier: { select: { id: true, name: true, document: true } },
           lines: { select: { quantityOrdered: true, quantityReceived: true } },
         },
-      }),
-      // Uma agregação serve à paginação e aos indicadores da tela, que antes liam a lista mais duas vezes.
-      this.db.purchaseOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
-    ]);
-    const totals = { OPEN: 0, PARTIALLY_RECEIVED: 0, RECEIVED: 0, CANCELED: 0 };
-    for (const row of byStatus) totals[row.status] = row._count._all;
-    const total = status ? totals[status as keyof typeof totals] : Object.values(totals).reduce((sum, value) => sum + value, 0);
-    return {
-      items: items.map(({ lines, ...item }) => ({
-        ...item,
-        lineCount: lines.length,
-        unitsOrdered: lines.reduce((sum, l) => sum + l.quantityOrdered, 0),
-        unitsReceived: lines.reduce((sum, l) => sum + l.quantityReceived, 0),
-      })),
-      totals,
-      total,
-      page,
-      pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    };
+      });
+      return {
+        items: items.map(({ lines, ...item }) => ({
+          ...item,
+          lineCount: lines.length,
+          unitsOrdered: lines.reduce((sum, l) => sum + l.quantityOrdered, 0),
+          unitsReceived: lines.reduce((sum, l) => sum + l.quantityReceived, 0),
+        })),
+        totals,
+        late: lateOrders,
+        total,
+        page: current,
+        pages,
+      };
+    });
   }
 
   async get(orgId: string, id: string) {
     const order = await this.db.purchaseOrder.findFirst({ where: { id, orgId }, include: orderInclude });
     if (!order) throw new NotFoundException("Ordem de compra não encontrada nesta empresa.");
-    return order;
+    // O autor vem do cadastro da própria empresa: um identificador de outra empresa nunca vira nome.
+    const people = order.receipts.length
+      ? await this.db.person.findMany({
+          where: { orgId, userId: { in: [...new Set(order.receipts.map((receipt) => receipt.actorUserId))] } },
+          select: { userId: true, name: true },
+        })
+      : [];
+    const names = new Map(people.map((person) => [person.userId, person.name]));
+    return {
+      ...order,
+      receipts: order.receipts.map(({ actorUserId, ...receipt }) => ({ ...receipt, author: names.get(actorUserId) ?? null })),
+    };
   }
 
   private orderFingerprint(o: {
@@ -752,14 +864,20 @@ export class PurchasesController {
     if (!id) throw new UnauthorizedException();
     return String(id);
   }
-  @Get("suppliers") suppliers(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
-    return this.service.suppliers(org, page ? Number(page) : 1, q ?? "");
+  /** Lista da tela atual. `GET /commerce/suppliers`, com os produtos, é o contrato anterior: legacy-suppliers.ts. */
+  @Get("suppliers/directory") suppliers(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string, @Query("active") active?: string) {
+    return this.service.suppliers(org, page ? Number(page) : 1, q, oneOf(REGISTRATION, active, "Situação do cadastro") ?? "all");
   }
   @Post("suppliers") createSupplier(@Org() org: string, @Body() body: SupplierDto) {
     return this.service.createSupplier(org, body);
   }
   @Get("suppliers/:id") supplierDetail(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.supplierDetail(org, id);
+  }
+  @Get("suppliers/:id/products") supplierProducts(
+    @Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Query("page") page?: string, @Query("q") q?: string,
+  ) {
+    return this.service.supplierProducts(org, id, page ? Number(page) : 1, q);
   }
   @Patch("suppliers/:id") updateSupplier(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSupplierDto) {
     return this.service.updateSupplier(org, id, body);
@@ -771,8 +889,18 @@ export class PurchasesController {
   ) {
     return this.service.linkProduct(org, id, body);
   }
-  @Get("purchase-orders") list(@Org() org: string, @Query("page") page?: string, @Query("status") status?: string) {
-    return this.service.list(org, page ? Number(page) : 1, status || undefined);
+  @Get("purchase-orders") list(
+    @Org() org: string, @Query("page") page?: string, @Query("status") status?: string, @Query("q") q?: string,
+    @Query("supplierId") supplierId?: string, @Query("delivery") delivery?: string, @Query("days") days?: string,
+  ) {
+    if (supplierId && !/^[0-9a-f-]{36}$/i.test(supplierId)) throw new BadRequestException("Fornecedor inválido");
+    return this.service.list(org, page ? Number(page) : 1, {
+      status: oneOf(ORDER_STATUS, status, "Situação"),
+      q,
+      supplierId: supplierId || undefined,
+      delivery: oneOf(DELIVERY, delivery, "Entrega"),
+      days: whole(days, "Período", 3650),
+    });
   }
   @Get("purchase-orders/:id") get(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.get(org, id);

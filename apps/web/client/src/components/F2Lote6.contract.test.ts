@@ -7,7 +7,7 @@ const commerce = read("pages/CommercePages.tsx");
 const portfolio = read("components/sales/SalesPortfolio.tsx");
 const picking = read("pages/PickingPage.tsx");
 const purchases = read("pages/PurchasesPage.tsx");
-const restock = read("pages/RestockSection.tsx");
+const purchaseForm = read("components/purchases/PurchaseForm.tsx");
 const plan = read("components/inventory/StockRestockPlan.tsx");
 const journey = read("lib/sales-journey.ts");
 const pos = read("pages/PosPage.tsx");
@@ -39,18 +39,17 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
 describe("F2 · Lote 6 — reposição e compras", () => {
   it("takes a restock suggestion straight to a purchase draft that the person confirms", () => {
     expect(plan).toContain("navigate(`/purchases?buy=${item.productId}&window=${windowDays}`)");
-    expect(purchases).toContain('routeParams.get("buy")');
-    expect(purchases).toContain("trpc.commerce.restock.useQuery({ windowDays: routeWindow, reviewDays: 7 }");
-    expect(purchases).toContain("entry.suggestedQuantity > 0");
+    expect(purchases).toContain('params.get("buy")');
+    expect(purchases).toContain("commerce.restockDraft.useQuery(");
+    expect(purchases).not.toContain("commerce.restock.useQuery");
   });
 
-  it("groups suggestions of the same supplier and only prefills a supplier with a unique name match", () => {
-    expect(restock).toContain("onBuyMany?: (items: Restock[\"items\"]) => void");
-    expect(restock).toContain(".filter(([, items]) => items.length > 1)");
-    expect(purchases).toContain("return matches.length === 1 ? matches[0].id : \"\";");
-    expect(purchases).toContain('<RestockSection active={!premiumSkin || view === "restock"} onBuy={buySuggestion} onBuyMany={buySuggestions} />');
+  it("takes the suggestions of one supplier by id and only prefills it when every item agrees", () => {
+    expect(plan).toContain("/purchases?buySupplier=${group.key}&window=${windowDays}");
+    expect(purchaseForm).toContain("items.every(item => item.supplierId === supplierId)");
+    expect(purchases).toContain('<StockRestockPlan active={view === "restock"}');
     // Nada é criado automaticamente: o formulário de compra continua sendo a confirmação.
-    expect(purchases).toContain("(payload, entryKey) => create.mutateAsync({ ...payload, entryKey })");
+    expect(purchaseForm).toContain("create.mutateAsync({ ...payload, entryKey })");
   });
 });
 

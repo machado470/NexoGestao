@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { AppEmptyState, AppSelect } from "@/components/app-system";
 import { Pager } from "@/components/commerce/Pager";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,8 @@ export function StockRestockPlan({ active, currency, onOpenProduct, onEntry }: {
   active: boolean;
   currency: string | undefined;
   onOpenProduct: (id: string, origin: HTMLElement) => void;
-  onEntry: (id: string) => void;
+  /** Entrada manual: só no Estoque. Em Compras a mercadoria entra pelo recebimento. */
+  onEntry?: (id: string) => void;
 }) {
   const [, navigate] = useLocation();
   const [windowDays, setWindowDays] = useState("30");
@@ -104,7 +105,7 @@ export function StockRestockPlan({ active, currency, onOpenProduct, onEntry }: {
                 <section key={group.key} data-restock-group={group.key} aria-label={supplierName(total?.name ?? null)}>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-y border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-2.5">
                     <div className="min-w-0 flex-1 basis-48">
-                      <h2 className="break-words text-[15px] font-semibold">{supplierName(total?.name ?? null)}</h2>
+                      <h2 className="break-words text-[15px] font-semibold">{group.key === "none" || !total?.name ? supplierName(null) : <Link href={`/purchases?supplier=${group.key}`} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">{total.name}<span className="sr-only">, ver fornecedor</span></Link>}</h2>
                       {total ? (
                         <p className="text-[13px] text-[var(--text-secondary)]">
                           {total.items} {total.items === 1 ? "produto" : "produtos"}{total.units ? `, ${units(total.units)}` : ""}{total.costCents && currency ? `, ${money(total.costCents, currency)} pelo custo cadastrado` : ""}{total.withoutCost ? `, ${total.withoutCost} sem custo` : ""}
@@ -133,7 +134,7 @@ export function StockRestockPlan({ active, currency, onOpenProduct, onEntry }: {
                         </details>
                         <div className="flex min-w-0 flex-wrap items-center gap-2 @3xl:justify-end">
                           {item.suggestedQuantity > 0 ? <span className="mr-auto text-sm text-[var(--text-secondary)] @3xl:mr-1">Comprar <strong className="text-lg tabular-nums text-[var(--text-primary)]">{item.suggestedQuantity.toLocaleString("pt-BR")}</strong></span> : null}
-                          <Button type="button" variant="outline" className="min-h-11" aria-label={`Registrar entrada de ${item.name}`} onClick={() => onEntry(item.productId)}>Entrada</Button>
+                          {onEntry ? <Button type="button" variant="outline" className="min-h-11" aria-label={`Registrar entrada de ${item.name}`} onClick={() => onEntry(item.productId)}>Entrada</Button> : null}
                           {item.suggestedQuantity > 0 ? <Button type="button" variant="outline" className="min-h-11" aria-label={`Montar compra de ${item.name}`} onClick={() => navigate(`/purchases?buy=${item.productId}&window=${windowDays}`)}>Montar compra</Button> : null}
                         </div>
                       </li>
