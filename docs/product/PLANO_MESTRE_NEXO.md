@@ -3449,8 +3449,8 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 
 - **Cabeçalho:** título, abas (Pedidos, Monitor e Curva ABC) e "Novo pedido" na mesma faixa.
 - **Carteira em uma única superfície:** as contagens por situação são o próprio filtro, com uma régua proporcional às contagens reais. Saíram os cartões de indicador e o seletor de situação, que repetiam a mesma função.
-- **Busca e cobrança no servidor:** `GET /commerce/sales-orders` aceita `q` (cliente, produto, SKU ou código de barras) e `charge` (`NONE`, `OVERDUE`, `PENDING`, `PAID`). `totals` segue os dois, nunca a situação. O endereço `/sales-orders?q=` também funciona.
-- **Lista em linhas:** cliente, situação, o que falta fazer, total e a ação da etapa.
+- **Busca e cobrança no servidor:** `GET /commerce/sales-orders` aceita `q` (identificador do pedido, cliente, produto, SKU ou código de barras) e `charge` (`NONE`, `OVERDUE`, `PENDING`, `PAID`). `totals` segue os dois, nunca a situação. O endereço `/sales-orders?q=` também funciona.
+- **Lista em linhas:** cliente e identificador do pedido (`#` e os 8 primeiros caracteres, como na nota da cobrança e no recibo do PDV), situação, o que falta fazer, total e a ação da etapa. A cobrança aparece em qualquer situação, inclusive antes do envio.
 - **Detalhe sem sair da lista:** ao lado, a partir de 1280 px; em janela, abaixo disso.
 - **Edição de pedido:** fechar com alterações não salvas pede confirmação. Era a pendência registrada no Lote 1.
 - **Limpeza:** saiu a versão antiga da tela, do detalhe e do monitor. Não há opção para alternar entre modelos.

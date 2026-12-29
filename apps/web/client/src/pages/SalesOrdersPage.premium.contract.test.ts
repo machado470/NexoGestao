@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { orderCode } from "@/components/sales/SalesPortfolio";
 
 const commerce = readFileSync(new URL("./CommercePages.tsx", import.meta.url), "utf8");
 const sales = commerce.slice(commerce.indexOf("export function SalesOrdersPage()"));
@@ -35,6 +36,11 @@ describe("Premium sales presentation", () => {
     expect(portfolio).toContain('failed ? "Indisponível"');
     expect(sales).toContain("create.mutateAsync({ ...payload, entryKey })");
     expect(sales).toContain("expectedCurrency: requiredCurrency(currency)");
+  });
+  it("identifies each order with the code already used by the charge note and the counter receipt", () => {
+    expect(orderCode("a1b2c3d4-0000-4000-8000-000000000000")).toBe("#A1B2C3D4");
+    expect(readFileSync(new URL("../../../../api/src/commerce/pos.ts", import.meta.url), "utf8")).toContain("PDV-${order.id.slice(0, 8).toUpperCase()}");
+    expect(commerce).toContain("{orderCode(order.id)}");
   });
   it("asks before discarding an order edit", () => {
     expect(editor).toContain("useFormDiscardGuard({");

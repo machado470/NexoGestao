@@ -67,21 +67,25 @@ export function SalesStatusBadge({ status }: { status: SalesStatus }) {
   );
 }
 
-/** O que falta fazer no pedido, só com o que a lista informa: envio pendente ou situação da cobrança. */
-function situation(order: SalesOrderListItem, timezone: string | undefined, money: (cents: number, currency: string) => string): { text: ReactNode; tone?: "danger" | "accent" } | null {
+/** Identificador do pedido, o mesmo da nota da cobrança e do recibo do PDV. A busca da carteira o encontra. */
+export const orderCode = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
+
+type Fact = { text: ReactNode; tone?: "danger" | "strong" };
+
+/** O que falta fazer no pedido, só com o que a lista informa: o envio pendente e a cobrança, quando houver. */
+function situation(order: SalesOrderListItem, timezone: string | undefined, money: (cents: number, currency: string) => string): Fact[] {
   const date = (value: string) => formatOrganizationDate(value, timezone, "data indisponível", { dateStyle: "short" });
-  if (order.status === "OPEN") {
-    if (!order.pendingUnits) return null;
-    const units = `${order.pendingUnits} un. reservada(s)`;
-    return { tone: "accent", text: <><strong className="font-semibold">{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong>, {units}</> };
-  }
-  if (order.status === "CANCELED") return null;
-  if (order.channel === "POS") return { text: "Recebido no caixa do PDV" };
-  if (order.charge === undefined) return null;
-  if (!order.charge) return { tone: "accent", text: <><strong className="font-semibold">Sem cobrança</strong>{order.customer ? ", gere a cobrança no detalhe" : ", sem cliente identificado"}</> };
-  if (order.charge.status === "PAID") return { text: <>Cobrança paga, {money(order.charge.amountCents, order.currency)}</> };
-  if (order.charge.status === "OVERDUE") return { tone: "danger", text: <><strong className="font-semibold">Cobrança vencida</strong> em {date(order.charge.dueDate)}</> };
-  return { text: <>A receber, vence em {date(order.charge.dueDate)}</> };
+  const facts: Fact[] = [];
+  if (order.status === "OPEN" && order.pendingUnits)
+    facts.push({ tone: "strong", text: <><strong className="font-semibold">{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong>, {order.pendingUnits} un. reservada(s)</> });
+  // A cobrança pode ser gerada antes do envio: aparece em qualquer situação do pedido.
+  if (order.charge?.status === "PAID") facts.push({ text: <>Cobrança paga, {money(order.charge.amountCents, order.currency)}</> });
+  else if (order.charge?.status === "OVERDUE") facts.push({ tone: "danger", text: <><strong className="font-semibold">Cobrança vencida</strong> em {date(order.charge.dueDate)}</> });
+  else if (order.charge) facts.push({ text: <>A receber, vence em {date(order.charge.dueDate)}</> });
+  else if (order.status === "FULFILLED" && order.channel === "POS") facts.push({ text: "Recebido no caixa do PDV" });
+  else if (order.status === "FULFILLED" && order.charge === null)
+    facts.push({ tone: "strong", text: <><strong className="font-semibold">Sem cobrança</strong>{order.customer ? ", gere a cobrança no detalhe" : ", sem cliente identificado"}</> });
+  return facts;
 }
 
 /** Uma linha da carteira. A linha inteira abre o pedido; a ação da etapa fica à parte. */
@@ -92,14 +96,14 @@ export function SalesOrderRow({ order, selected, timezone, money, onOpen }: {
   money: (cents: number, currency: string) => string;
   onOpen: (origin: HTMLElement) => void;
 }) {
-  const next = situation(order, timezone, money);
+  const facts = situation(order, timezone, money);
   const customer = order.customer?.name ?? "Venda sem cliente identificado";
   const collect = order.channel !== "POS" && (order.charge?.status === "OVERDUE" || order.charge?.status === "PENDING");
   return (
     <li
       data-order-row={order.id}
       data-order-next={order.status === "OPEN" && order.pendingUnits ? "ship" : undefined}
-      data-order-charge={order.status === "FULFILLED" && order.charge !== undefined ? (order.channel === "POS" ? "pos" : order.charge?.status ?? "none") : undefined}
+      data-order-charge={order.charge?.status ?? (order.status === "FULFILLED" && order.charge === null ? (order.channel === "POS" ? "pos" : "none") : undefined)}
       className={cn(
         "relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 transition-colors @3xl:grid-cols-[minmax(0,1.25fr)_6.5rem_minmax(0,1.35fr)_8rem_7.5rem] @3xl:gap-x-4 @3xl:py-3",
         selected ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-elevated)]"
@@ -115,11 +119,11 @@ export function SalesOrderRow({ order, selected, timezone, money, onOpen }: {
             onClick={event => onOpen(event.currentTarget)}
             style={{ minHeight: 0 }} className="max-w-full break-words text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-xl focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--ring)]"
           >
-            {customer}<span className="sr-only">, ver detalhes do pedido</span>
+            {customer}<span className="sr-only">, ver detalhes do pedido {orderCode(order.id)}</span>
           </button>
         </h2>
         <p className="text-[13px] text-[var(--text-secondary)]">
-          {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}, {order.lineCount} {order.lineCount === 1 ? "item" : "itens"}
+          <span data-order-code className="font-medium tabular-nums text-[var(--text-primary)]">{orderCode(order.id)}</span>, {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}, {order.lineCount} {order.lineCount === 1 ? "item" : "itens"}
         </p>
       </div>
       <div className="self-start justify-self-end @3xl:order-2 @3xl:self-center">
@@ -127,7 +131,11 @@ export function SalesOrderRow({ order, selected, timezone, money, onOpen }: {
         <span className="mt-0.5 flex justify-end @3xl:hidden"><SalesStatusBadge status={order.status} /></span>
       </div>
       <span className="hidden @3xl:block"><SalesStatusBadge status={order.status} /></span>
-      <p className={cn("min-w-0 break-words text-[13px] empty:hidden @3xl:order-1 @3xl:empty:block", next?.tone === "danger" ? "text-[var(--danger)]" : next?.tone === "accent" ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]", !next && "col-span-full @3xl:col-span-1")}>{next?.text}</p>
+      <div className={cn("min-w-0 text-[13px] text-[var(--text-secondary)] empty:hidden @3xl:order-1 @3xl:empty:block", !facts.length && "col-span-full @3xl:col-span-1")}>
+        {facts.map((fact, index) => (
+          <p key={index} className={cn("break-words", fact.tone === "danger" ? "text-[var(--danger)]" : fact.tone === "strong" && "text-[var(--text-primary)]")}>{fact.text}</p>
+        ))}
+      </div>
       <div className="relative z-[1] flex items-center justify-end gap-1 @3xl:order-3">
         {order.status === "OPEN" && order.pendingUnits ? (
           <Button asChild size="sm" variant="outline" className="min-h-11 @3xl:min-h-10"><Link href={`/picking?order=${order.id}`}>Separar</Link></Button>

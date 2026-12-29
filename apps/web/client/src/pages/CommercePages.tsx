@@ -76,7 +76,7 @@ import {
   AppPageErrorState,
 } from "@/components/internal-page-system";
 import { SalesJourney } from "@/components/sales/SalesJourney";
-import { SalesOrderRow, SalesStatusFilter } from "@/components/sales/SalesPortfolio";
+import { orderCode, SalesOrderRow, SalesStatusFilter } from "@/components/sales/SalesPortfolio";
 import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { StockAdjustActions } from "./StockAdjustActions";
@@ -1785,7 +1785,7 @@ function SalesOrderDetail({
               <div className="flex min-w-0 flex-wrap items-end justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="break-words text-xl font-bold leading-tight">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
-                  <p className={muted}>{formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}{order.channel === "POS" ? " · PDV" : ""}</p>
+                  <p className={muted}><span className="font-medium tabular-nums text-[var(--text-secondary)]">{orderCode(order.id)}</span>, {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}{order.channel === "POS" ? ", PDV" : ""}</p>
                 </div>
                 <strong className="text-2xl font-bold tabular-nums">{money(order.totalCents, order.currency)}</strong>
               </div>
@@ -2507,7 +2507,7 @@ export function SalesOrdersPage() {
               <Input
                 type="search"
                 aria-label="Buscar pedidos"
-                placeholder="Cliente, produto, SKU ou código"
+                placeholder="Cliente, pedido, produto ou SKU"
                 maxLength={120}
                 autoComplete="off"
                 className="min-h-11 pl-9"

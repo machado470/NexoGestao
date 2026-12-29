@@ -187,6 +187,20 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect((await count(() => sales.list(org, 1, undefined, "ateliê"))).queries).toBeLessThanOrEqual(5);
   });
 
+  it("finds an order by the identifier shown on the list, on the charge note and on the counter receipt", async () => {
+    const target = open[20];
+    const code = target.id.slice(0, 8);
+    const expected = [...open, ...fulfilled, ...canceled].filter((order) => order.id.startsWith(code)).map((order) => order.id).sort();
+    for (const q of [code, code.toUpperCase(), `#${code.toUpperCase()}`, ` PDV-${code.toUpperCase()} `, target.id]) {
+      const found = await sales.list(org, 1, undefined, q);
+      expect(found.items.map((item) => item.id).sort()).toEqual(q === target.id ? [target.id] : expected);
+      expect(found.total).toBe(found.items.length);
+    }
+    // The identifier of another company finds nothing, and the search never matches the middle of an identifier.
+    expect((await sales.list(foreign, 1, undefined, `#${code}`)).total).toBe(0);
+    expect((await sales.list(org, 1, undefined, target.id.slice(9))).total).toBe(0);
+  });
+
   it("filters by the charge shown on each order", async () => {
     expect(await sales.list(org, 1, undefined, "", "NONE")).toMatchObject({ total: 25, totals: { OPEN: 0, FULFILLED: 25, CANCELED: 0 } });
     const customer = await db.customer.findFirstOrThrow({ where: { orgId: org } });
@@ -202,6 +216,12 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(none.total).toBe(23);
     expect(none.items.every((item) => item.charge === null && item.status === "FULFILLED")).toBe(true);
     expect((await sales.list(foreign, 1, undefined, "", "OVERDUE")).total).toBe(0);
+    // An order still waiting to ship can already have a charge: the filter returns it with the charge to be shown.
+    await db.charge.create({ data: { orgId: org, customerId: customer.id, salesOrderId: open[0].id, amountCents: 1000, currency: "BRL", status: "PENDING", dueDate: new Date("2027-01-10T12:00:00Z") } });
+    const pending = await sales.list(org, 1, undefined, "", "PENDING");
+    expect(pending).toMatchObject({ total: 1, totals: { OPEN: 1, FULFILLED: 0, CANCELED: 0 } });
+    expect(pending.items[0]).toMatchObject({ id: open[0].id, status: "OPEN", charge: { status: "PENDING" } });
+    expect(pending.items[0].pendingUnits).toBeGreaterThan(0);
     await expect(sales.list(org, 1, undefined, "", "CANCELED")).rejects.toThrow("Situação da cobrança inválida");
   });
 
