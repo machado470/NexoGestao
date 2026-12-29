@@ -99,7 +99,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     it("guards roles and authentication", async () => {
       await request(app.getHttpServer()).get("/commerce/suppliers/directory").expect(401);
       for (const role of ["MANAGER", "STAFF", "VIEWER"]) {
-        await api("get", "suppliers", role).expect(403);
+        await api("get", "suppliers/directory", role).expect(403);
         await api("get", "purchase-orders", role).expect(403);
         await api("post", "suppliers", role).send({ name: "X" }).expect(403);
       }
