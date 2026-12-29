@@ -56,7 +56,7 @@ export function StockRestockPlan({ active, currency, onOpenProduct, onEntry }: {
   const groups: { key: string; items: StockRestock["items"] }[] = [];
   for (const item of plan.data?.items ?? []) {
     const key = item.supplierId ?? "none";
-    const last = groups.at(-1);
+    const last = groups[groups.length - 1];
     if (last?.key === key) last.items.push(item);
     else groups.push({ key, items: [item] });
   }

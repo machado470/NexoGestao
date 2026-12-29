@@ -65,7 +65,7 @@ export function StockMovements({ active, timezone, product, onClearProduct, onOp
   const groups: { day: string; items: StockMovement[] }[] = [];
   for (const movement of movements.data?.items ?? []) {
     const label = day(movement.createdAt);
-    const last = groups.at(-1);
+    const last = groups[groups.length - 1];
     if (last?.day === label) last.items.push(movement);
     else groups.push({ day: label, items: [movement] });
   }

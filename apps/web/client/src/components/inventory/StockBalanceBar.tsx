@@ -2,7 +2,7 @@ import { catalogPhotoReference, type Product } from "@shared/commerce";
 import { stockBalance } from "@/lib/stock-balance";
 import { cn } from "@/lib/utils";
 
-export type CatalogProduct = Product & { imagePreviewUrl?: string | null };
+export type CatalogProduct = Product & { imagePreviewUrl?: string };
 
 /** Livre, reservado e avariado em proporção; o traço é o estoque mínimo. Os números estão sempre em texto ao lado. */
 export function StockBalanceBar({ product, className }: { product: Product; className?: string }) {

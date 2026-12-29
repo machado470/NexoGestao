@@ -32,7 +32,7 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
     expect(picking).toContain("id={`picking-order-${id}`}");
     expect(picking).toContain("trpc.commerce.pickingOrder.useQuery({ id }");
     expect(picking).not.toContain("QUEUE_LIMIT");
-    expect(commerce).toContain("href={`/picking?q=${encodeURIComponent(detailProduct.sku)}`}");
+    expect(read("components/inventory/StockProductDetail.tsx")).toContain("href={`/picking?q=${encodeURIComponent(product.sku)}`}");
   });
 });
 

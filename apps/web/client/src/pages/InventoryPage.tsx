@@ -236,7 +236,7 @@ export function InventoryPage() {
   const moveResults = trpc.commerce.products.useQuery({ page: 1, q: moveTerm }, { ...transientReadOptions, enabled: moveForm.open && Boolean(moveTerm) });
   const movable = (moveTerm ? moveResults.data?.items ?? [] : []).filter(item => item.kind !== "PARENT" && item.kind !== "KIT");
   const seen = useSeenRecords<Product>([...items, ...movable]);
-  const moveProduct = moveTarget.data?.product ?? seen.get(moveForm.values.product);
+  const moveProduct: Product | undefined = moveTarget.data?.product ?? seen.get(moveForm.values.product);
   const moveOption = (item: Product) => ({ value: item.id, label: `${item.sku}, ${item.name}` });
   const beginMove = (id: string, direction: "IN" | "OUT") => {
     setMoveSearch("");

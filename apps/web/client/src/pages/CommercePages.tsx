@@ -58,7 +58,6 @@ import { SalesMonitorSection } from "./SalesMonitorSection";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
 import { AbcCategoryTree } from "./AbcCategoryTree";
 import {
-  rawMaterialUnit,
   type Product,
   type AbcReport,
   type SalesOrderChargeFilter,
