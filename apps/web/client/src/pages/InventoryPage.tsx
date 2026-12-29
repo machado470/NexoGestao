@@ -317,7 +317,7 @@ export function InventoryPage() {
         <>
           <SegmentedTabs tabs={views} value={view} onChange={setView} label="Partes do Estoque" ids={viewIds} className="w-full sm:w-auto" />
           <OrganizeMenu onChanged={catalogChanged} services={Boolean(role && can(role, "catalog:read"))} />
-          <Button type="button" className="min-h-11 flex-1 sm:flex-none" onClick={() => create.start()}><Plus aria-hidden="true" className="h-4 w-4" />Novo produto</Button>
+          <Button type="button" className="min-h-11 flex-1 sm:flex-none" onClick={() => create.start()}><Plus aria-hidden="true" className="h-4 w-4 sm:max-lg:hidden" />Novo produto</Button>
         </>
       }
     >
@@ -328,12 +328,12 @@ export function InventoryPage() {
             <section aria-label="Produtos em estoque" className="@container min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
               <StockSituationFilter totals={totals} failed={situations.isError} value={situation} onChange={value => choose(() => setSituation(value))} />
               <div role="search" aria-label="Buscar e filtrar produtos" className="flex min-w-0 flex-wrap items-center gap-2 border-y border-[var(--border-subtle)] p-3">
-                <div className="relative min-w-0 flex-1 basis-40 @3xl:basis-56">
+                <div className="relative min-w-0 flex-1 basis-40 @min-[36rem]:@max-[42rem]:basis-full">
                   <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
                   <Input type="search" aria-label="Buscar por nome, SKU ou código de barras" placeholder="Nome, SKU ou código" maxLength={120} autoComplete="off" className="min-h-11 pl-9" value={search} onChange={event => choose(() => setSearch(event.target.value))} />
                 </div>
                 <Button type="button" variant="outline" className="min-h-11 sm:hidden" aria-expanded={filtersOpen} aria-controls="inventory-filters" onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal aria-hidden="true" className="size-4" />Filtros{chosenFilters ? ` (${chosenFilters})` : ""}</Button>
-                <div id="inventory-filters" className={cn("min-w-0 basis-full flex-wrap items-center gap-2 sm:flex sm:flex-[2] sm:basis-80", filtersOpen ? "flex" : "hidden")}>
+                <div id="inventory-filters" className={cn("min-w-0 basis-full flex-wrap items-center gap-2 sm:contents", filtersOpen ? "flex" : "hidden")}>
                   <div className="min-w-0 flex-1 basis-32">
                     <AppSelect ariaLabel="Filtrar produtos por categoria" value={category} onValueChange={value => choose(() => setCategory(value))}
                       options={[{ value: "all", label: "Todas as categorias" }, ...(categories.data ?? []).map(item => ({ value: item.id, label: `${"  ".repeat(Math.max(0, (item.depth ?? 1) - 1))}${item.path ?? item.name}${item.active ? "" : " (inativa)"}` }))]} />
