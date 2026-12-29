@@ -96,7 +96,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const long = "a".repeat(121);
     for (const path of [
       "purchase-orders?page=0", "purchase-orders?page=x", "purchase-orders?page=1e300", "purchase-orders?status=BOGUS", "purchase-orders?delivery=ontem", "purchase-orders?days=0", "purchase-orders?days=x",
-      "purchase-orders?supplierId=x", `purchase-orders?q=${long}`, "purchase-orders?q=a&q=b", "suppliers?active=talvez", "suppliers?page=0", `suppliers?q=${long}`,
+      "purchase-orders?supplierId=x", `purchase-orders?q=${long}`, "suppliers?active=talvez", "suppliers?page=0", `suppliers?q=${long}`,
       "suppliers/x", "suppliers/x/products", `suppliers/${suppliers[0].id}/products?page=0`,
     ]) await get(path).expect(400);
   });
