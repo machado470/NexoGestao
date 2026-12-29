@@ -6,6 +6,7 @@ import { Pager } from "@/components/commerce/Pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useExistingPage } from "@/hooks/useExistingPage";
 import { useLastKnown } from "@/hooks/useLastKnown";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { trpc } from "@/lib/trpc";
@@ -47,6 +48,7 @@ export function StockRestockPlan({ active, currency, onOpenProduct, onEntry }: {
     { windowDays: Number(windowDays), reviewDays: 7, view: view || undefined, q: term, supplier: supplier === ALL ? undefined : supplier, page },
     { ...transientReadOptions, enabled: active, placeholderData: previous => previous }
   );
+  useExistingPage(page, setPage, plan);
   const totals = useLastKnown(plan.data?.totals);
   const choose = (change: () => void) => { change(); setPage(1); };
   const narrowed = Boolean(search.trim() || view || supplier !== ALL);

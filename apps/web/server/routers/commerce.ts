@@ -161,6 +161,10 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input }) =>
       movementSchema.parse(await write(ctx, `reservations/${input.id}/consume`, {}))
     ),
+  /** TEMPORÁRIO: telas abertas antes da publicação da PR #1445. Remoção: Plano Mestre, seção 21.1. */
+  movements: adminProcedure.query(async ({ ctx }) =>
+    z.array(movementSchema.extend({ product: stockMovementsSchema.shape.items.element.shape.product })).parse(await read(ctx, "movements"))
+  ),
   // Comercial · Lote 3: leituras do Estoque, filtradas e paginadas na API.
   stockProducts: adminProcedure.input(stockProductsInput).query(async ({ ctx, input }) => {
     const result = productsSchema.parse(await read(ctx, `stock/products?${stockParams(input)}`));

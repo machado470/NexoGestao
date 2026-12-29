@@ -9,6 +9,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 import { RestockController, RestockService } from "./restock";
+import { LegacyStockMovementsController } from "./legacy-stock-movements";
 import { StockOverviewController, StockOverviewService } from "./stock-overview";
 import { StockAdjustmentsService } from "./stock-adjustments";
 import { SalesOrdersService } from "./sales-orders";
@@ -71,7 +72,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       data: Array.from({ length: 42 }, (_, i) => ({ orgId: org, supplierId: i < 40 ? supplier.id : second.id, productId: by[`SIM-${String(i + 1).padStart(3, "0")}`].id, leadTimeDays: 5 })),
     });
     const module = await Test.createTestingModule({
-      controllers: [StockOverviewController, RestockController, CommerceController],
+      controllers: [StockOverviewController, LegacyStockMovementsController, RestockController, CommerceController],
       providers: [StockOverviewService, RestockService, CommerceService, { provide: PrismaService, useValue: db }],
     })
       .overrideGuard(JwtAuthGuard)
@@ -261,6 +262,52 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     for (const origin of web.stockMovementOrigin.options) expect(web.stockMovementsSchema.parse(await read(`stock/movements?origin=${origin}`)).items.length).toBeGreaterThan(0);
     // Compras e Luma continuam lendo a resposta com o esquema de antes.
     expect(web.restockSchema.parse(await read("restock?windowDays=30&reviewDays=7")).items).toHaveLength(56);
+  });
+
+  it("answers the last valid page, with the same filters, when the requested one no longer exists", async () => {
+    // Produtos: 45 a repor em 2 páginas. Entradas tiram 15 do filtro, e a página 2 deixa de existir.
+    const filter = { q: "SIM-", active: "active" as const };
+    const before = await stock.products(org, 2, filter, "restock");
+    expect([before.page, before.pages, before.items.length]).toEqual([2, 2, 15]);
+    for (const item of before.items) await post({ productId: item.id, direction: "IN", quantity: 50, reason: "Reposição da página", entryKey: uuid() }).expect(201);
+    const after = (await get("stock/products?page=2&q=SIM-&active=active&situation=restock").expect(200)).body;
+    expect([after.page, after.pages, after.total]).toEqual([1, 1, 30]);
+    expect(after.items.map((item: any) => item.id)).toEqual((await stock.products(org, 1, filter, "restock")).items.map((item) => item.id));
+    // Alteração de cadastro: inativar esvazia o filtro; sem resultado, a resposta é a página 1 vazia.
+    await db.inventoryProduct.update({ where: { id: by["OK-10"].id }, data: { active: false } });
+    expect(await stock.products(org, 4, { q: "OK-10", active: "active" })).toMatchObject({ items: [], total: 0, page: 1, pages: 1 });
+    await db.inventoryProduct.update({ where: { id: by["OK-10"].id }, data: { active: true } });
+    // Reposição: as mesmas entradas reduziram o plano a uma página; busca e fornecedor continuam valendo.
+    const plan2 = await stock.restockPlan(org, { ...plan, page: 2 });
+    expect([plan2.page, plan2.pages, plan2.items.length]).toEqual([1, 1, plan2.total]);
+    const chosen = await stock.restockPlan(org, { ...plan, supplier: by.supplier.id, q: "SIM-0", page: 9 });
+    expect(chosen.page).toBe(chosen.pages);
+    expect(chosen.items.length).toBeGreaterThan(0);
+    expect(chosen.items.every((item) => item.supplierId === by.supplier.id)).toBe(true);
+    // Movimentos: a última página do mesmo recorte, inclusive parcial.
+    const productId = by["OK-7"].id;
+    const last = await stock.movements(org, { ...moves, productId, page: 99 });
+    expect([last.page, last.pages, last.items.length, last.total]).toEqual([5, 5, 10, 130]);
+    expect(last).toEqual(await stock.movements(org, { ...moves, productId, page: 5 }));
+    const short = (await get(`stock/movements?productId=${productId}&days=90&page=5`).expect(200)).body;
+    expect(short.page).toBe(short.pages);
+    expect(short.items.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the previous web reading the history while API and web are published apart", async () => {
+    await request(app.getHttpServer()).get("/commerce/movements").expect(401);
+    await get("movements", "MANAGER").expect(403);
+    const old = (await get("movements").expect(200)).body;
+    expect(old).toHaveLength(50);
+    // Formato lido pela Web anterior; os registros são os da primeira página do histórico novo.
+    expect(Object.keys(old[0]).sort()).toEqual(["bucket", "createdAt", "direction", "id", "product", "productId", "quantity", "reason", "serviceOrderId"]);
+    expect(old.map((item: any) => item.id)).toEqual((await stock.movements(org, { ...moves, pageSize: 50 })).items.map((item) => item.id));
+    const service = (await stock.movements(org, { ...moves, origin: "SERVICE_ORDER" })).items[0];
+    expect(old.find((item: any) => item.id === service.id)?.serviceOrderId).toBe(service.origin.id);
+    expect(old.every((item: any) => item.id === service.id || item.serviceOrderId === null)).toBe(true);
+    // A Web nova reconhece a API pela recusa sem sessão: 401 na rota que existe, 404 na que a API anterior não tem.
+    await request(app.getHttpServer()).get("/commerce/stock/movements").expect(401);
+    await request(app.getHttpServer()).get("/commerce/stock/rota-que-nao-existe").expect(404);
   });
 
   it("never crosses companies, even with the same SKU or a known id", async () => {

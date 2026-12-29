@@ -7,6 +7,7 @@ import { orderCode } from "@/components/sales/SalesPortfolio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useExistingPage } from "@/hooks/useExistingPage";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { trpc } from "@/lib/trpc";
@@ -58,6 +59,7 @@ export function StockMovements({ active, timezone, product, onClearProduct, onOp
     },
     { ...transientReadOptions, enabled: active, placeholderData: previous => previous }
   );
+  useExistingPage(page, setPage, movements);
   const narrowed = Boolean(search.trim() || product || direction !== ALL || origin !== ALL || days !== ALL);
   const choose = (change: () => void) => { change(); setPage(1); };
   const clear = () => choose(() => { setSearch(""); setDirection(ALL); setOrigin(ALL); setDays(ALL); onClearProduct(); });

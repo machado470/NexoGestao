@@ -26,6 +26,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useExistingPage } from "@/hooks/useExistingPage";
 import { useLastKnown } from "@/hooks/useLastKnown";
 import { useRouteView } from "@/hooks/useRouteView";
 import { can } from "@/lib/rbac";
@@ -188,6 +189,7 @@ export function InventoryPage() {
     { ...filter, page, situation: situation || undefined },
     { ...transientReadOptions, enabled: view === "products", placeholderData: previous => previous }
   );
+  useExistingPage(page, setPage, products);
   const situations = trpc.commerce.stockSituations.useQuery(filter, { ...transientReadOptions, enabled: view === "products" });
   const totals = useLastKnown(situations.data);
   const items: CatalogProduct[] = products.data?.items ?? [];

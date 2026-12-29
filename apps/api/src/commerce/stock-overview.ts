@@ -10,7 +10,8 @@ import { RestockService, parseDays } from "./restock";
 
 /**
  * Comercial · Lote 3 — leituras do Estoque. Filtros, contagens, grupos e páginas são calculados sobre todos os registros
- * da empresa; a tela recebe só a página pedida. Nada aqui altera saldo.
+ * da empresa; a tela recebe só a página pedida. Se ela deixou de existir (um produto saiu do filtro, por exemplo), a
+ * resposta é a última página válida, com o número dela em `page`. Nada aqui altera saldo.
  */
 const SITUATIONS = ["restock", "out", "reserved", "damaged"] as const;
 type Situation = (typeof SITUATIONS)[number];
@@ -99,7 +100,9 @@ export class StockOverviewService {
   async products(orgId: string, page: number, filter: CatalogFilter, situation?: Situation) {
     const extra = this.activeWhere(filter.active);
     if (situation) extra.push(await this.situationWhere(orgId, situation));
-    return this.commerce.products(orgId, page, filter.q, filter.categoryId, extra);
+    const read = (current: number) => this.commerce.products(orgId, current, filter.q, filter.categoryId, extra);
+    const result = await read(page);
+    return page > result.pages ? read(result.pages) : result;
   }
 
   /** Contagens de cada situação no recorte inteiro da busca, da categoria e do cadastro. Uma situação não exclui a outra. */
@@ -146,18 +149,25 @@ export class StockOverviewService {
       withoutCost: items.filter((item) => item.suggestedQuantity > 0 && item.costCents === 0).length,
     }));
     const visible = ordered.filter(([key]) => !filter.supplier || key === filter.supplier).flatMap(([, items]) => items);
+    const pages = Math.max(1, Math.ceil(visible.length / RESTOCK_PAGE));
+    const page = Math.min(filter.page, pages);
     return {
       ...rule,
       totals: { restock: matches(undefined).length, rupture: matches("rupture").length, leadTime: matches("leadTime").length, minimum: matches("minimum").length },
       suppliers,
       total: visible.length,
-      page: filter.page,
-      pages: Math.max(1, Math.ceil(visible.length / RESTOCK_PAGE)),
-      items: visible.slice((filter.page - 1) * RESTOCK_PAGE, filter.page * RESTOCK_PAGE),
+      page,
+      pages,
+      items: visible.slice((page - 1) * RESTOCK_PAGE, page * RESTOCK_PAGE),
     };
   }
 
   async movements(orgId: string, filter: MovementFilter, now = new Date()) {
+    const result = await this.movementPage(orgId, filter, now);
+    return filter.page > result.pages ? this.movementPage(orgId, { ...filter, page: result.pages }, now) : result;
+  }
+
+  private async movementPage(orgId: string, filter: MovementFilter, now: Date) {
     const where: Prisma.StockMovementWhereInput = {
       orgId,
       productId: filter.productId,

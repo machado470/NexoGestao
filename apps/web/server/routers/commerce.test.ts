@@ -370,6 +370,14 @@ describe("stock reads boundary (Comercial · Lote 3)", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the previous history read for screens opened before the publication", async () => {
+    const movement = { id: "m1", productId: id, direction: "IN", quantity: 2, reason: "Entrada", serviceOrderId: null, bucket: "SELLABLE", createdAt: "2026-12-28T12:00:00.000Z", product: { name: "A", sku: "A", rawMaterialUnit: null } };
+    fetch.mockResolvedValue([movement]);
+    expect(await commerceRouter.createCaller(context("ADMIN")).movements()).toEqual([movement]);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/movements");
+    await expect(commerceRouter.createCaller(context("STAFF")).movements()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("validates the product, the restock groups and the movements returned by the service", async () => {
     const caller = commerceRouter.createCaller(context("ADMIN"));
     fetch.mockResolvedValue({ product, restock: item });
