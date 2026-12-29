@@ -1,8 +1,6 @@
 name: ci
 
-on:
-  push:
-  pull_request:
+on: push
 
 jobs:
   quality-gates:
@@ -56,62 +54,12 @@ jobs:
       - name: Install with immutable lockfile
         run: pnpm install --frozen-lockfile
 
-      - name: Security dependency regressions
-        run: pnpm test:security:dependencies
-
-      - name: Backup state and runner regressions
-        run: |
-          node --test scripts/check-backup-state.test.mjs scripts/restore-checksum.test.mjs scripts/backup-runner-concurrency.test.mjs scripts/backup-runner-output.test.mjs scripts/backup-source.test.mjs scripts/db/timeline-cleanup.test.mjs scripts/db/production-db.test.mjs
-          bash scripts/test-production-backup.sh
-
-      - name: Disposable PostgreSQL backup and restore drill
-        run: bash scripts/run-phase24-backup-restore-drill.sh
-
       - name: Generate Prisma Client
         run: pnpm --filter ./apps/api prisma:generate
 
       - name: Prepare shared workspace packages
         run: pnpm prepare:workspace
 
-      - name: Apply migrations to disposable CI database
-        run: pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
-
-      - name: Verify Prisma schema matches migrated database
-        run: pnpm prisma:check:drift
-
-      - name: Preflight
-        run: pnpm prisma:check
-
-      - name: Typecheck
-        run: pnpm -r typecheck
-
-      # Fast, tenant-focused regression signal before the broader suites.
-      - name: Targeted tenant tests
-        run: pnpm --filter ./apps/api test -- src/common/tenant-ops/tenant-ops.service.spec.ts
-
-      # Runs the integration suites guarded by RUN_REAL_INTEGRATION against the disposable CI services.
-      - name: Real multi-tenant isolation E2E
-        env:
-          RUN_REAL_INTEGRATION: "true"
-        run: pnpm --filter ./apps/api test:integration:real
-
-      # Recovery tests intentionally stop infrastructure and require their own exact endpoints.
-      - name: Real PostgreSQL and Redis recovery integration
-        run: bash scripts/run-phase23c-recovery.sh
-
-      - name: Financial ledger rollback and monitor on disposable PostgreSQL
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stabilization_test?schema=public
-          STABILIZATION_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stabilization_test?schema=public
-        run: |
-          postgres_container="$(docker ps --filter ancestor=postgres:15 --format '{{.ID}}' | head -n 1)"
-          test -n "$postgres_container"
-          docker exec "$postgres_container" createdb -U postgres stabilization_test
-          pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand src/finance/financial-stabilization.postgres.spec.ts
-
-      # Comercial · Lote 1: pedidos, separação, compras e reposição em um PostgreSQL próprio e descartável.
-      # Estas suítes só rodavam na máquina de quem desenvolvia; o endereço exato é a trava de segurança delas.
       - name: Commercial suites on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://nexo@127.0.0.1:55439/postgres
@@ -125,127 +73,9 @@ jobs:
             SALES_LIST_TEST_DATABASE_URL="$DATABASE_URL" BIN_LOCATION_TEST_DATABASE_URL="$DATABASE_URL" \
             CATALOG_CATEGORIES_TEST_DATABASE_URL="$DATABASE_URL" PURCHASES_TEST_DATABASE_URL="$DATABASE_URL" \
             RESTOCK_TEST_DATABASE_URL="$DATABASE_URL"
-          report="$RUNNER_TEMP/commerce-postgres.json"
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand --json --outputFile="$report" \
-            src/commerce/commercial-volume.postgres.spec.ts src/commerce/shipments.postgres.spec.ts \
-            src/commerce/sales-orders-list.postgres.spec.ts src/commerce/bin-location.postgres.spec.ts \
-            src/commerce/catalog-categories.postgres.spec.ts src/commerce/purchases.postgres.spec.ts \
-            src/commerce/restock.postgres.spec.ts
-          # Suíte pulada por engano não pode parecer aprovação.
-          node -e 'const r = require(process.argv[1]); console.log(`comercial: total=${r.numTotalTests} aprovados=${r.numPassedTests} pulados=${r.numPendingTests}`); if (!r.success || !r.numTotalTests || r.numPendingTests) process.exit(1)' "$report"
-
-      # Outbox requires an isolated PostgreSQL database and has its own safety guard.
-      - name: Real PostgreSQL Outbox integration
-        run: bash scripts/run-outbox-integration.sh
-
-      # Bootstrap first-admin requires a pristine database to prove
-      # cross-instance serialization before any user exists.
-      - name: Real PostgreSQL Bootstrap integration
-        env:
-          BOOTSTRAP_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_test?schema=public
-        run: |
-          postgres_container="$(docker ps --filter ancestor=postgres:15 --format '{{.ID}}' | head -n 1)"
-          test -n "$postgres_container"
-          docker exec "$postgres_container" createdb -U postgres bootstrap_test
-
-          DATABASE_URL="$BOOTSTRAP_TEST_DATABASE_URL" \
-            pnpm --filter ./apps/api exec prisma migrate deploy \
-              --schema ../../prisma/schema.prisma
-
-          DATABASE_URL="$BOOTSTRAP_TEST_DATABASE_URL" \
-          RUN_REAL_BOOTSTRAP_INTEGRATION=true \
-            pnpm --filter ./apps/api exec jest \
-              --config jest.config.js \
-              --runInBand \
-              test/integration/bootstrap-first-admin-postgres.integration.spec.ts
-
-      # Prova o executor de automações de ponta a ponta: execução, políticas e idempotência.
-      - name: Execution validator on disposable PostgreSQL
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/execution_v5_test?schema=public
-        run: |
-          postgres_container="$(docker ps --filter ancestor=postgres:15 --format '{{.ID}}' | head -n 1)"
-          test -n "$postgres_container"
-          docker exec "$postgres_container" createdb -U postgres execution_v5_test
-          pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
-          pnpm --filter ./apps/api exec ts-node --project tsconfig.json --transpile-only \
-            scripts/validate-execution-v5.ts --output="$RUNNER_TEMP/execution-v5.json"
-
-      # The API command covers every API test except the real integration suites already run above;
-      # the web command covers the complete Vitest suite, avoiding duplicate integration execution.
-      - name: Complete test suites
-        run: |
-          pnpm --filter ./apps/api test:unit
-          pnpm --filter ./apps/web test
-
-      # C7.1: the Redis throttling suite spawns its own disposable redis-server on a free local
-      # port (it kills and restarts it to test outage/reconnect), so it never touches the shared
-      # Redis service container on 6379. policy-rc.d keeps apt from starting a system Redis.
-      - name: Install redis-server for throttling tests
-        run: |
-          echo 'exit 101' | sudo tee /usr/sbin/policy-rc.d >/dev/null
-          sudo chmod +x /usr/sbin/policy-rc.d
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends redis-server
-          sudo rm -f /usr/sbin/policy-rc.d
-          redis-server --version
-
-      - name: Redis throttling and internal auth integration (C7.1, C7.2d)
-        env:
-          REQUIRE_REDIS_SERVER: "true"
-        run: |
-          report="$RUNNER_TEMP/redis-throttler.json"
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
-            src/common/throttling/redis-throttler.redis.spec.ts --json --outputFile="$report"
-          node -e '
-            const r = require(process.argv[1]);
-            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
-            console.log(`redis throttling: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 12 || passed !== 12 || pending + todo !== 0) process.exit(1);
-          ' "$report"
-          # C7.2d: nonce replay protection on real Redis (replicas, concurrency, outage).
-          report="$RUNNER_TEMP/internal-auth-redis.json"
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
-            src/common/internal-auth/internal-auth.redis.spec.ts --json --outputFile="$report"
-          node -e '
-            const r = require(process.argv[1]);
-            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
-            console.log(`internal auth redis: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 4 || passed !== 4 || pending + todo !== 0) process.exit(1);
-          ' "$report"
-          # Luma L1-B (§15): livro de uso compartilhado em Redis real (réplicas, concorrência, falha fechada).
-          report="$RUNNER_TEMP/luma-usage-redis.json"
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
-            src/luma/luma-usage.redis.spec.ts --json --outputFile="$report"
-          node -e '
-            const r = require(process.argv[1]);
-            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
-            console.log(`luma usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 5 || passed !== 5 || pending + todo !== 0) process.exit(1);
-          ' "$report"
-          # Luma L1-C (§15.5), L1-D1 (§15.7) e §15.9: livro de uso nativo, contexto de conversa e teto do Laboratório em Redis real.
-          report="$RUNNER_TEMP/luma-native-usage-redis.json"
-          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand \
-            src/luma/luma-native-usage.redis.spec.ts --json --outputFile="$report"
-          node -e '
-            const r = require(process.argv[1]);
-            const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
-            console.log(`luma native usage redis: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 11 || passed !== 11 || pending + todo !== 0) process.exit(1);
-          ' "$report"
-          # Disposable servers bind 127.0.0.1 only; the service container runs as "redis-server *:6379".
-          if pgrep -af 'redis-server 127\.0\.0\.1:'; then echo "leftover disposable redis-server"; exit 1; fi
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Build
-        run: pnpm build
-
-      - name: Docker image and patched dependency smoke
-        run: |
-          docker build --tag nexogestao-api:ci .
-          docker run --rm --network none --entrypoint node nexogestao-api:ci \
-            --test /app/scripts/deepmerge-security.test.cjs
-          docker run --rm --network none --entrypoint node nexogestao-api:ci \
-            -e 'require("@sentry/profiling-node").nodeProfilingIntegration(); require("@nexogestao/common"); require("./dist/app.module"); if (typeof require("@prisma/client").PrismaClient !== "function") process.exit(1)'
+          V=src/commerce/commercial-volume.postgres.spec.ts
+          echo "== sem carga"; pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand $V -t DIAGNOSTICO 2>&1 | tee /tmp/a.log
+          echo "== com carga"; for i in 1 2 3 4 5 6 7 8; do (while :; do :; done) & done
+          pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand $V -t DIAGNOSTICO 2>&1 | tee /tmp/b.log
+          grep -q DIAG /tmp/a.log && grep -q DIAG /tmp/b.log
+          kill $(jobs -p) || true

@@ -3,6 +3,7 @@ import { randomUUID as uuid } from "crypto";
 import { SalesOrdersService } from "./sales-orders";
 import { PurchasesService } from "./purchases";
 import { RestockService } from "./restock";
+import { prismaQueryCounter } from "../../test/prisma-query-counter";
 
 // Comercial · Lote 1 — volume fictício pelo fluxo real (reserva, envio, cancelamento e recebimento): 150 produtos,
 // 100 pedidos (65 aguardando envio), compras recebidas em parte e uma segunda empresa com os mesmos SKUs.
@@ -86,6 +87,39 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(await db.inventoryProduct.count({ where: { orgId: org } })).toBe(150);
     expect([open.length, fulfilled.length, canceled.length]).toEqual([65, 25, 10]);
   });
+
+  it("DIAGNOSTICO", async () => {
+    const all: string[] = [];
+    (db as any).$on("query", (e: any) => all.push(e.query));
+    const exact = prismaQueryCounter(db);
+    const table = (sql: string) => (/query_counter/.test(sql) ? "MARCADOR" : (/count\(|sum\(/i.test(sql) ? "agregado " : "") + (/FROM "public"\."(\w+)"/.exec(sql)?.[1] ?? sql.slice(0, 40)));
+    const tally: Record<string, number> = {}, precise: Record<string, number> = {}, late: Record<string, number> = {}, shapes: Record<string, number> = {};
+    const N = 400;
+    let lateRuns = 0, afterMarker = 0;
+    for (let i = 0; i < N; i += 1) {
+      const a = await count(() => sales.pickingQueue(org, 2));
+      const b = await count(() => sales.pickingQueue(org, 1));
+      tally[`${a.queries}/${b.queries}`] = (tally[`${a.queries}/${b.queries}`] ?? 0) + 1;
+    }
+    for (const page of [1, 2]) for (let i = 0; i < N; i += 1) {
+      await exact(async () => null);
+      all.length = 0;
+      await sales.pickingQueue(org, page);
+      const onTime = all.length;
+      await exact(async () => null);
+      const mine = all.slice(0, all.findIndex((q) => /query_counter/.test(q)));
+      if (mine.length > onTime) { lateRuns += 1; for (const q of mine.slice(onTime)) late[table(q)] = (late[table(q)] ?? 0) + 1; }
+      const shape = `pagina ${page}: ${mine.length} = ${mine.map(table).sort().join(", ")}`;
+      shapes[shape] = (shapes[shape] ?? 0) + 1;
+      if (i % 40 === 0) { const n = all.length; await new Promise((r) => setTimeout(r, 100)); afterMarker += all.length - n; }
+    }
+    for (let i = 0; i < N; i += 1) {
+      const a = await exact(() => sales.pickingQueue(org, 2));
+      const b = await exact(() => sales.pickingQueue(org, 1));
+      precise[`${a.queries}/${b.queries}`] = (precise[`${a.queries}/${b.queries}`] ?? 0) + 1;
+    }
+    console.log("DIAG " + JSON.stringify({ medicaoAtual: tally, medicaoCorrigida: precise, execucoesComAtraso: `${lateRuns} de ${2 * N}`, atrasados: late, depoisDoMarcador: afterMarker, consultasReais: shapes }, null, 1));
+  }, 300_000);
 
   it("reaches every waiting order through bounded pages, oldest first and without repetition", async () => {
     const first = await sales.pickingQueue(org);
